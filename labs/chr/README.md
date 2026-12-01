@@ -133,24 +133,38 @@ adds the steps for several instances.
 
 ## Results
 
-**The PASS results and measurements below are for an earlier version of the
-lab.** After that run, the selection of containers and images, `destroy`, the
-name checks and parts of `test` changed. Nothing has been run on a host since
-then. These are new:
+### Commit `3cfc5eb`
 
-| Test of the current version | Result |
+2026-12-01 over SSH, with rootless Podman 6.2.0 and RouterOS 7.24.7. This run
+used the existing lab and images, with no new download, build or setup. `test`
+had 62 PASS, 0 FAIL and 1 NOT TESTED.
+
+| Test | Result |
 |---|---|
-| All commands and the whole of `test` | NOT TESTED |
-| In `test`: `socat` in each `wire` container has exactly `NET_ADMIN` and `NET_RAW` as effective capabilities | NOT TESTED |
-| In `test`: QEMU in each `router` container has no effective capabilities | NOT TESTED |
-| `destroy`, with and without `--yes`, refuses and changes nothing: an image or container with an inherited label, an untagged or intermediate image, an additional tag on a lab image, a network with the id | NOT TESTED |
-| `preflight`, `up`, `reset` and `test` refuse the same objects | NOT TESTED |
-| `test` reads no data from a container that the lab did not create | NOT TESTED |
-| `destroy` refuses if Podman cannot list containers, images or networks | NOT TESTED |
-| Normal `destroy --yes` with `--no-prune`, with the marker removed last, also with pattern characters in the home path | NOT TESTED |
-| `destroy` keeps the Alpine image if another image or container uses it | NOT TESTED |
+| `preflight`, `up`, `status`, `test`, `down` and `status`, in this order, all exit with 0 | PASS |
+| In `test`: all checks except the one in the next row | PASS |
+| Other devices on the LAN | NOT TESTED: the lab never contacts them |
+| In `test`: `socat` in each `wire` container has exactly `NET_ADMIN` and `NET_RAW` as effective capabilities | PASS |
+| In `test`: QEMU in each `router` container has no effective capabilities | PASS |
+| After `down`, there are no lab containers and no QEMU process | PASS |
+| A new download, build or setup | NOT TESTED |
+| The separate `reset` command | NOT TESTED |
+| `destroy` and `destroy --yes`, in every case: normal use, refusals, failures, interruptions, `--no-prune`, when the Alpine image is kept or removed, the marker removed last, and pattern characters in the home path | NOT TESTED |
+| Every refusal in the other commands: the marker, the directory, name clashes, a second command at the same time, too little disk space or RAM, and Podman failing to list objects | NOT TESTED |
+| `preflight`, `up`, `reset` and `test` refuse this lab's id on other containers or images, untagged or intermediate images, a lab image with an additional tag, or a network | NOT TESTED |
+| `test` reads only the lab's own containers when others have this lab's id | NOT TESTED |
+| Interrupted commands and a forced stop | NOT TESTED |
+| Running directly on the Linux host, without SSH | NOT TESTED |
+| Anything else that this run did not cover, including the other checks by hand listed under the earlier version | NOT TESTED |
+
+- **Memory:** `podman stats` showed about 167 and 169 MB for the routers, and at most 1.3 MB for each client or wire.
+- **Disk:** 452 MB, including images.
+- **Time:** startup took 6 to 15 s.
 
 ### Earlier version
+
+These results and measurements are for the version before the ownership checks
+changed. They do not count for `3cfc5eb`.
 
 2026-12-01 on Bazzite 45 (x86-64, kernel 7.3.5, SELinux enforcing) with
 rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The last run of `test`

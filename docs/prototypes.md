@@ -80,6 +80,7 @@ whole selection is never used.
 - **Overlaps:** put the same range on a local network and a VPN, on two WireGuard interfaces, on WireGuard and NetBird, and on a VPN without its own peer check. An overlap whose right path is confirmed only warns. An unclear one is refused, and the message names the networks.
 - **Saved local networks:** use two networks with the same range. Change or hide each feature, including the gateway's MAC address and the Wi-Fi name, and deny the permission to read the name. An unknown network must never be taken for a saved one. Then forge every feature, and record that the features are not proof.
 - **Unreadable peer:** check that it needs consent for each connection and a device identity that was confirmed before. Without them, with an overlap or for a plan, it must be refused. Remove the required peer in shared data, and check that each user must confirm that.
+- **Failed VPN check, as a separate test:** turn off the network, the VPN and the peer in turn. Use a name that does not resolve, an endpoint that blocks pings, an idle tunnel with an old handshake, and a relayed connection. Record what each VPN reports and which permissions it needs. Each result must keep findings apart from the likely cause, and say what is not known. Check that shared data and Claude cannot choose where packets go, that the check stops on time and changes nothing, and that it never allows a refused connection or chooses a jump host. **Fallback:** for that VPN, Leyline shows only the reason for the refusal or the connection error. This does not affect the result of the other tests.
 
 Use two lab devices on different routes. Before connecting and again after
 approval, change the route, peer, host key, certificate, account and secret
@@ -102,13 +103,14 @@ certificate, a client certificate, a proxy and WebSockets.
 **Web logins**, in each web engine and with synthetic passwords:
 
 - Use clear, unclear, hidden, changing and several login forms, user name and password on separate pages, frames from the same and another origin, a form that submits to another origin, redirects, and a changed origin, certificate, route or peer just before filling. Test **Fill here** in the right and wrong fields.
-- Use a page that reads the field and sends it at once, and record that submitting by hand does not stop it. Check that Leyline itself never submits, that a form that appears again is not filled again, and that Claude can neither see nor control the tab until the user resumes. Try to reveal the password through Claude.
-- **Learned logins, later and as a separate test:** use clear, changed, unclear and very slow forms, several buttons, errors, redirects, additional codes, changed certificates and self-signed ones. Check that there is at most one attempt, that plain HTTP and emergency access are refused, and that Claude cannot start the login or see the password. Record how Leyline knows that a login worked. If this fails, a person submits every login.
+- Use a page that reads the field and sends it at once, and record that submitting by hand does not stop it. Check that Leyline itself never submits without a learned login, that a form that appears again is not filled again, and that Claude can neither see nor control the tab until the user resumes. Try to reveal the password through Claude.
+- **Learned logins, as a separate test that the first version waits for:** use clear, changed, unclear and very slow forms, several buttons, errors, redirects, additional codes, changed certificates and self-signed ones. Check that there is at most one attempt, that plain HTTP and emergency access are refused, and that Claude cannot start the login or see the password. Record how Leyline knows that a login worked. If this fails, learned logins stay off and a person submits every login. Releasing the first version without them needs a new decision in ADR 0004.
 - For Basic authentication, record which requests get the login, how long it is kept, and whether closing the tab clears it.
 - **Plain HTTP:** test a VPN with a confirmed peer, a saved local network, a VPN without a required peer, and a required peer that cannot be read. Without a confirmed peer, every connection must need a click after the warning. Change each part of the binding. Put another device at the same address behind the same VPN, and record that Leyline cannot tell them apart. Check that plans, background reads and connectors get no password.
 
 **Pass:** no shared state, no wrong route before a check, every needed login
-works, a person submits every web login, and every rule for filling holds. The
+works, a person submits every web login that is not a learned one, every rule
+for filling holds, and the separate test of learned logins passes. The
 remaining risks are recorded. **Fallback:** a separate browser with the right
 route and no filling, or refusal. If only filling fails, the user types the
 login.
@@ -294,7 +296,7 @@ networks, and synthetic secrets.
 
 - **Options:** check the effective SSH options of the jump host and the target separately, also with a user configuration that tries to change them. Count the login attempts on each, and check that agent forwarding, delegation and commands on the jump host are refused.
 - **Identity:** change the host key of each, send the connection to the other target, and use a harmful jump host that records traffic. No password for the target may reach it. Check that targets without an identity never get auto.
-- **Choice:** make the normal route fail, and use an `any` route. Leyline must never choose the jump host unless the user has made it the normal route for that entry. Test each confirmation, an emergency jump host, and every change that must ask again.
+- **Choice:** make the normal route fail, and use an `any` route. Leyline must never choose the jump host, and must never remember the choice. Check that each connection and reconnection asks again, with the usual account and with an emergency one. Test every change that must be confirmed locally.
 - **Spaces:** use a jump host in the same space, in another space and in another workspace. Change or remove it in shared data. Check that Claude gets no commands or data from it, and that a plan for the target cannot change it.
 - **Web and RDP tunnels,** after SSH: from another local user and another program, try to connect to each tunnel. Run several tunnels to the same address, and close, crash and reconnect them. Check each web engine, plain HTTP and the RDP helper.
 

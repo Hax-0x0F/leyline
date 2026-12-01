@@ -25,10 +25,12 @@ or documentation. Nothing here comes from decompiling.
 | | WinBox | Check | Phase 3, external program |
 | | VNC | Seen | Phase 6 |
 | | File transfer | Seen | Phase 6 |
-| | Jump hosts for SSH, also in another space | Check | Phase 3, if prototype 15 passes |
+| | Jump hosts for SSH as a fallback, also in another space | Check | Phase 3, confirmed for each connection, if prototype 15 passes |
+| | Jump host as the normal route | Check | Not in the first version |
 | | Jump hosts for web and RDP | Check | Later, each after its own tests |
 | | Route check before connecting, for any VPN and local network | Check | Phase 3 |
 | | VPN peer check (WireGuard and NetBird first) | Check | Phase 3, where prototype 3 passes |
+| | Simple check of the VPN and its endpoint when a route fails | Not researched | Phase 3, for each VPN where its test in prototype 3 passes |
 | | Warn about overlapping VPNs and local networks, and show the path in use | Check | Phase 3 |
 | | Recognise saved local networks | Check | Phase 3, where prototype 3 passes |
 | | Route switching and restoring, each after confirmation (NetBird first) | Check | After its own tests |
@@ -39,8 +41,8 @@ or documentation. Nothing here comes from decompiling.
 | | Get or renew Kerberos tickets and SSH certificates | Check | Not planned yet |
 | | Emergency access that is never automatic | Check | Phase 3 |
 | | Login by auto, picker or manual entry | Check | Phase 3 |
-| | Fill in web logins, which a person submits | Check | Phase 3, if prototype 4 passes |
-| | Learned HTTPS logins that Leyline submits | Check | Later, after their own tests |
+| | Fill in web logins, which a person submits by default | Check | Phase 3, if prototype 4 passes |
+| | Learned HTTPS logins that Leyline submits | Check | Phase 3, which waits for their tests in prototype 4 |
 | | Insert the account password for `sudo` with a shortcut | Check | Phase 3 |
 | | KeePass files | Seen (file type) | Phase 2, read-only |
 | | Vaultwarden through `bw` | Check | Phase 2 |

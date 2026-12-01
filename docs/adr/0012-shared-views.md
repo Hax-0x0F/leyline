@@ -63,7 +63,7 @@ request has more than 20 images, including earlier ones.
 - **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval.
 - **Destructive actions:** the plan names them. Claude stops before each one that it recognises, control is off, and the person checks the screen and does it. Claude can miss such an action, so this is not a guarantee.
 - **RDP:** Claude can control only the RDP tab named in the plan. The clipboard, drives, printers and all other redirection must be off before control starts. If this needs a new connection, the user opens it. The approval screen warns that a full desktop shows other programs, and that a mistake can affect them. Passwords and administrator prompts (UAC) are for the person. Claude stops when it recognises one, but this is best effort.
-- A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks, and only the user submits a web login that it filled in.
+- A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks, and the user submits a web login that it filled in. The exception is a learned HTTPS login, which Leyline can submit, but Claude never can ([ADR 0004](0004-secrets.md)).
 
 ### Watching and waking up
 

@@ -77,19 +77,36 @@ login, and again just before a plan runs**:
 - A location can have several valid routes, for example a local network or WireGuard. A matching address range does not prove where the computer is.
 - Expected networks and peers come from shared data. Each user confirms them locally, like fingerprints, and confirms every change to them. **This includes the removal of a required peer.**
 - **A check does not tie the connection to the route or peer that it saw.** Either can change afterwards, and Leyline may not notice. What then keeps a secret from the wrong device is a check of the device's identity, on the same connection and before the secret is sent. Targets without one follow the rules for plain HTTP in [ADR 0004](0004-secrets.md). WinBox has no such check, and the app says so.
-- Reading the peer can need extra permissions. On Linux, the kernel's reply about WireGuard peers also includes the interface's private key. **Any process with that right must be treated as able to read the key.** It is therefore a small, separate helper, which returns only public keys, ranges, handshake times and counters. Prototype 3 checks the permissions and decides whether to use it. Leyline never reads a VPN app's files or Keychain items to get around a missing permission.
+- Reading the peer can need extra permissions. On Linux, the kernel's reply about WireGuard peers also includes the interface's private key. **Any process with that right must be treated as able to read the key.** It is therefore a small, separate helper, which returns only public keys, endpoints, ranges, handshake times and counters. Prototype 3 checks the permissions and decides whether to use it. Leyline never reads a VPN app's files or Keychain items to get around a missing permission.
+
+### When a VPN route fails
+
+If a VPN route is refused, or a connection through it fails, Leyline can run a
+**simple check** and suggest a likely cause. It works without Claude, and only
+where the VPN makes this data available:
+
+1. **This computer:** whether it has a network connection, and whether the VPN and its interface are up.
+2. **The peer:** its last handshake or connection state, and whether the connection is direct or relayed. A relay is a VPN's own fallback. It is shown, but is not an error, and the route checks stay the same.
+3. **The endpoint:** whether its name resolves, which route the system would use to reach it, and whether it answers a few pings.
+
+- The result keeps **what was found, the likely cause and what is not known** apart. For example: "This computer is online, but the last handshake was 3 hours ago and the endpoint does not answer pings. It may be down, or it may block them." **No answer does not prove that an endpoint is down.** WireGuard does not answer unknown senders, an idle tunnel can have an old handshake, and a relayed peer may have no direct endpoint to check.
+- The endpoint comes only from the VPN's state on this computer, **never from shared data**. A pulled change therefore cannot choose where these packets go.
+- The check runs once after a failure, with a short time limit, and again only when the user asks. It can be turned off. It never logs in, uses a secret, scans ports, or changes a VPN, route or DNS setting.
+- The result never confirms a route or a device, and never makes a refused connection allowed. Leyline can then offer to try again or, if there is one, to use the jump host. **The user decides.**
+- The result stays on the computer. If the target is in Claude's scope, Claude can read the result and help to find the cause. It cannot start the check or choose its target.
 
 ### Jump hosts
 
-A jump host is usually a way in when the normal route does not work, for
-example a server at another provider. Other people use one every day. Both
-work:
+A jump host is a **fallback** for when the normal route, such as a VPN, does not
+work. It must be reachable without that route. It is shared data, so one person
+can set it up for a team, for example next to the VPN in an `any` route.
 
-- **Leyline never chooses a jump host by itself**, also in an `any` route or when another route fails. The user chooses it and confirms **each connection**. On their own computer, a user can make it the normal route for one access entry. It then works like any other route, until the jump host, its identity or account, the target or the route changes. If its access entry is marked `emergency`, each connection still needs a confirmation ([ADR 0004](0004-secrets.md)).
+- **Leyline never chooses a jump host by itself**, also in an `any` route or when another route fails. The user chooses it and confirms **each connection**, including each reconnection. The choice is never remembered. Making a jump host the normal route is not in the first version.
+- **A fallback route is not an emergency account.** The usual account can be used through a jump host. If an access entry is marked `emergency`, its own rules also apply ([ADR 0004](0004-secrets.md)).
 - **It only passes the connection on.** SSH to the target stays encrypted from end to end. The jump host and the target each have their own route, host key, account, binding and single login attempt. As long as the target's host key is checked correctly, the jump host does not see the target's password. Agent forwarding, Kerberos delegation and commands on the jump host are off.
 - **The route check covers only the way to the jump host.** From there, the jump host chooses the network and the path, and the same address can lead to another device. The target's own identity check therefore always stays. Targets without one follow the rules for plain HTTP, and never get auto.
 - **Access to the target gives no access to the jump host.** Claude's grant or plan for the target only lets its connections pass through. Commands on the jump host need their own grant, or a plan in its own space. A plan shows the jump host, and its route, identity, account and binding are part of the approval. The plan can still change only one space.
-- **In another space of the same workspace:** shared data can name the jump host, so one person can set it up for a team. This is only a suggestion: each user checks its host key, uses their own login, and confirms the route locally before first use and after every change. **In another workspace:** each user sets it up only on their own computer, so shared data never refers to the other workspace.
+- **In another space of the same workspace:** shared data can also name the jump host. As in the same space, this is only a suggestion: each user checks its host key, uses their own login, and confirms the route locally before first use and after every change. **In another workspace:** each user sets it up only on their own computer, so shared data never refers to the other workspace.
 - **SSH comes first.** Web and RDP follow, each after its own tests, with a separate tunnel for each resource. A tunnel that other local users or programs can reach is not acceptable just because it listens only on this computer. Prototype 15 decides how to protect it. WinBox needs its own decision.
 
 With OpenSSH's `-J`, options given on the command line "generally apply to the

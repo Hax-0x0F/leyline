@@ -92,9 +92,9 @@ open SSH session can outlive its ticket or certificate.
 
 ### Web logins
 
-In every web panel, **Leyline fills in the login and the person submits it.**
-Leyline never clicks a button, presses Enter or submits the form, because it
-cannot reliably find the right control.
+By default, **Leyline fills in the login and the person submits it.** Without a
+learned login (below), Leyline never clicks a button, presses Enter or submits
+the form, because it cannot reliably find the right control.
 
 - **Filling already gives the password to the page.** Its scripts can read and send it before anyone clicks. Submitting by hand is therefore not a safety check: the route, peer, identity, origin and binding are all checked **before** filling.
 - Auto fills a form only if it clearly finds the visible login fields, in the top-level page, at the bound origin (scheme, host and port), with a form that submits to the same origin. A script can still send the data elsewhere. If the user name and password are on separate pages, the same checks are made for each.
@@ -103,13 +103,13 @@ cannot reliably find the right control.
 - For a login window of the HTTP protocol itself, such as Basic authentication, Leyline fills in its own native window and the person confirms it. Prototype 4 checks how long each web engine then keeps and resends the login.
 - Claude's view and control of the tab stop before filling, and stay paused until the user resumes them. Claude cannot fill in or submit this login, or reveal its password ([ADR 0012](0012-shared-views.md)).
 
-#### Learned web logins, later
+#### Learned web logins
 
-This is not in the first version, and stays off until it passes its own tests
-in prototype 4. The user would turn it on for one panel and account, then log
-in once. Leyline would store the fields and the button locally, without the
-password. It could then fill in **and submit** that login, but Claude never
-could. All of these must be true:
+These are part of the first version, which **waits until they pass their own
+tests in prototype 4**. They are off by default. The user turns one on for one
+panel and account, then logs in once. Leyline stores the fields and the button
+locally, without the password. It can then fill in **and submit** that login,
+but Claude never can. All of these must be true:
 
 - The panel uses HTTPS, with a confirmed identity. This also works with a self-signed certificate whose key the user has confirmed. The route, origin and binding match, and the form has not changed. **This never applies to plain HTTP.**
 - It is not emergency access, and needs no additional code or other action by a person.

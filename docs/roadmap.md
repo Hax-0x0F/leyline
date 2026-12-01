@@ -3,8 +3,8 @@
 **Start every session here.** This file gives the order of work. Decisions
 live in [adr/](adr/).
 
-Status as of 2026-12-01: **phase 0.** ADRs 0001-0003 are accepted and the
-others are proposals. The [CHR lab](../labs/chr/README.md) and the
+Status as of 2026-12-01: **phase 0.** ADRs 0001-0003, 0013 and
+0014 are accepted and the others are proposals. The [CHR lab](../labs/chr/README.md) and the
 [test kit for prototype 1](../prototypes/01-claude-session/README.md) are
 merged. **No prototype has passed**, and the kit has not been used in a Claude
 Code session. Work on the KeePass parts of prototypes 5 and 8 has started, but
@@ -37,7 +37,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0016** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0012, 0015 and 0016** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
 - **Task connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.

@@ -1,6 +1,6 @@
 # 0014: Licence
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 
 ## Decision

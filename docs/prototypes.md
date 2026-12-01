@@ -145,11 +145,20 @@ program. A connector that cannot be isolated is off.
 ## 7. Linux packages
 
 On clean Fedora, Silverblue, and Bazzite GNOME and KDE systems: install,
-start, update, roll back the system, rebase and remove the app, using each
-candidate in [ADR 0007](adr/0007-platforms-and-packaging.md). Include
-prototype 1, WinBox and a host connector, with SELinux enforcing. **Pass:**
-one documented path per system works, and does not block system updates.
-**Fail:** choose between the remaining options in ADR 0007.
+start, update, roll back the system, rebase and remove the app. On Fedora, use
+the RPM. On Silverblue and Bazzite, test the candidates in the order of
+[ADR 0007](adr/0007-platforms-and-packaging.md), and stop at the first one that
+passes. Include prototype 1, WinBox and a host connector, with SELinux
+enforcing.
+
+- **Access to the host:** check the route and peer checks, the user's own `claude`, the SSH agent, the Secret Service, KeePass files, `bw`, the web engine and RDP. Record every permission, what each one allows, and which programs run outside the package.
+- **Claude Code's sandbox:** it must work in full, without any setting that weakens it.
+- **Flatpak:** read the exact documentation for running host commands, and test what the app could run on the host. Record that this access is not a security boundary.
+- Test each shell's package on its own desktop. It must not bring in the other shell's toolkit.
+
+**Pass:** one documented path per system supports every feature in its phase,
+and does not block system updates. **Fail:** test the next candidate. If none
+passes, ADR 0007 needs a new decision.
 
 ## 8. Assisted entries (gates saving vault items)
 

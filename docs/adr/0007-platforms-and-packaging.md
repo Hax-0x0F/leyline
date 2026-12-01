@@ -1,13 +1,13 @@
 # 0007: Platforms and packaging
 
 - Status: proposed
-- Date: 2026-12-01
+- Date: 2026-12-01, updated 2026-12-02
 
 ## Context
 
 The first targets are macOS, Fedora, Fedora Silverblue and
-Bazzite. Linux gets a full native package instead of Flatpak, because
-host connectors, WinBox and the sandbox do not fit inside one.
+Bazzite. Every Linux package must support all of Leyline, including host
+connectors, WinBox, route checks and the sandbox for Claude Code.
 
 Silverblue and Bazzite are image-based. Bazzite has KDE images based on
 Kinoite and GNOME images based on Silverblue. Its
@@ -17,25 +17,44 @@ Kinoite and GNOME images based on Silverblue. Its
 RPM does not update itself. The Fedora Silverblue documentation could not be
 read during this research.
 
+Bazzite's [overview](https://docs.bazzite.gg/Installing_and_Managing_Software/software-intro/)
+(checked 2026-12-02) recommends Flatpak for most graphical applications. After
+its own portal and Flatpak, it lists Homebrew, mainly for command-line tools,
+then containers such as Distrobox, AppImage and layering.
+
+By default, a Flatpak has no access to the network, to processes outside its
+sandbox or to most host files. It also cannot use "nonstandard network socket
+types" ([permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html),
+checked 2026-12-02). Some of this can be allowed. According to a summary of the
+[command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html),
+`flatpak-spawn --host` runs a command on the host **outside the sandbox**. The
+exact text was not read. These pages do not show whether route and peer checks
+or Claude Code's sandbox work from a Flatpak.
+
 ## Decision
 
 - **Fedora:** an RPM is the native package.
-- **Silverblue and Bazzite:** the choice waits for prototype 7. It compares, in this order:
-  1. a self-contained build installed under the user's home directory, from the same build as the RPM,
-  2. the same RPM layered with `rpm-ostree`, with a documented update and removal path,
-  3. a custom image that includes the RPM, for users who already maintain one.
-- Distrobox is not the default, because it adds a boundary between the app and host programs, sockets and the sandbox. Homebrew is recommended by Bazzite for command-line tools, so it may suit the CLI.
-- Do not assume which libraries an image includes. Every candidate is tested on clean GNOME and KDE images, including WebKitGTK, VTE, libadwaita, `bubblewrap`, `socat`, the seccomp filter and SELinux in enforcing mode. The app never asks users to weaken SELinux.
+- **Silverblue and Bazzite:** prototype 7 tests these in order, and **the first one that passes is used**:
+  1. Flatpak,
+  2. AppImage,
+  3. Distrobox, or a similar container,
+  4. Homebrew,
+  5. the RPM layered with `rpm-ostree`, as a last resort, with a documented update and removal path.
+- After Flatpak, this order differs from Bazzite's. The CLI can be packaged differently, for example with Homebrew, if it passes its own tests.
+- **A package must support every feature in its phase,** or it fails. Leyline never weakens Claude Code's sandbox or another safeguard to make a package pass.
+- **If a Flatpak can run host commands, it is only a way to install the app, not a security boundary.** Its permissions are kept to what the tests need, and the app says this clearly. Leyline's own rules apply in every package.
+- How a package is distributed and updated is decided after prototype 7. No store is assumed.
+- Do not assume which libraries an image includes. Each candidate that is tested runs on clean GNOME and KDE images, including WebKitGTK, VTE, libadwaita, `bubblewrap`, `socat`, the seccomp filter and SELinux in enforcing mode. The app never asks users to weaken SELinux.
 - **macOS:** no App Sandbox, Hardened Runtime on, and a **stable signing identity**, because an ad hoc identity can make the Keychain ask again after updates. Development builds start by testing a self-signed certificate. Builds for other people's Macs use Developer ID with notarization.
 - Releases are published with checksums. The app does not update itself in the MVP.
 - The application ID is the placeholder `dev.leyline.spike`, defined once per platform when the shells are created.
 
-The GNOME and KDE shells are separate packages on a shared base
+The GNOME and KDE shells are separate packages in every format, on a shared base
 ([ADR 0010](0010-qt-shell-for-kde.md)). Prototype 7 tests each on its own
 desktop, including its web engine and terminal. Installing one must not pull
 in the other's toolkit.
 
 ## Consequences
 
-Linux has at least two installation paths to test. Security updates to
-libraries we bundle become our responsibility.
+Linux can have two installation paths to maintain, and more to test. Security
+updates to libraries we bundle become our responsibility.

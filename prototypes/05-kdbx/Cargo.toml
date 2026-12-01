@@ -1,0 +1,20 @@
+[package]
+name = "kdbx-proto"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+# `serialization` dumps every value, including protected ones. Test use only.
+keepass = { version = "=0.18.5", features = ["save_kdbx4", "serialization"] }
+roxmltree = "0.20"
+rustix = { version = "1", features = ["fs"] }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4", "v5"] }
+xattr = "1"
+
+[profile.release]
+debug = false

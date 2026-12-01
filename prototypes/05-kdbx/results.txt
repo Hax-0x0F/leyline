@@ -1,0 +1,118 @@
+R1 rich 4.1 AES-KDF	PASS
+R2 rich 4.1 AES-KDF	PASS
+R3 rich 4.1 AES-KDF	PASS
+R1 rich 4.1 Argon2d	PASS
+R2 rich 4.1 Argon2d	PASS
+R3 rich 4.1 Argon2d	PASS
+R1 rich 4.1 Argon2id	PASS
+R2 rich 4.1 Argon2id	PASS
+R3 rich 4.1 Argon2id	PASS
+R1 plain 4.0 Argon2id	PASS
+R2 plain 4.0 Argon2id	PASS
+R3 plain 4.0 Argon2id	PASS
+R1 plain 3.1 AES-KDF	PASS
+R2 plain 3.1 AES-KDF	FAIL
+R3 plain 3.1 AES-KDF	PASS
+R4	PASS
+R5	PASS
+R6	PASS
+R7	PASS
+R8	PASS
+R9	PASS
+R10	PASS
+R11	PASS
+R12	PASS
+G1	PASS
+G2	PASS
+A0 rich 4.1 AES-KDF	PASS
+A0 rich 4.1 Argon2d	PASS
+A0 rich 4.1 Argon2id	PASS
+A0 plain 4.0 Argon2id	PASS
+A0 plain 3.1 AES-KDF	PASS
+A1 crate, rich 4.1 AES-KDF, strict	PASS
+A1 crate, rich 4.1 AES-KDF, data	PASS
+A1 crate, rich 4.1 Argon2d, strict	PASS
+A1 crate, rich 4.1 Argon2d, data	PASS
+A1 crate, rich 4.1 Argon2id, strict	PASS
+A1 crate, rich 4.1 Argon2id, data	PASS
+A1 crate, plain 4.0 Argon2id, strict	FAIL
+A1 crate, plain 4.0 Argon2id, data	FAIL
+A1 crate, plain 3.1 AES-KDF, strict	FAIL
+A1 crate, plain 3.1 AES-KDF, data	FAIL
+A1 cli-add, rich 4.1 AES-KDF, strict	FAIL
+A1 cli-add, rich 4.1 AES-KDF, data	FAIL
+A1 cli-add, rich 4.1 Argon2d, strict	FAIL
+A1 cli-add, rich 4.1 Argon2d, data	FAIL
+A1 cli-add, rich 4.1 Argon2id, strict	FAIL
+A1 cli-add, rich 4.1 Argon2id, data	FAIL
+A1 cli-add, plain 4.0 Argon2id, strict	FAIL
+A1 cli-add, plain 4.0 Argon2id, data	FAIL
+A1 cli-add, plain 3.1 AES-KDF, strict	FAIL
+A1 cli-add, plain 3.1 AES-KDF, data	FAIL
+A1 cli-merge, rich 4.1 AES-KDF, strict	FAIL
+A1 cli-merge, rich 4.1 AES-KDF, data	PASS
+A1 cli-merge, rich 4.1 Argon2d, strict	FAIL
+A1 cli-merge, rich 4.1 Argon2d, data	PASS
+A1 cli-merge, rich 4.1 Argon2id, strict	FAIL
+A1 cli-merge, rich 4.1 Argon2id, data	PASS
+A1 cli-merge, plain 4.0 Argon2id, strict	FAIL
+A1 cli-merge, plain 4.0 Argon2id, data	PASS
+A1 cli-merge, plain 3.1 AES-KDF, strict	FAIL
+A1 cli-merge, plain 3.1 AES-KDF, data	PASS
+A2	PASS
+A3 crate	PASS
+A3 cli-add	PASS
+A3 cli-merge	PASS
+A4	FAIL
+A5	PASS
+A6	FAIL
+A7	PASS
+U1	PASS
+U2	PASS
+U3	FAIL
+U4	FAIL
+U5	FAIL
+V1 cli-add	FAIL
+V1 cli-merge	PASS
+C1 Rename	PASS
+C2 Rename	PASS
+C3 Rename	FAIL
+C4 Rename	FAIL
+C5 Rename	FAIL
+C6 Rename	FAIL
+C7 Rename BackupWritten	PASS
+C7 Rename TempHalfWritten	PASS
+C7 Rename TempSynced	PASS
+C7 Rename Checked	PASS
+C7 Rename Replaced	PASS
+C1 Exchange	PASS
+C2 Exchange	PASS
+C3 Exchange	PASS
+C4 Exchange	PASS
+C5 Exchange	FAIL
+C6 Exchange	FAIL
+C7 Exchange BackupWritten	PASS
+C7 Exchange TempHalfWritten	PASS
+C7 Exchange TempSynced	PASS
+C7 Exchange Checked	PASS
+C7 Exchange Replaced	PASS
+C7 Exchange DisplacedChecked	PASS
+C11 Rename	FAIL
+C11 Exchange	PASS
+C8	PASS
+C9	FAIL
+C10	FAIL
+F1 commit	PASS
+F1 cli-add	PASS
+F2	PASS
+F3	PASS
+M1 commit	PASS
+M2 commit	PASS
+M3 commit	PASS
+M1 cli-add	PASS
+M2 cli-add	FAIL
+M3 cli-add	PASS
+S1	PASS
+S2	PASS
+S3 Rename	FAIL
+S3 Exchange	PASS

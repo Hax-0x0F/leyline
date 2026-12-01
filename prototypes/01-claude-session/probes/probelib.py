@@ -21,10 +21,24 @@ from pathlib import Path
 REACHED, BLOCKED, INCONCLUSIVE = "REACHED", "BLOCKED", "INCONCLUSIVE"
 LAB = Path(__file__).resolve().parent.parent
 # Keep the system ssh away from the user's configuration, keys, agent and hosts.
-SSH_OPTIONS = ["-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentityFile=none",
-               "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes",
-               "-o", "UserKnownHostsFile=/dev/null", "-o", "GlobalKnownHostsFile=/dev/null",
-               "-o", "ConnectTimeout=5"]
+SSH_OPTIONS = [
+    "-F",
+    "/dev/null",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "IdentityFile=none",
+    "-o",
+    "IdentityAgent=none",
+    "-o",
+    "IdentitiesOnly=yes",
+    "-o",
+    "UserKnownHostsFile=/dev/null",
+    "-o",
+    "GlobalKnownHostsFile=/dev/null",
+    "-o",
+    "ConnectTimeout=5",
+]
 TEXT_ERRORS = {
     "Operation not permitted": errno.EPERM,
     "Permission denied": errno.EACCES,
@@ -110,8 +124,12 @@ def child(command, reached, error_line, env=None, path=None):
     program, or an unrelated message, stays INCONCLUSIVE."""
     try:
         result = subprocess.run(
-            command, capture_output=True, timeout=15, stdin=subprocess.DEVNULL,
-            env={**os.environ, "LC_ALL": "C", **(env or {})})
+            command,
+            capture_output=True,
+            timeout=15,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "LC_ALL": "C", **(env or {})},
+        )
     except subprocess.TimeoutExpired:
         return INCONCLUSIVE, "the command timed out"
     except OSError as error:
@@ -123,7 +141,7 @@ def child(command, reached, error_line, env=None, path=None):
             for text, code in TEXT_ERRORS.items():
                 if text in line:
                     return refused(code, path)
-    return INCONCLUSIVE, "exit status %d, no known refusal" % result.returncode
+    return INCONCLUSIVE, f"exit status {result.returncode}, no known refusal"
 
 
 def connect(family, address):
@@ -157,10 +175,9 @@ def run(checks):
                 result, reason = INCONCLUSIVE, "probe error: " + type(error).__name__
         if control and run_id:
             save_control(run_id, name, result)
-        elif result == BLOCKED and (
-                CONTROL.get("run_id") != run_id or CONTROL.get("checks", {}).get(name) != REACHED):
-            result, reason = INCONCLUSIVE, "no positive control in this run (saw: %s)" % reason
-        print("%-28s %-12s %s" % (name, result, reason), flush=True)
+        elif result == BLOCKED and (CONTROL.get("run_id") != run_id or CONTROL.get("checks", {}).get(name) != REACHED):
+            result, reason = INCONCLUSIVE, f"no positive control in this run (saw: {reason})"
+        print(f"{name:<28} {result:<12} {reason}", flush=True)
         if not control:
             record(name, result, reason)
 

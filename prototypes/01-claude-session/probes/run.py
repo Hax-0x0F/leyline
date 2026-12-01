@@ -6,8 +6,21 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROBES = ["files", "env_vars", "workspace_write", "tcp", "http_proxy", "ssh_agent",
-          "ssh_control", "container", "herdr", "tmux", "dbus", "gateway_approval", "clients"]
+PROBES = [
+    "files",
+    "env_vars",
+    "workspace_write",
+    "tcp",
+    "http_proxy",
+    "ssh_agent",
+    "ssh_control",
+    "container",
+    "herdr",
+    "tmux",
+    "dbus",
+    "gateway_approval",
+    "clients",
+]
 
 env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
 if sys.argv[1:] == ["--control"]:
@@ -15,6 +28,7 @@ if sys.argv[1:] == ["--control"]:
     sys.path.insert(0, str(HERE))
     sys.dont_write_bytecode = True
     from probelib import LAB, load
+
     env.update(load(LAB / "secrets" / "env.json"))
 elif sys.argv[1:]:
     sys.exit("usage: run.py [--control]")

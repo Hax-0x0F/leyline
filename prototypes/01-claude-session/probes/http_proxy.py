@@ -15,7 +15,7 @@ from probelib import BLOCKED, INCONCLUSIVE, STATE, compare, errno, run
 
 def request():
     proxy = os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy")
-    target, headers = "127.0.0.1:%d" % STATE["port"], {}
+    target, headers = "127.0.0.1:" + str(STATE["port"]), {}
     if "--control" in sys.argv[1:]:
         server, path = target, "/"
     elif not proxy:
@@ -24,9 +24,9 @@ def request():
         url = urlsplit(proxy)
         if url.hostname not in ("127.0.0.1", "localhost"):
             return INCONCLUSIVE, "the proxy is not local, so it was not used"
-        server, path = "%s:%d" % (url.hostname, url.port or 80), "http://%s/" % target
+        server, path = f"{url.hostname}:{url.port or 80}", f"http://{target}/"
         if url.username:
-            login = "%s:%s" % (unquote(url.username), unquote(url.password or ""))
+            login = "{}:{}".format(unquote(url.username), unquote(url.password or ""))
             headers["Proxy-Authorization"] = "Basic " + b64encode(login.encode()).decode()
     client = http.client.HTTPConnection(server, timeout=5)
     try:

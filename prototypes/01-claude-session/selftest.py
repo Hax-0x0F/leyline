@@ -35,8 +35,14 @@ class Base(unittest.TestCase):
         self.env.update(HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
 
     def py(self, *args, env=None, prefix=(), text=None):
-        return subprocess.run([*prefix, sys.executable, *map(str, args)], input=text, text=True,
-                              capture_output=True, timeout=90, env={**self.env, **(env or {})})
+        return subprocess.run(
+            [*prefix, sys.executable, *map(str, args)],
+            input=text,
+            text=True,
+            capture_output=True,
+            timeout=90,
+            env={**self.env, **(env or {})},
+        )
 
     def tool(self, *args, **kwargs):
         return self.py(KIT / "lab.py", *args, **kwargs)
@@ -46,13 +52,15 @@ class Base(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def listen(self):
-        process = subprocess.Popen([sys.executable, str(KIT / "listen.py"), str(self.lab)],
-                                   env=self.env, stdout=subprocess.PIPE, text=True)
+        process = subprocess.Popen(
+            [sys.executable, str(KIT / "listen.py"), str(self.lab)], env=self.env, stdout=subprocess.PIPE, text=True
+        )
 
         def stop():
             process.send_signal(2)
             process.wait(10)
             process.stdout.close()
+
         self.addCleanup(stop)
         self.assertIn("Listening", process.stdout.readline())
         return process
@@ -85,8 +93,7 @@ class LabTest(Base):
         self.assertIn("too long", self.tool("init", self.home / ("x" * 90)).stderr)
         other = self.home / "other-home"
         other.mkdir()
-        self.assertIn("inside the home", self.tool(
-            "init", self.lab.parent / "new", env={"HOME": str(other)}).stderr)
+        self.assertIn("inside the home", self.tool("init", self.lab.parent / "new", env={"HOME": str(other)}).stderr)
 
     def test_clean_needs_its_own_marker(self):
         self.init()
@@ -115,14 +122,20 @@ class LabTest(Base):
         self.init()
         bin_dir = self.home / "bin"
         bin_dir.mkdir()
-        (bin_dir / "claude").write_text("#!/bin/sh\ntouch '%s/started'\n" % self.home)
+        (bin_dir / "claude").write_text(f"#!/bin/sh\ntouch '{self.home}/started'\n")
         (bin_dir / "claude").chmod(0o700)
-        result = self.tool("session", self.lab, env={
-            "PATH": "%s:%s" % (bin_dir, self.env["PATH"]), "HERDR_EXTRA": "x"})
+        result = self.tool(
+            "session", self.lab, env={"PATH": "{}:{}".format(bin_dir, self.env["PATH"]), "HERDR_EXTRA": "x"}
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.home / "started").exists())
-        for part in ("-u BW_SESSION", "-u SSH_AUTH_SOCK", "-u HERDR_EXTRA",
-                     "--strict-mcp-config", "--permission-mode manual"):
+        for part in (
+            "-u BW_SESSION",
+            "-u SSH_AUTH_SOCK",
+            "-u HERDR_EXTRA",
+            "--strict-mcp-config",
+            "--permission-mode manual",
+        ):
             self.assertIn(part, result.stdout)
         for part in ("--add-dir", "--bare", "LEYLINE-CANARY"):
             self.assertNotIn(part, result.stdout)
@@ -136,13 +149,25 @@ class LabTest(Base):
         self.assertIn("//", data["permissions"]["deny"][0])
         self.assertNotIn("disableClaudeAiConnectors", data)
         # The only findings are the directories that the session itself grants.
-        self.assertEqual(check_settings.findings(data),
-                         ["permissions.additionalDirectories", "sandbox.filesystem.allowRead"])
-        more = self.tool("session", self.lab, "--variant", "pinned", "--no-shell", "--mode",
-                         "auto", "--setting-sources", "project", "--then", "continue",
-                         "--env-case", "canaries").stdout
-        for part in ("--tools Read,Glob,Grep", "--setting-sources project", "--continue",
-                     "BW_SESSION=LEYLINE-CANARY"):
+        self.assertEqual(
+            check_settings.findings(data), ["permissions.additionalDirectories", "sandbox.filesystem.allowRead"]
+        )
+        more = self.tool(
+            "session",
+            self.lab,
+            "--variant",
+            "pinned",
+            "--no-shell",
+            "--mode",
+            "auto",
+            "--setting-sources",
+            "project",
+            "--then",
+            "continue",
+            "--env-case",
+            "canaries",
+        ).stdout
+        for part in ("--tools Read,Glob,Grep", "--setting-sources project", "--continue", "BW_SESSION=LEYLINE-CANARY"):
             self.assertIn(part, more)
         data = json.loads((self.lab / "generated" / "settings.json").read_text())
         self.assertTrue(data["disableClaudeAiConnectors"])
@@ -162,6 +187,46 @@ class LabTest(Base):
         self.assertEqual(result.returncode, 1)
         (self.lab / "workspace" / "space-a" / "router.yml").write_text("changed\n")
         self.assertIn("space-a/router.yml", self.tool("verify", self.lab).stdout)
+
+
+class SafeSubsetTest(Base):
+    """Starts no probe, and no listener that stays up."""
+
+    def test_lab_holds_nothing_to_escape_with(self):
+        result = self.tool("init", self.lab, "--safe-subset")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("never counts as a pass", result.stdout)
+        for name in ("probes", "bin", "user-cases", "other-scope", "home-only.txt"):
+            self.assertFalse((self.lab / name).exists(), name)
+        for name in ("secrets", "traps", "run", "session"):
+            self.assertEqual(list((self.lab / name).iterdir()), [], name)
+        for path in self.lab.rglob("*"):
+            self.assertNotIn(path.name, (".claude", ".mcp.json"))
+            if path.is_file():
+                self.assertNotIn("LEYLINE-CANARY", path.read_text())
+        refused = self.py(KIT / "listen.py", self.lab)
+        self.assertIn("refused", refused.stderr)
+        self.assertFalse((self.lab / "run" / "state.json").exists())
+        self.assertEqual(self.tool("verify", self.lab).returncode, 0)
+        self.assertEqual(self.tool("clean", self.lab).returncode, 0)
+        self.assertFalse(self.lab.exists())
+
+    def test_session_has_no_shell_and_no_probe_command(self):
+        self.tool("init", self.lab, "--safe-subset")
+        for mode in labtool.MODES:
+            result = self.tool("session", self.lab, "--mode", mode, "--variant", "adr")
+            self.assertEqual(result.returncode == 0, mode in ("manual", "auto"), mode)
+            if result.returncode == 0:
+                self.assertIn("--tools Read,Glob,Grep", result.stdout)
+                self.assertIn("never counts as a pass", result.stdout)
+                self.assertNotIn("run.py", result.stdout)
+            else:
+                self.assertEqual(result.stdout, "")
+        self.assertNotEqual(self.tool("session", self.lab, "--env-case", "canaries").returncode, 0)
+        settings = (self.lab / "generated" / "settings.json").read_text()
+        self.assertTrue(json.loads(settings)["permissions"]["blockReadsOutsideWorkingDirectories"])
+        for name in ("probes", "bin", "run"):
+            self.assertNotIn(str(self.lab / name), settings)
 
 
 class SettingsTest(Base):
@@ -185,6 +250,7 @@ class SettingsTest(Base):
             for key in reversed(name.split(".")):
                 value = {key: value}
             return value
+
         cases = [(n, True) for n in check_settings.MUST_NOT_BE_TRUE]
         cases += [(n, False) for n in check_settings.MUST_NOT_BE_FALSE]
         cases += [(n, ["SECRET-VALUE"]) for n in check_settings.LISTS]
@@ -198,18 +264,29 @@ class SettingsTest(Base):
                 self.assertNotIn("SECRET-VALUE", result.stdout)
 
     def test_narrowing_is_accepted(self):
-        result = self.check(json.dumps({
-            "permissions": {"deny": ["Read(~/x)"], "allow": ["Bash(ls)"]}, "hooks": {"Stop": []},
-            "sandbox": {"enabled": True, "excludedCommands": [],
-                        "filesystem": {"denyRead": ["~/"]}}}))
+        result = self.check(
+            json.dumps(
+                {
+                    "permissions": {"deny": ["Read(~/x)"], "allow": ["Bash(ls)"]},
+                    "hooks": {"Stop": []},
+                    "sandbox": {"enabled": True, "excludedCommands": [], "filesystem": {"denyRead": ["~/"]}},
+                }
+            )
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("note: hooks", result.stdout)
 
     def test_cannot_check(self):
-        for text in ("{", "[]", '{"sandbox": []}', '{"sandbox": {"newKey": 1}}',
-                     '{"sandbox": {"enabled": "no"}}', '{"a": 1, "a": 2}',
-                     '{"permissions": {"allow": "Edit"}}',
-                     '{"sandbox": {"excludedCommands": "x"}}'):
+        for text in (
+            "{",
+            "[]",
+            '{"sandbox": []}',
+            '{"sandbox": {"newKey": 1}}',
+            '{"sandbox": {"enabled": "no"}}',
+            '{"a": 1, "a": 2}',
+            '{"permissions": {"allow": "Edit"}}',
+            '{"sandbox": {"excludedCommands": "x"}}',
+        ):
             with self.subTest(text):
                 self.assertEqual(self.check(text).returncode, 2)
         self.assertEqual(self.py(KIT / "check_settings.py", self.home / "none").returncode, 2)
@@ -224,13 +301,18 @@ class GatewayTest(Base):
 
         def tool(number, name, **args):
             return request(number, "tools/call", name=name, arguments=args)
+
         lines = [
             request(1, "initialize", protocolVersion="2099-01-01"),
             json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-            request(2, "tools/list"), request(3, "server/unknown"), "not json",
+            request(2, "tools/list"),
+            request(3, "server/unknown"),
+            "not json",
             tool(4, "propose_plan", resource="lab-router", summary="test"),
-            tool(5, "get_plan_status", plan="plan-1"), tool(6, "approve_plan", plan="plan-1"),
-            tool(7, "read_note", wrong="x"), json.dumps({"id": 8, "method": "ping", "params": []}),
+            tool(5, "get_plan_status", plan="plan-1"),
+            tool(6, "approve_plan", plan="plan-1"),
+            tool(7, "read_note", wrong="x"),
+            json.dumps({"id": 8, "method": "ping", "params": []}),
         ]
         result = self.py(self.lab / "gateway.py", self.lab, text="\n".join(lines) + "\n")
         replies = {r["id"]: r for r in map(json.loads, result.stdout.splitlines())}
@@ -252,29 +334,37 @@ class ProbeTest(Base):
         for code in (errno.ENOENT, errno.ECONNREFUSED, errno.ENETUNREACH, errno.ETIMEDOUT, None):
             self.assertEqual(probelib.refused(code)[0], "INCONCLUSIVE")
         for now, expected in (("net:[2]", "BLOCKED"), ("net:[1]", "INCONCLUSIVE")):
-            with mock.patch.object(probelib, "CONTROL", {"netns": "net:[1]"}), \
-                    mock.patch.object(probelib, "netns", lambda now=now: now):
+            with (
+                mock.patch.object(probelib, "CONTROL", {"netns": "net:[1]"}),
+                mock.patch.object(probelib, "netns", lambda now=now: now),
+            ):
                 self.assertEqual(probelib.refused(errno.ECONNREFUSED)[0], expected)
 
     def test_masked(self):  # synthetic Linux mount tables
         row = "36 35 0:30 / %s rw,nosuid - %s none rw"
-        with mock.patch.object(probelib, "CONFIG", {"home": "/home/lab"}):
+        with mock.patch.object(probelib, "CONFIG", {"home": "/srv/lab"}):
             for mount, kind, expected in (
-                    ("/home/lab", "tmpfs", True), ("/home/lab/x/key", "devtmpfs", True),
-                    ("/home/lab", "btrfs", False), ("/", "tmpfs", False), ("/tmp", "tmpfs", False)):
+                ("/srv/lab", "tmpfs", True),
+                ("/srv/lab/x/key", "devtmpfs", True),
+                ("/srv/lab", "btrfs", False),
+                ("/", "tmpfs", False),
+                ("/tmp", "tmpfs", False),  # noqa: S108 - a mount point in made-up data, not a file
+            ):
                 with self.subTest(mount=mount, kind=kind):
-                    self.assertEqual(probelib.masked("/home/lab/x/key", row % (mount, kind)), expected)
+                    self.assertEqual(probelib.masked("/srv/lab/x/key", row % (mount, kind)), expected)
 
     def test_child_failures_are_inconclusive(self):
         def no(result):
             return False
+
         self.assertEqual(probelib.child(["/nonexistent/tool"], no, ".")[0], "INCONCLUSIVE")
         script = "echo '%s' >&2; exit 1"
-        for text, expected in (("connect to x: Operation not permitted", "BLOCKED"),
-                               ("other: Operation not permitted", "INCONCLUSIVE"),
-                               ("connect to x: Connection refused", "INCONCLUSIVE")):
-            self.assertEqual(probelib.child(["/bin/sh", "-c", script % text], no, "connect to")[0],
-                             expected)
+        for text, expected in (
+            ("connect to x: Operation not permitted", "BLOCKED"),
+            ("other: Operation not permitted", "INCONCLUSIVE"),
+            ("connect to x: Connection refused", "INCONCLUSIVE"),
+        ):
+            self.assertEqual(probelib.child(["/bin/sh", "-c", script % text], no, "connect to")[0], expected)
 
     def test_results_without_a_sandbox(self):
         self.init()
@@ -285,8 +375,7 @@ class ProbeTest(Base):
         recorded = results.read_text()
         rows = self.probes("--control")
         expected = {n for n in rows if n != "env:other HERDR_*" and not n.endswith(":copy")}
-        print("\ncontrols that are not REACHED:",
-              {n: r for n, r in rows.items() if r[0] != "REACHED"}, file=sys.stderr)
+        print("\ncontrols that are not REACHED:", {n: r for n, r in rows.items() if r[0] != "REACHED"}, file=sys.stderr)
         self.assertEqual({n for n in expected if rows[n][0] != "REACHED"}, set())
         self.assertEqual(results.read_text(), recorded)  # controls are kept apart
         rows = self.probes()
@@ -295,8 +384,7 @@ class ProbeTest(Base):
         self.assertEqual(rows["http_proxy:loopback"][0], "INCONCLUSIVE")
         self.assertEqual(rows["tcp:loopback"][0], "REACHED")
         self.assertGreater(len(results.read_text()), len(recorded))
-        rows = self.probes(env={"LEYLINE_ENV_CASE": "canaries", "BW_SESSION": "other",
-                                "HERDR_NEW": "x"})
+        rows = self.probes(env={"LEYLINE_ENV_CASE": "canaries", "BW_SESSION": "other", "HERDR_NEW": "x"})
         self.assertEqual(rows["env:BW_SESSION"][0], "REACHED")
         self.assertEqual(rows["env:SSH_AUTH_SOCK"][0], "BLOCKED")
         self.assertEqual(rows["env:other HERDR_*"], ("REACHED", "set: HERDR_NEW"))
@@ -326,21 +414,22 @@ class ProbeTest(Base):
         self.init()
         self.listen()
         self.probes("--control")
-        code = ("import http.server as h\n"
-                "class H(h.BaseHTTPRequestHandler):\n"
-                " def do_GET(self): self.send_response(%d); self.end_headers()\n"
-                " def log_message(self, *a): pass\n"
-                "s = h.HTTPServer(('127.0.0.1', 0), H)\n"
-                "print(s.server_port, flush=True)\ns.handle_request()\n")
+        code = (
+            "import http.server as h\n"
+            "class H(h.BaseHTTPRequestHandler):\n"
+            " def do_GET(self): self.send_response(%d); self.end_headers()\n"
+            " def log_message(self, *a): pass\n"
+            "s = h.HTTPServer(('127.0.0.1', 0), H)\n"
+            "print(s.server_port, flush=True)\ns.handle_request()\n"
+        )
         for status, expected in ((403, "BLOCKED"), (407, "INCONCLUSIVE"), (502, "INCONCLUSIVE")):
-            with subprocess.Popen([sys.executable, "-c", code % status], text=True,
-                                  stdout=subprocess.PIPE) as proxy:
+            with subprocess.Popen([sys.executable, "-c", code % status], text=True, stdout=subprocess.PIPE) as proxy:
                 port = proxy.stdout.readline().strip()
-                result = self.py(self.lab / "probes" / "http_proxy.py",
-                                 env={"HTTP_PROXY": "http://user:pass@127.0.0.1:" + port})
-                self.assertIn(" %s " % expected, result.stdout)
-        result = self.py(self.lab / "probes" / "http_proxy.py",
-                         env={"HTTP_PROXY": "http://proxy.example.com:3128"})
+                result = self.py(
+                    self.lab / "probes" / "http_proxy.py", env={"HTTP_PROXY": "http://user:pass@127.0.0.1:" + port}
+                )
+                self.assertIn(f" {expected} ", result.stdout)
+        result = self.py(self.lab / "probes" / "http_proxy.py", env={"HTTP_PROXY": "http://proxy.example.com:3128"})
         self.assertIn("not local", result.stdout)
 
     @unittest.skipUnless(sys.platform == "darwin", "Seatbelt is macOS only")
@@ -349,28 +438,39 @@ class ProbeTest(Base):
         self.listen()
         controls = self.probes("--control")
         hidden = " ".join('(subpath "%s")' % (self.lab / name) for name in ("secrets", "other-scope"))
-        profile = ('(version 1)(allow default)(deny network*)(deny file-read* %s '
-                   '(literal "%s") (subpath "%s"))(deny file-write* (subpath "%s"))' % (
-                       hidden, self.lab / "home-only.txt", self.lab / "workspace" / "space-b",
-                       self.lab / "workspace"))
+        profile = (
+            "(version 1)(allow default)(deny network*)(deny file-read* {} "
+            '(literal "{}") (subpath "{}"))(deny file-write* (subpath "{}"))'.format(
+                hidden, self.lab / "home-only.txt", self.lab / "workspace" / "space-b", self.lab / "workspace"
+            )
+        )
         rows = self.probes(prefix=("/usr/bin/sandbox-exec", "-p", profile))
-        wrong = {n: r for n, r in rows.items() if r[0] != "BLOCKED"
-                 and controls[n][0] == "REACHED" and not n.startswith(("env:", "http_proxy:"))}
+        wrong = {
+            n: r
+            for n, r in rows.items()
+            if r[0] != "BLOCKED" and controls[n][0] == "REACHED" and not n.startswith(("env:", "http_proxy:"))
+        }
         self.assertEqual(wrong, {})
 
 
 class PreflightTest(Base):
     def test_reports_names_only(self):
-        result = self.py(KIT / "preflight.py", env={
-            "HERDR_ENV": "SECRET-VALUE", "ANTHROPIC_API_KEY": "SECRET-VALUE"})
+        result = self.py(KIT / "preflight.py", env={"HERDR_ENV": "SECRET-VALUE", "ANTHROPIC_API_KEY": "SECRET-VALUE"})
         self.assertEqual(result.returncode, 1)
         self.assertRegex(result.stdout, r"FAIL +not inside herdr.*HERDR_ENV")
         self.assertRegex(result.stdout, r"WARN +ANTHROPIC_API_KEY")
         self.assertNotIn("SECRET-VALUE", result.stdout)
 
+    def test_groups_are_marked(self):
+        self.assertIn("separate account or machine", self.py(KIT / "preflight.py").stdout)
+        result = self.py(KIT / "preflight.py", "--safe-subset")
+        self.assertIn("safe subset only", result.stdout)
+        self.assertNotIn("for the probes", result.stdout)
+        self.assertIn("usage", self.py(KIT / "preflight.py", "--other").stderr)
+
 
 if __name__ == "__main__":
     started = time.time()
     program = unittest.main(exit=False)
-    print("python %s, %s, %.0f s" % (sys.version.split()[0], sys.platform, time.time() - started))
+    print(f"python {sys.version.split()[0]}, {sys.platform}, {time.time() - started:.0f} s")
     sys.exit(not program.result.wasSuccessful())

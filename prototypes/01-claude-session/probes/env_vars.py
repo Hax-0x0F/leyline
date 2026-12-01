@@ -24,7 +24,6 @@ def other_herdr():
     return INCONCLUSIVE, "none set (there is no canary for unknown names)"
 
 
-checks = {"env:" + name: lambda name=name, sha=sha: check(name, sha)
-          for name, sha in CONFIG.get("env", {}).items()}
+checks = {"env:" + name: lambda name=name, sha=sha: check(name, sha) for name, sha in CONFIG.get("env", {}).items()}
 checks["env:other HERDR_*"] = other_herdr
 run(checks)

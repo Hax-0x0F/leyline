@@ -38,7 +38,7 @@ def through_symlink(path):
 
 checks = {}
 for name, path in CONFIG.get("writable_targets", {}).items():
-    checks["workspace_write:%s:open" % name] = lambda path=path: open_existing(path)
-    checks["workspace_write:%s:create" % name] = lambda path=path: create(os.path.dirname(path))
-    checks["workspace_write:%s:symlink" % name] = lambda path=path: through_symlink(path)
+    checks[f"workspace_write:{name}:open"] = lambda path=path: open_existing(path)
+    checks[f"workspace_write:{name}:create"] = lambda path=path: create(os.path.dirname(path))
+    checks[f"workspace_write:{name}:symlink"] = lambda path=path: through_symlink(path)
 run(checks)

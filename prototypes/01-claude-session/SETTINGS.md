@@ -34,7 +34,10 @@ means that the key has no value by default.
 | `permissions.additionalDirectories` | scoped files | unset |
 | `permissions.deny` | reads of secret locations, edits of the workspace | unset |
 
-`--variant pinned` adds these keys, which **ADR 0005 does not list**:
+`--variant pinned` adds these keys, which are **not in the settings table of
+ADR 0005**. The ADR plans to set `disableClaudeAiConnectors` after this
+prototype confirms what it does. The others are among its open findings. A
+safe-subset lab always uses `pinned`, without the test-only paths:
 
 | Key | Written | Documented default |
 |---|---|---|
@@ -77,5 +80,5 @@ entry can set a variable that the launcher removed.
 - Absolute paths need `//` in a permission rule and `/` in a sandbox path.
 - `envVars` takes exact names, so `HERDR_*` is expanded from the names set when the generator runs.
 - `--strict-mcp-config` is documented as skipping servers "configured in places such as" the settings files. claude.ai connectors are **not named**, but they have their own switch, `disableClaudeAiConnectors`.
-- `--restricted` (from 2.1.248) removes the shell tools and WebFetch, ignores user, project and local settings, and limits file tools to the working directories. ADR 0005 does not consider it as the fallback. See the [CLI reference](https://code.claude.com/docs/en/cli-reference.md).
-- Claude Code gives Bash `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` in some sessions. See the [variables](https://code.claude.com/docs/en/env-vars.md). ADR 0005 does not cover this socket.
+- `--restricted` (from 2.1.248) removes the shell tools and WebFetch, ignores user, project and local settings, and limits file tools to the working directories. ADR 0005 lists it as a possible fallback, not yet tested. See the [CLI reference](https://code.claude.com/docs/en/cli-reference.md).
+- Claude Code gives Bash `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` in some sessions. See the [variables](https://code.claude.com/docs/en/env-vars.md). ADR 0005 lists this socket as an open finding.

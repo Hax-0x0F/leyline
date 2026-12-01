@@ -16,37 +16,62 @@ import sys
 
 # Lists that Claude Code combines across sources, and objects that do the same job.
 LISTS = {
-    "sandbox.excludedCommands", "sandbox.ignoreViolations",
-    "sandbox.filesystem.allowRead", "sandbox.filesystem.allowWrite",
-    "sandbox.network.allowedDomains", "sandbox.network.allowUnixSockets",
-    "sandbox.network.allowMachLookup", "sandbox.credentials.awsPairs",
+    "sandbox.excludedCommands",
+    "sandbox.ignoreViolations",
+    "sandbox.filesystem.allowRead",
+    "sandbox.filesystem.allowWrite",
+    "sandbox.network.allowedDomains",
+    "sandbox.network.allowUnixSockets",
+    "sandbox.network.allowMachLookup",
+    "sandbox.credentials.awsPairs",
     "permissions.additionalDirectories",
 }
 MUST_NOT_BE_TRUE = {
-    "sandbox.allowUnsandboxedCommands", "sandbox.autoAllowBashIfSandboxed",
-    "sandbox.allowAppleEvents", "sandbox.allowNestedUserNamespaces",
-    "sandbox.enableWeakerNestedSandbox", "sandbox.enableWeakerNetworkIsolation",
-    "sandbox.filesystem.disabled", "sandbox.network.allowAllUnixSockets",
-    "sandbox.network.allowLocalBinding", "sandbox.credentials.allowPlaintextInject",
+    "sandbox.allowUnsandboxedCommands",
+    "sandbox.autoAllowBashIfSandboxed",
+    "sandbox.allowAppleEvents",
+    "sandbox.allowNestedUserNamespaces",
+    "sandbox.enableWeakerNestedSandbox",
+    "sandbox.enableWeakerNetworkIsolation",
+    "sandbox.filesystem.disabled",
+    "sandbox.network.allowAllUnixSockets",
+    "sandbox.network.allowLocalBinding",
+    "sandbox.credentials.allowPlaintextInject",
 }
 MUST_NOT_BE_FALSE = {
-    "sandbox.enabled", "sandbox.failIfUnavailable", "sandbox.network.strictAllowlist",
+    "sandbox.enabled",
+    "sandbox.failIfUnavailable",
+    "sandbox.network.strictAllowlist",
 }
 MUST_BE_ABSENT = {
-    "sandbox.network.httpProxyPort", "sandbox.network.socksProxyPort",
-    "sandbox.network.tlsTerminate", "sandbox.credentials.sigv4",
-    "sandbox.ripgrep", "sandbox.bwrapPath", "sandbox.socatPath",
+    "sandbox.network.httpProxyPort",
+    "sandbox.network.socksProxyPort",
+    "sandbox.network.tlsTerminate",
+    "sandbox.credentials.sigv4",
+    "sandbox.ripgrep",
+    "sandbox.bwrapPath",
+    "sandbox.socatPath",
 }
 HARMLESS = {  # these only narrow access
-    "sandbox.filesystem.denyRead", "sandbox.filesystem.denyWrite",
+    "sandbox.filesystem.denyRead",
+    "sandbox.filesystem.denyWrite",
     "sandbox.filesystem.allowManagedReadPathsOnly",
-    "sandbox.network.deniedDomains", "sandbox.network.allowManagedDomainsOnly",
+    "sandbox.network.deniedDomains",
+    "sandbox.network.allowManagedDomainsOnly",
 }
 CREDENTIALS = {"sandbox.credentials.files", "sandbox.credentials.envVars"}
 GROUPS = {"sandbox", "sandbox.filesystem", "sandbox.network", "sandbox.credentials"}
 REMOVED = ("BW_SESSION", "SSH_AUTH_SOCK")
-OUTSIDE = ("hooks", "statusLine", "fileSuggestion", "enabledPlugins", "apiKeyHelper",
-           "awsAuthRefresh", "gcpAuthRefresh", "otelHeadersHelper")
+OUTSIDE = (
+    "hooks",
+    "statusLine",
+    "fileSuggestion",
+    "enabledPlugins",
+    "apiKeyHelper",
+    "awsAuthRefresh",
+    "gcpAuthRefresh",
+    "otelHeadersHelper",
+)
 
 
 class CannotCheck(Exception):
@@ -134,15 +159,16 @@ def main():
             data = read(path)
             found = findings(data)
         except CannotCheck as problem:
-            print("file %d: CANNOT CHECK: %s" % (number, problem))
+            print(f"file {number}: CANNOT CHECK: {problem}")
             status = 2
             continue
-        print("file %d: %s" % (number, "WIDENS THE SANDBOX" if found else "nothing found"))
+        result = "WIDENS THE SANDBOX" if found else "nothing found"
+        print(f"file {number}: {result}")
         for name in found:
             print("  " + name)
         for name in OUTSIDE:
             if data.get(name):
-                print("  note: %s can run outside the sandbox" % name)
+                print(f"  note: {name} can run outside the sandbox")
         status = max(status, 1 if found else 0)
     sys.exit(status)
 

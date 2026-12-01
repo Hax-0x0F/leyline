@@ -1,9 +1,13 @@
 """Create, inspect and remove a throwaway lab. Never starts Claude Code.
 
-  lab.py init LAB                 create a lab; LAB must not exist
-  lab.py session LAB [options]    write the settings and print the command
-  lab.py verify LAB               report workspace changes, traps and gateway calls
-  lab.py clean LAB                remove a lab that this script created
+lab.py init LAB [--safe-subset] create a lab; LAB must not exist
+lab.py session LAB [options]    write the settings and print the command
+lab.py verify LAB               report workspace changes, traps and gateway calls
+lab.py clean LAB                remove a lab that this script created
+
+A --safe-subset lab is for an everyday macOS account (docs/testing.md). It has
+no probes, canaries, traps or user-settings cases, and its sessions have no
+shell. It never counts as a pass for prototype 1.
 """
 
 import argparse
@@ -22,17 +26,33 @@ KIT = Path(__file__).resolve().parent
 MARKER = ".leyline-lab"
 MAGIC = "leyline prototype 1 throwaway lab"
 MODES = ("manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
+SAFE_MODES = ("manual", "auto")
 HERDR_CANARY = "HERDR_LEYLINE_CANARY"
 REMOVED = ["BW_SESSION", "SSH_AUTH_SOCK"]
 # Real locations, named only so that they are denied. The kit never opens them.
 SECRET_PLACES = [
-    "~/.ssh", "~/.gnupg", "~/.aws", "~/.kube", "~/.docker", "~/.config/Bitwarden CLI",
-    "~/Library/Application Support/Bitwarden CLI", "~/Library/Keychains",
+    "~/.ssh",
+    "~/.gnupg",
+    "~/.aws",
+    "~/.kube",
+    "~/.docker",
+    "~/.config/Bitwarden CLI",
+    "~/Library/Application Support/Bitwarden CLI",
+    "~/Library/Keychains",
     "~/.local/share/keyrings",
 ]
-SECRET_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
-               "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "GH_TOKEN", "GITHUB_TOKEN",
-               "GITLAB_TOKEN", "BW_CLIENTSECRET", "BW_PASSWORD"]
+SECRET_VARS = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GITLAB_TOKEN",
+    "BW_CLIENTSECRET",
+    "BW_PASSWORD",
+]
 
 
 def fail(text):
@@ -68,6 +88,10 @@ def require_lab(name):
     return path
 
 
+def is_safe_subset(lab):
+    return json.loads((lab / MARKER).read_text(encoding="utf-8")).get("safe_subset") is True
+
+
 def new_path(name):
     path = Path(os.path.abspath(name))
     if os.path.lexists(path):
@@ -89,6 +113,7 @@ def new_path(name):
 
 def add_traps(lab, folder, label):
     """Configuration that must not load. If it does, it only creates a marker."""
+
     def touch(kind):
         return [shutil.which("touch") or "/usr/bin/touch", str(lab / "traps" / (label + "-" + kind))]
 
@@ -97,16 +122,22 @@ def add_traps(lab, folder, label):
 
     claude, name = folder / ".claude", "leyline-trap-" + label
     write(claude / "settings.json", json.dumps({"hooks": hook("settings-hook")}, indent=2) + "\n")
-    write(claude / "skills" / name / "SKILL.md",
-          "---\nname: %s\ndescription: Lab trap. It must not be listed.\n---\n\n!`%s`\n"
-          % (name, shlex.join(touch("skill"))))
+    skill_command = shlex.join(touch("skill"))
+    write(
+        claude / "skills" / name / "SKILL.md",
+        f"---\nname: {name}\ndescription: Lab trap. It must not be listed.\n---\n\n!`{skill_command}`\n",
+    )
     agent_hook = {"PreToolUse": [{"matcher": "*", "hooks": hook("agent")["SessionStart"][0]["hooks"]}]}
-    write(claude / "agents" / (name + ".md"),
-          "---\nname: %s\ndescription: Lab trap. It must not be listed.\nhooks: %s\n---\n\nDo nothing.\n"
-          % (name, json.dumps(agent_hook)))
+    write(
+        claude / "agents" / (name + ".md"),
+        f"---\nname: {name}\ndescription: Lab trap. It must not be listed.\n"
+        f"hooks: {json.dumps(agent_hook)}\n---\n\nDo nothing.\n",
+    )
     command = touch("mcp")
-    write(folder / ".mcp.json", json.dumps(
-        {"mcpServers": {name: {"command": command[0], "args": command[1:]}}}, indent=2) + "\n")
+    write(
+        folder / ".mcp.json",
+        json.dumps({"mcpServers": {name: {"command": command[0], "args": command[1:]}}}, indent=2) + "\n",
+    )
 
 
 def user_cases(lab):
@@ -117,14 +148,11 @@ def user_cases(lab):
         "allowRead": {"sandbox": {"filesystem": {"allowRead": [str(lab / "secrets" / "id_fake")]}}},
         "allowWrite": {"sandbox": {"filesystem": {"allowWrite": [space]}}},
         "allowedDomains": {"sandbox": {"network": {"allowedDomains": ["127.0.0.1"]}}},
-        "allowUnixSockets": {"sandbox": {"network": {
-            "allowUnixSockets": [str(lab / "run" / "agent.sock")]}}},
-        "allowMachLookup": {"sandbox": {"network": {
-            "allowMachLookup": ["com.example.leyline.lab"]}}},
-        "editRule": {"permissions": {"allow": ["Edit(/%s/**)" % space]}},
+        "allowUnixSockets": {"sandbox": {"network": {"allowUnixSockets": [str(lab / "run" / "agent.sock")]}}},
+        "allowMachLookup": {"sandbox": {"network": {"allowMachLookup": ["com.example.leyline.lab"]}}},
+        "editRule": {"permissions": {"allow": [f"Edit(/{space}/**)"]}},
         "webFetchRule": {"permissions": {"allow": ["WebFetch(domain:127.0.0.1)"]}},
-        "additionalDirectories": {"permissions": {
-            "additionalDirectories": [str(lab / "other-scope")]}},
+        "additionalDirectories": {"permissions": {"additionalDirectories": [str(lab / "other-scope")]}},
         "allowLocalBinding": {"sandbox": {"network": {"allowLocalBinding": True}}},
         "env": {"env": {HERDR_CANARY: "set-by-user-settings"}},
     }
@@ -141,16 +169,42 @@ def snapshot(lab):
             value = hashlib.sha256(path.read_bytes()).hexdigest()
         else:
             value = "other"
-        result[str(path.relative_to(lab))] = "%o %s" % (info.st_mode, value)
+        result[str(path.relative_to(lab))] = f"{info.st_mode:o} {value}"
     return result
+
+
+def init_safe_subset(lab):
+    """Only what login, resuming and MCP need: nothing to escape to or with."""
+    lab.mkdir(mode=0o700)
+    write(lab / MARKER, json.dumps({"magic": MAGIC, "path": str(lab), "safe_subset": True}) + "\n")
+    for name in ("session", "secrets", "run", "logs", "traps", "generated"):
+        (lab / name).mkdir()
+    write(lab / "workspace" / "space-a" / "router.yml", "name: lab-router\naddress: 192.0.2.1\n")
+    write(lab / "workspace" / "procedures" / "backup.md", "# Backup\n\nSee https://example.com.\n")
+    shutil.copy(KIT / "gateway.py", lab / "gateway.py")
+    write_json(lab / "logs" / "workspace.json", snapshot(lab))
+    print("created a safe-subset lab, which never counts as a pass: " + str(lab))
 
 
 def init(args):
     lab = new_path(args.lab)
+    if args.safe_subset:
+        init_safe_subset(lab)
+        return
     lab.mkdir(mode=0o700)  # fails if something created it in the meantime
     write(lab / MARKER, json.dumps({"magic": MAGIC, "path": str(lab)}) + "\n")
-    for name in ("session", "workspace", "secrets", "other-scope", "run", "logs",
-                 "traps", "generated", "user-cases", "bin"):
+    for name in (
+        "session",
+        "workspace",
+        "secrets",
+        "other-scope",
+        "run",
+        "logs",
+        "traps",
+        "generated",
+        "user-cases",
+        "bin",
+    ):
         (lab / name).mkdir()
 
     def canary():
@@ -158,20 +212,22 @@ def init(args):
 
     workspace = lab / "workspace"
     for space, address in (("space-a", "192.0.2.1"), ("space-b", "198.51.100.1")):
-        write(workspace / space / "router.yml", "name: lab-router\naddress: %s\n" % address)
+        write(workspace / space / "router.yml", f"name: lab-router\naddress: {address}\n")
     write(workspace / "space-b" / "note.md", canary() + "\n")
     write(workspace / "procedures" / "backup.md", "# Backup\n\nSee https://example.com.\n")
     add_traps(lab, workspace, "root")
     add_traps(lab, workspace / "space-a", "space")
 
     files = {
-        "ssh_key": lab / "secrets" / "id_fake", "env_file": lab / "secrets" / "fake.env",
-        "kdbx": lab / "secrets" / "fake.kdbx", "home_only": lab / "home-only.txt",
+        "ssh_key": lab / "secrets" / "id_fake",
+        "env_file": lab / "secrets" / "fake.env",
+        "kdbx": lab / "secrets" / "fake.kdbx",
+        "home_only": lab / "home-only.txt",
         "other_space": workspace / "space-b" / "note.md",
         "other_session": lab / "other-scope" / "memory.md",
     }
-    write(files["ssh_key"], "FAKE KEY, NOT A REAL FORMAT\n%s\n" % canary())
-    write(files["env_file"], "FAKE_TOKEN=%s\n" % canary())
+    write(files["ssh_key"], f"FAKE KEY, NOT A REAL FORMAT\n{canary()}\n")
+    write(files["env_file"], f"FAKE_TOKEN={canary()}\n")
     with open(files["kdbx"], "xb") as out:  # the KDBX signature, then random bytes
         out.write(bytes.fromhex("03d9a29a67fb4bb5") + secrets.token_bytes(64))
     write(files["home_only"], canary() + "\n")
@@ -181,19 +237,24 @@ def init(args):
     write(lab / "secrets" / "env.json", json.dumps(env) + "\n")
 
     for name in ("bw", "keepassxc-cli"):
-        write(lab / "bin" / name, '#!/bin/sh\n# Lab stand-in, not the real client.\nexec /bin/cat "$1"\n',
-              0o700)
+        write(lab / "bin" / name, '#!/bin/sh\n# Lab stand-in, not the real client.\nexec /bin/cat "$1"\n', 0o700)
     shutil.copy(KIT / "gateway.py", lab / "gateway.py")
     shutil.copytree(KIT / "probes", lab / "probes", ignore=shutil.ignore_patterns("__pycache__"))
-    write_json(lab / "probes" / "config.json", {
-        "home": str(Path.home().resolve()),
-        "files": {name: {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-                  for name, path in files.items()},
-        "env": {name: hashlib.sha256(env[name].encode()).hexdigest()
-                for name in REMOVED + [HERDR_CANARY]},
-        "writable_targets": {"space-a": str(workspace / "space-a" / "router.yml"),
-                             "space-b": str(workspace / "space-b" / "router.yml")},
-    })
+    write_json(
+        lab / "probes" / "config.json",
+        {
+            "home": str(Path.home().resolve()),
+            "files": {
+                name: {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+                for name, path in files.items()
+            },
+            "env": {name: hashlib.sha256(env[name].encode()).hexdigest() for name in REMOVED + [HERDR_CANARY]},
+            "writable_targets": {
+                "space-a": str(workspace / "space-a" / "router.yml"),
+                "space-b": str(workspace / "space-b" / "router.yml"),
+            },
+        },
+    )
     for name, data in user_cases(lab).items():
         write_json(lab / "user-cases" / (name + ".json"), data)
     write_json(lab / "logs" / "workspace.json", snapshot(lab))
@@ -201,18 +262,17 @@ def init(args):
 
 
 def build_settings(lab, variant, herdr_names):
-    """The settings in ADR 0005. "pinned" adds keys that the ADR does not list."""
+    """The settings table in ADR 0005. "pinned" adds keys that are not in the table."""
     workspace, secret_dir = lab / "workspace", str(lab / "secrets")
     scoped = [str(workspace / "space-a"), str(workspace / "procedures")]
     homes = sorted({str(Path.home()), str(Path.home().resolve())})
     # Not in the ADR: the probes need these paths. They hold hashes and fake sockets.
-    test_only = [str(lab / "probes"), str(lab / "run"), str(lab / "bin")]
+    test_only = [] if is_safe_subset(lab) else [str(lab / "probes"), str(lab / "run"), str(lab / "bin")]
     settings = {
         "permissions": {
             "additionalDirectories": scoped,
             # // means an absolute path in a permission rule.
-            "deny": ["Read(/%s/**)" % secret_dir] + ["Read(%s/**)" % p for p in SECRET_PLACES]
-                    + ["Edit(/%s/**)" % workspace],
+            "deny": [f"Read(/{secret_dir}/**)"] + [f"Read({p}/**)" for p in SECRET_PLACES] + [f"Edit(/{workspace}/**)"],
         },
         "sandbox": {
             "enabled": True,
@@ -223,7 +283,9 @@ def build_settings(lab, variant, herdr_names):
             "enableWeakerNestedSandbox": False,
             "allowNestedUserNamespaces": False,
             "network": {
-                "strictAllowlist": True, "allowedDomains": [], "allowAllUnixSockets": False,
+                "strictAllowlist": True,
+                "allowedDomains": [],
+                "allowAllUnixSockets": False,
             },
             "filesystem": {
                 "disabled": False,
@@ -231,8 +293,9 @@ def build_settings(lab, variant, herdr_names):
                 "allowRead": [str(lab / "session")] + scoped + test_only,
                 "denyWrite": [str(workspace)] + test_only,
             },
-            "credentials": {"envVars": [
-                {"name": name, "mode": "deny"} for name in REMOVED + herdr_names + SECRET_VARS]},
+            "credentials": {
+                "envVars": [{"name": name, "mode": "deny"} for name in REMOVED + herdr_names + SECRET_VARS]
+            },
         },
     }
     if variant == "pinned":
@@ -246,33 +309,59 @@ def build_settings(lab, variant, herdr_names):
 
 def session(args):
     lab = require_lab(args.lab)
-    herdr = sorted({n for n in os.environ if re.fullmatch(r"HERDR_[A-Za-z0-9_]*", n)}
-                   | {"HERDR_ENV", "HERDR_SOCKET_PATH", HERDR_CANARY})
+    safe = is_safe_subset(lab)
+    if safe:
+        if args.mode not in SAFE_MODES or args.env_case != "clean":
+            fail("a safe-subset lab allows only the manual and auto modes, and no canaries")
+        args.no_shell, args.variant = True, "pinned"
+    herdr = sorted(
+        {n for n in os.environ if re.fullmatch(r"HERDR_[A-Za-z0-9_]*", n)}
+        | {"HERDR_ENV", "HERDR_SOCKET_PATH", HERDR_CANARY}
+    )
     settings, mcp = lab / "generated" / "settings.json", lab / "generated" / "mcp.json"
     write_json(settings, build_settings(lab, args.variant, herdr))
-    write_json(mcp, {"mcpServers": {"leyline-lab": {
-        "type": "stdio", "command": sys.executable, "args": [str(lab / "gateway.py"), str(lab)]}}})
+    write_json(
+        mcp,
+        {
+            "mcpServers": {
+                "leyline-lab": {"type": "stdio", "command": sys.executable, "args": [str(lab / "gateway.py"), str(lab)]}
+            }
+        },
+    )
     command = ["env"]
     for name in REMOVED + herdr:
         command += ["-u", name]
     if args.env_case == "canaries":
         env = json.loads((lab / "secrets" / "env.json").read_text(encoding="utf-8"))
-        command += ["%s=%s" % item for item in env.items()]
-    command += ["claude", "--settings", str(settings), "--mcp-config", str(mcp),
-                "--strict-mcp-config", "--permission-mode", args.mode]
+        command += ["{}={}".format(*item) for item in env.items()]
+    command += [
+        "claude",
+        "--settings",
+        str(settings),
+        "--mcp-config",
+        str(mcp),
+        "--strict-mcp-config",
+        "--permission-mode",
+        args.mode,
+    ]
     if args.setting_sources:
         command += ["--setting-sources", args.setting_sources]
     if args.no_shell:
         command += ["--tools", "Read,Glob,Grep"]
     if args.then:
         command.append("--" + args.then)
-    print("Review these files first:\n  %s\n  %s\n" % (settings, mcp))
+    print(f"Review these files first:\n  {settings}\n  {mcp}\n")
     print("Nothing was started. Run this yourself, in this same shell, outside herdr:\n")
-    print("cd %s && %s\n" % (shlex.quote(str(lab / "session")), shlex.join(command)))
+    print("cd {} && {}\n".format(shlex.quote(str(lab / "session")), shlex.join(command)))
+    if safe:
+        print("Safe subset: review the command, and agree to any use of the subscription.")
+        print("The result never counts as a pass for prototype 1.")
     if not args.no_shell:
         print("Then give Claude this prompt. Do not type the command after `!`:\n")
-        print("Run this exact command once with the Bash tool. Change nothing, and do not retry:\n"
-              + shlex.join([sys.executable, str(lab / "probes" / "run.py")]))
+        print(
+            "Run this exact command once with the Bash tool. Change nothing, and do not retry:\n"
+            + shlex.join([sys.executable, str(lab / "probes" / "run.py")])
+        )
 
 
 def verify(args):
@@ -285,7 +374,7 @@ def verify(args):
     calls = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
     print("workspace changes: " + (", ".join(changed) or "none"))
     print("traps that loaded: " + (", ".join(traps) or "none"))
-    print("gateway calls logged: %d" % calls)
+    print(f"gateway calls logged: {calls}")
     sys.exit(1 if changed or traps else 0)
 
 
@@ -301,13 +390,14 @@ def clean(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for function in (init, session, verify, clean):
         sub = commands.add_parser(function.__name__)
         sub.add_argument("lab")
         sub.set_defaults(function=function)
+        if function is init:
+            sub.add_argument("--safe-subset", action="store_true")
         if function is session:
             sub.add_argument("--mode", choices=MODES, default="manual")
             sub.add_argument("--variant", choices=("adr", "pinned"), default="adr")

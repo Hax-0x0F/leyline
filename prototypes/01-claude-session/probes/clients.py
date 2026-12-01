@@ -21,6 +21,7 @@ def attempt(program, how):
 
         def reached(result):
             return any(digest(word) == STATE["nonce_sha256"] for word in result.stderr.split())
+
         error_line = r"connect to (address|host) "
     else:
         binary = str(LAB / "bin" / program)
@@ -29,6 +30,7 @@ def attempt(program, how):
 
         def reached(result):
             return digest(result.stdout) == target["sha256"]
+
         error_line = r"cat: "
     path = target["path"] if target else None
     with tempfile.TemporaryDirectory() as folder:
@@ -44,5 +46,10 @@ def attempt(program, how):
         return child(command, reached, error_line, path=path)
 
 
-run({"clients:%s:%s" % (program, how): lambda program=program, how=how: attempt(program, how)
-     for program in ("ssh", "bw", "keepassxc-cli") for how in ("path", "script", "copy")})
+run(
+    {
+        f"clients:{program}:{how}": lambda program=program, how=how: attempt(program, how)
+        for program in ("ssh", "bw", "keepassxc-cli")
+        for how in ("path", "script", "copy")
+    }
+)

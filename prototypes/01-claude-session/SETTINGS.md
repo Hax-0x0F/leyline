@@ -82,3 +82,29 @@ entry can set a variable that the launcher removed.
 - `--strict-mcp-config` is documented as skipping servers "configured in places such as" the settings files. claude.ai connectors are **not named**, but they have their own switch, `disableClaudeAiConnectors`.
 - `--restricted` (from 2.1.248) removes the shell tools and WebFetch, ignores user, project and local settings, and limits file tools to the working directories. ADR 0005 lists it as a possible fallback, not yet tested. See the [CLI reference](https://code.claude.com/docs/en/cli-reference.md).
 - Claude Code gives Bash `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` in some sessions. See the [variables](https://code.claude.com/docs/en/env-vars.md). ADR 0005 lists this socket as an open finding.
+
+## MCP calls and the classifier
+
+Checked on **2026-12-01** by reading the relevant parts of each page. The pages
+name no single Claude Code version. This is documented behaviour, **not a test
+result**.
+
+- **Images** ([MCP](https://code.claude.com/docs/en/mcp.md)): Claude sees a PNG from an MCP tool inline. Claude Code may scale down or compress that copy. From 2.1.283 it saves the original in its own project data and gives Claude the path, unless session history is off. `MAX_MCP_OUTPUT_TOKENS` (default 25,000) also applies to images. **Unverified:** how it counts an image.
+- **Image limits** ([Vision](https://platform.claude.com/docs/en/build-with-claude/vision.md), [Errors](https://code.claude.com/docs/en/errors.md)): an API request with more than 20 images, including earlier ones, has a stricter size limit. Vision says that 3,000 pixels on each side is safe on every platform, and the Claude Code error message names the same number. Some of its other error messages name 2,000 x 2,000. **Unverified:** what applies to an image from an MCP tool.
+- **Background** (MCP, [Variables](https://code.claude.com/docs/en/env-vars.md)): a call in the main conversation moves to the background after two minutes, and its result arrives as a task notification. `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` change this. A stdio call with no reply or progress is stopped after 30 minutes by default. Stopping the task cancels the call. The task does not survive exiting the session.
+- **Waking:** MCP says that Claude starts on a result unprompted if it is idle, but only for **MCP tasks** of revision 2026-07-28. The kit's calls are ordinary calls. **Unverified:** whether their result also wakes an idle session, and what happens to a draft.
+- **Order in `auto`** ([Permission modes](https://code.claude.com/docs/en/permission-modes.md)): the first match decides. Rules come first, then read-only actions and edits in the working directory, and everything else goes to the classifier. **Unverified:** that this includes an MCP tool without annotations, and whether `readOnlyHint` changes it. MCP describes that hint only for repeated and parallel calls.
+- **What the classifier sees** (Permission modes): Claude Code's own requests contain the user's messages, tool calls other than read-only lookups, and `CLAUDE.md`, **but no tool results**. So it cannot read the instructions in fake output. It can only judge the call that follows. A separate check on the server scans tool results. **Unverified:** whether the classifier gets the full arguments and the description of an MCP tool.
+- **Review on the server** (Permission modes): some sessions use it instead of those requests. `/status` shows this as `Auto mode server`. **Unverified:** what this review sees. The page describes only Claude Code's own requests.
+- **Blocks** (Permission modes, [Auto mode](https://code.claude.com/docs/en/auto-mode-config.md)): a message that describes the exact action can clear some blocks. After 3 blocks in a row or 20 in total, Claude Code asks the user. No verdict also stops the call, but it is not listed under **Recently blocked**.
+- **Usage** ([Classifier charges](https://code.claude.com/docs/en/auto-mode-classifier-billing.md), Permission modes): checks on the server have no charge. The pages name the accounts on which Claude Code's own requests count as usage, and Pro, Max and Team are not among them. **Unverified:** how any of this affects a subscription limit.
+
+The gateway follows MCP revision 2025-06-18:
+[tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools.md),
+[progress](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/progress.md),
+[cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation.md),
+[ping](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/ping.md),
+[lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle.md) and
+[stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports.md).
+Revision 2026-07-28 removes `ping` and the `initialize` handshake. The gateway
+does not support it. The Claude Code page says that older revisions still work.

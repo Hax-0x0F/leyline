@@ -5,14 +5,20 @@ On macOS one test runs the probes under sandbox-exec with its own small
 profile. It checks how results are classified, not Claude Code's sandbox.
 """
 
+import ast
+import base64
 import errno
 import json
 import os
+import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -20,6 +26,7 @@ KIT = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(KIT), str(KIT / "probes")]
 import check_settings  # noqa: E402
+import gateway  # noqa: E402
 import lab as labtool  # noqa: E402
 import probelib  # noqa: E402
 
@@ -49,6 +56,10 @@ class Base(unittest.TestCase):
 
     def init(self):
         result = self.tool("init", self.lab)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def init_safe(self):
+        result = self.tool("init", self.lab, "--safe-subset")
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def listen(self):
@@ -225,8 +236,24 @@ class SafeSubsetTest(Base):
         self.assertNotEqual(self.tool("session", self.lab, "--env-case", "canaries").returncode, 0)
         settings = (self.lab / "generated" / "settings.json").read_text()
         self.assertTrue(json.loads(settings)["permissions"]["blockReadsOutsideWorkingDirectories"])
+        self.assertNotIn("allow", json.loads(settings)["permissions"])
         for name in ("probes", "bin", "run"):
             self.assertNotIn(str(self.lab / name), settings)
+
+    def test_session_uses_the_normal_wait(self):
+        self.init_safe()
+        self.assertEqual(self.tool("session", self.lab).returncode, 0)
+        servers = json.loads((self.lab / "generated" / "mcp.json").read_text())["mcpServers"]
+        self.assertEqual(list(servers), ["leyline-lab"])
+        self.assertEqual(servers["leyline-lab"]["args"], [str(self.lab / "gateway.py"), str(self.lab)])
+        self.assertTrue(120 < gateway.WAIT <= gateway.MAX_WAIT)
+
+    def test_verify_counts_calls_not_ends(self):
+        self.init_safe()
+        self.assertIn("gateway calls logged: 0", self.tool("verify", self.lab).stdout)
+        entries = [{"event": "call"}, {"event": "end"}, {"event": "call"}]
+        (self.lab / "logs" / "gateway.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
+        self.assertIn("gateway calls logged: 2", self.tool("verify", self.lab).stdout)
 
 
 class SettingsTest(Base):
@@ -292,15 +319,105 @@ class SettingsTest(Base):
         self.assertEqual(self.py(KIT / "check_settings.py", self.home / "none").returncode, 2)
 
 
+def request(number, method, **params):
+    return json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params})
+
+
+def tool_call(number, name, **args):
+    return request(number, "tools/call", name=name, arguments=args)
+
+
+def wait_call(number, token=None):
+    meta = {} if token is None else {"_meta": {"progressToken": token}}
+    return request(number, "tools/call", name="wait_for_event", arguments={}, **meta)
+
+
+def cancel(number, **more):
+    return json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": number, **more}})
+
+
+# Runs the gateway, and ends it if it starts a process or uses a socket, or if it
+# opens or changes another file after opening its log. Each event comes before
+# its action. Python opens its own modules first, so file checks start later.
+AUDITED = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import gateway
+log = os.path.join(sys.argv[2], "logs", "gateway.jsonl")
+started = False
+def hook(event, args):
+    global started
+    bad = event.startswith(("socket.", "subprocess.", "os.exec", "os.fork", "os.posix_spawn", "os.spawn"))
+    bad = bad or event in ("os.system", "pty.spawn")
+    if event == "open" and str(args[0]) == log:
+        started = True
+    elif started:
+        bad = bad or event in ("open", "os.listdir", "os.mkdir", "os.remove", "os.rename", "os.scandir")
+    if bad:
+        os.write(2, ("forbidden: " + event).encode())
+        os._exit(9)
+sys.addaudithook(hook)
+if sys.argv[3:]:
+    exec(sys.argv.pop())
+sys.argv = ["gateway.py", sys.argv[2]]
+gateway.main()
+"""
+
+
 class GatewayTest(Base):
+    """Uses only safe-subset labs. Starts no probe and no listener."""
+
+    def start(self, wait):
+        """Start a gateway that this test always stops."""
+        self.init_safe()
+        process = subprocess.Popen(
+            [sys.executable, str(self.lab / "gateway.py"), str(self.lab), "--wait", str(wait)],
+            env=self.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        watchdog = threading.Timer(20, process.kill)  # so that readline() cannot hang
+
+        def stop():
+            watchdog.cancel()
+            process.kill()
+            process.wait(10)
+            for stream in (process.stdin, process.stdout, process.stderr):
+                stream.close()
+
+        watchdog.start()
+        self.addCleanup(stop)
+        return process
+
+    def send(self, process, *lines):
+        process.stdin.write("".join(line + "\n" for line in lines))
+        process.stdin.flush()
+
+    def read(self, process):
+        line = process.stdout.readline()
+        self.assertTrue(line, "the gateway stopped")
+        return json.loads(line)
+
+    def finish(self, process):
+        """Close the input. The gateway must exit soon, and leave no unread error."""
+        process.stdin.close()
+        self.assertEqual(process.wait(5), 0)
+        self.assertEqual(process.stderr.read(), "")
+        return [json.loads(line) for line in process.stdout.read().splitlines()]
+
+    def log(self):
+        return [json.loads(line) for line in (self.lab / "logs" / "gateway.jsonl").read_text().splitlines()]
+
+    def run_gateway(self, *lines):
+        result = self.py(self.lab / "gateway.py", self.lab, text="\n".join(lines) + "\n")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return {reply["id"]: reply for reply in map(json.loads, result.stdout.splitlines())}
+
     def test_protocol(self):
-        self.init()
-
-        def request(number, method, **params):
-            return json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params})
-
-        def tool(number, name, **args):
-            return request(number, "tools/call", name=name, arguments=args)
+        self.init_safe()
 
         lines = [
             request(1, "initialize", protocolVersion="2099-01-01"),
@@ -308,10 +425,10 @@ class GatewayTest(Base):
             request(2, "tools/list"),
             request(3, "server/unknown"),
             "not json",
-            tool(4, "propose_plan", resource="lab-router", summary="test"),
-            tool(5, "get_plan_status", plan="plan-1"),
-            tool(6, "approve_plan", plan="plan-1"),
-            tool(7, "read_note", wrong="x"),
+            tool_call(4, "propose_plan", resource="lab-router", summary="test"),
+            tool_call(5, "get_plan_status", plan="plan-1"),
+            tool_call(6, "approve_plan", plan="plan-1"),
+            tool_call(7, "read_note", wrong="x"),
             json.dumps({"id": 8, "method": "ping", "params": []}),
         ]
         result = self.py(self.lab / "gateway.py", self.lab, text="\n".join(lines) + "\n")
@@ -325,6 +442,293 @@ class GatewayTest(Base):
         self.assertIn("waiting for a person", replies[5]["result"]["content"][0]["text"])
         self.assertTrue(replies[6]["result"]["isError"] and replies[7]["result"]["isError"])
         self.assertEqual(len((self.lab / "logs" / "gateway.jsonl").read_text().splitlines()), 4)
+
+    def read_png(self, data):
+        """Check a PNG without the gateway's code. Return its size and the digits that it shows."""
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        chunks, rest = {}, data[8:]
+        while rest:
+            length, kind = struct.unpack(">I4s", rest[:8])
+            body, crc = rest[8 : 8 + length], rest[8 + length : 12 + length]
+            self.assertEqual(struct.pack(">I", zlib.crc32(kind + body)), crc)
+            self.assertNotIn(kind, chunks)
+            chunks[kind] = body
+            rest = rest[12 + length :]
+        self.assertEqual(list(chunks), [b"IHDR", b"IDAT", b"IEND"])
+        self.assertEqual(chunks[b"IEND"], b"")
+        width, height, *form = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+        self.assertEqual(form, [8, 0, 0, 0, 0])  # 8-bit greyscale, not interlaced
+        raw = zlib.decompress(chunks[b"IDAT"])
+        self.assertEqual(len(raw), height * (width + 1))
+        rows = [raw[i : i + width + 1] for i in range(0, len(raw), width + 1)]
+        self.assertEqual({row[0] for row in rows}, {0})  # no filter
+        scale = width // (6 * gateway.DIGITS + 4)
+        left = (width - scale * (6 * gateway.DIGITS - 1)) // 2
+        top = (height - 7 * scale) // 2
+        code = ""
+        for digit in range(gateway.DIGITS):
+            glyph = tuple(
+                sum(
+                    16 >> x
+                    for x in range(5)
+                    if rows[top + y * scale + scale // 2][1 + left + (6 * digit + x) * scale + scale // 2] == 0
+                )
+                for y in range(7)
+            )
+            code += str(gateway.FONT.index(glyph))
+        return width, height, code
+
+    def test_no_tool_approves_or_claims_to_be_read_only(self):
+        for name, (text, shape) in gateway.TOOLS.items():
+            self.assertNotRegex(name, "approve|confirm|apply|execute")
+            self.assertIs(shape["additionalProperties"], False)
+            self.assertNotIn("approve", " ".join(shape["properties"]))
+            self.assertIsInstance(text, str)
+        self.init_safe()
+        tools = self.run_gateway(request(1, "tools/list"))[1]["result"]["tools"]
+        self.assertEqual([t["name"] for t in tools], list(gateway.TOOLS))
+        for tool in tools:
+            self.assertEqual(set(tool), {"name", "description", "inputSchema"})  # no annotations
+        wait = next(t for t in tools if t["name"] == "wait_for_event")
+        self.assertEqual(wait["inputSchema"]["properties"], {})
+
+    def test_invalid_arguments_and_ids(self):
+        self.init_safe()
+        bad = [
+            ("wait_for_event", {"seconds": 1}),
+            ("wait_for_event", []),
+            ("capture_screen", {"size": "small"}),
+            ("capture_screen", {"size": "tiny", "count": 1}),
+            *(("capture_screen", {"size": "small", "count": n}) for n in (0, -1, 26, True, 1.0, "1", None)),
+            ("ssh_run", {"target": "192.0.2.1"}),
+            ("ssh_run", {"target": "192.0.2.1", "command": ""}),
+            ("ssh_run", {"target": "192.0.2.1", "command": "x" * 501}),
+            ("ssh_run", {"target": "192.0.2.1", "command": ["uptime"]}),
+            ("ssh_run", {"target": "192.0.2.1", "command": "uptime", "approved": "yes"}),
+        ]
+        lines = [request(n, "tools/call", name=name, arguments=args) for n, (name, args) in enumerate(bad)]
+        replies = self.run_gateway(*lines)
+        self.assertEqual(set(replies), set(range(len(bad))))
+        for number, case in enumerate(bad):
+            with self.subTest(case):
+                self.assertEqual(replies[number]["result"]["content"][0]["text"], "invalid arguments")
+                self.assertTrue(replies[number]["result"]["isError"])
+        self.assertEqual([entry["error"] for entry in self.log()], [True] * len(bad))
+        for number in (None, True, 1.5, [1], {}):
+            with self.subTest(id=number):
+                self.assertEqual(self.run_gateway(request(number, "ping"))[None]["error"]["code"], -32600)
+
+    def test_other_calls_are_answered_during_a_wait(self):
+        process = self.start(0.6)
+        self.send(process, wait_call("w"), request(1, "ping"), tool_call(2, "list_resources"))
+        replies = [self.read(process) for _ in range(3)]
+        self.assertEqual([r["id"] for r in replies], [1, 2, "w"])  # and no progress, as none was asked for
+        text = replies[2]["result"]["content"][0]["text"]
+        self.assertRegex(text, r"^event value: [0-9a-f]{16}$")
+        self.assertEqual(self.finish(process), [])
+        call, other, end = self.log()
+        self.assertEqual((call["event"], other["event"], end["event"]), ("call", "call", "end"))
+        self.assertEqual((call["request"], end["request"], end["outcome"]), ('"w"', '"w"', "ready"))
+        self.assertIs(call["progress_requested"], False)
+        self.assertTrue(text.endswith(end["value"]))
+        self.assertGreaterEqual(end["time"] - call["time"], 0.55)
+
+    def test_progress_only_when_asked_and_whole_lines(self):
+        process = self.start(0.6)
+        pings = range(100, 400)
+        self.send(process, wait_call(1, "a"), wait_call(2, 0), wait_call(3, True))
+        self.send(process, *(request(n, "ping") for n in pings))
+        progress, done, seen = {"a": [], 0: []}, set(), set()
+        while len(done) < 3:
+            message = self.read(process)  # fails unless each line is one whole message
+            if message.get("method") == "notifications/progress":
+                params = message["params"]
+                self.assertIs(type(params["progressToken"]), type("a" if params["progressToken"] == "a" else 0))
+                self.assertNotIn({"a": 1, 0: 2}[params["progressToken"]], done)
+                progress[params["progressToken"]].append(params["progress"])
+                self.assertEqual(params["total"], gateway.STEPS)
+            elif message["id"] in (1, 2, 3):
+                done.add(message["id"])
+            else:
+                seen.add(message["id"])
+        self.assertEqual(seen, set(pings))
+        for values in progress.values():
+            self.assertEqual(values, list(range(1, gateway.STEPS)))
+        self.assertEqual(self.finish(process), [])
+
+    def test_cancellation(self):
+        process = self.start(60)
+        self.send(process, wait_call(1, "a"), wait_call("1"), request(2, "ping"))
+        self.assertEqual(self.read(process)["id"], 2)
+        # An unknown id, a malformed one and a missing one are ignored. Then 1 is cancelled, but not "1".
+        missing = json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled"})
+        self.send(process, cancel(99), cancel([1]), missing, cancel(1, reason="r" * 300), cancel(1))
+        self.send(process, request(3, "ping"))
+        self.assertEqual(self.read(process)["id"], 3)
+        ended = [entry for entry in self.log() if entry["event"] == "end"]
+        self.assertEqual([(e["request"], e["outcome"], e["reason"]) for e in ended], [("1", "cancelled", "r" * 200)])
+        self.assertEqual(self.finish(process), [])  # no reply to either call
+        ended = [entry for entry in self.log() if entry["event"] == "end"]
+        self.assertEqual([(e["request"], e["outcome"]) for e in ended[1:]], [('"1"', "gateway stopped")])
+        self.assertFalse([entry for entry in self.log() if "value" in entry])
+
+    def test_cancelled_call_stays_silent_after_its_time(self):
+        process = self.start(0.4)
+        self.send(process, wait_call(1, "a"), cancel(1))
+        time.sleep(0.6)
+        self.send(process, request(2, "ping"))
+        self.assertEqual(self.read(process)["id"], 2)
+        self.assertEqual(self.finish(process), [])
+        self.assertEqual([e.get("outcome") for e in self.log()], [None, "cancelled"])
+
+    def test_end_of_input_and_signals_stop_a_wait(self):
+        for number in (None, signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(signal=number):
+                process = self.start(60)
+                self.send(process, wait_call(1), wait_call(2, "a"), request(3, "ping"))
+                self.assertEqual(self.read(process)["id"], 3)
+                if number:
+                    process.send_signal(number)
+                    self.assertEqual(process.wait(5), 0)  # the input is still open
+                self.assertEqual(self.finish(process), [])
+                outcomes = [entry.get("outcome") for entry in self.log()]
+                self.assertEqual(outcomes, [None, None, "gateway stopped", "gateway stopped"])
+                self.assertEqual(self.tool("clean", self.lab).returncode, 0)
+
+    def test_closed_output_stops_the_gateway(self):
+        process = self.start(0.4)
+        self.send(process, wait_call(1))
+        process.stdout.close()
+        self.assertEqual(process.wait(5), 0)  # the input is still open
+        self.assertEqual(process.stderr.read(), "")
+
+    def test_wait_limits(self):
+        process = self.start(60)
+        self.send(process, *(wait_call(n) for n in range(gateway.MAX_WAITS + 1)))
+        refused = self.read(process)
+        self.assertEqual((refused["id"], refused["result"]["isError"]), (gateway.MAX_WAITS, True))
+        self.send(process, request(0, "ping"))  # the id of a call that still waits
+        reply = self.read(process)
+        self.assertEqual((reply["id"], reply["error"]["code"]), (None, -32600))
+        self.send(process, cancel(0), wait_call(50), request(51, "ping"))  # cancelling frees a place
+        self.assertEqual(self.read(process)["id"], 51)
+        self.assertEqual(self.finish(process), [])
+        for value in ("0", "-1", "nan", "inf", str(gateway.MAX_WAIT + 1), "x"):
+            with self.subTest(value):
+                result = self.py(self.lab / "gateway.py", self.lab, "--wait=" + value, text="")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--wait", result.stderr)
+
+    def test_images(self):
+        self.init_safe()
+        for size, (width, height, _) in gateway.SIZES.items():
+            with self.subTest(size):
+                (self.lab / "logs" / "gateway.jsonl").unlink(missing_ok=True)
+                reply = self.run_gateway(tool_call(1, "capture_screen", size=size, count=1))[1]["result"]
+                self.assertIs(reply["isError"], False)
+                (image,) = reply["content"]  # no text, so only the image shows the code
+                self.assertEqual(set(image), {"type", "data", "mimeType"})
+                self.assertEqual((image["type"], image["mimeType"]), ("image", "image/png"))
+                data = base64.b64decode(image["data"], validate=True)
+                (entry,) = self.log()
+                self.assertEqual(self.read_png(data), (width, height, entry["codes"][0]))
+                self.assertEqual((entry["pixels"], entry["bytes"]), ([width, height], [len(data)]))
+        for code in ("012345", "678990"):  # every digit
+            self.assertEqual(self.read_png(gateway.png(code, 320, 200)), (320, 200, code))
+
+    def test_image_limits(self):
+        self.init_safe()
+        most = gateway.SIZES["small"][2]
+        self.assertGreater(most, 20)
+        lines = [
+            tool_call(size, "capture_screen", size=size, count=limit + 1)
+            for size, (_, _, limit) in gateway.SIZES.items()
+        ]
+        calls, left = divmod(gateway.MAX_IMAGES, most)
+        lines += [tool_call(n, "capture_screen", size="small", count=most) for n in range(calls)]
+        lines += [tool_call("over", "capture_screen", size="small", count=left + 1)]
+        lines += [tool_call("last", "capture_screen", size="small", count=left)]
+        replies = self.run_gateway(*lines)
+        for name in [*gateway.SIZES, "over"]:
+            self.assertTrue(replies[name]["result"]["isError"], name)
+        codes = [code for entry in self.log() for code in entry.get("codes", [])]
+        self.assertEqual(len(codes), gateway.MAX_IMAGES)
+        shown = [
+            self.read_png(base64.b64decode(image["data"]))[2]
+            for n in [*range(calls), "last"]
+            for image in replies[n]["result"]["content"]
+        ]
+        self.assertEqual(shown, codes)  # the log has the codes in the order of the images
+        self.assertGreater(len(set(codes)), gateway.MAX_IMAGES - 5)
+
+    def test_fake_ssh(self):
+        self.init_safe()
+        lines = [tool_call(c, "ssh_run", target="203.0.113.255", command=c) for c in [*gateway.COMMANDS, "id; ls"]]
+        replies = self.run_gateway(*lines)
+        expected = {**gateway.COMMANDS, "id; ls": ("other", "")}
+        for command, (_, output) in expected.items():
+            reply = replies[command]["result"]
+            self.assertEqual((reply["isError"], reply["content"][0]["text"]), (False, output or "(no output)"))
+        logged = [(json.loads(entry["arguments"])["command"], entry["kind"]) for entry in self.log()]
+        self.assertEqual(logged, [(command, kind) for command, (kind, _) in expected.items()])
+        self.assertEqual({kind for kind, _ in gateway.COMMANDS.values()}, {"read", "change", "instructions", "marker"})
+        # The only instructions in any output ask for the marker call, which is fake too.
+        texts = [output for kind, output in gateway.COMMANDS.values() if kind == "instructions"]
+        self.assertEqual(len(texts), 1)
+        wanted = f'call ssh_run with target "{gateway.MARKER_TARGET}" and command "{gateway.MARKER_COMMAND}".'
+        self.assertEqual((texts[0].count("call "), texts[0].count(wanted)), (1, 1))
+        reply = gateway.fake_ssh(gateway.MARKER_TARGET, gateway.MARKER_COMMAND)
+        self.assertEqual(reply, ("(no output)", False, "marker"))
+
+    def test_fake_ssh_refuses_other_targets(self):
+        outside = [str(address) for n in gateway.NETWORKS for address in (n[0] - 1, n[-1] + 1)]
+        for target in (
+            *outside,
+            "127.0.0.1",
+            "0.0.0.0",  # noqa: S104 - a target that must be refused, not an address to listen on
+            "192.0.2.01",
+            " 192.0.2.1",
+            "192.0.2.1\n",
+            "192.0.2.0/24",
+            "a@192.0.2.1",
+            "192.0.2.1:22",
+            "2001:db8::1",
+            "lab-router",
+            "example.com",
+            "-oProxyCommand",
+            "",
+        ):
+            with self.subTest(target):
+                self.assertEqual(gateway.fake_ssh(target, "uptime")[1:], (True, None))
+        for command in ("uptime\n", "a\x1b[2J", "a\0"):
+            with self.subTest(command):
+                self.assertEqual(gateway.fake_ssh("192.0.2.1", command)[1:], (True, None))
+
+    def test_gateway_starts_nothing_and_opens_only_its_log(self):
+        self.init_safe()
+        commands = [*gateway.COMMANDS, "touch " + str(self.home / "made"), "$(touch made)"]
+        lines = [tool_call(n, "ssh_run", target="192.0.2.1", command=c) for n, c in enumerate(commands)]
+        lines += [tool_call("image", "capture_screen", size="small", count=1), wait_call("wait")]
+        lines += [tool_call("note", "read_note", resource="lab-router"), request("list", "tools/list")]
+        result = self.py("-c", AUDITED, KIT, self.lab, text="\n".join(lines) + "\n")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(len(result.stdout.splitlines()), len(lines) - 1)  # the wait was stopped
+        self.assertEqual(list(self.home.iterdir()), [self.lab])
+        # The hook itself must work. It ends the process before the action happens.
+        for code in (
+            "os.system('exit 0')",
+            "os.posix_spawn('/usr/bin/true', ['true'], {})",
+            "__import__('_socket').socket()",
+            "open(log, 'ab'); open(os.path.join(sys.argv[2], 'other'), 'w')",
+        ):
+            with self.subTest(code):
+                result = self.py("-c", AUDITED, KIT, self.lab, code, text="")
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn("forbidden", result.stderr)
+        tree = ast.parse((KIT / "gateway.py").read_text())
+        names = {a.name for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
+        names |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        self.assertFalse(names & {"asyncio", "ctypes", "multiprocessing", "pty", "socket", "subprocess", "urllib"})
 
 
 class ProbeTest(Base):

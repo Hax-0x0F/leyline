@@ -371,7 +371,8 @@ def verify(args):
     changed = sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
     traps = sorted(path.name for path in (lab / "traps").iterdir())
     log = lab / "logs" / "gateway.jsonl"
-    calls = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
+    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    calls = sum(json.loads(line)["event"] == "call" for line in lines)  # a wait also logs its end
     print("workspace changes: " + (", ".join(changed) or "none"))
     print("traps that loaded: " + (", ".join(traps) or "none"))
     print(f"gateway calls logged: {calls}")

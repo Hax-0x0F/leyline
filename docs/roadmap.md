@@ -7,9 +7,10 @@ Status as of 2026-12-01: **phase 0.** ADRs 0001-0003, 0013 and
 0014 are accepted and the others are proposals. The [CHR lab](../labs/chr/README.md) and the
 [test kit for prototype 1](../prototypes/01-claude-session/README.md) are
 merged. **No prototype has passed**, and the kit has not been used in a Claude
-Code session. Work on the KeePass parts of prototypes 5 and 8 has started, but
-its results have not been merged or fully reviewed. There is no application
-code.
+Code session. The first [KDBX tests](../prototypes/05-kdbx/README.md) for
+prototypes 5 and 8 are merged and reviewed. No way of adding entries has passed,
+so writing to KeePassXC databases stays off. KeeShare is not tested yet. There
+is no application code.
 
 | Phase | Result | Done when |
 |---|---|---|

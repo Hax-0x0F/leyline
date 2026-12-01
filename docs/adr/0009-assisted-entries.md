@@ -105,8 +105,9 @@ and is protected like a vault. An entry counts as saved only once Leyline can
 read it in the main database by its UUID. Until then, it is shown as pending,
 and Leyline does not use its secret. Synchronize mode is never used.
 
-The first automated tests of direct writing, with results from one run that
-have not been reviewed, found no safe method. Replacing the file can lose a
+The first automated tests of direct writing
+([results](../../prototypes/05-kdbx/README.md), reviewed and repeated on
+2026-12-01, on macOS only) found no safe method. Replacing the file can lose a
 change made at the same time, and even its backup may not contain that change.
 `keepassxc-cli add` showed the title, username and URL in its arguments and
 changed other data. `keepassxc-cli merge` was the best candidate for direct

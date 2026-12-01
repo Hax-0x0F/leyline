@@ -31,23 +31,62 @@ which *device* answers.
 - Without an expected value, the user should compare the fingerprint with the device itself. Accepting it unseen can trust the wrong device.
 - A certificate renewal also needs a new confirmation, unless its key or the CA chosen for that resource is what is pinned.
 
-### Routes
+### Network context
 
-Leyline checks the route **before every connection, and again just before a
-plan runs**:
+Leyline works with any VPN, not one product. The same address can be on a local
+network and in one or more VPNs, so Leyline reads the whole local picture
+before it connects, and again when the network changes:
 
-1. **System route:** which interface would carry the traffic to the target.
-2. **Peer:** which peer would carry it. For WireGuard, this is the most specific matching `AllowedIPs` entry and the peer's public key. For NetBird, it is the selected network and a peer from the expected set, because one network can have several routing peers. An old handshake only warns, since an idle tunnel can still work.
-3. **Conflicts:** another active route for the same address.
+- the interfaces, addresses, system routes and routing rules of local networks and VPNs,
+- which ranges overlap, and which route the system would use for this target,
+- the VPN peer, where there is a check for that VPN. **WireGuard and NetBird come first.** For other VPNs, Leyline checks the system route and interface, and shows the peer as not confirmed. It may not know which VPN owns an interface, and then says so.
 
+It explains the result in plain words, for example: "192.0.2.0/24 is on the
+office network and in VPN A. The system would use VPN A." This information
+stays on the computer and is never added to shared data. Claude gets only what
+concerns a target in its scope, including why a connection was refused.
+
+**Saved local networks:** the user names a network once and confirms it. Later,
+Leyline recognises it by several features together: the type of connection,
+the address range and the gateway's MAC address. The Wi-Fi name is optional,
+because reading it may need another permission. If a feature differs or is
+missing, the network is unknown and Leyline asks. **These features help to
+avoid mistakes, but can be forged. They never prove which network or device it
+is.** Saved networks stay local. Each user maps an external route to a saved
+network or a VPN connection.
+
+### Route checks
+
+Leyline checks the route **before every connection, before it fills in a web
+login, and again just before a plan runs**:
+
+1. **System route:** which interface would carry the traffic to the target. This also depends on routing rules, scoped routes and the connection's own socket settings.
+2. **Peer, only within that interface:** for WireGuard, the most specific matching `AllowedIPs` entry and that peer's public key. For NetBird, the selected network and a peer from the expected set, because one network can have several routing peers. A NetBird peer is also identified by its **public key**, and its name is only shown. An old handshake only warns, since an idle tunnel can still work. Prototype 3 must show that these sources match the real traffic.
+3. **Local network:** if the route uses one, whether it is the saved network.
+4. **Overlaps:** other routes or ranges that include the target, on every local network and VPN.
+
+| Result | What Leyline does |
+|---|---|
+| The right route is confirmed, with its required peer or local network | Connects. **An overlap alone only gives a warning** |
+| It would take the wrong route, peer or local network | Refuses |
+| It cannot confirm the route or the required local network, or an overlap leaves the path unclear | Refuses |
+| The interface is right and nothing overlaps, but a required peer **cannot be read** | Asks for consent **for each connection**, and only if the device's SSH host key or TLS identity was already confirmed. It shows "peer not confirmed", and checks that identity before it sends a secret. Claude's plans are blocked |
+
+- A refusal says what is wrong and what the user could change, for example which VPN overlaps. No secret is read.
+- The last row never applies to a first connection, or to a target without a verifiable identity, such as plain HTTP or WinBox.
 - A location can have several valid routes, for example a local network or WireGuard. A matching address range does not prove where the computer is.
-- If Leyline cannot confirm the route, **it does not connect**, and no secret is read. Expected networks and peers come from shared data. Each user confirms them locally, like fingerprints, and maps each external route to a local network connection.
-- Leyline does not protect against a route that changes outside it after the check. The device identity check is what protects secrets. WinBox has no such check, and the app says so.
-- Reading the peer may need extra permissions, for example with WireGuard on macOS. Prototype 3 decides how to do this.
+- Expected networks and peers come from shared data. Each user confirms them locally, like fingerprints, and confirms every change to them. **This includes the removal of a required peer.**
+- **A check does not tie the connection to the route or peer that it saw.** Either can change afterwards, and Leyline may not notice. What then keeps a secret from the wrong device is a check of the device's identity, on the same connection and before the secret is sent. Targets without one follow the rules for plain HTTP in [ADR 0004](0004-secrets.md). WinBox has no such check, and the app says so.
+- Reading the peer can need extra permissions. On Linux, the kernel's reply about WireGuard peers also includes the interface's private key. **Any process with that right must be treated as able to read the key.** It is therefore a small, separate helper, which returns only public keys, ranges, handshake times and counters. Prototype 3 checks the permissions and decides whether to use it. Leyline never reads a VPN app's files or Keychain items to get around a missing permission.
 
 ### Switching routes
 
-- Switching is a separate, optional integration, starting with **NetBird**. It comes after its own tests and is not needed for the checks.
-- Leyline shows the exact change and the Leyline sessions it may interrupt, and switches only **after the user confirms**. Claude must include the switch in its plan. Other programs may also lose their connection.
-- It saves the earlier selection, adds and removes only the networks shown, verifies the result, and tries to restore the earlier state when the work ends. If that state changed in the meantime, or restoring fails, Leyline shows the difference and leaves the decision to the user. After a crash, it offers to restore it.
+**Leyline never changes a route or VPN without asking, and that includes
+restoring an earlier state.** There is no automatic restore for now.
+
+- Switching is a separate, optional integration, starting with **NetBird**. It comes after its own tests and is not needed for the checks. For WireGuard and other VPNs, Leyline explains the overlap and what could be changed, but the user makes the change.
+- Before each change, Leyline shows it exactly, with the Leyline sessions it may interrupt. Other programs may also lose their connection. Claude must include a switch in its plan. Approving the plan is enough for that switch only if its screen shows the exact change. Restoring is always asked separately.
+- Before a change, Leyline saves the current selection where it survives a crash. It adds and removes only the networks shown. **It never uses a command that replaces the whole selection.** By default, `netbird networks select` does, so adding needs `--append`, and removing uses `deselect`. These calls are not one atomic change, so Leyline reads the state after each one.
+- After the last Leyline session that uses the switched route ends, Leyline offers to restore the selection. It also offers this on exit and after a crash. **Restore** is always available. Until then, the app shows that the selection is changed. Leyline may not know whether another program, such as WinBox or a browser, still uses the route, and says so.
+- After restoring, it compares the state with the saved one. A list of selected networks may not be enough to restore the default, a partial selection or "all off", or to know how to treat networks added later. If the state changed in the meantime or cannot be restored exactly, Leyline shows the difference and the user decides.
 - A per-user lock, shared by every shell and the CLI, prevents two sessions from switching the same route at the same time.

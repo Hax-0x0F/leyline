@@ -21,8 +21,11 @@ or documentation. Nothing here comes from decompiling.
 | | VNC | Seen | Phase 6 |
 | | File transfer | Seen | Phase 6 |
 | | Jump hosts | Check | Phase 3 |
-| | Route and VPN peer check before connecting | Check | Phase 3 |
-| | Route switching after confirmation (NetBird first) | Check | After its own tests |
+| | Route check before connecting, for any VPN and local network | Check | Phase 3 |
+| | VPN peer check (WireGuard and NetBird first) | Check | Phase 3, where prototype 3 passes |
+| | Warn about overlapping VPNs and local networks, and show the path in use | Check | Phase 3 |
+| | Recognise saved local networks | Check | Phase 3, where prototype 3 passes |
+| | Route switching and restoring, each after confirmation (NetBird first) | Check | After its own tests |
 | | RouterOS WebFig as the default view | Check | Phase 3 |
 | Secrets | Credential objects | Seen | References only |
 | | Personal and shared accounts, with a password, a key or both | Check | Phase 2 |
@@ -30,6 +33,7 @@ or documentation. Nothing here comes from decompiling.
 | | Get or renew Kerberos tickets and SSH certificates | Check | Not planned yet |
 | | Emergency access that is never automatic | Check | Phase 3 |
 | | Login by auto, picker or manual entry | Check | Phase 3 |
+| | Fill in web logins, which a person submits | Check | Phase 3, if prototype 4 passes |
 | | Insert the account password for `sudo` with a shortcut | Check | Phase 3 |
 | | KeePass files | Seen (file type) | Phase 2, read-only |
 | | Vaultwarden through `bw` | Check | Phase 2 |

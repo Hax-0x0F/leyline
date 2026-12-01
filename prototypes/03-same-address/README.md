@@ -40,9 +40,16 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 | D10 | Reading WireGuard peers | **Decide after the permission tests.** The Linux call that returns peers also returns the private key |
 | D11 | Wording in the ADRs and prototype 3 | Review the [problems found](#problems-found-in-other-documents) |
 
+**Decided on 2026-12-01:** D1 to D4, the WireGuard limit in D5, and D8, all as
+recommended. D4 still depends on step 1. The NetBird limit in D5, D6, D7, D9
+and D10 are still open. For D11, the changes are in the ADRs, which are
+still proposals. **No decision here is consent to build, download or run
+anything on a host.**
+
 ### Which proposals this depends on
 
-ADRs 0004 to 0016 are proposals. If one changes, so do these parts:
+ADR 0013 is accepted, and the others below are proposals. If one changes, so do
+these parts:
 
 | Proposal | Parts that depend on it |
 |---|---|
@@ -319,8 +326,10 @@ commands print less, but the process can still receive the key.
 | WireGuard app peer | a packet tunnel provider | no documented way was found for another app to read its peers. This does not show that none exists | if there is no supported way, refuse when a peer is required. Never read the app's files or Keychain items |
 | NetBird peer | the daemon's local socket | the daemon checks the caller's identity on macOS too | permissions, and whether the peer matches the traffic |
 
-**If the peer cannot be read, show "not confirmed" and refuse a route that
-requires one.** A route name, address range, interface name, VPN status or
+**If the peer cannot be read, show "not confirmed". Refuse a route that
+requires one, except as [ADR 0008](../../docs/adr/0008-sessions-and-routes.md)
+allows: consent for each connection, a device identity that was confirmed
+before, no overlap and no plan.** A route name, address range, interface name, VPN status or
 successful ping is not a substitute.
 
 ### Local networks and the time between check and connection
@@ -519,7 +528,10 @@ it.**
 
 ## Problems found in other documents
 
-None of these files were changed. The maintainer decides what to do:
+**Reviewed on 2026-12-01.** ADRs 0004 and 0008, prototype 3, the test
+environments, the data model, the schema and the threat model now cover these
+points. The ADRs are still proposals, and nothing has been tested. This is the
+original list:
 
 1. **Prototype 3 and ADR 0008:** the pass condition says that every route change stops the connection. ADR 0008 says that Leyline does not protect against one after the check. Suggested pass condition: changes found by a check stop the connection, and for later ones the device identity keeps secrets and writes from the wrong device. Say what happens to protocols without a device identity.
 2. **Prototype 3, device state:** a changed state can stop a write, but a connection may be needed to find it. Separate this from checks made before connecting.

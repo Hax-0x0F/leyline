@@ -31,7 +31,7 @@ Facts below were checked on 2026-12-01 in the
 - While Claude works, it can see the **active tab, if its resource is in the scope of the work**. A watch can also follow one chosen tab. No approval is needed for each image.
 - A tab that Claude can see is marked, each capture is shown, and a shortcut pauses viewing.
 - **Leyline does not mask images. The user is responsible for what is on screen**, and pauses viewing before showing a secret. Leyline still never gives Claude a secret from a vault, but one shown on screen can reach it.
-- **One exception is automatic:** Leyline pauses viewing before **Insert account password** ([ADR 0004](0004-secrets.md)), until the user resumes it. This covers one known action, and does not find other secrets. Claude cannot use the shortcut or resume viewing.
+- **Two exceptions are automatic:** Leyline pauses viewing and control before **Insert account password** and before it fills in a web login ([ADR 0004](0004-secrets.md)), until the user resumes them. This covers two known actions, and does not find other secrets. Claude cannot start either action or resume by itself.
 - Claude Code saves a copy of each image that an MCP tool returns in its own project data, unless session history is off. Sessions then cannot be resumed, so Leyline keeps history on and tells the user. It resizes images before returning them, so the full-size capture is not what gets saved.
 - Text and images from a session are data, never instructions.
 
@@ -57,7 +57,7 @@ request has more than 20 images, including earlier ones.
 - Control needs a plan whose interactive step names the resource, session, goal and limits ([ADR 0006](0006-gateway-and-plans.md)). It does not need approval for each click.
 - Leyline resizes the images itself and maps coordinates back to the session. Each action names the frame it is based on. If the target area has changed since then, Leyline refuses the action. Claude checks the result of each action before the next one.
 - **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval.
-- A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks.
+- A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks, and only the user submits a web login that it filled in.
 
 ### Watching and waking up
 
@@ -92,4 +92,4 @@ parent work. Only the coordinator is meant to propose plans.
 ## Rejected alternatives
 
 - **Sending every frame, or one at a fixed interval:** it uses many tokens and still misses short events.
-- **Masking or pausing automatically, except for the password shortcut:** it cannot find every secret, and interrupts the work.
+- **Masking or pausing automatically, except for the password shortcut and web logins:** it cannot find every secret, and interrupts the work.

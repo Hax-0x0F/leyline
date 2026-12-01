@@ -90,6 +90,39 @@ These rules also apply to plans and Claude's reads. If a ticket or certificate
 expires during them, the next login stops, and no other method is tried. An
 open SSH session can outlive its ticket or certificate.
 
+### Web logins
+
+In every web panel, **Leyline fills in the login and the person submits it.**
+Leyline never clicks a button, presses Enter or submits the form, because it
+cannot reliably find the right control.
+
+- **Filling already gives the password to the page.** Its scripts can read and send it before anyone clicks. Submitting by hand is therefore not a safety check: the route, peer, identity, origin and binding are all checked **before** filling.
+- Auto fills a form only if it clearly finds the visible login fields, in the top-level page, at the bound origin (scheme, host and port), with a form that submits to the same origin. A script can still send the data elsewhere. If the user name and password are on separate pages, the same checks are made for each.
+- If the fields are not clear, the user clicks in a field and chooses **Fill here**. The same checks apply. Leyline never fills a frame from another origin.
+- Auto fills a login once per connection. **If a login form appears again, it does not fill it again** and offers the picker, because it may not be able to tell whether the server rejected the login.
+- For a login window of the HTTP protocol itself, such as Basic authentication, Leyline fills in its own native window and the person confirms it. Prototype 4 checks how long each web engine then keeps and resends the login.
+- Claude's view and control of the tab stop before filling, and stay paused until the user resumes them. Claude cannot fill in or submit this login, or reveal its password ([ADR 0012](0012-shared-views.md)).
+
+#### Plain HTTP and other targets without a verifiable identity
+
+A confirmed VPN peer shows which end of the tunnel is used, and the tunnel
+encrypts the traffic up to that point. Together with the right address, it
+makes reaching another site by mistake much less likely. **It still does not
+prove which device answers.** Beyond the tunnel, another device can have or
+take over the address, and plain HTTP can be read or changed.
+
+| Route | Vault password |
+|---|---|
+| A VPN whose peer Leyline has confirmed | After a warning, the user consents once for the exact binding. Auto can then fill it in, after checking the route and peer again each time. Any change to the binding asks again |
+| A local network, even a saved one, or a VPN whose peer is not required | The route must pass its checks. After a warning, the user uses the picker or types the login for **each connection**. Neither the choice nor the consent is remembered |
+| A route whose required peer cannot be read | The connection is refused ([ADR 0008](0008-sessions-and-routes.md)) |
+
+If a VPN peer is not required but Leyline can still confirm it, the first row
+applies. The route or peer can change between the check and the filling, so a
+small risk remains. **Claude's plans never use a password for these targets.**
+Background reads and connectors do not either, until their own decision.
+WinBox never gets a password from Leyline.
+
 ### Kerberos and SSH certificates
 
 Both are optional, and for SSH only. Kerberos for RDP, web panels and other
@@ -171,7 +204,7 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 
 - The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account, target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
 - The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret or uses the key, certificate or ticket.** Pulled data can never renew a binding.
-- A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent. A route check alone does not prove identity.
+- A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent, as described in [Web logins](#web-logins). A route or peer check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.
 
 ## Consequences
@@ -182,7 +215,8 @@ replace the device's log. When someone leaves a team, shared passwords must be
 changed, and that person's keys and accounts removed from the devices.
 
 This ADR can be accepted when prototype 5 has chosen how to read KDBX, shown
-that `bw` is isolated, and tested the choice of logins and the `sudo` shortcut.
+that `bw` is isolated, and tested the choice of logins and the `sudo` shortcut,
+and prototype 4 has tested web logins.
 Kerberos and SSH certificates are tested separately. Until one passes on a
 platform, it stays off there and does not hold back the rest.
 

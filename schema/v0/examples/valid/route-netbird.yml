@@ -7,4 +7,6 @@ profile: lab-netbird
 expected:
   vpn: netbird
   network: lab
-  peers: [peer-a, peer-b]
+  peers:
+    - "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    - "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA="

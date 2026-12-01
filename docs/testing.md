@@ -12,6 +12,7 @@ prove anything about another.**
 | **KVM with Windows** | RDP, WinRM and SSH, consoles, restarts, a crash screen, a system with no network | bare-metal firmware and BMC behaviour |
 | **KVM with Linux** | boot failures, consoles; Fedora, Silverblue and Bazzite with GNOME or KDE, SELinux, packages, the sandbox | all graphics hardware |
 | **Physical Mac** | AppKit, WKWebView, the Keychain, Seatbelt, signing, KeeShare | Linux behaviour |
+| **A separate Mac or a disposable macOS virtual machine** | macOS routes, VPN peers, local networks and their permissions. Check the licence first, and whether VPN extensions work in a virtual machine | Linux behaviour; a virtual machine cannot show all real Wi-Fi and network hardware |
 | **Physical devices** | only what an emulator cannot show, with consent for that device | |
 
 ## Rules
@@ -71,7 +72,7 @@ available, but only the **safe subset**:
 
 - throwaway KeePassXC databases, in a separate profile that is confirmed not to open the everyday one. KeePassXC allows one instance per account, so the user closes it first. If separation cannot be confirmed, the test waits.
 - Claude Code sessions for login, resuming, MCP, images, background results and the classifier, with synthetic data and harmless fake tools only.
-- **No escape tests, and no changes to the user's settings.** Nothing may aim at a real key, vault, socket or keychain item.
+- **No escape tests, no tests of routes, VPNs or local networks, and no changes to the user's settings.** Nothing may aim at a real key, vault, socket or keychain item.
 
 Before each run, the user reviews the command and approves any use of their
 subscription. This subset **does not count as a pass for prototype 1**.

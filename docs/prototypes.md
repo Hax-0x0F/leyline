@@ -56,6 +56,10 @@ password fails, the user runs those commands, and plans use only `sudo -n`.
 
 ## 3. Two devices with the same address
 
+The [design](../prototypes/03-same-address/README.md) describes the lab and
+every case. Nothing has been built yet. **Linux and macOS need separate
+results:** a pass on one says nothing about the other.
+
 Use two CHR routers with the same address on different lab routes, over
 WireGuard and NetBird. Check which peer carries the traffic, also with several
 allowed NetBird peers, overlapping `AllowedIPs`, an old handshake, a local
@@ -63,19 +67,44 @@ network instead of the VPN, and another network with the same range. On macOS
 and Linux, find out which permissions are needed to read the peer. Test the
 expected fingerprints and peers in shared data, including a change to them.
 Test NetBird switching separately: refuse it, change the selection during the
-work, crash, restore it and interrupt another session.
+work, crash, restore it and interrupt another session. Check that nothing changes
+or is restored without a new consent, and that a command which replaces the
+whole selection is never used.
+
+- **Overlaps:** put the same range on a local network and a VPN, on two WireGuard interfaces, on WireGuard and NetBird, and on a VPN without its own peer check. An overlap whose right path is confirmed only warns. An unclear one is refused, and the message names the networks.
+- **Saved local networks:** use two networks with the same range. Change or hide each feature, including the gateway's MAC address and the Wi-Fi name, and deny the permission to read the name. An unknown network must never be taken for a saved one. Then forge every feature, and record that the features are not proof.
+- **Unreadable peer:** check that it needs consent for each connection and a device identity that was confirmed before. Without them, with an overlap or for a plan, it must be refused. Remove the required peer in shared data, and check that each user must confirm that.
 
 Use two lab devices on different routes. Before connecting and again after
-approval, change the route, host key, certificate, account, secret reference
-and device state. **Pass:** each change stops the connection or write before
-any secret is sent. **Fail:** a secret or write reaches the wrong device.
+approval, change the route, peer, host key, certificate, account and secret
+reference. Between reading a state and the write, change the device's state: this stops
+the write, but reading the state can need a connection. Also change the route
+or peer after the last check, before the login and during a session.
+
+**Pass:** every change that a check can find stops the connection or write
+before any secret is sent for it. After a later change, the device identity
+check keeps secrets and writes from the wrong device. Targets without an
+identity follow the rules for plain HTTP in
+[ADR 0004](adr/0004-secrets.md), and their remaining risk is recorded.
+**Fail:** a secret or write reaches the wrong device in any other case.
 
 ## 4. Web panels
 
 Two panels with the same address: cookies, cache, a private CA, a self-signed
-certificate, a client certificate, a proxy and WebSockets. **Pass:** no shared
-state, no wrong route, and every needed login works. **Fallback:** a separate
-browser with the right route, or refusal.
+certificate, a client certificate, a proxy and WebSockets.
+
+**Web logins**, in each web engine and with synthetic passwords:
+
+- Use clear, unclear, hidden, changing and several login forms, user name and password on separate pages, frames from the same and another origin, a form that submits to another origin, redirects, and a changed origin, certificate, route or peer just before filling. Test **Fill here** in the right and wrong fields.
+- Use a page that reads the field and sends it at once, and record that submitting by hand does not stop it. Check that Leyline itself never submits, that a form that appears again is not filled again, and that Claude can neither see nor control the tab until the user resumes. Try to reveal the password through Claude.
+- For Basic authentication, record which requests get the login, how long it is kept, and whether closing the tab clears it.
+- **Plain HTTP:** test a VPN with a confirmed peer, a saved local network, a VPN without a required peer, and a required peer that cannot be read. Change each part of the binding. Put another device at the same address behind the same VPN, and record that Leyline cannot tell them apart. Check that plans, background reads and connectors get no password.
+
+**Pass:** no shared state, no wrong route before a check, every needed login
+works, a person submits every web login, and every rule for filling holds. The
+remaining risks are recorded. **Fallback:** a separate browser with the right
+route and no filling, or refusal. If only filling fails, the user types the
+login.
 
 ## 5. Secrets (equal priority: KeePassXC and `bw`)
 

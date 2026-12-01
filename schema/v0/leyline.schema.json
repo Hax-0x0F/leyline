@@ -1119,15 +1119,17 @@
               "const": "netbird"
             },
             "network": {
-              "$ref": "#/$defs/text"
+              "$ref": "#/$defs/text",
+              "description": "The id that NetBird clients show."
             },
             "peers": {
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
               "items": {
-                "$ref": "#/$defs/text"
-              }
+                "$ref": "#/$defs/wireguardKey"
+              },
+              "description": "Public keys of the routing peers. A name never identifies a peer."
             }
           }
         }

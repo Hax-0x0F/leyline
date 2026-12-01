@@ -1,13 +1,14 @@
 //! Tests for the KDBX parts of prototypes 5 and 8. Start it with run.sh.
 //! A FAIL is a finding about a method, not a broken test. A broken setup panics.
 mod commit;
+mod controls;
 mod diff;
 mod fixture;
 mod kx;
 
 use commit::{Outcome, STEPS, Step, Swap, commit, hash, temp_path};
-use diff::{Views, changes, entry_ids, views};
-use fixture::{Fixtures, id};
+use diff::{Added, Changes, Views, changes, entry_ids, lines, to_key, views};
+use fixture::{Fixtures, id, merge_slowly};
 use keepass::db::{EntryId, GroupId, Times, fields};
 use keepass::{Database, DatabaseKey};
 use kx::Kx;
@@ -22,7 +23,7 @@ pub const PW: &str = "throwaway-master";
 const NEW_PW: &str = "throwaway-new-entry";
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn key() -> DatabaseKey {
+pub fn key() -> DatabaseKey {
     DatabaseKey::new().with_password(PW)
 }
 
@@ -106,6 +107,18 @@ impl T {
         now.out == "now" && old == [b"old"]
     }
 
+    /// Only the rich fixture has attachments that this can check.
+    fn files(&self, fixture: &str, path: &Path) -> (bool, &'static str) {
+        match fixture
+            .starts_with("rich")
+            .then(|| self.attachments_ok(path))
+        {
+            Some(true) => (true, "true"),
+            Some(false) => (false, "false"),
+            None => (true, "not checked"),
+        }
+    }
+
     fn has(&self, path: &Path, title: &str) -> bool {
         self.kx.run(&["show", "-q", s(path), title], &pw()).ok
     }
@@ -115,7 +128,7 @@ fn s(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
-fn pw() -> String {
+pub fn pw() -> String {
     format!("{PW}\n")
 }
 
@@ -472,19 +485,6 @@ fn merge(t: &T, p: &Path, staged: &Path) -> Res<()> {
     if o.ok { Ok(()) } else { Err(o.err.into()) }
 }
 
-/// KeePassXC sets `_LAST_MODIFIED` to the time of reading, in whole seconds.
-/// The delay makes the small database open in a later second, as a slow KDF
-/// often would.
-fn merge_slowly(t: &T, p: &Path, staged: &Path) {
-    let mut child = t.kx.spawn(&["merge", "-q", s(p), s(staged)]);
-    let mut pipe = child.stdin.take().unwrap();
-    pipe.write_all(pw().as_bytes()).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(2500));
-    pipe.write_all(pw().as_bytes()).unwrap();
-    drop(pipe);
-    assert!(child.wait().unwrap().success());
-}
-
 fn add_merge(t: &T, p: &Path) -> Res<Uuid> {
     let staged = p.with_extension("staged");
     let uuid = stage(t, p, &staged, true)?;
@@ -508,6 +508,12 @@ fn new_entry_ok(t: &T, p: &Path, uuid: Uuid) -> bool {
     .all(|v| shown.contains(v))
 }
 
+/// The real changes under one of these places.
+fn under(c: &Changes, places: &[&[&str]]) -> Vec<diff::Change> {
+    let here = |c: &&diff::Change| places.iter().any(|p| c.key.starts_with(&to_key(p)));
+    c.real.iter().filter(here).cloned().collect()
+}
+
 fn adding(t: &mut T) {
     type Add = fn(&T, &Path) -> Res<Uuid>;
     let methods: [(&str, Add); 3] = [
@@ -521,15 +527,18 @@ fn adding(t: &mut T) {
         let before = views(&t.kx, &p);
         t.kx.must(&["mkdir", "-q", s(&p), "Probe"], &pw());
         let db = open(&p).unwrap();
-        let (probe, root) = (group_id(&db, "Probe").uuid(), db.root().id().uuid());
-        let (list, own) = changes(&before, &views(&t.kx, &p), Some(probe));
-        // A new child updates the times of its parent group, here the root.
-        let parent = [
-            format!("Group[{}]/Times/", diff::b64(&root)),
-            format!("/groups/{root}/times/"),
-        ];
-        let ok = list.iter().all(|l| parent.iter().any(|p| l.contains(p)));
-        t.report(&format!("A0 {name}"), ok, "control: when KeePassXC adds a group, only its parent's times and KeePassXC's own fields change", &[list, own].concat().join("\n"));
+        let probe = group_id(&db, "Probe").uuid();
+        let c = changes(&before, &views(&t.kx, &p), Some(Added::Group(probe)));
+        let (files, shown) = t.files(name, &p);
+        t.report(
+            &format!("A0 {name}"),
+            c.only_keepassxc() && files,
+            "control: when KeePassXC adds a group, only its own fields change",
+            &format!(
+                "attachments correct in KeePassXC: {shown}\n{}",
+                lines(&c.all())
+            ),
+        );
     }
     for (method, add) in methods {
         for name in &names {
@@ -538,20 +547,21 @@ fn adding(t: &mut T) {
             let (strict, data, detail) = match add(t, &p) {
                 Err(e) => (false, false, format!("could not add: {e}")),
                 Ok(uuid) => {
-                    let (list, own) = changes(&before, &views(&t.kx, &p), Some(uuid));
+                    let added = Some(Added::Entry(uuid));
+                    let c = changes(&before, &views(&t.kx, &p), added);
                     let there = new_entry_ok(t, &p, uuid);
-                    let files = !name.starts_with("rich") || t.attachments_ok(&p);
-                    let ok = there && files && list.is_empty();
+                    let (files, shown) = t.files(name, &p);
+                    let ok = there && files;
                     let head = format!(
-                        "new entry correct: {there}; attachments correct in KeePassXC: {files}"
+                        "new entry correct: {there}; attachments correct in KeePassXC: {shown}"
                     );
                     (
-                        ok && own.is_empty(),
-                        ok,
+                        ok && c.none(),
+                        ok && c.only_keepassxc(),
                         format!(
                             "{head}\n{}\nKeePassXC's own fields:\n{}",
-                            list.join("\n"),
-                            own.join("\n")
+                            lines(&c.real),
+                            lines(&c.own)
                         ),
                     )
                 }
@@ -575,34 +585,46 @@ fn adding(t: &mut T) {
     let p = t.copy("rich 4.1 AES-KDF");
     let before = views(&t.kx, &p);
     save(&open(&p).unwrap(), &p).unwrap();
-    let (list, _) = changes(&before, &views(&t.kx, &p), None);
+    let c = changes(&before, &views(&t.kx, &p), None);
+    let files = t.attachments_ok(&p);
     t.report(
         "A2",
-        list.is_empty(),
+        c.none() && files,
         "keepass-rs: opening and saving without an edit changes nothing",
-        &list.join("\n"),
+        &format!(
+            "attachments correct in KeePassXC: {files}\n{}",
+            lines(&c.all())
+        ),
     );
 
     // Header data that KeePassXC uses for a public name, colour and icon.
     let mut db = open(t.fx.path("rich 4.1 Argon2id")).unwrap();
     let mut public = keepass::config::VariantDictionary::new();
     public.set("KPXC_PUBLIC_NAME", "Synthetic".to_string());
+    for name in fixture::field_names() {
+        public.set(name, "kept".to_string());
+    }
     db.config.public_custom_data = Some(public);
     for (method, add) in methods {
         let p = t.fresh().join("db.kdbx");
         save(&db, &p).unwrap();
         let before = views(&t.kx, &p);
         let uuid = add(t, &p).unwrap();
-        let (list, _) = changes(&before, &views(&t.kx, &p), Some(uuid));
-        let list: Vec<_> = list
-            .into_iter()
-            .filter(|l| l.contains("public_custom_data"))
-            .collect();
+        let after = views(&t.kx, &p);
+        let list = under(
+            &changes(&before, &after, Some(Added::Entry(uuid))),
+            &[&["config", "public_custom_data"]],
+        );
+        let there = fixture::field_names().iter().all(|name| {
+            let start = to_key(&["config", "public_custom_data", name]);
+            before.b.keys().any(|k| k.starts_with(&start))
+        });
+        assert!(there, "the header data must be in view B");
         t.report(
             &format!("A3 {method}"),
             list.is_empty(),
             "public custom data in the header is kept",
-            &list.join("\n"),
+            &lines(&list),
         );
     }
 
@@ -612,12 +634,12 @@ fn adding(t: &mut T) {
     let before = views(&t.kx, &p);
     let uuid = stage(t, &p, &staged, false).unwrap();
     merge(t, &p, &staged).unwrap();
-    let (list, _) = changes(&before, &views(&t.kx, &p), Some(uuid));
+    let c = changes(&before, &views(&t.kx, &p), Some(Added::Entry(uuid)));
     t.report(
         "A4",
-        list.is_empty(),
+        c.only_keepassxc(),
         "merge: a group in the small database with new times changes nothing else",
-        &list.join("\n"),
+        &lines(&c.real),
     );
 
     for (test, saved_by_keepassxc) in [("A5", false), ("A6", true)] {
@@ -629,9 +651,11 @@ fn adding(t: &mut T) {
             // This adds custom data to the small database.
             t.kx.must(&["mkdir", "-q", s(&staged), "Probe"], &pw());
         }
-        merge_slowly(t, &p, &staged);
-        let (list, _) = changes(&before, &views(&t.kx, &p), Some(uuid));
-        let list: Vec<_> = list.into_iter().filter(|l| l.contains("LAB_DB")).collect();
+        merge_slowly(&t.kx, &p, &staged);
+        let list = under(
+            &changes(&before, &views(&t.kx, &p), Some(Added::Entry(uuid))),
+            &[&["Meta", "CustomData"], &["meta", "custom_data"]],
+        );
         let who = if saved_by_keepassxc {
             "has custom data from a KeePassXC save"
         } else {
@@ -641,7 +665,7 @@ fn adding(t: &mut T) {
             test,
             list.is_empty(),
             &format!("merge: database custom data is kept, small database {who}"),
-            &list.join("\n"),
+            &lines(&list),
         );
     }
 
@@ -651,16 +675,13 @@ fn adding(t: &mut T) {
     save(&db, &p).unwrap();
     let before = views(&t.kx, &p);
     let uuid = add_merge(t, &p).unwrap();
-    let (list, _) = changes(&before, &views(&t.kx, &p), Some(uuid));
+    let c = changes(&before, &views(&t.kx, &p), Some(Added::Entry(uuid)));
     let kept = resolve(&open(&p).unwrap(), id(0x207)) != Found::Missing;
     t.report(
         "A7",
-        kept,
-        "merge: a live entry that is also in DeletedObjects is kept",
-        &format!(
-            "entry kept: {kept}; changes found by the comparison: {}",
-            list.len()
-        ),
+        kept && c.only_keepassxc(),
+        "merge: a live entry that is also in DeletedObjects is kept, and nothing else changes",
+        &format!("entry kept: {kept}\n{}", lines(&c.real)),
     );
 
     // Ways to find the UUID after `add`.
@@ -776,7 +797,13 @@ fn candidate(t: &mut T, base: &[u8]) -> Vec<u8> {
     fs::write(&p, base).unwrap();
     let before = views(&t.kx, &p);
     let uuid = add_merge(t, &p).unwrap();
-    assert!(changes(&before, &views(&t.kx, &p), Some(uuid)).0.is_empty());
+    let c = changes(&before, &views(&t.kx, &p), Some(Added::Entry(uuid)));
+    assert!(
+        c.only_keepassxc(),
+        "unexpected changes:\n{}",
+        lines(&c.real)
+    );
+    assert!(t.attachments_ok(&p), "an attachment changed");
     fs::read(&p).unwrap()
 }
 
@@ -1172,7 +1199,9 @@ fn separate(t: &mut T) {
             commit(&own, &base, &bytes, &state, Swap::Exchange, &mut |_| ()).unwrap(),
             Outcome::Committed
         );
-        lost.extend(changes(&before, &views(&t.kx, &own), Some(uuid)).0);
+        // Only keepass-rs saves this file, so nothing else may change at all.
+        let added = Some(Added::Entry(uuid));
+        lost.extend(changes(&before, &views(&t.kx, &own), added).all());
         all_kept &= t.has(&own, title);
         ids.push(uuid);
     }
@@ -1185,7 +1214,7 @@ fn separate(t: &mut T) {
         "S1",
         all_kept && found && lost.is_empty(),
         "three adds to the separate database keep earlier entries, and keepassxc-cli reads them",
-        &lost.join("\n"),
+        &lines(&lost),
     );
     let main_db = open(&main).unwrap();
     let both = resolve(&main_db, id(fixture::ROUTER)) != Found::Missing
@@ -1281,8 +1310,12 @@ fn manual(args: &[String]) {
                 .set_unprotected(fields::TITLE, &args[2]);
             save(&db, &staged).unwrap();
             merge(&t, &work, &staged).unwrap();
-            let (list, _) = changes(&before, &views(&t.kx, &work), Some(uuid));
-            assert!(list.is_empty(), "unexpected changes: {list:?}");
+            let c = changes(&before, &views(&t.kx, &work), Some(Added::Entry(uuid)));
+            assert!(
+                c.only_keepassxc(),
+                "unexpected changes:\n{}",
+                lines(&c.real)
+            );
             let state = t.fresh();
             let r = commit(
                 &path,
@@ -1355,13 +1388,16 @@ fn main() {
     let mut t = T { kx, dir, fx, n: 0 };
     // The fixture must hold what the comparison is meant to protect.
     let v: Views = views(&t.kx, t.fx.path("rich 4.1 Argon2id"));
-    let dump: String = v.a.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    let dump: String =
+        v.a.iter()
+            .map(|(k, v)| format!("{}={v}\n", k.join("/")))
+            .collect();
     for part in [
         "lab icon",
         "LAB_DB",
         "lab-group",
         "lab-entry",
-        "History/Entry#3",
+        "History/Entry/#3",
         "QualityCheck=False",
         "PreviousParentGroup",
         "Expires=True",
@@ -1372,10 +1408,14 @@ fn main() {
     ] {
         assert!(dump.contains(part), "the fixture lost {part}");
     }
+    for (name, path) in &t.fx.list {
+        fixture::check(name, &views(&t.kx, path));
+    }
     let rich = t.copy("rich 4.1 Argon2id");
     assert!(t.attachments_ok(&rich), "the fixture lost an attachment");
     reading(&mut t);
     generated(&mut t);
+    controls::run(&mut t);
     adding(&mut t);
     conflicts(&mut t);
     separate(&mut t);

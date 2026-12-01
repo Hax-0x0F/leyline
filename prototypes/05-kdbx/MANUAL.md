@@ -68,7 +68,13 @@ without the `env` settings shown in test 13.**
 mean that another change was found, and that our entry is **not** in the file.
 `Ok(Undone(Some(…)))` means that the named file holds one more version. Never
 delete that file before you compare it. If `add` stops with "unexpected
-changes", it changed nothing in the live file: record the list.
+changes" or another error before one of these results, it changed nothing in the
+live file: record the message. It allows only the exact KeePassXC fields, places
+and values in [the README](README.md#the-comparison), so do not change the
+system clock during `add`. Its check has
+[known gaps](README.md#what-the-comparison-still-cannot-see) and does not check
+attachments with KeePassXC. `main.kdbx` has user data with names like
+`KPXC_RANDOM_SLUG_NOTES`. It must stay too.
 
 **After each test**, run `manual list` and check the entries in KeePassXC.
 

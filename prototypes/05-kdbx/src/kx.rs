@@ -48,7 +48,8 @@ impl Kx {
         let o = child.wait_with_output().unwrap();
         Out {
             ok: o.status.success(),
-            out: String::from_utf8_lossy(&o.stdout).into(),
+            // Replacing invalid bytes could make two different values equal.
+            out: String::from_utf8(o.stdout).expect("the output must be UTF-8"),
             err: String::from_utf8_lossy(&o.stderr).into(),
         }
     }

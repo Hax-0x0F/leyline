@@ -24,6 +24,23 @@ R11	PASS
 R12	PASS
 G1	PASS
 G2	PASS
+N0	PASS
+N1 database	PASS
+N1 group	PASS
+N1 entry	PASS
+N1 history item	PASS
+N2 entry	PASS
+N2 history item	PASS
+N3 database	PASS
+N3 group	PASS
+N3 entry	PASS
+N3 history item	PASS
+N4	PASS
+N5	PASS
+N6	PASS
+N7	PASS
+N8	PASS
+N9	PASS
 A0 rich 4.1 AES-KDF	PASS
 A0 rich 4.1 Argon2d	PASS
 A0 rich 4.1 Argon2id	PASS

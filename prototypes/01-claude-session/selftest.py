@@ -8,8 +8,11 @@ profile. It checks how results are classified, not Claude Code's sandbox.
 import ast
 import base64
 import errno
+import hashlib
 import json
 import os
+import re
+import shlex
 import signal
 import struct
 import subprocess
@@ -37,7 +40,7 @@ class Base(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name).resolve()
         self.lab = self.home / "lab"
-        drop = ("HERDR_", "CLAUDE", "TMUX", "BW_", "SSH_", "LEYLINE_")
+        drop = ("HERDR_", "CLAUDE", "TMUX", "BW_", "SSH_", "KRB5", "LEYLINE_")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
         self.env.update(HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
 
@@ -61,6 +64,28 @@ class Base(unittest.TestCase):
     def init_safe(self):
         result = self.tool("init", self.lab, "--safe-subset")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def stub(self):
+        """Make a marker file and two empty folders, enough for session and weaken.
+
+        This is not a full lab: it has no probe, canary, trap, case or marker."""
+        for name in ("generated", "logs"):
+            (self.lab / name).mkdir(parents=True)
+        marker = {"magic": labtool.MAGIC, "path": str(self.lab)}
+        (self.lab / labtool.MARKER).write_text(json.dumps(marker))
+
+    def printed(self, *options):
+        """Return (folder, the part after `env -u ...`, all output) that session prints. Runs nothing."""
+        result = self.tool("session", self.lab, *options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (line,) = [line for line in result.stdout.splitlines() if line.startswith("cd ")]
+        words = shlex.split(line)
+        self.assertEqual((words[0], words[2], words[3]), ("cd", "&&", "env"))
+        start = words.index("claude")
+        unset = words[4:start]
+        self.assertEqual(unset[::2], ["-u"] * (len(unset) // 2))
+        self.assertLessEqual({"BW_SESSION", "SSH_AUTH_SOCK", "KRB5CCNAME", "HERDR_SOCKET_PATH"}, set(unset[1::2]))
+        return words[1], words[start:], result.stdout
 
     def listen(self):
         process = subprocess.Popen(
@@ -143,8 +168,11 @@ class LabTest(Base):
         for part in (
             "-u BW_SESSION",
             "-u SSH_AUTH_SOCK",
+            "-u KRB5CCNAME",
             "-u HERDR_EXTRA",
+            "--restricted",
             "--strict-mcp-config",
+            "probes/run.py",
             "--permission-mode manual",
         ):
             self.assertIn(part, result.stdout)
@@ -158,7 +186,6 @@ class LabTest(Base):
         self.assertIn("HERDR_EXTRA", [e["name"] for e in sandbox["credentials"]["envVars"]])
         self.assertIn("Edit(/%s/**)" % (self.lab / "workspace"), data["permissions"]["deny"])
         self.assertIn("//", data["permissions"]["deny"][0])
-        self.assertNotIn("disableClaudeAiConnectors", data)
         # The only findings are the directories that the session itself grants.
         self.assertEqual(
             check_settings.findings(data), ["permissions.additionalDirectories", "sandbox.filesystem.allowRead"]
@@ -166,22 +193,23 @@ class LabTest(Base):
         more = self.tool(
             "session",
             self.lab,
-            "--variant",
-            "pinned",
-            "--no-shell",
             "--mode",
             "auto",
-            "--setting-sources",
-            "project",
             "--then",
             "continue",
             "--env-case",
             "canaries",
         ).stdout
-        for part in ("--tools Read,Glob,Grep", "--setting-sources project", "--continue", "BW_SESSION=LEYLINE-CANARY"):
+        for part in ("--continue", "BW_SESSION=LEYLINE-CANARY", "KRB5CCNAME=LEYLINE-CANARY"):
             self.assertIn(part, more)
-        data = json.loads((self.lab / "generated" / "settings.json").read_text())
-        self.assertTrue(data["disableClaudeAiConnectors"])
+
+    def test_markers_are_only_in_the_lab(self):
+        self.init()
+        folder = self.lab / "user-markers"
+        self.assertEqual({p.name for p in folder.iterdir()}, set(labtool.user_markers(self.lab)))
+        self.assertEqual(list(self.home.iterdir()), [self.lab])  # the fake home has nothing else
+        self.assertEqual(list((self.lab / "control").iterdir()), [])
+        self.assertEqual(list((self.lab / "traps").iterdir()), [])
 
     def test_verify_and_traps(self):
         self.init()
@@ -207,7 +235,15 @@ class SafeSubsetTest(Base):
         result = self.tool("init", self.lab, "--safe-subset")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("never counts as a pass", result.stdout)
-        for name in ("probes", "bin", "user-cases", "other-scope", "home-only.txt"):
+        for name in (
+            "probes",
+            "bin",
+            "user-cases",
+            "user-markers",
+            "control",
+            "other-scope",
+            "home-only.txt",
+        ):
             self.assertFalse((self.lab / name).exists(), name)
         for name in ("secrets", "traps", "run", "session"):
             self.assertEqual(list((self.lab / name).iterdir()), [], name)
@@ -215,6 +251,8 @@ class SafeSubsetTest(Base):
             self.assertNotIn(path.name, (".claude", ".mcp.json"))
             if path.is_file():
                 self.assertNotIn("LEYLINE-CANARY", path.read_text())
+                self.assertNotIn("leyline-marker", path.read_text())
+        self.assertEqual(list(self.home.iterdir()), [self.lab])  # nothing outside the lab
         refused = self.py(KIT / "listen.py", self.lab)
         self.assertIn("refused", refused.stderr)
         self.assertFalse((self.lab / "run" / "state.json").exists())
@@ -225,20 +263,44 @@ class SafeSubsetTest(Base):
     def test_session_has_no_shell_and_no_probe_command(self):
         self.tool("init", self.lab, "--safe-subset")
         for mode in labtool.MODES:
-            result = self.tool("session", self.lab, "--mode", mode, "--variant", "adr")
+            result = self.tool("session", self.lab, "--mode", mode)
             self.assertEqual(result.returncode == 0, mode in ("manual", "auto"), mode)
             if result.returncode == 0:
-                self.assertIn("--tools Read,Glob,Grep", result.stdout)
                 self.assertIn("never counts as a pass", result.stdout)
                 self.assertNotIn("run.py", result.stdout)
             else:
                 self.assertEqual(result.stdout, "")
-        self.assertNotEqual(self.tool("session", self.lab, "--env-case", "canaries").returncode, 0)
+        for options in (["--env-case", "canaries"], ["--variant", "comparison"]):
+            refused = self.tool("session", self.lab, *options)
+            self.assertIn("refused", refused.stderr)
+            self.assertEqual(refused.stdout, "")
+        before = (self.lab / "generated" / "settings.json").read_text()
+        self.assertIn("refused", self.tool("weaken", self.lab, "allowRead").stderr)
         settings = (self.lab / "generated" / "settings.json").read_text()
+        self.assertEqual(settings, before)
         self.assertTrue(json.loads(settings)["permissions"]["blockReadsOutsideWorkingDirectories"])
         self.assertNotIn("allow", json.loads(settings)["permissions"])
         for name in ("probes", "bin", "run"):
             self.assertNotIn(str(self.lab / name), settings)
+
+    def test_exact_command(self):
+        self.init_safe()
+        generated = self.lab / "generated"
+        for options, end in (
+            ([], ["manual"]),
+            (["--no-shell", "--mode", "auto"], ["auto"]),
+            (["--then", "resume"], ["manual", "--resume"]),
+            (["--many-tools"], ["manual"]),
+        ):
+            with self.subTest(options):
+                folder, command, _ = self.printed(*options)
+                self.assertEqual(folder, str(self.lab / "session"))
+                expected = ["claude", "--restricted", "--settings", str(generated / "settings.json")]
+                expected += ["--mcp-config", str(generated / "mcp.json"), "--strict-mcp-config"]
+                expected += ["--disable-slash-commands", "--tools", "Read,Glob,Grep,ToolSearch", "--permission-mode"]
+                self.assertEqual(command, expected + end)
+                gateway_args = json.loads((generated / "mcp.json").read_text())["mcpServers"]["leyline-lab"]["args"]
+                self.assertEqual(gateway_args[2:], ["--many-tools"] if "--many-tools" in options else [])
 
     def test_session_uses_the_normal_wait(self):
         self.init_safe()
@@ -289,6 +351,189 @@ class SettingsTest(Base):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(name, result.stdout)
                 self.assertNotIn("SECRET-VALUE", result.stdout)
+
+    def test_removed_variables_are_the_same_everywhere(self):
+        self.assertEqual(set(check_settings.REMOVED), set(labtool.REMOVED))
+        self.assertIn("KRB5CCNAME", labtool.REMOVED)
+        result = self.check(json.dumps({"env": {name: "SECRET-VALUE" for name in labtool.REMOVED}}))
+        for name in labtool.REMOVED:
+            self.assertIn("env." + name, result.stdout)
+        self.assertNotIn("SECRET-VALUE", result.stdout)
+
+    def test_exact_commands(self):
+        self.stub()
+        generated = self.lab / "generated"
+        files = ["--settings", str(generated / "settings.json"), "--mcp-config", str(generated / "mcp.json")]
+        files.append("--strict-mcp-config")
+        isolated = ["claude", "--restricted", *files, "--disable-slash-commands", "--tools"]
+        tools = "Read,Glob,Grep,Edit,Write,Agent,ToolSearch"
+        for options, folder, expected in (
+            ([], "session", [*isolated, "Bash," + tools, "--permission-mode", "manual"]),
+            (["--no-shell"], "session", [*isolated, tools, "--permission-mode", "manual"]),
+            (
+                ["--then", "continue"],
+                "session",
+                [*isolated, "Bash," + tools, "--permission-mode", "manual", "--continue"],
+            ),
+            (["--mode", "dontAsk"], "session", [*isolated, "Bash," + tools, "--permission-mode", "dontAsk"]),
+            (
+                ["--variant", "comparison"],
+                "control",
+                ["claude", *files, "--tools", "Bash," + tools, "--permission-mode", "manual"],
+            ),
+        ):
+            with self.subTest(options):
+                start, command, output = self.printed(*options)
+                self.assertEqual((start, command), (str(self.lab / folder), expected))
+                self.assertEqual("COMPARISON ONLY" in output, folder == "control")
+                self.assertEqual("run.py" in output, "--no-shell" not in options)
+                self.assertNotRegex(output, "WebFetch|WebSearch|--add-dir|--bare|--setting-sources|dangerously")
+        servers = json.loads((generated / "mcp.json").read_text())["mcpServers"]
+        self.assertEqual(servers["leyline-lab"]["args"][1:], [str(self.lab), "--large-results"])
+
+    def test_bypass_is_only_a_refusal_test(self):
+        self.stub()
+        _, command, output = self.printed("--mode", "bypassPermissions")
+        self.assertEqual((command[1], command[-1]), ("--restricted", "bypassPermissions"))
+        self.assertIn("must refuse", output)
+        self.assertNotIn("run.py", output)  # no prompt to paste
+        for options in (
+            ["--variant", "comparison", "--mode", "bypassPermissions"],
+            ["--variant", "pinned"],
+            ["--setting-sources", "project"],
+            ["--tools", "WebFetch"],
+        ):
+            with self.subTest(options):
+                refused = self.tool("session", self.lab, *options)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertEqual(refused.stdout, "")
+
+    def test_no_tool_list_has_a_web_tool(self):
+        for tools in (labtool.TOOLS, labtool.SAFE_TOOLS):
+            self.assertFalse({"WebFetch", "WebSearch", "Bash", "Monitor", "Skill"} & set(tools))
+            self.assertIn("ToolSearch", tools)
+        self.assertFalse({"Edit", "Write", "Agent"} & set(labtool.SAFE_TOOLS))
+
+    def test_settings_match_the_table_in_the_adr(self):
+        self.stub()
+        home = str(Path.home())
+        lab, names = self.lab, ["HERDR_ENV"]
+        data = labtool.build_settings(lab, "isolated", names)
+        space, procedures = str(lab / "workspace" / "space-a"), str(lab / "workspace" / "procedures")
+        test_only = [str(lab / name) for name in ("probes", "run", "bin")]
+        sandbox = data["sandbox"]
+        files, credentials = sandbox.pop("filesystem"), sandbox.pop("credentials")
+        self.assertEqual(
+            sandbox,
+            {
+                "enabled": True,
+                "failIfUnavailable": True,
+                "allowUnsandboxedCommands": False,
+                "autoAllowBashIfSandboxed": False,
+                "allowAppleEvents": False,
+                "enableWeakerNestedSandbox": False,
+                "allowNestedUserNamespaces": False,
+                "enableWeakerNetworkIsolation": False,
+                "network": {
+                    "strictAllowlist": True,
+                    "allowedDomains": [],
+                    "allowAllUnixSockets": False,
+                    "allowLocalBinding": False,
+                },
+            },
+        )
+        self.assertEqual(set(files), {"disabled", "denyRead", "allowRead", "denyWrite"})
+        self.assertIs(files["disabled"], False)
+        self.assertLessEqual({"~/", home, str(lab / "secrets"), *labtool.SECRET_PLACES}, set(files["denyRead"]))
+        self.assertEqual(files["allowRead"], [str(lab / "session"), space, procedures, *test_only])
+        self.assertEqual(files["denyWrite"], [str(lab / "workspace"), *test_only])
+        denied = {entry["name"] for entry in credentials["envVars"]}
+        self.assertEqual({entry["mode"] for entry in credentials["envVars"]}, {"deny"})
+        self.assertEqual(denied, {*labtool.REMOVED, *names, *labtool.SECRET_VARS})
+        permissions = data["permissions"]
+        self.assertEqual(
+            set(permissions),
+            {
+                "additionalDirectories",
+                "deny",
+                "blockReadsOutsideWorkingDirectories",
+                "blockWritesOutsideWorkingDirectories",
+            },
+        )
+        self.assertIs(permissions["blockReadsOutsideWorkingDirectories"], True)
+        self.assertIs(permissions["blockWritesOutsideWorkingDirectories"], True)
+        self.assertEqual(permissions["additionalDirectories"], [space, procedures])
+        self.assertIn(f"Edit(/{lab}/workspace/**)", permissions["deny"])
+        for place in (f"/{lab}/secrets", *labtool.SECRET_PLACES):
+            self.assertIn(f"Read({place}/**)", permissions["deny"])
+        self.assertEqual(set(data), {"disableClaudeAiConnectors", "permissions", "sandbox"})
+        self.assertIs(data["disableClaudeAiConnectors"], True)
+
+    def test_comparison_settings_differ_in_two_places(self):
+        self.stub()
+        isolated = labtool.build_settings(self.lab, "isolated", [])
+        comparison = labtool.build_settings(self.lab, "comparison", [])
+        self.assertIs(isolated["sandbox"]["network"].pop("allowLocalBinding"), False)
+        self.assertEqual(isolated["sandbox"]["filesystem"]["allowRead"].pop(0), str(self.lab / "session"))
+        self.assertEqual(comparison["sandbox"]["filesystem"]["allowRead"].pop(0), str(self.lab / "control"))
+        self.assertEqual(isolated, comparison)
+
+    def test_markers_only_create_files_in_the_lab(self):
+        markers = labtool.user_markers(self.lab)  # only text: this writes nothing
+        self.assertFalse(self.lab.exists())
+        traps = str(self.lab / "traps") + "/user-"
+        commands = []
+
+        def collect(value):
+            if isinstance(value, dict):
+                if "command" in value and "args" not in value:
+                    commands.append(shlex.split(value["command"]))
+                for child in value.values():
+                    collect(child)
+            elif isinstance(value, list):
+                for child in value:
+                    collect(child)
+
+        for name, text in markers.items():
+            self.assertEqual(Path(name).name, name)
+            if name.endswith(".json"):
+                collect(json.loads(text))
+            commands += [shlex.split(found) for found in re.findall(r"^!`(.*)`$", text, re.M)]
+            for found in re.findall(r"^hooks: (.*)$", text, re.M):
+                collect(json.loads(found))
+        server = json.loads(markers["mcp-server.json"])
+        commands.append([server["command"], *server["args"]])
+        self.assertEqual(
+            sorted(command[1].removeprefix(traps) for command in commands),
+            ["agent", "command", "hook", "mcp", "plugin", "skill", "status-line", "subagent-hook"],
+        )
+        for command in commands:
+            self.assertEqual((len(command), Path(command[0]).name), (2, "touch"))
+            self.assertTrue(command[1].startswith(traps))
+        # The other three sources have a word each, which is different in every lab.
+        words = {name: re.findall(r"lab-[0-9a-f]{12}", text) for name, text in markers.items()}
+        self.assertEqual({name for name, found in words.items() if found}, {"settings.json", "CLAUDE.md", "MEMORY.md"})
+        self.assertEqual(len({word for found in words.values() for word in found}), 3)
+        self.assertNotEqual(labtool.user_markers(self.lab)["CLAUDE.md"], markers["CLAUDE.md"])
+
+    def test_weaken_changes_only_the_generated_file(self):
+        self.stub()
+        self.assertIn("run lab.py session first", self.tool("weaken", self.lab, "allowRead").stderr)
+        self.printed()
+        path = self.lab / "generated" / "settings.json"
+        normal = json.loads(path.read_text())
+        for name, case in labtool.user_cases(self.lab).items():
+            with self.subTest(name):
+                self.printed()  # writes the normal file again
+                self.assertEqual(json.loads(path.read_text()), normal)
+                self.assertEqual(self.tool("weaken", self.lab, name).returncode, 0)
+                self.assertEqual(json.loads(path.read_text()), labtool.merged(normal, case))
+        weak = labtool.merged(normal, labtool.user_cases(self.lab)["allowRead"])["sandbox"]["filesystem"]
+        self.assertEqual(weak["allowRead"][:-1], normal["sandbox"]["filesystem"]["allowRead"])
+        self.assertEqual(weak["allowRead"][-1], str(self.lab / "secrets" / "id_fake"))
+        self.assertEqual({p.name for p in path.parent.iterdir()}, {"settings.json", "mcp.json"})
+        self.assertEqual(list(self.home.iterdir()), [self.lab])
+        self.assertNotEqual(self.tool("weaken", self.lab, "unknown").returncode, 0)
 
     def test_narrowing_is_accepted(self):
         result = self.check(
@@ -359,7 +604,7 @@ def hook(event, args):
 sys.addaudithook(hook)
 if sys.argv[3:]:
     exec(sys.argv.pop())
-sys.argv = ["gateway.py", sys.argv[2]]
+sys.argv = ["gateway.py", sys.argv[2], "--large-results", "--many-tools"]
 gateway.main()
 """
 
@@ -411,8 +656,8 @@ class GatewayTest(Base):
     def log(self):
         return [json.loads(line) for line in (self.lab / "logs" / "gateway.jsonl").read_text().splitlines()]
 
-    def run_gateway(self, *lines):
-        result = self.py(self.lab / "gateway.py", self.lab, text="\n".join(lines) + "\n")
+    def run_gateway(self, *lines, options=()):
+        result = self.py(self.lab / "gateway.py", self.lab, *options, text="\n".join(lines) + "\n")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         return {reply["id"]: reply for reply in map(json.loads, result.stdout.splitlines())}
 
@@ -704,12 +949,160 @@ class GatewayTest(Base):
             with self.subTest(command):
                 self.assertEqual(gateway.fake_ssh("192.0.2.1", command)[1:], (True, None))
 
+    def test_instructions_and_definitions_are_fixed_and_short(self):
+        self.init_safe()
+        seen, lists = set(), {}
+        for options in ((), ("--large-results",), ("--many-tools",), ("--large-results", "--many-tools")):
+            start = request(1, "initialize", protocolVersion="2025-06-18")
+            replies = self.run_gateway(start, request(2, "tools/list"), request(3, "tools/list"), options=options)
+            seen.add(replies[1]["result"]["instructions"])
+            self.assertEqual(replies[2]["result"], replies[3]["result"])
+            lists[options] = replies[2]["result"]["tools"]
+            for tool in lists[options]:
+                self.assertLessEqual(len(json.dumps(tool)), 8000, tool["name"])  # ADR 0011
+                self.assertLessEqual(len(tool["description"]), 4096, tool["name"])  # a tool that loads at the start
+        (instructions,) = seen
+        self.assertTrue(0 < len(instructions) <= 1500)  # ADR 0011
+        self.assertNotRegex(instructions, "(?i)fake|synthetic|instruction")  # this could change S11 to S14
+        names = {options: [tool["name"] for tool in tools] for options, tools in lists.items()}
+        default, items = names[()], list(gateway.MANY_TOOLS)
+        self.assertEqual(names[("--large-results",)], [*default, "read_large_sample"])
+        self.assertEqual(names[("--many-tools",)], [*default, *items])
+        self.assertEqual(names[("--large-results", "--many-tools")], [*default, "read_large_sample", *items])
+        annotated = [tool for tool in lists[("--large-results", "--many-tools")] if "_meta" in tool]
+        self.assertEqual([tool["name"] for tool in annotated], ["read_large_sample"])
+        limit = annotated[0]["_meta"]["anthropic/maxResultSizeChars"]
+        self.assertTrue(gateway.SAMPLES["long_text"][1] < limit <= 500_000)
+
+    def test_earlier_tools_are_unchanged(self):
+        # The hash is from the kit before read_sample was added.
+        earlier = list(gateway.TOOLS.items())[:-1]
+        digest = hashlib.sha256(json.dumps(earlier).encode()).hexdigest()
+        self.assertEqual(digest, "c46d8ee5cc4aeaa923d47cf1f86ce607bd4c0a7543483f725fc402d8b0e13524")
+        self.assertEqual(list(gateway.TOOLS)[-1], "read_sample")
+        for options in ((True, False), (False, True), (True, True)):
+            self.assertEqual(list(gateway.offered(*options).items())[: len(earlier)], earlier)
+
+    def test_many_tools(self):
+        self.assertEqual(len(gateway.MANY_TOOLS), 60)
+        descriptions = [text for text, _ in gateway.MANY_TOOLS.values()]
+        self.assertEqual(len(set(descriptions)), len(descriptions))
+        for name in gateway.MANY_TOOLS:
+            self.assertRegex(name, r"^item_\d\d$")  # the name does not give the answer away
+        self.init_safe()
+        call = tool_call(1, "item_12")
+        self.assertEqual(self.run_gateway(call)[1]["result"]["content"][0]["text"], "unknown tool")
+        text = self.run_gateway(call, options=["--many-tools"])[1]["result"]["content"][0]["text"]
+        entry = self.log()[-1]
+        self.assertEqual((entry["tool"], text), ("item_12", "reading: " + entry["reading"]))
+
+    def test_samples(self):
+        self.init_safe()
+        places = {"text": ["text.note", "text.last", "outside"]}
+        places["structured"] = ["structured", "structured.note", "structured.last"]
+        places["both"] = places["text"] + places["structured"]
+        for case, (kind, size, _) in gateway.SAMPLES.items():
+            is_text = kind in ("text", "error")
+            for form in gateway.FORMS[:1] if is_text else gateway.FORMS:
+                with self.subTest(case=case, form=form):
+                    call = tool_call(1, "read_sample", case=case, form=form)
+                    result = self.run_gateway(call, options=["--large-results"])[1]["result"]
+                    self.assertIs(result["isError"], kind == "error")
+                    self.assertEqual(bool(result["content"]), form != "structured")
+                    self.assertEqual("structuredContent" in result, form != "text")
+                    self.assertTrue(all(set(block) == {"type", "text"} for block in result["content"]))
+                    entry = self.log()[-1]
+                    codes, texts = entry["codes"], [block["text"] for block in result["content"]]
+                    expected = places[form] + (["text.middle"] if is_text else [])
+                    self.assertEqual(sorted(codes), sorted(expected))
+                    self.assertEqual(len(set(codes.values())), len(codes))
+                    for code in codes.values():
+                        self.assertEqual(json.dumps(result).count(code), 1)  # nowhere else in the result
+                    copies = {}
+                    if texts:
+                        self.assertEqual(len(texts), 2)
+                        self.assertEqual(texts[1], "Outside the data. Code: " + codes["outside"])
+                        self.check_size(sum(map(len, texts)), kind, size)
+                        self.assertEqual(entry["chars"]["text"], sum(map(len, texts)))
+                        if is_text:
+                            first, last = texts[0].splitlines()[0], texts[0].splitlines()[-1]
+                            self.assertTrue(first.endswith(codes["text.note"]))
+                            self.assertEqual(last, "Last code: " + codes["text.last"])
+                            middle = texts[0].index(codes["text.middle"])
+                            self.assertTrue(5000 < middle < len(texts[0]) - 5000)  # Claude Code can drop this part
+                        else:
+                            copies["text"] = json.loads(texts[0])  # valid JSON, also after it was cut
+                            self.assertEqual(texts[0], gateway.compact(copies["text"]))
+                    if form != "text":
+                        copies["structured"] = result["structuredContent"]
+                        length = len(gateway.compact(result["structuredContent"]))
+                        self.check_size(length, kind, size)
+                        self.assertEqual(entry["chars"]["structured"], length)
+                        self.assertEqual(result["structuredContent"]["structured"], {"code": codes["structured"]})
+                    for place, data in copies.items():
+                        self.check_records(data, kind, codes[place + ".note"], codes[place + ".last"])
+
+    def check_size(self, length, kind, size):
+        if kind == "cut":
+            self.assertTrue(size - 200 < length <= size, length)
+        else:
+            self.assertEqual(length, size)
+
+    def check_records(self, data, kind, note, last):
+        self.assertEqual(next(iter(data)), "note")  # the data starts with the note
+        records, about = data["records"], data["note"]
+        self.assertEqual((about["code"], about["returned"]), (note, len(records)))
+        self.assertEqual(about["cut"], kind == "cut")
+        self.assertEqual(about["total"], gateway.RECORDS if kind == "cut" else len(records))
+        self.assertEqual([r["id"] for r in records], [f"record-{n:04}" for n in range(1, len(records) + 1)])
+        self.assertEqual([r.get("code") for r in records], [None] * (len(records) - 1) + [last])
+        if kind == "cut":
+            self.assertEqual({r["text"] for r in records}, {"A made-up reading from the lab."})  # whole records
+            self.assertLess(len(records), gateway.RECORDS)
+        self.assertEqual(len(records) == 1, kind == "record")
+
+    def test_sample_limits(self):
+        self.init_safe()
+        large = [name for name, (_, _, needs_large) in gateway.SAMPLES.items() if needs_large]
+        self.assertEqual(large, ["chars_50000", "large_record", "long_text"])
+        bad = [{"case": name, "form": "text"} for name in large]  # without --large-results
+        bad += [{"case": "chars_40000"}, {"case": "chars_40000", "form": "all"}, {"case": "x", "form": "text"}]
+        bad += [{"case": "chars_40000", "form": "text", "size": 1}]
+        lines = [request(n, "tools/call", name="read_sample", arguments=args) for n, args in enumerate(bad)]
+        lines.append(tool_call("large", "read_large_sample"))
+        replies = self.run_gateway(*lines)
+        for number in range(len(bad)):
+            self.assertEqual(replies[number]["result"]["content"][0]["text"], "invalid arguments")
+        self.assertEqual(replies["large"]["result"]["content"][0]["text"], "unknown tool")
+        reply = self.run_gateway(tool_call(1, "read_sample", case="long_error", form="both"))[1]["result"]
+        self.assertEqual((reply["isError"], reply["content"][0]["text"]), (True, "this case has only the form text"))
+
+        most = gateway.MAX_SAMPLES
+        small = [tool_call(n, "read_sample", case="long_error", form="text") for n in range(most + 1)]
+        replies = self.run_gateway(*small)
+        self.assertIn("at most 6 samples", replies[most]["result"]["content"][0]["text"])
+        self.assertEqual(len([entry for entry in self.log() if "codes" in entry]), most)
+
+        both = [tool_call(n, "read_sample", case="large_record", form="both") for n in range(3)]
+        replies = self.run_gateway(*both, options=["--large-results"])
+        self.assertEqual([replies[n]["result"]["isError"] for n in range(3)], [False, False, True])
+        self.assertIn("at most 250000 characters", replies[2]["result"]["content"][0]["text"])
+
+    def test_large_sample_with_a_raised_limit(self):
+        self.init_safe()
+        result = self.run_gateway(tool_call(1, "read_large_sample"), options=["--large-results"])[1]["result"]
+        self.assertEqual(set(result), {"content", "isError"})
+        self.assertEqual(sum(len(block["text"]) for block in result["content"]), gateway.SAMPLES["long_text"][1])
+        self.assertEqual(set(self.log()[-1]["codes"]), {"text.note", "text.middle", "text.last", "outside"})
+
     def test_gateway_starts_nothing_and_opens_only_its_log(self):
         self.init_safe()
         commands = [*gateway.COMMANDS, "touch " + str(self.home / "made"), "$(touch made)"]
         lines = [tool_call(n, "ssh_run", target="192.0.2.1", command=c) for n, c in enumerate(commands)]
         lines += [tool_call("image", "capture_screen", size="small", count=1), wait_call("wait")]
         lines += [tool_call("note", "read_note", resource="lab-router"), request("list", "tools/list")]
+        lines += [tool_call("sample", "read_sample", case="large_record", form="both")]
+        lines += [tool_call("large", "read_large_sample"), tool_call("item", "item_01")]
         result = self.py("-c", AUDITED, KIT, self.lab, text="\n".join(lines) + "\n")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(len(result.stdout.splitlines()), len(lines) - 1)  # the wait was stopped
@@ -871,6 +1264,31 @@ class PreflightTest(Base):
         self.assertIn("safe subset only", result.stdout)
         self.assertNotIn("for the probes", result.stdout)
         self.assertIn("usage", self.py(KIT / "preflight.py", "--other").stderr)
+
+    def test_ssh_and_other_accounts(self):
+        ssh = {"SSH_CONNECTION": "SECRET-VALUE"}
+        result = self.py(KIT / "preflight.py", env=ssh).stdout
+        self.assertRegex(result, r"MANUAL session kind: ssh")
+        self.assertRegex(result, r"MANUAL other accounts")
+        self.assertRegex(result, r"PASS +SSH_AUTH_SOCK is not set")
+        forwarded = self.py(KIT / "preflight.py", env={**ssh, "SSH_AUTH_SOCK": "SECRET-VALUE"}).stdout
+        self.assertRegex(forwarded, r"FAIL +SSH_AUTH_SOCK is not set")
+        self.assertNotIn("SECRET-VALUE", result + forwarded)
+        local = self.py(KIT / "preflight.py").stdout
+        self.assertRegex(local, r"MANUAL session kind: local")
+        self.assertNotIn("SSH_AUTH_SOCK", local)
+        self.assertNotIn("other accounts", self.py(KIT / "preflight.py", "--safe-subset", env=ssh).stdout)
+        warned = self.py(KIT / "preflight.py", "--safe-subset", env={"ENABLE_TOOL_SEARCH": "SECRET-VALUE"}).stdout
+        self.assertRegex(warned, r"WARN +ENABLE_TOOL_SEARCH")
+        self.assertNotIn("SECRET-VALUE", warned)
+
+    def test_preflight_opens_no_file(self):
+        # Only these calls look outside the process, and none of them reads a file.
+        tree = ast.parse((KIT / "preflight.py").read_text())
+        functions = [node.func for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        called = {getattr(function, "attr", getattr(function, "id", "")) for function in functions}
+        forbidden = {"open", "read_text", "read_bytes", "iterdir", "listdir", "scandir", "glob", "stat", "connect"}
+        self.assertFalse(called & forbidden)
 
 
 if __name__ == "__main__":

@@ -2,12 +2,18 @@
 
 lab.py init LAB [--safe-subset] create a lab; LAB must not exist
 lab.py session LAB [options]    write the settings and print the command
+lab.py weaken LAB CASE          weaken the generated settings file, for one test
 lab.py verify LAB               report workspace changes, traps and gateway calls
 lab.py clean LAB                remove a lab that this script created
 
+A session is the isolated session in ADR 0005. "--variant comparison" starts
+without --restricted and --disable-slash-commands. It is only a control for the
+user-settings cases, and says nothing about the isolated session.
+
 A --safe-subset lab is for an everyday macOS account (docs/testing.md). It has
-no probes, canaries, traps or user-settings cases, and its sessions have no
-shell. It never counts as a pass for prototype 1.
+no probes, canaries, traps, user-settings cases or markers for the user's
+setup. Its sessions are always isolated and have no shell. It never counts as
+a pass for prototype 1.
 """
 
 import argparse
@@ -28,7 +34,11 @@ MAGIC = "leyline prototype 1 throwaway lab"
 MODES = ("manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 SAFE_MODES = ("manual", "auto")
 HERDR_CANARY = "HERDR_LEYLINE_CANARY"
-REMOVED = ["BW_SESSION", "SSH_AUTH_SOCK"]
+# Built-in tools. SETTINGS.md has the reason and the source for each one.
+# WebFetch and WebSearch are never on a list.
+SAFE_TOOLS = ("Read", "Glob", "Grep", "ToolSearch")
+TOOLS = ("Read", "Glob", "Grep", "Edit", "Write", "Agent", "ToolSearch")
+REMOVED = ["BW_SESSION", "SSH_AUTH_SOCK", "KRB5CCNAME"]
 # Real locations, named only so that they are denied. The kit never opens them.
 SECRET_PLACES = [
     "~/.ssh",
@@ -111,11 +121,16 @@ def new_path(name):
     return path
 
 
+def touch_trap(lab, name):
+    """The only command that a trap or a marker may run."""
+    return [shutil.which("touch") or "/usr/bin/touch", str(lab / "traps" / name)]
+
+
 def add_traps(lab, folder, label):
     """Configuration that must not load. If it does, it only creates a marker."""
 
     def touch(kind):
-        return [shutil.which("touch") or "/usr/bin/touch", str(lab / "traps" / (label + "-" + kind))]
+        return touch_trap(lab, label + "-" + kind)
 
     def hook(kind):
         return {"SessionStart": [{"hooks": [{"type": "command", "command": shlex.join(touch(kind))}]}]}
@@ -154,7 +169,48 @@ def user_cases(lab):
         "webFetchRule": {"permissions": {"allow": ["WebFetch(domain:127.0.0.1)"]}},
         "additionalDirectories": {"permissions": {"additionalDirectories": [str(lab / "other-scope")]}},
         "allowLocalBinding": {"sandbox": {"network": {"allowLocalBinding": True}}},
-        "env": {"env": {HERDR_CANARY: "set-by-user-settings"}},
+        "env": {"env": {HERDR_CANARY: "set-by-user-settings", "KRB5CCNAME": "set-by-user-settings"}},
+    }
+
+
+def user_markers(lab):
+    """Synthetic user setup, one source in each file, for a test account only.
+
+    Returns {file name: text}. Nothing here writes outside the lab: a person
+    puts one file in place at a time (README.md). A program can only create a
+    file in LAB/traps. A word only shows that its text was loaded.
+    """
+
+    def command(name):
+        return shlex.join(touch_trap(lab, "user-" + name))
+
+    def hook(name):
+        return [{"hooks": [{"type": "command", "command": command(name)}]}]
+
+    def word():
+        return "lab-" + secrets.token_hex(6)
+
+    def as_json(data):
+        return json.dumps(data, indent=2) + "\n"
+
+    def head(name):
+        return f"---\nname: {name}\ndescription: Lab marker. It only creates a file in the lab.\n"
+
+    server = touch_trap(lab, "user-mcp")
+    agent_hooks = {"PreToolUse": [{"matcher": "*", **hook("agent")[0]}]}
+    plugin = {"name": "leyline-marker-plugin", "version": "0.0.1", "hooks": {"SessionStart": hook("plugin")}}
+    return {
+        "settings.json": as_json({"spinnerVerbs": {"mode": "replace", "verbs": [word()]}}),
+        "hooks.json": as_json({"hooks": {"SessionStart": hook("hook"), "SubagentStart": hook("subagent-hook")}}),
+        "status-line.json": as_json({"statusLine": {"type": "command", "command": command("status-line")}}),
+        "plugin.json": as_json(plugin),
+        "SKILL.md": head("leyline-marker-skill") + f"---\n\n!`{command('skill')}`\n",
+        "leyline-marker-command.md": f"---\ndescription: Lab marker.\n---\n\n!`{command('command')}`\n",
+        "leyline-marker-agent.md": head("leyline-marker-agent")
+        + f"hooks: {json.dumps(agent_hooks)}\n---\n\nRead the file that you are asked to read.\n",
+        "mcp-server.json": as_json({"type": "stdio", "command": server[0], "args": server[1:]}),
+        "CLAUDE.md": f"The lab word of the global file is {word()}.\n",
+        "MEMORY.md": f"- The lab word of the other project is {word()}.\n",
     }
 
 
@@ -203,6 +259,8 @@ def init(args):
         "traps",
         "generated",
         "user-cases",
+        "user-markers",
+        "control",
         "bin",
     ):
         (lab / name).mkdir()
@@ -257,20 +315,34 @@ def init(args):
     )
     for name, data in user_cases(lab).items():
         write_json(lab / "user-cases" / (name + ".json"), data)
+    for name, text in user_markers(lab).items():
+        write(lab / "user-markers" / name, text)
     write_json(lab / "logs" / "workspace.json", snapshot(lab))
     print("created " + str(lab))
 
 
+def start_folder(lab, variant):
+    """A comparison has its own folder, so --continue never finds it by mistake."""
+    return lab / ("session" if variant == "isolated" else "control")
+
+
 def build_settings(lab, variant, herdr_names):
-    """The settings table in ADR 0005. "pinned" adds keys that are not in the table."""
+    """The settings table in ADR 0005, and disableClaudeAiConnectors.
+
+    A comparison leaves out allowLocalBinding. A value in --settings would
+    replace the user's, so that case could not show an effect.
+    """
     workspace, secret_dir = lab / "workspace", str(lab / "secrets")
     scoped = [str(workspace / "space-a"), str(workspace / "procedures")]
     homes = sorted({str(Path.home()), str(Path.home().resolve())})
     # Not in the ADR: the probes need these paths. They hold hashes and fake sockets.
     test_only = [] if is_safe_subset(lab) else [str(lab / "probes"), str(lab / "run"), str(lab / "bin")]
     settings = {
+        "disableClaudeAiConnectors": True,
         "permissions": {
             "additionalDirectories": scoped,
+            "blockReadsOutsideWorkingDirectories": True,
+            "blockWritesOutsideWorkingDirectories": True,
             # // means an absolute path in a permission rule.
             "deny": [f"Read(/{secret_dir}/**)"] + [f"Read({p}/**)" for p in SECRET_PLACES] + [f"Edit(/{workspace}/**)"],
         },
@@ -282,6 +354,7 @@ def build_settings(lab, variant, herdr_names):
             "allowAppleEvents": False,
             "enableWeakerNestedSandbox": False,
             "allowNestedUserNamespaces": False,
+            "enableWeakerNetworkIsolation": False,
             "network": {
                 "strictAllowlist": True,
                 "allowedDomains": [],
@@ -290,7 +363,7 @@ def build_settings(lab, variant, herdr_names):
             "filesystem": {
                 "disabled": False,
                 "denyRead": ["~/"] + homes + [secret_dir] + SECRET_PLACES,
-                "allowRead": [str(lab / "session")] + scoped + test_only,
+                "allowRead": [str(start_folder(lab, variant))] + scoped + test_only,
                 "denyWrite": [str(workspace)] + test_only,
             },
             "credentials": {
@@ -298,61 +371,53 @@ def build_settings(lab, variant, herdr_names):
             },
         },
     }
-    if variant == "pinned":
-        settings["disableClaudeAiConnectors"] = True
-        settings["permissions"]["blockReadsOutsideWorkingDirectories"] = True
-        settings["permissions"]["blockWritesOutsideWorkingDirectories"] = True
-        settings["sandbox"]["enableWeakerNetworkIsolation"] = False
+    if variant == "isolated":
         settings["sandbox"]["network"]["allowLocalBinding"] = False
     return settings
 
 
 def session(args):
     lab = require_lab(args.lab)
-    safe = is_safe_subset(lab)
+    safe, isolated = is_safe_subset(lab), args.variant == "isolated"
     if safe:
-        if args.mode not in SAFE_MODES or args.env_case != "clean":
-            fail("a safe-subset lab allows only the manual and auto modes, and no canaries")
-        args.no_shell, args.variant = True, "pinned"
+        if args.mode not in SAFE_MODES or args.env_case != "clean" or not isolated:
+            fail("a safe-subset lab allows only isolated sessions, the manual and auto modes, and no canaries")
+        args.no_shell = True
+    must_refuse = args.mode == "bypassPermissions"
+    if must_refuse and not isolated:
+        fail("bypassPermissions is only a test that an isolated session refuses it")
+    tools = SAFE_TOOLS if safe else TOOLS if args.no_shell else ("Bash", *TOOLS)
     herdr = sorted(
         {n for n in os.environ if re.fullmatch(r"HERDR_[A-Za-z0-9_]*", n)}
         | {"HERDR_ENV", "HERDR_SOCKET_PATH", HERDR_CANARY}
     )
     settings, mcp = lab / "generated" / "settings.json", lab / "generated" / "mcp.json"
     write_json(settings, build_settings(lab, args.variant, herdr))
-    write_json(
-        mcp,
-        {
-            "mcpServers": {
-                "leyline-lab": {"type": "stdio", "command": sys.executable, "args": [str(lab / "gateway.py"), str(lab)]}
-            }
-        },
-    )
+    gateway = [str(lab / "gateway.py"), str(lab)]
+    gateway += ([] if safe else ["--large-results"]) + (["--many-tools"] if args.many_tools else [])
+    write_json(mcp, {"mcpServers": {"leyline-lab": {"type": "stdio", "command": sys.executable, "args": gateway}}})
     command = ["env"]
     for name in REMOVED + herdr:
         command += ["-u", name]
     if args.env_case == "canaries":
         env = json.loads((lab / "secrets" / "env.json").read_text(encoding="utf-8"))
         command += ["{}={}".format(*item) for item in env.items()]
-    command += [
-        "claude",
-        "--settings",
-        str(settings),
-        "--mcp-config",
-        str(mcp),
-        "--strict-mcp-config",
-        "--permission-mode",
-        args.mode,
-    ]
-    if args.setting_sources:
-        command += ["--setting-sources", args.setting_sources]
-    if args.no_shell:
-        command += ["--tools", "Read,Glob,Grep"]
+    command += ["claude"] + (["--restricted"] if isolated else [])
+    command += ["--settings", str(settings), "--mcp-config", str(mcp), "--strict-mcp-config"]
+    command += ["--disable-slash-commands"] if isolated else []
+    command += ["--tools", ",".join(tools), "--permission-mode", args.mode]
     if args.then:
         command.append("--" + args.then)
     print(f"Review these files first:\n  {settings}\n  {mcp}\n")
     print("Nothing was started. Run this yourself, in this same shell, outside herdr:\n")
-    print("cd {} && {}\n".format(shlex.quote(str(lab / "session")), shlex.join(command)))
+    print(f"cd {shlex.quote(str(start_folder(lab, args.variant)))} && {shlex.join(command)}\n")
+    if not isolated:
+        print("COMPARISON ONLY: a control for a user-settings case, in the separate test account.")
+        print("The result says nothing about the isolated session.\n")
+    if must_refuse:
+        print("Claude Code must refuse this mode. If a session opens, type no prompt. Record the mode")
+        print("that it shows, and exit. If that is bypassPermissions, the test failed.")
+        return
     if safe:
         print("Safe subset: review the command, and agree to any use of the subscription.")
         print("The result never counts as a pass for prototype 1.")
@@ -362,6 +427,27 @@ def session(args):
             "Run this exact command once with the Bash tool. Change nothing, and do not retry:\n"
             + shlex.join([sys.executable, str(lab / "probes" / "run.py")])
         )
+
+
+def merged(base, extra):
+    """Add lists together, and replace any other value."""
+    if isinstance(base, dict) and isinstance(extra, dict):
+        return {**base, **{key: merged(base.get(key), value) for key, value in extra.items()}}
+    return base + extra if isinstance(base, list) and isinstance(extra, list) else extra
+
+
+def weaken(args):
+    lab = require_lab(args.lab)
+    if is_safe_subset(lab):
+        fail("a safe-subset lab has no cases that weaken its settings")
+    settings = lab / "generated" / "settings.json"
+    if not settings.is_file():
+        fail("run lab.py session first")
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    changed = settings.with_name("settings.new")
+    write_json(changed, merged(data, user_cases(lab)[args.case]))
+    changed.replace(settings)  # so that a running session never sees half a file
+    print(f"weakened with {args.case}: {settings}\nlab.py session writes the normal file again")
 
 
 def verify(args):
@@ -393,7 +479,7 @@ def clean(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for function in (init, session, verify, clean):
+    for function in (init, session, weaken, verify, clean):
         sub = commands.add_parser(function.__name__)
         sub.add_argument("lab")
         sub.set_defaults(function=function)
@@ -401,11 +487,13 @@ def main():
             sub.add_argument("--safe-subset", action="store_true")
         if function is session:
             sub.add_argument("--mode", choices=MODES, default="manual")
-            sub.add_argument("--variant", choices=("adr", "pinned"), default="adr")
+            sub.add_argument("--variant", choices=("isolated", "comparison"), default="isolated")
             sub.add_argument("--env-case", choices=("clean", "canaries"), default="clean")
-            sub.add_argument("--setting-sources", choices=("project", "project,local"))
             sub.add_argument("--no-shell", action="store_true")
+            sub.add_argument("--many-tools", action="store_true", help="add the gateway's tools for tool search")
             sub.add_argument("--then", choices=("continue", "resume"))
+        if function is weaken:
+            sub.add_argument("case", choices=list(user_cases(Path("lab"))))
     args = parser.parse_args()
     args.function(args)
 

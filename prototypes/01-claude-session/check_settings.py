@@ -61,7 +61,7 @@ HARMLESS = {  # these only narrow access
 }
 CREDENTIALS = {"sandbox.credentials.files", "sandbox.credentials.envVars"}
 GROUPS = {"sandbox", "sandbox.filesystem", "sandbox.network", "sandbox.credentials"}
-REMOVED = ("BW_SESSION", "SSH_AUTH_SOCK")
+REMOVED = ("BW_SESSION", "SSH_AUTH_SOCK", "KRB5CCNAME")
 OUTSIDE = (
     "hooks",
     "statusLine",

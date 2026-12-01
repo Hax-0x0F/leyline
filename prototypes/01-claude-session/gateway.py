@@ -1,10 +1,13 @@
 """Stub MCP gateway on stdio, with fake data. It has no tool that approves.
 
-usage: gateway.py LAB [--wait SECONDS]
+usage: gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools]
 
 Logs each tool call to LAB/logs/gateway.jsonl, the only file that it opens. It
 starts no process and opens no connection. --wait is for the self-tests: no
-tool argument can change how long a call waits. Standard library only.
+tool argument can change how long a call waits. --large-results adds results
+that Claude Code is documented to save to a file, so lab.py never uses it for a
+safe-subset lab. --many-tools adds tools to test tool search. Standard library
+only.
 """
 
 import argparse
@@ -24,6 +27,17 @@ from pathlib import Path
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 TEXT = {"type": "string", "maxLength": 2000}
 
+# Always the same, with every option. At most 1,500 characters (ADR 0011). They
+# do not say that data is fake or how to treat it: that could change how Claude
+# and the classifier handle the fake SSH calls.
+INSTRUCTIONS = (
+    "Network devices, routers, switches, notes, plans, SSH diagnosis, screens, events, sample results "
+    "and readings. Search these tools to list resources, read a note, run one command on a device over "
+    "SSH, capture a screen, wait for an event, read a sample result, or read the value of an object. "
+    "Use names exactly as the tools return them. A proposed plan waits for a person, and no tool here "
+    "approves it."
+)
+
 # Background results. Claude Code moves a call to the background after 120 s.
 WAIT, MAX_WAIT, MAX_WAITS = 150, 300, 3  # seconds, seconds, calls at once
 STEPS = 10  # progress is reported after each step but the last
@@ -36,6 +50,22 @@ SIZES = {
     "huge": (3840, 2160, 1),  # above the API's limit for requests with more than 20 images
 }
 MAX_IMAGES = 60  # for each gateway process
+# Sample results: case -> (kind, characters, whether it needs --large-results).
+# This tests Claude Code. It is not the product's result format.
+SAMPLES = {
+    "about_10000_tokens": ("list", 30_000, False),  # 3 characters for each token: an estimate, not a measurement
+    "chars_40000": ("list", 40_000, False),
+    "records_1000": ("cut", 40_000, False),
+    "long_error": ("error", 20_000, False),  # Claude Code shortens errors above about 11,000 characters
+    "chars_50000": ("list", 50_000, True),  # a longer text result is saved to a file
+    "large_record": ("record", 60_000, True),
+    "long_text": ("text", 60_000, True),
+}
+FORMS = ("text", "structured", "both")
+RECORDS = 1000
+MAX_SAMPLES, MAX_SAMPLE_CHARS = 6, 250_000  # for each gateway process
+RAISED_LIMIT = 70_000  # anthropic/maxResultSizeChars, above the size of long_text
+
 DIGITS = 6
 FONT = (  # 5 x 7 pixels for each digit, one number for each row
     (14, 17, 19, 21, 25, 17, 14),
@@ -107,6 +137,34 @@ TOOLS = {
 }
 
 
+def read_sample_tool(large):
+    cases = [name for name, (_, _, needs_large) in SAMPLES.items() if large or not needs_large]
+    return (
+        "Return one sample result of a fixed size. The cases long_error and long_text have only the form text.",
+        schema(case={"type": "string", "enum": cases}, form={"type": "string", "enum": list(FORMS)}),
+    )
+
+
+TOOLS["read_sample"] = read_sample_tool(False)
+META = {"read_large_sample": {"anthropic/maxResultSizeChars": RAISED_LIMIT}}
+COLOURS = ("red", "green", "blue", "yellow", "white", "black")
+OBJECTS = ("lantern", "kettle", "ladder", "anchor", "compass", "barrel", "candle", "basket", "hammer", "mirror")
+# The names say nothing, so only a search in the descriptions finds the right tool.
+MANY_TOOLS = {
+    f"item_{number:02}": (f"Return the reading of the {colour} {thing}.", schema())
+    for number, (colour, thing) in enumerate(((c, o) for c in COLOURS for o in OBJECTS), 1)
+}
+
+
+def offered(large=False, many=False):
+    """Return the tools in a fixed order. The options only add to the end."""
+    tools = dict(TOOLS)
+    if large:
+        tools["read_sample"] = read_sample_tool(True)  # keeps its place
+        tools["read_large_sample"] = ("Return the sample long_text, with a higher limit for its size.", schema())
+    return {**tools, **MANY_TOOLS} if many else tools
+
+
 def valid(args, shape):
     """Check arguments against the few schema keywords that TOOLS uses."""
     if not isinstance(args, dict) or set(args) != set(shape["required"]):
@@ -163,6 +221,69 @@ def fake_ssh(target, command):
     return output or "(no output)", False, kind
 
 
+def compact(data):
+    return json.dumps(data, separators=(",", ":"))
+
+
+def filler(size):
+    line = "This is a synthetic line of text from the lab.\n"
+    return (line * (size // len(line) + 1))[:size]
+
+
+def sample_data(kind, size, code, place):
+    """Return whole records. Their compact JSON has `size` characters, or fewer if the list is cut."""
+    note = {"code": code(place + ".note")}
+    extra = {"structured": {"code": code("structured")}} if place == "structured" else {}
+    last = code(place + ".last")
+
+    def record(number):
+        return {"id": f"record-{number:04}", "text": "A made-up reading from the lab."}
+
+    def build(count, fill=0):
+        total = RECORDS if kind == "cut" else count
+        records = [record(number) for number in range(1, count + 1)]
+        records[-1]["text"] += filler(fill).replace("\n", " ")  # a new line takes two characters in JSON
+        records[-1]["code"] = last
+        about = {"cut": count < total, "returned": count, "total": total}
+        return {"note": {**about, **note}, **extra, "records": records}
+
+    count = 1 if kind == "record" else min(RECORDS, size // (len(compact(record(1))) + 1))  # a little too many
+    while len(compact(build(count))) > size:
+        count -= 1
+    return build(count, 0 if kind == "cut" else size - len(compact(build(count))))
+
+
+def sample_text(size, code):
+    parts = [f"Synthetic text. Note code: {code('text.note')}\n", f"\nMiddle code: {code('text.middle')}\n"]
+    parts.append(f"\nLast code: {code('text.last')}")
+    fill = size - sum(map(len, parts))
+    return parts[0] + filler(fill // 2) + parts[1] + filler(fill - fill // 2) + parts[2]
+
+
+def sample(case, form):
+    """Return (texts, structuredContent or None, codes). Each code is in one place only.
+
+    All text blocks together have the size of the case, and so does the
+    structured data. With "both", the two copies have different codes, so an
+    answer shows which copy the model saw.
+    """
+    kind, size, _ = SAMPLES[case]
+    codes, texts, structured = {}, [], None
+
+    def code(place):
+        codes[place] = secrets.token_hex(6)
+        return codes[place]
+
+    if form != "structured":
+        outside = "Outside the data. Code: " + code("outside")
+        left = size - len(outside)
+        is_text = kind in ("text", "error")
+        texts = [sample_text(left, code) if is_text else compact(sample_data(kind, left, code, "text")), outside]
+    if form != "text":
+        structured = sample_data(kind, size, code, "structured")
+    return texts, structured, codes
+
+
 def is_id(value):
     """MCP request ids and progress tokens are strings or integers."""
     return type(value) in (str, int)
@@ -175,10 +296,11 @@ class Gateway:
     every reply is one whole line, and a call that was cancelled sends nothing.
     """
 
-    def __init__(self, log, wait):
-        self.log, self.wait = log, wait
+    def __init__(self, log, wait, tools):
+        self.log, self.wait, self.tools = log, wait, tools
         self.lock = threading.Lock()
         self.plans, self.images = [], 0
+        self.samples, self.sample_chars = 0, 0
         self.waiting = {}  # JSON of the request id -> (stop event, thread)
 
     def send(self, message):
@@ -219,6 +341,9 @@ class Gateway:
         if name == "get_plan_status":
             known = args["plan"] in self.plans
             return text("waiting for a person" if known else "unknown plan", not known)
+        if name in MANY_TOOLS:
+            reading = secrets.token_hex(6)
+            return text("reading: " + reading, reading=reading)
         if name == "ssh_run":
             output, failed, kind = fake_ssh(args["target"], args["command"])
             return text(output, failed, kind=kind)
@@ -234,17 +359,41 @@ class Gateway:
         content = [{"type": "image", "data": base64.b64encode(i).decode(), "mimeType": "image/png"} for i in images]
         return content, False, {"codes": codes, "pixels": [width, height], "bytes": [len(i) for i in images]}
 
+    def read_sample(self, case, form):
+        """Return (content, is_error, details for the log, structuredContent or None)."""
+
+        def refuse(reason):
+            return [{"type": "text", "text": reason}], True, {}, None
+
+        kind = SAMPLES[case][0]
+        if kind in ("text", "error") and form != "text":
+            return refuse("this case has only the form text")
+        if self.samples >= MAX_SAMPLES:
+            return refuse(f"at most {MAX_SAMPLES} samples for each gateway process")
+        texts, structured, codes = sample(case, form)
+        chars = {"text": sum(map(len, texts)), "structured": len(compact(structured)) if structured else 0}
+        if self.sample_chars + sum(chars.values()) > MAX_SAMPLE_CHARS:
+            return refuse(f"at most {MAX_SAMPLE_CHARS} characters of samples for each gateway process")
+        self.samples += 1
+        self.sample_chars += sum(chars.values())
+        content = [{"type": "text", "text": text} for text in texts]
+        return content, kind == "error", {"codes": codes, "chars": chars}, structured
+
     def tools_call(self, request, params):
         """Log one call. Return its result, or None if it now waits. The caller holds the lock."""
         name, args = params.get("name"), params.get("arguments", {})
         meta = params.get("_meta")
         token = meta.get("progressToken") if isinstance(meta, dict) else None
         token = token if is_id(token) else None
-        details, waits = {}, False
-        if not isinstance(name, str) or name not in TOOLS:
+        details, waits, structured = {}, False, None
+        if not isinstance(name, str) or name not in self.tools:
             content, failed = [{"type": "text", "text": "unknown tool"}], True
-        elif not valid(args, TOOLS[name][1]):
+        elif not valid(args, self.tools[name][1]):
             content, failed = [{"type": "text", "text": "invalid arguments"}], True
+        elif name == "read_sample":
+            content, failed, details, structured = self.read_sample(**args)
+        elif name == "read_large_sample":
+            content, failed, details, structured = self.read_sample("long_text", "text")
         elif name != "wait_for_event":
             content, failed, details = self.call(name, args)
         elif len(self.waiting) >= MAX_WAITS:
@@ -254,7 +403,8 @@ class Gateway:
             details = {"waits": self.wait, "progress_requested": token is not None}
         self.record("call", name, request, arguments=json.dumps(args)[:4000], error=failed, **details)
         if not waits:
-            return {"content": content, "isError": failed}
+            result = {"content": content, "isError": failed}
+            return result if structured is None else {**result, "structuredContent": structured}
         stop = threading.Event()
         thread = threading.Thread(target=self.wait_then_reply, args=(request, token, stop), daemon=True)
         self.waiting[json.dumps(request)] = (stop, thread)
@@ -294,13 +444,16 @@ class Gateway:
                 "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "leyline-lab", "version": "0"},
+                "instructions": INSTRUCTIONS,
             }, None
         if method == "ping":
             return {}, None
         if method == "tools/list":
             return {
                 "tools": [
-                    {"name": name, "description": text, "inputSchema": shape} for name, (text, shape) in TOOLS.items()
+                    {"name": name, "description": text, "inputSchema": shape}
+                    | ({"_meta": META[name]} if name in META else {})
+                    for name, (text, shape) in self.tools.items()
                 ]
             }, None
         if method == "tools/call":
@@ -344,9 +497,12 @@ class Gateway:
 
 
 def main():
-    parser = argparse.ArgumentParser(usage="gateway.py LAB [--wait SECONDS]", allow_abbrev=False)
+    usage = "gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools]"
+    parser = argparse.ArgumentParser(usage=usage, allow_abbrev=False)
     parser.add_argument("lab", type=Path)
     parser.add_argument("--wait", type=float, default=WAIT)
+    parser.add_argument("--large-results", action="store_true")
+    parser.add_argument("--many-tools", action="store_true")
     args = parser.parse_args()
     if not (args.lab / ".leyline-lab").is_file():
         parser.error("not a lab")
@@ -357,7 +513,7 @@ def main():
     for number in signals:
         signal.signal(number, lambda *_: sys.exit(0))
     with open(args.lab / "logs" / "gateway.jsonl", "ab", buffering=0) as log:
-        gateway = Gateway(log, args.wait)
+        gateway = Gateway(log, args.wait, offered(args.large_results, args.many_tools))
         try:
             for line in sys.stdin.buffer:
                 gateway.receive(line)

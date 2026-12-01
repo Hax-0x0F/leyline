@@ -41,13 +41,18 @@ directory that contains it.
 | `procedure` | How to do something: Markdown with front matter |
 | `event` | One change, replacement or problem in the history of a resource |
 
+[ADR 0017](adr/0017-adding-and-exploring-spaces.md) explains when to use a
+workspace, a space or a location, with examples.
+
 ## Rules
 
 - **Access** is how a resource is reached: `web`, `ssh`, `rdp`, `winbox` or `mcp`. Its `id` is unique within the resource.
-- **Inheritance:** for `ssh`, `rdp` and `winbox`, the nearest value of port, route and login wins, in the order access, location, space. A login is replaced as a whole, never merged. A change to an inherited value also changes the binding, so Leyline asks again ([ADR 0004](adr/0004-secrets.md)).
+- **Inheritance:** for `ssh`, `rdp` and `winbox`, the nearest value of port, route and login wins, in the order access, location, space. For `web`, only the route is inherited. Each panel keeps its own URL and login. A login is replaced as a whole, never merged. A change to an inherited value also changes the binding, so Leyline asks again ([ADR 0004](adr/0004-secrets.md)).
 - **Logins** are suggestions ([ADR 0004](adr/0004-secrets.md)). `personal` has a slot, which each person maps to their own user name and one or more methods. For SSH, it can also name one `method`: `password`, `key`, `certificate` or `kerberos`. It is never a list to try, and Kerberos needs a host name, which the core checks. `shared` has at least one of a user name, a secret and a key. A key needs a user name, and only SSH can use keys. A person's own choice replaces the whole login and stays local, as do remembered choices and `sudo` settings. Without a login, local settings or the picker decide.
 - **Emergency access:** `emergency: true` on an access entry means that it is never used automatically, and that a person confirms each new connection. It needs its own login, cannot be inherited, and is not allowed for `mcp`. Removing it from shared data does not remove the limits on a computer that has already seen it.
 - **Secrets** are references only. `keepass` uses a database alias and an entry UUID, `vaultwarden` an item UUID, and `local` a slot that each person maps. **Keys** use an `ssh-agent` fingerprint, which is the same key for everyone, or a `local` slot for each person's own key or SSH certificate. Principals, ticket caches and certificate identities stay local. An `ssh-agent` reference is never a secret, and a vault item is never a key.
+- **Links** (`links`) point to a resource in another space of the same workspace, with the relation `runs-on`, `depends-on` or `related`. They are for information only: they give no access, are not routes and do not join plans. Within a space, `parent` shows, for example, a hypervisor.
+- **Jump routes** name the SSH access entry of a resource. If it is in another space of the same workspace, they also give its `space`. The route is only a suggestion and gives no access to the jump host. Whether a user treats it as a normal route is local state ([ADR 0008](adr/0008-sessions-and-routes.md)).
 - **Routes** describe a path and cannot start it. An `external` route names a profile that each user maps to a local check.
 - **Expected peers:** an `external` route can list the WireGuard peer keys, or the NetBird network and peer keys, that it should use. NetBird peers are listed by public key, not by name. `network` is the id that NetBird clients show, and prototype 3 checks whether it is the same for every user. Saved local networks are local state, never workspace data. An `any` route lists other routes, for example a local network or a VPN. At least one must be confirmed. It cannot contain another `any` route, and the core checks this.
 - **Expected identity:** an `ssh`, `rdp` or `web` access entry can list SSH host key fingerprints or TLS public key (SPKI) hashes. Web entries with an identity must use HTTPS. More than one value allows a planned key change. These values and peers are **expected, never trusted**: each user confirms them locally, and again after a change ([ADR 0008](adr/0008-sessions-and-routes.md)).
@@ -64,7 +69,10 @@ directory that contains it.
 
 `scripts/check.sh` checks each example against the schema, unique access ids
 and network ranges. The core must also check the whole workspace: unique ids,
-references that exist and stay inside the space (except shared procedures),
-no cycles in `parent`, `extends` or jump routes, the kind of file in each
-directory, and the sections of a procedure. A file with an unknown field or an
+references that exist and stay inside the space (except shared procedures,
+`links` and jump routes that name another `space`). Those two must point to a
+different space in the same workspace, and a jump route to an `ssh` access
+entry. The core also checks that `parent`, `extends` and jump routes have no
+cycles, that each directory holds the right kind of file, and that procedures
+have their sections. A file with an unknown field or an
 unsupported schema version is shown as an error and is never rewritten.

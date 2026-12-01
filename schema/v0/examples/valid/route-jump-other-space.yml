@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: 11111111-1111-4111-8111-111111111132
+name: Through a jump host in another space
+type: jump
+jump: {space: 11111111-1111-4111-8111-111111111130, resource: 11111111-1111-4111-8111-111111111131, access: ssh}

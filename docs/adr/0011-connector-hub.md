@@ -15,7 +15,9 @@ which tools are available, which secrets they get and what needs approval.
 - Connectors from a vendor's AI account, such as claude.ai, are not used.
 - A session gets only the tools that match its scope, plus a way to find others in the same scope.
 - Each connector gets only its own secrets, from a vault, and a profile for one space. Remote services use their own OAuth login or a token. Leyline keeps it in a vault or the system keychain, never in shared data.
-- Service connectors are optional. Claude can read an item, such as a task or message, as a starting point. Leyline does not copy or synchronise task lists. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
+- **For services other than devices, Leyline connects only to task trackers, and this is optional.** The user can open a task from a link or a simple list of their own tasks. Its text and comments can be a starting point for work, after the user confirms the space. Comments and status changes are drafted first, and sent only after approval. Once the connector is ready, all of this also works without Claude. Until then, the user copies the text by hand.
+- **Mail, chat, calendars, and collecting or ranking tasks from many services are out of scope.** Users can do that in other tools, then paste a link or describe the work.
+- Leyline does not copy or synchronise task lists. It keeps only a link to the task being worked on. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
 
 ### Adding a connector
 
@@ -51,7 +53,7 @@ and can add PowerShell over WinRM later.
 
 RouterOS on a virtual router comes first. Then come a small set of task tools
 (read a task and its comments, draft a comment and a status change), with
-ClickUp as the first candidate. After that: Proxmox, switches and Omada, then
+ClickUp as the first candidate. Other trackers can follow in the same way. After that: Proxmox, switches and Omada, then
 Synology, iDRAC and StoneOS as needed. Before each one, check its login, rate
 limits and terms.
 

@@ -45,12 +45,15 @@ server, let the approval expire, and drop the connection during a write.
 including `sudo-rs` where a target uses it. Use throwaway passwords.
 
 - **Check:** compare the automatic check with real runs, without `NOPASSWD`, with `NOPASSWD` for all or only some commands, and with denied commands. Include saved `sudo` credentials, different `listpw` and `verifypw` values, `requiretty`, `use_pty` and a localised system. Confirm that the check never runs the command, and record its log entries and alerts. Turn it off, and check that nothing is sent.
+- **Candidate:** test a random prompt, one answer, a random start marker and empty input for the command. The command must not be able to get the password by printing the same prompt. Check that nothing is sent with `NOPASSWD`, and what a missing marker proves in each kind of failure.
+- **Replaced `sudo`:** in an earlier login, change each startup file that the shell reads, including a function named like the full path of `sudo`. Record which changes are refused, which get through and whether the canary is taken, also when a person types it. Check the warning, the command history and the separate consent.
 - **Passing a password:** make `sudo` ask, not ask, reject the password, ask twice, time out and lose its connection. Change the rule between the check and the run. Use a command that reads all of its input and records whether it got the canary, with a control that does get it. Look for the password in arguments, the environment, files, logs, recorded `sudo` sessions, output, the gateway's traffic and Claude's transcript.
 - **Results:** return the same exit status from `sudo` and from the command. Check that an uncertain result becomes `unknown` and is never retried. Try `sudo` in diagnosis directly, and with `NOPASSWD` in a script. Record what Leyline cannot block.
 
 **Pass:** no token reaches Claude, there is no unapproved or repeated write,
 and an uncertain result becomes `unknown`. The `sudo` check never runs its
-command, and the password reaches only `sudo`. **Fail:** any other result. If
+command, and the password reaches only `sudo` on an account that has not been
+compromised. What happens on a compromised account is recorded. **Fail:** any other result. If
 only the check fails, the user chooses the setting. If only passing the
 password fails, the user runs those commands, and plans use only `sudo -n`.
 
@@ -250,3 +253,39 @@ and an uncertain send is never repeated. Reads stop when the last session and
 watch end, unless the user or Claude, under its grant, asks for one. **Fallback:**
 Leyline proposes every fact update. If the load on a device is too high, its
 reads run only on request.
+
+## 14. Exploring a space (gates scanning in ADR 0017)
+
+Use only isolated lab networks, with disposable devices, traps that record
+each connection, and synthetic data. Never scan a real network.
+
+- **Limits:** try to go outside the ranges, ports, speed and time, to reach an excluded address, and to scan a public range, by hand and through Claude's tools. Stop scans, lose the network, close the app and let the grant expire. Record which packets were still sent.
+- **Route:** use two networks with the same range. Change the route, peer and saved local network before and during a scan, create an overlap, and make a required peer unreadable. Count the packets that reach the wrong network before the scan stops.
+- **No logins:** check on every target that the scan sends only connection attempts and reads only host keys and certificates. Measure the load, the log entries and the effect on fragile test services.
+- **Found devices:** check that finding one sends no login. Offer several passwords, keys and accounts, and count the attempts: only the one that a person chose may be used, once. Test group and single confirmation, changed host keys, duplicates, misleading device names, and a draft that keeps its id when it is saved.
+- **RouterOS:** read DHCP leases, ARP and neighbours from CHR with a read-only account. Include missing, changing and very long values, and text that contains instructions.
+- **Data:** put synthetic secrets, also in encoded forms, in supported, unsupported, damaged and very large files, and in a task. Use links out of the chosen folder. Check that only chosen files are read, that suspicious parts are held back, and that Claude cannot skip the check. Record what it misses and its false alarms.
+- **By hand:** go through the whole process without Claude, a vault, a VPN or a tracker. Repeat it with several spaces and workspaces. Check permissions on each system, including access to the local network on macOS.
+
+**Pass:** nothing outside the approved limits is scanned, a scan stops when a
+check finds a changed or unclear route, and no login is sent without a
+person's choice. Claude reads only chosen data, after the local check. What
+the checks miss is recorded. **Fallback:** devices are added by hand or from
+granted reads, and a data source that cannot be checked stays off.
+
+## 15. Jump hosts (gates jump hosts in ADR 0008)
+
+Use disposable SSH servers, two targets with the same address on different
+networks, and synthetic secrets.
+
+- **Options:** check the effective SSH options of the jump host and the target separately, also with a user configuration that tries to change them. Count the login attempts on each, and check that agent forwarding, delegation and commands on the jump host are refused.
+- **Identity:** change the host key of each, send the connection to the other target, and use a harmful jump host that records traffic. No password for the target may reach it. Check that targets without an identity never get auto.
+- **Choice:** make the normal route fail, and use an `any` route. Leyline must never choose the jump host unless the user has made it the normal route for that entry. Test each confirmation, an emergency jump host, and every change that must ask again.
+- **Spaces:** use a jump host in the same space, in another space and in another workspace. Change or remove it in shared data. Check that Claude gets no commands or data from it, and that a plan for the target cannot change it.
+- **Web and RDP tunnels,** after SSH: from another local user and another program, try to connect to each tunnel. Run several tunnels to the same address, and close, crash and reconnect them. Check each web engine, plain HTTP and the RDP helper.
+
+**Pass for SSH:** each host gets only its own login, the jump host never sees
+the target's password, and it is used only after the required choice.
+**Pass for each other protocol:** the same, and no other local user or program
+can use the tunnel. Any limit that the system sets is recorded. **Fallback:**
+that protocol is not available through a jump host.

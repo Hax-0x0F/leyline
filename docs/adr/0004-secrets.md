@@ -114,11 +114,12 @@ take over the address, and plain HTTP can be read or changed.
 | Route | Vault password |
 |---|---|
 | A VPN whose peer Leyline has confirmed | After a warning, the user consents once for the exact binding. Auto can then fill it in, after checking the route and peer again each time. Any change to the binding asks again |
-| A local network, even a saved one, or a VPN whose peer is not required | The route must pass its checks. After a warning, the user uses the picker or types the login for **each connection**. Neither the choice nor the consent is remembered |
+| A local network, even a saved one, a VPN whose peer is not required, or any route through a jump host | The route must pass its checks. After a warning, the user uses the picker or types the login for **each connection**. Neither the choice nor the consent is remembered |
 | A route whose required peer cannot be read | The connection is refused ([ADR 0008](0008-sessions-and-routes.md)) |
 
 If a VPN peer is not required but Leyline can still confirm it, the first row
-applies. The route or peer can change between the check and the filling, so a
+applies, except through a jump host. A jump host can read and change plain
+HTTP. The route or peer can change between the check and the filling, so a
 small risk remains. **Claude's plans never use a password for these targets.**
 Background reads and connectors do not either, until their own decision.
 WinBox never gets a password from Leyline.

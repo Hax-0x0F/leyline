@@ -310,6 +310,16 @@
               }
             }
           }
+        },
+        "web": {
+          "description": "Only the route. Each panel has its own URL and login.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "route": {
+              "$ref": "#/$defs/uuid"
+            }
+          }
         }
       }
     },
@@ -482,8 +492,13 @@
             },
             "access": {
               "$ref": "#/$defs/slug"
+            },
+            "space": {
+              "$ref": "#/$defs/uuid",
+              "description": "Only if the jump host is in another space of the same workspace."
             }
-          }
+          },
+          "description": "The SSH access entry to pass through. It gives no access to the jump host itself."
         },
         "profile": {
           "$ref": "#/$defs/slug",
@@ -897,6 +912,36 @@
             },
             "key": {
               "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "links": {
+          "description": "Links to resources in other spaces of the same workspace, for information only. They give no access, are not routes and do not join plans.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "relation",
+              "space",
+              "resource"
+            ],
+            "properties": {
+              "relation": {
+                "enum": [
+                  "runs-on",
+                  "depends-on",
+                  "related"
+                ]
+              },
+              "space": {
+                "$ref": "#/$defs/uuid"
+              },
+              "resource": {
+                "$ref": "#/$defs/uuid"
+              }
             }
           }
         }

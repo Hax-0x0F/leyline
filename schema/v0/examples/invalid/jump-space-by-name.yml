@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: 11111111-1111-4111-8111-1111111111f1
+name: bad
+type: jump
+jump: {space: shared, resource: 11111111-1111-4111-8111-111111111131, access: ssh}

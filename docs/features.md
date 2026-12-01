@@ -8,6 +8,11 @@ or documentation. Nothing here comes from decompiling.
 | Area | Feature | Royal TSX | Leyline |
 |---|---|---|---|
 | Organise | Folders and documents | Seen | Phase 2 |
+| | Add a space with a wizard, for private use and for organisations | Not researched | Phase 3 |
+| | Simple network scan, with one review | Not researched | Phase 3, if prototype 14 passes |
+| | Find devices in RouterOS data (DHCP, ARP, neighbours) | Not researched | Phase 3, if prototype 14 passes |
+| | Find devices in other sources, such as directories and hypervisors | Not researched | Later, also without Claude |
+| | Links between resources in different spaces | Not researched | Phase 3, for information only |
 | | Stable object ids | Seen | Phase 2 |
 | | Inherited settings | Check | Phase 2, always showing where a value comes from |
 | | Tags, favourites, recent items | Check | Phase 3 |
@@ -20,7 +25,8 @@ or documentation. Nothing here comes from decompiling.
 | | WinBox | Check | Phase 3, external program |
 | | VNC | Seen | Phase 6 |
 | | File transfer | Seen | Phase 6 |
-| | Jump hosts | Check | Phase 3 |
+| | Jump hosts for SSH, also in another space | Check | Phase 3, if prototype 15 passes |
+| | Jump hosts for web and RDP | Check | Later, each after its own tests |
 | | Route check before connecting, for any VPN and local network | Check | Phase 3 |
 | | VPN peer check (WireGuard and NetBird first) | Check | Phase 3, where prototype 3 passes |
 | | Warn about overlapping VPNs and local networks, and show the path in use | Check | Phase 3 |
@@ -53,13 +59,15 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
 | | Connectors in one place, with readiness levels | Not found | Phase 4 |
-| | Start from a task read through a connector | Not found | Phase 4 |
+| | Open a task from a tracker, also without Claude | Not found | Phase 4, when its connector is ready |
+| | Explore a space: chosen data, starting points and scans | Not found | Phase 4, if prototype 14 passes |
 | | Device reads and SSH diagnosis | Not found | Phase 4 |
 | | See the active tab, including consoles, without sending every frame | Not found | Phase 4 |
 | | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
 | | Several pieces of work, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |
-| | Comments, statuses and messages approved before sending | Not found | Phase 5 |
+| | Tracker comments and statuses approved before sending | Not found | Phase 5 |
+| | Mail, chat, and tasks collected from many services | Not researched | Out of scope |
 | | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |
 | | Create its Vaultwarden item in the same review | Not found | Phase 4 |
 | | Add its KeePassXC entry in the same review (database edited by hand) | Not found | Phase 4, by the method prototype 8 selects |
@@ -71,7 +79,8 @@ or documentation. Nothing here comes from decompiling.
 
 ## Reference scenarios
 
-**Small:** one user, one site, and existing infrastructure-as-code.
+**Small:** one user, with one site or a few, such as a home lab and servers at
+hosting providers, and existing infrastructure-as-code.
 **Shared:** a team, several spaces whose address ranges overlap, and a shared
 vault. Together they must cover:
 

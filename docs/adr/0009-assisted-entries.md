@@ -50,7 +50,7 @@ Leyline never deletes vault items.
 
 ### Found hosts
 
-1. Claude collects evidence with granted reads, for example the DHCP leases and ARP table of a router. Active scans are not inventory reads; each needs its own reviewed tool or an approved plan.
+1. Claude collects evidence with granted reads, for example the DHCP leases and ARP table of a router. Active scans are not inventory reads. They follow the limits in [ADR 0017](0017-adding-and-exploring-spaces.md).
 2. `find_matches` compares the MAC address, serial number, name and address **within the space**. An address alone never proves that two entries are the same device, and randomised MAC addresses are weak evidence. Uncertain matches go to the user, never into an automatic merge.
 3. A new resource gets the status `discovered`, with the date, source and finding of each piece of evidence. Claude leaves unknown fields empty and does not guess them.
 4. A person confirms it and sets `active` and `verified`. **An unverified entry never receives a secret automatically.** Connecting still needs the route, identity and binding checks.

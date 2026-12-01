@@ -15,7 +15,7 @@ return a confirm token after a dry run. It binds a write to its arguments, but
 ### Work
 
 A piece of work is a conversation with a goal, a scope and its grants. It can
-start from a resource, a request or an item read through a connector
+start from a resource, a request or a task read through a connector
 ([ADR 0011](0011-connector-hub.md)). Leyline has no task list of its own.
 Incoming text can suggest work, but cannot start it or grant anything.
 
@@ -34,13 +34,16 @@ gets search, reads, SSH diagnosis and views
 
 - device changes with `propose_plan` and `get_plan_status`,
 - workspace and vault changes ([ADR 0009](0009-assisted-entries.md)),
-- comments, status changes and messages in other services.
+- comments and status changes in a task tracker.
 
 Every device call names one resource. A plan covers one space.
 
 ### Reads
 
 - A read grant names resources and tools. It ends with the work, **after 8 hours at most**, and can be revoked at any time.
+- The user chooses the resources at the start, and Leyline suggests those related to the work. If Claude needs another one, it asks with a short reason, and **the user adds it with one click in the native UI**. Other work goes on in the meantime. Claude cannot add one itself.
+- Exploring a new space has its own grant, for chosen data, starting points and scan limits ([ADR 0017](0017-adding-and-exploring-spaces.md)). It gives no access to the devices that are found.
+- A grant for a resource behind a jump host lets its connections pass through that host, after the user's confirmation ([ADR 0008](0008-sessions-and-routes.md)). It allows no commands on the jump host.
 - **Reviewed reads** are typed tools that build a fixed command from validated arguments, for example the state of a service. They are limited in time and output. Leyline includes a catalogue. Users can add reads **locally** after reviewing the template and its arguments, and testing it. Claude can suggest one. Workspace data can never add or change one.
 - MCP annotations such as `readOnlyHint` never classify a tool. Unknown tools are off.
 - Full configuration exports are off by default. Ping, DNS, URL fetches and file transfers can carry data out, so each needs its own review.
@@ -54,7 +57,9 @@ convenience here, not a boundary. These controls reduce the risk:
 
 - The target and the full command are shown live, with the output. Stop and take-over are always available. Stop cannot undo a command, and may not end one that already runs on the host.
 - Claude Code's auto mode classifier can judge the call if no permission rule decides it first. Leyline never adds this tool to an `allow` rule, and refuses to offer it when an existing rule would allow it ([ADR 0005](0005-claude-code-sessions.md)). Prototype 1 must show that the classifier judges these calls.
-- A command that is meant to change something belongs in a plan. **So does every command that uses `sudo`**, even one that only reads or needs no password.
+- Diagnosis can log in with a vault password only to a resource in the grant, with the account that the user has already bound to it. The route, host key and binding are checked first, and no new confirmation is needed while the binding is unchanged. The SSH server gets the password, and Claude gets only the output of commands. After one rejected login, diagnosis of that resource stops and the picker opens. This does not cover `sudo` or emergency access.
+- Leyline refuses commands in which it recognises a change to shell startup files, `BASH_ENV` or the `sudo` configuration, or a new definition of `sudo`. **This is best effort:** a command can hide such a change, and a harmless command can be refused.
+- A command that is meant to change something belongs in a plan. **So does every command that uses `sudo`**, even one that only reads or needs no password. Claude can put several such reads in one short plan, so the user sees every exact command and approves them together.
 - Leyline never uses a password for `sudo` in diagnosis, and refuses commands in which it recognises `sudo`, `su` or `doas`. **This is best effort:** a script can still run them, for example with `NOPASSWD`. Only the server can prevent that, for example with a separate account without `sudo` rights.
 - A read grant never selects emergency access. If a person chooses it for this work, they confirm each new connection ([ADR 0004](0004-secrets.md)).
 - A model without a tested equivalent of the classifier does not get this tool.
@@ -78,6 +83,8 @@ password.
 - The first candidate is `sudo -n -l` with the exact command. **Its result is not proof.** Listing and running can have different password rules, and `NOPASSWD` can cover only some commands. A failed check can also be logged or raise an alert, so the user can turn it off for an access entry. The setting is then `passwordless` or `password`. Prototype 2 decides whether this check is reliable enough. If not, the user chooses the setting.
 - **Passwordless:** the executor uses `sudo -n`, which never asks for a password. If `sudo` still needs one, the plan stops.
 - **With a password:** the approval screen says which steps can use the account's password, and the approval covers that use and its binding. An unexpected need for a password stops the plan, and using it needs a new approval. If the user chose manual entry, they type the password in the native UI, never in the conversation.
+- **Earlier diagnosis:** a command that Claude ran on the same account may have replaced `sudo` for later logins, for example through `~/.bashrc`, because of an instruction hidden in a log. Leyline cannot detect every such change. Before a plan can use the account's password, the approval screen warns about this, lists Claude's commands on that account from the local log, and **asks for separate consent to use the password**. Commands from other programs are not in that log. Typing the password by hand does not prevent this attack. A separate account without `sudo` rights for diagnosis lowers the risk.
+- **First candidate for passing a password:** run `sudo` by its full path, with a random prompt. Send the password once, only after that exact prompt, and never after a random start marker. That marker is printed only when `sudo` has started the command, whose input is empty. With `NOPASSWD` there is no prompt, so no password is sent. The prompt, the marker and the full path **do not protect against a compromised account or login shell**. A missing marker alone does not prove that the command did not run.
 - **Until prototype 2 shows a safe way to pass it, the executor never sends a password to `sudo`.** The user runs these commands in their own terminal. Simply writing the password to the input of `sudo -S` is not safe: if `sudo` does not ask, the command itself can read it. Arguments, environment variables and files are not allowed either.
 - An exit status alone may not show whether `sudo` refused or the command ran and failed. **If it is not certain that the command did not run, the state is `unknown`, and Leyline never retries it automatically.**
 
@@ -87,9 +94,9 @@ will do.** The approval screen says so.
 
 ### Publishing
 
-Claude prepares comments, status changes and messages. The user can edit them,
-and approves their exact text and recipients together, before anyone else can
-see them. Approval of a device plan does not cover them, unless the plan
+This covers task trackers only ([ADR 0011](0011-connector-hub.md)). Claude can
+prepare comments and status changes. The user can edit them, and approves their
+exact content and the task together, before anyone else can see them. Approval of a device plan does not cover them, unless the plan
 already shows that exact content.
 
 ### Connectors
@@ -103,6 +110,13 @@ plan and approval. Modes that write without a dry run are refused. The target
 design separates plan and apply operations, with separate read and write
 accounts where possible. If writes cannot be gated, the connector is
 read-only. If that cannot be enforced either, it is off.
+
+### Hiding known secrets
+
+Before output from a connection reaches Claude, Leyline hides the secrets used
+for that connection, also as base64 (in all three alignments), hexadecimal or
+URL-encoded text. **This is best effort.** It misses other forms, parts of a
+secret, and secrets that Leyline does not know.
 
 ### Audit
 

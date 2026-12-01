@@ -19,6 +19,7 @@ prove anything about another.**
 
 - Each environment has a script to create, reset and remove it, and runs from a known snapshot or pinned image. Cleanup only removes what the script created and marked as its own.
 - Labs use an isolated network with no route to real devices. Overlapping ranges exist only inside the lab. Use documentation ranges where the test allows. Management ports listen only on the test host.
+- **Scans run only inside isolated lab networks,** never on a real network, also not on one that the tester owns.
 - Use throwaway accounts, keys and certificates. Never mount real vaults, SSH directories, workspaces or the host's Docker socket into a test environment.
 - Choose the Docker context explicitly, and check that it points to the intended test host. Pin images by digest, and never use a privileged container as a security boundary.
 - Record the versions of the host, hypervisor, image and guest, and their architecture. Results from emulation do not replace tests on the native architecture.

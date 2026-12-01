@@ -3,7 +3,10 @@
 Two RouterOS CHR virtual machines, `lab-a` and `lab-b`, that both use
 `192.0.2.1/24` on two separate isolated networks. QEMU with KVM runs them in
 rootless Podman on an x86-64 Linux host. The lab is for tests of identity and
-routes. WireGuard, NetBird and prototypes 2 and 3 are not part of it.
+routes. It can also build the Linux guest of
+[prototype 3](../../prototypes/03-same-address/README.md) and check it alone
+([step 1](#guest-for-prototype-3-step-1), **NOT TESTED**). Tunnels, NetBird and
+the rest of prototypes 2 and 3 are not part of it.
 
 ## Commands
 
@@ -20,14 +23,17 @@ labs/chr/lab.sh reset       # back to the configured state, and running
 labs/chr/lab.sh down        # stop, keep the disks
 labs/chr/lab.sh destroy     # show what would be removed
 labs/chr/lab.sh destroy --yes
+labs/chr/lab.sh routes-build    # build the guest image, or show its record
+labs/chr/lab.sh routes-check    # boot the guest alone, without a network card
+labs/chr/lab.sh routes-remove   # remove only the guest image
 ```
 
 The host needs Bash, Podman, curl, unzip, jq, flock, iproute2 and the usual
 GNU tools. `test` also needs procps, and uses Python 3 for one listener.
 
-`lab.sh` sends `host.sh` and `tests.sh` to the host over stdin, so it copies
-no files there. If a command is interrupted, `status` shows any containers it
-left, and `up` can run again. A command whose SSH connection drops can keep
+`lab.sh` sends all its scripts to the host over stdin, so it copies no files
+there. If a command is interrupted, `status` shows the containers and images
+with this lab's id, and `up` can run again. A command whose SSH connection drops can keep
 running on the host. Until it ends, commands that change the lab refuse to
 start.
 
@@ -56,10 +62,10 @@ client's eth0 = wire0 -- socat -- UDP on 127.0.0.1 -- QEMU -- ether1 of the rout
 
 - All of this is inside one namespace per router, so the two networks have nothing in common. Podman would also refuse two networks with the same subnet. The frames are real Ethernet with ARP, and the capabilities of `wire` apply only in that namespace.
 - A TAP device would be more usual. SELinux does not let a container open `/dev/net/tun` on the test host, and the lab changes no SELinux setting. The two disk directories have the narrow `:Z` label.
-- The containers have a read-only root file system, `no-new-privileges`, memory and process limits, and no restart policy. Short `setup`, `disks` and `build` containers do one job each. Only `build` has network access and Podman's default capabilities, and it never sees the routers.
+- The containers have a read-only root file system, `no-new-privileges`, memory and process limits, and no restart policy. Short `setup`, `disks` and `build` containers do one job each. Only the two build containers (`leyline-lab-build` and `leyline-lab-routes-build`) have network access and Podman's default capabilities, and they never see the routers.
 - **Disks:** each router has its own copy of the official image (`base.img`). `configured.qcow2` holds its setup and `current.qcow2` its later changes. `reset` replaces only `current.qcow2`, so it downloads nothing. No router starts from a disk of the other one.
 - **Ownership:** `~/leyline-lab/marker` holds a random lab id, and every container and image has it as a label. Containers and images inherit labels from their image, so the id alone does not show that the lab made something. The lab only uses and removes containers and images that have both the id and an exact name from the lists in `host.sh`. `status` and the failure report can list others, but do nothing with them.
-- **When commands stop:** all except `preflight` and the first `up` stop if the marker is missing. Any command stops if it is wrong, or if the directory holds a symlink or another user's file. `preflight`, `up`, `reset` and `test` also stop if a `leyline-lab-*` name or the label belongs to something else, or if something else has this lab's id. With or without `--yes`, `destroy` names the problem and changes nothing if it finds an unknown file, or if this lab's id is on another container or image, an untagged or intermediate image, a lab image with an additional tag, or any network. Remove the extra object or tag yourself, then try again. An interrupted build might leave such an image. Volumes, pods and Podman secrets are not checked, and the lab never removes them.
+- **When commands stop:** all except `preflight`, and the first `up` or `routes-build`, stop if the marker is missing. Any command stops if it is wrong, or if the directory holds a symlink or another user's file. `preflight`, `up`, `reset`, `test` and the `routes-` commands also stop if a `leyline-lab-*` name or the label belongs to something else, or if something else has this lab's id. With or without `--yes`, `destroy` names the problem and changes nothing if it finds an unknown file, or if this lab's id is on another container or image, an untagged or intermediate image, a lab image with an additional tag, or any network. Remove the extra object or tag yourself, then try again. An interrupted build might leave such an image. Volumes, pods and Podman secrets are not checked, and the lab never removes them.
 - **Removal:** `destroy` never forces the removal of an image, and keeps untagged parent images (`--no-prune`). If Podman refuses, for example because a container without the id uses the image, `destroy` can stop after it has removed other things. It keeps the directory and can run again. It deletes the directory only when nothing it checks has the id, and the marker is the last file to go. If creating or removing the lab stops while the directory is empty, remove it by hand with `rmdir`.
 
 ### First boot
@@ -81,8 +87,8 @@ the first one seen on the router's own network. Both are in
 
 ## Limits
 
-- Per router: 1 vCPU, 768 MiB for the guest and 1 GiB for its container. All six containers together can use at most 2.25 GiB (2304 MiB). A build or a setup can use 1 GiB, and runs only when its image or disk is missing, normally before the routers start.
-- `up`, `reset`, `test` and `preflight` refuse to start below 25 GB of free disk space or 5 GiB of available RAM. Each download, build, setup and router start must leave 20 GB free and keep the lab under 6 GB. Nothing watches the disk between these steps, but each virtual disk is only 128 MiB, so the lab cannot grow much.
+- Per router: 1 vCPU, 768 MiB for the guest and 1 GiB for its container. All six containers together can use at most 2.25 GiB (2304 MiB). A build or a setup can use 1 GiB, and runs only when its image or disk is missing, normally before the routers start. The guest has its own [limits](#limits-of-the-guest), and never runs at the same time as the routers.
+- `up`, `reset`, `test`, `preflight`, `routes-build` and `routes-check` refuse to start below 25 GB of free disk space or 5 GiB of available RAM. Each download, build, setup and router start must leave 20 GB free and keep the lab under 6 GB. Nothing watches the disk between these steps, but each virtual disk is only 128 MiB, so the lab cannot grow much.
 - The free licence limits upload to 1 Mbit/s per interface, so never measure performance here.
 - The host's user can read all lab files and control all containers. The lab isolates its network. It does not protect against that user.
 
@@ -94,12 +100,128 @@ the first one seen on the router's own network. Both are in
 | Alpine 3.24.4 | Docker Official Image `library/alpine`, by digest | 9 MB |
 | `leyline-lab-qemu` | Alpine with QEMU 11.0.5, socat, iproute2 and ethtool | 108 MB |
 | `leyline-lab-client` | Alpine with OpenSSH, sshpass, curl and OpenSSL | 25 MB |
+| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1) and QEMU 11.0.5 | not built yet; estimate 220 MB |
 
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
-- The package versions named in `host.sh` are all pinned exactly. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins.
-- `up` keeps images that already exist and does not compare them with the pins. After a pin changes, run `destroy --yes` and then `up` to build them again. This also removes the routers' disks, passwords and recorded identities, and `up` makes new ones. Do not change the image tags in `host.sh` while a lab exists: its old images would no longer have an expected name, so `up` and `destroy` would refuse to run.
+- The package versions named in `host.sh` and `routes.sh` are all pinned exactly. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins.
+- `up` keeps images that already exist and does not compare them with the pins. For the guest image, see [changing a pin](#changing-a-pin). After another pin changes, run `destroy --yes` and then `up` to build them again. This also removes the routers' disks, passwords and recorded identities, and `up` makes new ones. Do not change the image tags in `host.sh` while a lab exists: its old images would no longer have an expected name, so `up` and `destroy` would refuse to run.
 - The script builds with `podman run` and `podman commit` in a labelled container, because an interrupted `podman build` can leave a container without a label. `destroy` also removes the Alpine image, if the lab pulled it, it has no tag, and no other image or container uses it. If that cannot be checked, the image stays.
+
+## Guest for prototype 3 (step 1)
+
+**NOT TESTED: the image has never been built, and the guest has never run.**
+This is only step 1 of the
+[build order](../../prototypes/03-same-address/README.md#build-order): a
+pinned Linux guest, checked alone. `up`, `test` and `reset` never build or
+start it, and a lab without its image works as before.
+
+### How it is built
+
+`routes-build` needs no routers. It installs the guest's packages in
+`leyline-lab-routes-build`, a container made from the pinned Alpine image, and
+packs that system into one initramfs. Then it installs QEMU, which is only in
+the image and not in the guest.
+
+- **Format:** a kernel and one initramfs that holds the whole system. This is the simplest format that fits the design: no disk image, boot loader, root file system or host mount. The boot files are in a read-only container. The kernel unpacks the initramfs into RAM, so every change is gone when the guest stops.
+- `guest.sh` is the guest's `/init` and the only program it starts. Podman's `hosts`, `hostname` and `resolv.conf` can describe the host, so they are left out.
+- `apk` checks signatures with the keys in the Alpine image. No option turns this off.
+- **Record:** the build id, the size and SHA-256 of `vmlinuz` and `initramfs`, and each installed package as `apk list` prints it, which should include its licence. `guest package:` is in the guest and in the image, and `image only:` came with QEMU. `routes-build` prints the record, the image id and its size. Run again, it keeps the image and prints them again, without a download. Builds are not reproducible bit for bit, so the hashes describe one build.
+- The image gets its name only in the final `podman commit`, after the container has exited with 0 and its last line says that the build is complete.
+
+| Pin | Licence | Source |
+|---|---|---|
+| Alpine 3.24.4, by digest | see the record | the lab's existing pin |
+| `linux-virt=6.18.66-r0` | GPL-2.0-only | Alpine 3.24 `main` |
+| `wireguard-tools-wg=1.0.20260223-r0` | GPL-2.0-only | Alpine 3.24 `main` |
+| `iproute2-minimal=7.0.0-r0` | GPL-2.0-or-later | Alpine 3.24 `main` |
+| `nftables=1.1.6-r1` | GPL-2.0-or-later | Alpine 3.24 `main` |
+| `qemu-system-x86_64=11.0.5-r0`, image only | GPL-2.0-only AND LGPL-2.1-only | Alpine 3.24 `community`; the lab's existing pin |
+
+The other programs, such as `modprobe`, come with Alpine or as dependencies.
+The kernel package also needs an initramfs generator. Alpine should choose
+`mkinitfs`, which makes its own initramfs. The guest does not use it.
+
+**Long-term kernel: yes.** Alpine 3.24 has `linux-lts` and `linux-virt` from
+the same 6.18.66 source package, and kernel.org lists 6.18.66 as `longterm`.
+`linux-virt` is the smaller one, for virtual machines. Its configuration has
+WireGuard, TUN and nftables as modules, and the serial console and initramfs
+support built in. This is not proof that they work: `routes-check` has to show
+that.
+
+### What the check does
+
+`routes-check` starts the guest with KVM, `-nic none` and no disk, in
+`leyline-lab-routes-guest` with `--network none`. The guest tries everything by
+itself, answers on its serial console and turns itself off. The console was
+chosen over virtio-serial because it is built in and needs no agent. Nothing
+is sent to the guest. `routes.sh` gives a PASS or FAIL for:
+
+- a clean stop in time, a complete answer and no unexpected lines,
+- the build id, the running kernel (`uname -r`) and each pinned package in the guest's own package database,
+- at most 768 MiB of memory, no file system mounted from a disk, and only `lo` before and after the checks,
+- WireGuard, TUN, network namespaces and nftables. Each one is created, seen, removed and seen to be gone. A module or file name never counts,
+- the container, which must be gone at the end.
+
+A missing, repeated, changed or unknown answer is a FAIL. After a FAIL, the
+command also prints the end of the console and of QEMU's messages, and exits
+with an error. QEMU has no fallback from KVM, so it stops if KVM does not work.
+
+| A PASS shows | It does not show |
+|---|---|
+| this kernel can create and remove a WireGuard interface, a TUN interface, a network namespace and an nftables rule | a tunnel, peer, key or handshake, or any traffic |
+| the guest runs alone within these limits, with the pinned packages | enough memory for later steps |
+| there is no network card in the guest | isolation from the routers, the host or the LAN |
+| | bridges, veth pairs, NAT, connection tracking, forwarding, or moving an interface between namespaces |
+| | virtio network cards, links to the routers, or NetBird |
+
+### Limits of the guest
+
+- **Check:** 1 vCPU, 768 MiB for the guest and 960 MiB for its container, no swap, 64 processes and a 1 MB log. No capabilities, a read-only root, and `/dev/kvm` as the only device. The script waits at most 60 s, plus the time that Podman needs. Podman stops the guest after 90 s, even if the script has died.
+- **Build:** 1 vCPU, 1 GiB without swap, 128 processes, no log and 15 minutes, also enforced by Podman. The pull of the base image and the commit have no time limit. Showing the record takes at most 30 s, with 64 MiB and no network.
+- Before the build, there must be room for 2 GB more, and before the check for 100 MB, under the usual 20 GB and 6 GB limits. Nothing caps or watches the build's disk use while it runs.
+- **Only the guest or the routers:** the `routes-build` and `routes-check` commands refuse if any router, wire or client container exists, even a stopped one. `up` removes a leftover guest before it starts the routers. `reset` and `test` refuse until `down` has removed it. The lab's lock stops two commands from running at once.
+
+### Commands for the host
+
+**Each run needs new consent** from the person responsible for the host. Use
+the same version of these scripts for every command. A version without the
+guest refuses to run while the guest image exists, and its `down` does not
+remove the new containers. Stop at the first error and run `status`.
+
+| # | Command | Downloads | Creates | Leaves |
+|---|---|---|---|---|
+| 1 | `labs/chr/lab.sh preflight` | nothing | nothing | nothing |
+| 2 | `labs/chr/lab.sh status` | nothing | nothing | nothing |
+| 3 | `labs/chr/lab.sh down` | nothing | nothing | the routers stopped, their disks kept |
+| 4 | `labs/chr/lab.sh routes-build` | about 80 MB of Alpine packages and indexes; also the 9 MB base image if it is missing | the build container, then a short container that prints the record | `localhost/leyline-lab-routes:1` (estimate: 220 MB), and any base image it pulled |
+| 5 | `labs/chr/lab.sh routes-check` | nothing | the guest container | nothing new |
+| 6 | `labs/chr/lab.sh status` | nothing | nothing | nothing |
+
+- If there is no lab yet, skip steps 2 and 3. Step 4 then also creates `~/leyline-lab`, with its marker and empty directories.
+- Step 3 stops running routers. Run it only if that is acceptable. It also removes leftover helper containers.
+- The sizes are estimates from the package index, not measurements.
+- After step 6, `status` should show the guest image and no containers.
+- Optional: `labs/chr/lab.sh routes-remove` removes the guest image and any leftover guest containers. It keeps the routers, the other images and the base image. `up` starts the routers again.
+
+**After an interruption,** run `status`, then `down`. `down` or the next
+`routes-build` or `routes-check` removes a leftover container. A build that
+was cut off has no image name. **One case needs a person:** if Podman itself
+is killed, or the host stops, during the commit, an untagged image with this
+lab's id could be left. Whether Podman 6.2.0 can leave one is unverified.
+`status` shows it as `<none>`, and the other commands except `down` refuse. The lab
+never removes it, because it has no exact name. Check its id, then remove it
+with `podman rmi --no-prune ID`, without force. Podman's own temporary files
+are not checked.
+
+### Changing a pin
+
+The build id covers the pins, the build script and `guest.sh`. If one of them
+changes, `routes-build` and `routes-check` report the old image. With new
+consent for the download, run `routes-remove`, `routes-build` and
+`routes-check`. The routers keep their disks and identities. A change to the
+Alpine or QEMU pin also affects the other images ([Images](#images)). Never
+change the tag while a lab exists.
 
 ## Licence
 
@@ -119,7 +241,22 @@ matters was tested on 7.24.7.
 - [SSH](https://manual.mikrotik.com/docs/management-tools/ssh.md), [its command reference](https://manual.mikrotik.com/docs/cli-reference/ip/ssh.md), [serial console](https://manual.mikrotik.com/docs/management-tools/serial-console.md), [services](https://manual.mikrotik.com/docs/system-information-and-utilities/services.md) and [certificates](https://manual.mikrotik.com/docs/authentication-authorization-accounting/certificates.md)
 - The guest agent was found only in the [older, frozen CHR page](https://help.mikrotik.com/docs/spaces/ROS/pages/18350234/Cloud+Hosted+Router+CHR), not in the manual pages above.
 
-Differences found:
+For the guest, also read on 2026-12-01. Except where a version is given, the
+pages describe the current release, which can differ from the pinned one:
+
+| Source | Version and use |
+|---|---|
+| Alpine: package indexes for x86_64, [`main`](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/APKINDEX.tar.gz) and [`community`](https://dl-cdn.alpinelinux.org/alpine/v3.24/community/x86_64/APKINDEX.tar.gz) | 3.24, described as `v3.24.4-249-gcfb6d670722` and `v3.24.4-247-g3614ae84de5`. Versions, licences, dependencies and sizes. Their signatures were not checked here; `apk` does that during the build |
+| Alpine: [`linux-virt`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/linux-virt) and its file list, [build recipe](https://gitlab.alpinelinux.org/alpine/aports/-/blob/3.24-stable/main/linux-lts/APKBUILD), [configuration](https://gitlab.alpinelinux.org/alpine/aports/-/blob/3.24-stable/main/linux-lts/virt.x86_64.config) | 6.18.66-r0; the recipe and configuration are from the `3.24-stable` branch. Modules, boot file and the release name `6.18.66-0-virt` |
+| Alpine: file list of the [`qemu`](https://pkgs.alpinelinux.org/package/v3.24/community/x86_64/qemu) package | the firmware and `linuxboot_dma.bin`, for starting a kernel directly |
+| kernel.org: [releases](https://www.kernel.org/releases.json) | 6.18.66, `longterm`, dated 2026-11-30 |
+| apk-tools: [`apk(8)`](https://gitlab.alpinelinux.org/alpine/apk-tools/-/blob/v3.0.11/doc/apk.8.scd), [`apk-list(8)`](https://gitlab.alpinelinux.org/alpine/apk-tools/-/blob/v3.0.11/doc/apk-list.8.scd) | 3.0.11, the version in the index. `--manifest` is documented; the output with licences is not |
+| Linux: [initramfs](https://www.kernel.org/doc/Documentation/filesystems/ramfs-rootfs-initramfs.rst), [parameters](https://www.kernel.org/doc/Documentation/admin-guide/kernel-parameters.txt), [TUN](https://www.kernel.org/doc/Documentation/networking/tuntap.rst) | newer than 6.18. `/init` in RAM, `panic` and `loglevel` |
+| QEMU: [options](https://www.qemu.org/docs/master/system/invocation.html) | `master`. `-nic none`, `-kernel`, `-initrd`, `-serial` and `-no-reboot` |
+| Podman: [`run`](https://docs.podman.io/en/v6.2.0/markdown/podman-run.1.html), [`commit`](https://docs.podman.io/en/v6.2.0/markdown/podman-commit.1.html) | 6.2.0. `--timeout`, the limits and `--network none` |
+| [`wg(8)`](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8), [`nft(8)`](https://www.netfilter.org/projects/nftables/manpage.html), [`ip-netns(8)`](https://man7.org/linux/man-pages/man8/ip-netns.8.html) | only the commands used here. No page was found for `ip tuntap`, so its use is unverified |
+
+Differences found in the MikroTik manual:
 
 | Manual for 7.26 | RouterOS 7.24.7 in the lab |
 |---|---|
@@ -135,6 +272,26 @@ adds the steps for several instances.
 ## Results
 
 ### Current version
+
+This version adds the guest. **Nothing in it has run on a host, so everything
+is NOT TESTED.** The results below are for earlier versions and do not count
+for it. Stub programs were used to test the shell logic on another computer.
+That says nothing about Podman, Alpine, QEMU or the guest.
+
+| Test | Result |
+|---|---|
+| `routes-build`: downloads, signatures, pins, record, size, limits and the image | NOT TESTED |
+| `routes-check`: KVM, boot, every check in the guest, time limits and cleanup | NOT TESTED |
+| `routes-remove`, and reporting an image with old pins or scripts | NOT TESTED |
+| Interrupting `routes-build` or `routes-check`, also during the commit | NOT TESTED |
+| Refusing the guest next to the routers, and the routers next to the guest | NOT TESTED |
+| An existing lab without the guest image: every command, with its changed lists, helper removal, size and space checks, `status`, `destroy` and the metadata search in `test` | NOT TESTED |
+| The same commands with the guest image or its containers | NOT TESTED |
+| Every refusal: an extra tag, untagged and intermediate images, extra containers, networks, name clashes, the marker, unknown files, the lock, disk and RAM | NOT TESTED |
+| `lab.sh`, which now also sends `routes.sh` and `guest.sh` | NOT TESTED |
+| Anything else | NOT TESTED |
+
+### Before the guest was added
 
 2026-12-01 over SSH, with rootless Podman 6.2.0 and RouterOS 7.24.7. This is
 the version with the exact `socat` pin. `test` ran on a newly made lab and had

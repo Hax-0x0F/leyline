@@ -851,7 +851,7 @@
         },
         "facts": {
           "$ref": "#/$defs/values",
-          "description": "What the resource is. Chosen fields can be updated from readings."
+          "description": "What the resource is. Leyline can propose changes from readings, and a person approves them."
         },
         "intended": {
           "$ref": "#/$defs/values",
@@ -1308,6 +1308,14 @@
           "type": "string",
           "pattern": "^https://[^\\s@/?#]+(/[^\\s?#]*)?$",
           "description": "Link to a task, without a login, query or fragment."
+        },
+        "result": {
+          "enum": [
+            "done",
+            "stopped",
+            "unknown"
+          ],
+          "description": "How a plan ended. Leyline sets it, never Claude."
         }
       },
       "allOf": [
@@ -1350,7 +1358,16 @@
             }
           }
         }
-      ]
+      ],
+      "dependentSchemas": {
+        "result": {
+          "properties": {
+            "source": {
+              "const": "plan"
+            }
+          }
+        }
+      }
     }
   }
 }

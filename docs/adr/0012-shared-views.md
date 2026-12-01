@@ -23,13 +23,17 @@ Facts below were checked on 2026-12-01 in the
 | Web panel | yes | yes, in an approved plan, when no suitable connector exists |
 | Console (hypervisor, BMC) | yes, as an image | yes, in an approved plan; used when connectors, SSH or WinRM are unavailable |
 | Terminal | yes, mainly as text | not in the user's session; SSH tools use their own ([ADR 0006](0006-gateway-and-plans.md)) |
-| RDP | yes, as an image | no: Claude advises and the user acts |
+| RDP | yes, as an image | yes, in an approved plan, if its own tests pass |
 | WinBox | only if a prototype and its terms allow it | no |
 
 ### When Claude looks
 
-- While Claude works, it can see the **active tab, if its resource is in the scope of the work**. A watch can also follow one chosen tab. No approval is needed for each image.
-- A tab that Claude can see is marked, each capture is shown, and a shortcut pauses viewing.
+- While Claude works, it can see **all open Leyline tabs of the resources in its scope**, not just the active one. No approval is needed for each image. It never sees other resources, other applications, notifications or the clipboard. Prototype 10 checks whether background tabs can be read reliably. If not, Claude sees only visible ones.
+- Each tab that Claude can see is marked, and each capture is shown. The user can hide a tab from Claude, and one shortcut pauses all viewing.
+- **Terminal:** Claude sees the text on the screen and what appears later. Older history needs the user's consent, because it can contain passwords.
+- **Web panel:** Claude gets the visible text and image. It never gets the page source, hidden fields, cookies or browser storage, where panels sometimes keep passwords.
+- **Claude can suggest opening a tab**, with a short reason and an **Open** button. The user's click opens it with the usual route, identity and login rules. Claude can open tabs itself only in **Keep working without me** ([ADR 0006](0006-gateway-and-plans.md)), and never a new RDP connection.
+- A password that a person types by hand cannot be detected reliably, so they pause viewing first.
 - **Leyline does not mask images. The user is responsible for what is on screen**, and pauses viewing before showing a secret. Leyline still never gives Claude a secret from a vault, but one shown on screen can reach it.
 - **Two exceptions are automatic:** Leyline pauses viewing and control before **Insert account password** and before it fills in a web login ([ADR 0004](0004-secrets.md)), until the user resumes them. This covers two known actions, and does not find other secrets. Claude cannot start either action or resume by itself.
 - Claude Code saves a copy of each image that an MCP tool returns in its own project data, unless session history is off. Sessions then cannot be resumed, so Leyline keeps history on and tells the user. It resizes images before returning them, so the full-size capture is not what gets saved.
@@ -57,12 +61,16 @@ request has more than 20 images, including earlier ones.
 - Control needs a plan whose interactive step names the resource, session, goal and limits ([ADR 0006](0006-gateway-and-plans.md)). It does not need approval for each click.
 - Leyline resizes the images itself and maps coordinates back to the session. Each action names the frame it is based on. If the target area has changed since then, Leyline refuses the action. Claude checks the result of each action before the next one.
 - **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval.
+- **Destructive actions:** the plan names them. Claude stops before each one that it recognises, control is off, and the person checks the screen and does it. Claude can miss such an action, so this is not a guarantee.
+- **RDP:** Claude can control only the RDP tab named in the plan. The clipboard, drives, printers and all other redirection must be off before control starts. If this needs a new connection, the user opens it. The approval screen warns that a full desktop shows other programs, and that a mistake can affect them. Passwords and administrator prompts (UAC) are for the person. Claude stops when it recognises one, but this is best effort.
 - A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks, and only the user submits a web login that it filled in.
 
 ### Watching and waking up
 
-A user can start a watch on a tab that is in scope, with a limit on time and on
-the number of times it can wake Claude. A relevant change **resumes Claude's
+A user can start a watch on a chosen tab that is in scope, for example a web
+panel, RDP or their own terminal. It lasts **1 hour and can wake Claude 5 times
+by default**. The user can change both limits within the grant. At a limit,
+the watch stops and Leyline notifies the user. A relevant change **resumes Claude's
 work automatically**. It never extends a grant or an approval, and Claude
 first checks what is still valid.
 

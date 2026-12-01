@@ -40,6 +40,7 @@ or documentation. Nothing here comes from decompiling.
 | | Emergency access that is never automatic | Check | Phase 3 |
 | | Login by auto, picker or manual entry | Check | Phase 3 |
 | | Fill in web logins, which a person submits | Check | Phase 3, if prototype 4 passes |
+| | Learned HTTPS logins that Leyline submits | Check | Later, after their own tests |
 | | Insert the account password for `sudo` with a shortcut | Check | Phase 3 |
 | | KeePass files | Seen (file type) | Phase 2, read-only |
 | | Vaultwarden through `bw` | Check | Phase 2 |
@@ -47,10 +48,13 @@ or documentation. Nothing here comes from decompiling.
 | | Single working file | Seen (file types) | Phase 2, [ADR 0015](adr/0015-single-file-workspace.md) |
 | | Readable diff, conflict handling | Check | Phase 2 |
 | | Server product | Not researched | Non-goal |
-| Knowledge | Notes | Check | Phase 3, Markdown |
+| Knowledge | Simple Markdown notepad, with search and links to resources | Check | Phase 3 |
+| | Turn text from a note into an existing field | Not researched | Phase 3 |
+| | Local ideas for new fields, never sent automatically | Not researched | Phase 3 |
+| | Wiki, or synchronising notes with other applications | Not researched | Out of scope |
 | | Procedures matched to a resource | Check | Phase 3 |
 | | Current state next to a session, compared with its specification | Not researched | Phase 3 for RouterOS and Linux, then with each connector |
-| | Change history, with chosen facts updated automatically | Not researched | Phase 3 if prototype 13 passes, otherwise proposed |
+| | Change history, with proposed changes to facts | Not researched | Phase 3, proposals from readings if prototype 13 passes |
 | | Warning about a problem | Not researched | Phase 3 |
 | | Task drafted for approval | Not researched | Copied by hand in phase 3, sent through a connector in phase 5 |
 | Automate | Scripting | Seen (AppleScript) | Phase 2, CLI with JSON output |
@@ -58,6 +62,10 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
+| | Ask Claude for help from any open session, without a task | Not found | Phase 4 |
+| | Take over and fix, in one approved plan | Not found | Phase 5 |
+| | Keep working without the user, within limits | Not found | Reads in phase 4, approved plans in phase 5 |
+| | Show subscription limits, and stop safely | Not found | Phase 4, if prototype 1 passes |
 | | Session isolated from the user's own Claude Code setup | Not found | Phase 4, if prototype 1 passes |
 | | Read web documentation, with approved domains | Not found | Phase 4, if prototype 11 passes |
 | | Web search, asked each time | Not found | After a search service is chosen |
@@ -66,10 +74,12 @@ or documentation. Nothing here comes from decompiling.
 | | Open a task from a tracker, also without Claude | Not found | Phase 4, when its connector is ready |
 | | Explore a space: chosen data, starting points and scans | Not found | Phase 4, if prototype 14 passes |
 | | Device reads and SSH diagnosis | Not found | Phase 4 |
-| | See the active tab, including consoles, without sending every frame | Not found | Phase 4 |
+| | See the open tabs in scope, including consoles, without sending every frame | Not found | Phase 4, if prototype 10 passes |
+| | Suggest a tab to open | Not found | Phase 4 |
 | | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
 | | Several pieces of work, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |
+| | Control RDP in an approved plan | Not found | Phase 5, if its own tests in prototype 10 pass |
 | | Tracker comments and statuses approved before sending | Not found | Phase 5 |
 | | Mail, chat, and tasks collected from many services | Not researched | Out of scope |
 | | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |

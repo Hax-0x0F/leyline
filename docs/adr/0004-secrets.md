@@ -103,6 +103,23 @@ cannot reliably find the right control.
 - For a login window of the HTTP protocol itself, such as Basic authentication, Leyline fills in its own native window and the person confirms it. Prototype 4 checks how long each web engine then keeps and resends the login.
 - Claude's view and control of the tab stop before filling, and stay paused until the user resumes them. Claude cannot fill in or submit this login, or reveal its password ([ADR 0012](0012-shared-views.md)).
 
+#### Learned web logins, later
+
+This is not in the first version, and stays off until it passes its own tests
+in prototype 4. The user would turn it on for one panel and account, then log
+in once. Leyline would store the fields and the button locally, without the
+password. It could then fill in **and submit** that login, but Claude never
+could. All of these must be true:
+
+- The panel uses HTTPS, with a confirmed identity. This also works with a self-signed certificate whose key the user has confirmed. The route, origin and binding match, and the form has not changed. **This never applies to plain HTTP.**
+- It is not emergency access, and needs no additional code or other action by a person.
+- It is the first attempt on that connection. After an error or any difference, Leyline stops and a person logs in.
+
+Claude's view and control of the tab stop before filling. They return only when
+Leyline has confirmed that the login worked and the password is no longer on
+the page. Otherwise, the user decides. A compromised panel can still read the
+password, as it can with a manual login.
+
 #### Plain HTTP and other targets without a verifiable identity
 
 A confirmed VPN peer shows which end of the tunnel is used, and the tunnel
@@ -114,7 +131,7 @@ take over the address, and plain HTTP can be read or changed.
 | Route | Vault password |
 |---|---|
 | A VPN whose peer Leyline has confirmed | After a warning, the user consents once for the exact binding. Auto can then fill it in, after checking the route and peer again each time. Any change to the binding asks again |
-| A local network, even a saved one, a VPN whose peer is not required, or any route through a jump host | The route must pass its checks. After a warning, the user uses the picker or types the login for **each connection**. Neither the choice nor the consent is remembered |
+| A local network, even a saved one, a VPN whose peer is not required, or any route through a jump host | The route must pass its checks. Leyline never fills in the password by itself. The picker suggests the account used last and shows a warning, and **one click fills it in, for each connection**. The user can also choose another account or type the login. Consent is never remembered |
 | A route whose required peer cannot be read | The connection is refused ([ADR 0008](0008-sessions-and-routes.md)) |
 
 If a VPN peer is not required but Leyline can still confirm it, the first row

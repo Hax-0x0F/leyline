@@ -14,7 +14,8 @@ return a confirm token after a dry run. It binds a write to its arguments, but
 
 ### Work
 
-A piece of work is a conversation with a goal, a scope and its grants. It can
+**Manual work comes first. It needs no task and no Claude.** A piece of work
+with Claude is a conversation with a goal, a scope and its grants. It can
 start from a resource, a request or a task read through a connector
 ([ADR 0011](0011-connector-hub.md)). Leyline has no task list of its own.
 Incoming text can suggest work, but cannot start it or grant anything.
@@ -23,6 +24,40 @@ Several pieces of work can run at once, and the app shows which are running,
 waiting or finished. **Only one at a time can change a given resource.** This
 cannot detect every dependency between resources. No resource class has extra
 protection: every planned change follows the same rules.
+
+### Asking for help and taking over
+
+Every open session has an **Ask Claude for help** button. A task is optional.
+After the session checks in [ADR 0005](0005-claude-code-sessions.md), one click
+gives Claude, for that resource:
+
+- its open tabs ([ADR 0012](0012-shared-views.md)), saved data and notes,
+- allowed reads, and SSH diagnosis over a **separate connection**, with the usual login rules.
+
+Older terminal history and other resources are added separately. The scope is
+always visible, and the user can withdraw it at any time. Like every grant, it
+ends with the work, **after 8 hours at most**. The click never approves a
+change, emergency access or an unconfirmed identity.
+
+To change something, Claude proposes **Take over and fix**. One screen shows
+the plan and its draft history event: exact commands for typed steps, and the
+goal, resource, session and time limit for a panel, console or RDP. **Approve
+and take over** approves that plan. Claude then continues in the same panel,
+console or RDP tab. The executor runs the approved SSH commands over its own
+connection, never in the user's terminal. If the user clicks or types in a tab
+that Claude controls, they take over again.
+
+### Working without the user
+
+There are no work modes. In any conversation, the user can choose **Keep
+working without me**, for 2 hours by default and 8 at most. It never extends a
+grant or a plan, and the user can end it at any time.
+
+- Claude can then open tabs for resources in the grant, if no choice or confirmation is needed. **A person always opens a new RDP connection**, because it can disconnect someone else. Claude never chooses an account, confirms an identity or logs in to a web panel. The user can log in to the panels before leaving.
+- **Changes still need an approved plan.** The user can approve one before leaving. Destructive steps always wait for the user.
+- When Claude needs a person, the question or plan **waits in the same conversation**, with a notification. There is no separate task board. Claude can continue with other parts of the same work, but can be wrong about what is independent. Two plans still cannot change the same resource at the same time.
+- **No answer is never approval.** After an answer, Leyline checks the state again. If something has changed or the approval has expired, a new one is needed.
+- At the time limit, no new step, read or connection starts. A step that is already running may finish. The computer, Leyline and the session must stay on. Limits on the subscription are in [ADR 0005](0005-claude-code-sessions.md).
 
 ### Channel
 
@@ -67,7 +102,7 @@ convenience here, not a boundary. These controls reduce the risk:
 ### Plans
 
 1. Claude proposes steps. The gateway resolves the target, checks its state and stores the plan. **A plan can have a single step.**
-2. The approval screen is built **from the stored plan, not from Claude's message**. Each step is *typed* (an exact tool call or command) or *interactive* (control of one named web panel or console, with a stated goal and limits). It also shows checks and rollback, or says that there is no rollback. Destructive typed steps need a second confirmation, and an interactive step must state any destructive effect it intends. The user approves once for the whole plan, not for each click.
+2. The approval screen is built **from the stored plan, not from Claude's message**. Each step is *typed* (an exact tool call or command) or *interactive* (control of one named web panel or console, with a stated goal and limits). It also shows checks and rollback, or says that there is no rollback. **A person confirms each destructive typed step again just before it runs**, with its exact command. An interactive step must state any destructive effect it intends. Claude stops before that action, and **the person does it themselves**. Claude can fail to recognise such an action, and Leyline cannot reliably detect this. The user approves once for the whole plan, not for each click.
 3. The approval is single-use, expires quickly and is bound to a digest of the target (space, resource, address, port, route, peer, identity, account, login method, emergency mark and secret binding), the connector, tool and policy versions, and the ordered steps with their arguments, starting state, checks and rollback.
 4. The executor rechecks all of it, claims the plan atomically, and only then reads secrets. **Any difference cancels the approval.** A plan does not run if a required VPN peer cannot be confirmed ([ADR 0008](0008-sessions-and-routes.md)), and never uses a password for a target without a verifiable identity ([ADR 0004](0004-secrets.md)). For interactive steps, Claude acts through the view tools, only while the claimed plan is active.
 5. **When something does not go as planned, the plan stops.** Claude can keep diagnosing within its read grant. It then proposes only the new steps, next to what was already done, and the user approves them. Short plans make improvising quick.

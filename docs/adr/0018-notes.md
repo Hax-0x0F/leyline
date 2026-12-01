@@ -1,0 +1,47 @@
+# 0018: Notes
+
+- Status: proposed
+- Date: 2026-12-02
+
+## Context
+
+People need a place for things that have no field yet. Without one, this
+knowledge ends up in other applications or is lost. Notes also show which
+fields Leyline is missing.
+
+## Decision
+
+### A simple notepad
+
+- Notes are the plain Markdown files that a workspace already has ([data model](../data-model.md)). The editor has search, checklists as text, and links to resources and other notes. A note can be opened from a resource, location or space.
+- **A new note is saved in the workspace straight away.** In a git workspace, others get it after a commit and push. In a shared folder, they may see it at once. The editor always shows where the note is saved and who may get it. There are no private notes.
+- It works without Claude. It is not a wiki or a task list: it has no page database, comments, assigned work or reminders, and does not synchronise with other note applications.
+- **Notes are not for secrets.** Before each save, Leyline looks for secrets and shows anything suspicious. The user can remove it, link a vault item instead, or save the note anyway if it is a false alarm. Nothing is saved until they choose, and saving without changes is never the default. **This is best effort.** A secret that was saved can stay in the git history, backups and copies, so it must be changed.
+- Links cannot run commands, open a connection or load remote content by themselves. Text in a note is data, never instructions.
+- Claude sees notes in its scope and can propose changes through a change set ([ADR 0009](0009-assisted-entries.md)). It cannot edit them directly.
+
+### From a note to a field
+
+- The user selects text and chooses **Turn into a field**. If Leyline already has a suitable field, it shows the new value and the change before saving. The note stays until the user changes or deletes it.
+- **There are no custom field definitions, and this action never makes up a new name in `facts` or `intended`.** If no field fits, the information stays in the note and Leyline can save a local idea for a field.
+- A password or other secret never becomes the value of a field, only a vault reference.
+
+### Ideas for new fields
+
+- Leyline can find similar kinds of information in several notes with simple local rules. On request, Claude can also look for them within its scope.
+- An idea has a short name, a type and the number of notes it came from. **It stays on this computer, without text or values from the notes**, unless the user adds an example themselves. The user can change or delete it.
+- To suggest a field to the maintainers, the user prepares a description with made-up examples, checks it and shares it themselves. **Leyline never sends ideas, notes or usage data.**
+- A new field is added only in a new version of Leyline, with its schema, examples and documentation.
+
+## Consequences
+
+Quick and unfinished notes can be seen by everyone with access to the
+workspace. Information without a field stays less structured until a new
+version adds one.
+
+## Rejected alternatives
+
+- **Private drafts first:** they are easy to lose and do not reach other computers or people.
+- **Custom fields in each space:** the same information would get different names and types.
+- **A full wiki, or synchronising with one:** this is a different application.
+- **Sending field ideas automatically:** notes can describe private infrastructure.

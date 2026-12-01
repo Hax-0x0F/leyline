@@ -21,7 +21,7 @@ do not build on it as if it were accepted, and only a maintainer accepts it.
 
 ## Two promises
 
-1. **Writes that Leyline recognises need a person's approval in the native UI.** This covers typed device changes, vault and workspace changes, and publishing. The only exception is updating facts that the user chose locally, always with a history event, under [ADR 0016](docs/adr/0016-current-state-and-history.md). Claude cannot use or extend it. Controlling a web panel or console needs an approved plan, but Leyline cannot know the effect of each click. Under a read grant, SSH diagnosis can run any command, and Leyline cannot tell whether a command only reads.
+1. **Writes that Leyline recognises need a person's approval in the native UI.** This covers typed device changes, vault and workspace changes, and publishing. There is no automatic exception: Leyline also only proposes changes to facts that it reads ([ADR 0016](docs/adr/0016-current-state-and-history.md)). Controlling a web panel or console needs an approved plan, but Leyline cannot know the effect of each click. Under a read grant, SSH diagnosis can run any command, and Leyline cannot tell whether a command only reads.
 2. **A secret goes only to the target it was approved for.** Leyline offers Claude no tool that returns or accepts a secret. Shared data holds references only.
 
 Their limits are in the [threat model](docs/threat-model.md). Never describe best-effort redaction, a Claude Code setting, its classifier or a

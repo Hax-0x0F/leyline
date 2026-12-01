@@ -50,6 +50,19 @@ Claude runs.
 - **Commands that a person types after `!`** normally run outside the sandbox, and Claude can see their output. They are the user's responsibility. There are two documented exceptions: background sessions in strict sandbox mode, and Linux sessions with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, where every command is sandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing.md), checked 2026-12-01). Leyline uses that variable on Linux only if prototype 1 shows that it works and breaks nothing. The pages read describe no such setting for a normal macOS session.
 - **Managed hooks and plug-ins** can also run outside the sandbox. Leyline shows those that it finds, but cannot promise that they are safe.
 
+### Subscription limits
+
+Leyline shows how much of the 5-hour and 7-day limits is used, and when each
+one resets. **It never reads the login.** Claude Code passes these values
+(`rate_limits`) to its status line command
+([status line](https://code.claude.com/docs/en/statusline.md), checked
+2026-12-02). Running this command uses no tokens.
+
+- The status line set by Leyline runs a small helper, which passes on only these values. Like any status line, it runs outside the sandbox. It also needs the workspace to be trusted. Prototype 1 checks that it works with `--restricted`, after an account change and on different plans.
+- The limits belong to the account that the session uses, so work outside Leyline can also use them. Each value shows its age. **If it is missing or old, Leyline says so, and the automatic stop does not work.** Leyline never guesses a value.
+- Leyline warns at 80%. At 95%, **work without the user** starts no new part, and control of a panel, console or RDP stops before the next action. Leyline shows what is left and when the limit resets. When the user is working with Claude, it only warns. The limits can be changed locally.
+- Approved typed steps do not need Claude, so they can finish. Interactive steps need it. The approval screen warns if a limit is close.
+
 ### Web access
 
 Built-in WebFetch and WebSearch are off. Leyline has its own read-only tools:
@@ -141,6 +154,7 @@ these points before this ADR can be accepted:
 - whether it keeps out the user's `CLAUDE.md`, other projects' memory, `Edit` and `WebFetch` rules, and proxy and TLS termination settings,
 - whether an `env` block or another source can bring back removed variables,
 - how to find managed settings that are not files, and how quickly a change is noticed,
+- whether the status line reports subscription limits in an isolated session, and how old the values can be,
 - how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
 
 ## Outside Leyline

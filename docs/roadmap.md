@@ -19,7 +19,7 @@ is no application code.
 | **2. Core and data** | git, folder and `.leyline` workspaces, search, secrets, routes, CLI | two people edit one git workspace and a conflict loses nothing; folder and `.leyline` conflicts that Leyline detects are never overwritten silently, and the remaining risks are documented |
 | **3. Manual work** | **first working version:** the macOS and GNOME shells, with web (including WebFig), SSH, RDP, WinBox, route and peer checks, notes, procedures and vaults, adding a space, a simple scan and device data from RouterOS, SSH through jump hosts, and the current state of RouterOS and Linux resources with change history | a pilot on synthetic data passes, then one on a small real workspace |
 | **4. Claude reads and entries** | scoped sessions, gateway and connector hub, RouterOS reads, reviewed and free SSH diagnosis, views and watches, exploring a space, tasks from a tracker as context, task drafts for problems; reviewed entries with Vaultwarden items, and KeePassXC entries in databases edited by hand, by the method prototype 8 selects | secret, wrong-target and injection tests pass; a found host is recorded in one review, with no duplicate and no secret visible to Claude |
-| **5. Claude changes** | plans, approval, executor; RouterOS on a virtual router; control of web panels and consoles in a lab; publishing after approval | no unapproved or repeated typed write; every interactive action stays in its approved session, and stops when the user takes over |
+| **5. Claude changes** | plans, approval, executor; RouterOS on a virtual router; control of web panels, consoles and RDP in a lab; publishing after approval | no unapproved or repeated typed write; every interactive action stays in its approved session, and stops when the user takes over |
 | **6. Expansion** | more connectors (Proxmox, switches and Omada, then others), PowerShell over WinRM, separate helper sessions, other models, planned SSH commands, imports, SFTP, VNC | each write feature passes the phase 5 tests |
 
 Manual work comes first. Each shell is useful without Claude. Prototypes that
@@ -27,10 +27,10 @@ affect the core are still done before the code that depends on them.
 
 The manual MVP is phase 3 and the Claude MVP is phase 5. Phase 4 cannot start
 before prototypes 1 and 11 pass, and no real connector is used before its
-readiness level allows it. Automatic fact updates need prototype 13. Until it passes, they are only
-proposed. Views need prototype 10, and automatic waking falls
-back to notifications if that part fails. Scanning and finding devices need prototype 14, and jump hosts need prototype 15. If one fails, the rest of the phase does not wait for it. Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels and
-consoles also needs the control tests in prototype 10.
+readiness level allows it. Proposed changes from readings need prototype 13, and a person approves each one. Views need prototype 10, and automatic waking falls
+back to notifications if that part fails. Scanning and finding devices need prototype 14, and jump hosts need prototype 15. If one fails, the rest of the phase does not wait for it. Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels,
+consoles and RDP also needs the control tests in prototype 10. If only the RDP
+tests fail, RDP is only for viewing.
 Using real data, physical devices and production systems each needs separate
 consent from the person responsible for them. The first stable release needs
 the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010](adr/0010-qt-shell-for-kde.md)).
@@ -38,7 +38,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0012 and 0015 to 0017** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0012 and 0015 to 0018** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Kerberos** for RDP and web panels, after SSH.
 - **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).

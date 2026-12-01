@@ -326,7 +326,7 @@ In addition to the gaps in the [safe subset](#safe-subset), prototype 1 needs:
 - a change of the signed-in account, for open and resumed sessions,
 - a monitor that closes the gateway when settings change during a session,
 - a way to detect a missing seccomp filter before the start,
-- a test that sends data to Claude Code's message socket, a test of `!` commands, and a test of `--restricted`,
+- a test that sends data to Claude Code's message socket, a test of `!` commands, and the **isolated session** that ADR 0005 now uses (`--restricted`, `--disable-slash-commands` and an explicit `--tools` list). The kit still starts the earlier kind of session, so its results do not cover the isolated one,
 - approving a plan with a real session token.
 
 ## Matrix (Isolated)

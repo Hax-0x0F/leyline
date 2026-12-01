@@ -19,6 +19,47 @@ which tools are available, which secrets they get and what needs approval.
 - **Mail, chat, calendars, and collecting or ranking tasks from many services are out of scope.** Users can do that in other tools, then paste a link or describe the work.
 - Leyline does not copy or synchronise task lists. It keeps only a link to the task being worked on. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
 
+### Keeping token use low
+
+The gateway does not save tokens by itself. Large results usually cost more
+than tool definitions, because Claude Code's tool search is on by default and
+loads definitions only when they are needed. Low use is therefore a
+requirement that gets measured. **The numbers below are starting values, and
+prototype 11 sets the final ones.**
+
+#### Tools
+
+- A session sees only the tools for its scope. They have clear names with one prefix, and always come in the same order, so prompt caching keeps working.
+- At the start, tool search loads only tool names and the server's instructions. The instructions have at most 1,500 characters and do not change during a session. They start with the words that a task would use, and hold the rules that all tools share. Prototype 1 checks that tool search works with `--restricted` and an explicit `--tools` list. If not, fewer tools are offered at the start.
+- Each tool's description starts with what it is for. **Every safety warning stays with its tool**, because Claude may see only that description. A definition above 8,000 characters needs a recorded reason.
+- Related **read** tools can be combined. Writes with different risks are never combined, because each needs its own rules, approval and log entries.
+- The hub can shorten a connector's definitions for Claude, but never removes its safety warnings or input checks. The person reviewing a connector sees the original.
+
+#### Results
+
+- **A summary comes first,** with the fields that usually answer the question, names next to ids, and filters. `detail` is `summary` by default, or `full`. A list returns about 50 records, a way to get the next page, and a short hint on how to narrow it down. Claude can ask for only what changed since its last read.
+- **Structured data is compact JSON without indentation, with at most 40,000 characters.** This stays below the 50,000 at which Claude Code saves a text result to a file by default. A tool can have a higher limit only if it also sets `anthropic/maxResultSizeChars`, and for a recorded reason.
+- **A long result is cut between whole records,** so it stays valid. The data starts by saying that something was left out, how much was returned and how to get the rest. A note outside the data is not enough: an open, unconfirmed report says that Claude Code drops text blocks when a result also has `structuredContent` ([issue](https://github.com/anthropics/claude-code/issues/79944), read only through an earlier summary).
+- **Errors start with what is wrong and how to fix it.** They have at most 4,000 characters and keep their cause. Claude Code shortens error text above about 11,000.
+- **Large text, such as a log, goes to a file** for this session, and Claude gets a short description and the path. It can search the file with the file tools or Bash instead of reading all of it. Known secrets are hidden before the file is written. The file can be read only by this user, cannot be reached from another session, and is deleted at the end of the work. Claude Code can also keep its own copies.
+- **Web pages:** an index, a Markdown version or the relevant section comes first, if there is one. **Views:** text first, then a crop, and a full image only when it is needed ([ADR 0012](0012-shared-views.md)).
+
+**Safety comes first.** The approval screen and the live view always show the
+full command, target and change. Claude can always ask for more of a shortened
+result, within its grant. No other model summarises results by default, because it can miss
+the cause and uses tokens itself.
+
+**Measuring:** CI checks the size of the instructions, each definition, the
+whole list of tools, and results made from synthetic data. Dividing characters
+by four can count too few tokens in JSON. Prototype 11 therefore records the
+usage that Claude Code reports.
+
+Claude Code facts are from the [MCP page](https://code.claude.com/docs/en/mcp.md),
+checked 2026-12-01, except the open issue above. The page also says that Claude
+Code warns about an MCP result above 10,000 tokens, and that
+`MAX_MCP_OUTPUT_TOKENS` sets the maximum. Earlier measurements of other MCP
+servers helped to choose the starting values, but are not a test of Leyline.
+
 ### Adding a connector
 
 The user selects a Claude Code configuration file, at user or project scope,

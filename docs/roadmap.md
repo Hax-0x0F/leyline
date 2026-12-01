@@ -46,7 +46,9 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
 - **Task tracker connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.
-- **Full security tests on macOS.** An everyday account can only run the safe subset in [testing.md](testing.md). The full tests need a separate account or machine without real secrets.
+- **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It is not created yet. An everyday account can only run the safe subset.
+- **Test kit for prototype 1:** add the isolated session before the full tests.
+- **Web search service:** its terms, privacy and cost ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
 - **macOS:** minimum version, and a stable signing identity.

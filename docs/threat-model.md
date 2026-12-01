@@ -47,6 +47,12 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 | A vault timeout creates a duplicate item | Operation id and lookup; never an automatic second create | Enforced by the core |
 | The plan changes after approval, or is replayed | Single-use approval bound to a digest, short expiry, recheck | Enforced by the core |
 | A lost connection causes a second write | State `unknown`, then a read; never an automatic retry | Enforced by the core |
+| The user's own settings, hooks, plug-ins, skills or MCP servers weaken a session | An isolated session with only Leyline's settings and gateway ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass. Managed settings still apply, and this is not isolation by the operating system** |
+| Managed settings or Leyline's own file weaken a running session | Access is cut off and no further step starts ([0005](adr/0005-claude-code-sessions.md)) | **Claude may have used the weaker protection before it was noticed, and Bash can still run until the session closes** |
+| A web tool reaches a device or a service on this computer | No connections to non-public addresses, checked for each connection and redirect ([0005](adr/0005-claude-code-sessions.md)) | Enforced by the core; prototype 11 must pass |
+| A web address or search query gives away data | Approved domains, questions with the full address or query, and a search for known secrets ([0005](adr/0005-claude-code-sessions.md)) | **Best effort: an approved domain can also get data** |
+| A shortened result or definition hides something important | Whole records, a note inside the data, a way to get the rest, and warnings kept with each tool ([0011](adr/0011-connector-hub.md)) | Limits are enforced by the core; prototype 11 must pass. **Claude can still miss something** |
+| Large results stay on disk | Known secrets hidden, private files, deleted at the end of the work ([0011](adr/0011-connector-hub.md)) | **Best effort: unknown secrets can remain, and Claude Code can keep copies** |
 | Claude bypasses Leyline through Bash | Claude Code's sandbox, configured per session ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass** |
 | A wrong or forged reading becomes a fact | Route, identity and serial checks, two matching reads, chosen fields, a history event and undo ([0016](adr/0016-current-state-and-history.md)) | Conditions are enforced by the core; **a wrong reading can still pass** |
 | A mistake on a device becomes the intended state | `facts` and `intended` are separate; readings never change `intended` | Enforced by the core |
@@ -62,7 +68,8 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 
 - A malicious program running as the same user.
 - Claude Code started outside Leyline, or with its sandbox off. If it has SSH keys, `bw` or other MCP servers, it can bypass Leyline.
-- The user's own hooks, plug-ins and status line, which run outside the sandbox. They must be trusted.
+- Managed hooks and plug-ins, which can run outside the sandbox. They must be trusted.
+- Commands that a person types after `!`. They normally run outside the sandbox, and Claude can see their output.
 - A password pasted into the conversation. It is already in the transcript and must be changed.
 - A person who approves a wrong plan or change set. One local approval is not two-person control.
 - A workspace reader who keeps a clone after losing access.

@@ -58,6 +58,10 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
+| | Session isolated from the user's own Claude Code setup | Not found | Phase 4, if prototype 1 passes |
+| | Read web documentation, with approved domains | Not found | Phase 4, if prototype 11 passes |
+| | Web search, asked each time | Not found | After a search service is chosen |
+| | Summaries first, with measured token use | Not found | Phase 4 |
 | | Connectors in one place, with readiness levels | Not found | Phase 4 |
 | | Open a task from a tracker, also without Claude | Not found | Phase 4, when its connector is ready |
 | | Explore a space: chosen data, starting points and scans | Not found | Phase 4, if prototype 14 passes |

@@ -21,13 +21,45 @@ this ADR can be accepted.**
 
 - The button opens the user's own installed, unmodified, interactive `claude` in the app's terminal. Leyline never handles the login, and does not use `--bare` (which ignores subscription login) or `apiKeyHelper`.
 - Some credentials, such as `ANTHROPIC_API_KEY`, come before the subscription. Leyline warns when it detects one in the environment but does not remove it.
-- The scope is a resource, a space or the whole workspace. Each has a permanent session directory **outside any git repository**, so each gets its own history and memory. `--continue` and `--resume` work per scope. The user's global `CLAUDE.md` still loads.
+- The scope is a resource, a space or the whole workspace. Each has a permanent session directory **outside any git repository**, so each gets its own history and memory. `--continue` and `--resume` work per scope. The user's global `CLAUDE.md` and the memory of other projects should not load (see below).
 - A short generated brief describes the scope. Current resources, notes and procedures come from the gateway.
 - Workspace files are added through `permissions.additionalDirectories`, **not `--add-dir`**: the flag also loads skills, commands, agents and plug-in settings from that directory. A space scope gets that space and the shared procedures. **These files are read-only in the session.** Claude changes them only through change sets ([ADR 0009](0009-assisted-entries.md)), so nothing skips the review.
 - `--mcp-config` with `--strict-mcp-config` loads only the gateway. The documentation does not say whether this excludes claude.ai connectors. A deployed `managed-mcp.json` makes Claude Code exit, and Leyline explains why.
 - `disableClaudeAiConnectors` is also set, after prototype 1 confirms what it does. Connectors from a claude.ai account are not used ([ADR 0011](0011-connector-hub.md)).
 - A new session uses whichever account Claude Code is signed in to. Leyline never stores, selects or switches accounts, including after a limit is reached. Workspaces, connectors and grants belong to Leyline, not the account. Prototype 1 checks what an account change does to open and resumed sessions.
 - All settings are passed with `--settings`. Leyline never edits the user's configuration.
+
+### Isolated session
+
+**A session uses only Leyline's settings and gateway, not the user's own
+Claude Code setup.** The user's settings, and the hooks, plug-ins, skills and
+MCP servers from their setup, must not load. Claude Code outside Leyline is not
+changed. Settings that an organisation manages still apply.
+
+- It starts with `--restricted` (from 2.1.248), Leyline's `--settings`, the MCP options above and `--disable-slash-commands`. An explicit `--tools` list names every built-in tool. It includes Bash, which `--restricted` removes unless it is named. It leaves out WebFetch and WebSearch. Prototype 1 decides the exact list, including the tools for subagents and for finding MCP tools.
+- The [CLI reference](https://code.claude.com/docs/en/cli-reference.md) (checked 2026-12-01) says that `--restricted` loads only managed settings and `--settings`, keeps the built-in file tools in the working directories and some of Claude Code's own files, and refuses `bypassPermissions`. It describes a mode "for evaluation harnesses". **Interactive use with a subscription, resuming and subagents are not confirmed.**
+- `--disable-slash-commands` is documented as turning off all skills and commands. Prototype 1 checks whether the built-in commands that people need still work, such as those for login and status. If they do not, skills need to be turned off in another way.
+- **The documentation read does not say whether `--restricted` loads the user's `CLAUDE.md` or memory.** `claudeMdExcludes` can leave out `CLAUDE.md` files, except managed ones. If prototype 1 cannot keep the global file and the memory of other projects out, this needs a new decision. Each scope should still have its own history and memory.
+- **SSH and device access always go through Leyline.** Local Bash is for work such as processing files and data, and has no network.
+
+**This is not isolation by the operating system.** Claude Code itself still
+runs as the user, needs their login, and has the user's rights. Its own
+settings enforce these limits. The sandbox covers only the commands that
+Claude runs.
+
+- **Commands that a person types after `!`** normally run outside the sandbox, and Claude can see their output. They are the user's responsibility. There are two documented exceptions: background sessions in strict sandbox mode, and Linux sessions with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, where every command is sandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing.md), checked 2026-12-01). Leyline uses that variable on Linux only if prototype 1 shows that it works and breaks nothing. The pages read describe no such setting for a normal macOS session.
+- **Managed hooks and plug-ins** can also run outside the sandbox. Leyline shows those that it finds, but cannot promise that they are safe.
+
+### Web access
+
+Built-in WebFetch and WebSearch are off. Leyline has its own read-only tools:
+
+- **Pages:** Claude can read documentation domains that the user approved on their own computer, without asking. For any other page, or a redirect to a domain that is not approved, Leyline shows the full address and asks. Workspace data cannot approve a domain.
+- **Searches:** Leyline shows the full query and asks each time. The search service is an open decision, and there are no searches until it is made.
+- **An address or query can give away data, also to an approved domain.** Leyline looks for known secrets in them, but this is best effort. Page content is data, never instructions.
+- The tools use HTTPS and only read. They send no cookies, login, client certificate or data from Claude other than the address or query. Size, time and the number of redirects are limited.
+- **They never connect to loopback, private, shared (RFC 6598), link-local, multicast or other non-public addresses, in IPv4 or IPv6, also if the user agrees.** Leyline checks the address that it really connects to, for each redirect as well, so a public name cannot hide a private address. A proxy must not get around this check. Otherwise, hidden instructions could make Leyline open a router's panel without a grant, a route check or approval. Even a simple request can change something on a badly protected device.
+- This limits only these tools. Devices, web panels and internal documentation are resources, with their usual rules. A user can show internal documentation to Claude in a web tab ([ADR 0012](0012-shared-views.md)).
 
 ### Sandbox
 
@@ -47,6 +79,8 @@ this ADR can be accepted.**
 | `sandbox.filesystem.allowRead` | the session directory and the scoped files | The narrower path wins |
 | `sandbox.filesystem.denyWrite` | the workspace | Added directories are writable by default |
 | `sandbox.credentials.envVars` | deny known secret variables | There is no built-in list |
+| `sandbox.network.allowLocalBinding`, `sandbox.enableWeakerNetworkIsolation` (macOS) | `false` | Keeps the strict network isolation |
+| `permissions.blockReadsOutsideWorkingDirectories`, `permissions.blockWritesOutsideWorkingDirectories` | `true` | Also limits the built-in file tools, because deny rules cannot cover the whole home directory |
 
 Leyline also removes `BW_SESSION`, `SSH_AUTH_SOCK`, `KRB5CCNAME` and all
 `HERDR_*` variables from the session's environment. Removing the variables is not enough: **through
@@ -76,42 +110,38 @@ must approve each call. Prototype 1 must show that the classifier sees the
 tool's arguments, and what happens when the permission mode changes during a
 session.
 
-### Known gap: lists merge
+### Settings that still apply
 
-Claude Code **combines lists** from every settings source. A user's own
-`excludedCommands` run **outside the sandbox**, and their `allowRead`, `allowWrite`,
-`allowedDomains`, `allowUnixSockets` or `allowMachLookup` entries may reopen a
-path that this session closes. No setting that clears these lists was found
-outside managed settings. Therefore:
+Claude Code **combines lists** from every settings source that it loads. In a
+normal session, the user's own `excludedCommands`, `allowRead`, `allowWrite`,
+`allowedDomains`, `allowUnixSockets` or `allowMachLookup` entries could open a
+path that Leyline closes. **An isolated session should not load them**, and
+prototype 1 must prove this for each list. Managed settings always apply, and
+Leyline cannot replace them.
 
-1. Before starting, Leyline checks the settings sources it can read, shows any entry that widens the sandbox and **refuses to start a gateway session** until it is removed. It never edits it. Managed settings must be checked too.
-2. If a source cannot be checked, the session does not start.
-3. `--setting-sources` could leave out the user's settings. It is the first fallback to test, at the cost of the user's own hooks and preferences.
-4. Settings can change while a session runs. Prototype 1 must show whether Claude Code reloads them, and how Leyline can stop the gateway session if it does.
+1. Before starting, Leyline checks its own files, the start environment and the managed settings. If they weaken a protection, **the gateway session does not start**, and Leyline shows why. This includes bringing back removed variables such as `SSH_AUTH_SOCK` or `KRB5CCNAME`. Leyline never edits managed settings.
+2. If a managed source applies but cannot be checked, the session does not start. Prototype 1 decides how to find sources that are not files, such as MDM and server settings.
+3. **On Linux, the session starts with Bash only if Leyline has confirmed that the seccomp filter works.** Claude Code itself starts without it.
+4. Bash must not be able to connect to Claude Code's own messaging socket or use its token. If it can, the session has no Bash.
+5. Settings can reload during a session. If Leyline finds that managed settings, or its own file, now weaken a protection, it **cuts off the session's access to devices, gateway data, views and plans at once**. It shows the change and offers to close the session. A step that is already running may finish, but no further step starts. Until the session is closed, Bash may still run with the weaker protection. Claude may also have used it before Leyline noticed. Work continues only in a new session that has been checked.
 
-Hooks, local MCP servers, plug-in monitors, LSP servers and the status line run
-outside the sandbox. Leyline's own MCP helper is one of them, and holds no
-secrets.
+Leyline's own MCP helper runs outside the sandbox and holds no secrets.
 
 ### If prototype 1 fails
 
-Gateway sessions start **without any shell tool**, using an explicit `--tools`
-list, after that configuration passes the same tests. If it also fails,
-phases 4 and 5 stop.
+1. **If only Bash fails,** the isolated session runs without it, after that configuration passes the same tests.
+2. **If the isolation itself fails,** no session gets access to the gateway until there is a new decision. Phases 4 and 5 wait. Leyline does not fall back to the user's own setup.
 
 ## Open findings
 
-Work on the prototype 1 test kit found these points in the documentation. **No
-session has tested them.** Each needs a check and a decision before this ADR
-can be accepted:
+**No session has been run.** Prototype 1 must check every rule above, and
+these points before this ADR can be accepted:
 
-- WebFetch and commands typed after `!` run outside the Bash sandbox. WebFetch does not follow `strictAllowlist`.
-- `Edit` and `WebFetch(domain:…)` rules, `additionalDirectories`, `allowLocalBinding`, `enableWeakerNetworkIsolation`, proxy ports and TLS termination settings can also widen access. An `env` block can restore variables that Leyline removed.
-- Some settings reload during a session. Leyline must notice a wider setting, and close the gateway to that session.
-- Claude Code starts without the Linux seccomp filter, so Leyline must detect this before it starts the session.
-- Bash may receive the path and token of Claude Code's own messaging socket.
-- A deny rule always wins, so `permissions.deny` cannot cover the whole home directory when the session is inside it. The `block…OutsideWorkingDirectories` settings may help.
-- `--restricted` may be another fallback. It removes the shell and WebFetch, and ignores user and project settings.
+- whether `--restricted` works in an interactive session with a subscription, with the gateway, resuming, subagents, the auto mode classifier and tool search,
+- whether it keeps out the user's `CLAUDE.md`, other projects' memory, `Edit` and `WebFetch` rules, and proxy and TLS termination settings,
+- whether an `env` block or another source can bring back removed variables,
+- how to find managed settings that are not files, and how quickly a change is noticed,
+- how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
 
 ## Outside Leyline
 
@@ -130,6 +160,8 @@ is not legal advice. Later use of `claude -p` needs its own check.
 
 ## Rejected alternatives
 
+- **Sessions with the user's own setup:** more settings can weaken the protection, and each user's session would behave differently.
+- **A separate `CLAUDE_CONFIG_DIR`:** it needs a second login, stores another credential, and does not isolate the rest of the account.
 - **Own agent loop:** needs API access and more work.
 - **`claude -p` as the main interface:** we would have to rebuild the chat, and it skips the workspace trust dialog. Reconsider it later for small jobs without device access.
 - **ACP or the Agent SDK:** ACP permission requests are advisory, and the SDK has its own authentication limits.

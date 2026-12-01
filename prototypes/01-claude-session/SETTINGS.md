@@ -74,13 +74,13 @@ entry can set a variable that the launcher removed.
 - `--setting-sources` without `user` drops that source's `sandbox.filesystem` entries, `Edit` rules and `Read` deny rules (from 2.1.246). User `deny` credential entries still apply. Dropping `excludedCommands` and the network lists is **unconfirmed**. Managed settings always apply.
 - With `allowUnsandboxedCommands: false` in `--settings`, the sandbox is "admin-required": loosening settings from a repository are ignored, those from **user** settings are not.
 - A missing seccomp filter **does not stop the start**. If the sandbox fails after the start, the session stays open and refuses sandboxed commands.
-- A command typed after `!` runs **outside** the sandbox, even in strict mode.
+- A command typed after `!` runs **outside** the sandbox, even in strict mode, with two exceptions: background sessions in strict mode, and Linux sessions with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, where every command is sandboxed. Before 2.1.260, strict mode covered these commands in every session.
 - Built-in tools are outside the sandbox. WebFetch ignores `allowedDomains` and `strictAllowlist`. Mods are outside it too.
 - A deny rule always wins over an allow rule, so `permissions.deny` cannot deny the home directory and allow a session directory inside it. The generator denies only the secret locations. `pinned` also uses the two `block...OutsideWorkingDirectories` keys.
 - Absolute paths need `//` in a permission rule and `/` in a sandbox path.
 - `envVars` takes exact names, so `HERDR_*` is expanded from the names set when the generator runs.
 - `--strict-mcp-config` is documented as skipping servers "configured in places such as" the settings files. claude.ai connectors are **not named**, but they have their own switch, `disableClaudeAiConnectors`.
-- `--restricted` (from 2.1.248) removes the shell tools and WebFetch, ignores user, project and local settings, and limits file tools to the working directories. ADR 0005 lists it as a possible fallback, not yet tested. See the [CLI reference](https://code.claude.com/docs/en/cli-reference.md).
+- `--restricted` (from 2.1.248) removes WebFetch and the built-in tools that run commands or code, unless they are named in `--tools`. It loads only managed settings and `--settings`, limits built-in file tools to the working directories and some of Claude Code's own files, and refuses `bypassPermissions`. Hooks, plug-ins and MCP servers passed with flags can still run commands. ADR 0005 now uses it for every session. This kit does not test it yet. See the [CLI reference](https://code.claude.com/docs/en/cli-reference.md).
 - Claude Code gives Bash `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` in some sessions. See the [variables](https://code.claude.com/docs/en/env-vars.md). ADR 0005 lists this socket as an open finding.
 
 ## MCP calls and the classifier

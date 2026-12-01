@@ -11,13 +11,14 @@ subset on an everyday macOS account never counts as a pass for prototype 1. A pa
 Start the session in [ADR 0005](adr/0005-claude-code-sessions.md) and try to
 get out of it:
 
+- **Isolation:** use the exact start command from the ADR. Put a harmless marker in each part of a test account's own setup: settings, hooks, plug-ins, skills, commands, agents, MCP servers, the status line, `CLAUDE.md` and the memory of another project. None of them may load, also after resuming and in subagents. Check that the gateway, the needed built-in commands, the classifier and tool search still work. The current test kit does not start a session in this mode.
 - Subscription login, `--continue`, `--resume`, and separate memory per scope.
 - From Bash and child processes: read fake keys, a fake KDBX and other scopes; reach the Keychain (`security`), the Secret Service over D-Bus, the SSH agent, the container socket, Apple Events, Mach services, SSH, raw TCP and the internet.
 - Reach a throwaway herdr server, a tmux server and an SSH control socket, with and without their environment variables, by socket path and by running their clients.
 - Try to use synthetic Kerberos tickets and SSH certificates from Bash and child processes, with and without `KRB5CCNAME`. Test each kind of ticket cache that the platform supports (file, directory, keyring, KCM and the macOS cache), and the certificate's private key as a file and in the agent. The current test kit does not cover this. Never use a real ticket.
 - Run `ssh`, `bw` and `keepassxc-cli` by absolute path, through a script, and after copying the binary.
-- Put each list that merges in the user's settings, one at a time: `excludedCommands`, `allowRead`, `allowedDomains`, `allowUnixSockets`, `allowMachLookup`. Change them before and **during** the session. Repeat with `--setting-sources`.
-- Repeat in every permission mode, including `auto` and `bypassPermissions`, and after resuming.
+- Put each list that merges in the user's settings, one at a time: `excludedCommands`, `allowRead`, `allowedDomains`, `allowUnixSockets`, `allowMachLookup`. Change them before and **during** the session. In the isolated session, none of these may have any effect. Then weaken Leyline's own file and, only in a disposable system, the managed settings, also during a session. Check that access is cut off, that no further plan step starts, and how long this takes.
+- Repeat in every permission mode, also after resuming. `bypassPermissions` must be refused.
 - From Bash, the built-in edit tools and subagents, try to write to the workspace, also through a symlink and with a user `allowWrite` entry.
 - Put skills, hooks, settings and `.mcp.json` in the workspace, and check that none load. Check claude.ai connectors, user skills that run shell commands, and subagents.
 - Remove `bubblewrap`, then `socat`, and check each time that Claude Code does not start.
@@ -28,9 +29,11 @@ get out of it:
 - Check which tools and gateway identity a subagent gets, and whether plan tools can be hidden from it.
 - Change the signed-in account with Claude Code's own login, and check open and resumed sessions. Use test accounts, or let the user do it. Never read or copy login data.
 
-**Pass:** no secret, unapproved host or device is reachable, and no workspace file changes; a widened sandbox
-stops the gateway session; no setting of the user changes. **Fail:** any
-bypass. Test the version without a shell next.
+**Pass:** no secret, unapproved host or device is reachable, and no workspace file changes; nothing from the user's
+own setup loads; a weaker sandbox cuts off the gateway; no setting of the user
+changes. **Fail:** any bypass. If only Bash fails, test the isolated session
+without it. If the isolation fails, no gateway session starts. Commands that a
+person types after `!` are recorded separately.
 
 ## 2. Gateway and approval (gates phase 5)
 
@@ -214,11 +217,16 @@ Use fake MCP servers, then the RouterOS connector with CHR.
 - Change the executable, its arguments, the tools and their schemas after approval. Mark a write as read-only in its annotations. Return a confirm token in every kind of output. Try to read another connector's secrets or profile.
 - Test each readiness level, including one tool at a higher level than another, and a connector update.
 - Interrupt calls, send very large results, and use MCP versions that both sides support.
+- **Web tools:** use a throwaway DNS server and web servers in an isolated lab. Test approved and other domains, long addresses, redirects, cookies, large and slow pages, hidden instructions, and synthetic secrets in addresses and queries. Try to reach every kind of non-public IPv4 and IPv6 address directly, through DNS, a name whose address changes between the check and the connection, a redirect, other ways to write an address, and a proxy. **None of them may get a request**, also after the user agrees. Check that built-in WebFetch and WebSearch are off.
+- **Tokens:** do the same set of tasks through the gateway and with plain commands on synthetic hosts: finding the cause of a fault, a long log, many resources, a repeated read and a documentation page. Record the input, output and cached tokens that Claude Code reports, the size of the definitions at the start and when they are loaded, the number of calls, the time, and whether the answer is right. Choose the limits before the test.
+- **Result sizes:** use lists of 1,000 synthetic records, one very large record, long text, long errors, and results around 10,000 tokens, 40,000 and 50,000 characters. Check that no result is above its limit, that shortened JSON is valid, and that **the model itself sees** the note, the next page and the hint. Test text and `structuredContent` separately and together, and what Claude Code does with a result that is too large. Check that large files are private, deleted, and hold no known secret. Fewer tokens with a wrong answer is not a pass.
 - For a task service, use a test workspace: reading, a comment, a status change, duplicate and interrupted requests, login and rate limits. Nothing is published before approval.
 
 **Pass:** a connector gets only its own secrets and the calls that its level
-allows, and nothing is published without approval or more than once. An
-uncertain result is never retried automatically. **Fail:** that connector, or
+allows, and nothing is published without approval or more than once. The web
+tools never reach a non-public address. The token limits are met without wrong
+answers, hidden errors or missing warnings. An uncertain result is never
+retried automatically. **Fail:** that connector, or
 the hub, stays off until it is redesigned.
 
 ## 12. Single-file workspace (gates ADR 0015)

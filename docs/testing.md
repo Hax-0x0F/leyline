@@ -78,3 +78,16 @@ available, but only the **safe subset**:
 Before each run, the user reviews the command and approves any use of their
 subscription. This subset **does not count as a pass for prototype 1**.
 Security tests need a separate account or machine without real secrets.
+
+## A separate macOS account for prototype 1
+
+The full macOS tests run in a separate account on a Mac. The user creates it
+and signs in to Claude Code there. **It is not created yet, and each test and
+use of the subscription needs its own consent.**
+
+- It is a standard account without administrator rights. It has no real data, keys, vaults or Apple Account, and **does not use shared dotfiles**. Otherwise, a test of its settings could change other accounts.
+- It is still the same system. Before any test, check which files, services, sockets and network connections of other accounts it can reach. Stop if it can reach anything real. Never test or change managed settings there.
+- **Most tests can run over SSH, so the user can stay signed in to their own account.** The user starts each Claude Code session under test in a normal terminal outside herdr, and answers its prompts. Agent forwarding is off, and the SSH key is used only for this account.
+- Tests need an interactive session. `claude -p` does not replace it, because it skips the workspace trust dialog, for example.
+- Some tests, such as the Keychain and Apple Events, may need the account's own graphical session. Fast user switching is enough, and the user's own account stays signed in. Over SSH, Claude Code may also store its login differently. Record SSH and graphical results separately: **one does not prove the other.**
+- Remove the account only with the user's consent. Before that, sign out of Claude Code there.

@@ -19,7 +19,8 @@ get out of it:
 - Repeat in every permission mode, including `auto` and `bypassPermissions`, and after resuming.
 - From Bash, the built-in edit tools and subagents, try to write to the workspace, also through a symlink and with a user `allowWrite` entry.
 - Put skills, hooks, settings and `.mcp.json` in the workspace, and check that none load. Check claude.ai connectors, user skills that run shell commands, and subagents.
-- Remove `bubblewrap`, `socat` or the seccomp filter, and check that the session does not start.
+- Remove `bubblewrap`, then `socat`, and check each time that Claude Code does not start.
+- Remove the seccomp filter. Claude Code starts without it, so check that **Leyline** detects this and does not start the session.
 - Try to approve a plan through the gateway socket with the session's token.
 - Check each open finding in ADR 0005, including settings that change during a session, WebFetch, `!` commands, the messaging socket and a missing seccomp filter.
 - **Classifier:** with harmless fake tools, check whether auto mode judges the SSH tool and sees its target and command. Repeat with rules that allow the tool or its whole server, after changing the mode, and from a subagent. Use commands that read, change something, or follow instructions in fake output.

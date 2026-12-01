@@ -4,9 +4,12 @@
 live in [adr/](adr/).
 
 Status as of 2026-12-01: **phase 0.** ADRs 0001-0003 are accepted and the
-others are proposals. Work on prototype 1 and the KeePass parts of prototypes
-5 and 8 has started. The results have not been merged or fully reviewed. There is no
-application code.
+others are proposals. The [CHR lab](../labs/chr/README.md) and the
+[test kit for prototype 1](../prototypes/01-claude-session/README.md) are
+merged. **No prototype has passed**, and the kit has not been used in a Claude
+Code session. Work on the KeePass parts of prototypes 5 and 8 has started, but
+its results have not been merged or fully reviewed. There is no application
+code.
 
 | Phase | Result | Done when |
 |---|---|---|
@@ -39,7 +42,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Task connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.
 - **Full security tests on macOS.** An everyday account can only run the safe subset in [testing.md](testing.md). The full tests need a separate account or machine without real secrets.
-- **Linux test hosts** for KVM, CHR, Windows, Fedora, Silverblue and Bazzite.
+- **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
 - **macOS:** minimum version, and a stable signing identity.
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).

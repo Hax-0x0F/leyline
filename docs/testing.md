@@ -32,6 +32,15 @@ CHR's speed limits before judging performance. Use a long-term RouterOS
 release. Its documentation is the MikroTik manual, as described in
 [AGENTS.md](../AGENTS.md#vendor-documentation).
 
+The [CHR lab](../labs/chr/README.md) creates, tests, resets and removes two
+such routers, with QEMU and KVM in rootless Podman. Its README lists what has
+and has not been tested. It has no WireGuard or NetBird yet.
+
+With SELinux enforcing, a container may not be allowed to open
+`/dev/net/tun`, so it cannot use a TAP device. This was the case on the lab's
+Bazzite host on 2026-12-01. The lab uses a virtual Ethernet pair and `socat`
+instead. Do not weaken SELinux to use TAP.
+
 ## Windows on KVM
 
 KVM needs a Linux host. Near-native speed also needs a guest of the same CPU

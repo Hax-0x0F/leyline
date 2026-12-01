@@ -80,6 +80,8 @@ docs/            roadmap, ADRs, feature matrix, data model, threat model,
                  prototypes, test environments
 schema/v0/       draft JSON Schema with valid and invalid examples
 scripts/         entry points, run locally and by CI
+labs/            disposable test labs (chr/: two RouterOS CHR routers)
+prototypes/      test kits for the prototypes, not application code
 core/            Rust workspace, no UI code (planned)
 platform/macos/  Swift and AppKit shell (planned)
 platform/gnome/  gtk4-rs and libadwaita shell (planned)

@@ -12,7 +12,7 @@ CHR_SHA256=fc690ac62f0244586baafeb6fc886f277a371ec31b6e7cccb61d237e848cdb6e
 # Alpine 3.24.4, a Docker Official Image.
 BASE_IMAGE=docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 QEMU_IMAGE=localhost/leyline-lab-qemu:1
-QEMU_PACKAGES=(qemu-system-x86_64=11.0.5-r0 qemu-img=11.0.5-r0 socat~1.8.1 iproute2-minimal=7.0.0-r0 ethtool=7.0-r0)
+QEMU_PACKAGES=(qemu-system-x86_64=11.0.5-r0 qemu-img=11.0.5-r0 socat=1.8.1.3-r0 iproute2-minimal=7.0.0-r0 ethtool=7.0-r0)
 CLIENT_IMAGE=localhost/leyline-lab-client:1
 CLIENT_PACKAGES=(openssh-client-default=10.3_p1-r2 sshpass=1.10-r0 curl=8.23.0-r0 openssl=3.5.10-r0)
 

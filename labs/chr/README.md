@@ -97,7 +97,8 @@ the first one seen on the router's own network. Both are in
 
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
-- The package versions named in `host.sh` are pinned exactly, except that `socat` is pinned to 1.8.1.x. The repository check reads its full version as an IPv4 address. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins.
+- The package versions named in `host.sh` are all pinned exactly. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins. No build has used the exact `socat` pin yet (NOT TESTED).
+- `up` keeps images that already exist and does not compare them with the pins. After a pin changes, run `destroy --yes` and then `up` to build them again. This also removes the routers' disks, passwords and recorded identities, and `up` makes new ones. Do not change the image tags in `host.sh` while a lab exists: its old images would no longer have an expected name, so `up` and `destroy` would refuse to run.
 - The script builds with `podman run` and `podman commit` in a labelled container, because an interrupted `podman build` can leave a container without a label. `destroy` also removes the Alpine image, if the lab pulled it, it has no tag, and no other image or container uses it. If that cannot be checked, the image stays.
 
 ## Licence
@@ -133,7 +134,13 @@ adds the steps for several instances.
 
 ## Results
 
-### Commit `3cfc5eb`
+### Current version
+
+| Test | Result |
+|---|---|
+| A build with the exact `socat` pin, and any command or `test` with that image | NOT TESTED |
+
+### After the ownership checks changed, before the exact socat pin
 
 2026-12-01 over SSH, with rootless Podman 6.2.0 and RouterOS 7.24.7. This run
 used the existing lab and images, with no new download, build or setup. `test`
@@ -164,7 +171,7 @@ had 62 PASS, 0 FAIL and 1 NOT TESTED.
 ### Earlier version
 
 These results and measurements are for the version before the ownership checks
-changed. They do not count for `3cfc5eb`.
+changed. They do not count for the later versions above.
 
 2026-12-01 on Bazzite 45 (x86-64, kernel 7.3.5, SELinux enforcing) with
 rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The last run of `test`

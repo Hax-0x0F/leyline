@@ -87,7 +87,7 @@ Adding entries is required, so a failed method is replaced, not dropped. Prototy
 tests these in order, and the first one that passes is used:
 
 1. **KeeShare in Import mode.** Leyline writes a small share file that nothing else writes, and KeePassXC imports it into a chosen group. **Leyline never writes the main database**, and KeePassXC never writes the share file. The user sets up the group and the share password once.
-2. `keepassxc-cli merge` of a small database on a private copy, followed by a full comparison and an atomic exchange of the files. Choosing it also needs a change to ADR 0004, which rules out merging.
+2. `keepassxc-cli merge` of a small database on a private copy, followed by a full comparison and an atomic exchange of the files. It is considered only if KeeShare fails its tests, and it must pass all of its own. Choosing it also needs a change to ADR 0004, which rules out merging.
 3. A **separate database that only Leyline writes**, which KeePassXC may open through `AutoOpen`.
 4. The user adds the entry in KeePassXC and links it. This is the last resort.
 
@@ -104,6 +104,26 @@ contains only entries that Leyline created, never reuses another entry's UUID,
 and is protected like a vault. An entry counts as saved only once Leyline can
 read it in the main database by its UUID. Until then, it is shown as pending,
 and Leyline does not use its secret. Synchronize mode is never used.
+
+KeePassXC can save a database in three ways. **Use alternative saving method**
+turns on one of the last two
+([documentation](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/docs/topics/DatabaseOperations.adoc)
+and [source](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/src/core/Database.cpp)
+of 2.8.0, read on 2026-12-01):
+
+| Mode | What it does |
+|---|---|
+| Safe save (default) | writes a new file next to the old one, then replaces it atomically |
+| Temporary file | writes to the temporary folder, removes the old file, then moves the new one into place. For a moment, the file can be missing |
+| Direct write | empties the file and writes it again. Others can read an incomplete file, and an interruption can damage it |
+
+The setting only changes how KeePassXC writes the file. It adds no entries,
+and does not make it safe for two programs to save the file at once. Before a
+save, KeePassXC normally compares a hash of the start of the file, but the
+check and the save are not one atomic step. **Each method is tested with all
+three modes.** Leyline never reads or changes the user's setting. If a method
+is safe only in some modes, it stays off until this ADR says how Leyline can
+handle the others.
 
 The first automated tests of direct writing
 ([results](../../prototypes/05-kdbx/README.md), reviewed and repeated on

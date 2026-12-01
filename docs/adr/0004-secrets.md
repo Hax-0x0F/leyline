@@ -152,7 +152,7 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 
 ### KeePassXC
 
-- KDBX is **read-only by default**, and always for generated databases. [ADR 0009](0009-assisted-entries.md) covers adding entries to databases that people edit by hand, which is a requirement. Each such database is enabled locally. Leyline never changes or deletes existing entries, or merges databases.
+- KDBX is **read-only by default**, and always for generated databases. [ADR 0009](0009-assisted-entries.md) covers adding entries to databases that people edit by hand, which is a requirement. Each such database is enabled locally. Leyline never changes or deletes existing entries, or merges databases. **The ban on merging stays until the tests are done.** It is reconsidered only if KeeShare fails its tests and `keepassxc-cli merge` passes all of its own, and lifting it needs a change to this ADR.
 - The first candidate reads KDBX in a small helper process that holds the unlocked database. `keepass-rs` (MIT) reads KDBX3 and KDBX4 and has an optional challenge-response feature. Key files, KDFs, the released version and its maintenance still need checking.
 - `keepassxc-cli` (2.8.0 checked locally) supports key files and YubiKey, but `show` takes an entry name or path, not a UUID. It is a fallback only if it can resolve an entry unambiguously.
 - The KeePassXC browser protocol looks up logins **by URL**. It cannot select a given entry for SSH or RDP, so it is at most a later option for web logins. Whether a third-party app may use it was not established.

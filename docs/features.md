@@ -21,11 +21,14 @@ or documentation. Nothing here comes from decompiling.
 | | VNC | Seen | Phase 6 |
 | | File transfer | Seen | Phase 6 |
 | | Jump hosts | Check | Phase 3 |
-| | Route check before connecting | Check | Phase 3 |
+| | Route and VPN peer check before connecting | Check | Phase 3 |
+| | Route switching after confirmation (NetBird first) | Check | After its own tests |
+| | RouterOS WebFig as the default view | Check | Phase 3 |
 | Secrets | Credential objects | Seen | References only |
 | | KeePass files | Seen (file type) | Phase 2, read-only |
 | | Vaultwarden through `bw` | Check | Phase 2 |
-| Team | Shared documents | Check | Phase 2: git or a shared folder |
+| Team | Shared documents | Check | Phase 2: git, a shared folder, or a `.leyline` file for one editor at a time |
+| | Single working file | Seen (file types) | Phase 2, [ADR 0015](adr/0015-single-file-workspace.md) |
 | | Readable diff, conflict handling | Check | Phase 2 |
 | | Server product | Not researched | Non-goal |
 | Knowledge | Notes | Check | Phase 3, Markdown |
@@ -35,7 +38,14 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
-| | Device reads through the gateway | Not found | Phase 4 |
+| | Connectors in one place, with readiness levels | Not found | Phase 4 |
+| | Start from a task read through a connector | Not found | Phase 4 |
+| | Device reads and SSH diagnosis | Not found | Phase 4 |
+| | See the active tab, including consoles, without sending every frame | Not found | Phase 4 |
+| | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
+| | Several pieces of work, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
+| | Control a web panel or console in an approved plan | Not found | Phase 5 |
+| | Comments, statuses and messages approved before sending | Not found | Phase 5 |
 | | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |
 | | Create its Vaultwarden item in the same review | Not found | Phase 4 |
 | | Add its KeePassXC entry in the same review (database edited by hand) | Not found | Phase 4, by the method prototype 8 selects |

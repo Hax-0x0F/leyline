@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: 11111111-1111-4111-8111-1111111111f2
+name: bad
+type: any
+options: [11111111-1111-4111-8111-11111111110e]

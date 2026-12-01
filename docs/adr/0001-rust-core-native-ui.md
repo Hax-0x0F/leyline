@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Note: a Qt shell for KDE is now also required. [ADR 0010](0010-qt-shell-for-kde.md) (proposed) changes the Linux shell and "both shells" rules below: macOS and GNOME come first, then KDE.
+- Note: a Qt shell for KDE is now also required. [ADR 0010](0010-qt-shell-for-kde.md) (proposed) changes the Linux shell and "both shells" rules below: macOS and GNOME come first, then KDE. [ADR 0012](0012-shared-views.md) (proposed) adds views that each shell must provide.
 
 ## Context
 

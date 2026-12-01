@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: route
+id: 11111111-1111-4111-8111-11111111110d
+name: Lab NetBird
+type: external
+profile: lab-netbird
+expected:
+  vpn: netbird
+  network: lab
+  peers: [peer-a, peer-b]

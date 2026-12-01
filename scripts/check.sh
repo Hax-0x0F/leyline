@@ -18,7 +18,7 @@ uvx --quiet ruff@0.17.6 check .
 uvx --quiet ruff@0.17.6 format --check .
 step "Spelling"
 uvx --quiet codespell@2.4.3
-step "Neutrality and links"
+step "Neutrality, boundaries and links"
 uv run --quiet scripts/check_repo.py
 step "Schema examples"
 uv run --quiet scripts/validate_schema.py

@@ -25,6 +25,8 @@ this ADR can be accepted.**
 - A short generated brief describes the scope. Current resources, notes and procedures come from the gateway.
 - Workspace files are added through `permissions.additionalDirectories`, **not `--add-dir`**: the flag also loads skills, commands, agents and plug-in settings from that directory. A space scope gets that space and the shared procedures. **These files are read-only in the session.** Claude changes them only through change sets ([ADR 0009](0009-assisted-entries.md)), so nothing skips the review.
 - `--mcp-config` with `--strict-mcp-config` loads only the gateway. The documentation does not say whether this excludes claude.ai connectors. A deployed `managed-mcp.json` makes Claude Code exit, and Leyline explains why.
+- `disableClaudeAiConnectors` is also set, after prototype 1 confirms what it does. Connectors from a claude.ai account are not used ([ADR 0011](0011-connector-hub.md)).
+- A new session uses whichever account Claude Code is signed in to. Leyline never stores, selects or switches accounts, including after a limit is reached. Workspaces, connectors and grants belong to Leyline, not the account. Prototype 1 checks what an account change does to open and resumed sessions.
 - All settings are passed with `--settings`. Leyline never edits the user's configuration.
 
 ### Sandbox
@@ -55,6 +57,19 @@ built-in file tools, and denies all edits to the workspace. On Linux
 the sandbox needs `bubblewrap` and `socat`. Its seccomp filter, which blocks
 Unix sockets, is optional in Claude Code and **required by Leyline**.
 
+### SSH and the auto mode classifier
+
+Bash in the sandbox has no network by default. SSH diagnosis uses a gateway
+tool whose call shows the target and the full command
+([ADR 0006](0006-gateway-and-plans.md)). Documentation says that actions
+matching an `allow` rule are decided before the classifier. **Leyline therefore
+adds no `allow` rule for this tool**, and does not offer it when any rule that
+it can find would allow it, including a rule for the whole server. It does not
+offer the tool in a permission mode that skips the classifier, unless a person
+must approve each call. Prototype 1 must show that the classifier sees the
+tool's arguments, and what happens when the permission mode changes during a
+session.
+
 ### Known gap: lists merge
 
 Claude Code **combines lists** from every settings source. A user's own
@@ -77,6 +92,20 @@ secrets.
 Gateway sessions start **without any shell tool**, using an explicit `--tools`
 list, after that configuration passes the same tests. If it also fails,
 phases 4 and 5 stop.
+
+## Open findings
+
+Work on the prototype 1 test kit found these points in the documentation. **No
+session has tested them.** Each needs a check and a decision before this ADR
+can be accepted:
+
+- WebFetch and commands typed after `!` run outside the Bash sandbox. WebFetch does not follow `strictAllowlist`.
+- `Edit` and `WebFetch(domain:…)` rules, `additionalDirectories`, `allowLocalBinding`, `enableWeakerNetworkIsolation`, proxy ports and TLS termination settings can also widen access. An `env` block can restore variables that Leyline removed.
+- Some settings reload during a session. Leyline must notice a wider setting, and close the gateway to that session.
+- Claude Code starts without the Linux seccomp filter, so Leyline must detect this before it starts the session.
+- Bash may receive the path and token of Claude Code's own messaging socket.
+- A deny rule always wins, so `permissions.deny` cannot cover the whole home directory when the session is inside it. The `block…OutsideWorkingDirectories` settings may help.
+- `--restricted` may be another fallback. It removes the shell and WebFetch, and ignores user and project settings.
 
 ## Outside Leyline
 

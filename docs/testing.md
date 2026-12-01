@@ -1,0 +1,67 @@
+# Test environments
+
+Tests use disposable targets and synthetic data. Start with the smallest
+environment that can answer the question. **A pass in one environment does not
+prove anything about another.**
+
+| Environment | Use it for | It cannot show |
+|---|---|---|
+| **Unit and contract tests** | schemas, plans, digests, connector rules, interrupted calls | how a real system behaves |
+| **Docker** | SSH hosts, reviewed reads, a test Vaultwarden server, fake service APIs, web panels, overlapping networks | the desktop, a different kernel, boot, image-based Linux systems |
+| **RouterOS CHR** in a virtual machine | REST, SSH, WebFig and WinBox, plans and rollback, WireGuard peers, two routers with the same address | hardware features, switch chips, wireless |
+| **KVM with Windows** | RDP, WinRM and SSH, consoles, restarts, a crash screen, a system with no network | bare-metal firmware and BMC behaviour |
+| **KVM with Linux** | boot failures, consoles; Fedora, Silverblue and Bazzite with GNOME or KDE, SELinux, packages, the sandbox | all graphics hardware |
+| **Physical Mac** | AppKit, WKWebView, the Keychain, Seatbelt, signing, KeeShare | Linux behaviour |
+| **Physical devices** | only what an emulator cannot show, with consent for that device | |
+
+## Rules
+
+- Each environment has a script to create, reset and remove it, and runs from a known snapshot or pinned image. Cleanup only removes what the script created and marked as its own.
+- Labs use an isolated network with no route to real devices. Overlapping ranges exist only inside the lab. Use documentation ranges where the test allows. Management ports listen only on the test host.
+- Use throwaway accounts, keys and certificates. Never mount real vaults, SSH directories, workspaces or the host's Docker socket into a test environment.
+- Choose the Docker context explicitly, and check that it points to the intended test host. Pin images by digest, and never use a privileged container as a security boundary.
+- Record the versions of the host, hypervisor, image and guest, and their architecture. Results from emulation do not replace tests on the native architecture.
+- Check the current licence and limits of each image before use, including CHR and Windows. Do not commit images, licence keys or snapshots.
+
+## RouterOS CHR
+
+Run CHR as a virtual machine, not in a container. Use one router for reads and
+plans. Use two on separate isolated routes **with the same address** for
+identity and route tests. Reset to the snapshot before each write test. Check
+CHR's speed limits before judging performance.
+
+## Windows on KVM
+
+KVM needs a Linux host. Near-native speed also needs a guest of the same CPU
+architecture: Windows for x86-64 on an x86-64 host, for example. The host can
+be remote if it is dedicated to tests. Keep these snapshots:
+
+- a working system, to test RDP, WinRM and SSH,
+- **a system with its network off**, where only the console works,
+- **a crash screen**, triggered on purpose in the disposable guest, with and without an automatic restart.
+
+Use the last two to test whether a short-lived crash screen is captured, how
+many image tokens are used, console control and take-over. Never trigger a
+crash on a machine that was not created for the test. A noVNC console in front
+of the guest comes closest to the browser consoles of hypervisors.
+
+## Docker
+
+Use a fixed Compose project with its own networks and labels. Good first
+services are a Linux host with SSH, two web panels, a test Vaultwarden server
+and a fake task service. Containers share a kernel, and on macOS they run in a
+Linux virtual machine. **Docker cannot prove macOS behaviour, Linux desktop
+packaging or the Claude Code sandbox.** Those need the target system.
+
+## An everyday macOS account
+
+The first macOS tests may use an everyday account if that is all that is
+available, but only the **safe subset**:
+
+- throwaway KeePassXC databases, in a separate profile that is confirmed not to open the everyday one. KeePassXC allows one instance per account, so the user closes it first. If separation cannot be confirmed, the test waits.
+- Claude Code sessions for login, resuming, MCP, images, background results and the classifier, with synthetic data and harmless fake tools only.
+- **No escape tests, and no changes to the user's settings.** Nothing may aim at a real key, vault, socket or keychain item.
+
+Before each run, the user reviews the command and approves any use of their
+subscription. This subset **does not count as a pass for prototype 1**.
+Security tests need a separate account or machine without real secrets.

@@ -351,7 +351,8 @@
           "enum": [
             "direct",
             "jump",
-            "external"
+            "external",
+            "any"
           ]
         },
         "jump": {
@@ -373,6 +374,18 @@
         "profile": {
           "$ref": "#/$defs/slug",
           "description": "Name that each user maps to a local route check."
+        },
+        "expected": {
+          "$ref": "#/$defs/expectedPath"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          },
+          "description": "Alternative routes. At least one must be confirmed."
         }
       },
       "allOf": [
@@ -410,7 +423,27 @@
           },
           "else": {
             "properties": {
-              "profile": false
+              "profile": false,
+              "expected": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "any"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "options"
+            ]
+          },
+          "else": {
+            "properties": {
+              "options": false
             }
           }
         }
@@ -464,6 +497,9 @@
         },
         "secret": {
           "$ref": "#/$defs/secretRef"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
         }
       },
       "allOf": [
@@ -506,6 +542,88 @@
           "else": {
             "properties": {
               "connector": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "identity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "ssh",
+                  "web",
+                  "rdp"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "identity"
+            ],
+            "properties": {
+              "protocol": {
+                "const": "ssh"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "identity": {
+                "properties": {
+                  "tls_spki": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "identity"
+            ],
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "web",
+                  "rdp"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "identity": {
+                "properties": {
+                  "ssh": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "identity"
+            ],
+            "properties": {
+              "protocol": {
+                "const": "web"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "url": {
+                "pattern": "^https://"
+              }
             }
           }
         }
@@ -765,6 +883,94 @@
           "maxLength": 500
         }
       }
+    },
+    "sshFingerprint": {
+      "type": "string",
+      "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
+    },
+    "spkiHash": {
+      "type": "string",
+      "pattern": "^sha256/[A-Za-z0-9+/]{43}=$",
+      "description": "SHA-256 of the public key information (SPKI) of a TLS certificate, in base64."
+    },
+    "wireguardKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Public key of a peer. Private and preshared keys never belong here."
+    },
+    "identity": {
+      "description": "Expected identity. It never grants trust: each user confirms it locally.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "ssh": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/sshFingerprint"
+          }
+        },
+        "tls_spki": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/spkiHash"
+          }
+        }
+      }
+    },
+    "expectedPath": {
+      "description": "Expected VPN path. It never grants trust and never brings a path up.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "vpn",
+            "peers"
+          ],
+          "properties": {
+            "vpn": {
+              "const": "wireguard"
+            },
+            "peers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/wireguardKey"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "vpn",
+            "network"
+          ],
+          "properties": {
+            "vpn": {
+              "const": "netbird"
+            },
+            "network": {
+              "$ref": "#/$defs/text"
+            },
+            "peers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

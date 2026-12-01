@@ -32,6 +32,9 @@ Leyline then reports a missing reference and never guesses a match.
 - The first candidate reads KDBX in a small helper process that holds the unlocked database. `keepass-rs` (MIT) reads KDBX3 and KDBX4 and has an optional challenge-response feature. Key files, KDFs, the released version and its maintenance still need checking.
 - `keepassxc-cli` (2.8.0 checked locally) supports key files and YubiKey, but `show` takes an entry name or path, not a UUID. It is a fallback only if it can resolve an entry unambiguously.
 - The KeePassXC browser protocol looks up logins **by URL**. It cannot select a given entry for SSH or RDP, so it is at most a later option for web logins. Whether a third-party app may use it was not established.
+- **KeeShare** is the first candidate for adding entries: KeePassXC imports them from a separate file that only Leyline writes ([ADR 0009](0009-assisted-entries.md)).
+- `keepassxc-cli` reads KeePassXC's configuration when it starts, and may update an old one. A helper always gives it a separate home and configuration directory. Confirm in a prototype that it does not use the user's own.
+- An entry in the recycle bin keeps its UUID. Leyline reports it as deleted and never uses its secret.
 - SSH keys that KeePassXC adds to the agent work through the `ssh-agent` provider. KeePassXC's agent and Secret Service integrations still need checking in its documentation.
 - Leyline opens its own copy of the database, so KeePassXC does not need to be unlocked, and locking KeePassXC does not lock Leyline. Leyline has its own lock and idle timeout. After the file changes it reloads, and asks for the password again if it must.
 
@@ -42,7 +45,7 @@ Leyline then reports a missing reference and never guesses a match.
 
 ### Binding
 
-- The first use of a secret asks the user to bind it to its exact use: workspace, resource, access, protocol, address and port, route, account, target identity (SSH host key, TLS identity) and secret reference.
+- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account, target identity (SSH host key, TLS identity) and secret reference.
 - The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret.** Pulled data can never renew a binding.
 - A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent. A route check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.

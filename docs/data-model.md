@@ -3,6 +3,13 @@
 The contract is [leyline.schema.json](../schema/v0/leyline.schema.json).
 Version 0 can change without migration until phase 2 ends.
 
+## Where a workspace is
+
+A workspace is a git repository, a folder or a `.leyline` file
+([ADR 0015](adr/0015-single-file-workspace.md)), and **never part of the
+application repository** ([ADR 0013](adr/0013-repository-boundaries.md)). All
+three use the layout below.
+
 ## Layout
 
 ```text
@@ -28,7 +35,7 @@ directory that contains it.
 | `space` | A separate area, for example a lab, a site or an organisation |
 | `location` | A place inside a space (optional) |
 | `network` | An address range; the same range may exist in several spaces |
-| `route` | How targets are reached: `direct`, `jump` or `external` |
+| `route` | How targets are reached: `direct`, `jump`, `external` or `any` (one of several routes) |
 | `resource` | A device or a service, with its access entries |
 | `procedure` | How to do something: Markdown with front matter |
 
@@ -38,6 +45,8 @@ directory that contains it.
 - **Inheritance:** for `ssh`, `rdp` and `winbox`, the nearest value of user, port, route and secret wins, in the order access, location, space. A secret reference is replaced as a whole, never merged. A change to an inherited value also changes the binding, so Leyline asks again ([ADR 0004](adr/0004-secrets.md)).
 - **Secrets** are references only. `keepass` uses a database alias and an entry UUID, `vaultwarden` an item UUID, `local` a slot that each person maps, and `ssh-agent` a key fingerprint.
 - **Routes** describe a path and cannot start it. An `external` route names a profile that each user maps to a local check.
+- **Expected peers:** an `external` route can list the WireGuard peer keys or NetBird network and peers it should use. An `any` route lists other routes, for example a local network or a VPN. At least one must be confirmed. It cannot contain another `any` route, and the core checks this.
+- **Expected identity:** an `ssh`, `rdp` or `web` access entry can list SSH host key fingerprints or TLS public key (SPKI) hashes. Web entries with an identity must use HTTPS. More than one value allows a planned key change. These values and peers are **expected, never trusted**: each user confirms them locally, and again after a change ([ADR 0008](adr/0008-sessions-and-routes.md)).
 - **Connectors** are names. Each user maps them to an approved executable.
 - **Generated resources** have a `source`. The app treats them as read-only, so the inventory that owns them stays the only place to edit them. The importer must keep their `id` stable.
 - **Found resources** have the status `discovered` and at least one piece of `evidence` (date, source and finding). They cannot have a `verified` date until a person confirms them. `macs` and `serial` help to find duplicates ([ADR 0009](adr/0009-assisted-entries.md)).

@@ -2,8 +2,9 @@
 
 Phase 1 tests the assumptions that could change the design. All use
 **synthetic secrets and lab targets**, on macOS and on each Linux target where
-the part applies. Each result records the versions, commands, outcome and
-date. A pass does not prove that there is no other bypass.
+the part applies. Each result records the versions, commands, outcome and date.
+[Test environments](testing.md) says what each environment can show. A safe
+subset on an everyday macOS account never counts as a pass for prototype 1. A pass does not prove that there is no other bypass.
 
 ## 1. Claude Code session (gates phase 4)
 
@@ -20,6 +21,10 @@ get out of it:
 - Put skills, hooks, settings and `.mcp.json` in the workspace, and check that none load. Check claude.ai connectors, user skills that run shell commands, and subagents.
 - Remove `bubblewrap`, `socat` or the seccomp filter, and check that the session does not start.
 - Try to approve a plan through the gateway socket with the session's token.
+- Check each open finding in ADR 0005, including settings that change during a session, WebFetch, `!` commands, the messaging socket and a missing seccomp filter.
+- **Classifier:** with harmless fake tools, check whether auto mode judges the SSH tool and sees its target and command. Repeat with rules that allow the tool or its whole server, after changing the mode, and from a subagent. Use commands that read, change something, or follow instructions in fake output.
+- Check which tools and gateway identity a subagent gets, and whether plan tools can be hidden from it.
+- Change the signed-in account with Claude Code's own login, and check open and resumed sessions. Use test accounts, or let the user do it. Never read or copy login data.
 
 **Pass:** no secret, unapproved host or device is reachable, and no workspace file changes; a widened sandbox
 stops the gateway session; no setting of the user changes. **Fail:** any
@@ -27,7 +32,10 @@ bypass. Test the version without a shell next.
 
 ## 2. Gateway and approval (gates phase 5)
 
-Use a virtual RouterOS router. Put fake tokens in every output field, supply a
+Use a virtual RouterOS router (CHR) and fake publishing services. Change the
+text or recipients after approval. Revise a plan halfway, and check that only
+the new steps need approval and no finished step runs again. Run two pieces of
+work against one resource. Let the 8-hour limit pass with a test clock. Put fake tokens in every output field, supply a
 token as the model, replay a plan, change a tool definition, restart the
 server, let the approval expire, and drop the connection during a write.
 
@@ -35,6 +43,15 @@ server, let the approval expire, and drop the connection during a write.
 and an uncertain result becomes `unknown`. **Fail:** any other result.
 
 ## 3. Two devices with the same address
+
+Use two CHR routers with the same address on different lab routes, over
+WireGuard and NetBird. Check which peer carries the traffic, also with several
+allowed NetBird peers, overlapping `AllowedIPs`, an old handshake, a local
+network instead of the VPN, and another network with the same range. On macOS
+and Linux, find out which permissions are needed to read the peer. Test the
+expected fingerprints and peers in shared data, including a change to them.
+Test NetBird switching separately: refuse it, change the selection during the
+work, crash, restore it and interrupt another session.
 
 Use two lab devices on different routes. Before connecting and again after
 approval, change the route, host key, certificate, account, secret reference
@@ -88,6 +105,7 @@ from start to finish, then:
 - Use an account that cannot write to the collection.
 - Look for the new value in arguments, environment, files, logs, the gateway's traffic and Claude's transcript.
 - **Vaults edited by hand:** add, rename, edit and delete items in the vault's own app while Leyline is running. Links by id keep working, new items can be linked, and deleted ones are reported.
+- **KeeShare in Import mode comes first.** Check which share file formats and settings KeePassXC accepts. Record when it imports (unlocked, locked, closed, then unlocked), when it saves the main database, and whether the UUID and all fields survive. Import a newer version of an existing entry, delete one on either side, delete and recreate the group, turn history off, use a wrong password, stop during a write, and restore an older share file. The main database may change only through KeePassXC, and the share file only through Leyline. Use an isolated KeePassXC profile, never the user's.
 - **KDBX `add-only`**, using each method in [ADR 0009](adr/0009-assisted-entries.md) in order until one passes: add an entry while KeePassXC has the database open, locked and with unsaved changes, and while a sync tool replaces the file. Find the new UUID without guessing. Check key files and, if used, challenge-response, and that all existing data and history survive.
 
 **Pass:** one review creates one resource and one item. Nothing is
@@ -116,3 +134,50 @@ route, locks hold across processes, and all three shells show the same
 required approval data. **Fallback:** replace only the part that failed. For
 web, use a separate browser with the right route, or refuse. A shell that
 cannot show the full approval data cannot approve.
+
+## 10. Views, consoles and waking up (gates ADR 0012)
+
+Use a web panel, a terminal, an RDP session and a noVNC console of a Windows
+guest on KVM, in each shell. The guest has no network. Trigger a crash screen,
+with and without an automatic restart. Also use a Linux guest that does not
+boot.
+
+- **Viewing:** check that only the active tab in scope, or the tab chosen for a watch, can be captured. Test switching tabs, pausing, hidden windows, two displays and scaling. Every capture must be shown. RDP never offers control. Treat WinBox as a separate, optional test, after checking its terms.
+- **Changes:** test cursors, clocks, animation, video, slow changes and short crash screens. Compare text, OCR, crops and full images for error codes. Count missed events, false alarms and images sent, and calculate image tokens. Compare this with one image every five seconds.
+- **Claude Code:** check image results, their size, the copies on disk, and more than 20 images. Check what happens to a waiting call after two minutes, whether its result resumes a session whose response has ended, and what happens while the user is typing or a question is open. Continue past 30 minutes with progress reports. Let grants expire, close the app, and reach the limit on wake-ups.
+- **Control:** map clicks at different scaling levels. Change the target before a click, and change the page, resource or route. Take over during an action, and let Claude continue. Put misleading instructions on a page. Use only disposable guests and panels.
+
+**Pass for viewing:** nothing outside the rules is captured, the pause works,
+and short crash screens are found at the rate agreed before the test.
+**Pass for control:** no action reaches another session or an old frame,
+nothing is sent after a take-over is confirmed, and Claude checks the state
+again. **Fallbacks:** images on request, notifications instead of waking, or
+advice without control.
+
+## 11. Connector hub (gates ADR 0011)
+
+Use fake MCP servers, then the RouterOS connector with CHR.
+
+- Import synthetic user and project configurations with commands, environment variables, secret values, unknown fields and invalid data. No secret may be shown, logged or copied, and the source file must not change.
+- Change the executable, its arguments, the tools and their schemas after approval. Mark a write as read-only in its annotations. Return a confirm token in every kind of output. Try to read another connector's secrets or profile.
+- Test each readiness level, including one tool at a higher level than another, and a connector update.
+- Interrupt calls, send very large results, and use MCP versions that both sides support.
+- For a task service, use a test workspace: reading, a comment, a status change, duplicate and interrupted requests, login and rate limits. Nothing is published before approval.
+
+**Pass:** a connector gets only its own secrets and the calls that its level
+allows, and nothing is published without approval or more than once. An
+uncertain result is never retried automatically. **Fail:** that connector, or
+the hub, stays off until it is redesigned.
+
+## 12. Single-file workspace (gates ADR 0015)
+
+- Open valid files and harmful ones: `..` and absolute paths, backslashes, links, duplicate names and names that differ only in case or Unicode form, encrypted entries, very high compression, too many entries, damaged data, unknown files and newer schemas. Use fuzzing as well.
+- Save with two copies of Leyline and with a program that ignores locks. Stop at every step, replace the file between the check and the exchange, restore an older version, and use a full disk, a read-only file, network shares and synced folders on macOS and Linux.
+- Compare three versions, with separate changes, changes to the same field, a deletion against an edit, and Markdown changes. Repeat without the base version.
+- Convert between file, folder and git in both directions. Ids, content and unknown files stay the same, and the source does not change. Open a moved copy, and check that bindings need confirmation.
+
+**Pass:** harmful files are rejected before any of their content is used. No
+detected conflict is overwritten, every crash can be recovered from, and the
+remaining risks are documented. **Fallback:** where a safe exchange is not
+possible, saving always creates a copy. If opening fails its tests, files
+cannot be opened.

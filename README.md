@@ -2,7 +2,8 @@
 
 A native connection manager for macOS, GNOME and KDE that keeps connections next to
 the knowledge of how to work on them, and opens Claude Code with that context.
-Workspaces are plain files, optionally in git. There is no server.
+A workspace is a git repository, a folder or a single `.leyline` file, and
+lives outside this repository. There is no server.
 
 **Status:** phase 0, design. There is no application code yet.
 [ADRs](docs/adr/) 0001-0003 are accepted; the others are proposals.
@@ -14,6 +15,7 @@ Workspaces are plain files, optionally in git. There is no server.
 - Data model and schema v0: [docs/data-model.md](docs/data-model.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
 - Prototypes and their pass criteria: [docs/prototypes.md](docs/prototypes.md)
+- Test environments: [docs/testing.md](docs/testing.md)
 
 ## Checks
 
@@ -27,8 +29,11 @@ scripts/check.sh
 
 ## Distribution
 
-There are no releases yet. The licence is an open decision in the
-[roadmap](docs/roadmap.md). Until it is made, do not copy code from other
-projects.
+There are no releases yet.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). The details are in
+[ADR 0014](docs/adr/0014-licence.md).
 
 Not affiliated with Royal Apps. "Royal TSX" is named only for comparison.

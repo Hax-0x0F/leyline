@@ -21,11 +21,19 @@ do not build on it as if it were accepted, and only a maintainer accepts it.
 
 ## Two promises
 
-1. **No unapproved write goes through Leyline**, whether to a device, a vault or the workspace. Claude can only propose it. Only a person approves it, in the native UI, and only Leyline applies it.
+1. **Writes that Leyline recognises need a person's approval in the native UI.** This covers typed device changes, vault and workspace changes, and publishing. Controlling a web panel or console needs an approved plan, but Leyline cannot know the effect of each click. Under a read grant, SSH diagnosis can run any command, and Leyline cannot tell whether a command only reads.
 2. **A secret goes only to the target it was approved for.** Leyline offers Claude no tool that returns or accepts a secret. Shared data holds references only.
 
-Their limits are in the [threat model](docs/threat-model.md). Never describe
-best-effort redaction or a Claude Code setting as a guarantee.
+Their limits are in the [threat model](docs/threat-model.md). Never describe best-effort redaction, a Claude Code setting, its classifier or a
+person watching as a guarantee.
+
+## This repo is the application, not a workspace
+
+[ADR 0013](docs/adr/0013-repository-boundaries.md) keeps the application,
+workspaces, connectors and local state apart. Leyline objects belong only in
+`schema/*/examples/` or in test directories named `fixtures`, and must be
+synthetic. Never add a real workspace, a `.leyline` file with real data, a
+connector's private code, or a submodule.
 
 ## The repo stays neutral
 
@@ -36,7 +44,7 @@ best-effort redaction or a Claude Code setting as a guarantee.
 - Examples use `example.com`, the documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and made-up UUIDs.
 - No references to private repositories or local paths: this repo moves between Git servers.
 - Never read vaults, keychains, `~/.ssh` or real workspaces to develop or test. Use synthetic fixtures.
-- No live devices without explicit consent from the person responsible for that device. Prototypes use virtual machines and labs.
+- No live devices without explicit consent from the person responsible for that device. Prototypes use the disposable environments in [docs/testing.md](docs/testing.md): Docker, RouterOS CHR, and Windows and Linux on KVM.
 - Royal TSX is analysed by behaviour only: its UI, documentation, scripting dictionary and exports of synthetic data. Do not decompile it. Never use its name, icons or other assets in the product.
 
 ## Language
@@ -55,7 +63,8 @@ Everything in the repo is in English. User-facing strings are localised
 ## Layout
 
 ```text
-docs/            roadmap, ADRs, feature matrix, data model, threat model
+docs/            roadmap, ADRs, feature matrix, data model, threat model,
+                 prototypes, test environments
 schema/v0/       draft JSON Schema with valid and invalid examples
 scripts/         entry points, run locally and by CI
 core/            Rust workspace, no UI code (planned)

@@ -1,0 +1,11 @@
+schema: leyline/v0
+kind: resource
+id: 11111111-1111-4111-8111-1111111111f6
+name: bad
+type: device
+access:
+  - id: web
+    protocol: web
+    url: http://server01.example.com/
+    identity:
+      tls_spki: ["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]

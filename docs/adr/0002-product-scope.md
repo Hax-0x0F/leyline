@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
+- Note: proposed ADRs extend this scope: [connectors, including task services](0011-connector-hub.md), and [views that Claude can see and use](0012-shared-views.md).
 
 ## Decision
 

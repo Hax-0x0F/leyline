@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Check that the repo stays neutral and that its relative Markdown links work.
+"""Check that the repo stays neutral, holds no workspace data, and has working links.
 
 This is a safety net, not a replacement for review. Terms that are private
 themselves go, one per line, in <git common dir>/info/neutral-denylist, which
@@ -31,6 +31,9 @@ WORDING = re.compile(
     re.IGNORECASE,
 )
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+# A Leyline object: the schema key at the start of a line, in a data file or front matter.
+OBJECT = re.compile(r"""^\s*["']?schema["']?\s*:\s*["']?leyline/v\d""")
+OBJECT_SUFFIXES = {".yml", ".yaml", ".json", ".md"}
 
 EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net", "example.invalid")
 ALLOWED_NETWORKS = [
@@ -74,6 +77,23 @@ def line_problems(line: str) -> list[str]:
     return found
 
 
+def may_hold_objects(name: str) -> bool:
+    """Synthetic objects belong in schema/<version>/examples/ or a directory named fixtures (ADR 0013)."""
+    folders = Path(name).parts[:-1]
+    return "fixtures" in folders or (len(folders) >= 3 and folders[0] == "schema" and folders[2] == "examples")
+
+
+def boundary_problems(name: str) -> list[str]:
+    path = Path(name)
+    found = []
+    if path.name == ".gitmodules":
+        found.append("submodules are not allowed")
+    is_workspace = path.suffix.lower() == ".leyline" or path.name.lower() in {"leyline.yml", "leyline.yaml"}
+    if is_workspace and not may_hold_objects(name):
+        found.append("workspace file outside examples and fixtures")
+    return found
+
+
 def link_problems(path: Path, line: str) -> list[str]:
     found = []
     for match in LINK.finditer(line):
@@ -91,6 +111,9 @@ def main() -> int:
     failed = 0
     for name in sorted(set(filter(None, names))):
         path = ROOT / name
+        for problem in boundary_problems(name):
+            print(f"{name}: {problem}")
+            failed += 1
         if any(term in name.casefold() for term in private):
             print("a file name contains a term from the local denylist")
             failed += 1
@@ -100,8 +123,14 @@ def main() -> int:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
+        check_objects = path.suffix.lower() in OBJECT_SUFFIXES and not may_hold_objects(name)
+        in_code_block = False
         for number, line in enumerate(text.splitlines(), 1):
+            if path.suffix.lower() == ".md" and line.lstrip().startswith("```"):
+                in_code_block = not in_code_block
             problems = [] if path.resolve() == THIS else line_problems(line)
+            if check_objects and not in_code_block and OBJECT.match(line):
+                problems.append("Leyline object outside examples and fixtures")
             if any(term in line.casefold() for term in private):
                 problems.append("term from the local denylist")
             if path.suffix == ".md":
@@ -109,7 +138,7 @@ def main() -> int:
             for problem in problems:
                 print(f"{name}:{number}: {problem}")
                 failed += 1
-    print(f"neutrality and links: {failed} problem(s), {len(private)} local term(s)")
+    print(f"neutrality, boundaries and links: {failed} problem(s), {len(private)} local term(s)")
     return 1 if failed else 0
 
 

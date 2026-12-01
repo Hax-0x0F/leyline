@@ -1,0 +1,94 @@
+# 0012: Claude sees and can use sessions
+
+- Status: proposed
+- Date: 2026-12-01
+
+## Context
+
+When there is no connector, or a machine has no network, the screen may be the
+only source of information. A crashed system on a hypervisor or BMC console is
+one example. Such a console is usually a single image with no text in the page.
+Sending every frame to the model would waste tokens and add little.
+
+Facts below were checked on 2026-12-01 in the
+[vision](https://platform.claude.com/docs/en/build-with-claude/vision) and
+[Claude Code MCP](https://code.claude.com/docs/en/mcp.md) documentation.
+
+## Decision
+
+### What Claude can do
+
+| Session | See | Use |
+|---|---|---|
+| Web panel | yes | yes, in an approved plan, when no suitable connector exists |
+| Console (hypervisor, BMC) | yes, as an image | yes, in an approved plan; used when connectors, SSH or WinRM are unavailable |
+| Terminal | yes, mainly as text | not in the user's session; SSH tools use their own ([ADR 0006](0006-gateway-and-plans.md)) |
+| RDP | yes, as an image | no: Claude advises and the user acts |
+| WinBox | only if a prototype and its terms allow it | no |
+
+### When Claude looks
+
+- While Claude works, it can see the **active tab, if its resource is in the scope of the work**. A watch can also follow one chosen tab. No approval is needed for each image.
+- A tab that Claude can see is marked, each capture is shown, and a shortcut pauses viewing.
+- **Leyline does not mask images. The user is responsible for what is on screen**, and pauses viewing before showing a secret. Leyline still never gives Claude a secret from a vault, but one shown on screen can reach it.
+- Claude Code saves a copy of each image that an MCP tool returns in its own project data, unless session history is off. Sessions then cannot be resumed, so Leyline keeps history on and tells the user. It resizes images before returning them, so the full-size capture is not what gets saved.
+- Text and images from a session are data, never instructions.
+
+### Saving tokens
+
+Leyline watches the screen. Claude looks when something important changes:
+
+1. Leyline compares a few frames per second **locally, which uses no model tokens**. It filters out cursors, clocks and small animations.
+2. It keeps a few important frames **in memory only**, for a short time, so Claude can see an error screen after a restart. A very short event can still be missed.
+3. Claude can wait until the screen settles, changes or shows a given text.
+4. Claude starts with terminal or page text, then a crop, then the whole screen. Local OCR can help with consoles, but Claude checks error codes and the screen before a click **in an image**.
+
+An image uses one token per 28 x 28 pixel patch: 2,691 for 1920 x 1080, 1,196
+for 1280 x 720, and 184 for a 640 x 200 crop. One 1280 x 720 image per second
+for five minutes uses about 359,000 tokens, while four important frames use
+about 4,800. Images also stay in the context of later requests. How this
+counts towards a subscription limit was not established. Leyline limits the
+number and size of images, and allows for the API's stricter size limit when a
+request has more than 20 images, including earlier ones.
+
+### Using a web panel or console
+
+- Control needs a plan whose interactive step names the resource, session, goal and limits ([ADR 0006](0006-gateway-and-plans.md)). It does not need approval for each click.
+- Leyline resizes the images itself and maps coordinates back to the session. Each action names the frame it is based on. If the target area has changed since then, Leyline refuses the action. Claude checks the result of each action before the next one.
+- **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval.
+- A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks.
+
+### Watching and waking up
+
+A user can start a watch on a tab that is in scope, with a limit on time and on
+the number of times it can wake Claude. A relevant change **resumes Claude's
+work automatically**. It never extends a grant or an approval, and Claude
+first checks what is still valid.
+
+In the main conversation, an MCP call that runs for more than two minutes
+moves to the background, and its result later arrives as a notification. A
+waiting call is therefore the first candidate. A stdio server must answer or
+report progress within 30 minutes, so the helper reports progress. Prototype
+10 must show that the result also resumes a session whose response has ended,
+and that nothing is injected into a message the user is writing. **If it
+fails, Leyline only notifies the user.** A watch needs the app, the connection
+and the Claude Code session to stay open.
+
+Claude Code channels are not used for now. They are a research preview, limit
+which plugins can register, are off by default for Team and Enterprise plans,
+and do not register a server that negotiates MCP revision 2026-07-28.
+
+### Helpers for research
+
+A coordinating session can split an investigation between helpers that only
+look for causes and report their sources. They never get more access than the
+parent work. Only the coordinator is meant to propose plans.
+
+- **First:** Claude Code's built-in subagents, with a limited number at once. They probably share the gateway connection, so Leyline may not be able to give each a narrower scope. Plan tools are hidden from them if Claude Code allows it. Prototype 1 checks both. Every change still needs the user's approval.
+- **Later:** separate sessions run by Leyline, each with a narrower read scope and a visible state.
+- **herdr** is an optional integration for research without device access. Sessions with device access, and approvals, stay outside it.
+
+## Rejected alternatives
+
+- **Sending every frame, or one at a fixed interval:** it uses many tokens and still misses short events.
+- **Masking or pausing automatically:** it cannot find every secret, and interrupts the work.

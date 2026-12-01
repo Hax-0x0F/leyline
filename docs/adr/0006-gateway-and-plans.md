@@ -5,54 +5,100 @@
 
 ## Context
 
-Some MCP servers return a confirm token after a dry run. It binds a write to
-its arguments, but **the model can redeem it, so it is not human consent.**
+People should be able to hand Claude a larger piece of work without approving
+every click. They can see what it does and can stop it. Some MCP servers also
+return a confirm token after a dry run. It binds a write to its arguments, but
+**the model can redeem it, so it is not human consent.**
 
 ## Decision
+
+### Work
+
+A piece of work is a conversation with a goal, a scope and its grants. It can
+start from a resource, a request or an item read through a connector
+([ADR 0011](0011-connector-hub.md)). Leyline has no task list of its own.
+Incoming text can suggest work, but cannot start it or grant anything.
+
+Several pieces of work can run at once, and the app shows which are running,
+waiting or finished. **Only one at a time can change a given resource.** This
+cannot detect every dependency between resources. No resource class has extra
+protection: every planned change follows the same rules.
 
 ### Channel
 
 Claude Code starts a small stdio MCP helper that connects to the app over a
 local socket, with a short-lived token for one session. **Nothing on this
-channel can approve or run a plan or a change set.** Claude gets:
+channel can approve anything or run an approved plan or change set.** Claude
+gets search, reads, SSH diagnosis and views
+([ADR 0012](0012-shared-views.md)), and proposes:
 
-- search and read tools for resources, notes and procedures in scope,
-- typed device reads,
-- `propose_plan` and `get_plan_status` for changes on devices,
-- `find_matches`, `propose_changes` and `get_change_status` for workspace and vault entries ([ADR 0009](0009-assisted-entries.md)).
+- device changes with `propose_plan` and `get_plan_status`,
+- workspace and vault changes ([ADR 0009](0009-assisted-entries.md)),
+- comments, status changes and messages in other services.
 
-Even in the whole-workspace scope, every device call names one resource and a
-plan covers one space.
+Every device call names one resource. A plan covers one space.
 
 ### Reads
 
-- The user grants resources, tools and a time limit in the app and can revoke them. The gateway also limits arguments, rate and result size.
-- Only locally reviewed tools count as reads. MCP annotations such as `readOnlyHint` never grant access.
-- Linux hosts without a connector use a catalogue of reviewed reads with validated arguments, such as the state of a service. The catalogue ships with the app and is never read from a workspace. Any other SSH command needs a plan.
-- Ping, DNS, URL fetches and file transfers can carry data out, so each needs its own review. Full configuration exports are off by default.
+- A read grant names resources and tools. It ends with the work, **after 8 hours at most**, and can be revoked at any time.
+- **Reviewed reads** are typed tools that build a fixed command from validated arguments, for example the state of a service. They are limited in time and output. Leyline includes a catalogue. Users can add reads **locally** after reviewing the template and its arguments, and testing it. Claude can suggest one. Workspace data can never add or change one.
+- MCP annotations such as `readOnlyHint` never classify a tool. Unknown tools are off.
+- Full configuration exports are off by default. Ping, DNS, URL fetches and file transfers can carry data out, so each needs its own review.
+
+### SSH diagnosis
+
+Under a read grant, Claude can also choose SSH commands itself, on a normal
+account. It is told not to change anything. **Leyline cannot tell whether a
+command only reads, so it cannot enforce this.** Reviewed reads are a
+convenience here, not a boundary. These controls reduce the risk:
+
+- The target and the full command are shown live, with the output. Stop and take-over are always available. Stop cannot undo a command, and may not end one that already runs on the host.
+- Claude Code's auto mode classifier can judge the call if no permission rule decides it first. Leyline never adds this tool to an `allow` rule, and refuses to offer it when an existing rule would allow it ([ADR 0005](0005-claude-code-sessions.md)). Prototype 1 must show that the classifier judges these calls.
+- A command that is meant to change something belongs in a plan.
+- A model without a tested equivalent of the classifier does not get this tool.
 
 ### Plans
 
-1. Claude proposes typed actions. The gateway resolves the target, checks its state and stores the plan.
-2. The approval screen is built **from the stored plan, not from Claude's text**. It shows the target, exact actions, expected difference, checks and rollback, and says so when there is no rollback. Destructive actions need a second confirmation.
-3. The approval is single-use, expires quickly and is bound to a digest of:
-   - the space, resource, address, port, route, target identity and account,
-   - the secret reference, the binding and, where the vault provides one, the revision,
-   - the connector executable, tool definitions and policy versions,
-   - the ordered actions with all arguments, file hashes, starting state, checks and rollback.
-4. The executor rechecks all of it, claims the plan atomically, and only then reads the secret. **Any difference cancels the approval.** Rollback runs only if it was in the approved plan or is approved as a new one.
-5. A failure stops the plan. If the outcome is uncertain, the state is `unknown`. Leyline reads the device, and **never retries a write automatically**.
+1. Claude proposes steps. The gateway resolves the target, checks its state and stores the plan. **A plan can have a single step.**
+2. The approval screen is built **from the stored plan, not from Claude's message**. Each step is *typed* (an exact tool call or command) or *interactive* (control of one named web panel or console, with a stated goal and limits). It also shows checks and rollback, or says that there is no rollback. Destructive typed steps need a second confirmation, and an interactive step must state any destructive effect it intends. The user approves once for the whole plan, not for each click.
+3. The approval is single-use, expires quickly and is bound to a digest of the target (space, resource, address, port, route, peer, identity, account and secret binding), the connector, tool and policy versions, and the ordered steps with their arguments, starting state, checks and rollback.
+4. The executor rechecks all of it, claims the plan atomically, and only then reads secrets. **Any difference cancels the approval.** For interactive steps, Claude acts through the view tools, only while the claimed plan is active.
+5. **When something does not go as planned, the plan stops.** Claude can keep diagnosing within its read grant. It then proposes only the new steps, next to what was already done, and the user approves them. Short plans make improvising quick.
+6. If the outcome of a write is uncertain, the state is `unknown`. Claude reads the device before it proposes anything else. Leyline **never retries a write automatically**.
+
+**Leyline enforces exact typed steps. For interactive steps, it enforces the
+resource, the session and the time, but cannot know what every click or key
+will do.** The approval screen says so.
+
+### Publishing
+
+Claude prepares comments, status changes and messages. The user can edit them,
+and approves their exact text and recipients together, before anyone else can
+see them. Approval of a device plan does not cover them, unless the plan
+already shows that exact content.
 
 ### Connectors
 
-- Each connector is a separate process, limited to one space and given only the secrets it needs. Users approve its executable and tool definitions locally, and a change needs a new approval.
-- For servers that use confirm tokens, an adapter hides the token field, rejects a value supplied by the model, keeps tokens out of everything Claude can see, and redeems one only after approval. Unexpected output is quarantined. A restart or an expired token needs a new plan and approval. Modes that write without a dry run are refused.
-- The target design has separate plan and apply operations, with separate read and write accounts on the device where possible.
-- If writes cannot be gated, the connector is read-only. If that cannot be enforced either, it is off.
+Connectors run inside Leyline as separate processes
+([ADR 0011](0011-connector-hub.md)). For servers that use confirm tokens, an
+adapter hides the token field, rejects a value supplied by the model, keeps
+tokens out of everything Claude can see, and redeems one only after approval.
+Unexpected output is quarantined. A restart or an expired token needs a new
+plan and approval. Modes that write without a dry run are refused. The target
+design separates plan and apply operations, with separate read and write
+accounts where possible. If writes cannot be gated, the connector is
+read-only. If that cannot be enforced either, it is off.
 
 ### Audit
 
-Requests, decisions and results go to a local log without raw device output.
-If the record cannot be written, the write does not run. The log does not
-protect against the same user. A note or a procedure change reaches the
-workspace only in a change set that the user approves.
+Requests, SSH diagnosis commands, decisions and outcomes go to a local log,
+without raw device output, images or text typed into views. A command can
+itself contain sensitive data, so the log is private to the user. If the
+record cannot be written, the action does not run. The log does not protect
+against the same user.
+
+## Rejected alternatives
+
+- **Approval for every click or command:** people would approve by habit, and it would slow the work down.
+- **Unlimited standing approval for writes:** it would remove the plan.
+- **Letting Claude decide what is a small deviation:** the approval would no longer match what runs.

@@ -80,16 +80,38 @@ and to change a password that was pasted into the conversation.
 Each database alias has a local mode:
 
 - **`read-only`** (default). Generated databases always use it.
-- **`add-only`**, for a database people edit by hand. It can add entries, but not change or delete them. KeePassXC, a sync tool and Leyline may all use the file. Each write needs a backup, a check for changes since the file was read, and an atomic replacement. If the file changed, Leyline reloads it and checks for duplicates again, and any change to the set needs a new review. The check and the replacement are not one atomic step, so prototype 8 must show that no change is lost.
+- **`add-only`**, for a database people edit by hand. Leyline can add entries with the method chosen below, but not change or delete existing ones. KeePassXC, a sync tool and Leyline may all use the file. The next rules apply to methods that write a database directly. Each write needs a backup, a check for changes since the file was read, and an atomic replacement. If the file changed, Leyline reloads it and checks for duplicates again, and any change to the set needs a new review. The check and the replacement are not one atomic step, so prototype 8 must show that no change is lost.
 
 Adding entries is required, so a failed method is replaced, not dropped. Prototype 8
 tests these in order, and the first one that passes is used:
 
-1. Add directly to the database edited by hand.
-2. Add to a **separate database that only Leyline writes**. KeePassXC can open it with the main one through its `AutoOpen` group, if the test confirms this. People can read it there, but edit entries only in the main database.
-3. The user adds the entry in KeePassXC, guided by the prepared fields, and links it. Leyline writes nothing. This is the last resort, because it keeps some manual work.
+1. **KeeShare in Import mode.** Leyline writes a small share file that nothing else writes, and KeePassXC imports it into a chosen group. **Leyline never writes the main database**, and KeePassXC never writes the share file. The user sets up the group and the share password once.
+2. `keepassxc-cli merge` of a small database on a private copy, followed by a full comparison and an atomic exchange of the files. Choosing it also needs a change to ADR 0004, which rules out merging.
+3. A **separate database that only Leyline writes**, which KeePassXC may open through `AutoOpen`.
+4. The user adds the entry in KeePassXC and links it. This is the last resort.
 
-Shipping method 2 or 3 needs this ADR to be updated and accepted.
+Until a method passes, Leyline only reads KeePassXC databases, and offers **no
+interim feature for adding entries**. Users can still add entries in
+KeePassXC and link them.
+
+The [KeeShare documentation](https://raw.githubusercontent.com/keepassxreboot/keepassxc/develop/docs/topics/KeeShare.adoc)
+(a summary was read on 2026-12-01) describes Import as read-only. KeePassXC
+watches the file and merges changes by time, and older data moves to the entry
+history, which must be enabled. Signing is deprecated, so Leyline cannot rely
+on it. An import can also **change existing entries**. The share file therefore
+contains only entries that Leyline created, never reuses another entry's UUID,
+and is protected like a vault. An entry counts as saved only once Leyline can
+read it in the main database by its UUID. Until then, it is shown as pending,
+and Leyline does not use its secret. Synchronize mode is never used.
+
+The first automated tests of direct writing, with results from one run that
+have not been reviewed, found no safe method. Replacing the file can lose a
+change made at the same time, and even its backup may not contain that change.
+`keepassxc-cli add` showed the title, username and URL in its arguments and
+changed other data. `keepassxc-cli merge` was the best candidate for direct
+writing, but did not pass every test.
+
+Shipping any of these methods needs this ADR to be updated and accepted.
 
 `keepassxc-cli add` (2.8.0) can prompt for or generate a password. Its help
 does not show how to get the new entry's UUID. It also takes the entry path,

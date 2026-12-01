@@ -9,7 +9,17 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 | A pulled change sends a password to another host | Local binding of each secret to its target; any change asks again ([0004](adr/0004-secrets.md)) | Enforced by the core |
 | Two devices share an IP address | Stable ids, route and identity checks, separate web stores; refuse when unsure ([0008](adr/0008-sessions-and-routes.md)) | Enforced by the core |
 | A pulled change runs code | No command fields; git hooks and filters off; connectors approved locally ([0003](adr/0003-workspace-data.md)) | Enforced by the core |
-| Claude writes without consent through Leyline | Claude can only propose; the approval and executor are not on its channel ([0006](adr/0006-gateway-and-plans.md)) | Enforced by the core |
+| Claude makes a typed change or publishes without consent | Claude can only propose; approval and the executor are not on its channel ([0006](adr/0006-gateway-and-plans.md)) | Enforced by the core |
+| An SSH diagnosis command changes something | Instructions, the auto mode classifier, live output, Stop, a log ([0006](adr/0006-gateway-and-plans.md)) | **Not enforced: Leyline cannot tell whether a command only reads** |
+| A click or key in an approved web or console step does something else | Limits on resource, session and time; frame checks; take-over; a check after each action ([0012](adr/0012-shared-views.md)) | **Scope is enforced; the effect is not** |
+| A secret on screen reaches Claude, or stays in saved session data | A visible marker, a pause shortcut, resized images ([0012](adr/0012-shared-views.md)) | **The user's responsibility; images are not masked** |
+| Automatic waking uses an expired grant, or runs too often | Limits on time and count; grants are rechecked ([0012](adr/0012-shared-views.md)) | Enforced by the core; prototype 10 must pass |
+| Traffic takes another VPN peer to a site with the same addresses | System route and peer checks, then a device identity check ([0008](adr/0008-sessions-and-routes.md)) | Enforced before connecting; **later route changes and WinBox identity are not covered** |
+| A changed shared fingerprint or peer points to an attacker | Expected values never grant trust; each user confirms a change locally | Enforced by the core; the person can still be misled |
+| A connector changes after its review | Local approval of the executable and tool definitions; a new version is off ([0011](adr/0011-connector-hub.md)) | Enforced by the core |
+| A harmful `.leyline` file uses too many resources or names files outside the archive | Limits and full checks, without extracting to disk ([0015](adr/0015-single-file-workspace.md)) | Enforced by the core; prototype 12 must pass |
+| Another program changes a `.leyline` file during a save | A hash check, backup, exchange and comparison by object | **Detects many conflicts; cannot prevent every loss** |
+| Data or private connector code is added to the application repository | Separate repositories, checks and review ([0013](adr/0013-repository-boundaries.md)) | Checks and review; not a guarantee |
 | Claude changes shared data without review | Change sets only ([0009](adr/0009-assisted-entries.md)); direct edits are blocked by the sandbox and deny rules | Change sets enforced by the core; **direct edits depend on Claude Code and prototype 1** |
 | A false or misleading find becomes a trusted entry | Status `discovered`, evidence, matching within the space, review; no automatic secret use | Review enforced by the core; the person can still be misled |
 | A new secret is stored in the wrong collection | Local mapping, shown in the review | Enforced by the core, within the user's vault permissions |

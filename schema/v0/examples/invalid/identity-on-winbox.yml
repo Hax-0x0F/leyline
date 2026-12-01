@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: 11111111-1111-4111-8111-1111111111f5
+name: bad
+type: device
+access:
+  - id: winbox
+    protocol: winbox
+    identity:
+      ssh: ["SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]

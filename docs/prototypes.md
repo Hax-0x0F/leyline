@@ -181,3 +181,23 @@ detected conflict is overwritten, every crash can be recovered from, and the
 remaining risks are documented. **Fallback:** where a safe exchange is not
 possible, saving always creates a copy. If opening fails its tests, files
 cannot be opened.
+
+## 13. Current state and history (gates automatic updates in ADR 0016)
+
+Use the CHR lab, a Linux container and synthetic workspaces in all three
+modes, with a test clock.
+
+- Change the RouterOS version, an interface, an address and an intended VLAN. Change them through an approved plan, and outside Leyline.
+- Return missing, empty, very long, reordered and changing values, two different reads, and text that contains instructions. Return a value with a different serial number, host key or route. Edit the field at the same time, or let a pull change it.
+- Try to enable a field from workspace data, and to start or extend an update through Claude's tools.
+- Stop at every step of saving the fact and its event, then undo the change. Let two people record the same change before they synchronise. Also test failed fetches and branches that cannot be fast-forwarded.
+- Open, close and reconnect sessions. Slow down the device and make it refuse reads. Measure the load, the number of logins and the entries in the device's log.
+- Use short and long CPU peaks, a full disk, a failed backup and recovery, with existing and similar tasks in a fake task service. Interrupt sending, and change the draft after approval.
+
+**Pass:** only chosen facts change, never without their event, and never when
+a check fails. `intended` never changes, missing values delete nothing, and
+short peaks are not reported as problems. Nothing is sent without approval,
+and an uncertain send is never repeated. Reads stop when the last session and
+watch end, unless the user or Claude, under its grant, asks for one. **Fallback:**
+Leyline proposes every fact update. If the load on a device is too high, its
+reads run only on request.

@@ -31,6 +31,8 @@ def semantic_errors(obj) -> list[str]:
         ids = [access["id"] for access in obj.get("access", [])]
         if len(ids) != len(set(ids)):
             errors.append("access ids are not unique")
+        if set(obj.get("facts", {})) & set(obj.get("intended", {})):
+            errors.append("a name is in both facts and intended")
     if obj["kind"] == "network":
         try:
             ipaddress.ip_network(obj["cidr"])

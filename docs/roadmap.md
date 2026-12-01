@@ -13,8 +13,8 @@ application code.
 | **0. Foundation** | ADRs, schema v0, threat model, feature matrix | the ADRs and the MVP scope are reviewed, and each ADR is accepted or lists what it waits for |
 | **1. Prototypes** | the tests in [prototypes.md](prototypes.md), on macOS and Linux, including GNOME and KDE | each has a recorded pass, or a fallback chosen in an ADR |
 | **2. Core and data** | git, folder and `.leyline` workspaces, search, secrets, routes, CLI | two people edit one git workspace and a conflict loses nothing; folder and `.leyline` conflicts that Leyline detects are never overwritten silently, and the remaining risks are documented |
-| **3. Manual work** | **first working version:** the macOS and GNOME shells, with web (including WebFig), SSH, RDP, WinBox, route and peer checks, notes, procedures and vaults | a pilot on synthetic data passes, then one on a small real workspace |
-| **4. Claude reads and entries** | scoped sessions, gateway and connector hub, RouterOS reads, reviewed and free SSH diagnosis, views and watches, task items as context; reviewed entries with Vaultwarden items, and KeePassXC entries in databases edited by hand, by the method prototype 8 selects | secret, wrong-target and injection tests pass; a found host is recorded in one review, with no duplicate and no secret visible to Claude |
+| **3. Manual work** | **first working version:** the macOS and GNOME shells, with web (including WebFig), SSH, RDP, WinBox, route and peer checks, notes, procedures and vaults, and the current state of RouterOS and Linux resources with change history | a pilot on synthetic data passes, then one on a small real workspace |
+| **4. Claude reads and entries** | scoped sessions, gateway and connector hub, RouterOS reads, reviewed and free SSH diagnosis, views and watches, task items as context, task drafts for problems; reviewed entries with Vaultwarden items, and KeePassXC entries in databases edited by hand, by the method prototype 8 selects | secret, wrong-target and injection tests pass; a found host is recorded in one review, with no duplicate and no secret visible to Claude |
 | **5. Claude changes** | plans, approval, executor; RouterOS on a virtual router; control of web panels and consoles in a lab; publishing after approval | no unapproved or repeated typed write; every interactive action stays in its approved session, and stops when the user takes over |
 | **6. Expansion** | more connectors (Proxmox, switches and Omada, then others), PowerShell over WinRM, separate helper sessions, other models, planned SSH commands, imports, SFTP, VNC | each write feature passes the phase 5 tests |
 
@@ -23,7 +23,8 @@ affect the core are still done before the code that depends on them.
 
 The manual MVP is phase 3 and the Claude MVP is phase 5. Phase 4 cannot start
 before prototypes 1 and 11 pass, and no real connector is used before its
-readiness level allows it. Views need prototype 10, and automatic waking falls
+readiness level allows it. Automatic fact updates need prototype 13. Until it passes, they are only
+proposed. Views need prototype 10, and automatic waking falls
 back to notifications if that part fails. Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels and
 consoles also needs the control tests in prototype 10.
 Using real data, physical devices and production systems each needs separate
@@ -33,7 +34,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0015** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0016** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
 - **Task connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.

@@ -2,6 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
+- Note: [ADR 0016](0016-current-state-and-history.md) (proposed) allows one exception to review: chosen facts that the core reads itself, saved with a history event. Claude cannot use it.
 
 ## Context
 

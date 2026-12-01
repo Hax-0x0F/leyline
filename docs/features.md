@@ -33,6 +33,10 @@ or documentation. Nothing here comes from decompiling.
 | | Server product | Not researched | Non-goal |
 | Knowledge | Notes | Check | Phase 3, Markdown |
 | | Procedures matched to a resource | Check | Phase 3 |
+| | Current state next to a session, compared with its specification | Not researched | Phase 3 for RouterOS and Linux, then with each connector |
+| | Change history, with chosen facts updated automatically | Not researched | Phase 3 if prototype 13 passes, otherwise proposed |
+| | Warning about a problem | Not researched | Phase 3 |
+| | Task drafted for approval | Not researched | Copied by hand in phase 3, sent through a connector in phase 5 |
 | Automate | Scripting | Seen (AppleScript) | Phase 2, CLI with JSON output |
 | | Command or key sequence tasks | Check | Not from shared data; reconsider after phase 5 |
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |

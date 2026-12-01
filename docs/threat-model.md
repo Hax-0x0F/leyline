@@ -27,6 +27,10 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 | The plan changes after approval, or is replayed | Single-use approval bound to a digest, short expiry, recheck | Enforced by the core |
 | A lost connection causes a second write | State `unknown`, then a read; never an automatic retry | Enforced by the core |
 | Claude bypasses Leyline through Bash | Claude Code's sandbox, configured per session ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass** |
+| A wrong or forged reading becomes a fact | Route, identity and serial checks, two matching reads, chosen fields, a history event and undo ([0016](adr/0016-current-state-and-history.md)) | Conditions are enforced by the core; **a wrong reading can still pass** |
+| A mistake on a device becomes the intended state | `facts` and `intended` are separate; readings never change `intended` | Enforced by the core |
+| A false alarm or text from a device reaches others as a task | Thresholds over time, a search for duplicates, approval of the exact text | Approval is enforced by the core; the person can still be misled |
+| History shows details about infrastructure to everyone with access | Selected fields only; readings such as CPU stay local | **Depends on workspace access; old copies keep the history** |
 | Claude leaves the sandbox through a herdr, tmux or SSH control socket | Sockets blocked by the sandbox; variables removed ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass** |
 | Claude reads secret files with its built-in tools | Deny rules | **Claude Code setting, not OS isolation** |
 | Instructions hidden in device output, notes or web pages | Treated as data; every write still needs approval | Limits harm, does not prevent it |

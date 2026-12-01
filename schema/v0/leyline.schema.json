@@ -86,7 +86,7 @@
       "maximum": 65535
     },
     "secretRef": {
-      "description": "Where a secret is kept. Never the secret itself.",
+      "description": "Where a password or token is kept. Never the value itself.",
       "oneOf": [
         {
           "type": "object",
@@ -149,7 +149,12 @@
               "description": "Each user maps the slot to their own secret."
             }
           }
-        },
+        }
+      ]
+    },
+    "keyRef": {
+      "description": "Which SSH key to use. Never the key itself.",
+      "oneOf": [
         {
           "type": "object",
           "additionalProperties": false,
@@ -166,6 +171,89 @@
               "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "slot"
+          ],
+          "properties": {
+            "provider": {
+              "const": "local"
+            },
+            "slot": {
+              "$ref": "#/$defs/slug",
+              "description": "Each user maps the slot to their own key."
+            }
+          }
+        }
+      ]
+    },
+    "login": {
+      "description": "A suggested account and how to log in to it. Always inherited as a whole. Each user's own local choice replaces all of it.",
+      "oneOf": [
+        {
+          "description": "Each user's own account. The slot maps locally to a user name with a password, a key or both.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "slot"
+          ],
+          "properties": {
+            "account": {
+              "const": "personal"
+            },
+            "slot": {
+              "$ref": "#/$defs/slug"
+            }
+          }
+        },
+        {
+          "description": "One account that several people use. With a local slot, each person uses their own password or key for it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "user"
+              ]
+            },
+            {
+              "required": [
+                "secret"
+              ]
+            },
+            {
+              "required": [
+                "key"
+              ]
+            }
+          ],
+          "properties": {
+            "account": {
+              "const": "shared"
+            },
+            "user": {
+              "$ref": "#/$defs/user"
+            },
+            "secret": {
+              "$ref": "#/$defs/secretRef"
+            },
+            "key": {
+              "$ref": "#/$defs/keyRef"
+            }
+          },
+          "dependentRequired": {
+            "key": [
+              "user"
+            ]
+          }
         }
       ]
     },
@@ -173,17 +261,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "user": {
-          "$ref": "#/$defs/user"
+        "login": {
+          "$ref": "#/$defs/login"
         },
         "port": {
           "$ref": "#/$defs/port"
         },
         "route": {
           "$ref": "#/$defs/uuid"
-        },
-        "secret": {
-          "$ref": "#/$defs/secretRef"
         }
       }
     },
@@ -196,10 +281,24 @@
           "$ref": "#/$defs/protocolDefaults"
         },
         "rdp": {
-          "$ref": "#/$defs/protocolDefaults"
+          "$ref": "#/$defs/protocolDefaults",
+          "properties": {
+            "login": {
+              "properties": {
+                "key": false
+              }
+            }
+          }
         },
         "winbox": {
-          "$ref": "#/$defs/protocolDefaults"
+          "$ref": "#/$defs/protocolDefaults",
+          "properties": {
+            "login": {
+              "properties": {
+                "key": false
+              }
+            }
+          }
         }
       }
     },
@@ -489,8 +588,8 @@
           "pattern": "^https?://[^\\s@/?#]+([/?#][^\\s]*)?$",
           "description": "No user name or password in the URL."
         },
-        "user": {
-          "$ref": "#/$defs/user"
+        "login": {
+          "$ref": "#/$defs/login"
         },
         "route": {
           "$ref": "#/$defs/uuid"
@@ -498,9 +597,6 @@
         "connector": {
           "$ref": "#/$defs/slug",
           "description": "Name of a connector that each user approves locally."
-        },
-        "secret": {
-          "$ref": "#/$defs/secretRef"
         },
         "identity": {
           "$ref": "#/$defs/identity"
@@ -627,6 +723,24 @@
             "properties": {
               "url": {
                 "pattern": "^https://"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "ssh"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "login": {
+                "properties": {
+                  "key": false
+                }
               }
             }
           }

@@ -25,6 +25,9 @@ or documentation. Nothing here comes from decompiling.
 | | Route switching after confirmation (NetBird first) | Check | After its own tests |
 | | RouterOS WebFig as the default view | Check | Phase 3 |
 | Secrets | Credential objects | Seen | References only |
+| | Personal and shared accounts, with a password, a key or both | Check | Phase 2 |
+| | Login by auto, picker or manual entry | Check | Phase 3 |
+| | Insert the account password for `sudo` with a shortcut | Check | Phase 3 |
 | | KeePass files | Seen (file type) | Phase 2, read-only |
 | | Vaultwarden through `bw` | Check | Phase 2 |
 | Team | Shared documents | Check | Phase 2: git, a shared folder, or a `.leyline` file for one editor at a time |
@@ -56,6 +59,7 @@ or documentation. Nothing here comes from decompiling.
 | | Link entries that people added to a vault by hand | Not found | Phase 4 |
 | | Draft a change for a generated inventory or database | Not found | Phase 4 |
 | | Approved device changes | Not found | Phase 5 |
+| | `sudo` in an approved plan | Not found | Phase 5; with a password only if prototype 2 passes |
 | | Change a password on a device and in its vault | Not found | Phase 6 |
 
 ## Reference scenarios

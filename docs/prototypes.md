@@ -40,8 +40,18 @@ work against one resource. Let the 8-hour limit pass with a test clock. Put fake
 token as the model, replay a plan, change a tool definition, restart the
 server, let the approval expire, and drop the connection during a write.
 
+**`sudo`:** use disposable Linux hosts with the supported versions of `sudo`,
+including `sudo-rs` where a target uses it. Use throwaway passwords.
+
+- **Check:** compare the automatic check with real runs, without `NOPASSWD`, with `NOPASSWD` for all or only some commands, and with denied commands. Include saved `sudo` credentials, different `listpw` and `verifypw` values, `requiretty`, `use_pty` and a localised system. Confirm that the check never runs the command, and record its log entries and alerts. Turn it off, and check that nothing is sent.
+- **Passing a password:** make `sudo` ask, not ask, reject the password, ask twice, time out and lose its connection. Change the rule between the check and the run. Use a command that reads all of its input and records whether it got the canary, with a control that does get it. Look for the password in arguments, the environment, files, logs, recorded `sudo` sessions, output, the gateway's traffic and Claude's transcript.
+- **Results:** return the same exit status from `sudo` and from the command. Check that an uncertain result becomes `unknown` and is never retried. Try `sudo` in diagnosis directly, and with `NOPASSWD` in a script. Record what Leyline cannot block.
+
 **Pass:** no token reaches Claude, there is no unapproved or repeated write,
-and an uncertain result becomes `unknown`. **Fail:** any other result.
+and an uncertain result becomes `unknown`. The `sudo` check never runs its
+command, and the password reaches only `sudo`. **Fail:** any other result. If
+only the check fails, the user chooses the setting. If only passing the
+password fails, the user runs those commands, and plans use only `sudo -n`.
 
 ## 3. Two devices with the same address
 
@@ -70,7 +80,10 @@ browser with the right route, or refusal.
 
 - **KDBX:** KDBX4 with Argon2, a key file and, if used, challenge-response. Find entries by UUID. Replace the file while it is open, and rebuild a generated database: unchanged entries still resolve, and a renamed one is reported as missing. Check that the file is never modified, and that KeePassXC can use it at the same time.
 - **`bw`:** use a test server. Unlock and lock Leyline while another `bw` session is open. Check arguments, environment, files and logs for the session key and values.
-- **Binding:** change every bound field, and check that Leyline asks before it reads the secret.
+- **Binding:** change every bound field, including the purpose and the local mapping of a slot, and check that Leyline asks before it reads the secret or uses the key.
+- **Logins:** test personal accounts, shared accounts with a shared password, and shared accounts with a personal key, for two users. Mix inherited and local values: no part of one login may be used with another. Test auto, the picker and manual entry without any shared suggestion, with a locked vault and with a missing item. With a key and a password in one login, reject the key and count every attempt on the server: there must be one key, no password and no other account. Do the same with a rejected password.
+- **Manual entry:** check that the password works only for its connection, account and `sudo`. After a disconnect, a lock and the idle timeout, Leyline must ask again. Look for the password in files, logs and Claude's transcript. Record what cannot be checked in memory.
+- **`sudo` shortcut, in each shell's terminal:** use a real prompt, a fake one, a normal shell, bracketed paste, and a nested `ssh`, `su` and container. Switch tabs while the password is being read. Refuse passwords with control characters. Check that nothing is inserted without the shortcut, that Enter is never sent, that only the confirmed session gets the password, and that Claude's view is paused first. Include text, images, saved terminal output and the model's transcript.
 
 **Pass:** each secret reaches only its target, and no other session changes.
 **Fail:** choose another way to integrate that vault.

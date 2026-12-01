@@ -54,7 +54,8 @@ convenience here, not a boundary. These controls reduce the risk:
 
 - The target and the full command are shown live, with the output. Stop and take-over are always available. Stop cannot undo a command, and may not end one that already runs on the host.
 - Claude Code's auto mode classifier can judge the call if no permission rule decides it first. Leyline never adds this tool to an `allow` rule, and refuses to offer it when an existing rule would allow it ([ADR 0005](0005-claude-code-sessions.md)). Prototype 1 must show that the classifier judges these calls.
-- A command that is meant to change something belongs in a plan.
+- A command that is meant to change something belongs in a plan. **So does every command that uses `sudo`**, even one that only reads or needs no password.
+- Leyline never uses a password for `sudo` in diagnosis, and refuses commands in which it recognises `sudo`, `su` or `doas`. **This is best effort:** a script can still run them, for example with `NOPASSWD`. Only the server can prevent that, for example with a separate account without `sudo` rights.
 - A model without a tested equivalent of the classifier does not get this tool.
 
 ### Plans
@@ -65,6 +66,19 @@ convenience here, not a boundary. These controls reduce the risk:
 4. The executor rechecks all of it, claims the plan atomically, and only then reads secrets. **Any difference cancels the approval.** For interactive steps, Claude acts through the view tools, only while the claimed plan is active.
 5. **When something does not go as planned, the plan stops.** Claude can keep diagnosing within its read grant. It then proposes only the new steps, next to what was already done, and the user approves them. Short plans make improvising quick.
 6. If the outcome of a write is uncertain, the state is `unknown`. Claude reads the device before it proposes anything else. Leyline **never retries a write automatically**.
+
+### `sudo` in plans
+
+`sudo` is available only for **typed** SSH steps of an approved plan. Each
+such step is marked, and its exact command is shown. Claude never receives the
+password.
+
+- **Automatic check:** before the approval screen opens, Leyline checks whether each `sudo` command needs a password. The check is fixed, built by the core and must not run the command. Claude cannot change it, run it separately or see its raw output. It goes through the same route, identity and account checks, with limits on time and number of attempts. The result is kept locally, only as a hint for the same target, account and command.
+- The first candidate is `sudo -n -l` with the exact command. **Its result is not proof.** Listing and running can have different password rules, and `NOPASSWD` can cover only some commands. A failed check can also be logged or raise an alert, so the user can turn it off for an access entry. The setting is then `passwordless` or `password`. Prototype 2 decides whether this check is reliable enough. If not, the user chooses the setting.
+- **Passwordless:** the executor uses `sudo -n`, which never asks for a password. If `sudo` still needs one, the plan stops.
+- **With a password:** the approval screen says which steps can use the account's password, and the approval covers that use and its binding. An unexpected need for a password stops the plan, and using it needs a new approval. If the user chose manual entry, they type the password in the native UI, never in the conversation.
+- **Until prototype 2 shows a safe way to pass it, the executor never sends a password to `sudo`.** The user runs these commands in their own terminal. Simply writing the password to the input of `sudo -S` is not safe: if `sudo` does not ask, the command itself can read it. Arguments, environment variables and files are not allowed either.
+- An exit status alone may not show whether `sudo` refused or the command ran and failed. **If it is not certain that the command did not run, the state is `unknown`, and Leyline never retries it automatically.**
 
 **Leyline enforces exact typed steps. For interactive steps, it enforces the
 resource, the session and the time, but cannot know what every click or key

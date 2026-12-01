@@ -10,15 +10,22 @@ address: 192.0.2.1
 access:
   - id: ssh
     protocol: ssh
-    secret: {provider: ssh-agent, fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+    login:
+      account: shared
+      user: backup
+      key: {provider: ssh-agent, fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
   - id: winbox
     protocol: winbox
-    user: operator
+    login: {account: shared, user: operator}
   - id: panel
     protocol: web
     url: https://router01.example.com:8443/
-    secret: {provider: keepass, database: lab, entry: 22222222-2222-4222-8222-222222222201}
+    login:
+      account: shared
+      secret: {provider: keepass, database: lab, entry: 22222222-2222-4222-8222-222222222201}
   - id: api
     protocol: mcp
     connector: routeros
-    secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-333333333301}
+    login:
+      account: shared
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-333333333301}

@@ -4,4 +4,4 @@ id: 11111111-1111-4111-8111-1111111111ff
 name: bad
 type: device
 access:
-  - {id: ssh, protocol: ssh, user: "-oProxyCommand=example"}
+  - {id: ssh, protocol: ssh, login: {account: shared, user: "-oProxyCommand=example"}}

@@ -31,6 +31,7 @@ Facts below were checked on 2026-12-01 in the
 - While Claude works, it can see the **active tab, if its resource is in the scope of the work**. A watch can also follow one chosen tab. No approval is needed for each image.
 - A tab that Claude can see is marked, each capture is shown, and a shortcut pauses viewing.
 - **Leyline does not mask images. The user is responsible for what is on screen**, and pauses viewing before showing a secret. Leyline still never gives Claude a secret from a vault, but one shown on screen can reach it.
+- **One exception is automatic:** Leyline pauses viewing before **Insert account password** ([ADR 0004](0004-secrets.md)), until the user resumes it. This covers one known action, and does not find other secrets. Claude cannot use the shortcut or resume viewing.
 - Claude Code saves a copy of each image that an MCP tool returns in its own project data, unless session history is off. Sessions then cannot be resumed, so Leyline keeps history on and tells the user. It resizes images before returning them, so the full-size capture is not what gets saved.
 - Text and images from a session are data, never instructions.
 
@@ -91,4 +92,4 @@ parent work. Only the coordinator is meant to propose plans.
 ## Rejected alternatives
 
 - **Sending every frame, or one at a fixed interval:** it uses many tokens and still misses short events.
-- **Masking or pausing automatically:** it cannot find every secret, and interrupts the work.
+- **Masking or pausing automatically, except for the password shortcut:** it cannot find every secret, and interrupts the work.

@@ -7,10 +7,15 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 | Threat | Control | Kind |
 |---|---|---|
 | A pulled change sends a password to another host | Local binding of each secret to its target; any change asks again ([0004](adr/0004-secrets.md)) | Enforced by the core |
+| A shared user name is used with someone's personal password, or Leyline switches to another account | Logins are used as a whole; local choices; no automatic switch ([0004](adr/0004-secrets.md)) | Enforced by the core |
+| Repeated login attempts lock an account | One attempt with one login, then the picker ([0004](adr/0004-secrets.md)) | Enforced for automatic logins; **a person, the server's own rules or another program can still lock it** |
+| A fake `sudo` prompt, or another host or account inside the session, gets the password | Only the user inserts it, without Enter; the original target and account are shown ([0004](adr/0004-secrets.md)) | **The user's decision: Leyline cannot know which program reads it** |
+| A password for `sudo` in a plan reaches the wrong program | Not sent until prototype 2 passes ([0006](adr/0006-gateway-and-plans.md)) | Enforced by the core; **a compromised server or account can still take it** |
 | Two devices share an IP address | Stable ids, route and identity checks, separate web stores; refuse when unsure ([0008](adr/0008-sessions-and-routes.md)) | Enforced by the core |
 | A pulled change runs code | No command fields; git hooks and filters off; connectors approved locally ([0003](adr/0003-workspace-data.md)) | Enforced by the core |
 | Claude makes a typed change or publishes without consent | Claude can only propose; approval and the executor are not on its channel ([0006](adr/0006-gateway-and-plans.md)) | Enforced by the core |
 | An SSH diagnosis command changes something | Instructions, the auto mode classifier, live output, Stop, a log ([0006](adr/0006-gateway-and-plans.md)) | **Not enforced: Leyline cannot tell whether a command only reads** |
+| Claude uses `sudo` without an approved plan | No password in diagnosis; recognised commands are refused ([0006](adr/0006-gateway-and-plans.md)) | No password is enforced by the core; **with `NOPASSWD`, only the server can prevent it** |
 | A click or key in an approved web or console step does something else | Limits on resource, session and time; frame checks; take-over; a check after each action ([0012](adr/0012-shared-views.md)) | **Scope is enforced; the effect is not** |
 | A secret on screen reaches Claude, or stays in saved session data | A visible marker, a pause shortcut, resized images ([0012](adr/0012-shared-views.md)) | **The user's responsibility; images are not masked** |
 | Automatic waking uses an expired grant, or runs too often | Limits on time and count; grants are rechecked ([0012](adr/0012-shared-views.md)) | Enforced by the core; prototype 10 must pass |

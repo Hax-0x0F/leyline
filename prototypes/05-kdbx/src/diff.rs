@@ -22,17 +22,26 @@ pub fn views(kx: &Kx, db: &Path) -> Views {
     let mut a = Map::new();
     walk(doc.root_element(), "", &mut a);
     let mut b = Map::new();
-    json(&serde_json::to_value(open(db).unwrap()).unwrap(), "", &mut b);
+    json(
+        &serde_json::to_value(open(db).unwrap()).unwrap(),
+        "",
+        &mut b,
+    );
     // keepass-rs reads both AES-KDF ids as the same KDF, so compare the raw id
     // (KDBX4 only: "$UUID", a 4-byte length, then 16 bytes).
     let raw = std::fs::read(db).unwrap();
-    let kdf = raw.windows(5).position(|w| w == b"$UUID").map(|i| Uuid::from_slice(&raw[i + 9..i + 25]).unwrap());
+    let kdf = raw
+        .windows(5)
+        .position(|w| w == b"$UUID")
+        .map(|i| Uuid::from_slice(&raw[i + 9..i + 25]).unwrap());
     b.insert("/header/kdf".into(), format!("{kdf:?}"));
     Views { a, b }
 }
 
 fn text<'a>(n: Node<'a, 'a>, tag: &str) -> Option<&'a str> {
-    n.children().find(|c| c.has_tag_name(tag)).map(|c| c.text().unwrap_or(""))
+    n.children()
+        .find(|c| c.has_tag_name(tag))
+        .map(|c| c.text().unwrap_or(""))
 }
 
 fn walk(n: Node, path: &str, out: &mut Map) {
@@ -46,7 +55,11 @@ fn walk(n: Node, path: &str, out: &mut Map) {
             continue;
         }
         let in_history = n.has_tag_name("History");
-        let id = if in_history { None } else { text(c, "UUID").or(text(c, "Key")) };
+        let id = if in_history {
+            None
+        } else {
+            text(c, "UUID").or(text(c, "Key"))
+        };
         let mut name = id.map_or(tag.to_string(), |id| format!("{tag}[{id}]"));
         let i = seen.entry(name.clone()).or_default();
         *i += 1;
@@ -76,10 +89,13 @@ fn walk(n: Node, path: &str, out: &mut Map) {
 
 fn json(v: &Value, path: &str, out: &mut Map) {
     match v {
-        Value::Object(m) => m.iter().for_each(|(k, v)| json(v, &format!("{path}/{k}"), out)),
-        Value::Array(l) if l.iter().any(Value::is_object) => {
-            l.iter().enumerate().for_each(|(i, v)| json(v, &format!("{path}/{i}"), out))
-        }
+        Value::Object(m) => m
+            .iter()
+            .for_each(|(k, v)| json(v, &format!("{path}/{k}"), out)),
+        Value::Array(l) if l.iter().any(Value::is_object) => l
+            .iter()
+            .enumerate()
+            .for_each(|(i, v)| json(v, &format!("{path}/{i}"), out)),
         Value::Array(l) => {
             let mut l: Vec<String> = l.iter().map(Value::to_string).collect();
             // The back references of an attachment are a set, so they have no order.
@@ -106,15 +122,31 @@ pub fn changes(before: &Views, after: &Views, added: Option<Uuid>) -> (Vec<Strin
     for (view, x, y) in [("A", &before.a, &after.a), ("B", &before.b, &after.b)] {
         let ids: Vec<String> = added
             .iter()
-            .flat_map(|u| [format!("Entry[{}]", b64(u)), format!("Group[{}]", b64(u)), format!("\"{u}\""), format!("/entries/{u}/"), format!("/groups/{u}/")])
+            .flat_map(|u| {
+                [
+                    format!("Entry[{}]", b64(u)),
+                    format!("Group[{}]", b64(u)),
+                    format!("\"{u}\""),
+                    format!("/entries/{u}/"),
+                    format!("/groups/{u}/"),
+                ]
+            })
             .collect();
         let clean = |m: &Map| -> Map {
             m.iter()
                 .filter(|(k, _)| !ids.iter().any(|id| k.starts_with(id.as_str())))
                 .map(|(k, v)| {
-                    let list = k.ends_with("/@order") || k.ends_with("/entries") || k.ends_with("/groups");
+                    let list =
+                        k.ends_with("/@order") || k.ends_with("/entries") || k.ends_with("/groups");
                     let keep = |w: &&str| !ids.iter().any(|id| id == w);
-                    (k.clone(), if list { v.split(' ').filter(keep).collect::<Vec<_>>().join(" ") } else { v.clone() })
+                    (
+                        k.clone(),
+                        if list {
+                            v.split(' ').filter(keep).collect::<Vec<_>>().join(" ")
+                        } else {
+                            v.clone()
+                        },
+                    )
                 })
                 .filter(|(k, v)| !(k.ends_with("/@order") && v.is_empty()))
                 .collect()
@@ -124,9 +156,17 @@ pub fn changes(before: &Views, after: &Views, added: Option<Uuid>) -> (Vec<Strin
         keys.sort();
         keys.dedup();
         for k in keys.into_iter().filter(|k| x.get(*k) != y.get(*k)) {
-            let show = |v: Option<&String>| v.map_or("absent".into(), |v| format!("{:?}", v.chars().take(40).collect::<String>()));
+            let show = |v: Option<&String>| {
+                v.map_or("absent".into(), |v| {
+                    format!("{:?}", v.chars().take(40).collect::<String>())
+                })
+            };
             let change = format!("{view} {k}: {} -> {}", show(x.get(k)), show(y.get(k)));
-            if bookkeeping(k) { own.push(change) } else { list.push(change) }
+            if bookkeeping(k) {
+                own.push(change)
+            } else {
+                list.push(change)
+            }
         }
     }
     (list, own)
@@ -134,7 +174,9 @@ pub fn changes(before: &Views, after: &Views, added: Option<Uuid>) -> (Vec<Strin
 
 /// The UUIDs of all entries that are not history items, from view B.
 pub fn entry_ids(v: &Views) -> Vec<Uuid> {
-    let ids = v.b.keys().filter_map(|k| k.strip_prefix("/entries/")?.strip_suffix("/id"));
+    let ids =
+        v.b.keys()
+            .filter_map(|k| k.strip_prefix("/entries/")?.strip_suffix("/id"));
     let ids = ids.filter(|id| !id.contains('/')); // not history
     ids.map(|id| id.parse().unwrap()).collect()
 }
@@ -145,7 +187,13 @@ pub fn b64(u: &Uuid) -> String {
     let mut s = String::new();
     for c in u.as_bytes().chunks(3) {
         let n = c.iter().fold(0u32, |n, b| n << 8 | *b as u32) << (8 * (3 - c.len()));
-        (0..4).for_each(|i| s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' }));
+        (0..4).for_each(|i| {
+            s.push(if i <= c.len() {
+                T[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            })
+        });
     }
     s
 }

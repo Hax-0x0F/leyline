@@ -1,5 +1,5 @@
 //! Runs keepassxc-cli with its own HOME and config. Without this, the CLI
-//! reads (and may migrate) the real KeePassXC config at every start.
+//! reads (and may migrate) the user's KeePassXC config at every start.
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};

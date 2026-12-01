@@ -18,8 +18,14 @@ pub enum Step {
     DisplacedChecked,
 }
 
-pub const STEPS: [Step; 6] =
-    [Step::BackupWritten, Step::TempHalfWritten, Step::TempSynced, Step::Checked, Step::Replaced, Step::DisplacedChecked];
+pub const STEPS: [Step; 6] = [
+    Step::BackupWritten,
+    Step::TempHalfWritten,
+    Step::TempSynced,
+    Step::Checked,
+    Step::Replaced,
+    Step::DisplacedChecked,
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Swap {
@@ -46,7 +52,11 @@ pub fn hash(path: &Path) -> io::Result<[u8; 32]> {
 }
 
 fn write_new(path: &Path, mode: u32) -> io::Result<File> {
-    OpenOptions::new().write(true).create_new(true).mode(mode).open(path)
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)
 }
 
 fn sync_dir(path: &Path) -> io::Result<()> {
@@ -54,12 +64,22 @@ fn sync_dir(path: &Path) -> io::Result<()> {
 }
 
 pub fn temp_path(real: &Path) -> PathBuf {
-    real.with_file_name(format!(".{}.leyline-tmp", real.file_name().unwrap().to_str().unwrap()))
+    real.with_file_name(format!(
+        ".{}.leyline-tmp",
+        real.file_name().unwrap().to_str().unwrap()
+    ))
 }
 
 /// `base` is what the caller read, and `new` was made from it. `state` is a
 /// private directory for the backup and for a copy of `new`.
-pub fn commit(target: &Path, base: &[u8], new: &[u8], state: &Path, swap: Swap, hook: &mut dyn FnMut(Step)) -> io::Result<Outcome> {
+pub fn commit(
+    target: &Path,
+    base: &[u8],
+    new: &[u8],
+    state: &Path,
+    swap: Swap,
+    hook: &mut dyn FnMut(Step),
+) -> io::Result<Outcome> {
     let base_hash: [u8; 32] = Sha256::digest(base).into();
     let new_hash: [u8; 32] = Sha256::digest(new).into();
     let real = fs::canonicalize(target)?; // a symlink stays a symlink

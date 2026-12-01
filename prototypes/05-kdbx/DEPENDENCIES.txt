@@ -50,7 +50,7 @@ hybrid-array 0.4.15	MIT OR Apache-2.0
 iana-time-zone 0.1.65	MIT OR Apache-2.0
 iana-time-zone-haiku 0.1.2	MIT OR Apache-2.0
 indexmap 2.14.2	Apache-2.0 OR MIT
-inout 0.2.6	MIT OR Apache-2.0
+inout 0.2.6	MIT OR Apache-2.0	# codespell:ignore inout (a crate name)
 itoa 1.0.19	MIT OR Apache-2.0
 js-sys 0.3.107	MIT OR Apache-2.0
 keepass 0.18.5	MIT

@@ -9,23 +9,25 @@ here. Every database is synthetic and is made at run time.
 ./run.sh --update   # also replaces results.txt
 ```
 
-The script works in a new temporary directory and removes it at the end. It
-exits with 0 if the results match [results.txt](results.txt). **That does not
-mean that every test passed:** a FAIL is a finding about a method. The test
-names below are the ids in that file. Tests that need the KeePassXC window are
-in [MANUAL.md](MANUAL.md).
+**Exit code 0 from `run.sh` means "matches [results.txt](results.txt)", not
+"everything passed".** That file holds 81 PASS and 37 FAIL. A FAIL is a finding
+about a method. The test names below are the ids in that file. The script works
+in a new temporary directory and removes it at the end. Tests that need the
+KeePassXC window are in [MANUAL.md](MANUAL.md).
 
-## Recommendation
+## Status and recommendation
 
+- **Writing to the main database stays unavailable until a method passes.** No method in [ADR 0009](../../docs/adr/0009-assisted-entries.md) has passed, and there is no interim feature for adding entries.
+- **KeeShare in Import mode is method 1 and the next one to test. This branch did not test it.** [What its tests need](#what-the-keeshare-tests-need) is listed below.
 - **Read** with keepass-rs, by UUID only, and never write with the reader.
-- **Add** with method 1, as follows. It is **a candidate, not a pass**: C5, C6 and C9 fail, and the GUI tests have not been run.
+- **Method 2, `merge`**, is the best candidate for direct writing. It is **not a pass**: C5, C6 and C9 fail, the [comparison has blind spots](#the-a0-control-and-the-blind-spots), and the GUI tests have not been run. It also needs a change to [ADR 0004](../../docs/adr/0004-secrets.md), which rules out merging. The tested steps are:
   1. Read the file once, and keep those bytes as the base. All work happens on a private copy of them.
-  2. With keepass-rs, make a small database with only the new entry and its group. Choose the entry's UUID. Use the real group's UUID and name, with times at the epoch. Add no custom data, and never let KeePassXC save this file.
+  2. With keepass-rs, make a small database with only the new entry and its group. Choose the entry's UUID. Use the target group's UUID and name, with times at the epoch. Add no custom data, and never let KeePassXC save this file.
   3. Run `keepassxc-cli merge` on the private copy, with its own config paths. Passwords go in through stdin.
   4. Compare the copy before and after, with two decoders. Only the new entry and KeePassXC's own fields may differ. Otherwise stop.
   5. Check that the live file is still the base. **Exchange** the files atomically, then check the file that came out. If it is not the base, exchange them back.
   6. Keep the backup and the new file. Later, check that the UUID still exists, and report it if it is gone.
-- **If the manual tests fail**, use method 2. It never writes to the main database, but its own file has the same races (S3).
+- **Method 3, a separate database**, never writes to the main one, but its own file has the same races (S3). Method 4, adding the entry by hand, was not tested.
 
 ## Results
 
@@ -55,7 +57,7 @@ uses HMAC-SHA1 with a YubiKey slot and serial number, through the
 `challenge_response` crate (0.5.46, MIT OR Apache-2.0, 2026-04-17). It also
 has a software variant. Saving with keepass-rs makes a new challenge.
 
-### Adding, method 1
+### Adding directly: keepass-rs, `add` and `merge` (method 2)
 
 The fixture sets history, current and old attachments, custom and protected
 fields, a custom icon, custom data on the database, a group and an entry,
@@ -69,7 +71,9 @@ checks the old one by rewriting a copy.
 **strict:** nothing but the new entry changes. **data:** KeePassXC's own
 fields may change too. These are `KPXC_RANDOM_SLUG` and every stored
 `_LAST_MODIFIED`, including those **in existing entries and groups**. A0 shows
-that a KeePassXC save without Leyline changes the same fields.
+that a KeePassXC save without Leyline changes the same fields. Read
+[the blind spots](#the-a0-control-and-the-blind-spots) before relying on a
+"data" PASS.
 
 | A1 | 4.1, three KDFs | 4.0 | 3.1 |
 |---|---|---|---|
@@ -89,7 +93,7 @@ uses no 4.1 feature.
 |---|---|---|
 | A2 | keepass-rs saves the 4.1 AES-KDF fixture without an edit, and nothing changes | PASS |
 | A3 | Public custom data in the header is kept, all three methods | PASS |
-| A4 | `merge`, when the group in the small database has new times | **FAIL:** the real group is renamed and moved, and its notes and times change |
+| A4 | `merge`, when the group in the small database has new times | **FAIL:** the group in the main database is renamed and moved, and its notes and times change |
 | A5 | `merge` keeps the database custom data, small database without custom data | PASS |
 | A6 | The same, when KeePassXC saved the small database | **FAIL:** the main database's custom data is deleted |
 | A7 | `merge` keeps a live entry that is also in `DeletedObjects` | PASS |
@@ -101,7 +105,35 @@ uses no 4.1 feature.
 
 - **A6 depends on timing.** KeePassXC sets `_LAST_MODIFIED` to the time of reading, in whole seconds. If the small database opens in a later second and has custom data, `merge` deletes keys that it does not have. A slow KDF makes this likely, so A5 and A6 wait 2.5 s between the two passwords.
 - **UUIDs:** `merge` needs no lookup, because Leyline chooses the UUID. For `add`, U1 is reliable only in a private copy. U2 finds one entry by path, so it is ambiguous after U3.
-- **Every `keepassxc-cli` start reads the KeePassXC config, and can migrate it.** Always set `KPXC_CONFIG`, `KPXC_CONFIG_LOCAL` and `HOME`, as [src/kx.rs](src/kx.rs) does. Its messages follow the system language, so never parse them.
+- **Every `keepassxc-cli` start reads the KeePassXC config, and can migrate it.** This includes `--version` and `--help`. Always set `KPXC_CONFIG`, `KPXC_CONFIG_LOCAL` and `HOME`. `run.sh` only finds the program. [src/kx.rs](src/kx.rs) is the only place that starts it, with an empty environment and all three paths inside the directory made by `mktemp -d`. Its messages follow the system language, so never parse them.
+
+### The A0 control and the blind spots
+
+A0 is a control: it shows what a KeePassXC save changes without Leyline. Its
+condition changed twice during development, before the first commit:
+
+| Version | KeePassXC does | Allowed changes |
+|---|---|---|
+| First | adds an empty group, removes it, then deletes it from the recycle bin | none, not even in KeePassXC's own fields |
+| Second | adds an empty group, then removes it | `DeletedObjects` and KeePassXC's own fields |
+| **Current** | only adds a group | that group, **any** time field of its parent (the root), and KeePassXC's own fields |
+
+- **Why it changed:** the first version failed on the rich fixtures, because every save changes KeePassXC's own fields and the deletion added a `DeletedObjects` item. It then stopped on a plain fixture: KeePassXC had made a recycle bin with a localised name, so the path `Recycle Bin/Probe` did not exist. The second version wrongly assumed that a removed group is deleted at once. It moves to the recycle bin, so all five tests failed. The current version does not use the bin.
+- **Effect on the results:** all five A0 tests changed from FAIL to PASS, so the totals went from 76 PASS and 42 FAIL to 81 and 37. No other result changed. A0 no longer covers removing a group.
+
+**Yes, a real loss could go unnoticed.** These gaps were checked on 2026-12-01
+in a temporary copy of the code, with made-up values. The tests were
+deliberately **not** changed:
+
+- **Root group times, A0 only:** a wrong creation or expiry time, or expiry flag, on the root group still passes. A1 does not allow changes to a parent's times, and `add` fails because of them.
+- **KeePassXC's own fields, A0 and every "data" result in A1:** the comparison looks for text in the path, not for an exact key. It ignores any path that contains `KPXC_RANDOM_SLUG` or `/custom_data/_LAST_MODIFIED`. Losing a user's field such as `KPXC_RANDOM_SLUG_NOTES`, or custom data such as `_LAST_MODIFIED_BY_USER`, would **still pass**. Deleting one of KeePassXC's own fields also passes. A2, A4, A5, A6, S1, `manual add` and the check before each commit test use the same comparison.
+- **What still shows it:** A0 and the A1 "data" results print these changes, but `results.txt` holds only PASS or FAIL. The A1 "strict" result has no exception for these fields, but it already fails for `add` and `merge`, so one more loss does not change it.
+- **Attachments in A0:** only keepass-rs checks their contents. A1 also checks them with KeePassXC.
+
+The fixtures have no such user fields, so **these results do not show that such
+fields are kept**. Before method 2 can pass, the comparison must use exact
+keys, values and places, and the fixtures need lookalike fields. That changes
+the test, so it needs a separate decision.
 
 ### Conflicts
 
@@ -146,7 +178,7 @@ made before the gap does not have a change from inside it (C3). `fsync` is
 called on the files and their directories, but only a process exit was tested,
 not a power failure.
 
-### Adding, method 2
+### Adding to a separate database (method 3)
 
 | Tests | Question | Result |
 |---|---|---|
@@ -165,12 +197,26 @@ database password. `IfDevice` limits it to some computers. This means that:
 - Nothing found in the documentation makes the second database read-only, so people can edit it and cause conflicts.
 - keepass-rs does not set the dates in `Meta` for a new database. KeePassXC then shows the time of reading, so Leyline must set them, as S1 does.
 
+## What the KeeShare tests need
+
+None of this is built yet. [Prototype 8](../../docs/prototypes.md) lists the
+cases to run.
+
+- **Environment:** a physical Mac, and a Linux virtual machine on KVM, as in [docs/testing.md](../../docs/testing.md). Each needs a separate account or machine where possible, and a recorded KeePassXC build that supports KeeShare. It is not known whether any part can be tested without the window, so plan for a person to run it.
+- **Files:** a throwaway main database with history on, and a target group in Import mode. The share file has its own throwaway password, and only the test program writes it. Make everything at run time, and find out first which share formats and settings KeePassXC accepts.
+- **A share writer** that only adds entries it created, never reuses another entry's UUID, replaces the file atomically, and can stop at each step. It also has to write a newer version of an entry, delete one, and restore an older file.
+- **Checks:** who writes each file (hashes and times before and after each step), a full comparison of the main database without the blind spots above, and a lookup by UUID in it. An entry stays pending until that lookup succeeds. Add existing entries that an import could change by mistake.
+- **Observation:** when KeePassXC imports (unlocked, locked, closed, then unlocked), when it saves the main database, and what it shows. Include history turned off, a wrong password, and a group that is deleted and created again.
+- **Reset and cleanup:** a script that creates, resets and removes only its own files.
+
 ## Not tested
 
+- KeeShare in any mode.
+- Looking up and comparing user fields that look like KeePassXC's own: see [the blind spots](#the-a0-control-and-the-blind-spots).
 - The KeePassXC window, sync tools, AutoOpen and challenge-response: see [MANUAL.md](MANUAL.md).
 - Linux, network file systems, ACLs, a full disk and a power failure. Some file systems have no atomic exchange. Leyline must then refuse to write, not fall back to Rename.
 - Databases that another program wrote last. KeePassXC's first save also writes default values, so the comparison may refuse to add. XML elements that neither program knows are not covered: from the source, both drop them.
-- Twofish and ChaCha20, KeeShare, large databases, and `merge` with a key file.
+- Twofish and ChaCha20, large databases, and `merge` with a key file.
 - A target group that was deleted or is in the recycle bin. Leyline must check this first, because `merge` follows the UUID.
 
 ## Versions and sources

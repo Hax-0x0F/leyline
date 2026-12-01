@@ -38,12 +38,13 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0012 and 0015 to 0018** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0012 and 0015 to 0019** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Kerberos** for RDP and web panels, after SSH.
 - **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
 - **Scanner:** its licence, and the permissions that it needs on each system ([ADR 0017](adr/0017-adding-and-exploring-spaces.md)).
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
+- **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md)). They must not delay phase 3.
 - **Task tracker connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.
 - **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It is not created yet. An everyday account can only run the safe subset.

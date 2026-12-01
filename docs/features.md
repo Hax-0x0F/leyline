@@ -81,6 +81,9 @@ or documentation. Nothing here comes from decompiling.
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |
 | | Control RDP in an approved plan | Not found | Phase 5, if its own tests in prototype 10 pass |
 | | Tracker comments and statuses approved before sending | Not found | Phase 5 |
+| | Local work summary to copy, with the time of people and Claude kept apart | Not researched | Optional, after the first manual version |
+| | Send a summary or time entry to a tracker | Not researched | Not decided; after the connector checks and a change to ADR 0019 |
+| | Boards, timesheets, invoices and performance reports | Not researched | Out of scope |
 | | Mail, chat, and tasks collected from many services | Not researched | Out of scope |
 | | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |
 | | Create its Vaultwarden item in the same review | Not found | Phase 4 |

@@ -19,6 +19,23 @@ setup. Everything except the Claude features works without Claude.
 in [docs/adr/](docs/adr/). An ADR with status `proposed` is not a decision:
 do not build on it as if it were accepted, and only a maintainer accepts it.
 
+## Scope test
+
+**Leyline knows what happened in connections. A task tracker knows why the
+work was done and who is responsible.** A convenient, manual connection manager
+comes first. Every addition is optional and must not delay it.
+
+Before proposing a feature outside the core (connections, the knowledge needed
+to work on them, and Claude's help with that work), ask:
+
+1. Does it come directly from work on a connection?
+2. Does Leyline have data for it that the other tool does not have?
+3. Is sending the result to that tool enough, without building another module?
+
+**If any answer is no, it does not belong in Leyline.** Tell the user instead
+of adding it. Boards, sprints, assigning tasks, schedules, invoices,
+performance reports, full timesheets, a wiki, and mail or chat are out of scope.
+
 ## Two promises
 
 1. **Writes that Leyline recognises need a person's approval in the native UI.** This covers typed device changes, vault and workspace changes, and publishing. There is no automatic exception: Leyline also only proposes changes to facts that it reads ([ADR 0016](docs/adr/0016-current-state-and-history.md)). Controlling a web panel or console needs an approved plan, but Leyline cannot know the effect of each click. Under a read grant, SSH diagnosis can run any command, and Leyline cannot tell whether a command only reads.

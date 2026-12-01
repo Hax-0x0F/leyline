@@ -17,6 +17,7 @@ which tools are available, which secrets they get and what needs approval.
 - Each connector gets only its own secrets, from a vault, and a profile for one space. Remote services use their own OAuth login or a token. Leyline keeps it in a vault or the system keychain, never in shared data.
 - **For services other than devices, Leyline connects only to task trackers, and this is optional.** The user can open a task from a link or a simple list of their own tasks. Its text and comments can be a starting point for work, after the user confirms the space. Comments and status changes are drafted first, and sent only after approval. Once the connector is ready, all of this also works without Claude. Until then, the user copies the text by hand.
 - **Mail, chat, calendars, and collecting or ranking tasks from many services are out of scope.** Users can do that in other tools, then paste a link or describe the work.
+- Optional work summaries can be copied to a tracker. Sending them, or time entries, is not part of the first version ([ADR 0019](0019-work-summaries.md)).
 - Leyline does not copy or synchronise task lists. It keeps only a link to the task being worked on. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
 
 ### Keeping token use low

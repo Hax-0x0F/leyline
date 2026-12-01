@@ -20,6 +20,8 @@ __pycache__/
 *~
 
 # --- Local data and secrets: never in this repo ---
+# Private handoff notes between sessions (AGENTS.md).
+/handoff/
 .env
 .env.*
 !.env.example

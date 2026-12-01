@@ -1,2 +1,2 @@
 [codespell]
-skip = .git,target,build,dist,*.lock
+skip = .git,handoff,target,build,dist,*.lock

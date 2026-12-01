@@ -47,6 +47,18 @@ connector's private code, or a submodule.
 - No live devices without explicit consent from the person responsible for that device. Prototypes use the disposable environments in [docs/testing.md](docs/testing.md): Docker, RouterOS CHR, and Windows and Linux on KVM.
 - Royal TSX is analysed by behaviour only: its UI, documentation, scripting dictionary and exports of synthetic data. Do not decompile it. Never use its name, icons or other assets in the product.
 
+## Handoff
+
+`handoff/` in the main checkout holds **private, local notes** between
+sessions: current state, agreements and next steps. Git ignores it, and
+`scripts/check.sh` fails if anything in it is tracked. If
+`handoff/HANDOFF.md` exists, the coordinator reads it before the roadmap, and
+updates it when the state changes. Check live state before acting on it.
+
+- Never commit the notes or copy their private details into tracked files, briefs, issues or merge requests. The coordinator can give a task agent a detail it needs, such as a test host, directly in its prompt.
+- Task worktrees do not have this folder, and task agents do not read it. They get what they need in their brief.
+- No passwords, keys or tokens, not even here. Design decisions belong in the ADRs, not in the notes.
+
 ## Language
 
 Everything in the repo is in English. User-facing strings are localised
@@ -63,6 +75,7 @@ Everything in the repo is in English. User-facing strings are localised
 ## Layout
 
 ```text
+handoff/         private local notes, ignored by Git
 docs/            roadmap, ADRs, feature matrix, data model, threat model,
                  prototypes, test environments
 schema/v0/       draft JSON Schema with valid and invalid examples

@@ -86,6 +86,8 @@ def may_hold_objects(name: str) -> bool:
 def boundary_problems(name: str) -> list[str]:
     path = Path(name)
     found = []
+    if path.parts[0] == "handoff":
+        found.append("private handoff notes must not be tracked")
     if path.name == ".gitmodules":
         found.append("submodules are not allowed")
     is_workspace = path.suffix.lower() == ".leyline" or path.name.lower() in {"leyline.yml", "leyline.yaml"}

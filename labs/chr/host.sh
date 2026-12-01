@@ -12,9 +12,14 @@ CHR_SHA256=fc690ac62f0244586baafeb6fc886f277a371ec31b6e7cccb61d237e848cdb6e
 # Alpine 3.24.4, a Docker Official Image.
 BASE_IMAGE=docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 QEMU_IMAGE=localhost/leyline-lab-qemu:1
-QEMU_PACKAGES=(qemu-system-x86_64=11.0.5-r0 qemu-img=11.0.5-r0 socat=1.8.1.3-r0 iproute2-minimal=7.0.0-r0 ethtool=7.0-r0)
+QEMU_PACKAGE=qemu-system-x86_64=11.0.5-r0
+QEMU_PACKAGES=("$QEMU_PACKAGE" qemu-img=11.0.5-r0 socat=1.8.1.3-r0 iproute2-minimal=7.0.0-r0 ethtool=7.0-r0)
 CLIENT_IMAGE=localhost/leyline-lab-client:1
 CLIENT_PACKAGES=(openssh-client-default=10.3_p1-r2 sshpass=1.10-r0 curl=8.23.0-r0 openssl=3.5.10-r0)
+# The guest of prototype 3. Its package versions are in routes.sh.
+ROUTES_IMAGE=localhost/leyline-lab-routes:1
+ROUTES_BUILD=leyline-lab-routes-build
+ROUTES_GUEST=leyline-lab-routes-guest
 
 ROUTER=192.0.2.1
 CLIENT=192.0.2.2
@@ -22,8 +27,8 @@ LABEL=leyline.lab.id
 SITES="a b"
 # Every container and image that the lab creates, and nothing else. Within a
 # site, the client goes last, because the others use its namespace.
-CONTAINERS=(leyline-lab-build leyline-lab-{a,b}-{setup,disks,router,wire,client})
-IMAGES=("$QEMU_IMAGE" "$CLIENT_IMAGE")
+CONTAINERS=(leyline-lab-build "$ROUTES_BUILD" "$ROUTES_GUEST" leyline-lab-{a,b}-{setup,disks,router,wire,client})
+IMAGES=("$QEMU_IMAGE" "$CLIENT_IMAGE" "$ROUTES_IMAGE")
 
 GB=1000000000
 MIN_START=$((25 * GB))
@@ -49,9 +54,15 @@ name() { echo "leyline-lab-$1-$2"; }
 running() {
   [ "$(pod container inspect -f "{{.State.Running}} {{index .Config.Labels \"$LABEL\"}}" "$1" 2>/dev/null)" = "true $ID" ]
 }
+own_id() { pod ps -aq --filter "name=^$1\$" --filter "label=$LABEL=$ID"; }
+# True only if Podman could be asked. A stopped container still counts.
+gone() {
+  local ids
+  ids=$(own_id "$1") && [ -z "$ids" ]
+}
 remove() {
   local ids
-  ids=$(pod ps -aq --filter "name=^$1\$" --filter "label=$LABEL=$ID")
+  ids=$(own_id "$1")
   [ -z "$ids" ] || pod rm -f -t 0 "$ids" >/dev/null
 }
 # Never by force. Without --no-prune, Podman also removes untagged parents.
@@ -196,6 +207,13 @@ fetch_chr() {
   [ "$(unzip -l "$zip" | awk 'END { print $1 }')" -le $((256 * 1024 * 1024)) ] || die "the image in chr.zip is too large"
 }
 
+pull_base() {
+  if ! pod image exists "$BASE_IMAGE"; then
+    touch "$LAB/base-image-pulled"
+    pod pull -q "$BASE_IMAGE" >/dev/null
+  fi
+}
+
 # An interrupted "podman build" can leave an unlabelled container behind.
 # A named, labelled container that is then committed cannot.
 build_image() {
@@ -204,10 +222,7 @@ build_image() {
   remove "$builder"
   if pod image exists "$image"; then return 0; fi
   guard $((2 * GB))
-  if ! pod image exists "$BASE_IMAGE"; then
-    touch "$LAB/base-image-pulled"
-    pod pull -q "$BASE_IMAGE" >/dev/null
-  fi
+  pull_base
   say "building $image"
   pod run --name "$builder" --label "$LABEL=$ID" --pull=never --log-driver none \
     --memory 1g --pids-limit 128 "$BASE_IMAGE" apk add --no-cache -q "$@" >/dev/null
@@ -472,9 +487,23 @@ reset_all() {
   start_all
 }
 
+# Only one of the guest and the routers can run at a time. "up" removes a guest
+# that an interrupted command left, and other commands refuse to start.
+refuse_guest() { gone "$ROUTES_GUEST" || die "the guest may still be there, run down first"; }
+refuse_routers() {
+  local site part
+  for site in $SITES; do
+    for part in client wire router; do
+      gone "$(name "$site" "$part")" || die "lab-$site may still be there, run down first"
+    done
+  done
+}
+
 remove_helpers() {
   local site
   remove leyline-lab-build
+  remove "$ROUTES_BUILD"
+  remove "$ROUTES_GUEST"
   for site in $SITES; do
     remove "$(name "$site" setup)"
     remove "$(name "$site" disks)"
@@ -512,9 +541,11 @@ cmd_status() {
     if [ -f "$LAB/$site/configured.qcow2" ]; then state="set up"; fi
     say "lab-$site: $state"
   done
-  # Every container of this lab, also one that an interrupted command left.
+  # Everything with this lab's id, also what an interrupted command left.
   say "containers:"
   pod ps -a --filter "label=$LABEL=$ID" --format '  {{.Names}} {{.State}}'
+  say "images:"
+  pod images -a --filter "label=$LABEL=$ID" --format '  {{.Repository}}:{{.Tag}} {{.ID}}'
 }
 
 cmd_down() {
@@ -528,6 +559,7 @@ cmd_down() {
 cmd_reset() {
   check_host
   open_lab
+  refuse_guest
   reset_all
 }
 
@@ -600,5 +632,5 @@ main() {
   trap 'exit 143' TERM
   local command=$1
   shift
-  "cmd_$command" "$@"
+  "cmd_${command//-/_}" "$@"
 }

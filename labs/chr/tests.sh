@@ -232,12 +232,15 @@ process_data() {
 }
 
 metadata() {
-  local id site
+  local id image site
   for id in $(lab_containers); do
     pod inspect "$id"
     if [ "$(pod inspect -f '{{.HostConfig.LogConfig.Type}}' "$id")" != none ]; then pod logs "$id" 2>&1; fi
   done
-  pod image inspect "${IMAGES[@]}"
+  # A lab can exist without the guest image.
+  for image in "${IMAGES[@]}"; do
+    if pod image exists "$image"; then pod image inspect "$image"; fi
+  done
   for site in $SITES; do ros "$site" /log/print; done
 }
 
@@ -300,6 +303,7 @@ cmd_test() {
   local site part containers
   check_host
   open_lab
+  refuse_guest
   for site in $SITES; do
     for part in client wire router; do
       running "$(name "$site" "$part")" || die "the lab is not running, run up first"

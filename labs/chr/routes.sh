@@ -1,0 +1,228 @@
+# shellcheck shell=bash
+# Step 1 of prototype 3: builds the Linux guest and checks it alone, without a
+# network card. Uses the functions in host.sh and tests.sh. lab.sh adds
+# guest.sh as GUEST_INIT.
+
+# Alpine's linux-virt is the long-term kernel 6.18, built for virtual machines.
+KERNEL_PACKAGE=linux-virt=6.18.66-r0
+GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-minimal=7.0.0-r0 nftables=1.1.6-r1)
+
+# Runs in the build container, with the build id, guest.sh, the QEMU package
+# and the guest's packages. The guest is the container's own Alpine system as
+# one initramfs, so it needs no disk and all of its files are in RAM. QEMU is
+# installed afterwards, so it is only in the image. apk checks the signatures
+# of its indexes with the keys in the base image.
+GUEST_BUILD=$(
+  cat <<'END'
+set -o pipefail
+build=$1 init=$2 qemu=$3
+shift 3
+installed() { apk list --installed --repositories-file /dev/null | sort; }
+
+apk add --no-cache -q "$@"
+installed >/tmp/guest-packages
+mkdir /guest /tmp/root
+cd /
+cp -a bin etc lib root sbin usr var /tmp/root
+cp boot/vmlinuz-virt /guest/vmlinuz
+cd /tmp/root
+mkdir dev proc run sys tmp
+# Podman makes these three, and they can describe the host.
+rm -f etc/hosts etc/hostname etc/resolv.conf
+printf '%s\n' "$build" >build-id
+printf '%s\n' "$init" >init
+chmod 755 init
+find . | cpio -o -H newc | gzip >/guest/initramfs
+gzip -dc </guest/initramfs | cpio -t | grep -Ex '(\./)?init' >/dev/null
+cd /guest
+rm -r /tmp/root
+
+apk add --no-cache -q "$qemu"
+installed >/tmp/image-packages
+{
+  echo "build $build"
+  for file in vmlinuz initramfs; do
+    [ -s "$file" ]
+    echo "file $file: $(($(wc -c <"$file"))) bytes, SHA-256 $(sha256sum <"$file" | cut -d ' ' -f 1)"
+  done
+  sed 's/^/guest package: /' /tmp/guest-packages
+  grep -vxFf /tmp/guest-packages /tmp/image-packages | sed 's/^/image only: /'
+} >record
+for pin in "$@"; do
+  grep -F "guest package: ${pin%%=*}-${pin#*=} " record >/dev/null
+done
+grep -F "image only: ${qemu%%=*}-${qemu#*=} " record >/dev/null
+rm /tmp/guest-packages /tmp/image-packages
+echo "guest build complete"
+END
+)
+
+# Changes with the pins, the build script and guest.sh.
+guest_build_id() {
+  printf '%s\n' "$BASE_IMAGE" "$QEMU_PACKAGE" "${GUEST_PACKAGES[@]}" "$GUEST_BUILD" "$GUEST_INIT" |
+    sha256sum | cut -d ' ' -f 1
+}
+
+# Like build_image. The image gets its name only in the commit, after the whole
+# build has passed. Podman enforces the time limit, even if this script dies.
+build_guest() {
+  local last
+  if pod image exists "$ROUTES_IMAGE"; then
+    say "the guest image already exists and is kept"
+    return 0
+  fi
+  guard $((2 * GB))
+  pull_base
+  say "building $ROUTES_IMAGE"
+  last=$(pod run --name "$ROUTES_BUILD" --label "$LABEL=$ID" --pull=never --restart no --timeout 900 \
+    --security-opt no-new-privileges --log-driver none \
+    --cpus 1 --memory 1g --memory-swap 1g --pids-limit 128 "$BASE_IMAGE" \
+    sh -euc "$GUEST_BUILD" sh "$(guest_build_id)" "$GUEST_INIT" "$QEMU_PACKAGE" "${GUEST_PACKAGES[@]}" |
+    tail -n 1) || die "the guest build failed, so there is no guest image"
+  [ "$last" = "guest build complete" ] || die "the guest build did not finish, so there is no guest image"
+  pod commit -q --change "LABEL $LABEL=$ID" "$ROUTES_BUILD" "$ROUTES_IMAGE" >/dev/null
+  pod rm "$ROUTES_BUILD" >/dev/null
+}
+
+# Prints what the build recorded, from a short container without a network.
+show_guest() {
+  local record
+  record=$(pod run --rm --name "$ROUTES_GUEST" --label "$LABEL=$ID" --pull=never --timeout 30 \
+    --network none --cap-drop all --security-opt no-new-privileges --read-only \
+    --log-driver none --memory 64m --memory-swap 64m --pids-limit 16 \
+    "$ROUTES_IMAGE" cat /guest/record) || die "could not read the record in the guest image"
+  say "$record"
+  say "image: $(pod image inspect -f '{{.Id}}, {{.Size}} bytes' "$ROUTES_IMAGE")"
+  [[ $record == "build $(guest_build_id)"$'\n'* ]] ||
+    die "the guest image has other pins or scripts, run routes-remove and then routes-build"
+}
+
+# --- The guest's answer --------------------------------------------------------
+
+# From a log on stdin, prints the lines between the markers. It fails unless
+# each marker is there exactly once, in the right order.
+guest_answer() {
+  awk '
+    $0 == "leyline-guest begin" { begins++; inside = 1; next }
+    $0 == "leyline-guest end" { ends++; inside = 0; next }
+    inside { print }
+    END { exit !(begins == 1 && ends == 1 && !inside) }'
+}
+only_known_lines() { # ANSWER
+  awk '
+    /^package [^ ]+ [^ ]+$/ { next }
+    /^(build|kernel|memory-kb|disk-mounts|links-before|wireguard|tun|netns|nftables|links-after) [^ ]/ { next }
+    { unknown = 1 }
+    END { exit unknown }' <<<"$1"
+}
+value() { # ANSWER KEY: fails unless there is exactly one line with this key
+  awk -v key="$2" '
+    $1 == key { count++; found = substr($0, length(key) + 2) }
+    END { if (count != 1) exit 1; print found }' <<<"$1"
+}
+has_value() { # ANSWER KEY VALUE
+  local found
+  found=$(value "$1" "$2") && [ "$found" = "$3" ]
+}
+has_package() { # ANSWER NAME=VERSION
+  awk -v name="${2%%=*}" -v version="${2#*=}" '
+    $1 == "package" && $2 == name { count++; same = ($3 "" == version "") }
+    END { exit !(count == 1 && same) }' <<<"$1"
+}
+memory_fits() { # ANSWER: total and available memory, and at most 768 MiB
+  local memory
+  memory=$(value "$1" memory-kb) || return 1
+  [[ $memory =~ ^([1-9][0-9]{0,8})\ ([1-9][0-9]{0,8})$ ]] || return 1
+  [ "${BASH_REMATCH[1]}" -le $((768 * 1024)) ] && [ "${BASH_REMATCH[2]}" -le "${BASH_REMATCH[1]}" ]
+}
+
+# check_guest STATE LOG: every check must get one clear answer to pass.
+check_guest() {
+  local answer pin key version=${KERNEL_PACKAGE#*=}
+  check "the guest turns itself off in time, and QEMU reports no error" [ "$1" = "exited 0" ]
+  if answer=$(guest_answer <<<"$2"); then
+    result PASS "the guest's answer is complete"
+  else
+    result FAIL "the guest's answer is complete"
+    answer=""
+  fi
+  check "the answer has only expected lines" only_known_lines "$answer"
+  check "the image has the current pins and scripts" has_value "$answer" build "$(guest_build_id)"
+  # Alpine's release name for 1.2.3-r4 is 1.2.3-4-virt.
+  version=${version%-r*}-${version##*-r}-virt
+  check "the running kernel is $version" has_value "$answer" kernel "$version"
+  for pin in "${GUEST_PACKAGES[@]}"; do
+    check "the guest has $pin" has_package "$answer" "$pin"
+  done
+  check "the guest has at most 768 MiB of memory" memory_fits "$answer"
+  check "the guest has no file system on a disk" has_value "$answer" disk-mounts 0
+  check "the guest has only lo before the checks, so no network card" has_value "$answer" links-before lo
+  for key in wireguard tun netns nftables; do
+    check "$key: created, seen, removed and gone" has_value "$answer" "$key" ok
+  done
+  check "the guest has only lo after the checks" has_value "$answer" links-after lo
+  say "guest memory in KiB, total and available: $(value "$answer" memory-kb || echo "no clear answer")"
+}
+
+# --- Commands ------------------------------------------------------------------
+
+cmd_routes_build() {
+  check_host
+  init_lab
+  refuse_routers
+  remove_helpers
+  build_guest
+  show_guest
+}
+
+cmd_routes_check() {
+  local state log errors end
+  check_host
+  open_lab
+  refuse_routers
+  remove_helpers
+  pod image exists "$ROUTES_IMAGE" || die "there is no guest image, run routes-build first"
+  guard $((GB / 10))
+  say "starting the guest without a network card, for at most 60 s"
+  # The console shows only the most serious kernel messages. After a panic,
+  # the kernel restarts at once, and -no-reboot makes QEMU end instead.
+  # Podman stops the guest after 90 s, even if this script dies.
+  pod run -d --name "$ROUTES_GUEST" --label "$LABEL=$ID" --pull=never --restart no --timeout 90 \
+    --network none --device /dev/kvm \
+    --cap-drop all --security-opt no-new-privileges --read-only \
+    --cpus 1 --memory 960m --memory-swap 960m --pids-limit 64 \
+    --log-driver k8s-file --log-opt max-size=1mb "$ROUTES_IMAGE" \
+    qemu-system-x86_64 -nodefaults -no-user-config -display none -nic none -no-reboot \
+    -machine q35,accel=kvm -cpu host -smp 1 -m 768 \
+    -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
+    -kernel /guest/vmlinuz -initrd /guest/initramfs \
+    -append "console=ttyS0 loglevel=1 panic=-1" -serial stdio >/dev/null
+  end=$((SECONDS + 60))
+  while running "$ROUTES_GUEST" && [ "$SECONDS" -lt "$end" ]; do sleep 1; done
+  state=$(pod container inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$ROUTES_GUEST") || state=unknown
+  # Only stdout is the guest's console. QEMU's own messages are on stderr.
+  log=$(pod logs "$ROUTES_GUEST" 2>/dev/null | LC_ALL=C tr -cd '[:print:]\n') || log=""
+  errors=$(pod logs "$ROUTES_GUEST" 2>&1 >/dev/null | LC_ALL=C tr -cd '[:print:]\n') || errors="could not read them"
+  remove "$ROUTES_GUEST"
+  check_guest "$state" "$log"
+  check "the guest's container is removed" gone "$ROUTES_GUEST"
+  say "$FAILED check(s) failed"
+  if [ "$FAILED" -gt 0 ]; then
+    say "container state: $state"
+    say "end of QEMU's messages:"
+    tail -n 5 <<<"$errors"
+    say "end of the guest's console:"
+    tail -n 40 <<<"$log"
+    return 1
+  fi
+}
+
+# Removes only what routes-build and routes-check create.
+cmd_routes_remove() {
+  open_lab
+  remove "$ROUTES_BUILD"
+  remove "$ROUTES_GUEST"
+  remove_image "$ROUTES_IMAGE"
+  if pod image exists "$ROUTES_IMAGE"; then die "the guest image is still there"; fi
+  say "the guest image is removed; the routers and the other images are kept"
+}

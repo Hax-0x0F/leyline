@@ -4,13 +4,13 @@
 set -eu
 
 usage() {
-  echo "usage: lab.sh preflight|up|status|test|reset|down|destroy [--yes]" >&2
+  echo "usage: lab.sh preflight|up|status|test|reset|down|destroy [--yes]|routes-build|routes-check|routes-remove" >&2
   exit 2
 }
 
 [ $# -ge 1 ] || usage
 case "$1" in
-  preflight | up | status | test | reset | down) [ $# -eq 1 ] || usage ;;
+  preflight | up | status | test | reset | down | routes-build | routes-check | routes-remove) [ $# -eq 1 ] || usage ;;
   destroy) [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --yes ]; } || usage ;;
   *) usage ;;
 esac
@@ -19,7 +19,11 @@ dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 # The host gets the program on stdin, so nothing has to be copied to it.
 program() {
-  cat "$dir/host.sh" "$dir/tests.sh"
+  cat "$dir/host.sh" "$dir/routes.sh" "$dir/tests.sh"
+  # guest.sh runs in the guest, so the host gets it as text.
+  echo "GUEST_INIT=\$(cat <<'END_OF_GUEST'"
+  cat "$dir/guest.sh"
+  printf '%s\n' END_OF_GUEST ')'
   echo 'main "$@"; exit'
 }
 

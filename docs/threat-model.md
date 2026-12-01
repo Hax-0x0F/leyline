@@ -1,0 +1,35 @@
+# Threat model
+
+Scope: what Leyline protects, what it does not, and which control does it.
+Ordinary data in a session's scope, such as addresses and notes, can reach
+Claude. Users who cannot allow this should not use the Claude features. The priorities are **leaked secrets** and **costly mistakes**.
+
+| Threat | Control | Kind |
+|---|---|---|
+| A pulled change sends a password to another host | Local binding of each secret to its target; any change asks again ([0004](adr/0004-secrets.md)) | Enforced by the core |
+| Two devices share an IP address | Stable ids, route and identity checks, separate web stores; refuse when unsure ([0008](adr/0008-sessions-and-routes.md)) | Enforced by the core |
+| A pulled change runs code | No command fields; git hooks and filters off; connectors approved locally ([0003](adr/0003-workspace-data.md)) | Enforced by the core |
+| Claude writes without consent through Leyline | Claude can only propose; the approval and executor are not on its channel ([0006](adr/0006-gateway-and-plans.md)) | Enforced by the core |
+| Claude changes shared data without review | Change sets only ([0009](adr/0009-assisted-entries.md)); direct edits are blocked by the sandbox and deny rules | Change sets enforced by the core; **direct edits depend on Claude Code and prototype 1** |
+| A false or misleading find becomes a trusted entry | Status `discovered`, evidence, matching within the space, review; no automatic secret use | Review enforced by the core; the person can still be misled |
+| A new secret is stored in the wrong collection | Local mapping, shown in the review | Enforced by the core, within the user's vault permissions |
+| A vault timeout creates a duplicate item | Operation id and lookup; never an automatic second create | Enforced by the core |
+| The plan changes after approval, or is replayed | Single-use approval bound to a digest, short expiry, recheck | Enforced by the core |
+| A lost connection causes a second write | State `unknown`, then a read; never an automatic retry | Enforced by the core |
+| Claude bypasses Leyline through Bash | Claude Code's sandbox, configured per session ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass** |
+| Claude leaves the sandbox through a herdr, tmux or SSH control socket | Sockets blocked by the sandbox; variables removed ([0005](adr/0005-claude-code-sessions.md)) | **Depends on Claude Code; prototype 1 must pass** |
+| Claude reads secret files with its built-in tools | Deny rules | **Claude Code setting, not OS isolation** |
+| Instructions hidden in device output, notes or web pages | Treated as data; every write still needs approval | Limits harm, does not prevent it |
+| A secret appears in device output | Selected fields only, no full configuration exports by default, known values redacted | **Best effort** |
+| A connector or RDP parser is compromised | Separate processes without vault access | To be proved by prototype 6 |
+
+## Not protected against
+
+- A malicious program running as the same user.
+- Claude Code started outside Leyline, or with its sandbox off. If it has SSH keys, `bw` or other MCP servers, it can bypass Leyline.
+- The user's own hooks, plug-ins and status line, which run outside the sandbox. They must be trusted.
+- A password pasted into the conversation. It is already in the transcript and must be changed.
+- A person who approves a wrong plan or change set. One local approval is not two-person control.
+- A workspace reader who keeps a clone after losing access.
+- Tampering with the local audit log by the same user.
+- A small race between the last check and a write, on devices without a lock or conditional write. The approval screen says so.

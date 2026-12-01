@@ -1,0 +1,7 @@
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+# These scripts only start fixed commands and read files in this repo.
+ignore = ["S603", "S607"]

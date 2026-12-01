@@ -1,0 +1,57 @@
+# Feature matrix
+
+The Royal TSX column comes from version 6.4.5: its release notes, scripting
+dictionary, declared file types and installed plug-ins. **Seen** means one of
+those sources shows it. **Check** means it still has to be checked in the UI
+or documentation. Nothing here comes from decompiling.
+
+| Area | Feature | Royal TSX | Leyline |
+|---|---|---|---|
+| Organise | Folders and documents | Seen | Phase 2 |
+| | Stable object ids | Seen | Phase 2 |
+| | Inherited settings | Check | Phase 2, always showing where a value comes from |
+| | Tags, favourites, recent items | Check | Phase 3 |
+| | Fuzzy search | Seen | Phase 3, in a command palette |
+| | Ad hoc connection | Seen | Phase 3 |
+| | Tabs and split view | Check | Phase 3 |
+| Connect | Web | Seen | Phase 3, with a separate store per resource |
+| | Terminal (SSH) | Seen | Phase 3 |
+| | RDP | Seen | Phase 3, embedded if prototype 6 passes, otherwise external |
+| | WinBox | Check | Phase 3, external program |
+| | VNC | Seen | Phase 6 |
+| | File transfer | Seen | Phase 6 |
+| | Jump hosts | Check | Phase 3 |
+| | Route check before connecting | Check | Phase 3 |
+| Secrets | Credential objects | Seen | References only |
+| | KeePass files | Seen (file type) | Phase 2, read-only |
+| | Vaultwarden through `bw` | Check | Phase 2 |
+| Team | Shared documents | Check | Phase 2: git or a shared folder |
+| | Readable diff, conflict handling | Check | Phase 2 |
+| | Server product | Not researched | Non-goal |
+| Knowledge | Notes | Check | Phase 3, Markdown |
+| | Procedures matched to a resource | Check | Phase 3 |
+| Automate | Scripting | Seen (AppleScript) | Phase 2, CLI with JSON output |
+| | Command or key sequence tasks | Check | Not from shared data; reconsider after phase 5 |
+| | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
+| | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
+| Claude | Session scoped to a resource or space | Not found | Phase 4 |
+| | Device reads through the gateway | Not found | Phase 4 |
+| | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |
+| | Create its Vaultwarden item in the same review | Not found | Phase 4 |
+| | Add its KeePassXC entry in the same review (database edited by hand) | Not found | Phase 4, by the method prototype 8 selects |
+| | Link entries that people added to a vault by hand | Not found | Phase 4 |
+| | Draft a change for a generated inventory or database | Not found | Phase 4 |
+| | Approved device changes | Not found | Phase 5 |
+| | Change a password on a device and in its vault | Not found | Phase 6 |
+
+## Reference scenarios
+
+**Small:** one user, one site, and existing infrastructure-as-code.
+**Shared:** a team, several spaces whose address ranges overlap, and a shared
+vault. Together they must cover:
+
+- Hypervisors, virtual machines, a NAS, routers, switches, access points, management controllers (BMC) and container hosts.
+- Web panels with a private CA, SSH, Windows hosts, and WinBox.
+- Personal and shared vaults, including KeePass databases that are generated and ones that are edited by hand.
+- Existing infrastructure-as-code stays the source of truth for configuration. Leyline links to it and never becomes a second place to change it. A procedure can say that the change belongs there.
+- Inventory is imported or generated from what exists, not typed in twice.

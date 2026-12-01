@@ -1,0 +1,16 @@
+{
+  "config": {
+    "default": true,
+    // Prose is wrapped, but list items and tables may be long.
+    "MD013": false,
+    "MD024": { "siblings_only": true },
+    // Procedures have a title in their front matter and as a heading.
+    "MD025": { "front_matter_title": "" },
+    // Compact tables are allowed.
+    "MD060": false
+  },
+  "globs": ["**/*.md"],
+  // CLAUDE.md only imports AGENTS.md.
+  "ignores": ["CLAUDE.md"],
+  "gitignore": true
+}

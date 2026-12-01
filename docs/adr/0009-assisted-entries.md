@@ -1,0 +1,133 @@
+# 0009: Claude proposes entries, Leyline saves them
+
+- Status: proposed
+- Date: 2026-12-01
+
+## Context
+
+During work people find things that nobody recorded, for example a forgotten
+host. Today a person adds it by hand to the inventory and again to the vault.
+Claude should prepare all of it, with one review and **without seeing the
+password**.
+
+Requirements:
+
+- Adding Vaultwarden items by hand must keep working, next to adding them from Leyline.
+- KeePassXC databases can be generated or edited by hand. Leyline must read both, and add entries to the second kind.
+
+## Decision
+
+### Vaults stay usable by hand
+
+Leyline is never the only way to change a vault. It keeps no copy of vault
+contents as a source of truth, and needs no special naming or fields on items
+that people create. An item added, renamed or edited by hand keeps working,
+because references use ids. A new item is linked through **Link an existing
+item**. A deleted item is reported as missing.
+
+### Change sets
+
+Claude gets `find_matches`, `propose_changes` and `get_change_status`. A
+change set covers **one space** and can:
+
+- add or update resources, access entries, networks, notes and procedures,
+- request a new vault item, or a link to an existing one,
+- update the name, username or URLs of a vault item that is already linked.
+
+The core allocates ids, validates the set and shows **one review screen built
+from the stored set**: a readable file diff, the vault, collection and item
+name, and where each secret comes from. The user can edit the set or reject
+parts of it. The core checks that the remaining parts are still consistent.
+Approval follows the rules for plans ([ADR 0006](0006-gateway-and-plans.md)):
+a digest, a short expiry, single use and a recheck. Any edit needs approval of
+the edited version. Claude cannot approve or apply a change set.
+
+Claude **cannot write workspace files directly** ([ADR 0005](0005-claude-code-sessions.md)).
+Saving a change set does not commit or push, so the user still decides when
+others get it. Deleting or retiring an entry is proposed separately.
+Leyline never deletes vault items.
+
+### Found hosts
+
+1. Claude collects evidence with granted reads, for example the DHCP leases and ARP table of a router. Active scans are not inventory reads; each needs its own reviewed tool or an approved plan.
+2. `find_matches` compares the MAC address, serial number, name and address **within the space**. An address alone never proves that two entries are the same device, and randomised MAC addresses are weak evidence. Uncertain matches go to the user, never into an automatic merge.
+3. A new resource gets the status `discovered`, with the date, source and finding of each piece of evidence. Claude leaves unknown fields empty and does not guess them.
+4. A person confirms it and sets `active` and `verified`. **An unverified entry never receives a secret automatically.** Connecting still needs the route, identity and binding checks.
+
+### Where a new secret comes from
+
+Claude chooses none of the values. The user picks one option in the native UI:
+
+| Option | What happens |
+|---|---|
+| **Type it** | A secure native field passes the value straight to the vault helper |
+| **Generate it** | The vault helper generates it. This only stores a value; setting it on the device needs an approved plan |
+| **Link an existing item** | The user picks an item; Claude gets only a confirmation, not the list of items |
+| **Later** | The entry is saved without a secret, and Leyline lists it as missing |
+
+A password typed into the Claude conversation is already in its transcript,
+and Leyline cannot take it back. The app tells users to use the native field,
+and to change a password that was pasted into the conversation.
+
+### Vaultwarden
+
+- The helper sends the item to `bw create item` through **stdin**; local help (2026.11.1, checked 2026-12-01) documents this. The value is never an argument or a file. How an item is put in an organisation collection still needs a test.
+- Each space maps its vault collection and item name template **in local settings**. Pulled data cannot choose where a secret is stored. The user's vault permissions still apply.
+- The helper syncs before it reads or creates an item, so it sees changes made by hand. Before creating an item, it looks for likely duplicates and shows them to the user only.
+
+### KeePassXC
+
+Each database alias has a local mode:
+
+- **`read-only`** (default). Generated databases always use it.
+- **`add-only`**, for a database people edit by hand. It can add entries, but not change or delete them. KeePassXC, a sync tool and Leyline may all use the file. Each write needs a backup, a check for changes since the file was read, and an atomic replacement. If the file changed, Leyline reloads it and checks for duplicates again, and any change to the set needs a new review. The check and the replacement are not one atomic step, so prototype 8 must show that no change is lost.
+
+Adding entries is required, so a failed method is replaced, not dropped. Prototype 8
+tests these in order, and the first one that passes is used:
+
+1. Add directly to the database edited by hand.
+2. Add to a **separate database that only Leyline writes**. KeePassXC can open it with the main one through its `AutoOpen` group, if the test confirms this. People can read it there, but edit entries only in the main database.
+3. The user adds the entry in KeePassXC, guided by the prepared fields, and links it. Leyline writes nothing. This is the last resort, because it keeps some manual work.
+
+Shipping method 2 or 3 needs this ADR to be updated and accepted.
+
+`keepassxc-cli add` (2.8.0) can prompt for or generate a password. Its help
+does not show how to get the new entry's UUID. It also takes the entry path,
+username and URL as arguments, so these are visible to other local processes.
+
+When a database is generated, its source owns it. Leyline saves the resource
+without the secret and creates a **task for the owning system**: the suggested
+entry, without a value, and a link to the procedure. A person, or the user's
+normal Claude Code in that repository, makes the change there. After a
+rebuild, the user links the new entry.
+
+Resources with a `source` work the same way: Leyline drafts a change for the
+owning inventory and never edits the generated file. Adapters that write to
+such systems need their own ADR.
+
+### Saving in order
+
+A vault and a workspace cannot be changed in one transaction:
+
+1. Recheck the digest, the files and the matches. Record the operation locally, **without secret values**. If this fails, stop.
+2. Create the vault item with a random operation id, and record its UUID.
+3. Write the files atomically with the new reference.
+4. Show the result. The first use still needs a binding ([ADR 0004](0004-secrets.md)).
+
+If step 2 has an uncertain result, Leyline syncs, looks for the operation id,
+and **never creates a second item automatically**. One match is shown to the
+user to link; none or several mean the user decides. If step 3 fails, Leyline
+keeps the item's UUID, and only the file step can be repeated, after a new
+review if the files changed. Leyline shows an unused item but never deletes it.
+
+## Consequences
+
+- One review replaces typing the same data twice.
+- A change set can be partly done. The UI shows each step.
+- Changing a password on a device and in the vault is a separate feature in phase 6.
+
+## Rejected alternatives
+
+- **Claude edits the files and runs `bw`:** it would hold the secret, and skip the review.
+- **Saving without review:** a wrong match or name would spread to everyone who shares the workspace.
+- **Putting the password in the tool call:** it would be in the conversation.

@@ -1,0 +1,124 @@
+# AGENTS.md
+
+Instructions for every AI coding agent (and human) working in this repo.
+`CLAUDE.md` only imports this file, so put rules here and nowhere else.
+
+## Project
+
+**Leyline** is a native connection manager with shared
+knowledge and scoped Claude Code sessions, for macOS and Linux. It is a
+general-purpose project for single users and teams.
+
+**Guiding principle:** a small workspace with one user and a large one shared
+by a team are equal reference scenarios
+([features](docs/features.md#reference-scenarios)). A feature that suits only
+one of them needs a reason, and nothing may depend on one organisation's
+setup. Everything except the Claude features works without Claude.
+
+**Start every session at [docs/roadmap.md](docs/roadmap.md).** Decisions are
+in [docs/adr/](docs/adr/). An ADR with status `proposed` is not a decision:
+do not build on it as if it were accepted, and only a maintainer accepts it.
+
+## Two promises
+
+1. **No unapproved write goes through Leyline**, whether to a device, a vault or the workspace. Claude can only propose it. Only a person approves it, in the native UI, and only Leyline applies it.
+2. **A secret goes only to the target it was approved for.** Leyline offers Claude no tool that returns or accepts a secret. Shared data holds references only.
+
+Their limits are in the [threat model](docs/threat-model.md). Never describe
+best-effort redaction or a Claude Code setting as a guarantee.
+
+## The repo stays neutral
+
+- Write for any user. Describe needs and scenarios, not who asked for something or where they use it. Never mention a particular person, employer, customer or installation.
+- Defaults, examples and integrations must not assume one organisation's names, tools or processes.
+
+- No names, hosts, addresses, domains, serial numbers or vault item ids of any real person, organisation or installation. No private connector code.
+- Examples use `example.com`, the documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and made-up UUIDs.
+- No references to private repositories or local paths: this repo moves between Git servers.
+- Never read vaults, keychains, `~/.ssh` or real workspaces to develop or test. Use synthetic fixtures.
+- No live devices without explicit consent from the person responsible for that device. Prototypes use virtual machines and labs.
+- Royal TSX is analysed by behaviour only: its UI, documentation, scripting dictionary and exports of synthetic data. Do not decompile it. Never use its name, icons or other assets in the product.
+
+## Language
+
+Everything in the repo is in English. User-facing strings are localised
+(EN + PL).
+
+## Git
+
+- No AI attribution in commits or merge requests: no `Co-Authored-By` trailers and no "Generated with" footers.
+- Trunk-based: `main` is always green, branches are short-lived (`feat/…`, `fix/…`, `docs/…`, and `proto/…` for prototypes) and history is linear.
+- [Conventional Commits](https://www.conventionalcommits.org/): `feat(core): …`, `docs(adr): …`.
+- Keep CI logic in `scripts/`, so moving from Gitea to GitLab only replaces the thin CI wrapper.
+- Commit, push and create remotes only when asked.
+
+## Layout
+
+```text
+docs/            roadmap, ADRs, feature matrix, data model, threat model
+schema/v0/       draft JSON Schema with valid and invalid examples
+scripts/         entry points, run locally and by CI
+core/            Rust workspace, no UI code (planned)
+platform/macos/  Swift and AppKit shell (planned)
+platform/gnome/  gtk4-rs and libadwaita shell (planned)
+platform/kde/    Qt 6 and KDE Frameworks shell (planned)
+```
+
+## Working rules
+
+- Run `scripts/check.sh` before finishing a task. Fix what a linter finds instead of turning its rule off. An exception needs a reason next to it.
+- The neutrality check is a safety net, not a replacement for review. Put private terms that must never be committed, one per line, in `$(git rev-parse --git-common-dir)/info/neutral-denylist`. Git never commits that file, and all worktrees share it. The check never prints its terms.
+- A schema change comes with a valid example, an invalid example for each new rule, and an update to `docs/data-model.md`.
+- Shared data never gains a field that holds a command, an executable path, a secret value, or a policy that widens access.
+- Check versions, licences and vendor behaviour when they are used. Facts in the ADRs carry the date they were checked.
+
+## herdr
+
+Work on this repo runs in [herdr](https://herdr.dev), with **one worktree per
+task**. First run `test "${HERDR_ENV:-}" = 1`. If it fails, say so and do not
+control herdr. If it passes, read `herdr --skill` once per session. The
+installed binary is the authority on syntax: run a command group without a
+subcommand (`herdr worktree`, `herdr agent`) to see its commands. Never run
+bare `herdr`, and never stop the server.
+
+### Roles
+
+- **Coordinator:** the session in the main checkout. It plans with the user, writes the task briefs, starts agents, reviews their branches and reports to the user. It does not edit files in a task's worktree.
+- **Task agent:** a session whose checkout is a linked worktree. It reads this file, the roadmap, its brief and the ADRs the brief names. It works only on that task, runs `scripts/check.sh`, commits on its own branch and reports back. It never pushes, merges or starts other agents.
+
+A brief states the goal, what is out of scope, the files the task may change,
+and how to tell that it is done. Tasks that run at the same time must not
+change the same files. Decisions and ADR status changes stay with the user.
+
+### A task, step by step
+
+Starting agents uses the subscription, so the coordinator proposes the tasks
+and starts them **after the user agrees**. That consent also covers the task
+agent's local commits on its branch. It does not cover commits to `main`,
+merges, pushes or real devices. A worktree needs a commit to start from.
+
+```sh
+herdr worktree create --cwd "$PWD" --branch docs/example --base main --label ley-example --no-focus
+herdr agent start ley-example --kind claude --pane <root pane id from the response>
+herdr agent prompt ley-example "<brief>"
+herdr agent wait ley-example --timeout 7200000
+herdr agent read ley-example --source recent-unwrapped --lines 120
+```
+
+- Run the commands from the main checkout. Branches are named as in [Git](#git). Labels and agents are named `ley-<task>`, because herdr names are shared with other projects.
+- Read ids from the JSON responses and never guess them. Use `--no-focus` unless the user asks to switch.
+- Pass a model or effort, after `--`, only if the user names one.
+- After `agent prompt`, confirm with `agent get` that the agent started. Then run one `agent wait` per agent in the background. A timeout, or the state `idle` or `done`, does not prove that the task is finished: check its report, branch and checks.
+- `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust dialog for them.
+- Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
+- Review the diff and run `scripts/check.sh` in the worktree. Merge into `main` only when the user agrees, keeping the history linear.
+- After the merge, check that nothing is uncommitted, then run `herdr worktree remove --workspace <id>`. Use `--force`, or delete an unmerged branch, only with the user's consent.
+- Touch only the workspaces and agents this project created. Other projects share the same herdr server.
+
+### What never runs in herdr
+
+Any process that can reach herdr's socket can type into its panes and read
+them. Unlocked vaults, real secrets, privileged sessions and approvals stay
+**outside herdr**. Prototypes that start Claude Code under test also run
+outside it, except the test that checks whether a session can reach the herdr
+socket. That test uses a separate, throwaway herdr server.

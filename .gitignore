@@ -1,0 +1,31 @@
+# --- Build output ---
+target/
+build/
+dist/
+*.o
+*.dmg
+*.rpm
+*.xcodeproj/
+*.mo
+__pycache__/
+
+# --- macOS ---
+.DS_Store
+._*
+
+# --- IDEs / editors ---
+.idea/
+.vscode/*
+*.swp
+*~
+
+# --- Local data and secrets: never in this repo ---
+.env
+.env.*
+!.env.example
+*.kdbx
+*.keyx
+*.pem
+*.key
+*.log
+.claude/settings.local.json

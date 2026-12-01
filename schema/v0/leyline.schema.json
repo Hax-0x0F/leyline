@@ -1,0 +1,770 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leyline:schema:v0",
+  "title": "Leyline workspace object, version 0 (draft)",
+  "description": "One YAML file, or the front matter of one procedure. Shared data only: no secret values, commands, executable paths or approvals.",
+  "type": "object",
+  "required": [
+    "schema",
+    "kind"
+  ],
+  "properties": {
+    "schema": {
+      "const": "leyline/v0"
+    },
+    "kind": {
+      "enum": [
+        "workspace",
+        "space",
+        "location",
+        "network",
+        "route",
+        "resource",
+        "procedure"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/workspace"
+    },
+    {
+      "$ref": "#/$defs/space"
+    },
+    {
+      "$ref": "#/$defs/location"
+    },
+    {
+      "$ref": "#/$defs/network"
+    },
+    {
+      "$ref": "#/$defs/route"
+    },
+    {
+      "$ref": "#/$defs/resource"
+    },
+    {
+      "$ref": "#/$defs/procedure"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "tags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/slug"
+      }
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.:%_-]*$",
+      "description": "Host name or IP address. It cannot start with a hyphen, so it is never read as an option."
+    },
+    "user": {
+      "type": "string",
+      "pattern": "^[^\\s\\-][^\\s]*$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "secretRef": {
+      "description": "Where a secret is kept. Never the secret itself.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "database",
+            "entry"
+          ],
+          "properties": {
+            "provider": {
+              "const": "keepass"
+            },
+            "database": {
+              "$ref": "#/$defs/slug",
+              "description": "Alias that each user maps to a file."
+            },
+            "entry": {
+              "$ref": "#/$defs/uuid"
+            },
+            "field": {
+              "$ref": "#/$defs/text",
+              "default": "Password"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "item"
+          ],
+          "properties": {
+            "provider": {
+              "const": "vaultwarden"
+            },
+            "item": {
+              "$ref": "#/$defs/uuid"
+            },
+            "field": {
+              "$ref": "#/$defs/text",
+              "default": "password"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "slot"
+          ],
+          "properties": {
+            "provider": {
+              "const": "local"
+            },
+            "slot": {
+              "$ref": "#/$defs/slug",
+              "description": "Each user maps the slot to their own secret."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "fingerprint"
+          ],
+          "properties": {
+            "provider": {
+              "const": "ssh-agent"
+            },
+            "fingerprint": {
+              "type": "string",
+              "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
+            }
+          }
+        }
+      ]
+    },
+    "protocolDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "$ref": "#/$defs/user"
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "route": {
+          "$ref": "#/$defs/uuid"
+        },
+        "secret": {
+          "$ref": "#/$defs/secretRef"
+        }
+      }
+    },
+    "defaults": {
+      "description": "Values that access entries inherit, per protocol. The nearest value wins: access, location, space. The app shows where each one comes from.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ssh": {
+          "$ref": "#/$defs/protocolDefaults"
+        },
+        "rdp": {
+          "$ref": "#/$defs/protocolDefaults"
+        },
+        "winbox": {
+          "$ref": "#/$defs/protocolDefaults"
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "workspace"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "space": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "space"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "location"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name",
+        "cidr"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "network"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "cidr": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F.:]+/[0-9]{1,3}$",
+          "description": "The same range may appear in several spaces."
+        },
+        "vlan": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4094
+        },
+        "location": {
+          "$ref": "#/$defs/uuid"
+        },
+        "route": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        }
+      }
+    },
+    "route": {
+      "description": "Describes a path. It never says how to bring the path up.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name",
+        "type"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "route"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "enum": [
+            "direct",
+            "jump",
+            "external"
+          ]
+        },
+        "jump": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resource",
+            "access"
+          ],
+          "properties": {
+            "resource": {
+              "$ref": "#/$defs/uuid"
+            },
+            "access": {
+              "$ref": "#/$defs/slug"
+            }
+          }
+        },
+        "profile": {
+          "$ref": "#/$defs/slug",
+          "description": "Name that each user maps to a local route check."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "jump"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "jump"
+            ]
+          },
+          "else": {
+            "properties": {
+              "jump": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "external"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "profile"
+            ]
+          },
+          "else": {
+            "properties": {
+              "profile": false
+            }
+          }
+        }
+      ]
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "protocol"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug",
+          "description": "Unique within the resource. It does not change when the label does."
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "protocol": {
+          "enum": [
+            "web",
+            "ssh",
+            "rdp",
+            "winbox",
+            "mcp"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/host",
+          "description": "Overrides the resource address."
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://[^\\s@/?#]+([/?#][^\\s]*)?$",
+          "description": "No user name or password in the URL."
+        },
+        "user": {
+          "$ref": "#/$defs/user"
+        },
+        "route": {
+          "$ref": "#/$defs/uuid"
+        },
+        "connector": {
+          "$ref": "#/$defs/slug",
+          "description": "Name of a connector that each user approves locally."
+        },
+        "secret": {
+          "$ref": "#/$defs/secretRef"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "web"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "host": false,
+              "port": false
+            }
+          },
+          "else": {
+            "properties": {
+              "url": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "mcp"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "connector"
+            ]
+          },
+          "else": {
+            "properties": {
+              "connector": false
+            }
+          }
+        }
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "name",
+        "type"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "resource"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "enum": [
+            "device",
+            "service"
+          ]
+        },
+        "category": {
+          "$ref": "#/$defs/slug",
+          "description": "Free, for example server, vm, switch, nas, bmc or tenant."
+        },
+        "platform": {
+          "$ref": "#/$defs/slug",
+          "description": "Matches procedures, for example routeros or debian."
+        },
+        "version": {
+          "$ref": "#/$defs/text"
+        },
+        "model": {
+          "$ref": "#/$defs/text"
+        },
+        "serial": {
+          "$ref": "#/$defs/text"
+        },
+        "macs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2}:){5}[0-9a-f]{2}$"
+          }
+        },
+        "status": {
+          "enum": [
+            "discovered",
+            "active",
+            "planned",
+            "retired"
+          ],
+          "default": "active",
+          "description": "discovered: found, but not yet confirmed by a person."
+        },
+        "verified": {
+          "type": "string",
+          "format": "date",
+          "description": "When a person last confirmed the entry."
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "location": {
+          "$ref": "#/$defs/uuid"
+        },
+        "parent": {
+          "$ref": "#/$defs/uuid",
+          "description": "For example the hypervisor of a virtual machine."
+        },
+        "address": {
+          "$ref": "#/$defs/host"
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/access"
+          }
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        },
+        "source": {
+          "description": "Set when another system owns this data. The app then treats the file as read-only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "system",
+            "key"
+          ],
+          "properties": {
+            "system": {
+              "$ref": "#/$defs/slug"
+            },
+            "key": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "discovered"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "evidence"
+        ],
+        "properties": {
+          "verified": false
+        }
+      }
+    },
+    "procedure": {
+      "description": "Front matter of a Markdown procedure. It gives no permission, and its text never runs by itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "title",
+        "effect",
+        "owner"
+      ],
+      "properties": {
+        "schema": true,
+        "kind": {
+          "const": "procedure"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "effect": {
+          "enum": [
+            "read",
+            "change",
+            "destructive"
+          ],
+          "description": "What the procedure says it does. It is never used to grant access."
+        },
+        "owner": {
+          "$ref": "#/$defs/text"
+        },
+        "applies_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "platforms": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/slug"
+              }
+            },
+            "versions": {
+              "$ref": "#/$defs/text",
+              "description": "Text for people, for example 7.x."
+            },
+            "resources": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/uuid"
+              }
+            },
+            "tags": {
+              "$ref": "#/$defs/tags"
+            }
+          }
+        },
+        "extends": {
+          "$ref": "#/$defs/uuid",
+          "description": "A shared procedure that this one adds local differences to."
+        },
+        "checked": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "date",
+            "environment"
+          ],
+          "properties": {
+            "date": {
+              "type": "string",
+              "format": "date"
+            },
+            "environment": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        }
+      }
+    },
+    "evidence": {
+      "description": "What was seen, where and when. Data only, never an instruction.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "source",
+        "finding"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "source": {
+          "$ref": "#/$defs/text",
+          "description": "For example: DHCP leases of router01."
+        },
+        "resource": {
+          "$ref": "#/$defs/uuid",
+          "description": "The resource it was read from."
+        },
+        "finding": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    }
+  }
+}

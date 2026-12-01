@@ -121,6 +121,16 @@ test_identity() {
   refuse "the certificates are not the same" [ "$(cat "$LAB/identity/a.tls")" = "$(cat "$LAB/identity/b.tls")" ]
 }
 
+# capabilities SITE PART: the name and the effective capabilities of the main
+# process of one of the lab's own containers.
+capabilities() {
+  local container pid
+  container=$(name "$1" "$2")
+  running "$container" || return 1
+  pid=$(pod container inspect -f '{{.State.Pid}}' "$container") || return 1
+  awk '/^(Name|CapEff):/ { printf "%s ", $2 }' "/proc/$pid/status"
+}
+
 test_separation() {
   local site other
   for site in $SITES; do
@@ -130,6 +140,12 @@ test_separation() {
       [ "$(in_client "$site" 'grep -c "^[^[:space:]]*[[:space:]]00000000[[:space:]]" /proc/net/route' </dev/null)" = 0 ]
     check "client $site has no capabilities" \
       [ "$(in_client "$site" 'sed -n "s/^CapEff:[[:space:]]*//p" /proc/self/status' </dev/null)" = 0000000000000000 ]
+    # NET_ADMIN is bit 12 and NET_RAW is bit 13.
+    check "wire $site (socat) has exactly NET_ADMIN and NET_RAW" \
+      [ "$(capabilities "$site" wire)" = "socat 0000000000003000 " ]
+    # Linux cuts process names to 15 characters.
+    check "router $site (QEMU) has no capabilities" \
+      [ "$(capabilities "$site" router)" = "qemu-system-x86 0000000000000000 " ]
   done
   refuse "the clients do not share a network namespace" \
     [ "$(in_client a 'readlink /proc/self/ns/net' </dev/null)" = "$(in_client b 'readlink /proc/self/ns/net' </dev/null)" ]
@@ -197,10 +213,8 @@ while True:
   result "NOT TESTED" "other devices on the LAN, because the lab never contacts them"
 }
 
-lab_containers() { pod ps -aq --filter "label=$LABEL=$ID"; }
-
 # Arguments and environment of this program, its children and everything in the
-# lab's containers. Only searches read this. It is never printed.
+# lab's own containers. Only searches read this. It is never printed.
 process_data() {
   local id group pid
   {
@@ -223,7 +237,7 @@ metadata() {
     pod inspect "$id"
     if [ "$(pod inspect -f '{{.HostConfig.LogConfig.Type}}' "$id")" != none ]; then pod logs "$id" 2>&1; fi
   done
-  pod image inspect "$QEMU_IMAGE" "$CLIENT_IMAGE"
+  pod image inspect "${IMAGES[@]}"
   for site in $SITES; do ros "$site" /log/print; done
 }
 
@@ -297,6 +311,8 @@ cmd_test() {
   test_secrets
   say "memory in use:"
   mapfile -t containers < <(lab_containers)
+  # Without an id, "podman stats" would read every container on the host.
+  [ "${#containers[@]}" -gt 0 ] || die "could not list the lab's containers"
   pod stats --no-stream --format '  {{.Name}} {{.MemUsage}}' "${containers[@]}"
   test_disks
   say "disk in use: $(($(lab_bytes) / 1000000)) MB including images"

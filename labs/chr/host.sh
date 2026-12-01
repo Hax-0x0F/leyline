@@ -20,6 +20,10 @@ ROUTER=192.0.2.1
 CLIENT=192.0.2.2
 LABEL=leyline.lab.id
 SITES="a b"
+# Every container and image that the lab creates, and nothing else. Within a
+# site, the client goes last, because the others use its namespace.
+CONTAINERS=(leyline-lab-build leyline-lab-{a,b}-{setup,disks,router,wire,client})
+IMAGES=("$QEMU_IMAGE" "$CLIENT_IMAGE")
 
 GB=1000000000
 MIN_START=$((25 * GB))
@@ -50,6 +54,11 @@ remove() {
   ids=$(pod ps -aq --filter "name=^$1\$" --filter "label=$LABEL=$ID")
   [ -z "$ids" ] || pod rm -f -t 0 "$ids" >/dev/null
 }
+# Never by force. Without --no-prune, Podman also removes untagged parents.
+remove_image() {
+  [ "$(pod image inspect -f "{{index .Labels \"$LABEL\"}}" "$1" 2>/dev/null)" = "$ID" ] || return 0
+  pod rmi --no-prune "$1" >/dev/null
+}
 
 # --- Checks ------------------------------------------------------------------
 
@@ -64,7 +73,7 @@ lab_bytes() {
   local total size image
   total=0
   [ ! -d "$LAB" ] || total=$(du -sB1 "$LAB" | cut -f1)
-  for image in "$QEMU_IMAGE" "$CLIENT_IMAGE"; do
+  for image in "${IMAGES[@]}"; do
     size=$(pod image inspect -f '{{.Size}}' "$image" 2>/dev/null) || size=0
     total=$((total + size))
   done
@@ -104,18 +113,42 @@ check_lab() {
   [ -n "$ID" ] || die "the marker is not valid"
 }
 
-# Anything with our names or our label key must have our lab id.
+# Prints the kind, names and lab id of every container, image and network,
+# also of stopped containers and intermediate images. An object with several
+# names has them all in one field, so it never matches one exact name.
+# The lists are joined with &&, because set -e is off inside $(...).
+inventory() {
+  local row='def row(kind; key): [kind,
+    ([(.Names // [] | join(",")), "untagged:" + .Id[:12]] | map(select(. != ""))[0]),
+    .Labels[key] // ""] | @tsv;'
+  pod ps -a --format json | jq -r --arg key "$LABEL" "$row"' (. // [])[] | row("container"; $key)' &&
+    pod images -a --format json | jq -r --arg key "$LABEL" "$row"' (. // [])[] | row("image"; $key)' &&
+    pod network ls --format json |
+    jq -r --arg key "$LABEL" '(. // [])[] | ["network", .name, .labels[$key] // ""] | @tsv'
+}
+
+# From an inventory on stdin, prints what has this lab's id but is not exactly
+# something the lab creates. Containers and images inherit labels from their
+# image, so the id alone proves nothing. With "names", it also prints what uses
+# our names or label key without this lab's id.
+strangers() {
+  awk -F '\t' -v id="$ID" -v names="${1:-}" \
+    -v known=" $(printf 'container:%s ' "${CONTAINERS[@]}")$(printf 'image:%s ' "${IMAGES[@]}")" '
+    id != "" && $3 == id { if (!index(known, " " $1 ":" $2 " ")) print $1, $2; next }
+    names != "" && ($3 != "" || $2 ~ /(^|[\/,])leyline-lab-/) { print $1, $2 }'
+}
+
 check_clashes() {
-  local clash
-  clash=$(
-    {
-      pod ps -a --format json | jq -r '.[] | [.Names[0], .Labels["'$LABEL'"] // ""] | @tsv'
-      pod network ls --format json | jq -r '.[] | [.name, .labels["'$LABEL'"] // ""] | @tsv'
-      pod images --format json | jq -r '.[] | .Labels["'$LABEL'"] as $l | (.Names // [""])[] | [., $l // ""] | @tsv'
-    } | awk -F '\t' -v id="$ID" '
-      ($1 ~ /(^|\/)leyline-lab-/ || $2 != "") && (id == "" || $2 != id) { print $1 }'
-  )
-  [ -z "$clash" ] || die "another lab or a name clash, nothing was changed: $(echo "$clash" | tr '\n' ' ')"
+  local objects clash
+  objects=$(inventory) || die "could not list the containers, images and networks"
+  clash=$(strangers names <<<"$objects") || die "could not check the containers, images and networks"
+  [ -z "$clash" ] || die "another lab, a name clash or something the lab did not create, nothing was changed: ${clash//$'\n'/, }"
+}
+
+# Ids of the lab's own containers: an exact name and the label.
+lab_containers() {
+  pod ps -a --format json | jq -r --arg key "$LABEL" --arg id "$ID" '(. // [])[] |
+    select(.Labels[$key] == $id and (.Names // [] | join(",") | IN($ARGS.positional[]))) | .Id' --args "${CONTAINERS[@]}"
 }
 
 lock() {
@@ -498,52 +531,62 @@ cmd_reset() {
   reset_all
 }
 
-# True if this lab pulled the base image and nothing else uses it.
+# True if this lab pulled the base image and no other image or container uses
+# it. It ignores what has this lab's id, so check for strangers first. If
+# anything cannot be read, the base image stays.
 base_is_ours() {
-  local layer ids
+  local base layer list ids images containers
   [ -f "$LAB/base-image-pulled" ] && pod image exists "$BASE_IMAGE" || return 1
-  [ "$(pod image inspect "$BASE_IMAGE" | jq '.[0].RepoTags | length')" -eq 0 ] || return 1
-  layer=$(pod image inspect "$BASE_IMAGE" | jq -r '.[0].RootFS.Layers[0]')
-  mapfile -t ids < <(pod images -aq | sort -u)
-  [ "$(pod image inspect "${ids[@]}" | jq --arg layer "$layer" --arg id "$ID" \
-    "[.[] | select(.RootFS.Layers[0] == \$layer and .Labels[\"$LABEL\"] != \$id)] | length")" -eq 1 ]
+  base=$(pod image inspect "$BASE_IMAGE") || return 1
+  [ "$(jq '.[0].RepoTags | length' <<<"$base")" -eq 0 ] || return 1
+  layer=$(jq -r '.[0].RootFS.Layers[0]' <<<"$base")
+  containers=$(pod ps -a --format json) || return 1
+  [ "$(jq --arg base "$(jq -r '.[0].Id' <<<"$base")" --arg key "$LABEL" --arg id "$ID" \
+    '[(. // [])[] | select(.ImageID == $base and .Labels[$key] != $id)] | length' <<<"$containers")" = 0 ] || return 1
+  list=$(pod images -aq) || return 1
+  mapfile -t ids < <(sort -u <<<"$list")
+  images=$(pod image inspect "${ids[@]}") || return 1
+  [ "$(jq --arg layer "$layer" --arg key "$LABEL" --arg id "$ID" \
+    '[.[] | select(.RootFS.Layers[0] == $layer and .Labels[$key] != $id)] | length' <<<"$images")" = 1 ]
 }
 
+# From an inventory on stdin, prints the names of one kind with this lab's id.
+labelled() { awk -F '\t' -v id="$ID" -v kind="$1" '$1 == kind && $3 == id { printf "%s ", $2 }'; }
+
 cmd_destroy() {
-  local entry site containers networks images base=no
+  local entry object objects extra containers images base=no
   check_lab
   lock
   while IFS= read -r entry; do
     [[ $entry =~ ^(marker|base-image-pulled|chr\.zip(\.part)?|a|b|secrets|identity|[ab]/(base\.img(\.part)?|(work|configured|current)\.qcow2)|secrets/[ab]|identity/[ab]\.(ssh|tls))$ ]] ||
       die "the lab directory holds a file that the lab did not create: $entry"
   done < <(find "$LAB" -mindepth 1 -printf '%P\n')
-  mapfile -t containers < <(pod ps -a --filter "label=$LABEL=$ID" --format '{{.Names}}')
-  mapfile -t networks < <(pod network ls --filter "label=$LABEL=$ID" --format '{{.Name}}')
-  mapfile -t images < <(pod images --filter "label=$LABEL=$ID" --format '{{.Repository}}:{{.Tag}}')
+  objects=$(inventory) || die "could not list the containers, images and networks"
+  extra=$(strangers <<<"$objects") || die "could not check the containers, images and networks"
+  [ -z "$extra" ] || die "this lab's id is on something the lab did not create, nothing was changed: ${extra//$'\n'/, }"
+  containers=$(labelled container <<<"$objects")
+  images=$(labelled image <<<"$objects")
   if base_is_ours; then base=yes; fi
   say "lab ${ID:0:8}, to remove:"
-  say "  containers: ${containers[*]:-none}"
-  say "  networks: ${networks[*]:-none}"
-  say "  images: ${images[*]:-none}"
+  say "  containers: ${containers:-none}"
+  say "  images: ${images:-none}"
   say "  base image pulled by the lab and used by nothing else: $base"
   say "  directory: leyline-lab in the home directory"
   if [ "${1:-}" != --yes ]; then
     say "nothing was removed, run destroy --yes to remove this"
     return 0
   fi
-  # Each client goes last, because the other containers use its namespace.
-  remove_helpers
-  for site in $SITES; do
-    remove "$(name "$site" router)"
-    remove "$(name "$site" wire)"
-    remove "$(name "$site" client)"
-  done
-  [ "${#networks[@]}" -eq 0 ] || pod network rm "${networks[@]}" >/dev/null
-  [ "${#images[@]}" -eq 0 ] || pod rmi "${images[@]}" >/dev/null
-  [ "$base" = no ] || pod rmi "$BASE_IMAGE" >/dev/null
-  # The marker goes last, so an interrupted destroy can run again.
-  find "$LAB" -mindepth 1 -type f ! -path "$MARKER" -delete
-  find "$LAB" -mindepth 1 -type d -empty -delete
+  for object in "${CONTAINERS[@]}"; do remove "$object"; done
+  for object in "${IMAGES[@]}"; do remove_image "$object"; done
+  [ "$base" = no ] || pod rmi --no-prune "$BASE_IMAGE" >/dev/null
+  # Without the marker, nothing could tell whose leftovers these are.
+  objects=$(inventory) || die "could not check what is left, so the directory is kept"
+  extra=$(awk -F '\t' -v id="$ID" '$3 == id { print $1, $2 }' <<<"$objects")
+  [ -z "$extra" ] || die "something still has this lab's id, so the directory is kept: ${extra//$'\n'/, }"
+  # The marker goes last, so an interrupted destroy can run again. The check
+  # above allows no other file with its name.
+  find "${LAB:?}" -mindepth 1 -type f ! -name marker -delete
+  find "${LAB:?}" -mindepth 1 -type d -empty -delete
   rm "${LAB:?}/marker"
   rmdir "${LAB:?}"
   say "the lab is removed"

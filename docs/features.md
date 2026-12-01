@@ -26,6 +26,9 @@ or documentation. Nothing here comes from decompiling.
 | | RouterOS WebFig as the default view | Check | Phase 3 |
 | Secrets | Credential objects | Seen | References only |
 | | Personal and shared accounts, with a password, a key or both | Check | Phase 2 |
+| | SSH login with an existing Kerberos ticket or SSH certificate | Check | Phase 3, each only where it passes prototype 5 |
+| | Get or renew Kerberos tickets and SSH certificates | Check | Not planned yet |
+| | Emergency access that is never automatic | Check | Phase 3 |
 | | Login by auto, picker or manual entry | Check | Phase 3 |
 | | Insert the account password for `sudo` with a shortcut | Check | Phase 3 |
 | | KeePass files | Seen (file type) | Phase 2, read-only |

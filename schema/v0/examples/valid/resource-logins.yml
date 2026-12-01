@@ -24,6 +24,29 @@ access:
       user: service
       key: {provider: local, slot: personal-key}
       secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-333333333301}
+  - id: ssh-kerberos
+    label: Own account, Kerberos
+    protocol: ssh
+    host: server01.example.com
+    login: {account: personal, slot: admin, method: kerberos}
+  - id: ssh-certificate
+    label: Own account, SSH certificate
+    protocol: ssh
+    login: {account: personal, slot: admin, method: certificate}
+  - id: ssh-fallback
+    label: Own account, key, only over NetBird. A person chooses it
+    protocol: ssh
+    route: 11111111-1111-4111-8111-11111111110d
+    login: {account: personal, slot: admin, method: key}
+  - id: ssh-emergency
+    label: Emergency account, own key
+    protocol: ssh
+    emergency: true
+    login:
+      account: shared
+      user: root
+      key: {provider: local, slot: personal-key}
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-333333333301}
   - id: ssh-ask
     label: No suggestion, so each user's local settings or the picker decide
     protocol: ssh

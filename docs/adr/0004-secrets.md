@@ -10,7 +10,8 @@ shared one. Both must work well from the first version. A KeePass database may b
 generated from another source and must then never be edited.
 
 Teams mix personal accounts, shared accounts with a shared password, and shared
-accounts that each person opens with their own SSH key. Some systems need a
+accounts that each person opens with their own SSH key. Some use Kerberos
+tickets or short-lived SSH certificates, and many do not. Some systems need a
 password for `sudo` and others do not. Accounts are often not standardised yet,
 so people must be able to work without changing the servers or the shared data
 first.
@@ -25,7 +26,7 @@ Shared data holds references, never values:
 |---|---|---|
 | `keepass` | database alias, entry UUID, field | The alias maps to a path locally |
 | `vaultwarden` | item UUID, field | Read through `bw` by id, never by name |
-| `local` | slot name | Each person maps the slot locally: to a vault entry, Keychain or Secret Service item for a secret, or to a key in the agent for an SSH key |
+| `local` | slot name | Each person maps the slot locally: to a vault entry, Keychain or Secret Service item for a secret, or to a key or certificate in the agent for SSH |
 | `ssh-agent` | public key fingerprint | SSH keys only. The same key for everyone. Only that key is offered to the target |
 
 Names are for people. Leyline never uses one to choose a secret by itself. In
@@ -35,9 +36,11 @@ Leyline then reports a missing reference and never guesses a match.
 
 ### Accounts and logins
 
-A **login** is one account: a user name with a password, an SSH key or both.
-The key is for logging in, and the password for `sudo`, or for logging in when
-the login has no key. A password is read only when it is needed. Parts of two
+A **login** is one account and **one method** for logging in: a password, an
+SSH key, an SSH certificate or a Kerberos ticket. It can also have the
+account's password for `sudo`. None of these methods is required anywhere.
+Without a chosen method, the key is used if there is one, and otherwise the
+password. A password is read only when it is needed. Parts of two
 logins are **never combined**, for example a shared user name with someone's
 personal password. That also applies to inherited values.
 
@@ -45,9 +48,12 @@ Shared data can suggest a login:
 
 | Case | In shared data | On each person's computer |
 |---|---|---|
-| Personal account | `account: personal` and a slot | the slot's user name, with a password, a key or both; it can differ for one resource |
+| Personal account | `account: personal`, a slot and, for SSH, optionally a method | the slot's user name and one or more methods, with a preferred one; it can differ for one resource |
 | Shared account, shared secret | `account: shared`, usually a user name, and a secret reference. Without a user name, the vault item's own is used, or the picker opens | access to that vault |
-| Shared account, personal key | `account: shared`, a user name and a `local` key slot | their own key in the agent |
+| Shared account, personal key | `account: shared`, a user name and a `local` key slot | their own key or certificate in the agent |
+
+If shared data names a method that the person's slot does not have, nothing is
+sent and the picker opens. Without one, the slot's preferred method is used.
 
 A suggestion is optional. **Each person's own choice replaces the whole login.**
 That choice stays local, so nobody has to standardise accounts first. Several
@@ -63,23 +69,72 @@ available there.
 1. **Auto** uses the first of these that exists:
    - the login that the person chose for this access entry,
    - the suggestion in shared data,
-   - for SSH, the person's local default user name and key for the space, which they can change for one resource.
+   - for SSH, the person's local default user name and method for the space, normally a key, which they can change for one resource.
 
    The choice remembered for this access entry runs without asking while its
    binding is unchanged. For the other two, the person confirms the first use
-   on each target with one click. **For SSH, auto tries the login's key first
-   and offers only that key.** It uses a password only if the login has no key.
-2. **Picker:** a native search of KeePassXC, Vaultwarden and the keys in the agent. Likely matches come first, such as a login used in the same space, but a person always chooses. The choice is for this time only, or is remembered for this access entry. Elsewhere in the space it is only a suggestion, and its first use on each target needs a click.
-3. **Manual:** the person types a user name and password, or chooses a key. It needs no vault item and no setup on the server.
+   on each target with one click. **Auto uses one method and
+   offers only its one key, certificate or ticket.** When no method is chosen
+   for SSH, that is the login's key. It uses a password only if that is the
+   chosen method, or if no method is chosen and the login has no key.
+2. **Picker:** a native search of KeePassXC, Vaultwarden, the keys and certificates in the agent, and the person's Kerberos tickets. Likely matches come first, such as a login used in the same space, but a person always chooses. The choice is for this time only, or is remembered for this access entry. Elsewhere in the space it is only a suggestion, and its first use on each target needs a click.
+3. **Manual:** the person types a user name, and then types a password or chooses a key, certificate or ticket. It needs no vault item and no setup on the server.
 
-- If auto has nothing to use, the vault is locked or an item is missing, nothing has been sent. Leyline offers to unlock the vault, the picker or manual entry.
-- **If the server rejects a login, Leyline stops after that one attempt, shows the error and opens the picker.** It never goes on by itself to the login's password, another key or another account, because more attempts can lock an account. It sends nothing more until the person chooses a login or tries again.
+- If auto has nothing to use, the vault is locked, an item is missing, or a ticket or certificate is missing or has expired, nothing has been sent to the target. Leyline offers to unlock the vault, the picker or manual entry.
+- **If the server rejects a login, Leyline stops after that one attempt, shows the error and opens the picker.** It never goes on by itself to another method, the login's password, another key or another account, because more attempts can lock an account. It sends nothing more until the person chooses a login or tries again.
 - Helpers give the picker names, user names, URLs and ids, but no secret values. A tool such as `bw` may still return full items to its helper. Claude never gets the picker's contents.
 - **A typed password stays only in memory,** for this connection, its account and its `sudo`. Leyline clears it on disconnect, on lock or after the idle timeout, and never saves it by itself. Reconnecting needs it again. Clearing memory is best effort. After a successful login, the person can link an existing item. Leyline offers to save a new one only once that way of saving has passed its tests ([ADR 0009](0009-assisted-entries.md)).
 - A program that cannot take a password safely, such as WinBox, gets none, whichever way the login was chosen.
 
+These rules also apply to plans and Claude's reads. If a ticket or certificate
+expires during them, the next login stops, and no other method is tried. An
+open SSH session can outlive its ticket or certificate.
+
+### Kerberos and SSH certificates
+
+Both are optional, and for SSH only. Kerberos for RDP, web panels and other
+protocols needs its own decision. At first, **Leyline only uses a ticket or
+certificate that the person already got with their own tool**, such as `kinit`
+or their SSH CA's client. It never gets or renews one, and never asks for the
+password used to get it. If one is missing or has expired, Leyline says so.
+
+#### Kerberos
+
+- A login uses one principal, from the one ticket cache that the person chose locally. Leyline never uses another principal or cache instead. Several realms can be used at once.
+- The service ticket is for the host name in the access entry or chosen locally. That name is part of the binding, and is never found by reverse DNS. With only an IP address, Kerberos is not available. The connection must still go to the address that was checked.
+- **The SSH host key check stays**, and GSSAPI key exchange is off, so Kerberos never replaces the check. Delegation is off, so no ticket is forwarded to the server.
+- Getting a service ticket can contact the realm's key distribution center (KDC), which the system's Kerberos configuration chooses. **Leyline's route check for the target does not cover that traffic.** It can show the principal and the service name to another network. Prototype 5 tests KDCs with overlapping addresses.
+
+#### SSH certificates
+
+- The person chooses a certificate identity locally: the CA key's fingerprint, the key id, and the principals, critical options and extensions. Leyline accepts only a user certificate that matches, has a valid signature and is valid now. If several match, it uses the one that expires last. Its private key must be available, normally in the agent.
+- **A renewed certificate can have a new key and serial number, so the binding uses this identity, not the key's fingerprint.** If any part of the identity changes, Leyline asks again.
+- Only the certificate is offered, never its plain key as another attempt. Leyline can check that the certificate is valid, but only the server decides whether its principals may use the account.
+- This covers **user** certificates. Trusting an SSH CA for **host** certificates is a separate decision for [ADR 0008](0008-sessions-and-routes.md), which now checks host keys only.
+
+OpenSSH has `GSSAPIAuthentication` and `GSSAPIDelegateCredentials`, which are
+both off by default, and `CertificateFile`, which needs its private key
+separately ([manual](https://man.openbsd.org/ssh_config.5) and the macOS
+manual page, checked 2026-12-01). With more than one certificate file, it
+tries them in sequence. `IdentitiesOnly` limits which identities it uses.
+Whether these options can enforce every rule above, with each supported build
+and ticket cache, is **not tested**. Prototype 5 decides. If a rule cannot be
+kept, that method stays off on that platform.
+
+### Emergency access
+
+An access entry can have `emergency: true`. It must have its own login, so it
+never uses an inherited one.
+
+- **Auto, reconnecting, background reads and connectors never use it**, and Leyline never suggests its login for another entry. After a failed login, it is listed apart from the normal choices, and only a person can choose it.
+- **A person confirms every new connection**, on a screen that shows the target, the account and that it is for emergencies. The choice is never remembered for auto. A read grant alone is not enough. A plan's approval can confirm the connections of that plan, but only if its screen shows the emergency account.
+- The local log records each use, without the secret. The device's own log and alerts still matter. Leyline reminds the person that their rules may require changing the password after use.
+- **The mark only adds limits.** Each computer remembers it. If shared data removes it, or moves the same login to another entry, the limits stay until the person confirms the change locally. Even then, auto does not use the login until the person chooses it again.
+- Leyline recognises the account by its resource, user name and secret reference or key. **It cannot recognise the same account through another vault item, a typed password or another program.** It also cannot protect a computer that never saw the mark. Nothing here replaces limits on the device itself.
+
 ### `sudo`
 
+A key, certificate or ticket does not replace a password that `sudo` asks for.
 `sudo` uses the password of the account that logged in. It is optional: some
 systems use `NOPASSWD`, for all commands or only for some. If `sudo` needs a
 password and the login has none, the same choices apply: the picker, limited
@@ -88,7 +143,7 @@ to this account, or typing it.
 In a terminal, **Insert account password** is a shortcut that the user presses:
 
 - It sends the password of this session's account, and only to the active session. It **never adds Enter**: the user presses it after checking the prompt. A password with control characters, such as a line break, is refused, because it could act like Enter.
-- The first use of a password for `sudo` on a target needs its own binding, even if the login used only a key. A typed password needs the same confirmation, but is not saved.
+- The first use of a password for `sudo` on a target needs its own binding, whichever method was used to log in. A typed password needs the same confirmation, but is not saved.
 - **Leyline never inserts it because of text on the screen.** The server controls that text and can fake a `sudo` prompt.
 - Claude's view of the session stops before the password is inserted, and stays paused until the user resumes it ([ADR 0012](0012-shared-views.md)). Before resuming, the user clears anything that should not be seen.
 - **Leyline cannot know which program reads the password.** After `ssh`, `su` or a container shell inside the session, it can be another host or account. The shortcut shows the original target and account, and says this. A compromised server can also take the password. In a normal shell, the text is visible but does not run until someone presses Enter.
@@ -114,8 +169,8 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 
 ### Binding
 
-- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account, target identity (SSH host key, TLS identity), secret reference and purpose (login or `sudo`). The first use of an SSH key is confirmed and bound in the same way, by its fingerprint. A local slot is bound to the item or key that it points to, so a new mapping asks again.
-- The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret or uses the key.** Pulled data can never renew a binding.
+- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account, target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
+- The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret or uses the key, certificate or ticket.** Pulled data can never renew a binding.
 - A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent. A route check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.
 
@@ -128,6 +183,8 @@ changed, and that person's keys and accounts removed from the devices.
 
 This ADR can be accepted when prototype 5 has chosen how to read KDBX, shown
 that `bw` is isolated, and tested the choice of logins and the `sudo` shortcut.
+Kerberos and SSH certificates are tested separately. Until one passes on a
+platform, it stays off there and does not hold back the rest.
 
 Leyline, the helper and the program that receives a secret hold it in memory.
 Same-user malware is out of scope ([threat model](../threat-model.md)).

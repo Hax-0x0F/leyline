@@ -56,13 +56,14 @@ convenience here, not a boundary. These controls reduce the risk:
 - Claude Code's auto mode classifier can judge the call if no permission rule decides it first. Leyline never adds this tool to an `allow` rule, and refuses to offer it when an existing rule would allow it ([ADR 0005](0005-claude-code-sessions.md)). Prototype 1 must show that the classifier judges these calls.
 - A command that is meant to change something belongs in a plan. **So does every command that uses `sudo`**, even one that only reads or needs no password.
 - Leyline never uses a password for `sudo` in diagnosis, and refuses commands in which it recognises `sudo`, `su` or `doas`. **This is best effort:** a script can still run them, for example with `NOPASSWD`. Only the server can prevent that, for example with a separate account without `sudo` rights.
+- A read grant never selects emergency access. If a person chooses it for this work, they confirm each new connection ([ADR 0004](0004-secrets.md)).
 - A model without a tested equivalent of the classifier does not get this tool.
 
 ### Plans
 
 1. Claude proposes steps. The gateway resolves the target, checks its state and stores the plan. **A plan can have a single step.**
 2. The approval screen is built **from the stored plan, not from Claude's message**. Each step is *typed* (an exact tool call or command) or *interactive* (control of one named web panel or console, with a stated goal and limits). It also shows checks and rollback, or says that there is no rollback. Destructive typed steps need a second confirmation, and an interactive step must state any destructive effect it intends. The user approves once for the whole plan, not for each click.
-3. The approval is single-use, expires quickly and is bound to a digest of the target (space, resource, address, port, route, peer, identity, account and secret binding), the connector, tool and policy versions, and the ordered steps with their arguments, starting state, checks and rollback.
+3. The approval is single-use, expires quickly and is bound to a digest of the target (space, resource, address, port, route, peer, identity, account, login method, emergency mark and secret binding), the connector, tool and policy versions, and the ordered steps with their arguments, starting state, checks and rollback.
 4. The executor rechecks all of it, claims the plan atomically, and only then reads secrets. **Any difference cancels the approval.** For interactive steps, Claude acts through the view tools, only while the claimed plan is active.
 5. **When something does not go as planned, the plan stops.** Claude can keep diagnosing within its read grant. It then proposes only the new steps, next to what was already done, and the user approves them. Short plans make improvising quick.
 6. If the outcome of a write is uncertain, the state is `unknown`. Claude reads the device before it proposes anything else. Leyline **never retries a write automatically**.

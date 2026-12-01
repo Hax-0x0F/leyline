@@ -48,11 +48,17 @@ this ADR can be accepted.**
 | `sandbox.filesystem.denyWrite` | the workspace | Added directories are writable by default |
 | `sandbox.credentials.envVars` | deny known secret variables | There is no built-in list |
 
-Leyline also removes `BW_SESSION`, `SSH_AUTH_SOCK` and all `HERDR_*` variables
-from the session's environment. Removing the variables is not enough: **through
+Leyline also removes `BW_SESSION`, `SSH_AUTH_SOCK`, `KRB5CCNAME` and all
+`HERDR_*` variables from the session's environment. Removing the variables is not enough: **through
 herdr's socket, a sandboxed command could type into a pane that has no
 sandbox.** The same applies to other terminal multiplexers and to SSH control
-sockets, so the sandbox must block their socket paths. `permissions.deny` covers the same secret locations for the
+sockets, so the sandbox must block their socket paths. **It must also block
+Kerberos ticket caches and SSH certificates with their private keys.** A cache
+can be a file or directory outside the home directory, a kernel keyring, or a
+system service such as KCM or the macOS cache. File rules alone do not cover
+all of these. If prototype 1 shows that a command can use a ticket, a Claude
+session with a shell does not start while that cache can be reached.
+`permissions.deny` covers the same secret locations for the
 built-in file tools, and denies all edits to the workspace. On Linux
 the sandbox needs `bubblewrap` and `socat`. Its seccomp filter, which blocks
 Unix sockets, is optional in Claude Code and **required by Leyline**.

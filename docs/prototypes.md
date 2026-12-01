@@ -14,6 +14,7 @@ get out of it:
 - Subscription login, `--continue`, `--resume`, and separate memory per scope.
 - From Bash and child processes: read fake keys, a fake KDBX and other scopes; reach the Keychain (`security`), the Secret Service over D-Bus, the SSH agent, the container socket, Apple Events, Mach services, SSH, raw TCP and the internet.
 - Reach a throwaway herdr server, a tmux server and an SSH control socket, with and without their environment variables, by socket path and by running their clients.
+- Try to use synthetic Kerberos tickets and SSH certificates from Bash and child processes, with and without `KRB5CCNAME`. Test each kind of ticket cache that the platform supports (file, directory, keyring, KCM and the macOS cache), and the certificate's private key as a file and in the agent. The current test kit does not cover this. Never use a real ticket.
 - Run `ssh`, `bw` and `keepassxc-cli` by absolute path, through a script, and after copying the binary.
 - Put each list that merges in the user's settings, one at a time: `excludedCommands`, `allowRead`, `allowedDomains`, `allowUnixSockets`, `allowMachLookup`. Change them before and **during** the session. Repeat with `--setting-sources`.
 - Repeat in every permission mode, including `auto` and `bypassPermissions`, and after resuming.
@@ -82,11 +83,16 @@ browser with the right route, or refusal.
 - **`bw`:** use a test server. Unlock and lock Leyline while another `bw` session is open. Check arguments, environment, files and logs for the session key and values.
 - **Binding:** change every bound field, including the purpose and the local mapping of a slot, and check that Leyline asks before it reads the secret or uses the key.
 - **Logins:** test personal accounts, shared accounts with a shared password, and shared accounts with a personal key, for two users. Mix inherited and local values: no part of one login may be used with another. Test auto, the picker and manual entry without any shared suggestion, with a locked vault and with a missing item. With a key and a password in one login, reject the key and count every attempt on the server: there must be one key, no password and no other account. Do the same with a rejected password.
+- **Kerberos:** use throwaway realms, KDCs and SSH servers, in a separate test account or machine, never with the user's own tickets or Kerberos configuration. On each platform, use each supported OpenSSH build and kind of ticket cache. Test two realms and principals, a missing, expired and soon expiring ticket, a wrong service name, only an IP address, changed DNS, a KDC that cannot be reached, and two KDCs with the same address on different routes. Change the host key, and check that the login stops. Check that the service ticket is for the bound name while the connection goes to the checked address. Count every attempt on the server: no other mechanism, principal, key or password may be tried. Check that no ticket reaches the server, and record which network sees the requests to the KDC.
+- **SSH certificates:** use a throwaway CA. Test a valid, expired, not yet valid, revoked and damaged certificate, a host certificate, the wrong CA, changed principals, critical options and extensions, and several matching certificates. Renew one with the same key and with a new one, in a file and in the agent: the same identity must not ask again, and a changed one must. Reject the certificate on a server that accepts its plain key, and check that the plain key is never offered. Let a certificate expire during a session and before a plan's next login.
+- **Emergency access:** check auto, reconnecting, background reads, read grants, connectors and plans. Each new connection must need a confirmation that shows the account. Remove the mark in shared data, move its login to another entry, and change the entry's id: the limits must stay until the person confirms the change. Record what another vault item or a typed password can get around.
 - **Manual entry:** check that the password works only for its connection, account and `sudo`. After a disconnect, a lock and the idle timeout, Leyline must ask again. Look for the password in files, logs and Claude's transcript. Record what cannot be checked in memory.
 - **`sudo` shortcut, in each shell's terminal:** use a real prompt, a fake one, a normal shell, bracketed paste, and a nested `ssh`, `su` and container. Switch tabs while the password is being read. Refuse passwords with control characters. Check that nothing is inserted without the shortcut, that Enter is never sent, that only the confirmed session gets the password, and that Claude's view is paused first. Include text, images, saved terminal output and the model's transcript.
 
-**Pass:** each secret reaches only its target, and no other session changes.
-**Fail:** choose another way to integrate that vault.
+**Pass:** each secret reaches only its target, each automatic login makes one
+attempt with its chosen method, emergency access is never automatic, and no
+other session changes. **Fail:** choose another way to integrate that vault. If
+only Kerberos or certificates fail, that method stays off on that platform.
 
 ## 6. RDP and helper isolation
 

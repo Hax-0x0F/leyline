@@ -185,7 +185,7 @@
             },
             "slot": {
               "$ref": "#/$defs/slug",
-              "description": "Each user maps the slot to their own key."
+              "description": "Each user maps the slot to their own key or SSH certificate."
             }
           }
         }
@@ -195,7 +195,7 @@
       "description": "A suggested account and how to log in to it. Always inherited as a whole. Each user's own local choice replaces all of it.",
       "oneOf": [
         {
-          "description": "Each user's own account. The slot maps locally to a user name with a password, a key or both.",
+          "description": "Each user's own account. The slot maps locally to a user name and one or more ways to log in.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -208,11 +208,20 @@
             },
             "slot": {
               "$ref": "#/$defs/slug"
+            },
+            "method": {
+              "enum": [
+                "password",
+                "key",
+                "certificate",
+                "kerberos"
+              ],
+              "description": "The one way to log in with SSH, never a list to try. If the user's slot does not have it, nothing else is tried."
             }
           }
         },
         {
-          "description": "One account that several people use. With a local slot, each person uses their own password or key for it.",
+          "description": "One account that several people use. With a local slot, each person uses their own password, key or certificate for it.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -285,7 +294,8 @@
           "properties": {
             "login": {
               "properties": {
-                "key": false
+                "key": false,
+                "method": false
               }
             }
           }
@@ -295,7 +305,8 @@
           "properties": {
             "login": {
               "properties": {
-                "key": false
+                "key": false,
+                "method": false
               }
             }
           }
@@ -600,6 +611,10 @@
         },
         "identity": {
           "$ref": "#/$defs/identity"
+        },
+        "emergency": {
+          "const": true,
+          "description": "Only for emergencies: never used automatically, and each use needs a person's confirmation. Removing it never makes the login automatic."
         }
       },
       "allOf": [
@@ -739,13 +754,33 @@
             "properties": {
               "login": {
                 "properties": {
-                  "key": false
+                  "key": false,
+                  "method": false
                 }
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "mcp"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "emergency": false
+            }
+          }
         }
-      ]
+      ],
+      "dependentRequired": {
+        "emergency": [
+          "login"
+        ]
+      }
     },
     "resource": {
       "type": "object",

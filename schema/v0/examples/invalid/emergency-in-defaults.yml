@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: space
+id: 11111111-1111-4111-8111-1111111111ff
+name: bad
+defaults:
+  ssh:
+    emergency: true
+    login: {account: shared, user: root}

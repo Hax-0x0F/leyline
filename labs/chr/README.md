@@ -58,7 +58,9 @@ client's eth0 = wire0 -- socat -- UDP on 127.0.0.1 -- QEMU -- ether1 of the rout
 - A TAP device would be more usual. SELinux does not let a container open `/dev/net/tun` on the test host, and the lab changes no SELinux setting. The two disk directories have the narrow `:Z` label.
 - The containers have a read-only root file system, `no-new-privileges`, memory and process limits, and no restart policy. Short `setup`, `disks` and `build` containers do one job each. Only `build` has network access and Podman's default capabilities, and it never sees the routers.
 - **Disks:** each router has its own copy of the official image (`base.img`). `configured.qcow2` holds its setup and `current.qcow2` its later changes. `reset` replaces only `current.qcow2`, so it downloads nothing. No router starts from a disk of the other one.
-- **Ownership:** `~/leyline-lab/marker` holds a random lab id, and every container and image has it as a label. Commands stop if the marker is missing or wrong, or if the directory holds a symlink or another user's file. `up`, `reset` and `test` also stop if a `leyline-lab-*` name or the label belongs to something else. `destroy` also stops if it finds an unknown file. If creating or removing the lab stops while the directory is empty, remove it by hand with `rmdir`.
+- **Ownership:** `~/leyline-lab/marker` holds a random lab id, and every container and image has it as a label. Containers and images inherit labels from their image, so the id alone does not show that the lab made something. The lab only uses and removes containers and images that have both the id and an exact name from the lists in `host.sh`. `status` and the failure report can list others, but do nothing with them.
+- **When commands stop:** all except `preflight` and the first `up` stop if the marker is missing. Any command stops if it is wrong, or if the directory holds a symlink or another user's file. `preflight`, `up`, `reset` and `test` also stop if a `leyline-lab-*` name or the label belongs to something else, or if something else has this lab's id. With or without `--yes`, `destroy` names the problem and changes nothing if it finds an unknown file, or if this lab's id is on another container or image, an untagged or intermediate image, a lab image with an additional tag, or any network. Remove the extra object or tag yourself, then try again. An interrupted build might leave such an image. Volumes, pods and Podman secrets are not checked, and the lab never removes them.
+- **Removal:** `destroy` never forces the removal of an image, and keeps untagged parent images (`--no-prune`). If Podman refuses, for example because a container without the id uses the image, `destroy` can stop after it has removed other things. It keeps the directory and can run again. It deletes the directory only when nothing it checks has the id, and the marker is the last file to go. If creating or removing the lab stops while the directory is empty, remove it by hand with `rmdir`.
 
 ### First boot
 
@@ -96,7 +98,7 @@ the first one seen on the router's own network. Both are in
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
 - The package versions named in `host.sh` are pinned exactly, except that `socat` is pinned to 1.8.1.x. The repository check reads its full version as an IPv4 address. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins.
-- The script builds with `podman run` and `podman commit` in a labelled container, because an interrupted `podman build` can leave a container without a label. `destroy` also removes the Alpine image, if the lab pulled it and nothing else uses it.
+- The script builds with `podman run` and `podman commit` in a labelled container, because an interrupted `podman build` can leave a container without a label. `destroy` also removes the Alpine image, if the lab pulled it, it has no tag, and no other image or container uses it. If that cannot be checked, the image stays.
 
 ## Licence
 
@@ -130,6 +132,25 @@ licences, the manual agrees with the older page on the facts used here, and
 adds the steps for several instances.
 
 ## Results
+
+**The PASS results and measurements below are for an earlier version of the
+lab.** After that run, the selection of containers and images, `destroy`, the
+name checks and parts of `test` changed. Nothing has been run on a host since
+then. These are new:
+
+| Test of the current version | Result |
+|---|---|
+| All commands and the whole of `test` | NOT TESTED |
+| In `test`: `socat` in each `wire` container has exactly `NET_ADMIN` and `NET_RAW` as effective capabilities | NOT TESTED |
+| In `test`: QEMU in each `router` container has no effective capabilities | NOT TESTED |
+| `destroy`, with and without `--yes`, refuses and changes nothing: an image or container with an inherited label, an untagged or intermediate image, an additional tag on a lab image, a network with the id | NOT TESTED |
+| `preflight`, `up`, `reset` and `test` refuse the same objects | NOT TESTED |
+| `test` reads no data from a container that the lab did not create | NOT TESTED |
+| `destroy` refuses if Podman cannot list containers, images or networks | NOT TESTED |
+| Normal `destroy --yes` with `--no-prune`, with the marker removed last, also with pattern characters in the home path | NOT TESTED |
+| `destroy` keeps the Alpine image if another image or container uses it | NOT TESTED |
+
+### Earlier version
 
 2026-12-01 on Bazzite 45 (x86-64, kernel 7.3.5, SELinux enforcing) with
 rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The last run of `test`

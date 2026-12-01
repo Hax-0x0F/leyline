@@ -1,0 +1,162 @@
+# CHR lab
+
+Two RouterOS CHR virtual machines, `lab-a` and `lab-b`, that both use
+`192.0.2.1/24` on two separate isolated networks. QEMU with KVM runs them in
+rootless Podman on an x86-64 Linux host. The lab is for tests of identity and
+routes. WireGuard, NetBird and prototypes 2 and 3 are not part of it.
+
+## Commands
+
+Set the target for this shell, or leave it unset to use this Linux machine.
+The host's SSH key must already be trusted. `lab.sh` never changes that.
+
+```sh
+export LEYLINE_LAB_SSH=user@host.example.com
+labs/chr/lab.sh preflight   # only reads
+labs/chr/lab.sh up          # create what is missing, then start
+labs/chr/lab.sh status
+labs/chr/lab.sh test        # restarts the routers and ends with a reset
+labs/chr/lab.sh reset       # back to the configured state, and running
+labs/chr/lab.sh down        # stop, keep the disks
+labs/chr/lab.sh destroy     # show what would be removed
+labs/chr/lab.sh destroy --yes
+```
+
+The host needs Bash, Podman, curl, unzip, jq, flock, iproute2 and the usual
+GNU tools. `test` also needs procps, and uses Python 3 for one listener.
+
+`lab.sh` sends `host.sh` and `tests.sh` to the host over stdin, so it copies
+no files there. If a command is interrupted, `status` shows any containers it
+left, and `up` can run again. A command whose SSH connection drops can keep
+running on the host. Until it ends, commands that change the lab refuse to
+start.
+
+To log in by hand, run `ssh -l admin 192.0.2.1` in `podman exec -it --user
+nobody leyline-lab-a-client sh`. The password is in `~/leyline-lab/secrets/a`
+and the expected key in `identity/a.ssh`. Type the password at the prompt.
+Never put it in an argument.
+
+There are no published ports and no tunnel. Access from another computer would
+need a relay from a listener on 127.0.0.1 on the host to a client container,
+and an SSH tunnel to that listener. That is not built or tested.
+
+## Design
+
+Each router has three containers, and no Podman network is used:
+
+| Container | Job | Capabilities |
+|---|---|---|
+| `client` | owns a network namespace made with `--network none`; `192.0.2.2/24`; runs the test clients as `nobody` | none |
+| `wire` | adds a virtual Ethernet pair to that namespace and moves frames with `socat` | `NET_ADMIN`, `NET_RAW` |
+| `router` | QEMU, the only container with `/dev/kvm` | none |
+
+```text
+client's eth0 = wire0 -- socat -- UDP on 127.0.0.1 -- QEMU -- ether1 of the router
+```
+
+- All of this is inside one namespace per router, so the two networks have nothing in common. Podman would also refuse two networks with the same subnet. The frames are real Ethernet with ARP, and the capabilities of `wire` apply only in that namespace.
+- A TAP device would be more usual. SELinux does not let a container open `/dev/net/tun` on the test host, and the lab changes no SELinux setting. The two disk directories have the narrow `:Z` label.
+- The containers have a read-only root file system, `no-new-privileges`, memory and process limits, and no restart policy. Short `setup`, `disks` and `build` containers do one job each. Only `build` has network access and Podman's default capabilities, and it never sees the routers.
+- **Disks:** each router has its own copy of the official image (`base.img`). `configured.qcow2` holds its setup and `current.qcow2` its later changes. `reset` replaces only `current.qcow2`, so it downloads nothing. No router starts from a disk of the other one.
+- **Ownership:** `~/leyline-lab/marker` holds a random lab id, and every container and image has it as a label. Commands stop if the marker is missing or wrong, or if the directory holds a symlink or another user's file. `up`, `reset` and `test` also stop if a `leyline-lab-*` name or the label belongs to something else. `destroy` also stops if it finds an unknown file. If creating or removing the lab stops while the directory is empty, remove it by hand with `rmdir`.
+
+### First boot
+
+The router first starts in a container without a network, and its port ends in
+an empty QEMU hub. The QEMU guest agent does the setup, but RouterOS does not
+let it change a password (`not enough permissions`). The script therefore sets
+a random password at the first login on the serial console, which is not
+recorded. RouterOS shows it as stars. Then the guest agent:
+
+- sets the name, the address, a new Ed25519 SSH host key and a self-signed certificate,
+- removes the DHCP client, adds no default route, and turns off the bandwidth server, neighbour discovery, MAC access and all services except SSH and `www-ssl`.
+
+The router joins its own network only after this. The guest agent then has no
+channel to it. The certificate's fingerprint comes from the guest agent.
+RouterOS 7.24.7 does not show its SSH fingerprint, so the recorded SSH key is
+the first one seen on the router's own network. Both are in
+`~/leyline-lab/identity/` and are checked at every start.
+
+## Limits
+
+- Per router: 1 vCPU, 768 MiB for the guest and 1 GiB for its container. All six containers together can use at most 2.25 GiB (2304 MiB). A build or a setup can use 1 GiB, and runs only when its image or disk is missing, normally before the routers start.
+- `up`, `reset`, `test` and `preflight` refuse to start below 25 GB of free disk space or 5 GiB of available RAM. Each download, build, setup and router start must leave 20 GB free and keep the lab under 6 GB. Nothing watches the disk between these steps, but each virtual disk is only 128 MiB, so the lab cannot grow much.
+- The free licence limits upload to 1 Mbit/s per interface, so never measure performance here.
+- The host's user can read all lab files and control all containers. The lab isolates its network. It does not protect against that user.
+
+## Images
+
+| Image | Source and pin | Size |
+|---|---|---|
+| CHR 7.24.7 (long-term) | [MikroTik](https://download.mikrotik.com/routeros/7.24.7/chr-7.24.7.img.zip), SHA-256 in `host.sh` | 45 MB, 128 MiB unpacked |
+| Alpine 3.24.4 | Docker Official Image `library/alpine`, by digest | 9 MB |
+| `leyline-lab-qemu` | Alpine with QEMU 11.0.5, socat, iproute2 and ethtool | 108 MB |
+| `leyline-lab-client` | Alpine with OpenSSH, sshpass, curl and OpenSSL | 25 MB |
+
+- MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
+- The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
+- The package versions named in `host.sh` are pinned exactly, except that `socat` is pinned to 1.8.1.x. The repository check reads its full version as an IPv4 address. Dependencies are not pinned. Alpine removes old versions, so a later build can fail. Then check and update the pins.
+- The script builds with `podman run` and `podman commit` in a labelled container, because an interrupted `podman build` can leave a container without a label. `destroy` also removes the Alpine image, if the lab pulled it and nothing else uses it.
+
+## Licence
+
+Checked on 2026-12-01. This is a summary, not legal advice. **Whether this use
+is acceptable is a decision for the user.**
+
+- The manual says that the free level runs indefinitely with every feature and a 1 Mbit/s upload limit per interface. An account is needed for a trial. To run several instances, it says to make a separate copy of the image for each one **before** the first boot, as this lab does. It also says that a running CHR can be cloned.
+- The [general EULA](https://mikrotik.com/software/legal) allows one copy on "the Computer" and one backup copy, and otherwise forbids copying. It does not mention virtual machines. The download also means accepting its export rules.
+- No terms were found that clearly forbid this use. The lab requests no trial, uses no account, never contacts the licence server and never changes a system id.
+
+## Documentation
+
+Read on 2026-12-01. The manual's index covers RouterOS 7.26. Behaviour that
+matters was tested on 7.24.7.
+
+- [CHR installation](https://manual.mikrotik.com/docs/getting-started/installation-and-upgrade/install/chr-installation.md), [CHR on Proxmox VE](https://manual.mikrotik.com/docs/getting-started/installation-and-upgrade/install/chr-installation/proxmox.md), [licence keys](https://manual.mikrotik.com/docs/getting-started/routeros-licensing.md) and [CHR licensing](https://manual.mikrotik.com/docs/getting-started/routeros-licensing/chr/chr-licensing.md)
+- [SSH](https://manual.mikrotik.com/docs/management-tools/ssh.md), [its command reference](https://manual.mikrotik.com/docs/cli-reference/ip/ssh.md), [serial console](https://manual.mikrotik.com/docs/management-tools/serial-console.md), [services](https://manual.mikrotik.com/docs/system-information-and-utilities/services.md) and [certificates](https://manual.mikrotik.com/docs/authentication-authorization-accounting/certificates.md)
+- The guest agent was found only in the [older, frozen CHR page](https://help.mikrotik.com/docs/spaces/ROS/pages/18350234/Cloud+Hosted+Router+CHR), not in the manual pages above.
+
+Differences found:
+
+| Manual for 7.26 | RouterOS 7.24.7 in the lab |
+|---|---|
+| `/ip/ssh/print` shows `host-key-fingerprint` | it does not |
+| new installations use an Ed25519 host key | the default was RSA; the setup selects Ed25519 |
+| a template signed without `ca` becomes self-signed | without `key-cert-sign`, signing failed with `CA not found` |
+
+The manual recommends at least 1024 MiB of RAM. Its formula gives 512 MiB for
+one CPU and one interface. The lab uses 768 MiB to stay within its limits. For
+licences, the manual agrees with the older page on the facts used here, and
+adds the steps for several instances.
+
+## Results
+
+2026-12-01 on Bazzite 45 (x86-64, kernel 7.3.5, SELinux enforcing) with
+rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The last run of `test`
+had 58 PASS, 0 FAIL and 1 NOT TESTED.
+
+| Test | Result |
+|---|---|
+| In `test`: QEMU reports that KVM is on (`query-kvm`) | PASS |
+| In `test`: SSH and HTTPS logins at `192.0.2.1` from each client, with the right name and identity | PASS |
+| In `test`: different SSH keys and certificates; a login that expects the other router's SSH key is refused | PASS |
+| In `test`: free licence, only SSH and `www-ssl` enabled, no default route | PASS |
+| In `test`: with one router off, its client reaches nothing at `192.0.2.1`, while the other client reaches its router | PASS |
+| In `test`: no client or router reaches the internet. Controls: the host does, each client reaches its router, each router fetches from its client | PASS |
+| In `test`: no client or router reaches a throwaway listener on the host's LAN address. Controls: the host does, before and after | PASS |
+| Other devices on the LAN | NOT TESTED: the lab never contacts them |
+| In `test`: a change survives a clean stop and start, and `reset` removes it. These run the same functions as `down`, `up` and `reset` | PASS |
+| In `test`: no password in process arguments or environments during logins, in container or image metadata, or in container or router logs, each with a control | PASS |
+| By hand: no password in process arguments or environments during a whole `up` with setup (451 samples, QEMU seen in 416) | PASS |
+| By hand: `SIGKILL` during the setup of lab-a, then `up` again | PASS |
+| Interrupting a download, a build, a router start or `destroy` | NOT TESTED |
+| By hand: refuses a missing, wrong or symlinked marker, a symlinked directory and, in `destroy`, an unknown file | PASS |
+| By hand: refuses a network or container name clash and leaves it alone; refuses `down` while `up` runs | PASS |
+| Another user's files in the directory, too little disk space or RAM, and a forced stop | NOT TESTED |
+| By hand: `up` and `down` twice in a row | PASS |
+| By hand: `destroy --yes` with running routers leaves no container, network, image or directory, and `up` works again | PASS |
+| Running directly on the Linux host, without SSH | NOT TESTED |
+
+- **Memory:** about 169 MB per router container and 2 MB for its client and wire, so about 340 MB in total, as reported by `podman stats`.
+- **Disk:** 452 MB, of which about 320 MB is in `~/leyline-lab` and 133 MB is images. The two images share their Alpine layer, so this counts it twice.
+- **Time:** a router answers SSH and HTTPS 4 to 15 s after it starts. The checks have timeouts of a few seconds, so this is not exact. A first `up` took 81 and 94 s in two runs, with the download and builds.

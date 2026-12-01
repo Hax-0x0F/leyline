@@ -28,7 +28,9 @@ prove anything about another.**
 Run CHR as a virtual machine, not in a container. Use one router for reads and
 plans. Use two on separate isolated routes **with the same address** for
 identity and route tests. Reset to the snapshot before each write test. Check
-CHR's speed limits before judging performance.
+CHR's speed limits before judging performance. Use a long-term RouterOS
+release. Its documentation is the MikroTik manual, as described in
+[AGENTS.md](../AGENTS.md#vendor-documentation).
 
 ## Windows on KVM
 

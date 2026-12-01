@@ -1,0 +1,58 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Test the IPv4 rule of check_repo.py."""
+
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+from check_repo import line_problems  # noqa: E402 - bytecode must be off first
+
+PROBLEM = "IPv4 address outside the documentation ranges"
+# Joined here, so that the repo check does not find them in this file.
+ADDRESS = ".".join(["10", "20", "30", "40"])
+VERSION = ".".join(["1", "8", "1", "3"])
+
+
+class IPv4Test(unittest.TestCase):
+    def test_versions_are_not_addresses(self):
+        for line in (
+            f"socat={VERSION}-r0",
+            f"PACKAGES=(first=1.0-r0 socat={VERSION}-r12 last=2.0-r1)",
+            f'"socat={VERSION}-r0"',
+            f"shellcheck-py=={VERSION}",
+        ):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [])
+
+    def test_addresses_are_found(self):
+        for line in (
+            ADDRESS,
+            f"address={ADDRESS}",
+            f"address={ADDRESS}/24",
+            f"{ADDRESS}-r0",
+            f"={ADDRESS}-r0",
+            f"HOST={ADDRESS}-r0",
+            f"address={ADDRESS}-r",
+            f"address={ADDRESS}-router",
+            f"address={ADDRESS}-r0.example.com",
+            f"address={ADDRESS}-r0-old",
+            f"address: {ADDRESS}-r0",
+            f"http://{ADDRESS}:8080/",
+        ):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [PROBLEM])
+
+    def test_a_pin_does_not_hide_an_address(self):
+        for line in (f"socat={VERSION}-r0 {ADDRESS}", f"{ADDRESS} socat={VERSION}-r0", f"socat={VERSION}-r0,{ADDRESS}"):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [PROBLEM])
+
+    def test_documentation_addresses_are_allowed(self):
+        self.assertEqual(line_problems("address=192.0.2.1 198.51.100.1 203.0.113.1"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

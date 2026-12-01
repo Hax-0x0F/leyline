@@ -24,6 +24,9 @@ HOME = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+")
 EMAIL = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,})")
 # "==" marks a pinned version, which can also have four parts.
 IPV4 = re.compile(r"(?<![\w.])(?<!==)\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
+# An exact Alpine pin (name=1.2.3.4-r0). It needs both the package name and the
+# revision, so an address after "=" or before "-r0" alone is still found.
+ALPINE_PIN = re.compile(r"(?<![\w.+-])[a-z0-9][a-z0-9._+-]*=\d{1,3}(?:\.\d{1,3}){3}-r\d+(?![\w.-])")
 MAC = re.compile(r"(?<![\w:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![\w:-])")
 WORDING = re.compile(
     r"\b(?:our (?:company|customers?|clients?|employer|office)|the owner(?:'s)?"
@@ -62,7 +65,7 @@ def line_problems(line: str) -> list[str]:
         domain = match[1].lower()
         if not any(domain == d or domain.endswith("." + d) for d in EXAMPLE_DOMAINS):
             found.append("email address outside the example domains")
-    for match in IPV4.finditer(line):
+    for match in IPV4.finditer(ALPINE_PIN.sub(" ", line)):
         try:
             address = ipaddress.ip_address(match[0])
         except ValueError:

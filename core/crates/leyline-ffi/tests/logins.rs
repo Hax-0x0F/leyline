@@ -114,7 +114,7 @@ const PERSONAL: &str = "spaces/lab/resources/srv-personal.yml";
 fn a_person_confirms_once_then_auto_is_ready() {
     let store = keychain();
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths()).expect("logins");
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
     let step = logins.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -140,7 +140,7 @@ fn a_person_confirms_once_then_auto_is_ready() {
     );
     assert!(matches!(step, LoginStep::Ready { .. }), "{step:?}");
     // The binding was saved in the keychain, so a new load is ready too.
-    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths()).expect("logins");
+    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
     let step = again.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -154,7 +154,7 @@ fn a_person_confirms_once_then_auto_is_ready() {
 fn a_token_from_an_earlier_load_is_refused() {
     let store = keychain();
     let first =
-        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths()).expect("logins");
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
     let LoginStep::Confirm { token, .. } = first.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -163,7 +163,7 @@ fn a_token_from_an_earlier_load_is_refused() {
     ) else {
         panic!("expected a confirmation");
     };
-    let second = open_logins(workspace(), LOCATION.to_owned(), store, paths()).expect("logins");
+    let second = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
     assert_eq!(
         second.confirm_binding(token),
         Err(LoginsError::UnknownToken)
@@ -173,7 +173,7 @@ fn a_token_from_an_earlier_load_is_refused() {
 #[test]
 fn no_value_ever_comes_back() {
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
     let marker = format!("typed-marker-{}", std::process::id());
     let mut seen = Vec::new();
     seen.push(format!(
@@ -200,7 +200,7 @@ fn no_value_ever_comes_back() {
 #[test]
 fn emergency_access_needs_a_person_every_time() {
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
     let step = logins.connect(
         "spaces/lab/resources/srv-emerg.yml".to_owned(),
         "break-glass".to_owned(),
@@ -218,7 +218,7 @@ fn emergency_access_needs_a_person_every_time() {
 #[test]
 fn vaults_start_locked_and_report_unlock_failures() {
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
     let statuses = logins.vault_statuses();
     assert_eq!(statuses.len(), 1);
     assert_eq!(statuses[0].vault, "kdbx:own");
@@ -240,4 +240,33 @@ fn vaults_start_locked_and_report_unlock_failures() {
     let found = logins.picker_search("router".to_owned(), 10);
     assert_eq!(found.entries.len() + found.emergency.len(), 0);
     assert!(!logins.tick());
+}
+
+#[test]
+fn the_automatic_lock_time_is_one_to_240_minutes() {
+    for minutes in [0, 241, u32::MAX] {
+        assert!(
+            matches!(
+                open_logins(
+                    workspace(),
+                    LOCATION.to_owned(),
+                    keychain(),
+                    paths(),
+                    minutes
+                ),
+                Err(LoginsError::AutoLockOutOfRange)
+            ),
+            "{minutes}"
+        );
+    }
+    let logins = open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 1).expect("1");
+    assert_eq!(logins.set_auto_lock_minutes(240), Ok(()));
+    assert_eq!(
+        logins.set_auto_lock_minutes(0),
+        Err(LoginsError::AutoLockOutOfRange)
+    );
+    assert_eq!(
+        logins.set_auto_lock_minutes(241),
+        Err(LoginsError::AutoLockOutOfRange)
+    );
 }

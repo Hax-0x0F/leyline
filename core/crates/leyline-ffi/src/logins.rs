@@ -133,6 +133,8 @@ pub enum LoginsError {
     },
     /// The token is unknown, already used, or from an earlier load.
     UnknownToken,
+    /// The automatic lock time is outside 1 to 240 minutes.
+    AutoLockOutOfRange,
 }
 
 impl std::fmt::Display for LoginsError {
@@ -141,6 +143,9 @@ impl std::fmt::Display for LoginsError {
             LoginsError::NoWorkspaceId => f.write_str("the workspace has no id"),
             LoginsError::LocalState { message } => write!(f, "local state: {message}"),
             LoginsError::UnknownToken => f.write_str("the step is no longer valid"),
+            LoginsError::AutoLockOutOfRange => {
+                f.write_str("the automatic lock time is 1 to 240 minutes")
+            }
         }
     }
 }
@@ -432,7 +437,10 @@ pub fn open_logins(
     location: String,
     keychain: Arc<dyn KeychainStore>,
     paths: HelperPaths,
+    auto_lock_minutes: u32,
 ) -> Result<Arc<Logins>, LoginsError> {
+    let idle = leyline_core::AutoLockIdle::from_minutes(auto_lock_minutes)
+        .map_err(|_| LoginsError::AutoLockOutOfRange)?;
     let core = workspace.view.workspace();
     let id = core.identity().ok_or(LoginsError::NoWorkspaceId)?.0.clone();
     let mode = if core.source_kind() == leyline_core::SourceKind::Archive {
@@ -460,7 +468,7 @@ pub fn open_logins(
     if opened.local.default_vaultwarden.is_some() {
         known.insert(VaultId::Vaultwarden(None));
     }
-    let vaults = VaultHelpers::new(known, leyline_core::AUTO_LOCK_IDLE);
+    let vaults = VaultHelpers::new(known, idle);
     Ok(Arc::new(Logins {
         state: Mutex::new(State {
             workspace,
@@ -1027,10 +1035,25 @@ impl Logins {
     }
 
     /// Locks every vault and clears typed passwords: a person's lock, the
-    /// screen lock, a logout or sleep. Open sessions continue.
+    /// screen lock, a logout or sleep. These always lock; no setting turns
+    /// them off (decided on 2026-12-02). Open sessions continue.
     pub fn lock_all(&self, event: LockEvent) {
         let _ = event;
         self.lock().lock_all();
+    }
+
+    /// The app setting changed: vaults lock after `minutes` (1 to 240)
+    /// without a vault read. A local setting, never shared data; screen
+    /// lock, logout and sleep always lock.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::AutoLockOutOfRange`]; the time is then unchanged.
+    pub fn set_auto_lock_minutes(&self, minutes: u32) -> Result<(), LoginsError> {
+        let idle = leyline_core::AutoLockIdle::from_minutes(minutes)
+            .map_err(|_| LoginsError::AutoLockOutOfRange)?;
+        self.lock().vaults.set_idle(idle);
+        Ok(())
     }
 
     /// The shell calls this about once a minute: vaults lock after the idle

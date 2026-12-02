@@ -105,8 +105,8 @@ copies, and drafts outside the workspace.
 
 ## Logins
 
-`open_logins(workspace, location, keychain, paths)` returns `Logins` for one
-load of a workspace ([core: Logins](../../README.md#logins),
+`open_logins(workspace, location, keychain, paths, auto_lock_minutes)` returns
+`Logins` for one load of a workspace ([core: Logins](../../README.md#logins),
 [ADR 0004](../../../docs/adr/0004-secrets.md)). The shell supplies a
 `KeychainStore` (the Keychain on macOS) for local state, and the paths of the
 vault helper and the `bw` program. Every vault starts locked.
@@ -120,7 +120,8 @@ vault helper and the `bw` program. Every vault starts locked.
 | `cancel_attempt(token)` | drops a `Ready` attempt; connecting with it comes with sessions |
 | `picker_search(query, limit)` | metadata of unlocked vaults; emergency accounts listed apart |
 | `unlock_kdbx(alias, password)`, `unlock_vaultwarden(password)` | starts the vault's helper and unlocks it; the helper keeps the open database or session key, the core keeps nothing of the password |
-| `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep, and after 15 minutes without a vault read; locking ends the helpers and clears typed passwords |
+| `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep (always, with no setting), and after the idle time without a vault read; locking ends the helpers and clears typed passwords |
+| `set_auto_lock_minutes(minutes)` | the idle time, a local app setting of 1 to 240 minutes (15 by default); other values are refused, also by `open_logins` |
 | `vault_statuses()` | which vaults are mapped and unlocked |
 | `pending_emergency_changes()`, `confirm_emergency_change(change)` | emergency marks that shared data dropped, waiting for a person |
 | `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
@@ -134,4 +135,4 @@ vault helper and the `bw` program. Every vault starts locked.
 Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
 ready, also after loading again; a token used twice or from an earlier load
 is refused; no value in any result; emergency access refused for auto;
-vaults start locked, and unlock failures (no helper, no mapping).
+vaults start locked, and unlock failures (no helper, no mapping); the idle time refused outside 1 to 240 minutes.

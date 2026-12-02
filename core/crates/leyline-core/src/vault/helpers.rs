@@ -31,9 +31,67 @@ use crate::model::SecretRef;
 
 use super::{RefState, Vault, VaultError, VaultId, VaultView};
 
-/// How long vaults stay unlocked without a vault read, by default
-/// (decided on 2026-12-02; a setting).
-pub const AUTO_LOCK_IDLE: Duration = Duration::from_mins(15);
+/// How long vaults stay unlocked without a vault read: a local app
+/// setting of 1 to 240 minutes, 15 by default, never shared data (decided
+/// on 2026-12-02). Screen lock, logout and sleep always lock, whatever it
+/// is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AutoLockIdle(u32);
+
+/// An idle time outside 1 to 240 minutes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdleOutOfRange;
+
+impl fmt::Display for IdleOutOfRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the automatic lock time is {} to {} minutes",
+            AutoLockIdle::MIN_MINUTES,
+            AutoLockIdle::MAX_MINUTES
+        )
+    }
+}
+
+impl std::error::Error for IdleOutOfRange {}
+
+impl AutoLockIdle {
+    /// The shortest setting.
+    pub const MIN_MINUTES: u32 = 1;
+    /// The longest setting.
+    pub const MAX_MINUTES: u32 = 240;
+    /// The default.
+    pub const DEFAULT_MINUTES: u32 = 15;
+
+    /// The setting, in minutes.
+    ///
+    /// # Errors
+    ///
+    /// [`IdleOutOfRange`] outside 1 to 240.
+    pub fn from_minutes(minutes: u32) -> Result<AutoLockIdle, IdleOutOfRange> {
+        if (AutoLockIdle::MIN_MINUTES..=AutoLockIdle::MAX_MINUTES).contains(&minutes) {
+            Ok(AutoLockIdle(minutes))
+        } else {
+            Err(IdleOutOfRange)
+        }
+    }
+
+    /// The minutes.
+    #[must_use]
+    pub fn minutes(self) -> u32 {
+        self.0
+    }
+
+    fn duration(self) -> Duration {
+        Duration::from_mins(u64::from(self.0))
+    }
+}
+
+impl Default for AutoLockIdle {
+    fn default() -> Self {
+        AutoLockIdle(AutoLockIdle::DEFAULT_MINUTES)
+    }
+}
 
 /// Why a vault was not unlocked. The helper was stopped in every case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +164,7 @@ pub struct BwPaths<'a> {
 pub struct VaultHelpers {
     known: BTreeSet<VaultId>,
     open: RefCell<BTreeMap<VaultId, HelperChannel>>,
-    idle: Duration,
+    idle: std::cell::Cell<AutoLockIdle>,
     last_read: Cell<Option<Instant>>,
 }
 
@@ -149,11 +207,11 @@ impl VaultHelpers {
     /// Helpers for the vaults this computer knows; every one starts locked.
     /// Vaults lock after `idle` without a vault read.
     #[must_use]
-    pub fn new(known: BTreeSet<VaultId>, idle: Duration) -> VaultHelpers {
+    pub fn new(known: BTreeSet<VaultId>, idle: AutoLockIdle) -> VaultHelpers {
         VaultHelpers {
             known,
             open: RefCell::new(BTreeMap::new()),
-            idle,
+            idle: std::cell::Cell::new(idle),
             last_read: Cell::new(None),
         }
     }
@@ -266,13 +324,18 @@ impl VaultHelpers {
         self.last_read.set(None);
     }
 
+    /// Changes the idle time; it counts from the last vault read.
+    pub fn set_idle(&self, idle: AutoLockIdle) {
+        self.idle.set(idle);
+    }
+
     /// Locks every vault if none was read for the idle time. Returns
     /// whether it locked.
     pub fn expire(&self, now: Instant) -> bool {
         let idle = self
             .last_read
             .get()
-            .is_some_and(|last| now.saturating_duration_since(last) >= self.idle);
+            .is_some_and(|last| now.saturating_duration_since(last) >= self.idle.get().duration());
         if idle {
             self.lock_all();
         }

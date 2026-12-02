@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use leyline_core::model::{Id, SecretRef};
 use leyline_core::{
-    KdbxDatabase, RefState, UnlockError, Vault, VaultError, VaultHelpers, VaultId, VaultItem,
-    VaultStatus, VaultView,
+    AutoLockIdle, IdleOutOfRange, KdbxDatabase, RefState, UnlockError, Vault, VaultError,
+    VaultHelpers, VaultId, VaultItem, VaultStatus, VaultView,
 };
 use leyline_helpers::HelperChannel;
 use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId, TargetSink};
@@ -158,7 +158,7 @@ fn database() -> KdbxDatabase {
 fn helpers() -> VaultHelpers {
     VaultHelpers::new(
         BTreeSet::from([VaultId::Kdbx("own".to_owned())]),
-        Duration::from_mins(15),
+        AutoLockIdle::default(),
     )
 }
 
@@ -267,7 +267,7 @@ fn vaults_lock_after_the_idle_time_without_a_read() {
 
 #[test]
 fn an_unknown_vault_is_not_mapped_and_a_locked_one_cannot_be_read() {
-    let mut vaults = VaultHelpers::new(BTreeSet::new(), Duration::from_mins(15));
+    let mut vaults = VaultHelpers::new(BTreeSet::new(), AutoLockIdle::default());
     assert_eq!(vaults.state(&item()), RefState::NotMapped);
     let mut issuer = PermitIssuer::new();
     let read = vaults.read(issuer.issue(TargetId::from_digest([1; 32])), &item());
@@ -316,5 +316,64 @@ fn a_broken_helper_locks_its_vault() {
         )
         .expect("unlock");
     assert_eq!(vaults.state(&item()), RefState::Unavailable);
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+}
+
+#[test]
+fn the_idle_time_is_a_setting_of_one_to_240_minutes() {
+    assert_eq!(AutoLockIdle::default().minutes(), 15);
+    for minutes in [0, 241, u32::MAX] {
+        assert_eq!(
+            AutoLockIdle::from_minutes(minutes),
+            Err(IdleOutOfRange),
+            "{minutes}"
+        );
+    }
+    assert_eq!(
+        AutoLockIdle::from_minutes(1).map(AutoLockIdle::minutes),
+        Ok(1)
+    );
+    assert_eq!(
+        AutoLockIdle::from_minutes(240).map(AutoLockIdle::minutes),
+        Ok(240)
+    );
+    // A changed setting counts from the last read.
+    let mut issuer = PermitIssuer::new();
+    let vaults = helpers();
+    let (channel, seen) = fake_kdbx(b"m", b"v");
+    let start = Instant::now();
+    vaults
+        .unlock_kdbx(
+            "own",
+            &database(),
+            channel,
+            password(&mut issuer, b"m"),
+            start,
+        )
+        .expect("unlock");
+    vaults.set_idle(AutoLockIdle::from_minutes(2).expect("2"));
+    assert!(!vaults.expire(start + Duration::from_secs(119)));
+    assert!(vaults.expire(start + Duration::from_mins(2)));
+    assert!(
+        seen.recv_timeout(Duration::from_secs(5))
+            .expect("ended")
+            .ended
+    );
+    // Screen lock, logout and sleep always lock, whatever the setting.
+    let vaults = VaultHelpers::new(
+        BTreeSet::from([own()]),
+        AutoLockIdle::from_minutes(240).expect("240"),
+    );
+    let (channel, _seen) = fake_kdbx(b"m", b"v");
+    vaults
+        .unlock_kdbx(
+            "own",
+            &database(),
+            channel,
+            password(&mut issuer, b"m"),
+            Instant::now(),
+        )
+        .expect("unlock");
+    vaults.lock_all();
     assert_eq!(vaults.status(&own()), VaultStatus::Locked);
 }

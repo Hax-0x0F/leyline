@@ -150,6 +150,64 @@ remaining risks are recorded. **Fallback:** a separate browser with the right
 route and no filling, or refusal. If only filling fails, the user types the
 login.
 
+**Google sign-in on web resources** ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)),
+with test Google accounts only and synthetic or lab services:
+
+1. **Embedded view (a):** in WKWebView, WebKitGTK and Qt WebEngine, with an unchanged user agent, sign in with Google on the services that the pilot needs and on a test page that uses Google Identity Services, both with a redirect and with a pop-up. Record per engine and service whether it works, shows `disallowed_useragent` or a Google block page, or fails another way. Repeat after an engine update.
+2. **Detecting the block:** check that the tab recognises the block and offers approach (b), with no retry loop and no change to headers or the user agent. Check by inspection that the code never sets a user agent or Google's testing header.
+3. **Space web store:** two spaces, each with two resources that use the store, and one resource with its own store. A sign-in in space A is reused by A's second resource and **never visible** in space B or in the own-store resource. Check cookies, local storage, IndexedDB, the cache, service workers and the HTTP auth cache, per engine. Restart the app and check it again.
+4. **Same origin:** two resources in one space with the same scheme, host and port. The second one is refused for the store and keeps its own store.
+5. **Local confirmation:** a pulled change that marks a resource for the store has no effect until the user confirms it locally.
+6. **Sign out of space:** it closes the space's store tabs and clears every kind of data listed in test 3. Afterwards, the service and Google ask for a sign-in again in Leyline. Record that the server-side session is still valid, for example by reusing a copied cookie in a lab. Other spaces and own-store resources stay signed in.
+7. **Within-space cost:** a hostile test page in the store starts a Google sign-in and gets the account without a click, if the service allows it. Record the result as the documented cost. It must not read another origin's cookies.
+8. **System browser (b):** for Safari, Chrome, Firefox and the Linux defaults (also through the OpenURI portal in a sandbox), record whether Leyline can open a link in a chosen profile and keep one profile per space, and what happens when it cannot. The route check runs before opening, and the warning appears when there is no profile per space. Claude gets no view of it. Leyline does not read the browser's data.
+9. **Pop-up check:** confirm that a pop-up opened by the page in Leyline is blocked like the tab, if (a) is blocked. Confirm that ASWebAuthenticationSession cannot put the panel's cookie into the web view, and cannot catch the panel's callback without Associated Domains. Record this as a negative result.
+10. **Claude:** a tab in Claude's scope that moves to Google's sign-in origin pauses Claude's view and control until the user resumes them. Claude cannot start or see the sign-in. Leyline never fills Google's sign-in page.
+11. **Other mechanisms (c):** any candidate found while testing is recorded with the same checks, including whether Google's policy allows it.
+
+**Pass for Google sign-in:** at least one approach works for each service in
+the pilot on the macOS and GNOME shells, with the store never shared across
+spaces, Sign out of space clearing everything listed, and no workaround of
+Google's detection. **Fallback:** the service opens in the system browser, or
+stays outside Leyline. The rest of phase 3 does not wait.
+
+### Results on macOS: WKWebView
+
+2026-12-02, macOS 27.2.1 (26B131) on arm64, Swift 6.4.2, with the test kit in
+[prototypes/04-web](../prototypes/04-web/README.md) (`./run.sh`). Synthetic
+servers on 127.0.0.1 stand in for the panels, with a proxy per resource as its
+route. Every row, with what WebKit did, is in its
+[results.md](../prototypes/04-web/results.md). WebKitGTK, Qt WebEngine and
+the CHR lab's WebFig are **not tested**: the lab offers no way for this Mac to
+reach a router's web interface.
+
+**Prototype 4 does not pass on macOS yet:** loopback addresses bypass the
+route, and the tests with Claude, real routes and Google are open.
+
+| Test | Result | Ids |
+|---|---|---|
+| A separate persistent store per resource: two panels with the same address keep cookies, localStorage, IndexedDB, service workers, the HTTP cache and WebSockets apart, also after a restart | PASS | S1 to S5, P1, P2 |
+| A private CA and a pinned self-signed key per resource and port; a host without a rule keeps the system's checks | PASS, **only with `NSAllowsArbitraryLoadsInWebContent`**. Without it, WKWebView refuses a certificate that the delegate accepted (-1200) and plain HTTP (-1022) | A1 to A3, T1 |
+| A changed route or certificate is refused on the next connection, and a refusal is not remembered | PASS. An open connection keeps the old device and certificate, also for a new tab of the same store | T2 to T8 |
+| Two stores never share a connection or a trust decision | PASS | T9 |
+| Client certificate from memory, without a keychain | PASS | C1, C2 |
+| A route per store (a proxy), with no direct fallback | PASS for names. **FAIL for loopback:** 127.0.0.1 and localhost always go direct, and a plain HTTP page can reach a local service | R1 to R4 |
+| Web logins: clear, unclear, hidden, changing and several forms, split pages, frames, other origins, redirects, Fill here, a form that appears again | PASS | W1 to W21 |
+| A page reads the filled field and sends it before anyone submits | Recorded: it does, and only the page's own events are needed | W3, W22 |
+| A changed origin, certificate, route or peer just before filling | Recorded: the check sees the connection that served the page. The route and peer check is **not tested** | W23 to W25, W29 |
+| Claude cannot see or control the tab until the user resumes, and cannot reveal the password | **Not tested** (no Claude session). A snapshot shows a password field as dots, unless the page copies its value into text | W26 to W28 |
+| Learned logins: clear, changed, unclear and slow forms, buttons, errors, redirects, additional codes, certificates, plain HTTP, emergency access | PASS, at most one attempt each. The parts with Claude are **not tested** | L0 to L16 |
+| Basic authentication: which requests, how long | Recorded: only the protected path of that origin. Kept per store for the life of the process, also after closing the tab and `removeData`, and cleared by a restart or by removing the store | B1 to B11 |
+| Plain HTTP rules | PASS for the rules in the test app, and another device at the same address cannot be told apart (recorded). The real VPN and network checks are **not tested** | H1 to H8 |
+| ADR 0021 tests 3, 4 and 7, with a synthetic identity provider | PASS. Test 4 is a rule of the app: WebKit itself shares cookies between resources in one store | G3, G3b, G3r, G4, G7, X1, X2 |
+| ADR 0021 test 6, Sign out of space | PASS, if it removes the whole store: `removeData` for every data type leaves the Basic login, and a service worker keeps the store in use for about 10 s after its tabs close, so the removal must be retried. Other spaces stay signed in, and the server session stays valid, as expected | G6, G6b to G6d, B6, B11 |
+| ADR 0021 test 2 | PASS by inspection; detecting the block is **not tested** | G2i |
+| ADR 0021 tests 1 and 9 with a real Google account | **Not tested** until a person runs `./run.sh google` | G1, G9 |
+| ADR 0021 tests 5, 8, 10 and 11 | **Not tested** | G5, G8, G10, G11 |
+
+What this means for the ADRs is in the test kit's
+[README](../prototypes/04-web/README.md#what-wkwebview-does-on-macos-272).
+
 ## 5. Secrets (equal priority: KeePassXC and `bw`)
 
 - **KDBX:** KDBX4 with Argon2, a key file and, if used, challenge-response. Find entries by UUID. Replace the file while it is open, and rebuild a generated database: unchanged entries still resolve, and a renamed one is reported as missing. Check that Leyline never modifies the file, and that KeePassXC can use it at the same time. Read it during saves in each of KeePassXC's three save modes ([ADR 0009](adr/0009-assisted-entries.md)). A file that is missing or incomplete for a moment must never make an entry look deleted.

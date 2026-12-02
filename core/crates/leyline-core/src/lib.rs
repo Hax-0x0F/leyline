@@ -38,6 +38,7 @@ mod schema;
 mod search;
 mod secrets;
 mod source;
+mod ssh;
 mod validate;
 mod workspace;
 mod write;
@@ -69,6 +70,10 @@ pub use search::{MAX_WORDS, Match, SearchResults};
 pub use secrets::{MAX_SUSPECTED, SecretKind, SuspectedSecret, suspected_secrets};
 pub use source::{
     Entry, EntryKind, FolderId, FolderSource, GitRepository, ReadError, Source, SourceKind,
+};
+pub use ssh::{
+    MAX_SSH_HOST, MAX_SSH_USER, SshLoginNote, SshRefusal, SshTarget, ssh_host_is_valid, ssh_target,
+    ssh_user_is_valid,
 };
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};

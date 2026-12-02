@@ -1,0 +1,499 @@
+//! What a shell needs to open an SSH access entry, version 1.
+//!
+//! This module only reads: it turns a [`ResolvedAccess`] into the values that
+//! a shell's adapter passes to the system's OpenSSH client, or says why it
+//! cannot be opened yet. The core starts no programs (ADR 0001); building the
+//! client's arguments and starting it is the adapter's job.
+//!
+//! **Provisional** until ADR 0008 is accepted:
+//!
+//! - **Routes:** route checks are not built, so an entry that needs a route
+//!   is refused ([`SshRefusal::RouteNeeded`]) and never connected without its
+//!   checks. An entry without a route connects directly.
+//! - **Host identity:** the shell confirms the host key on first use and
+//!   stops when it changes. An expected fingerprint in shared data is only
+//!   compared, never trusted ([`SshTarget::expected_host_keys`]).
+//!
+//! No secret is read here, and vaults are not used yet: the person types the
+//! password in the terminal or chooses a key in their agent. The suggested
+//! user name and agent key only fill in the form that the person confirms.
+
+use crate::model::{KeyRef, Login, LoginMethod, Protocol};
+use crate::resolve::{Level, Reference, Resolved, ResolvedAccess};
+
+/// Longest host name or address that is accepted: a DNS name has at most
+/// 253 characters.
+pub const MAX_SSH_HOST: usize = 253;
+
+/// Longest user name that is accepted.
+pub const MAX_SSH_USER: usize = 256;
+
+/// The values for one SSH connection to an access entry, version 1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SshTarget {
+    /// The host name or address, checked by [`ssh_host_is_valid`].
+    pub host: String,
+    /// The port, if a level sets one. `None` leaves OpenSSH's default (22);
+    /// the core never fills one in.
+    pub port: Option<u16>,
+    /// The user name that shared data suggests, to fill in the form.
+    pub suggested_user: Option<String>,
+    /// The `ssh-agent` key fingerprint that shared data suggests, to
+    /// preselect in the form.
+    pub suggested_agent_key: Option<String>,
+    /// The method that shared data names, if any.
+    pub suggested_method: Option<LoginMethod>,
+    /// What shared data says about the login, for the form to explain.
+    pub login: SshLoginNote,
+    /// Expected host key fingerprints from shared data. Compared, never
+    /// trusted (ADR 0008).
+    pub expected_host_keys: Vec<String>,
+    /// Emergency access: a person confirms every connection, and nothing is
+    /// remembered (ADR 0004).
+    pub emergency: bool,
+}
+
+/// What shared data suggests for the login, so the form can say it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SshLoginNote {
+    /// No level suggests a login.
+    None,
+    /// A level that could suggest one cannot be read: nothing is suggested,
+    /// and the person chooses (ADR 0004).
+    Unknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+    /// Each person's own account, through a local slot. Slots are not mapped
+    /// yet, so the person types the user name.
+    Personal {
+        /// The slot's name.
+        slot: String,
+    },
+    /// A shared account. `vault` is true when its secret is in a vault,
+    /// which version 1 does not read: the person types the password.
+    /// `local_key` is true when its key is each person's own (a `local`
+    /// slot), which the person chooses in their agent.
+    Shared {
+        /// Whether the secret is a vault reference.
+        vault: bool,
+        /// Whether the key is a `local` slot.
+        local_key: bool,
+    },
+}
+
+/// Why an SSH access entry cannot be opened in version 1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SshRefusal {
+    /// The entry is not an `ssh` entry.
+    NotSsh,
+    /// No level sets a host, and the resource has no address.
+    HostNotSet,
+    /// A level that could set the host cannot be read.
+    HostUnknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+    /// The host is not a plain host name or address.
+    HostInvalid,
+    /// A level that could set the port cannot be read.
+    PortUnknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+    /// Port 0 is not a port.
+    PortInvalid,
+    /// The entry uses a route, and route checks are not built yet
+    /// (ADR 0008, proposed). Provisional.
+    RouteNeeded {
+        /// The route.
+        route: Reference,
+    },
+    /// A level that could set the route cannot be read, so whether it needs
+    /// one is not known.
+    RouteUnknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+}
+
+/// The values for an SSH connection to `access`, or why it cannot be opened
+/// in version 1. Reads memory only.
+///
+/// # Errors
+///
+/// See [`SshRefusal`].
+pub fn ssh_target(access: &ResolvedAccess) -> Result<SshTarget, SshRefusal> {
+    if access.protocol != Protocol::Ssh {
+        return Err(SshRefusal::NotSsh);
+    }
+    // Routes first: an unknown or needed route stops everything else.
+    match &access.route {
+        Resolved::Set { value, .. } => {
+            return Err(SshRefusal::RouteNeeded {
+                route: value.clone(),
+            });
+        }
+        Resolved::Unknown { level } => return Err(SshRefusal::RouteUnknown { level: *level }),
+        Resolved::NotSet => {}
+    }
+    let host = match &access.host {
+        Resolved::Set { value, .. } => value.clone(),
+        Resolved::NotSet => return Err(SshRefusal::HostNotSet),
+        Resolved::Unknown { level } => return Err(SshRefusal::HostUnknown { level: *level }),
+    };
+    if !ssh_host_is_valid(&host) {
+        return Err(SshRefusal::HostInvalid);
+    }
+    let port = match &access.port {
+        Resolved::Set { value: 0, .. } => return Err(SshRefusal::PortInvalid),
+        Resolved::Set { value, .. } => Some(*value),
+        Resolved::NotSet => None,
+        Resolved::Unknown { level } => return Err(SshRefusal::PortUnknown { level: *level }),
+    };
+    let (suggested_user, suggested_agent_key, suggested_method, login) = match &access.login {
+        Resolved::NotSet => (None, None, None, SshLoginNote::None),
+        Resolved::Unknown { level } => (None, None, None, SshLoginNote::Unknown { level: *level }),
+        Resolved::Set { value, .. } => match value {
+            Login::Personal { slot, method } => (
+                None,
+                None,
+                *method,
+                SshLoginNote::Personal { slot: slot.clone() },
+            ),
+            Login::Shared { user, secret, key } => {
+                let agent = match key {
+                    Some(KeyRef::SshAgent { fingerprint }) => Some(fingerprint.clone()),
+                    _ => None,
+                };
+                (
+                    user.clone().filter(|u| ssh_user_is_valid(u)),
+                    agent,
+                    None,
+                    SshLoginNote::Shared {
+                        vault: secret.is_some(),
+                        local_key: matches!(key, Some(KeyRef::Local { .. })),
+                    },
+                )
+            }
+        },
+    };
+    Ok(SshTarget {
+        host,
+        port,
+        suggested_user,
+        suggested_agent_key,
+        suggested_method,
+        login,
+        expected_host_keys: access
+            .identity
+            .as_ref()
+            .map_or_else(Vec::new, |i| i.ssh.clone()),
+        emergency: access.emergency,
+    })
+}
+
+/// Whether `host` is a plain host name or address that the OpenSSH client
+/// can only read as its destination: letters, digits and `.:%_-`, not
+/// starting with `-` (so it is never an option), as the schema's `host`.
+#[must_use]
+pub fn ssh_host_is_valid(host: &str) -> bool {
+    let mut chars = host.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    host.len() <= MAX_SSH_HOST
+        && first.is_ascii_alphanumeric()
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '%' | '_' | '-'))
+}
+
+/// Whether a user name that a person typed, or shared data suggests, can be
+/// given to the OpenSSH client as it is: not empty, not starting with `-`,
+/// and without whitespace, control characters, `%` (which OpenSSH can
+/// expand) or the shell characters that OpenSSH refuses in a user name on
+/// its command line.
+#[must_use]
+pub fn ssh_user_is_valid(user: &str) -> bool {
+    !user.is_empty()
+        && user.len() <= MAX_SSH_USER
+        && !user.starts_with('-')
+        && !user.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(
+                    c,
+                    '%' | '\''
+                        | '"'
+                        | '`'
+                        | '$'
+                        | ';'
+                        | '&'
+                        | '|'
+                        | '<'
+                        | '>'
+                        | '('
+                        | ')'
+                        | '{'
+                        | '}'
+                        | '*'
+                        | '?'
+                        | '!'
+                        | '~'
+                        | '['
+                        | ']'
+                        | '#'
+                )
+                // Invisible formatting characters could hide what is sent.
+                || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}')
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Id, Identity, SecretRef};
+    use crate::resolve::Place;
+
+    fn place(level: Level) -> Place {
+        Place {
+            level,
+            id: Id("r".to_owned()),
+            file: "spaces/s/resources/r.yml".to_owned(),
+            pointer: "/x".to_owned(),
+            line: None,
+        }
+    }
+
+    fn access() -> ResolvedAccess {
+        ResolvedAccess {
+            id: "ssh".to_owned(),
+            label: None,
+            protocol: Protocol::Ssh,
+            emergency: false,
+            host: Resolved::Set {
+                value: "192.0.2.10".to_owned(),
+                from: place(Level::Resource),
+            },
+            port: Resolved::NotSet,
+            route: Resolved::NotSet,
+            login: Resolved::NotSet,
+            url: None,
+            connector: None,
+            identity: None,
+        }
+    }
+
+    #[test]
+    fn a_direct_entry_opens() {
+        let t = ssh_target(&access()).expect("opens");
+        assert_eq!(t.host, "192.0.2.10");
+        assert_eq!(t.port, None);
+        assert_eq!(t.login, SshLoginNote::None);
+        assert!(!t.emergency);
+    }
+
+    #[test]
+    fn a_route_is_refused_before_anything_else() {
+        let mut a = access();
+        a.host = Resolved::NotSet;
+        a.route = Resolved::Set {
+            value: Reference {
+                id: Id("eeeeeeee-0000-4000-8000-000000000014".to_owned()),
+                name: Some("VPN".to_owned()),
+                file: None,
+                problem: None,
+            },
+            from: place(Level::Space),
+        };
+        assert!(matches!(
+            ssh_target(&a),
+            Err(SshRefusal::RouteNeeded { .. })
+        ));
+        a.route = Resolved::Unknown {
+            level: Level::Location,
+        };
+        assert_eq!(
+            ssh_target(&a),
+            Err(SshRefusal::RouteUnknown {
+                level: Level::Location
+            })
+        );
+    }
+
+    #[test]
+    fn host_and_port_problems_are_refused() {
+        let mut a = access();
+        a.host = Resolved::NotSet;
+        assert_eq!(ssh_target(&a), Err(SshRefusal::HostNotSet));
+        a.host = Resolved::Unknown {
+            level: Level::Space,
+        };
+        assert_eq!(
+            ssh_target(&a),
+            Err(SshRefusal::HostUnknown {
+                level: Level::Space
+            })
+        );
+        a.host = Resolved::Set {
+            value: "-oProxyCommand=x".to_owned(),
+            from: place(Level::Access),
+        };
+        assert_eq!(ssh_target(&a), Err(SshRefusal::HostInvalid));
+        let mut a = access();
+        a.port = Resolved::Set {
+            value: 0,
+            from: place(Level::Access),
+        };
+        assert_eq!(ssh_target(&a), Err(SshRefusal::PortInvalid));
+        a.port = Resolved::Unknown {
+            level: Level::Location,
+        };
+        assert_eq!(
+            ssh_target(&a),
+            Err(SshRefusal::PortUnknown {
+                level: Level::Location
+            })
+        );
+        a.port = Resolved::Set {
+            value: 2222,
+            from: place(Level::Space),
+        };
+        assert_eq!(ssh_target(&a).expect("opens").port, Some(2222));
+    }
+
+    #[test]
+    fn other_protocols_are_refused() {
+        let mut a = access();
+        a.protocol = Protocol::Web;
+        assert_eq!(ssh_target(&a), Err(SshRefusal::NotSsh));
+    }
+
+    #[test]
+    fn a_shared_login_fills_in_the_form_only() {
+        let mut a = access();
+        a.login = Resolved::Set {
+            value: Login::Shared {
+                user: Some("deploy".to_owned()),
+                secret: Some(SecretRef::Local {
+                    slot: "s".to_owned(),
+                }),
+                key: Some(KeyRef::SshAgent {
+                    fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned(),
+                }),
+            },
+            from: place(Level::Location),
+        };
+        a.identity = Some(Identity {
+            ssh: vec!["SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned()],
+            tls_spki: vec![],
+        });
+        a.emergency = true;
+        let t = ssh_target(&a).expect("opens");
+        assert_eq!(t.suggested_user.as_deref(), Some("deploy"));
+        assert_eq!(
+            t.suggested_agent_key.as_deref(),
+            Some("SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        );
+        assert_eq!(
+            t.login,
+            SshLoginNote::Shared {
+                vault: true,
+                local_key: false
+            }
+        );
+        assert_eq!(t.expected_host_keys.len(), 1);
+        assert!(t.emergency);
+    }
+
+    #[test]
+    fn an_unsafe_suggested_user_is_not_filled_in() {
+        let mut a = access();
+        a.login = Resolved::Set {
+            value: Login::Shared {
+                user: Some("-oProxyCommand=x".to_owned()),
+                secret: None,
+                key: None,
+            },
+            from: place(Level::Access),
+        };
+        assert_eq!(ssh_target(&a).expect("opens").suggested_user, None);
+    }
+
+    #[test]
+    fn personal_and_unknown_logins_suggest_no_user() {
+        let mut a = access();
+        a.login = Resolved::Set {
+            value: Login::Personal {
+                slot: "admin".to_owned(),
+                method: Some(LoginMethod::Key),
+            },
+            from: place(Level::Space),
+        };
+        let t = ssh_target(&a).expect("opens");
+        assert_eq!(t.suggested_user, None);
+        assert_eq!(t.suggested_method, Some(LoginMethod::Key));
+        assert_eq!(
+            t.login,
+            SshLoginNote::Personal {
+                slot: "admin".to_owned()
+            }
+        );
+        a.login = Resolved::Unknown {
+            level: Level::Space,
+        };
+        assert_eq!(
+            ssh_target(&a).expect("opens").login,
+            SshLoginNote::Unknown {
+                level: Level::Space
+            }
+        );
+    }
+
+    #[test]
+    fn hosts() {
+        for ok in [
+            "192.0.2.10",
+            "host.example.com",
+            "2001:db8::10",
+            "fe80::1%en0",
+            "a",
+        ] {
+            assert!(ssh_host_is_valid(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "-oProxyCommand=x",
+            "user@host",
+            "host name",
+            "[2001:db8::1]",
+            "host\n",
+            ".host",
+            &"a".repeat(MAX_SSH_HOST + 1),
+        ] {
+            assert!(!ssh_host_is_valid(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn users() {
+        for ok in ["root", "ops", "user@example.com", "DOMAIN\\user", "zażółć"] {
+            assert!(ssh_user_is_valid(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "-l",
+            "a b",
+            "a\tb",
+            "a\u{0}",
+            "%u",
+            "a;b",
+            "$(x)",
+            "`x`",
+            "a\u{202E}b",
+            "a'b",
+            &"a".repeat(MAX_SSH_USER + 1),
+        ] {
+            assert!(!ssh_user_is_valid(bad), "{bad:?}");
+        }
+    }
+}

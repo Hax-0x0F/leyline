@@ -1,0 +1,15 @@
+# Plain values that YAML 1.1 reads differently. Leyline reads YAML 1.2 core
+# schema, so each of them is text here (docs/data-model.md#yaml).
+# yamllint warns about YAML 1.1 booleans, which are the point of this file.
+# yamllint disable rule:truthy
+schema: leyline/v0
+kind: resource
+id: 11111111-1111-4111-8111-111111111120
+name: switch01
+type: device
+category: switch
+version: 7.24.7
+model: 1:20
+serial: NO
+verified: 2026-12-01
+tags: [yes, no, on, off]

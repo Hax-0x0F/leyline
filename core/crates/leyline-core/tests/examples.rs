@@ -49,6 +49,7 @@ const EXPECTED: &[(&str, Code)] = &[
     ("emergency-in-defaults.yml", Code::FieldNotAllowed),
     ("emergency-on-mcp.yml", Code::FieldNotAllowed),
     ("emergency-without-login.yml", Code::MissingField),
+    ("emergency-yes.yml", Code::InvalidValue),
     ("event-approves-itself.yml", Code::UnknownField),
     ("event-result-on-reading.yml", Code::InvalidValue),
     ("event-token-in-task-link.yml", Code::InvalidValue),
@@ -107,6 +108,9 @@ const EXPECTED: &[(&str, Code)] = &[
     ("web-default-login.yml", Code::FieldNotAllowed),
     ("web-default-url.yml", Code::FieldNotAllowed),
     ("web-without-url.yml", Code::MissingField),
+    ("yaml-alias.yml", Code::YamlAlias),
+    ("yaml-duplicate-key.yml", Code::YamlDuplicateKey),
+    ("yaml-tag.yml", Code::YamlTag),
 ];
 
 #[test]

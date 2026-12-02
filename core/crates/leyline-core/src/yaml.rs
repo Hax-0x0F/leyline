@@ -435,6 +435,43 @@ mod tests {
         );
     }
 
+    // scripts/test_validate_schema.py has the same cases. Keep the two in step.
+    #[test]
+    fn yaml_1_1_values_are_text() {
+        let parsed =
+            parse_ok("a: on\nb: NO\nc: 1:20\nd: 2026-12-01 10:00:00\ne: 0b101\nf: 1_000\ng: y\n");
+        assert_eq!(
+            parsed.value,
+            json!({"a": "on", "b": "NO", "c": "1:20", "d": "2026-12-01 10:00:00", "e": "0b101",
+                   "f": "1_000", "g": "y"})
+        );
+    }
+
+    #[test]
+    fn quoted_and_block_scalars_are_text() {
+        let parsed = parse_ok("a: 'true'\nb: |\n  10\nc: \"\"\nd:\n");
+        assert_eq!(
+            parsed.value,
+            json!({"a": "true", "b": "10\n", "c": "", "d": null})
+        );
+    }
+
+    #[test]
+    fn numbers() {
+        let parsed = parse_ok("a: 0o17\nb: +5\nc: 007\nd: .5\ne: 1.\nf: -0x1f\ng: 0X1F\n");
+        assert_eq!(
+            parsed.value,
+            json!({"a": 15, "b": 5, "c": 7, "d": 0.5, "e": 1.0, "f": "-0x1f", "g": "0X1F"})
+        );
+    }
+
+    #[test]
+    fn refuses_more() {
+        assert_eq!(parse_err("a: !local x\n"), Code::YamlTag);
+        assert_eq!(parse_err("a: 1\n'a': 2\n"), Code::YamlDuplicateKey);
+        assert_eq!(parse_err("a: 1e999\n"), Code::YamlUnsupportedValue);
+    }
+
     #[test]
     fn positions_point_to_keys_and_items() {
         let parsed =

@@ -1,0 +1,7 @@
+# A key twice in one mapping is refused: YAML readers disagree on which wins.
+schema: leyline/v0
+kind: resource
+id: 11111111-1111-4111-8111-1111111111ff
+name: bad
+type: device
+name: worse  # yamllint disable-line rule:key-duplicates

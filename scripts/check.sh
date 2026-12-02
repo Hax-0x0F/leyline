@@ -30,6 +30,7 @@ uv run --quiet scripts/test_check_skills.py
 uv run --quiet scripts/check_skills.py
 uv run --quiet scripts/test_fetch_apple_hig.py
 step "Schema examples"
+uv run --quiet scripts/test_validate_schema.py
 uv run --quiet scripts/validate_schema.py
 
 step "Rust"

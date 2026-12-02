@@ -29,12 +29,68 @@ public struct MarkdownListItem: Equatable, Sendable {
     }
 }
 
+/// Blocks of a note, at most as many as a limit allows.
+public struct MarkdownDocument: Equatable, Sendable {
+    public var blocks: [MarkdownBlock]
+    /// Whether blocks were left out because of the limit.
+    public var truncated: Bool
+}
+
 public enum Markdown {
     /// Reads Markdown text into blocks. It never fails: text that is not a
     /// known block is a paragraph.
     public static func parse(_ text: String) -> [MarkdownBlock] {
         let lines = SafeText.block(text).components(separatedBy: "\n")
         return parseBlocks(lines[...], depth: 0)
+    }
+
+    /// Reads at most `maxBlocks` blocks, counting every block and list item at
+    /// any depth, so that a long note cannot make the window stop answering.
+    /// Notes can be as large as the core's file limit (1 MiB by default).
+    public static func parse(_ text: String, maxBlocks: Int) -> MarkdownDocument {
+        var limiter = Limiter(budget: maxBlocks)
+        let blocks = limiter.limit(parse(text))
+        return MarkdownDocument(blocks: blocks, truncated: limiter.truncated)
+    }
+
+    /// Keeps blocks while a budget lasts.
+    struct Limiter {
+        var budget: Int
+        var truncated = false
+
+        mutating func limit(_ blocks: [MarkdownBlock]) -> [MarkdownBlock] {
+            var kept: [MarkdownBlock] = []
+            for block in blocks {
+                guard budget > 0 else {
+                    truncated = true
+                    break
+                }
+                budget -= 1
+                switch block {
+                case let .quote(inner):
+                    kept.append(.quote(limit(inner)))
+                case let .list(ordered, start, items):
+                    var keptItems: [MarkdownListItem] = []
+                    for item in items {
+                        guard budget > 0 else {
+                            truncated = true
+                            break
+                        }
+                        budget -= 1
+                        keptItems.append(MarkdownListItem(checked: item.checked, blocks: limit(item.blocks)))
+                    }
+                    kept.append(.list(ordered: ordered, start: start, items: keptItems))
+                case let .table(header, rows):
+                    let room = max(0, budget)
+                    if rows.count > room { truncated = true }
+                    budget -= min(rows.count, room)
+                    kept.append(.table(header: header, rows: Array(rows.prefix(room))))
+                default:
+                    kept.append(block)
+                }
+            }
+            return kept
+        }
     }
 
     /// Lists and quotes nest. Deeper text is shown as it is.

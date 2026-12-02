@@ -11,6 +11,8 @@ struct OverviewView: View {
     /// Asks for more events than the first few.
     let loadAllEvents: () -> [EventSummary]
     @State private var allEvents: [EventSummary]?
+    /// The front page, parsed off the main thread.
+    @State private var frontPage: MarkdownDocument?
 
     var body: some View {
         ScrollView {
@@ -21,9 +23,28 @@ struct OverviewView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Lf("Front page · %@", D(front.reference.path)))
                             .font(.caption).foregroundStyle(.secondary)
-                        MarkdownView(markdown: front.markdown)
+                        if let frontPage {
+                            MarkdownView(document: frontPage)
+                            if frontPage.truncated {
+                                HStack {
+                                    Text(L("The front page continues."))
+                                        .foregroundStyle(.secondary)
+                                    OpenLink(title: L("Read All"), identifier: "overview.frontPage.readAll") {
+                                        actions.openDocument(front.reference.path)
+                                    }
+                                }
+                            }
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
                     }
                     .accessibilityIdentifier("overview.frontPage")
+                    .task(id: front.reference.path) {
+                        let markdown = front.markdown
+                        frontPage = await Task.detached(priority: .userInitiated) {
+                            Markdown.parse(markdown, maxBlocks: MarkdownView.maxBlocks)
+                        }.value
+                    }
                 }
                 HStack(alignment: .top, spacing: 32) {
                     DetailSection(title: L("Notes")) {

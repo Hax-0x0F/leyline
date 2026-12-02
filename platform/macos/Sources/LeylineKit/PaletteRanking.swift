@@ -56,10 +56,13 @@ public enum PaletteRanking {
 
     /// What to ask the core for. Its search finds one piece of text, so for a
     /// query of several words it gets the longest word, and `rank` keeps the
-    /// matches that have every word.
+    /// matches that have every word. The word is sent as typed, not folded:
+    /// the core ignores case but not diacritics, so `zazolc` would not find
+    /// "Zażółć".
     public static func searchTerm(_ query: String) -> String {
-        let all = words(query)
-        return all.count > 1 ? (all.max { $0.count < $1.count } ?? query) : query
+        let typed = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard typed.count > 1 else { return query.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return typed.max { $0.count < $1.count } ?? query
     }
 
     /// Whether a match has every word of the query, in its name or the text

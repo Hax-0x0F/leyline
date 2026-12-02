@@ -90,18 +90,26 @@ impl OpenWorkspace {
     }
 
     /// The overview of the space in `spaces/<space>/`, narrowed to the
-    /// location with id `location` if one is given, with at most
+    /// location in `location_file` if one is given, with at most
     /// `event_limit` events. `None` if there is no such space, or no such
-    /// location in it.
+    /// location file in it. A location is named by its file, because two
+    /// location files can have the same id, or none.
     #[must_use]
     pub fn overview(
         &self,
         space: String,
-        location: Option<String>,
+        location_file: Option<String>,
         event_limit: u32,
     ) -> Option<SpaceOverview> {
         self.view
-            .overview(&space, location.as_deref(), event_limit as usize)
+            .overview(&space, location_file.as_deref(), event_limit as usize)
+    }
+
+    /// Whether `path` is a note or procedure of this workspace. Cheaper than
+    /// [`OpenWorkspace::document`], which copies the text.
+    #[must_use]
+    pub fn has_document(&self, path: String) -> bool {
+        self.view.has_document(&path)
     }
 
     /// The details of the resource in `file`, with inherited values. `None`

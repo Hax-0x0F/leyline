@@ -1,0 +1,226 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+/// A link inside Leyline, such as a resource that a procedure names. Links
+/// from a note's text are `URL`s and never this type.
+final class InternalLink: NSObject {
+    let file: String
+    init(file: String) { self.file = file }
+}
+
+/// An attributed string that is built off the main thread and handed to it.
+struct BuiltText: @unchecked Sendable {
+    let text: NSAttributedString
+    let truncated: Bool
+}
+
+/// Markdown blocks as one attributed string for a reading tab's text view.
+/// Inline text comes from `Inline.runs`, so it is made safe after entities are
+/// decoded, links that Leyline never opens are plain text, and a link whose
+/// text looks like another address shows its destination.
+enum MarkdownText {
+    /// About 70 characters of body text per line.
+    static let readingWidth: CGFloat = 640
+    static let indentStep: CGFloat = 24
+
+    static var body: NSFont { .preferredFont(forTextStyle: .body) }
+
+    static func font(forHeading level: Int) -> NSFont {
+        switch level {
+        case 1: .preferredFont(forTextStyle: .title1)
+        case 2: .preferredFont(forTextStyle: .title2)
+        case 3: .preferredFont(forTextStyle: .title3)
+        default: .preferredFont(forTextStyle: .headline)
+        }
+    }
+
+    static func paragraph(indent: CGFloat, first: CGFloat? = nil, before: CGFloat = 0, after: CGFloat = 8, tabs: [CGFloat] = []) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.headIndent = indent
+        p.firstLineHeadIndent = first ?? indent
+        p.paragraphSpacingBefore = before
+        p.paragraphSpacing = after
+        p.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: $0) }
+        p.defaultTabInterval = indentStep
+        return p
+    }
+
+    /// Inline Markdown with a base font and colour.
+    static func inline(_ markdown: String, font: NSFont, color: NSColor = .labelColor, paragraph: NSParagraphStyle) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let manager = NSFontManager.shared
+        for run in Inline.runs(markdown) {
+            var f = font
+            if run.code { f = .monospacedSystemFont(ofSize: font.pointSize * 0.95, weight: .regular) }
+            if run.strong { f = manager.convert(f, toHaveTrait: .boldFontMask) }
+            if run.emphasis { f = manager.convert(f, toHaveTrait: .italicFontMask) }
+            var attributes: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: color, .paragraphStyle: paragraph]
+            if run.strikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            if let url = run.link {
+                attributes[.link] = url
+                attributes[.toolTip] = url.absoluteString
+            } else if let blocked = run.blockedLink {
+                attributes[.toolTip] = Lf("Leyline does not open this kind of link: %@", SafeText.line(blocked.absoluteString))
+            }
+            out.append(NSAttributedString(string: run.text, attributes: attributes))
+            if run.showsDestination, let url = run.link {
+                out.append(NSAttributedString(string: " (\(SafeText.line(url.absoluteString)))", attributes: [
+                    .font: font, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph,
+                ]))
+            }
+        }
+        return out
+    }
+
+    static func plain(_ text: String, font: NSFont, color: NSColor = .labelColor, paragraph: NSParagraphStyle) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
+    }
+
+    /// A horizontal line as wide as the reading column.
+    static func rule(paragraph: NSParagraphStyle) -> NSAttributedString {
+        let image = NSImage(size: NSSize(width: readingWidth, height: 9), flipped: false) { rect in
+            NSColor.separatorColor.setFill()
+            NSRect(x: 0, y: 4, width: rect.width, height: 1).fill()
+            return true
+        }
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let s = NSMutableAttributedString(attachment: attachment)
+        s.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: s.length))
+        s.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph]))
+        return s
+    }
+
+    static func append(_ blocks: [MarkdownBlock], to out: NSMutableAttributedString, level: Int = 0, color: NSColor = .labelColor) {
+        let indent = CGFloat(level) * indentStep
+        for block in blocks {
+            switch block {
+            case let .heading(lvl, text):
+                let p = paragraph(indent: indent, before: lvl <= 2 ? 14 : 8, after: 6)
+                out.append(inline(text, font: font(forHeading: lvl), color: color, paragraph: p))
+                out.append(plain("\n", font: body, paragraph: p))
+            case let .paragraph(text):
+                let p = paragraph(indent: indent)
+                out.append(inline(text, font: body, color: color, paragraph: p))
+                out.append(plain("\n", font: body, paragraph: p))
+            case let .code(_, text):
+                let p = paragraph(indent: indent + 16, after: 8)
+                let mono = NSFont.monospacedSystemFont(ofSize: body.pointSize * 0.95, weight: .regular)
+                out.append(plain(text + "\n", font: mono, color: color, paragraph: p))
+            case let .quote(inner):
+                append(inner, to: out, level: level + 1, color: .secondaryLabelColor)
+            case let .list(ordered, start, items):
+                let content = indent + indentStep
+                for (i, item) in items.enumerated() {
+                    let marker: String
+                    if let checked = item.checked {
+                        marker = checked ? "☑" : "☐"
+                    } else {
+                        marker = ordered ? "\(start + i)." : "•"
+                    }
+                    let p = paragraph(indent: content, first: indent, after: 4, tabs: [content])
+                    out.append(plain(marker + "\t", font: body, color: .secondaryLabelColor, paragraph: p))
+                    if case let .paragraph(first)? = item.blocks.first {
+                        out.append(inline(first, font: body, color: color, paragraph: p))
+                        out.append(plain("\n", font: body, paragraph: p))
+                        append(Array(item.blocks.dropFirst()), to: out, level: level + 1, color: color)
+                    } else {
+                        out.append(plain("\n", font: body, paragraph: p))
+                        append(item.blocks, to: out, level: level + 1, color: color)
+                    }
+                }
+            case let .table(header, rows):
+                let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+                var widths = Array(repeating: CGFloat(0), count: header.count)
+                for row in [header] + rows {
+                    for (c, cell) in row.enumerated() where c < widths.count {
+                        let w = (Inline.plain(Inline.runs(cell)) as NSString).size(withAttributes: [.font: bold]).width
+                        widths[c] = max(widths[c], min(w, 260))
+                    }
+                }
+                var stops: [CGFloat] = []
+                var x = indent
+                for w in widths.dropLast() {
+                    x += w + 20
+                    stops.append(x)
+                }
+                let p = paragraph(indent: indent, after: 4, tabs: stops)
+                for (r, row) in ([header] + rows).enumerated() {
+                    for (c, cell) in row.enumerated() {
+                        if c > 0 { out.append(plain("\t", font: body, paragraph: p)) }
+                        out.append(inline(cell, font: r == 0 ? bold : body, color: color, paragraph: p))
+                    }
+                    out.append(plain("\n", font: body, paragraph: p))
+                }
+            case .rule:
+                out.append(rule(paragraph: paragraph(indent: indent)))
+            }
+        }
+    }
+
+    /// The whole reading tab: what the document is, its problems, and its text.
+    static func document(_ document: ReadingDocument, maxBlocks: Int) -> BuiltText {
+        let out = NSMutableAttributedString()
+        let small = NSFont.preferredFont(forTextStyle: .caption1)
+        let mono = NSFont.monospacedSystemFont(ofSize: small.pointSize, weight: .regular)
+        let p = paragraph(indent: 0, after: 2)
+        out.append(plain(Format.documentKind(document.reference.kind) + "\n", font: small, color: .secondaryLabelColor, paragraph: p))
+        out.append(plain(SafeText.line(document.reference.path) + "\n", font: mono, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, after: 10)))
+        if let info = document.procedure {
+            let row = paragraph(indent: 0, after: 3)
+            func field(_ label: String, _ value: String) {
+                out.append(plain(label + ": ", font: body, color: .secondaryLabelColor, paragraph: row))
+                out.append(plain(value + "\n", font: body, paragraph: row))
+            }
+            field(L("Effect"), Format.effect(info.effect))
+            field(L("Owner"), D(info.owner))
+            if !info.platforms.isEmpty {
+                var text = info.platforms.map(D).joined(separator: ", ")
+                if let versions = info.versions { text += " · " + Lf("Versions: %@", D(versions)) }
+                field(L("Platforms"), text)
+            }
+            if let checked = info.checked { field(L("Last checked"), "\(Format.date(checked.date)) · \(D(checked.environment))") }
+            if let extends = info.extends { field(L("Extends"), D(extends.name ?? extends.id)) }
+            if !info.resources.isEmpty {
+                out.append(plain(L("Resources") + ": ", font: body, color: .secondaryLabelColor, paragraph: row))
+                for (i, r) in info.resources.enumerated() {
+                    if i > 0 { out.append(plain(", ", font: body, paragraph: row)) }
+                    if let file = r.file {
+                        out.append(NSAttributedString(string: D(r.name ?? r.id), attributes: [
+                            .font: body, .link: InternalLink(file: file), .paragraphStyle: row,
+                        ]))
+                    } else {
+                        out.append(plain(Lf("%@ (missing)", D(r.id)), font: body, color: .secondaryLabelColor, paragraph: row))
+                    }
+                }
+                out.append(plain("\n", font: body, paragraph: row))
+            }
+            out.append(plain(L("A procedure describes the work. It never grants access, and Leyline does not run it.") + "\n",
+                             font: small, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, before: 4, after: 10)))
+        }
+        if !document.problems.isEmpty {
+            out.append(plain(L("Problems from the check") + "\n", font: .preferredFont(forTextStyle: .headline), paragraph: paragraph(indent: 0, before: 6, after: 4)))
+            for problem in document.problems {
+                let pp = paragraph(indent: 16, first: 0, after: 2)
+                out.append(plain("\(Format.severity(problem.severity)): \(SafeText.line(problem.message))\n", font: body, color: Format.severityColor(problem.severity), paragraph: pp))
+                out.append(plain(Lf("Fix: %@", SafeText.line(problem.hint)) + "\n", font: small, color: .secondaryLabelColor, paragraph: pp))
+                var where_ = D(problem.code)
+                if let line = problem.line { where_ += " · " + Lf("line %lld", Int(line)) }
+                out.append(plain(where_ + "\n", font: mono, color: .secondaryLabelColor, paragraph: paragraph(indent: 16, after: 8)))
+            }
+        }
+        let parsed = Markdown.parse(document.markdown, maxBlocks: maxBlocks)
+        if parsed.truncated {
+            out.append(plain(Lf("This note is long, so Leyline shows only its first %lld parts. Open the file in another editor to read the rest.", maxBlocks) + "\n",
+                             font: body, color: .systemOrange, paragraph: paragraph(indent: 0, before: 6, after: 10)))
+        }
+        if document.markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let text = document.problems.isEmpty ? L("This file is empty.") : L("The text cannot be shown, because the file has errors.")
+            out.append(plain(text + "\n", font: body, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, before: 8)))
+        } else {
+            append(parsed.blocks, to: out)
+        }
+        return BuiltText(text: out, truncated: parsed.truncated)
+    }
+}

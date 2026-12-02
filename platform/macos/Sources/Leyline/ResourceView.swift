@@ -75,7 +75,7 @@ struct ResourceView: View {
         var parts = [spaceName]
         if case let .resolved(_, location, _, _) = details.inheritance, let location { parts.append(D(location.name ?? location.id)) }
         if let f = details.fields {
-            parts.append([Format.resourceType(f.resourceType), f.category.map(D), f.platform.map(D), f.version.map(D)].compactMap { $0 }.joined(separator: " "))
+            parts.append(Format.resourceType(f.resourceType))
         }
         return parts.joined(separator: " › ")
     }
@@ -135,6 +135,9 @@ struct ResourceView: View {
     private func fieldSections(_ f: ResourceFields) -> some View {
         DetailSection(title: L("Resource")) {
             FieldGrid {
+                if let category = f.category { FieldRow(label: L("Category"), value: D(category)) }
+                if let platform = f.platform { FieldRow(label: L("Platform"), value: D(platform)) }
+                if let version = f.version { FieldRow(label: L("Version"), value: D(version)) }
                 if let address = f.address { FieldRow(label: L("Address"), value: D(address)) }
                 if let model = f.model { FieldRow(label: L("Model"), value: D(model)) }
                 if let serial = f.serial { FieldRow(label: L("Serial number"), value: D(serial)) }
@@ -215,21 +218,21 @@ struct AccessEntryView: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            FieldGrid {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 if entry.protocol != .web && entry.protocol != .mcp {
-                    row(L("Host"), host)
-                    row(L("Port"), port)
+                    row(L("Host"), host, id: "host")
+                    row(L("Port"), port, id: "port")
                 }
-                if let url = entry.url { FieldRow(label: L("URL"), value: D(url)) }
-                if let connector = entry.connector { FieldRow(label: L("Connector"), value: D(connector)) }
-                if entry.protocol != .mcp { row(L("Route"), route) }
-                row(L("Login"), login)
+                if let url = entry.url { row(L("URL"), Shown(value: D(url)), id: "url") }
+                if let connector = entry.connector { row(L("Connector"), Shown(value: D(connector)), id: "connector") }
+                if entry.protocol != .mcp { row(L("Route"), route, id: "route") }
+                row(L("Login"), login, id: "login")
                 if let identity = entry.identity {
                     if !identity.ssh.isEmpty {
-                        FieldRow(label: L("Expected host key"), value: identity.ssh.map(D).joined(separator: "\n"), detail: L("Expected, never trusted: each person confirms it."))
+                        row(L("Expected host key"), Shown(value: identity.ssh.map(D).joined(separator: "\n"), about: L("Expected, never trusted: each person confirms it.")), id: "hostKey")
                     }
                     if !identity.tlsSpki.isEmpty {
-                        FieldRow(label: L("Expected TLS key"), value: identity.tlsSpki.map(D).joined(separator: "\n"), detail: L("Expected, never trusted: each person confirms it."))
+                        row(L("Expected TLS key"), Shown(value: identity.tlsSpki.map(D).joined(separator: "\n"), about: L("Expected, never trusted: each person confirms it.")), id: "tlsKey")
                     }
                 }
             }
@@ -245,64 +248,107 @@ struct AccessEntryView: View {
         return text
     }
 
-    /// A value, with where it comes from, or why there is none.
-    private struct Shown {
+    /// A value, and what is shown on demand: where it comes from, or why it
+    /// is not set. A warning is always shown as text, next to the value.
+    struct Shown {
         var value: String
-        var detail: String?
-        var unknown = false
+        var about: String?
+        var warning: String?
     }
 
-    @ViewBuilder
-    private func row(_ label: String, _ shown: Shown) -> some View {
-        if shown.unknown {
-            GridRow {
-                Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                Label(shown.value, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+    private func row(_ label: String, _ shown: Shown, id: String) -> some View {
+        GridRow {
+            Text(label)
+                .foregroundStyle(.secondary)
+                .gridColumnAlignment(.trailing)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(shown.value).textSelection(.enabled)
+                    if let about = shown.about {
+                        SourceButton(label: label, text: about)
+                            .accessibilityIdentifier("resource.access.\(entry.id).\(id).source")
+                    }
+                }
+                if let warning = shown.warning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .accessibilityElement(children: .combine)
-        } else {
-            FieldRow(label: label, value: shown.value, detail: shown.detail)
         }
-    }
-
-    private func unknown(_ level: Level) -> Shown {
-        Shown(value: Lf("Unknown: %@ cannot be read", Format.level(level)), unknown: true)
+        .accessibilityElement(children: .contain)
     }
 
     private func from(_ source: ValueSource) -> String { Format.source(source, names: names) }
 
+    private func unknown(_ level: Level) -> Shown {
+        Shown(value: L("Unknown"), warning: Lf("Unknown: %@ cannot be read", Format.level(level)))
+    }
+
     private var host: Shown {
         switch entry.host {
-        case let .set(value, source): Shown(value: D(value), detail: from(source))
-        case .notSet: Shown(value: L("Not set"), detail: L("Neither the entry nor the resource has an address."))
+        case let .set(value, source): Shown(value: D(value), about: from(source))
+        case .notSet: Shown(value: L("Not set"), about: L("Neither the entry nor the resource has an address."))
         case let .unknown(level): unknown(level)
         }
     }
 
     private var port: Shown {
         switch entry.port {
-        case let .set(value, source): Shown(value: String(value), detail: from(source))
-        case .notSet: Shown(value: L("Not set"), detail: L("The program's own default is used."))
+        case let .set(value, source): Shown(value: String(value), about: from(source))
+        case .notSet: Shown(value: L("Not set"), about: L("The program's own default is used."))
         case let .unknown(level): unknown(level)
         }
     }
 
-    private var route: Shown {
-        switch entry.route {
+    /// A route that does not resolve is still the value, and where it is
+    /// written matters most then: that is the file to fix.
+    static func route(_ route: ResolvedRoute, names: (Level) -> String?) -> Shown {
+        switch route {
         case let .set(value, source):
-            var text = D(value.name ?? value.id)
-            if let problem = value.problem { text += " — " + Lf("does not resolve: %@", Format.unresolved(problem)) }
-            return Shown(value: text, detail: from(source), unknown: value.problem != nil)
-        case .notSet: return Shown(value: L("Not set"), detail: L("Local settings decide."))
-        case let .unknown(level): return unknown(level)
+            return Shown(
+                value: D(value.name ?? value.id),
+                about: Format.source(source, names: names),
+                warning: value.problem.map { Lf("does not resolve: %@", Format.unresolved($0)) }
+            )
+        case .notSet: return Shown(value: L("Not set"), about: L("Local settings decide."))
+        case let .unknown(level): return Shown(value: L("Unknown"), warning: Lf("Unknown: %@ cannot be read", Format.level(level)))
         }
     }
+
+    private var route: Shown { Self.route(entry.route, names: names) }
 
     private var login: Shown {
         switch entry.login {
-        case let .set(value, source): Shown(value: Format.login(value).joined(separator: "\n"), detail: from(source))
-        case .notSet: Shown(value: L("Not set"), detail: L("Local settings or the picker decide."))
+        case let .set(value, source): Shown(value: Format.login(value).joined(separator: "\n"), about: from(source))
+        case .notSet: Shown(value: L("Not set"), about: L("Local settings or the picker decide."))
         case let .unknown(level): unknown(level)
+        }
+    }
+}
+
+/// A small button that shows where a value comes from: a help tag on hover,
+/// and a popover on click or with the keyboard, so hover is never the only way.
+struct SourceButton: View {
+    let label: String
+    let text: String
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown.toggle() } label: {
+            Image(systemName: "info.circle")
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .help(text)
+        .accessibilityLabel(Lf("Where %@ comes from", label))
+        .accessibilityValue(text)
+        .popover(isPresented: $shown, arrowEdge: .trailing) {
+            Text(text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 360, alignment: .leading)
+                .padding(12)
         }
     }
 }

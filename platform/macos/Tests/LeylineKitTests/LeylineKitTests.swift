@@ -202,3 +202,97 @@ func openExample() throws -> OpenWorkspace {
         #expect(items.first?.hit.field != "text")
     }
 }
+
+// MARK: - Review fixes
+
+@Suite struct InlineTests {
+    @Test func characterReferencesAreMadeSafeAfterDecoding() {
+        for reference in ["&#x202E;", "&#8238;", "&#x2066;", "&#x2028;", "&#x200B;"] {
+            let text = Inline.plain(Inline.runs("abc \(reference)fdp.exe"))
+            #expect(!text.unicodeScalars.contains { [0x202E, 0x2066, 0x2028, 0x200B].contains($0.value) }, "\(reference)")
+        }
+        #expect(Inline.plain(Inline.runs("a &#x202E;b")) == "a \u{FFFD}b")
+    }
+
+    @Test func linksThatLeylineNeverOpensAreNotLinks() {
+        let runs = Inline.runs("<file:///etc/hosts> [x](ssh://h.example.com) [ok](https://example.com/)")
+        #expect(runs.compactMap(\.link) == [URL(string: "https://example.com/")!])
+        #expect(runs.compactMap(\.blockedLink).count == 2)
+    }
+
+    @Test func aLinkThatShowsAnotherAddressShowsItsDestination() {
+        let spoof = Inline.runs("[https://example.com/docs](https://attacker.example.net/)")
+        #expect(spoof.contains { $0.showsDestination })
+        #expect(Inline.plain(spoof) == "https://example.com/docs (https://attacker.example.net/)")
+        let domain = Inline.runs("[example.com](https://example.net/)")
+        #expect(domain.contains { $0.showsDestination })
+        // Ordinary links, autolinks and the same address are not marked.
+        for honest in ["[the docs](https://example.com/)", "<https://example.com/>", "[https://example.com](https://example.com/)",
+                       "[www.example.com](https://example.com)", "[ops@example.com](mailto:ops@example.com)"] {
+            #expect(!Inline.runs(honest).contains { $0.showsDestination }, "\(honest)")
+        }
+    }
+
+    @Test func emphasisAndCodeAreKept() {
+        let runs = Inline.runs("**bold** *it* `code`")
+        #expect(runs.contains { $0.strong && $0.text == "bold" })
+        #expect(runs.contains { $0.emphasis && $0.text == "it" })
+        #expect(runs.contains { $0.code && $0.text == "code" })
+    }
+}
+
+@Suite struct MoreSafeTextTests {
+    @Test func separatorsBreakLinesAndInvisibleCharactersShow() {
+        #expect(SafeText.line("a\u{2028}b\u{2029}c") == "a b c")
+        #expect(SafeText.block("a\u{2028}b") == "a\nb")
+        for hidden: UInt32 in [0x200B, 0x2060, 0xFEFF, 0xE0001, 0xE007F, 0x061C] {
+            let s = "x" + String(Character(Unicode.Scalar(hidden)!)) + "y"
+            #expect(SafeText.line(s) == "x\u{FFFD}y", "\(String(hidden, radix: 16))")
+        }
+        // Joiners that emoji and some scripts need are kept.
+        #expect(SafeText.line("👩\u{200D}💻") == "👩\u{200D}💻")
+        #expect(SafeText.line("a\u{200C}b") == "a\u{200C}b")
+    }
+}
+
+@Suite struct LimitTests {
+    @Test func blocksAreCountedAtEveryDepth() {
+        let list = (1...10).map { "- item \($0)" }.joined(separator: "\n")
+        let limited = Markdown.parse("# A\n\n" + list, maxBlocks: 5)
+        #expect(limited.truncated)
+        guard case let .list(_, _, items)? = limited.blocks.last else { Issue.record("no list"); return }
+        #expect(items.count < 5)
+        let whole = Markdown.parse("# A\n\ntext", maxBlocks: 5)
+        #expect(!whole.truncated)
+        #expect(whole.blocks.count == 2)
+    }
+
+    @Test func aNoteAtTheSizeLimitParsesQuickly() {
+        let markdown = String(repeating: "A short paragraph of text.\n\n", count: 38_000)
+        let start = Date()
+        let limited = Markdown.parse(markdown, maxBlocks: 5_000)
+        #expect(Date().timeIntervalSince(start) < 3)
+        #expect(limited.truncated)
+        #expect(limited.blocks.count == 5_000)
+    }
+}
+
+@Suite struct PolishSearchTests {
+    @Test func aWordWithDiacriticsIsSentAsTyped() throws {
+        #expect(PaletteRanking.searchTerm("zażółć jaźń") == "zażółć")
+        #expect(PaletteRanking.searchTerm("  router01  ") == "router01")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-pl-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("spaces/a/notes"), withIntermediateDirectories: true)
+        try "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-0000000000f1\nname: PL\n"
+            .write(to: dir.appendingPathComponent("leyline.yml"), atomically: true, encoding: .utf8)
+        try "schema: leyline/v0\nkind: space\nid: eeeeeeee-0000-4000-8000-0000000000f2\nname: A\n"
+            .write(to: dir.appendingPathComponent("spaces/a/space.yml"), atomically: true, encoding: .utf8)
+        try "# Notatka\n\nZażółć gęślą jaźń.\n"
+            .write(to: dir.appendingPathComponent("spaces/a/notes/pl.md"), atomically: true, encoding: .utf8)
+        let workspace = try openWorkspace(path: dir.path, limits: defaultLimits())
+        let query = "zażółć jaźń"
+        let items = PaletteRanking.rank(workspace.search(query: PaletteRanking.searchTerm(query), limit: 100).hits, query: query)
+        #expect(items.first?.target == .document(path: "spaces/a/notes/pl.md"))
+    }
+}

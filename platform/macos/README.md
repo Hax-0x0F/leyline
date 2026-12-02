@@ -48,13 +48,24 @@ placeholders until there is a signing identity.
 - **Resource details:** kind, address, status, facts and intended state,
   links and parent, evidence, history, the procedures that name it or its
   platform, and every access entry with its host, port, route and login after
-  inheritance, each with where the value comes from (level, field, file and
-  line). A value that cannot be known is shown as unknown, in words. Logins
-  show secret references, never a secret.
-- **Reading tabs:** notes and procedures open in their own tabs, with a line
-  length of about 70 characters and the procedure's effect, owner and
-  resources. Links open in the browser only when clicked, and only web and
-  mail links. Images and HTML are never loaded.
+  inheritance. Where each value comes from (level, field, file and line) is
+  shown on demand: the ⓘ button next to it has a help tag, and a click or the
+  keyboard opens it. A value that cannot be known, and a route that does not
+  resolve, are shown as warnings in words. Logins show secret references,
+  never a secret.
+- **Reading tabs:** notes and procedures open in their own tabs, in one
+  selectable AppKit text view with a line length of about 70 characters, and
+  the procedure's effect, owner and resources. The text is built off the main
+  thread. At most 5,000 parts (blocks and list items) are shown, so a note at
+  the core's 1 MiB limit opens in about half a second; a longer note says that
+  it is cut. The front page in an overview shows its first 80 parts, with
+  **Read All**.
+- **Links in notes:** only web and mail links are links. A click asks first,
+  naming the full destination, and says when a link is not HTTPS. A link whose
+  text looks like another address shows its destination after it. Other
+  links, such as `file:` or `ssh:`, are plain text. Images and HTML are never
+  loaded. Text is made safe after character references are decoded, so
+  `&#x202E;` and similar characters cannot reorder or hide text.
 - **Open Quickly** (⌘K) searches every open workspace through the core and
   opens a resource, overview, note or procedure. Several words must all match.
 - **Check report** (⇧⌘R, or the toolbar button that shows the counts as
@@ -67,7 +78,10 @@ placeholders until there is a signing identity.
 
 Overviews and resources share one tab that follows the sidebar, so the window
 shows the tree and one tab by default. Each note or procedure gets its own
-tab. Closing the window quits the app.
+tab. Selection is subtle: the selected tab has the button's neutral bezel, the
+accent colour marks it only while the window has focus, and the sidebar draws
+its selection without the accent fill. Closing the window quits the app. A
+workspace without spaces opens with its check report.
 
 ## What does not work yet
 
@@ -89,6 +103,7 @@ Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
 Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
                        SwiftUI for the detail views
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
+Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               build-core.sh, ui.sh and uitool.swift
 ```
@@ -120,7 +135,7 @@ $S filter rack
 $S appearance dark             # light, dark or system
 $S snapshot overview           # the app renders its own windows to PNG
 $S snapshot overview --window  # real captures of this app's windows
-$S state
+$S state                       # or: reading (whether a reading tab has loaded)
 $S ax tree 8                   # the app's accessibility tree
 $S ax press toolbar.check      # AXPress by identifier
 $S quit
@@ -129,7 +144,14 @@ $S quit
 - **Requests** are distributed notifications whose name carries a channel
   made from this checkout's path. `run.sh --debug` writes the channel into the
   Debug bundle's `Info.plist`, so two checkouts never drive each other's app.
-  The app answers in `.build/ui/bridge.log`, and `ui.sh` prints the lines.
+  **The channel only keeps checkouts apart; it is not access control:** any
+  process of this user can post to it. The app answers in
+  `.build/ui/bridge.log`, and `ui.sh` prints the lines.
+- **The log holds names from the open workspace,** such as tab titles and
+  Open Quickly queries. Git ignores it, and the app empties it each time it
+  starts. Do not open a real workspace in the Debug app if that matters.
+- **Snapshot names** are plain file names (letters, digits, `.`, `_`, `-`);
+  the app and `ui.sh` refuse anything else.
 - **Snapshots** are written to `.build/ui/snapshots/`. Without `--window`,
   the app renders its views itself: this needs no permission, but misses
   Liquid Glass and the sidebar selection, which the window server draws. With

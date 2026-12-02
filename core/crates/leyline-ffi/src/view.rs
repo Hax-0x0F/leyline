@@ -48,33 +48,65 @@ fn by_name<T>(items: &mut [T], key: impl Fn(&T) -> (&str, &str)) {
     });
 }
 
+/// The column where a line's text starts, with a tab going to the next
+/// multiple of 4, as Markdown counts it (and the shell's reader).
+fn indent(line: &str) -> usize {
+    let mut column = 0;
+    for c in line.chars() {
+        match c {
+            ' ' => column += 1,
+            '\t' => column += 4 - column % 4,
+            _ => break,
+        }
+    }
+    column
+}
+
+/// An opening or closing code fence: its character and length, and the text
+/// after it.
+fn fence(line: &str) -> Option<(char, usize, &str)> {
+    if indent(line) > 3 {
+        return None;
+    }
+    let rest = line.trim_start_matches([' ', '\t']);
+    let marker = rest.chars().next().filter(|c| *c == '`' || *c == '~')?;
+    let length = rest.chars().take_while(|c| *c == marker).count();
+    (length >= 3).then(|| (marker, length, rest[length..].trim()))
+}
+
 /// The first level-1 ATX heading of a note, outside fenced code blocks.
 fn note_title(text: &str) -> Option<String> {
-    let mut fence: Option<&str> = None;
+    let mut open: Option<(char, usize)> = None;
     for line in text.lines() {
-        let trimmed = line.trim_start();
-        let marker = if trimmed.starts_with("```") {
-            Some("```")
-        } else if trimmed.starts_with("~~~") {
-            Some("~~~")
-        } else {
-            None
-        };
-        match (fence, marker) {
-            (None, Some(m)) => fence = Some(m),
-            (Some(open), Some(m)) if open == m => fence = None,
-            (Some(_), _) => {}
-            (None, None) => {
-                let indent = line.len() - trimmed.len();
-                if indent <= 3
-                    && let Some(rest) = trimmed.strip_prefix('#')
-                    && (rest.is_empty() || rest.starts_with([' ', '\t']))
-                {
-                    let title = rest.trim().trim_end_matches('#').trim();
-                    if !title.is_empty() {
-                        return Some(title.to_owned());
-                    }
-                }
+        if let Some((marker, length)) = open {
+            // A closing fence has the same character, at least as many, and
+            // nothing after it.
+            if let Some((m, l, info)) = fence(line)
+                && m == marker
+                && l >= length
+                && info.is_empty()
+            {
+                open = None;
+            }
+            continue;
+        }
+        // A backtick fence's text cannot contain a backtick.
+        if let Some((marker, length, info)) = fence(line)
+            && !(marker == '`' && info.contains('`'))
+        {
+            open = Some((marker, length));
+            continue;
+        }
+        if indent(line) > 3 {
+            continue;
+        }
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        if let Some(rest) = trimmed.strip_prefix('#')
+            && (rest.is_empty() || rest.starts_with([' ', '\t']))
+        {
+            let title = rest.trim().trim_end_matches('#').trim();
+            if !title.is_empty() {
+                return Some(title.to_owned());
             }
         }
     }
@@ -246,20 +278,18 @@ impl View {
                 resources: Vec::new(),
             })
             .collect();
-        // A location id that more than one location file has places nothing,
-        // because the check cannot tell which one is meant.
-        let mut seen: HashMap<&str, usize> = HashMap::new();
-        for location in &locations {
-            if let Some(id) = location.id.as_deref() {
-                *seen.entry(id).or_default() += 1;
-            }
-        }
+        // A resource is placed under a location only when its `location`
+        // names exactly one file in the workspace, and that file is this
+        // location: the rule the core uses to resolve the reference. An id
+        // that another file also has, in any space and of any kind, places
+        // nothing, because the core cannot tell which one is meant.
         let slots: HashMap<String, usize> = locations
             .iter()
             .enumerate()
             .filter_map(|(i, l)| {
                 let id = l.id.as_deref()?;
-                (seen.get(id) == Some(&1)).then(|| (id.to_owned(), i))
+                let only = self.unique(id)?;
+                (only.path == l.file).then(|| (id.to_owned(), i))
             })
             .collect();
         let mut loose = Vec::new();
@@ -385,6 +415,13 @@ impl View {
             sources: procedure.sources.clone(),
             tags: procedure.tags.clone(),
         }
+    }
+
+    /// Whether `path` is a note or procedure, without copying its text.
+    pub(crate) fn has_document(&self, path: &str) -> bool {
+        self.document_at(path)
+            .and_then(Self::document_kind)
+            .is_some()
     }
 
     pub(crate) fn document(&self, path: &str) -> Option<ReadingDocument> {
@@ -516,18 +553,14 @@ impl View {
     pub(crate) fn overview(
         &self,
         folder: &str,
-        location: Option<&str>,
+        location_file: Option<&str>,
         event_limit: usize,
     ) -> Option<SpaceOverview> {
         let spaces = self.spaces();
         let space_file = *spaces.get(folder)?;
         let node = self.space_node(folder, space_file);
-        let narrowed = match location {
-            Some(id) => Some(
-                node.locations
-                    .iter()
-                    .find(|l| l.id.as_deref() == Some(id))?,
-            ),
+        let narrowed = match location_file {
+            Some(file) => Some(node.locations.iter().find(|l| l.file == file)?),
             None => None,
         };
         let resources: Vec<&ResourceNode> = match narrowed {
@@ -583,7 +616,7 @@ impl View {
             };
             Some(LocationInfo {
                 file: l.file.clone(),
-                id: l.id.clone()?,
+                id: l.id.clone(),
                 name: l.name.clone(),
                 description,
             })
@@ -743,10 +776,10 @@ impl View {
 
     fn target(&self, document: &Document) -> OpenTarget {
         let space = document.space.clone();
-        let overview = |location: Option<String>| match &space {
+        let overview = |location_file: Option<String>| match &space {
             Some(space) => OpenTarget::Overview {
                 space: space.clone(),
-                location,
+                location_file,
             },
             None => OpenTarget::Workspace,
         };
@@ -757,13 +790,7 @@ impl View {
             Expected::Object(Kind::Resource) => OpenTarget::Resource {
                 file: document.path.clone(),
             },
-            Expected::Object(Kind::Location) => overview(
-                document
-                    .object_file()
-                    .and_then(ObjectFile::id)
-                    .filter(|id| self.unique(id).is_some())
-                    .map(str::to_owned),
-            ),
+            Expected::Object(Kind::Location) => overview(Some(document.path.clone())),
             Expected::Object(Kind::Event) => match document.object() {
                 Some(Object::Event(e)) => self
                     .resource_file(e.resource.as_str())
@@ -848,5 +875,14 @@ mod tests {
             Some("Out")
         );
         assert_eq!(note_title("#\n# \n").as_deref(), None);
+        // A tab is four columns, so this is indented code, not a heading.
+        assert_eq!(note_title("\t# Tabbed\n# Real").as_deref(), Some("Real"));
+        assert_eq!(note_title("  \t# Tabbed\n").as_deref(), None);
+        // A fence closes only with as many marks, or more, and nothing after.
+        assert_eq!(
+            note_title("````\n```\n# in code\n````\n# After").as_deref(),
+            Some("After")
+        );
+        assert_eq!(note_title("```\n``` rust\n# in code").as_deref(), None);
     }
 }

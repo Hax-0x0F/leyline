@@ -26,6 +26,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
     private let status = NSTextField(labelWithString: "")
     private var rows: [Row] = []
     private var generation = 0
+    /// The search in progress, cancelled when the query changes.
+    private var running: Task<Void, Never>?
     nonisolated static let limit: UInt32 = 500
 
     var isVisible: Bool { panel?.isVisible ?? false }
@@ -139,11 +141,18 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
             return
         }
         let handles = workspaces.map { ($0.id, $0.core) }
-        Task {
-            let found = await Task.detached(priority: .userInitiated) { () -> [(UUID, SearchOutcome)] in
-                handles.map { ($0.0, $0.1.search(query: PaletteRanking.searchTerm(query), limit: Self.limit)) }
-            }.value
-            guard current == self.generation else { return }
+        running?.cancel()
+        running = Task {
+            let search = Task.detached(priority: .userInitiated) { () -> [(UUID, SearchOutcome)] in
+                var found: [(UUID, SearchOutcome)] = []
+                for (id, core) in handles {
+                    if Task.isCancelled { break }
+                    found.append((id, core.search(query: PaletteRanking.searchTerm(query), limit: Self.limit)))
+                }
+                return found
+            }
+            let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+            guard !Task.isCancelled, current == self.generation else { return }
             var all: [Row] = []
             var truncated = false
             for (id, outcome) in found {

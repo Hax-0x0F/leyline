@@ -16,6 +16,7 @@ use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
 const ROUTER01: &str = "eeeeeeee-0000-4000-8000-000000000020";
 const RACK: &str = "eeeeeeee-0000-4000-8000-000000000011";
+const RACK_FILE: &str = "spaces/lab/locations/rack.yml";
 
 fn manifest() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -217,10 +218,11 @@ fn a_space_overview_has_its_front_page_notes_procedures_and_events() {
 #[test]
 fn a_location_narrows_the_overview() {
     let overview = example()
-        .overview("lab".into(), Some(RACK.into()), 10)
+        .overview("lab".into(), Some(RACK_FILE.into()), 10)
         .unwrap();
     let location = overview.location.unwrap();
     assert_eq!(location.name, "Rack");
+    assert_eq!(location.id.as_deref(), Some(RACK));
     assert_eq!(location.file, "spaces/lab/locations/rack.yml");
     assert!(location.description.is_some());
     assert!(overview.front_page.is_none());
@@ -250,7 +252,7 @@ fn an_overview_of_nothing_is_none() {
     // A location of another space does not narrow this one.
     assert!(
         workspace
-            .overview("office".into(), Some(RACK.into()), 5)
+            .overview("office".into(), Some(RACK_FILE.into()), 5)
             .is_none()
     );
 }
@@ -552,7 +554,7 @@ fn search_says_what_opens() {
         location.target,
         OpenTarget::Overview {
             space: "lab".into(),
-            location: Some(RACK.into())
+            location_file: Some(RACK_FILE.into())
         }
     );
 
@@ -566,7 +568,7 @@ fn search_says_what_opens() {
         hit.target,
         OpenTarget::Overview {
             space: "office".into(),
-            location: None
+            location_file: None
         }
     );
 
@@ -580,7 +582,7 @@ fn search_says_what_opens() {
         hit.target,
         OpenTarget::Overview {
             space: "office".into(),
-            location: None
+            location_file: None
         }
     );
 
@@ -836,4 +838,169 @@ fn an_empty_folder_opens_with_a_problem() {
     assert_eq!(tree.spaces.len(), 0);
     assert!(tree.workspace.name.is_none());
     assert_eq!(tree.problems.errors, 1);
+}
+
+// --- Locations are named by their file ----------------------------------------
+
+fn write(root: &Path, path: &str, text: &str) {
+    let full = root.join(path);
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    std::fs::write(full, text).unwrap();
+}
+
+fn object(kind: &str, id: &str, name: &str, extra: &str) -> String {
+    format!("schema: leyline/v0\nkind: {kind}\nid: {id}\nname: {name}\n{extra}")
+}
+
+const DUP: &str = "eeeeeeee-0000-4000-8000-0000000000d1";
+
+/// Two spaces, each with a location file that has the id `DUP`, and a
+/// resource in the first that names it.
+fn duplicate_locations() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "leyline.yml",
+        &object(
+            "workspace",
+            "eeeeeeee-0000-4000-8000-0000000000d0",
+            "Dup",
+            "",
+        ),
+    );
+    write(
+        root,
+        "spaces/a/space.yml",
+        &object("space", "eeeeeeee-0000-4000-8000-0000000000da", "A", ""),
+    );
+    write(
+        root,
+        "spaces/b/space.yml",
+        &object("space", "eeeeeeee-0000-4000-8000-0000000000db", "B", ""),
+    );
+    write(
+        root,
+        "spaces/a/locations/rack.yml",
+        &object("location", DUP, "Rack A", ""),
+    );
+    write(
+        root,
+        "spaces/b/locations/rack.yml",
+        &object("location", DUP, "Rack B", ""),
+    );
+    write(
+        root,
+        "spaces/a/resources/r1.yml",
+        &object(
+            "resource",
+            "eeeeeeee-0000-4000-8000-0000000000d2",
+            "r1",
+            &format!("type: device\nlocation: {DUP}\n"),
+        ),
+    );
+    dir
+}
+
+#[test]
+fn a_location_id_that_another_file_has_places_nothing_as_the_core_says() {
+    let dir = duplicate_locations();
+    let workspace = open(dir.path());
+    let a = workspace
+        .tree()
+        .spaces
+        .into_iter()
+        .find(|s| s.folder == "a")
+        .unwrap();
+    // The id is unique among the locations of space A, but not in the
+    // workspace, so the core cannot resolve it, and the tree agrees.
+    assert_eq!(a.locations.len(), 1);
+    assert_eq!(a.locations[0].resources.len(), 0);
+    assert_eq!(a.resources.len(), 1);
+    let details = details(&workspace, "spaces/a/resources/r1.yml");
+    let Inheritance::Resolved { location, .. } = details.inheritance else {
+        panic!("not resolved");
+    };
+    assert_eq!(location.unwrap().problem, Some(Unresolved::DuplicateId));
+}
+
+#[test]
+fn search_opens_a_location_by_its_file() {
+    let dir = duplicate_locations();
+    let workspace = open(dir.path());
+    let found = workspace.search("Rack B".into(), 10);
+    let hit = found
+        .hits
+        .iter()
+        .find(|h| h.kind == FoundKind::Location)
+        .unwrap();
+    assert_eq!(
+        hit.target,
+        OpenTarget::Overview {
+            space: "b".into(),
+            location_file: Some("spaces/b/locations/rack.yml".into())
+        }
+    );
+}
+
+#[test]
+fn two_locations_with_one_id_each_open_their_own_overview() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "leyline.yml",
+        &object("workspace", "eeeeeeee-0000-4000-8000-0000000000e0", "W", ""),
+    );
+    write(
+        root,
+        "spaces/a/space.yml",
+        &object("space", "eeeeeeee-0000-4000-8000-0000000000ea", "A", ""),
+    );
+    write(
+        root,
+        "spaces/a/locations/one.yml",
+        &object("location", DUP, "One", "description: first\n"),
+    );
+    write(
+        root,
+        "spaces/a/locations/two.yml",
+        &object("location", DUP, "Two", "description: second\n"),
+    );
+    write(
+        root,
+        "spaces/a/locations/no-id.yml",
+        "schema: leyline/v0\nkind: location\nname: Nameless\n",
+    );
+    let workspace = open(root);
+    for (file, name) in [
+        ("spaces/a/locations/one.yml", "One"),
+        ("spaces/a/locations/two.yml", "Two"),
+        ("spaces/a/locations/no-id.yml", "Nameless"),
+    ] {
+        let overview = workspace
+            .overview("a".into(), Some(file.into()), 5)
+            .unwrap();
+        let location = overview.location.unwrap();
+        assert_eq!(location.file, file);
+        assert_eq!(location.name, name);
+    }
+    let nameless = workspace
+        .overview("a".into(), Some("spaces/a/locations/no-id.yml".into()), 5)
+        .unwrap();
+    assert!(nameless.location.unwrap().id.is_none());
+    assert!(
+        workspace
+            .overview("a".into(), Some("spaces/a/space.yml".into()), 5)
+            .is_none()
+    );
+}
+
+#[test]
+fn has_document_names_notes_and_procedures_only() {
+    let workspace = example();
+    assert!(workspace.has_document("spaces/lab/notes/backups.md".into()));
+    assert!(workspace.has_document("procedures/check-vpn-tunnel.md".into()));
+    assert!(!workspace.has_document("spaces/lab/resources/router01.yml".into()));
+    assert!(!workspace.has_document("missing.md".into()));
 }

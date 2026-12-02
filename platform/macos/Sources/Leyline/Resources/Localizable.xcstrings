@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ has no spaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no spaces"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nie ma przestrzeni"
+          }
+        }
+      }
+    },
     "%@, %@": {
       "localizations": {
         "en": {
@@ -357,6 +373,22 @@
         }
       }
     },
+    "A space is a folder in spaces/ with a space.yml file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A space is a folder in spaces/ with a space.yml file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń to folder w spaces/ z plikiem space.yml."
+          }
+        }
+      }
+    },
     "About %@": {
       "localizations": {
         "en": {
@@ -497,6 +529,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Może zniszczyć dane"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Category": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Category"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategoria"
           }
         }
       }
@@ -673,22 +737,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zamknij obszar roboczy"
-          }
-        }
-      }
-    },
-    "Code: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kod: %@"
           }
         }
       }
@@ -1413,6 +1461,22 @@
         }
       }
     },
+    "It opens outside Leyline:\n%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It opens outside Leyline:\n%@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otworzy się poza Leyline:\n%@"
+          }
+        }
+      }
+    },
     "KeePassXC database “%@”, entry %@": {
       "localizations": {
         "en": {
@@ -1493,6 +1557,22 @@
         }
       }
     },
+    "Leyline does not open this kind of link: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not open this kind of link: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie otwiera takich odnośników: %@"
+          }
+        }
+      }
+    },
     "Links to other spaces": {
       "localizations": {
         "en": {
@@ -1505,6 +1585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odnośniki do innych przestrzeni"
+          }
+        }
+      }
+    },
+    "Loading…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytywanie…"
           }
         }
       }
@@ -1973,6 +2069,22 @@
         }
       }
     },
+    "Open Link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz odnośnik"
+          }
+        }
+      }
+    },
     "Open Quickly": {
       "localizations": {
         "en": {
@@ -2069,6 +2181,22 @@
         }
       }
     },
+    "Open this link?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this link?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otworzyć ten odnośnik?"
+          }
+        }
+      }
+    },
     "Overview of %@": {
       "localizations": {
         "en": {
@@ -2161,6 +2289,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Planowany"
+          }
+        }
+      }
+    },
+    "Platform": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platforma"
           }
         }
       }
@@ -2305,6 +2449,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "RDP"
+          }
+        }
+      }
+    },
+    "Read All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read All"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czytaj całość"
           }
         }
       }
@@ -3013,6 +3173,22 @@
         }
       }
     },
+    "The check found %@. The check report lists them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check found %@. The check report lists them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrola znalazła: %@. Lista jest w raporcie kontroli."
+          }
+        }
+      }
+    },
     "The check found no errors and no warnings.": {
       "localizations": {
         "en": {
@@ -3057,6 +3233,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik ma błędy, więc widać tylko jego nazwę i problemy."
+          }
+        }
+      }
+    },
+    "The front page continues.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The front page continues."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona startowa ma dalszy ciąg."
           }
         }
       }
@@ -3173,6 +3365,38 @@
         }
       }
     },
+    "This link does not use HTTPS, so what it opens is not encrypted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link does not use HTTPS, so what it opens is not encrypted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten odnośnik nie używa HTTPS, więc to, co otworzy, nie jest szyfrowane."
+          }
+        }
+      }
+    },
+    "This note is long, so Leyline shows only its first %lld parts. Open the file in another editor to read the rest.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note is long, so Leyline shows only its first %lld parts. Open the file in another editor to read the rest."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta notatka jest długa, więc Leyline pokazuje tylko jej pierwsze %lld części. Resztę przeczytasz, otwierając plik w innym edytorze."
+          }
+        }
+      }
+    },
     "Type a name, address, id or words from a note.": {
       "localizations": {
         "en": {
@@ -3217,6 +3441,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cofnij"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieznane"
           }
         }
       }
@@ -3281,6 +3521,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "element Vaultwarden %@"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wersja"
           }
         }
       }
@@ -3361,6 +3617,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Web"
+          }
+        }
+      }
+    },
+    "Where %@ comes from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where %@ comes from"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skąd pochodzi: %@"
           }
         }
       }

@@ -477,8 +477,8 @@ pub struct EventSummary {
 pub struct LocationInfo {
     /// The location's file.
     pub file: String,
-    /// The id.
-    pub id: String,
+    /// The id as written, if it is text.
+    pub id: Option<String>,
     /// The name, or the file name without `.yml`.
     pub name: String,
     /// The description as written.
@@ -965,8 +965,8 @@ pub enum OpenTarget {
     Overview {
         /// The space folder.
         space: String,
-        /// The location's id.
-        location: Option<String>,
+        /// The location's file.
+        location_file: Option<String>,
     },
     /// Nothing more specific than the workspace.
     Workspace,

@@ -6,7 +6,7 @@ import SwiftUI
 struct ViewActions {
     var openDocument: (String) -> Void = { _ in }
     var openResource: (String) -> Void = { _ in }
-    var openOverview: (_ space: String, _ location: String?) -> Void = { _, _ in }
+    var openOverview: (_ space: String, _ locationFile: String?) -> Void = { _, _ in }
     var showReport: () -> Void = {}
 }
 

@@ -121,12 +121,32 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return sidebar.selectedWorkspace ?? WorkspaceStore.shared.workspaces.last
     }
 
-    /// Shows a workspace that has just opened: its first space's overview.
+    /// Shows a workspace that has just opened: its first space's overview,
+    /// or, if it has no space, its check report, which says why.
     func didOpen(_ workspace: LoadedWorkspace) {
         if let first = workspace.tree.spaces.first {
-            show(.overview(workspace: workspace.id, space: first.folder, location: nil))
+            show(.overview(workspace: workspace.id, space: first.folder, locationFile: nil))
+        } else {
+            showNoSpaces(workspace)
+            CheckReportWindows.shared.show(workspace, main: self)
         }
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// The tab area of a workspace without spaces.
+    private func showNoSpaces(_ workspace: LoadedWorkspace) {
+        guard tabs.isEmpty else { return }
+        for v in container.subviews where v !== welcome { v.removeFromSuperview() }
+        let host = NSHostingView(rootView: NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems))
+        host.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(host)
+        NSLayoutConstraint.activate([
+            host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            host.topAnchor.constraint(equalTo: container.topAnchor),
+            host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        DebugBridge.log("workspace has no spaces")
     }
 
     // MARK: Opening
@@ -136,21 +156,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         switch target {
         case let .resource(file): show(.resource(workspace: workspace.id, file: file))
         case let .document(path): show(.document(workspace: workspace.id, path: path))
-        case let .overview(space, location): show(.overview(workspace: workspace.id, space: space, location: location))
+        case let .overview(space, locationFile): show(.overview(workspace: workspace.id, space: space, locationFile: locationFile))
         case .workspace:
-            if let first = workspace.tree.spaces.first { show(.overview(workspace: workspace.id, space: first.folder, location: nil)) }
+            if let first = workspace.tree.spaces.first { show(.overview(workspace: workspace.id, space: first.folder, locationFile: nil)) }
         }
     }
 
     func canOpenFile(_ file: String, in workspace: LoadedWorkspace) -> Bool {
-        workspace.resourceNode(file) != nil || workspace.core.document(path: file) != nil
+        workspace.resourceNode(file) != nil || workspace.core.hasDocument(path: file)
     }
 
     /// Opens a file from the check report, if it is a resource, note or procedure.
     func openFile(_ file: String, in workspace: LoadedWorkspace) -> Bool {
         if workspace.resourceNode(file) != nil {
             show(.resource(workspace: workspace.id, file: file))
-        } else if workspace.core.document(path: file) != nil {
+        } else if workspace.core.hasDocument(path: file) {
             show(.document(workspace: workspace.id, path: file))
         } else {
             return false
@@ -161,15 +181,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     /// Shows content in a tab: overviews and resources in the tab that follows
     /// the sidebar, a note or procedure in its own tab.
-    func show(_ content: TabContent) {
-        guard let workspace = WorkspaceStore.shared.workspace(content.workspace) else { return }
+    /// Returns whether it could be shown.
+    @discardableResult
+    func show(_ content: TabContent) -> Bool {
+        guard let workspace = WorkspaceStore.shared.workspace(content.workspace) else { return false }
         if let existing = tabs.first(where: { $0.content == content }) {
             select(existing)
-            return
+            return true
         }
         guard let made = makeTab(content, workspace) else {
             DebugBridge.log("open failed content=\(content)")
-            return
+            return false
         }
         if content.followsSidebar, let reused = tabs.first(where: { $0.content.followsSidebar }) {
             reused.content = content
@@ -182,6 +204,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             tabs.append(made)
             select(made)
         }
+        return true
     }
 
     private func actions(for workspace: LoadedWorkspace) -> ViewActions {
@@ -189,7 +212,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return ViewActions(
             openDocument: { [weak self] path in self?.show(.document(workspace: id, path: path)) },
             openResource: { [weak self] file in self?.show(.resource(workspace: id, file: file)) },
-            openOverview: { [weak self] space, location in self?.show(.overview(workspace: id, space: space, location: location)) },
+            openOverview: { [weak self] space, locationFile in self?.show(.overview(workspace: id, space: space, locationFile: locationFile)) },
             showReport: { [weak self] in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 CheckReportWindows.shared.show(w, main: self)
@@ -202,10 +225,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let actions = actions(for: workspace)
         let core = workspace.core
         switch content {
-        case let .overview(_, space, location):
-            guard let overview = core.overview(space: space, location: location, eventLimit: Self.eventLimit) else { return nil }
+        case let .overview(_, space, locationFile):
+            guard let overview = core.overview(space: space, locationFile: locationFile, eventLimit: Self.eventLimit) else { return nil }
             let view = OverviewView(overview: overview, actions: actions) {
-                core.overview(space: space, location: location, eventLimit: 10_000)?.events ?? []
+                core.overview(space: space, locationFile: locationFile, eventLimit: 10_000)?.events ?? []
             }
             let title = D(overview.location?.name ?? overview.name)
             let subtitle = overview.location == nil ? workspace.name : "\(workspace.name) › \(D(overview.name))"
@@ -223,10 +246,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case let .document(_, path):
             guard let document = core.document(path: path) else { return nil }
             let place = document.reference.space.map { workspace.spaceName($0) } ?? L("Shared procedures")
-            let view = ReadingView(document: document, actions: actions)
             return Tab(content: content, title: D(document.reference.title), subtitle: "\(workspace.name) › \(place)",
                        symbol: Format.documentSymbol(document.reference.kind),
-                       controller: NSHostingController(rootView: view))
+                       controller: ReadingViewController(document: document, actions: actions))
         }
     }
 
@@ -381,6 +403,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         default:
             return nil
         }
+    }
+}
+
+/// Shown for a workspace that has no spaces.
+struct NoSpacesView: View {
+    let name: String
+    let problems: ProblemCounts
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(Lf("%@ has no spaces", name), systemImage: "square.3.layers.3d")
+        } description: {
+            Text(problems.errors + problems.warnings > 0
+                ? Lf("The check found %@. The check report lists them.", Format.counts(problems))
+                : L("A space is a folder in spaces/ with a space.yml file."))
+        }
+        .accessibilityIdentifier("workspace.noSpaces")
     }
 }
 

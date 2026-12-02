@@ -9,7 +9,7 @@
 #   ui.sh palette <query>            Open Quickly with a query; palette-open opens the first
 #   ui.sh filter <text>              filter the sidebar
 #   ui.sh appearance light|dark|system
-#   ui.sh state | close-tab | quit
+#   ui.sh state | reading | close-tab | quit
 #   ui.sh ax tree [depth] | ax press <identifier>
 #
 # Requests go to a channel derived from this checkout's path, and the app is
@@ -82,6 +82,13 @@ snapshot)
   for a in "$@"; do
     case "$a" in --window) window=true ;; *) name="$a" ;; esac
   done
+  # A plain file name, so a snapshot can never be written elsewhere.
+  case "$name" in
+  "" | . | .. | *[!A-Za-z0-9._-]*)
+    echo "A snapshot name has only letters, digits, '.', '_' and '-'." >&2
+    exit 2
+    ;;
+  esac
   if [ "$window" = true ]; then
     need_app
     if "$tool" env | grep -q '^screen_recording=true'; then
@@ -114,6 +121,7 @@ palette-open) request action=palette-open ;;
 filter) request action=filter "query=${1:-}" ;;
 appearance) request action=appearance "value=${1:?light|dark|system}" ;;
 state) request action=state ;;
+reading) request action=reading ;;
 close-tab) request action=close-tab ;;
 quit) request action=quit ;;
 ax)

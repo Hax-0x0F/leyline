@@ -16,15 +16,20 @@ never writes, connects, starts a program or reads a secret.
 | `info()` | the folder, and the id and name from `leyline.yml` |
 | `report()` | every problem of the check, with totals |
 | `tree()` | spaces, their locations and resources, with problem counts per file, and the shared procedures |
-| `overview(space, location, event_limit)` | a space's overview, or a location's: front page, notes, procedures, problems, newest events |
+| `overview(space, location_file, event_limit)` | a space's overview, or a location's, named by its file: front page, notes, procedures, problems, newest events |
 | `resource(file)` | a resource's fields, history, procedures, problems, and access entries with inherited values and where each comes from |
 | `resource_file(id)` | the file of the resource with this id, if exactly one file has it |
 | `document(path)` | a note or procedure as Markdown, with a procedure's fields and the file's problems |
+| `has_document(path)` | whether `path` is a note or procedure, without copying its text |
 | `recent_events(limit)` | the newest events of the workspace |
 | `search(query, limit)` | the core's search, with what each match opens |
 
-- **Files identify objects.** An id can be missing or shared by two files in a
-  broken workspace, but a path is unique.
+- **Files identify objects,** locations too. An id can be missing or shared by
+  two files in a broken workspace, but a path is unique.
+- **Locations in the tree** follow the core: a resource is under a location
+  only when its `location` id names exactly one file in the workspace, and
+  that file is the location. Otherwise it is listed under its space, and its
+  details say why the location cannot be used.
 - **Order:** spaces, locations, resources, notes and shared procedures are
   sorted by name, ignoring case. Events are newest first: `noticed` is a date,
   so text order is date order; one day's events are in file order.

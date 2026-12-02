@@ -273,19 +273,31 @@ enum Format {
         }
     }
 
-    /// A date as written (YYYY-MM-DD), shown in the interface language.
-    static func date(_ text: String) -> String {
+    /// Reads `YYYY-MM-DD`. Made once: a formatter is costly to create.
+    private static let dateParser: DateFormatter = {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
         parser.timeZone = TimeZone(identifier: "UTC")
         parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: text) else { return D(text) }
+        return parser
+    }()
+
+    /// Writes a date in the interface language, which does not change while
+    /// the app runs.
+    private static let dateWriter: DateFormatter = {
         let out = DateFormatter()
         out.locale = L10n.locale
         out.timeZone = TimeZone(identifier: "UTC")
         out.dateStyle = .medium
         out.timeStyle = .none
-        return out.string(from: date)
+        return out
+    }()
+
+    /// A date as written (YYYY-MM-DD), shown in the interface language.
+    /// DateFormatter is thread-safe for formatting and parsing.
+    static func date(_ text: String) -> String {
+        guard let date = dateParser.date(from: text) else { return D(text) }
+        return dateWriter.string(from: date)
     }
 
     /// The last part of a path, without `.yml` or `.md`.

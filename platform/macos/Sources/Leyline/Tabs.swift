@@ -2,8 +2,9 @@ import AppKit
 
 /// What a tab shows.
 enum TabContent: Hashable {
-    /// A space's overview, narrowed to a location if one is given.
-    case overview(workspace: UUID, space: String, location: String?)
+    /// A space's overview, narrowed to a location, named by its file, if one
+    /// is given.
+    case overview(workspace: UUID, space: String, locationFile: String?)
     /// A resource's details.
     case resource(workspace: UUID, file: String)
     /// A note or procedure, for reading.
@@ -54,7 +55,9 @@ final class Tab {
 
 /// The tab bar: standard accessory-bar buttons, one per tab, in a row. The
 /// symbol of the tab under the pointer turns into a close button, as in
-/// editor tabs. Selection is drawn by the system as the button's on state.
+/// editor tabs. Selection is subtle (ADR 0020): the selected tab keeps the
+/// button's neutral bezel and the others have none. Only the tab group with
+/// focus uses the accent colour, on the selected tab's symbol.
 @MainActor
 final class TabBarView: NSView {
     var onSelect: ((Tab) -> Void)?
@@ -106,15 +109,35 @@ final class TabBarView: NSView {
         }
         for (index, tab) in tabs.enumerated() {
             let item = TabItemView(tab: tab, bar: self)
-            item.state = tab === selected ? .on : .off
+            item.isSelectedTab = tab === selected
+            item.hasFocus = window?.isKeyWindow ?? false
             item.setAccessibilityIdentifier("tab.\(index)")
             stack.addArrangedSubview(item)
         }
         layoutSubtreeIfNeeded()
-        if let item = stack.arrangedSubviews.first(where: { ($0 as? TabItemView)?.state == .on }) {
+        if let item = stack.arrangedSubviews.first(where: { ($0 as? TabItemView)?.isSelectedTab == true }) {
             item.scrollToVisible(item.bounds)
         }
         window?.recalculateKeyViewLoop()
+    }
+
+    private var observers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard let window else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.focusChanged() }
+            })
+        }
+    }
+
+    private func focusChanged() {
+        let focus = window?.isKeyWindow ?? false
+        for case let item as TabItemView in stack.arrangedSubviews { item.hasFocus = focus }
     }
 
     fileprivate func select(_ tab: Tab) { onSelect?(tab) }
@@ -132,8 +155,9 @@ final class TabItemView: NSButton {
         self.tab = tab
         self.bar = bar
         super.init(frame: .zero)
-        setButtonType(.pushOnPushOff)
+        setButtonType(.momentaryPushIn)
         bezelStyle = .accessoryBarAction
+        isBordered = false
         title = tab.title
         imagePosition = .imageLeading
         imageHugsTitle = true
@@ -154,10 +178,22 @@ final class TabItemView: NSButton {
 
     override var acceptsFirstResponder: Bool { true }
 
+    /// The selected tab has the button's neutral bezel; the others none.
+    var isSelectedTab = false {
+        didSet {
+            isBordered = isSelectedTab
+            updateImage()
+        }
+    }
+
+    /// Whether the tab group has focus. Only then is the accent colour used.
+    var hasFocus = false { didSet { updateImage() } }
+
     private func updateImage() {
         let name = hovering ? "xmark" : tab.symbol
         image = NSImage(systemSymbolName: name, accessibilityDescription: hovering ? L("Close Tab") : nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: hovering ? .semibold : .regular))
+        contentTintColor = isSelectedTab && hasFocus && !hovering ? .controlAccentColor : (isSelectedTab ? nil : .secondaryLabelColor)
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -185,7 +221,7 @@ final class TabItemView: NSButton {
         return true
     }
 
-    override func accessibilityValue() -> Any? { state == .on ? 1 : 0 }
+    override func accessibilityValue() -> Any? { isSelectedTab ? 1 : 0 }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()

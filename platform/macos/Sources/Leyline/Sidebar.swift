@@ -27,8 +27,8 @@ final class SidebarNode: NSObject {
     var content: TabContent? {
         switch kind {
         case .workspace: nil
-        case let .space(w, s): .overview(workspace: w.id, space: s.folder, location: nil)
-        case let .location(w, space, l): l.id.map { .overview(workspace: w.id, space: space, location: $0) }
+        case let .space(w, s): .overview(workspace: w.id, space: s.folder, locationFile: nil)
+        case let .location(w, space, l): .overview(workspace: w.id, space: space, locationFile: l.file)
         case let .resource(w, r): .resource(workspace: w.id, file: r.file)
         }
     }
@@ -163,9 +163,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// Selects the row for a tab's content without opening anything, so the
     /// tree follows the active tab.
+    /// A note or procedure has no row, so nothing is selected then.
     func reveal(_ content: TabContent?) {
         guard let content, content.followsSidebar, let node = find(where: { $0.content == content }) else {
-            if content?.followsSidebar == true { outline.deselectAll(nil) }
+            reloading = true
+            outline.deselectAll(nil)
+            reloading = false
             return
         }
         select(node, notify: false)
@@ -288,6 +291,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
     }
 
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        SidebarRowView()
+    }
+
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !reloading, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, let content = node.content else { return }
         onSelect?(content)
@@ -299,6 +306,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     func outlineViewItemDidExpand(_ notification: Notification) {
         if !reloading, filter.isEmpty, let node = notification.userInfo?["NSObject"] as? SidebarNode { collapsed.remove(node.key) }
+    }
+}
+
+/// A row whose selection the system draws in its subtle, unemphasised form,
+/// also while the sidebar has focus (ADR 0020: selection is never a loud fill).
+final class SidebarRowView: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { false }
+        set {}
     }
 }
 

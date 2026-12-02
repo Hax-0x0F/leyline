@@ -1,36 +1,167 @@
+import AppKit
 import LeylineFFI
 import LeylineKit
 import SwiftUI
 
-/// Markdown blocks as text. Inline markup goes through `AttributedString`;
-/// links open only when clicked, and only web and mail links (`SafeText`).
-struct MarkdownView: View {
-    let blocks: [MarkdownBlock]
+/// Opens a link from a note's text only after the person confirms it, with
+/// the full destination in the alert. Only web and mail links ever open.
+@MainActor
+enum LinkOpener {
+    static func confirmAndOpen(_ url: URL, from window: NSWindow?) {
+        guard SafeText.mayOpen(url) else { return }
+        let alert = NSAlert()
+        alert.messageText = L("Open this link?")
+        var info = Lf("It opens outside Leyline:\n%@", SafeText.line(url.absoluteString))
+        if url.scheme?.lowercased() == "http" {
+            info += "\n\n" + L("This link does not use HTTPS, so what it opens is not encrypted.")
+        }
+        alert.informativeText = info
+        alert.addButton(withTitle: L("Open Link"))
+        alert.addButton(withTitle: L("Cancel"))
+        DebugBridge.log("link confirm \(url.absoluteString)")
+        let open = { (response: NSApplication.ModalResponse) in
+            if response == .alertFirstButtonReturn { NSWorkspace.shared.open(url) }
+        }
+        if let window { alert.beginSheetModal(for: window, completionHandler: open) } else { open(alert.runModal()) }
+    }
+}
 
-    init(markdown: String) { blocks = Markdown.parse(markdown) }
-    init(blocks: [MarkdownBlock]) { self.blocks = blocks }
+// MARK: - Reading tab (AppKit)
+
+/// A text view that keeps the reading column about 70 characters wide and
+/// centred, whatever the window's width.
+final class ReadingTextView: NSTextView {
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let side = max(32, (newSize.width - MarkdownText.readingWidth) / 2)
+        if abs(textContainerInset.width - side) > 0.5 {
+            textContainerInset = NSSize(width: side, height: 24)
+        }
+    }
+}
+
+/// A note or procedure in a reading tab: one non-editable, selectable text
+/// view, which TextKit 2 lays out lazily. The text is built off the main
+/// thread, and at most `maxBlocks` blocks are shown, so a large note cannot
+/// stop the window from answering.
+@MainActor
+final class ReadingViewController: NSViewController, NSTextViewDelegate {
+    /// Enough for any ordinary note; a note at the core's 1 MiB limit with
+    /// tens of thousands of paragraphs is cut, and the tab says so.
+    nonisolated static let maxBlocks = 5_000
+
+    let document: ReadingDocument
+    let actions: ViewActions
+    private let textView = ReadingTextView(frame: .zero)
+    private(set) var truncated = false
+    private(set) var loaded = false
+
+    init(document: ReadingDocument, actions: ViewActions) {
+        self.document = document
+        self.actions = actions
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func loadView() {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = true
+        textView.drawsBackground = false
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainerInset = NSSize(width: 32, height: 24)
+        textView.delegate = self
+        textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
+        textView.setAccessibilityIdentifier("reading.document")
+        textView.setAccessibilityLabel(SafeText.line(document.reference.title))
+        textView.string = L("Loading…")
+        textView.textColor = .secondaryLabelColor
+        scroll.documentView = textView
+        view = scroll
+        load()
+    }
+
+    private func load() {
+        let document = self.document
+        let started = Date()
+        Task {
+            let built = await Task.detached(priority: .userInitiated) {
+                MarkdownText.document(document, maxBlocks: Self.maxBlocks)
+            }.value
+            self.textView.textStorage?.setAttributedString(built.text)
+            self.truncated = built.truncated
+            self.loaded = true
+            DebugBridge.log("reading loaded path=\(document.reference.path.debugDescription) truncated=\(built.truncated) ms=\(Int(Date().timeIntervalSince(started) * 1000))")
+        }
+    }
+
+    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        switch link {
+        case let inside as InternalLink:
+            actions.openResource(inside.file)
+        case let url as URL:
+            LinkOpener.confirmAndOpen(url, from: view.window)
+        default:
+            break
+        }
+        // Handled here: AppKit never opens a link from a note by itself.
+        return true
+    }
+}
+
+// MARK: - Front page in the overview (SwiftUI)
+
+/// Inline Markdown for SwiftUI, from the same safe runs as the reading tab.
+func inline(_ text: String) -> AttributedString {
+    var out = AttributedString()
+    for run in Inline.runs(text) {
+        var piece = AttributedString(run.text)
+        var intent: InlinePresentationIntent = []
+        if run.strong { intent.insert(.stronglyEmphasized) }
+        if run.emphasis { intent.insert(.emphasized) }
+        if run.code { intent.insert(.code) }
+        if run.strikethrough { intent.insert(.strikethrough) }
+        if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+        if let url = run.link { piece.link = url }
+        out += piece
+        if run.showsDestination, let url = run.link {
+            var destination = AttributedString(" (\(SafeText.line(url.absoluteString)))")
+            destination.foregroundColor = .secondary
+            out += destination
+        }
+    }
+    return out
+}
+
+/// Markdown blocks as SwiftUI text, for the front page in an overview. It
+/// shows at most `maxBlocks` blocks; the reading tab shows more.
+struct MarkdownView: View {
+    nonisolated static let maxBlocks = 80
+    let document: MarkdownDocument
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+        LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
                 BlockView(block: block)
             }
         }
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
-            SafeText.mayOpen(url) ? .systemAction : .discarded
+            LinkOpener.confirmAndOpen(url, from: NSApp.keyWindow)
+            return .handled
         })
     }
-}
-
-/// Inline Markdown in one block of text. Images and HTML are never loaded.
-func inline(_ text: String) -> AttributedString {
-    let options = AttributedString.MarkdownParsingOptions(
-        allowsExtendedAttributes: false,
-        interpretedSyntax: .inlineOnlyPreservingWhitespace,
-        failurePolicy: .returnPartiallyParsedIfPossible
-    )
-    return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
 }
 
 private struct BlockView: View {
@@ -47,12 +178,9 @@ private struct BlockView: View {
             Text(inline(text)).fixedSize(horizontal: false, vertical: true)
         case let .code(_, text):
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(text)
-                    .font(.system(.body, design: .monospaced))
-                    .fixedSize()
+                Text(text).font(.system(.body, design: .monospaced)).fixedSize()
             }
             .padding(.leading, 12)
-            .accessibilityLabel(Lf("Code: %@", text))
         case let .quote(blocks):
             HStack(alignment: .top, spacing: 10) {
                 Rectangle().fill(.tertiary).frame(width: 3).accessibilityHidden(true)
@@ -97,78 +225,4 @@ private struct BlockView: View {
             Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }
-}
-
-/// A note or procedure in a reading tab, with a comfortable line length.
-struct ReadingView: View {
-    let document: ReadingDocument
-    let actions: ViewActions
-
-    /// About 70 characters of body text per line.
-    static let maxWidth: CGFloat = 640
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if !document.problems.isEmpty {
-                    DetailSection(title: L("Problems from the check")) {
-                        ForEach(Array(document.problems.enumerated()), id: \.offset) { _, p in ProblemRow(problem: p, showFile: false) }
-                    }
-                }
-                if document.markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    EmptyNote(text: document.problems.isEmpty ? L("This file is empty.") : L("The text cannot be shown, because the file has errors."))
-                } else {
-                    MarkdownView(markdown: document.markdown)
-                }
-            }
-            .frame(maxWidth: Self.maxWidth, alignment: .leading)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: .infinity)
-        }
-        .accessibilityIdentifier("reading.document")
-    }
-
-    @ViewBuilder
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Format.documentKind(document.reference.kind)).font(.caption).foregroundStyle(.secondary)
-            Text(D(document.path)).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-            if let info = document.procedure {
-                FieldGrid {
-                    FieldRow(label: L("Effect"), value: Format.effect(info.effect))
-                    FieldRow(label: L("Owner"), value: D(info.owner))
-                    if !info.platforms.isEmpty {
-                        FieldRow(label: L("Platforms"), value: info.platforms.map(D).joined(separator: ", "), detail: info.versions.map { Lf("Versions: %@", D($0)) })
-                    }
-                    if let checked = info.checked {
-                        FieldRow(label: L("Last checked"), value: Format.date(checked.date), detail: D(checked.environment))
-                    }
-                    if let extends = info.extends {
-                        FieldRow(label: L("Extends"), value: D(extends.name ?? extends.id))
-                    }
-                }
-                .padding(.top, 6)
-                if !info.resources.isEmpty {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(L("Resources")).foregroundStyle(.secondary)
-                        ForEach(Array(info.resources.enumerated()), id: \.offset) { _, r in
-                            if let file = r.file {
-                                OpenLink(title: D(r.name ?? r.id)) { actions.openResource(file) }
-                            } else {
-                                Text(Lf("%@ (missing)", D(r.id))).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                Text(L("A procedure describes the work. It never grants access, and Leyline does not run it."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private extension ReadingDocument {
-    var path: String { reference.path }
 }

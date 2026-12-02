@@ -9,6 +9,10 @@ import AppKit
 /// checkouts never drive each other's app. The app answers in a log file in
 /// this checkout's `.build/ui` folder. It renders its own windows into PNG
 /// files, which needs no permission.
+///
+/// The channel only keeps checkouts apart. It is not access control: any
+/// process of this user can post to it. The log can hold names from the
+/// workspace that is open, so it is emptied each time the app starts.
 @MainActor
 enum DebugBridge {
     #if DEBUG
@@ -23,6 +27,7 @@ enum DebugBridge {
         guard let channel, let output = Bundle.main.object(forInfoDictionaryKey: "LeylineDebugOutput") as? String else { return }
         outputFolder = URL(fileURLWithPath: output, isDirectory: true)
         try? FileManager.default.createDirectory(at: outputFolder!, withIntermediateDirectories: true)
+        try? Data().write(to: outputFolder!.appendingPathComponent("bridge.log"))
         let name = Notification.Name("com.example.leyline.debug.\(channel).request")
         observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { note in
             let info = (note.userInfo as? [String: String]) ?? [:]
@@ -31,8 +36,15 @@ enum DebugBridge {
         log("bridge ready pid=\(ProcessInfo.processInfo.processIdentifier)")
     }
 
-    static func log(_ message: String, request: String? = nil) {
-        let line = "\(ISO8601DateFormatter().string(from: Date())) \(request.map { "req=\($0) " } ?? "")\(message)\n"
+    /// Whether a snapshot name is a plain file name, so it cannot point
+    /// outside the snapshot folder.
+    nonisolated static func isSafeName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 64 && name != "." && name != ".."
+            && name.unicodeScalars.allSatisfy { CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-").contains($0) }
+    }
+
+    static func log(_ message: @autoclosure () -> String, request: String? = nil) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(request.map { "req=\($0) " } ?? "")\(message())\n"
         print(line, terminator: "")
         guard let file = outputFolder?.appendingPathComponent("bridge.log") else { return }
         if let handle = try? FileHandle(forWritingTo: file) {
@@ -55,14 +67,15 @@ enum DebugBridge {
         case "open":
             guard let w = main.currentWorkspace else { return log("error no workspace", request: id) }
             let value = info["value"] ?? ""
+            let shown: Bool
             switch info["kind"] {
-            case "overview": main.show(.overview(workspace: w.id, space: value, location: info["location"]))
-            case "resource": main.show(.resource(workspace: w.id, file: value))
-            case "document": main.show(.document(workspace: w.id, path: value))
-            case "report": main.showCheckReport(nil)
+            case "overview": shown = main.show(.overview(workspace: w.id, space: value, locationFile: info["location"]))
+            case "resource": shown = main.show(.resource(workspace: w.id, file: value))
+            case "document": shown = main.show(.document(workspace: w.id, path: value))
+            case "report": main.showCheckReport(nil); shown = true
             default: return log("error unknown kind \(info["kind"] ?? "")", request: id)
             }
-            log("opened \(info["kind"] ?? "") \(value)", request: id)
+            log(shown ? "opened \(info["kind"] ?? "") \(value)" : "error cannot open \(info["kind"] ?? "") \(value)", request: id)
         case "palette":
             OpenQuickly.shared.show(query: info["query"])
             Task {
@@ -83,7 +96,15 @@ enum DebugBridge {
             }
             log("appearance \(info["value"] ?? "system")", request: id)
         case "snapshot":
-            Task { await snapshot(name: info["name"] ?? "window", request: id) }
+            let name = info["name"] ?? "window"
+            guard isSafeName(name) else { return log("error snapshot name must be letters, digits, '.', '_' or '-'", request: id) }
+            Task { await snapshot(name: name, request: id) }
+        case "reading":
+            if let reading = main.selected?.controller as? ReadingViewController {
+                log("reading loaded=\(reading.loaded) truncated=\(reading.truncated)", request: id)
+            } else {
+                log("error the selected tab is not a reading tab", request: id)
+            }
         case "state":
             let tabs = main.tabs.map { "\($0.content.kindName):\($0.title)" }.joined(separator: " | ")
             log("state tabs=[\(tabs)] selected=\(main.selected?.title ?? "-") workspaces=\(WorkspaceStore.shared.workspaces.map(\.name))", request: id)
@@ -150,7 +171,8 @@ enum DebugBridge {
     }
     #else
     static func start(main: MainWindowController) {}
-    static func log(_ message: String, request: String? = nil) {}
+    /// Does nothing, and never builds its message: `@autoclosure`.
+    static func log(_ message: @autoclosure () -> String, request: String? = nil) {}
     static func applyLaunchArguments(main: MainWindowController) async -> Bool { false }
     #endif
 }

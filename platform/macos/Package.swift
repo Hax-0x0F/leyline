@@ -34,5 +34,11 @@ let package = Package(
             name: "LeylineKitTests",
             dependencies: ["LeylineKit", "LeylineFFI"]
         ),
+        // The app's own logic that is not in LeylineKit: what a resource's
+        // details show, and the Debug bridge's checks.
+        .testTarget(
+            name: "LeylineTests",
+            dependencies: ["Leyline", "LeylineKit", "LeylineFFI"]
+        ),
     ]
 )

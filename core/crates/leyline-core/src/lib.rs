@@ -20,6 +20,7 @@
 //! ```
 
 mod archive;
+mod binding;
 mod check;
 mod diagnostic;
 mod layout;
@@ -39,6 +40,10 @@ mod write;
 mod yaml;
 
 pub use archive::{ArchiveError, ArchiveSource};
+pub use binding::{
+    Binding, BindingDigest, BindingField, CertificateIdentity, Credential, NotAVaultItem, Peer,
+    Purpose, TargetIdentity, VaultItem, WorkspaceMode, WorkspacePlace,
+};
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use layout::Expected;
 pub use limits::Limits;

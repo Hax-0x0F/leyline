@@ -64,6 +64,7 @@ The API does not depend on UniFFI, GTK or Qt
 | `Code` | the stable problem codes below, with `as_str()` and `severity()` |
 | `model::*` | typed objects that follow schema v0: `Resource`, `Access`, `Login`, `Route` and the rest |
 | `SecretRef::field()`, `KeyRef::fingerprint()` | the field that holds a secret, with the schema's default (`Password` for KeePassXC, `password` for Vaultwarden), and the fingerprint of an `ssh-agent` key. `Login`, `SecretRef`, `KeyRef`, `LoginMethod` and `Id` can be compared, ordered, hashed and serialized back to the form of a workspace file |
+| `Binding`, `BindingField`, `BindingDigest` | the exact use of a secret, key, certificate or ticket that a person confirmed, which fields differ between two uses, and a digest of one ([Bindings](#bindings)) |
 | `Limits` | limits for untrusted input, with defaults |
 | `Source`, `SourceKind`, `FolderSource`, `ArchiveSource` | where files come from: a folder or a `.leyline` file |
 | `FolderId`, `Source::folder_id()`, `FolderSource::try_clone()` | the folder that a workspace was read from, so that a write goes only there |
@@ -357,6 +358,33 @@ They cannot rule out every loss:
 - **A crash** between the temporary file and the rename can leave a `.leyline-*.tmp` file. The note itself is either the old or the new version. The check reports the left file as `unknown-file`; it is never removed without a person.
 - **Git:** a write in a git working tree is an ordinary change in the working tree. `is_git_working_tree` looks for `.git` in the workspace folder and in each folder above it, and stops where another file system is mounted, as git does by default; it does not read git's settings, so a folder that git ignores still counts. `git_repository` says whether the `.git` is at the workspace's top level (`AtTop`) or above it (`Above`). In the second case the repository may ignore the workspace's folder, as a repository of settings in a home folder often ignores a synced folder, so a shell does not promise that only a commit and push reach others. The core does not look for a merge or rebase in progress, or for conflict markers in the text.
 
+## Bindings
+
+A `Binding` is one exact use of a secret, key, certificate or ticket
+([ADR 0004](../docs/adr/0004-secrets.md#binding)). The first use asks the
+person, and **any change to any field asks again** before the secret is read
+or the key used. Pulled data never renews one: a binding is built from what
+Leyline is about to do and compared with the ones the person confirmed. This
+slice only describes and compares bindings; when to build one and where
+confirmed ones are kept come with the choice of logins and local state.
+
+| Field | What it is |
+|---|---|
+| `workspace` | the workspace id, how it is kept (`folder`, `git`, `archive`) and where this computer opened it |
+| `resource`, `access`, `protocol` | the resource, its access entry and protocol |
+| `address`, `port` | where the connection goes after the route check; the port the program will really use, never a default the core fills in |
+| `route`, `peer` | the route id and the confirmed `WireGuard` or `NetBird` peer, if any |
+| `identity` | the SSH host key or TLS SPKI hash that the person confirmed, or `not-verifiable` (plain HTTP, `WinBox`) |
+| `account`, `method` | the user name and the one login method |
+| `credential` | a vault item (`VaultItem`: a KeePassXC entry or Vaultwarden item with its field, never a `local` slot), a key fingerprint, a certificate identity (CA fingerprint, key id, principals, critical options, extensions) or a ticket (principal, cache, service) |
+| `slot` | the local slot the credential was mapped from. What it points to is the credential, so a new mapping asks again |
+| `purpose`, `emergency` | logging in or `sudo`, and the emergency mark |
+
+- `Binding::changed_fields(&other)` lists the `BindingField`s that differ, so the question can say what changed.
+- A `VaultItem` always writes out its field, with the provider's default, so `field: Password` and no field are the same item. A `local` slot is refused, also when local state is read.
+- `Binding::digest()` is a SHA-256 over a canonical encoding: the bytes `leyline.binding/1` and a zero byte, then for each field in the order above its tag (0 to 16), the length of its bytes as 8 bytes big-endian, and the bytes. Text and lists are length-prefixed, an optional value starts with 0 or 1, and each kind of peer, identity and credential starts with its own tag, so text moved from one field to another never gives the same digest. The digest is not secret; the choice of logins will derive the target of a permit from it ([`leyline-sealed`](crates/leyline-sealed/README.md)).
+- A new field of `Binding` does not compile until it is encoded and listed in `BindingField`.
+
 ## Secrets in memory
 
 `leyline-sealed` is a separate, small crate that depends only on `zeroize`
@@ -620,6 +648,7 @@ read (`Code::refuses_archive`).
   checks of inherited values behind a location that does not resolve on `inheritance-check`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
 - `tests/references.rs`: the defaults of `field`, which are the schema's own; every form of login serializes back to the form it was read in, and passes the schema; references as keys of a set; the hint for a KeePassXC UUID without hyphens;
+- `tests/binding.rs`: rows K1 to K4 of prototype 5: each of its 13 bound fields changed alone asks again, and so do the method, slot, purpose and emergency mark; a remapped slot; `sudo` bound apart; no `local` slot as an item, also from JSON; a default field is the same item; every part of a certificate identity and a ticket; identity kinds and peers; text moved between fields, lists and empty values; a round trip through JSON. `src/binding/tests.rs` has row K6, the control: leaving one field out of the digest hides a change to that field only, and a fixed digest, computed apart from Rust, keeps the encoding from drifting;
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;

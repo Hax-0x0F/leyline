@@ -85,6 +85,7 @@ or documentation. Nothing here comes from decompiling.
 | | Explore a space: chosen data, starting points and scans | Not found | Phase 4, if prototype 14 passes |
 | | Device reads and SSH diagnosis | Not found | Phase 4 |
 | | See the open web panel, console and RDP tabs in scope, without sending every frame | Not found | Phase 4, if prototype 10 passes |
+| | Local OCR of console and RDP screens, so Claude gets text instead of an image where that is enough | Not found | Phase 4 with views: macOS Vision; GNOME and KDE open ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)) |
 | | Suggest a tab to open | Not found | Phase 4 |
 | | Leyline help in the Help menu, without Claude or a network | Check | Phase 4, also without Claude |
 | | Answer questions about Leyline from Leyline help, naming the page | Not found | Phase 4 ([ADR 0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself)) |

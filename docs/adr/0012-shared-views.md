@@ -46,7 +46,19 @@ Leyline watches the screen. Claude looks when something important changes:
 1. Leyline compares a few frames per second **locally, which uses no model tokens**. It filters out cursors, clocks and small animations.
 2. It keeps a few important frames **in memory only**, for a short time, so Claude can see an error screen after a restart. A very short event can still be missed.
 3. Claude can wait until the screen settles, changes or shows a given text.
-4. Claude starts with terminal or page text, then a crop, then the whole screen. Local OCR can help with consoles, but Claude checks error codes and the screen before a click **in an image**.
+4. Claude starts with terminal or page text, then a crop, then the whole screen. For consoles and RDP, that text can come from local OCR (below), but Claude checks error codes and the screen before a click **in an image**.
+
+### Local text recognition (OCR)
+
+Console and RDP screens are images. Leyline recognises their text **on this
+computer, with no data sent anywhere**, and gives Claude that text instead of
+an image where text is enough. This saves tokens and sends less to Claude.
+
+- **It runs in the shell or a platform adapter, never in the Rust core** ([ADR 0001](0001-rust-core-native-ui.md#clarifications-2026-12-02)). The core gets text with positions and a confidence, and treats it like any other text from a session: data, never instructions.
+- **macOS:** the Vision framework. Its `RecognizeTextRequest` needs macOS 15, and `VNRecognizeTextRequest` macOS 10.15. Both run on the device, have a fast and an accurate level, and return each line with its box and a confidence. Recognition favours English unless languages are set. The list of supported languages was not shown in the documentation, so Polish must be tested. Checked on 2026-12-02 in [RecognizeTextRequest](https://developer.apple.com/documentation/vision/recognizetextrequest), [VNRecognizeTextRequest](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) and [Recognizing text in images](https://developer.apple.com/documentation/vision/recognizing-text-in-images), read through their JSON copies.
+- **GNOME and KDE: an open question.** Each shell needs an equivalent, or the roadmap says that OCR is macOS-only ([ADR 0010](0010-qt-shell-for-kde.md)). Candidates, none chosen: [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache-2.0, 5.5.5 the latest release), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0, Python first, with C++ and ONNX), and the Rust crate [ocrs](https://github.com/robertknight/ocrs) (Apache-2.0 or MIT, an early preview for Latin script only). Apache-2.0 and MIT can be used in a GPL-3.0-or-later program ([ADR 0014](0014-licence.md)). Checked on 2026-12-02 from their repository pages.
+- Wrong text is possible, so OCR never replaces the image check before a click. Without OCR, Claude gets a crop or an image, as above.
+- **Local machine learning is never a safety measure.** Finding passwords on a screenshot or in a note can help, but it stays best effort and never makes sharing safe.
 
 An image uses one token per 28 x 28 pixel patch: 2,691 for 1920 x 1080, 1,196
 for 1280 x 720, and 184 for a 640 x 200 crop. One 1280 x 720 image per second

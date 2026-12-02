@@ -69,6 +69,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **macOS:** minimum version ([ADR 0020](adr/0020-main-window.md) proposes macOS 26), and a stable signing identity.
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Repository host:** Gitea for now, and GitLab later.
+- **Local OCR on GNOME and KDE:** an equivalent of macOS Vision, such as Tesseract, PaddleOCR or ocrs, or a note that OCR is macOS-only ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)).
 - **Windows connector (MCP):** only an idea for later, to use RDP less. It is not designed, and is separate from PowerShell over WinRM ([ADR 0011](adr/0011-connector-hub.md)).
 
 ## Ideas for later
@@ -77,3 +78,12 @@ Not planned, not a priority and not part of the MVP. Each needs its own
 decision before any work starts.
 
 - **Companion app for iPadOS and iOS:** a remote control for work that runs on the user's Mac. It would answer Claude's questions and approve its plans and destructive steps while the user is away from the computer, and show notes, procedures and history. Sessions, SSH, vaults and Claude Code stay on the Mac. Approving from a second device is a new attack surface. It needs its own ADR on pairing devices, on binding an approval to a device, and on whether promise 1 in [AGENTS.md](../AGENTS.md#two-promises) covers a paired device. Approval screens built from the core's typed model ([ADR 0001](adr/0001-rust-core-native-ui.md)) keep this possible.
+- **Talking to Claude by voice**, for example at a rack with busy hands: the person speaks and hears answers in a thread. Voice follows the rules for typed input and **never approves anything**: approvals stay in the native UI, with a click or a key. The microphone is on only after the person's own action, with a visible indicator, and turns off by itself. Holding a key does not fit busy hands, so how to start it hands-free is open: for example a foot switch, or a mode turned on by a click that ends after silence or a time limit. A local wake word would mean listening all the time. First check whether Claude Code offers voice with a subscription, or whether local speech recognition, such as on-device dictation, would turn speech into text before it reaches Claude.
+
+Local machine learning, on this computer and with no data sent anywhere. None
+of it is a safety measure ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)):
+
+- **Search by meaning** with local embeddings, so that "restart tunnel" finds "Check a failed VPN tunnel".
+- **Local grouping of notes** to suggest new fields, beyond the simple rules in [ADR 0018](adr/0018-notes.md#ideas-for-new-fields).
+- **Smarter local detection of screen changes** ([ADR 0012](adr/0012-shared-views.md#saving-tokens)). Simple frame comparison may be enough.
+- **A local language model**, such as Apple Foundation Models on macOS 26 or later, for drafts of work summaries ([ADR 0019](adr/0019-work-summaries.md)) or help without Claude. It is another model ([ADR 0011](adr/0011-connector-hub.md)), so it needs its own decision.

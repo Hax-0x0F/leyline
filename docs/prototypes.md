@@ -182,7 +182,14 @@ the CHR lab's WebFig are **not tested**: the lab offers no way for this Mac to
 reach a router's web interface.
 
 **Prototype 4 does not pass on macOS yet:** loopback addresses bypass the
-route, and the tests with Claude, real routes and Google are open.
+route, and the tests with Claude and real routes are open. A person ran the
+manual Google test on 2026-12-02, on macOS 27.2.1 with the kit from `main`
+(817e7bf).
+
+**Finding for the shell:** pasting with Cmd+V into Google's fields did not
+work in the test app, because it has no Edit menu and AppKit sends Cmd+V to
+WKWebView through the main menu's Paste item. The macOS shell must have the
+standard Edit menu, and pasting into a web tab must work.
 
 | Test | Result | Ids |
 |---|---|---|
@@ -202,7 +209,9 @@ route, and the tests with Claude, real routes and Google are open.
 | ADR 0021 tests 3, 4 and 7, with a synthetic identity provider | PASS. Test 4 is a rule of the app: WebKit itself shares cookies between resources in one store | G3, G3b, G3r, G4, G7, X1, X2 |
 | ADR 0021 test 6, Sign out of space | PASS, if it removes the whole store: `removeData` for every data type leaves the Basic login, and a service worker keeps the store in use for about 10 s after its tabs close, so the removal must be retried. Other spaces stay signed in, and the server session stays valid, as expected | G6, G6b to G6d, B6, B11 |
 | ADR 0021 test 2 | PASS by inspection; detecting the block is **not tested** | G2i |
-| ADR 0021 tests 1 and 9 with a real Google account | **Not tested** until a person runs `./run.sh google` | G1, G9 |
+| ADR 0021 test 1 with a real Google account, unchanged user agent | PASS: Google allowed the sign-in, with no block page or `disallowed_useragent`; the session survived a restart, and clearing the resource left an empty sign-in at once. **Not reached:** the Admin console (the account had no Workspace or Cloud Identity domain), and a Google Identity Services page with a redirect and a pop-up | G1 |
+| A real Google sign-in in a shared store | PASS within one store: two resources sharing it were both signed in, and a resource with its own store was not. Only one space was used | [manual test](../prototypes/04-web/results.md#manual-google-test) step 4 |
+| ADR 0021 test 9, pop-ups and ASWebAuthenticationSession | **Not reached:** no pop-up appeared, the embedded view was not blocked, and ASWebAuthenticationSession was not tried | G9 |
 | ADR 0021 tests 5, 8, 10 and 11 | **Not tested** | G5, G8, G10, G11 |
 
 What this means for the ADRs is in the test kit's

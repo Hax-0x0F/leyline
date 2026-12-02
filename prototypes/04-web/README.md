@@ -79,7 +79,11 @@ store. The person types everything.
 4. `./run.sh google-shared`. Resources 1 and 2 share one store, resource 3 has its own. Sign in on resource 1, then look at resources 2 and 3. Resource 2 should be signed in and resource 3 not. Quit and run it again to check that this lasts.
 5. `./run.sh google-clear` removes all of it from this Mac.
 
-Report the answers. Until then, every Google result is NOT TESTED.
+Report the answers. A person ran it on 2026-12-02, on macOS 27.2.1: Google
+allowed the sign-in, it survived a restart, clearing the resource worked at
+once, and the shared store worked within one store. The Admin console was not
+reached, because the account had no Workspace or Cloud Identity domain. The
+details are in [results.md](results.md#manual-google-test).
 
 ## Results
 
@@ -103,6 +107,7 @@ what it needs to apply the rule, not that the rule is right.
 - **Basic authentication:** with persistence `.forSession`, the login goes to the protected path's requests only, not to other paths or origins (B1, B2). It stays in the store for the life of the process: after closing the tab, with a new store object, and after `removeData(ofTypes: allWebsiteDataTypes)` (B3, B4, B6). It is gone after a restart (B10) and after `remove(forIdentifier:)` (B11). With `.none`, the delegate is asked for every request (B7), so Leyline can keep the login in memory and decide when it ends.
 - **Removing a store fails while a service worker keeps it in use** ("Data store is in use (by network process)"), also after its tabs closed and its data was removed. In six tries this lasted 10.2 to 11.3 s, against 0.5 s without a service worker (G6d). Sign out of space therefore removes the data, closes the tabs and retries the removal until it works; only then is the Basic login gone too (G6, G6c). Using Basic authentication with persistence `.none` would avoid the cached login altogether.
 - **Store class methods crash** (`allDataStoreIdentifiers`, `fetchAllDataStoreIdentifiers` and `remove(forIdentifier:)`, EXC_BAD_ACCESS on WebKit's `WebsiteDataStoreIO` queue) if the process has not made any data store yet. Making one first avoids it (S00).
+- **Pasting needs the Edit menu.** In the manual Google test, Cmd+V into Google's fields did not work: WebProbe has no Edit menu, and AppKit sends Cmd+V to WKWebView through the Paste item of the main menu. The real shell must have the standard Edit menu, and pasting into a web tab must work.
 - **What the page can read once a field is filled:** everything. Its own scripts read the value and get the input events, and can send it at once, before anyone submits (W3, W22). A capture listener in Leyline's world can block a submission to another origin by a button (W19), but not `form.submit()` from a script (W20). A snapshot shows a password field as dots, unless the page copies the value into its text (W26, W27).
 
 ### Not tested here
@@ -111,7 +116,9 @@ The CHR lab's WebFig: the lab has no published ports or tunnel for this Mac
 ([labs/chr/README.md](../../labs/chr/README.md#commands)), and changing that
 is out of scope. Real route and peer checks (prototype 3), anything with
 Claude or the gateway (prototypes 2 and 10), the native windows for Basic
-authentication and consent, and the real Google sign-in until a person runs it.
+authentication and consent, the Google Admin console with an administrator
+account, a Google Identity Services page with a redirect and a pop-up, and
+ASWebAuthenticationSession.
 
 ## Files
 

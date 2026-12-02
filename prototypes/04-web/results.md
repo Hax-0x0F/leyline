@@ -2,8 +2,11 @@
 
 Run on 2026-12-02, macOS 27.2.1 (26B131), arm64, Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1).
 Written by `run.sh --update`. The meaning of each result is in README.md.
+Rows G1 and G9 were changed by hand after the manual Google test (see
+[below](#manual-google-test)). `run.sh --update` writes them as NOT TESTED
+again, so copy them back after a new run.
 
-3 FAIL, 30 INFO, 11 NOT TESTED, 72 PASS.
+3 FAIL, 31 INFO, 9 NOT TESTED, 73 PASS.
 
 | Id | Phase | Area | Test | Result | What happened |
 |---|---|---|---|---|---|
@@ -108,10 +111,10 @@ Written by `run.sh --update`. The meaning of each result is in README.md.
 | G6 | main | space store | ADR 0021 test 6: Sign out of space clears space A only; A asks again, B and the own store stay signed in | PASS | data removed, then the store removed after 6.7 s; A1 asked true, A2 asked true; A1 storage Stored(local: "", idb: "", sw: "0", cookies: ""), Basic challenges 1; B1 asked false (space-b-account); own asked false |
 | G6c | main | space store | Sign out of space also clears the Basic login that the store's tabs used | PASS | data removed, then the store removed after 6.7 s; Basic challenges afterwards: 1. removeData(ofTypes: allWebsiteDataTypes) keeps the login (B6), and only removing the whole store clears it (B11), which a service worker delays by about 10 s (G6d) |
 | G6b | main | space store | After Sign out of space, the identity provider's session is still valid on the server (a copied cookie works) | PASS | the copied session cookie, in a new store: valid. Clearing the store removes only the local state |
-| G1 | main | Google | ADR 0021 test 1: embedded view with a real Google sign-in | NOT TESTED | manual: the person runs ./run.sh google and ./run.sh google-shared (see README) |
+| G1 | main | Google | ADR 0021 test 1: embedded view with a real Google sign-in | PASS | manual, 2026-12-02: Google allowed the sign-in with the unchanged user agent, with no "browser may not be secure" or `disallowed_useragent` block. The session survived a restart, and Sign Out and Clear This Resource left an empty sign-in. **Not reached:** the Admin console, because the account has no Workspace or Cloud Identity domain; a Google Identity Services test page, with a redirect and with a pop-up |
 | G2 | main | Google | ADR 0021 test 2: by inspection, the code never sets a user agent or Google's testing header | INFO | checked by run.sh with grep over Sources/ (row G2i). Detecting Google's block page: not built, NOT TESTED |
 | G8 | main | Google | ADR 0021 test 8: system browser with a profile per space | NOT TESTED | not part of this run |
-| G9 | main | Google | ADR 0021 test 9: pop-ups and ASWebAuthenticationSession | NOT TESTED | the manual Google test opens a page's pop-up in a window of the same store; the person records whether it is blocked. ASWebAuthenticationSession was not tried |
+| G9 | main | Google | ADR 0021 test 9: pop-ups and ASWebAuthenticationSession | INFO | manual, 2026-12-02: no pop-up was reported. The embedded view was not blocked, so whether a pop-up is blocked like the tab could not be checked. ASWebAuthenticationSession was not tried. The shared store with a real Google sign-in is under [manual Google test](#manual-google-test), step 4 |
 | G10 | main | Google | ADR 0021 test 10: Claude's view pauses on Google's sign-in origin | NOT TESTED | no Claude session in this app. Filling at any origin other than the bound one is refused (W10, W12, W15) |
 | G11 | main | Google | ADR 0021 test 11: other mechanisms | NOT TESTED | none found or tried |
 | G6d | main | space store | Removing a store after its tabs closed, with and without a registered service worker | INFO | without a service worker: data removed, then the store removed after 0.6 s; with a service worker: data removed, then the store removed after 10.3 s; with a service worker: data removed, then the store removed after 10.3 s; with a service worker: data removed, then the store removed after 10.2 s |
@@ -123,6 +126,24 @@ Written by `run.sh --update`. The meaning of each result is in README.md.
 | P3 | persist | store | Stores that WebKit lists after the restart | INFO | …000A, …000B, …00A2, …00A3, …00B7, …00B9, …00C0, …00D0, …00E0, …00F1, …00F3, …05A0, …05B0, …05C0, …05D0 |
 | Z1 | cleanup | store | remove(forIdentifier:) removes every store of this app | PASS | before: 15, after: 0; errors: [] |
 | G2i | inspection | Google | By inspection: no user agent, application name or request header is set anywhere in the app | PASS | searched Sources/ for customUserAgent, applicationNameForUserAgent, User-Agent, forHTTPHeaderField: none found |
+
+## Manual Google test
+
+Run by a person on 2026-12-02, on macOS 27.2.1, with the app from `main`
+(817e7bf), by the steps in [README.md](README.md#the-google-test-manual-opt-in).
+No account, name or address is recorded.
+
+| Step | Result |
+|---|---|
+| 1. `./run.sh google`, sign in | Google allowed the sign-in in WKWebView with the unchanged user agent: no "browser may not be secure" page and no `disallowed_useragent`. The account has no Workspace or Cloud Identity domain, so after the sign-in `admin.google.com` showed its normal chooser to sign in to an administrator account. That is not a block, but **the Admin console was not reached**. No pop-up was reported |
+| 2. Quit, run again | still signed in: the session survived the restart |
+| 3. Sign Out and Clear This Resource | worked at once. Status line: "Data and store removed. Reopened Google Admin." The page showed an empty sign-in |
+| 4. `./run.sh google-shared` | after signing in on resource 1, resources 1 and 2 (one shared store) were both signed in, and resource 3 (its own store) showed an empty sign-in. **PASS** for sharing within one store and keeping an own store apart. Only one space was used, so this does not repeat the check between spaces (G3, with a synthetic identity provider) |
+
+**Finding for the shell:** pasting with Cmd+V into Google's fields did not
+work. WebProbe has no Edit menu, and AppKit sends Cmd+V to WKWebView through
+the Paste item of the main menu. The real shell must have the standard Edit
+menu, and pasting into a web tab must work.
 
 ## This app's data on disk after the first launch
 

@@ -93,6 +93,7 @@ Everything in the repo is in English. User-facing strings are localised
 
 ```text
 handoff/         private local notes, ignored by Git
+.claude/skills/  project skills for Claude Code (docs/agent-kit.md)
 docs/            roadmap, ADRs, feature matrix, data model, threat model,
                  prototypes, test environments
 schema/v0/       draft JSON Schema with valid and invalid examples
@@ -128,6 +129,16 @@ RouterOS, CHR, WebFig and WinBox.
 - The manual covers one RouterOS release, which the index names. It can be newer than the long-term release on a device or in the lab. Check the changelogs, and test commands and features on the version in use.
 - `help.mikrotik.com` is a frozen older copy, and `wiki.mikrotik.com` is older still. Use them only for something the manual does not cover, and say so.
 
+## Project skills
+
+`.claude/skills/` holds project skills for Claude Code
+([docs/agent-kit.md](docs/agent-kit.md)). The rules stay in this file.
+
+- **macOS shell UI:** use `leyline-ui-macos` when designing, building or reviewing it.
+- **GNOME shell UI:** always use the official [GNOME HIG](https://developer.gnome.org/hig).
+- **KDE shell UI:** always use the official [KDE HIG](https://develop.kde.org/hig).
+- **Coordinating task work:** use `leyline-herdr`, with the rules in [herdr](#herdr).
+
 ## herdr
 
 Work on this repo runs in [herdr](https://herdr.dev), with **one worktree per
@@ -135,7 +146,8 @@ task**. First run `test "${HERDR_ENV:-}" = 1`. If it fails, say so and do not
 control herdr. If it passes, read `herdr --skill` once per session. The
 installed binary is the authority on syntax: run a command group without a
 subcommand (`herdr worktree`, `herdr agent`) to see its commands. Never run
-bare `herdr`, and never stop the server.
+bare `herdr`, and never stop the server. The
+[`leyline-herdr`](.claude/skills/leyline-herdr/SKILL.md) skill applies these rules.
 
 ### Roles
 

@@ -81,13 +81,32 @@ Security tests need a separate account or machine without real secrets.
 
 ## A separate macOS account for prototype 1
 
-The full macOS tests run in a separate account on a Mac. The user creates it
-and signs in to Claude Code there. **It is not created yet, and each test and
-use of the subscription needs its own consent.**
+The full macOS tests run in a separate account on a Mac. **It is not created
+yet, and each run of tests and use of the subscription needs the user's
+consent.**
 
 - It is a standard account without administrator rights. It has no real data, keys, vaults or Apple Account, and **does not use shared dotfiles**. Otherwise, a test of its settings could change other accounts.
 - It is still the same system. Before any test, check which files, services, sockets and network connections of other accounts it can reach. Stop if it can reach anything real. Never test or change managed settings there.
-- **Most tests can run over SSH, so the user can stay signed in to their own account.** The user starts each Claude Code session under test in a normal terminal outside herdr, and answers its prompts. Agent forwarding is off, and the SSH key is used only for this account.
+- **Most tests can run over SSH, so the user can stay signed in to their own account.** Each Claude Code session under test starts either in a normal terminal outside herdr, where a person answers its prompts, or in the pseudo-terminal of the driver below. Agent forwarding is off, and the SSH key is used only for this account.
 - Tests need an interactive session. `claude -p` does not replace it, because it skips the workspace trust dialog, for example.
 - Some tests, such as the Keychain and Apple Events, may need the account's own graphical session. Fast user switching is enough, and the user's own account stays signed in. Over SSH, Claude Code may also store its login differently. Record SSH and graphical results separately: **one does not prove the other.**
 - Remove the account only with the user's consent. Before that, sign out of Claude Code there.
+
+A person always does these parts, by hand:
+
+- creates the standard account, and enables SSH for it with a key made only for that account,
+- signs in to Claude Code there,
+- runs the graphical part of the tests, with fast user switching: the Keychain, Mach services and Apple Events rows of test 16, and a login that Claude Code stores in the Keychain ([prototype 1](../prototypes/01-claude-session/README.md#a-separate-macos-account-over-ssh)).
+
+**The tests over SSH may be driven by the coordinator agent instead of a
+person** (decided on 2026-12-02), with the user's consent for each run of
+tests:
+
+- **The driver is a script that owns its own pseudo-terminal and runs the SSH client in it.** It never uses a herdr pane, tmux or another multiplexer, so that no other process can type into the session under test.
+- It uses the same SSH options as a person: no agent or X11 forwarding, no connection sharing, and `IdentitiesOnly`.
+- It answers the prompts of the session under test **only in the test account, and only as the test's written steps say**. A prompt that the steps do not cover stops the test, which is recorded as INCONCLUSIVE.
+- It records the screen text that the steps ask for.
+- It is only for this account. It never drives a session in an everyday account, so the safe subset stays with a person.
+
+Tests 2 and 13, and the rows of test 16 that neither part covers, still need
+a disposable system.

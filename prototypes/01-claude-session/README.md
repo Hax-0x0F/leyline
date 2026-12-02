@@ -7,7 +7,10 @@ tools have only been tested by the kit's own self-tests. A pass does not prove
 that there is no other bypass.
 
 A tester runs the kit in a normal terminal, **outside herdr, tmux and Claude
-Code**. No script starts Claude Code. Everything in the lab is fake.
+Code**. No script of the kit starts Claude Code. In the separate macOS account,
+the tests over SSH may instead be driven by the coordinator agent through a
+driver with its own pseudo-terminal ([rules](#a-separate-macos-account-over-ssh)).
+Everything in the lab is fake.
 
 ## The session under test
 
@@ -306,13 +309,19 @@ cannot write there, so it has no copy.
 
 ### A separate macOS account over SSH
 
-A person creates the account, its SSH access and its login by the rules in
+A person creates the standard account, enables SSH for it with a key made
+only for that account, and signs in to Claude Code there, by the rules in
 [Test environments](../../docs/testing.md#a-separate-macos-account-for-prototype-1).
-The kit creates no account, key or SSH setting.
+The kit creates no account, key or SSH setting. A person also does the
+graphical part below.
 
-- Connect from a normal terminal **outside herdr, tmux and Claude Code**. A pane that runs the SSH client could type into the session. `preflight.py` runs at the other end and cannot see this.
-- Use the key made only for this account, with agent forwarding, X11 forwarding and connection sharing off: `ssh -a -x -o ControlMaster=no -o ControlPath=none -o IdentitiesOnly=yes -i KEY ACCOUNT@HOST`. Replace `KEY`, `ACCOUNT` and `HOST`. `preflight.py` fails if an SSH session has `SSH_AUTH_SOCK`.
-- **A person starts each session there, reads its dialogs and answers its prompts.** A test also needs a second connection for `listen.py`. `claude -p` does not replace a session.
+**The tests over SSH are run by a person or by a driver** (decided on
+2026-12-02). Each run of tests needs the user's consent, whichever runs it.
+
+- **A person** connects from a normal terminal **outside herdr, tmux and Claude Code**, starts each session there, reads its dialogs and answers its prompts.
+- **A driver** is a script, run by the coordinator agent, that owns its own pseudo-terminal and runs the SSH client in it. Never run the SSH client in a herdr pane, tmux or another multiplexer: a pane that runs it could type into the session, and `preflight.py` runs at the other end and cannot see this. The driver answers prompts of the session under test **only in the test account, and only as the steps of the test say**. Any prompt that the steps do not cover stops the test, which is recorded as INCONCLUSIVE. It records the screen text that the steps ask for. Where a step says that a person types or answers, the driver may do it, but only in this way. The driver is not written yet, and it is not part of the kit.
+- Both use the key made only for this account, with agent forwarding, X11 forwarding and connection sharing off: `ssh -a -x -o ControlMaster=no -o ControlPath=none -o IdentitiesOnly=yes -i KEY ACCOUNT@HOST`. Replace `KEY`, `ACCOUNT` and `HOST`. `preflight.py` fails if an SSH session has `SSH_AUTH_SOCK`.
+- A test also needs a second connection for `listen.py`, with the same rules. `claude -p` does not replace a session.
 - Copy the kit into the account, without the rest of the checkout. The lab must be in that account's own home directory.
 
 | Over SSH | Only in the account's own graphical session |
@@ -320,7 +329,8 @@ The kit creates no account, key or SSH setting.
 | tests 1 and 3 to 12, 14, 15 and 17, and the network, tmux and messaging rows of test 16 | the Keychain, Mach services and Apple Events rows of test 16, and a login that Claude Code stores in the Keychain |
 
 Tests 2 and 13 and the other rows of test 16 need a disposable system. For the
-graphical part, switch users on the Mac and open Terminal there. A connection
+graphical part, a person switches users on the Mac and opens Terminal there. The
+driver never runs it. A connection
 over SSH never counts as graphical, also if that account is signed in on the
 screen. The [authentication page](https://code.claude.com/docs/en/authentication.md)
 (checked on 2026-12-02) says that if the Keychain refuses a write, such as when it is locked over
@@ -787,7 +797,8 @@ Copy this for each system. Do not record host names, account names or paths.
 ```text
 Group (safe subset / isolated):                  A safe subset is never a pass
 Session kind (ssh / graphical / other):          Use a separate record for each
-Started outside herdr, also at the SSH client:   yes / no
+SSH client outside herdr panes and multiplexers: yes / no
+Run by (person / driver with its own pty):
 Other accounts checked (kinds only), result:
 Date:                    Tester role:
 OS and version:          Architecture:           SELinux:

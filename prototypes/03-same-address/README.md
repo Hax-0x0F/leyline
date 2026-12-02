@@ -530,16 +530,16 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 10 | Test reading routes and peers on macOS | R1 to R12 have a result for each supported client, or a documented refusal; the Mac's own network is unchanged | **new consent:** D9 and D10, a separate Mac or virtual machine, downloads, licence review, administrator rights **inside the test system only**, and possibly a signing identity and entitlements |
 | 11 | Repeat every `S/C` and `C` case with the real core and shells | the pass conditions of prototype 3 hold on each platform | **new consent:** a new test plan, after the core exists |
 
-**Open before step 5 (2026-12-02).** Steps 1 to 4 ran, and steps 5 and 6 were
-not started. Step 6 needs step 5, and step 5 needs choices that this design
-does not settle:
+**Decided before step 5 (2026-12-02).** Steps 1 to 4 ran, and steps 5 and 6
+were not started. Step 6 needs step 5. The user decided the open choices for
+step 5:
 
-- **The SSH trap.** It must accept a password login and compare the value with the run's canary in memory, without logging or storing it. No package in the guest does this. Candidates are OpenSSH with PAM and a small `pam_exec` helper, or a small server written for the test. Each needs new packages, and a review of where the value could be logged.
-- **The HTTPS trap.** It needs TLS, which BusyBox's tools lack, and the same rule for the Basic login.
-- **The fake vault and the stand-in:** the format of the fixture that the stand-in reads, where it is kept under ADR 0013, and how reads are counted.
+- **The SSH trap and the HTTPS trap are one small program written for the test.** It adds no package to the guest. It accepts an SSH password login and an HTTPS Basic login, over TLS with a self-signed certificate made for each run. It compares the value with the run's canary in memory, and never logs or stores the value: it records only whether it matched, and when, as in [detecting a sent secret](#detecting-a-sent-secret). Its code must stay short enough to review every place where a value could be logged, and that review is part of step 5.
+- **The fake vault is a KDBX file,** as in [prototype 5](../05-kdbx/README.md). It is made for each run, with synthetic entries and the canary inserted at run time, and it is never committed. Under [ADR 0013](../../docs/adr/0013-repository-boundaries.md), the generator lives with this prototype's code, in the routes mode of `labs/chr` (D2), and the generated file stays outside the repository. The stand-in counts reads by recording the entry id of each read, never the value.
 
-The consent of 2026-12-02 covers these steps, but the choices above are for a
-person to review first.
+**Step 5 can now be built.** What it still needs is the build itself on the
+lab's host, which the consent of 2026-12-02 covers, and the review of the
+trap's code.
 
 The stand-in versions of C1 to C5 and C7 belong to step 6 on Linux and step 10
 on macOS. C6 and C8 wait for step 11. If step 1 shows that the guest cannot

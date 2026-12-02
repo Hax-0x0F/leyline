@@ -1151,6 +1151,8 @@ pub enum NoteWriteError {
         current_version: Option<String>,
         /// For `SimilarName`, the other name in the folder.
         other_name: Option<String>,
+        /// Whether `other_name` is a folder on the note's path.
+        other_is_folder: bool,
         /// A file kept after a race, relative to the workspace, that holds
         /// another program's text. `None` in every ordinary conflict.
         kept_file: Option<String>,

@@ -112,7 +112,11 @@ enum NoteText {
 
     /// The alert for a conflict: what happened, for each kind, and, when the
     /// text was saved in a race, that it was and where the other version is.
-    static func conflict(kind: ConflictKind, title: String, other: String?, kept: String?, written: Bool) -> Conflict {
+    /// `title` is the note's title, `name` its file name; `other` is the
+    /// similar name on disk, a folder on the note's path if `otherIsFolder`.
+    static func conflict(
+        kind: ConflictKind, title: String, name: String, other: String?, otherIsFolder: Bool, kept: String?, written: Bool
+    ) -> Conflict {
         let keptText = kept.map { "\n\n" + LNf("Another version of the note was kept in %@.", SafeText.line($0)) } ?? ""
         if written {
             return Conflict(
@@ -130,8 +134,14 @@ enum NoteText {
             )
         case .exists:
             return Conflict(
-                title: LNf("A file named “%@” appeared on disk", title),
+                title: LNf("A file named “%@” appeared on disk", name),
                 info: LN("A file with the note’s name appeared in its folder. Nothing was saved and nothing was overwritten. Your text is still in the editor.") + keptText,
+                primary: LN("Save My Text as a Copy"), destructive: LN("Discard My Changes")
+            )
+        case .similarName where otherIsFolder:
+            return Conflict(
+                title: LNf("A folder with a similar name, “%@”, is on the note’s path", SafeText.line(other ?? name)),
+                info: LN("Its name differs only in case or accents from a folder that this note needs, so Leyline does not make a second one. Nothing was saved. Your text is still in the editor.") + keptText,
                 primary: LN("Save My Text as a Copy"), destructive: LN("Discard My Changes")
             )
         case .similarName:
@@ -270,6 +280,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     var path: String { document.reference.path }
     var noteTitle: String { SafeText.line(document.reference.title) }
+    /// The note's file name, the last part of its path.
+    var fileName: String { SafeText.line(path.split(separator: "/").last.map(String.init) ?? path) }
     private var workspace: LoadedWorkspace? { WorkspaceStore.shared.workspace(workspaceID) }
 
     /// Whether there are changes that are not saved.
@@ -554,18 +566,18 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
                     return .notSaved
                 }
                 accept = true
-            case let .failed(.Conflict(kind, current, other, kept, written)):
+            case let .failed(.Conflict(kind, current, other, otherIsFolder, kept, written)):
                 DebugBridge.log("note conflict path=\(path.debugDescription) kind=\(kind) written=\(written) current=\(current ?? "-")")
                 if written {
                     // The text is at the note's path; the other version was
                     // kept in a file. Say so, and show the note on disk.
-                    await tell(NoteText.conflict(kind: kind, title: noteTitle, other: other, kept: kept, written: true))
+                    await tell(NoteText.conflict(kind: kind, title: noteTitle, name: fileName, other: other, otherIsFolder: otherIsFolder, kept: kept, written: true))
                     editing = false
                     _ = await WorkspaceStore.shared.reload(workspaceID)
                     endEditing()
                     return .saved
                 }
-                switch await resolve(kind: kind, other: other, kept: kept) {
+                switch await resolve(kind: kind, other: other, otherIsFolder: otherIsFolder, kept: kept) {
                 case .saveAgain:
                     // The note is gone: save the text again at the same
                     // path, as a new note, which never replaces a file that
@@ -665,8 +677,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// The note on disk is not what editing started from. Nothing was saved
     /// or overwritten; the person chooses what to do with their text.
-    private func resolve(kind: ConflictKind, other: String?, kept: String?) async -> Resolution {
-        let text = NoteText.conflict(kind: kind, title: noteTitle, other: other, kept: kept, written: false)
+    private func resolve(kind: ConflictKind, other: String?, otherIsFolder: Bool, kept: String?) async -> Resolution {
+        let text = NoteText.conflict(kind: kind, title: noteTitle, name: fileName, other: other, otherIsFolder: otherIsFolder, kept: kept, written: false)
         let alert = NSAlert()
         alert.messageText = text.title
         alert.informativeText = text.info

@@ -145,6 +145,38 @@
         }
       }
     },
+    "A folder on the note’s path is named “%@”, which differs only in case or accents from the name the note needs. Rename that folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder on the note’s path is named “%@”, which differs only in case or accents from the name the note needs. Rename that folder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder na ścieżce notatki nazywa się „%@” i różni się tylko wielkością liter lub znakami diakrytycznymi od nazwy, której potrzebuje notatka. Zmień nazwę tego folderu."
+          }
+        }
+      }
+    },
+    "A folder with a similar name, “%@”, is on the note’s path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder with a similar name, “%@”, is on the note’s path"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ścieżce notatki jest folder o podobnej nazwie: „%@”"
+          }
+        }
+      }
+    },
     "A note with a similar name, “%@”, is in the folder": {
       "localizations": {
         "en": {
@@ -461,6 +493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jest w repozytorium git powyżej tego folderu: inne osoby dostaną ją po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć ją od razu."
+          }
+        }
+      }
+    },
+    "Its name differs only in case or accents from a folder that this note needs, so Leyline does not make a second one. Nothing was saved. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its name differs only in case or accents from a folder that this note needs, so Leyline does not make a second one. Nothing was saved. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego nazwa różni się tylko wielkością liter lub znakami diakrytycznymi od folderu, którego potrzebuje ta notatka, więc Leyline nie tworzy drugiego. Nic nie zapisano. Twój tekst nadal jest w edytorze."
           }
         }
       }

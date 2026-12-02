@@ -102,6 +102,7 @@ fn a_save_returns_the_workspace_read_again() {
             kind: ConflictKind::Changed,
             current_version: Some(saved.version),
             other_name: None,
+            other_is_folder: false,
             kept_file: None,
             written: false,
         }
@@ -314,4 +315,28 @@ fn a_repository_above_the_workspace_is_named_as_such() {
     let writing = open(dir.path()).note_writing();
     assert!(writing.git_working_tree);
     assert!(!writing.git_repository_above);
+}
+
+#[test]
+fn a_similar_folder_name_is_named_as_a_folder() {
+    let (_dir, workspace) = example_copy();
+    let error = workspace
+        .save_note(
+            "spaces/lab/notes/WIFI/new.md".to_owned(),
+            "x".to_owned(),
+            None,
+            false,
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            NoteWriteError::Conflict {
+                kind: ConflictKind::SimilarName,
+                other_is_folder: true,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
 }

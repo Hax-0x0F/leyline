@@ -179,7 +179,7 @@ import Testing
     /// changed when a new file or a similar name appeared.
     @Test func eachKindHasItsOwnText() {
         let kinds: [ConflictKind] = [.changed, .removed, .exists, .similarName]
-        let texts = kinds.map { NoteText.conflict(kind: $0, title: "Backups", other: "backups", kept: nil, written: false) }
+        let texts = kinds.map { NoteText.conflict(kind: $0, title: "Backups", name: "backups.md", other: "backups", otherIsFolder: false, kept: nil, written: false) }
         #expect(Set(texts.map(\.title)).count == kinds.count)
         #expect(Set(texts.map(\.info)).count == kinds.count)
         for text in texts {
@@ -192,12 +192,25 @@ import Testing
     /// was saved and where the other version is, never that nothing was.
     @Test func aWrittenConflictSaysTheTextWasSaved() {
         let kept = "spaces/lab/notes/.leyline-1-0-0.tmp"
-        let written = NoteText.conflict(kind: .changed, title: "Backups", other: nil, kept: kept, written: true)
-        let ordinary = NoteText.conflict(kind: .changed, title: "Backups", other: nil, kept: nil, written: false)
+        let written = NoteText.conflict(kind: .changed, title: "Backups", name: "backups.md", other: nil, otherIsFolder: false, kept: kept, written: true)
+        let ordinary = NoteText.conflict(kind: .changed, title: "Backups", name: "backups.md", other: nil, otherIsFolder: false, kept: nil, written: false)
         #expect(written.info.contains(kept))
         #expect(written.title != ordinary.title)
         #expect(!written.info.contains(ordinary.info))
         #expect(written.primary.isEmpty)
+    }
+
+    /// A file that appeared is named by its file name, which can differ
+    /// from the note's title; a similar folder is called a folder.
+    @Test func conflictsNameWhatIsOnDisk() {
+        let exists = NoteText.conflict(kind: .exists, title: "Router setup", name: "router.md", other: nil, otherIsFolder: false, kept: nil, written: false)
+        #expect(exists.title.contains("router.md"))
+        #expect(!exists.title.contains("Router setup"))
+        let file = NoteText.conflict(kind: .similarName, title: "Notes", name: "x.md", other: "Notes", otherIsFolder: false, kept: nil, written: false)
+        let folder = NoteText.conflict(kind: .similarName, title: "Notes", name: "x.md", other: "Notes", otherIsFolder: true, kept: nil, written: false)
+        #expect(file.title != folder.title)
+        #expect(file.info != folder.info)
+        #expect(folder.title.contains("Notes"))
     }
 
     @Test func protectedNotesHaveTheirOwnMessages() {
@@ -289,7 +302,7 @@ import Testing
         let (dir, workspace, tab) = try await open()
         defer { close(dir, workspace) }
         tab.writer = { _, _, _, _, _ in
-            .failed(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, keptFile: nil, written: false))
+            .failed(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false))
         }
         var answers = [0, 2] // Save, then Reload and Discard My Changes.
         Alerts.answer = { _ in answers.removeFirst() }
@@ -303,7 +316,7 @@ import Testing
         defer { close(dir, workspace) }
         let kept = "spaces/lab/notes/.leyline-1-0-0.tmp"
         tab.writer = { _, _, _, _, _ in
-            .failed(.Conflict(kind: .changed, currentVersion: "sha256:0", otherName: nil, keptFile: kept, written: true))
+            .failed(.Conflict(kind: .changed, currentVersion: "sha256:0", otherName: nil, otherIsFolder: false, keptFile: kept, written: true))
         }
         var shown: [String] = []
         Alerts.answer = { alert in

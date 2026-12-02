@@ -274,6 +274,11 @@ fn a_name_that_differs_only_in_case_or_form_is_refused() {
             put(dir.path(), "spaces/lab/notes/Zo\u{eb}.md", b"x");
         }
         let result = save(dir.path(), &new(path, "mine"));
+        if let Err(WriteError::Conflict(conflict)) = &result
+            && conflict.kind == ConflictKind::SimilarName
+        {
+            assert!(!conflict.other_is_folder, "{path}");
+        }
         // A file system that ignores case or form finds the other file;
         // one that does not finds the other name.
         assert!(
@@ -499,6 +504,7 @@ fn new_folders_with_similar_names_are_refused() {
         Err(WriteError::Conflict(conflict)) => {
             assert_eq!(conflict.kind, ConflictKind::SimilarName);
             assert_eq!(conflict.other_name.as_deref(), Some("sub"));
+            assert!(conflict.other_is_folder);
         }
         other => panic!("expected a conflict, got {other:?}"),
     }

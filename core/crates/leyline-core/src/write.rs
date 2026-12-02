@@ -231,6 +231,9 @@ pub struct Conflict {
     pub current: Option<Version>,
     /// For [`ConflictKind::SimilarName`], the other name in the folder.
     pub other_name: Option<String>,
+    /// Whether `other_name` is a folder on the note's path, rather than a
+    /// note next to it.
+    pub other_is_folder: bool,
     /// A file that the core could not put back in its place after a race,
     /// relative to the workspace. It holds another program's text and is
     /// kept, never deleted. `None` in every ordinary conflict.
@@ -248,6 +251,7 @@ impl Conflict {
             kind,
             current,
             other_name: None,
+            other_is_folder: false,
             kept: None,
             written: false,
         }
@@ -768,7 +772,7 @@ impl Folders {
             // there only in case or Unicode form: one system would make a
             // second folder, another would use the existing one under a
             // name that is not the note's path.
-            if may_create && let Err(error) = similar_name(&current, part) {
+            if may_create && let Err(error) = similar_name(&current, part, true) {
                 remove(&mut created);
                 return Err(error);
             }
@@ -1073,7 +1077,7 @@ fn write_in(
     let current = read_current(dir, name, limits.max_file_size)?;
     let (keep_bom, crlf, mode, gid) = match (change.base, &current) {
         (Base::New, Current::Missing) => {
-            similar_name(dir, name)?;
+            similar_name(dir, name, false)?;
             (false, false, None, None)
         }
         (Base::New, Current::File { .. }) => {
@@ -1175,7 +1179,7 @@ fn write_in(
 
 /// Refuses a new name if the folder has one that differs only in case or
 /// Unicode form, which some systems and copies would treat as the same file.
-fn similar_name(dir: &OwnedFd, name: &str) -> Result<(), WriteError> {
+fn similar_name(dir: &OwnedFd, name: &str, folder: bool) -> Result<(), WriteError> {
     let key = collision_key(name);
     let listing = rustix::fs::Dir::read_from(dir)?;
     for entry in listing {
@@ -1188,6 +1192,7 @@ fn similar_name(dir: &OwnedFd, name: &str) -> Result<(), WriteError> {
                 kind: ConflictKind::SimilarName,
                 current: None,
                 other_name: Some(other.to_owned()),
+                other_is_folder: folder,
                 kept: None,
                 written: false,
             }));

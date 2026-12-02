@@ -435,6 +435,7 @@ impl From<core::WriteError> for NoteWriteError {
                 },
                 current_version: conflict.current.map(|v| v.to_string()),
                 other_name: conflict.other_name,
+                other_is_folder: conflict.other_is_folder,
                 kept_file: conflict.kept,
                 written: conflict.written,
             },

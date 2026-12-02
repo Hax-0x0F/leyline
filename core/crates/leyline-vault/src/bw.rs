@@ -501,24 +501,53 @@ fn collect(child: &mut Child, timeout: Duration) -> Result<Zeroizing<Vec<u8>>, V
 }
 
 /// Checks the `bw` program before it is started (decided on 2026-12-02):
-/// other users must not be able to change it. Both the path as given and
-/// the file it links to are checked, from `/` down:
+/// other users must not be able to change it, or the program it runs
+/// with. Both the path as given and the file it links to are checked, from
+/// `/` down:
 ///
 /// - every folder and the file are owned by this user or root;
 /// - none can be written by its group or others, except a folder owned by
 ///   root with the sticky bit, such as `/tmp`;
-/// - below a folder that its group and others cannot enter (no `x`), such
-///   as a home folder of mode 0700, nothing is reachable by other users, so
-///   the write bits there are not checked;
-/// - the file is an executable regular file.
+/// - none has an access control list that lets anyone write it (macOS; on
+///   Linux the group bits show the mask of a POSIX ACL, so the mode check
+///   covers it);
+/// - below a folder that its group and others cannot enter (no `x`, and
+///   no ACL that lets anyone in), such as a home folder of mode 0700,
+///   nothing is reachable by other users, so the write bits there are not
+///   checked;
+/// - the file is an executable regular file;
+/// - if it is a script, its interpreter passes the same checks: the
+///   program on its `#!` line, and for `/usr/bin/env name`, the `name` that
+///   `env` finds in `bw`'s own `PATH` (its folder, then `/usr/bin:/bin`).
 ///
-/// Leyline keeps no hash, so updates need no action (O4).
+/// Leyline keeps no hash, so updates need no action (O4). The JavaScript
+/// files `bw` loads are not checked.
 ///
 /// # Errors
 ///
 /// [`VaultError::ProgramUnsafe`], or [`VaultError::Io`] if it cannot be
 /// read.
 pub fn check_program(path: &Path) -> Result<(), VaultError> {
+    check_program_at(path, 0)
+}
+
+/// How many interpreters deep the check goes.
+const MAX_INTERPRETERS: usize = 3;
+
+fn check_program_at(path: &Path, depth: usize) -> Result<(), VaultError> {
+    if depth > MAX_INTERPRETERS {
+        return Err(VaultError::ProgramUnsafe);
+    }
+    let real = check_file_and_folders(path)?;
+    if let Some(interpreter) = interpreter(path, &real)? {
+        check_program_at(&interpreter, depth + 1)?;
+    }
+    Ok(())
+}
+
+/// Checks who owns and can change one program and its folders, and returns
+/// the file it links to.
+fn check_file_and_folders(path: &Path) -> Result<PathBuf, VaultError> {
     use std::os::unix::fs::MetadataExt;
     if !path.is_absolute() {
         return Err(VaultError::ProgramUnsafe);
@@ -546,14 +575,170 @@ pub fn check_program(path: &Path) -> Result<(), VaultError> {
                 return Err(VaultError::ProgramUnsafe);
             }
             let sticky_root = meta.is_dir() && mode & 0o1000 != 0 && meta.uid() == 0;
-            if !meta.file_type().is_symlink() && mode & 0o022 != 0 && !sticky_root {
+            let link = meta.file_type().is_symlink();
+            if !link && mode & 0o022 != 0 && !sticky_root {
                 return Err(VaultError::ProgramUnsafe);
             }
-            if meta.is_dir() && mode & 0o011 == 0 {
+            let acl = if link { Acl::default() } else { acl(step)? };
+            if acl.lets_others_write && !sticky_root {
+                return Err(VaultError::ProgramUnsafe);
+            }
+            if meta.is_dir() && mode & 0o011 == 0 && !acl.lets_others_in {
                 // Nobody else can enter: what is below is this user's.
                 break;
             }
         }
     }
-    Ok(())
+    Ok(real)
+}
+
+/// What an access control list allows others.
+#[derive(Clone, Copy, Debug, Default)]
+struct Acl {
+    /// An `allow` entry with any permission that changes the file or
+    /// folder.
+    lets_others_write: bool,
+    /// Any `allow` entry.
+    lets_others_in: bool,
+}
+
+/// The permissions of a macOS ACL entry that change a file or folder.
+#[cfg(target_os = "macos")]
+const ACL_WRITES: &[&str] = &[
+    "write",
+    "append",
+    "add_file",
+    "add_subdirectory",
+    "delete",
+    "delete_child",
+    "writeattr",
+    "writeextattr",
+    "writesecurity",
+    "chown",
+];
+
+/// The ACL of `path`, from `/bin/ls -lde`: macOS keeps ACLs where `stat`
+/// does not show them, and a library call would need unsafe code. Each
+/// entry is a line `N: principal [inherited] allow|deny perm,perm`. An
+/// output that cannot be read is treated as unsafe.
+#[cfg(target_os = "macos")]
+fn acl(path: &Path) -> Result<Acl, VaultError> {
+    let output = Command::new("/bin/ls")
+        .env_clear()
+        .env("LANG", "C")
+        .arg("-lde")
+        .arg("--")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| VaultError::Io(e.kind()))?;
+    if !output.status.success() {
+        return Err(VaultError::ProgramUnsafe);
+    }
+    let text = String::from_utf8(output.stdout).map_err(|_| VaultError::ProgramUnsafe)?;
+    parse_acl(&text)
+}
+
+#[cfg(target_os = "macos")]
+fn parse_acl(text: &str) -> Result<Acl, VaultError> {
+    let mut acl = Acl::default();
+    for line in text.lines().skip(1) {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (number, entry) = line.split_once(": ").ok_or(VaultError::ProgramUnsafe)?;
+        if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(VaultError::ProgramUnsafe);
+        }
+        let words: Vec<&str> = entry.split_whitespace().collect();
+        let (kind, perms) = match words.as_slice() {
+            [_, kind, perms] | [_, "inherited", kind, perms] => (*kind, *perms),
+            _ => return Err(VaultError::ProgramUnsafe),
+        };
+        match kind {
+            "deny" => {}
+            "allow" => {
+                acl.lets_others_in = true;
+                if perms.split(',').any(|p| ACL_WRITES.contains(&p)) {
+                    acl.lets_others_write = true;
+                }
+            }
+            _ => return Err(VaultError::ProgramUnsafe),
+        }
+    }
+    Ok(acl)
+}
+
+/// On Linux the group bits of a file with a POSIX ACL show its mask, so a
+/// named entry can never allow more than the mode check sees.
+#[cfg(not(target_os = "macos"))]
+#[allow(clippy::unnecessary_wraps)]
+fn acl(_: &Path) -> Result<Acl, VaultError> {
+    Ok(Acl::default())
+}
+
+/// The interpreter a script runs with: the program on its `#!` line, or
+/// for `env`, the program `env` finds in `bw`'s `PATH`. `None` for a
+/// program that is not a script.
+fn interpreter(given: &Path, real: &Path) -> Result<Option<PathBuf>, VaultError> {
+    let mut head = [0u8; 256];
+    let mut file = fs::File::open(real).map_err(|e| VaultError::Io(e.kind()))?;
+    let n = file.read(&mut head).map_err(|e| VaultError::Io(e.kind()))?;
+    let head = &head[..n];
+    let Some(line) = head.strip_prefix(b"#!") else {
+        return Ok(None);
+    };
+    let line = line.split(|&b| b == b'\n').next().unwrap_or_default();
+    if line.len() + 2 == head.len() && n == 256 {
+        // The `#!` line is longer than what was read.
+        return Err(VaultError::ProgramUnsafe);
+    }
+    let line = std::str::from_utf8(line).map_err(|_| VaultError::ProgramUnsafe)?;
+    let mut words = line.split_whitespace();
+    let program = PathBuf::from(words.next().ok_or(VaultError::ProgramUnsafe)?);
+    if program.file_name().and_then(|n| n.to_str()) != Some("env") {
+        return Ok(Some(program));
+    }
+    // `env` itself must be safe, and so must what it starts.
+    check_file_and_folders(&program)?;
+    let name = words
+        .find(|w| !w.starts_with('-'))
+        .ok_or(VaultError::ProgramUnsafe)?;
+    if name.contains('/') {
+        return Ok(Some(PathBuf::from(name)));
+    }
+    let folders = given
+        .parent()
+        .into_iter()
+        .chain([Path::new("/usr/bin"), Path::new("/bin")]);
+    for folder in folders {
+        let candidate = folder.join(name);
+        if candidate.is_file() {
+            return Ok(Some(candidate));
+        }
+    }
+    Err(VaultError::ProgramUnsafe)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod acl_tests {
+    use super::parse_acl;
+
+    #[test]
+    fn acl_entries_are_read_and_unknown_lines_refused() {
+        let head = "drwx------@ 3 someone  staff  96 Dec  2 23:44 /tmp/x\n";
+        let acl = parse_acl(&format!("{head} 0: group:everyone deny delete\n")).expect("ok");
+        assert!(!acl.lets_others_in && !acl.lets_others_write);
+        let acl = parse_acl(&format!(
+            "{head} 0: user:nobody inherited allow list,search\n"
+        ))
+        .expect("ok");
+        assert!(acl.lets_others_in && !acl.lets_others_write);
+        let acl = parse_acl(&format!("{head} 0: user:nobody allow read,add_file\n")).expect("ok");
+        assert!(acl.lets_others_write);
+        assert!(parse_acl(&format!("{head} something else\n")).is_err());
+        assert!(parse_acl(&format!("{head} 0: user:nobody permit write\n")).is_err());
+    }
 }

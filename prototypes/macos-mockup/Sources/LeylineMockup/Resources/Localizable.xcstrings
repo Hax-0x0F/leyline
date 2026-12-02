@@ -253,58 +253,6 @@
         }
       }
     },
-    "%d pieces of work with Claude": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d piece of work with Claude"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d pieces of work with Claude"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d prace z Claude"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d prac z Claude"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d praca z Claude"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%d pracy z Claude"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%d steps · 1 destructive": {
       "localizations": {
         "en": {
@@ -350,6 +298,58 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%d kroku · 1 niszczący"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%d threads with Claude": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d thread with Claude"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d threads with Claude"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d wątki z Claude'em"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d wątków z Claude'em"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d wątek z Claude'em"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d wątku z Claude'em"
                 }
               }
             }
@@ -409,18 +409,18 @@
         }
       }
     },
-    "/var/log/app takes 21 GiB because log rotation stopped after an update. A task draft waits for your approval.": {
+    "/var/log/app takes 21 GiB because log rotation stopped after an update. A draft for your tracker waits for your approval.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "/var/log/app takes 21 GiB because log rotation stopped after an update. A task draft waits for your approval."
+            "value": "/var/log/app takes 21 GiB because log rotation stopped after an update. A draft for your tracker waits for your approval."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "/var/log/app zajmuje 21 GiB, bo po aktualizacji przestała działać rotacja logów. Szkic zadania czeka na Twoją zgodę."
+            "value": "/var/log/app zajmuje 21 GiB, bo po aktualizacji przestała działać rotacja logów. Szkic dla Twojego trackera czeka na Twoją zgodę."
           }
         }
       }
@@ -553,22 +553,6 @@
         }
       }
     },
-    "Add to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj do"
-          }
-        }
-      }
-    },
     "Add to Favourites": {
       "localizations": {
         "en": {
@@ -581,6 +565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dodaj do ulubionych"
+          }
+        }
+      }
+    },
+    "Add to Thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Thread"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj do wątku"
           }
         }
       }
@@ -660,7 +660,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapytaj Claude"
+            "value": "Zapytaj Claude'a"
           }
         }
       }
@@ -676,7 +676,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poproś Claude o pomoc z %@"
+            "value": "Poproś Claude'a o pomoc z %@"
           }
         }
       }
@@ -692,7 +692,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poproś Claude o pomoc…"
+            "value": "Poproś Claude'a o pomoc…"
           }
         }
       }
@@ -708,7 +708,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poproś Claude o pomoc z tym zasobem"
+            "value": "Poproś Claude'a o pomoc z tym zasobem"
           }
         }
       }
@@ -884,7 +884,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wybierz Sesja › Poproś Claude o pomoc albo Sesja › Przejrzyj plan."
+            "value": "Wybierz Sesja › Poproś Claude'a o pomoc albo Sesja › Przejrzyj plan."
           }
         }
       }
@@ -1604,7 +1604,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończona"
+            "value": "Zakończony"
           }
         }
       }
@@ -1636,7 +1636,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Od Claude · %@ · jednorazowy, wygasa o %@"
+            "value": "Od Claude'a · %@ · jednorazowy, wygasa o %@"
           }
         }
       }
@@ -2276,7 +2276,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiadomość do Claude"
+            "value": "Wiadomość do Claude'a"
           }
         }
       }
@@ -2473,34 +2473,34 @@
         }
       }
     },
-    "New Work…": {
+    "New Thread…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Work…"
+            "value": "New Thread…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nowa praca…"
+            "value": "Nowy wątek…"
           }
         }
       }
     },
-    "New work": {
+    "New thread": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New work"
+            "value": "New thread"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nowa praca"
+            "value": "Nowy wątek"
           }
         }
       }
@@ -3188,7 +3188,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przez własne połączenie Claude, nigdy przez Twój terminal. Każde polecenie widać na bieżąco i można je zatrzymać."
+            "value": "Przez własne połączenie Claude'a, nigdy przez Twój terminal. Każde polecenie widać na bieżąco i można je zatrzymać."
           }
         }
       }
@@ -3940,7 +3940,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diagnoza SSH na %@, przez własne połączenie Claude"
+            "value": "Diagnoza SSH na %@, przez własne połączenie Claude'a"
           }
         }
       }
@@ -4553,18 +4553,18 @@
         }
       }
     },
-    "Stop this work. A command already running on a host may still finish.": {
+    "Stop Claude in this thread. A command already running on a host may still finish.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop this work. A command already running on a host may still finish."
+            "value": "Stop Claude in this thread. A command already running on a host may still finish."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zatrzymaj tę pracę. Polecenie, które już działa na hoście, może się jeszcze zakończyć."
+            "value": "Zatrzymaj Claude'a w tym wątku. Polecenie, które już działa na hoście, może się jeszcze zakończyć."
           }
         }
       }
@@ -4580,7 +4580,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zatrzymana"
+            "value": "Zatrzymany"
           }
         }
       }
@@ -4868,7 +4868,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma tu sieci, SSH, silnika WWW, pulpitu zdalnego ani sesji Claude. Terminale pokazują stały tekst, panele WWW to zaślepki, a za dwoma arkuszami nie stoi żadna logika. Wszystkie nazwy i adresy są zmyślone."
+            "value": "Nie ma tu sieci, SSH, silnika WWW, pulpitu zdalnego ani sesji Claude'a. Terminale pokazują stały tekst, panele WWW to zaślepki, a za dwoma arkuszami nie stoi żadna logika. Wszystkie nazwy i adresy są zmyślone."
           }
         }
       }
@@ -4900,7 +4900,39 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To makieta, więc żadna sesja Claude nie odpowiada. Nic nie zostało wysłane."
+            "value": "To makieta, więc żadna sesja Claude'a nie odpowiada. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wątek"
+          }
+        }
+      }
+    },
+    "Thread: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wątek: %@"
           }
         }
       }
@@ -4964,7 +4996,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Czas pracy"
+            "value": "Czas działania"
           }
         }
       }
@@ -5189,38 +5221,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Host Windows"
-          }
-        }
-      }
-    },
-    "Work": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Praca"
-          }
-        }
-      }
-    },
-    "Work: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Praca: %@"
           }
         }
       }

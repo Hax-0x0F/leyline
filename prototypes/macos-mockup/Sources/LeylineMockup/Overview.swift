@@ -53,8 +53,8 @@ struct OverviewView: View {
         resources.flatMap { r in r.events.map { (r, $0) } }.sorted { $0.1.date > $1.1.date }
     }
 
-    private var runningWork: [ClaudeWork] {
-        ClaudeMock.works.filter { $0.spaceID == spaceID && $0.stateKey != "Finished" }
+    private var runningThreads: [ClaudeThread] {
+        ClaudeMock.threads.filter { $0.spaceID == spaceID && $0.stateKey != "Finished" }
     }
 
     private var readme: Doc? {
@@ -133,10 +133,10 @@ struct OverviewView: View {
                     Label(Lf("%d warnings", attention.count), systemImage: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
                 }
-                if !runningWork.isEmpty {
-                    Label(Lf("%d pieces of work with Claude", runningWork.count), systemImage: "bubble.left.and.text.bubble.right")
+                if !runningThreads.isEmpty {
+                    Label(Lf("%d threads with Claude", runningThreads.count), systemImage: "bubble.left.and.text.bubble.right")
                         .foregroundStyle(.secondary)
-                        .help(runningWork.map { L($0.titleKey) }.joined(separator: "\n"))
+                        .help(runningThreads.map { L($0.titleKey) }.joined(separator: "\n"))
                 }
             }
             .font(.callout)

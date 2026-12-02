@@ -12,7 +12,7 @@ enum ClaudeMessage {
     case request(text: String, resource: String)
 }
 
-struct ClaudeWork: Identifiable {
+struct ClaudeThread: Identifiable {
     let id: String
     let spaceID: String
     let titleKey: String
@@ -23,8 +23,8 @@ struct ClaudeWork: Identifiable {
 }
 
 enum ClaudeMock {
-    static let works: [ClaudeWork] = [
-        ClaudeWork(
+    static let threads: [ClaudeThread] = [
+        ClaudeThread(
             id: "org-a", spaceID: "11111111-1111-4111-8111-111111111102", titleKey: "Org A · WireGuard tunnel on router01",
             stateKey: "Working · SSH diagnosis", stateSymbol: "stethoscope",
             scope: "router01 · reads, SSH diagnosis",
@@ -37,7 +37,7 @@ enum ClaudeMock {
                 .plan(title: "Restart the WireGuard peer on router01", steps: 4),
             ]
         ),
-        ClaudeWork(
+        ClaudeThread(
             id: "org-b", spaceID: "11111111-1111-4111-8111-111111111130", titleKey: "Org B · Backup failed on files01",
             stateKey: "Waiting for you · access request", stateSymbol: "hand.raised",
             scope: "files01 · reads",
@@ -47,13 +47,13 @@ enum ClaudeMock {
                 .request(text: "May I read nas01 too?", resource: "nas01"),
             ]
         ),
-        ClaudeWork(
+        ClaudeThread(
             id: "org-a-disk", spaceID: "11111111-1111-4111-8111-111111111102", titleKey: "Org A · Disk space on server01",
             stateKey: "Finished", stateSymbol: "checkmark.circle",
             scope: "server01 · reads (ended)",
             messages: [
                 .user("Why is the disk on server01 so full?"),
-                .claude("/var/log/app takes 21 GiB because log rotation stopped after an update. A task draft waits for your approval."),
+                .claude("/var/log/app takes 21 GiB because log rotation stopped after an update. A draft for your tracker waits for your approval."),
             ]
         ),
     ]
@@ -61,13 +61,13 @@ enum ClaudeMock {
 
 @MainActor @Observable
 final class ClaudeModel {
-    var workID = ClaudeMock.works[0].id
+    var threadID = ClaudeMock.threads[0].id
     var draft = ""
     var extra: [String: [ClaudeMessage]] = [:]
     var stopped: Set<String> = []
 
-    var work: ClaudeWork { ClaudeMock.works.first { $0.id == workID } ?? ClaudeMock.works[0] }
-    var messages: [ClaudeMessage] { work.messages + (extra[workID] ?? []) }
+    var thread: ClaudeThread { ClaudeMock.threads.first { $0.id == threadID } ?? ClaudeMock.threads[0] }
+    var messages: [ClaudeMessage] { thread.messages + (extra[threadID] ?? []) }
 }
 
 @MainActor
@@ -84,8 +84,8 @@ final class ClaudePanelViewController: NSViewController {
 struct ClaudePanelView: View {
     @Bindable var model: ClaudeModel
 
-    private var stopped: Bool { model.stopped.contains(model.workID) }
-    private var scopeText: String { "\(L("Scope:")) \(L(model.work.scope)) · \(Lf("ends at %@", clockTime(minutesAgo: -428)))" }
+    private var stopped: Bool { model.stopped.contains(model.threadID) }
+    private var scopeText: String { "\(L("Scope:")) \(L(model.thread.scope)) · \(Lf("ends at %@", clockTime(minutesAgo: -428)))" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -113,40 +113,40 @@ struct ClaudePanelView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Menu {
-                    Picker(L("Work"), selection: $model.workID) {
-                        ForEach(ClaudeMock.works) { w in
-                            Text(L(w.titleKey)).tag(w.id)
+                    Picker(L("Thread"), selection: $model.threadID) {
+                        ForEach(ClaudeMock.threads) { t in
+                            Text(L(t.titleKey)).tag(t.id)
                         }
                     }
                     .pickerStyle(.inline)
                     Divider()
-                    Button(L("New Work…")) {}.disabled(true)
+                    Button(L("New Thread…")) {}.disabled(true)
                 } label: {
-                    Text(L(model.work.titleKey)).lineLimit(1).truncationMode(.tail)
+                    Text(L(model.thread.titleKey)).lineLimit(1).truncationMode(.tail)
                 }
                 .menuStyle(.borderlessButton)
                 .font(.callout.weight(.semibold))
-                .help(L(model.work.titleKey))
-                .accessibilityLabel(Lf("Work: %@", L(model.work.titleKey)))
+                .help(L(model.thread.titleKey))
+                .accessibilityLabel(Lf("Thread: %@", L(model.thread.titleKey)))
                 Spacer(minLength: 4)
-                if !stopped && model.work.stateKey != "Finished" {
+                if !stopped && model.thread.stateKey != "Finished" {
                     Button {
-                        model.stopped.insert(model.workID)
+                        model.stopped.insert(model.threadID)
                     } label: {
                         Image(systemName: "stop.fill")
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
-                    .help(L("Stop this work. A command already running on a host may still finish."))
+                    .help(L("Stop Claude in this thread. A command already running on a host may still finish."))
                     .accessibilityLabel(L("Stop"))
                 }
             }
-            Label(stopped ? L("Stopped") : L(model.work.stateKey), systemImage: stopped ? "stop.circle" : model.work.stateSymbol)
+            Label(stopped ? L("Stopped") : L(model.thread.stateKey), systemImage: stopped ? "stop.circle" : model.thread.stateSymbol)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .help(scopeText)
-                .accessibilityLabel("\(stopped ? L("Stopped") : L(model.work.stateKey)). \(scopeText)")
+                .accessibilityLabel("\(stopped ? L("Stopped") : L(model.thread.stateKey)). \(scopeText)")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -172,7 +172,7 @@ struct ClaudePanelView: View {
     private func send() {
         let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        model.extra[model.workID, default: []] += [.user(text), .claude(L("This is a mock-up, so no Claude session answers. Nothing was sent."))]
+        model.extra[model.threadID, default: []] += [.user(text), .claude(L("This is a mock-up, so no Claude session answers. Nothing was sent."))]
         model.draft = ""
     }
 }

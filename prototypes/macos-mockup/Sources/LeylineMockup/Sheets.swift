@@ -16,7 +16,7 @@ struct AskClaudeSheet: View {
     @State private var shareReads = true
     @State private var diagnosis = true
     @State private var terminalChoice = 0  // 0: do not share, 1: checked and share
-    @State private var work = "new"
+    @State private var thread = "new"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,10 +69,10 @@ struct AskClaudeSheet: View {
                     Text(L("Your Terminal"))
                 }
 
-                Section(L("Work")) {
-                    Picker(L("Add to"), selection: $work) {
-                        Text(L("New work")).tag("new")
-                        ForEach(ClaudeMock.works) { Text(L($0.titleKey)).tag($0.id) }
+                Section(L("Thread")) {
+                    Picker(L("Add to Thread"), selection: $thread) {
+                        Text(L("New thread")).tag("new")
+                        ForEach(ClaudeMock.threads) { Text(L($0.titleKey)).tag($0.id) }
                     }
                 }
             }

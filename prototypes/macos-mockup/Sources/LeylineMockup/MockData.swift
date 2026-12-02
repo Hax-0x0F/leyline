@@ -497,12 +497,12 @@ enum MockData {
             ## Where things are
 
             - Network documentation: [docs.example.com/org-a](https://docs.example.com/org-a)
-            - Tickets: [tasks.example.com/org-a](https://tasks.example.com/org-a)
+            - Tracker: [tracker.example.com/org-a](https://tracker.example.com/org-a)
             - Server configuration lives in the infrastructure repository. Change it there first.
 
             ## Before you change something
 
-            Check **Needs attention** below, and tell the customer's contact in the ticket.
+            Check **Needs attention** below, and tell the customer's contact in the tracker.
             """
         ),
         Doc(
@@ -513,7 +513,7 @@ enum MockData {
 
             One branch office, reached over NetBird. Its address range overlaps Org A, so **check the route** before you connect.
 
-            - Tickets: [tasks.example.com/org-b](https://tasks.example.com/org-b)
+            - Tracker: [tracker.example.com/org-b](https://tracker.example.com/org-b)
             - Backup runbook: [docs.example.com/org-b/backup](https://docs.example.com/org-b/backup)
             """
         ),

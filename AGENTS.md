@@ -178,7 +178,7 @@ merges, pushes or real devices. A worktree needs a commit to start from.
 ```sh
 herdr worktree create --cwd "$PWD" --branch docs/example --base main --label ley-example --no-focus
 uv run scripts/fetch_apple_hig.py --yes --root <worktree path from the response>
-herdr agent start ley-example --kind claude --pane <root pane id from the response>
+herdr agent start ley-example --kind claude --pane <root pane id from the response> -- --model sonnet --advisor opus
 herdr agent prompt ley-example "<brief>"
 herdr agent wait ley-example --timeout 7200000
 herdr agent read ley-example --source recent-unwrapped --lines 120
@@ -187,7 +187,9 @@ herdr agent read ley-example --source recent-unwrapped --lines 120
 - Run the commands from the main checkout. Branches are named as in [Git](#git). Labels and agents are named `ley-<task>`, because herdr names are shared with other projects.
 - Read ids from the JSON responses and never guess them. Use `--no-focus` unless the user asks to switch.
 - The Apple HIG copy ([agent kit](docs/agent-kit.md#optional-apple-hig-copy)) is optional. If its download fails, report that and go on with the task.
-- Pass a model or effort, after `--`, only if the user names one.
+- Choose the model after `--`. Ordinary task agents (documentation, prototype test kits, rebases, fixes from a review) start with `-- --model sonnet --advisor opus`. Changes to `core/`, security-related code and independent reviews run on Opus: `-- --model opus`, with no advisor.
+- The advisor is experimental. `--advisor` is a launch flag that `claude --help` does not show (values `fable`, `opus`, `sonnet`; [advisor docs](https://code.claude.com/docs/en/advisor.md), checked 2026-12-02). If `claude --advisor opus` is refused or unavailable, start the agent on Opus instead and report it.
+- Use any other model or effort only if the user names one. This rule lives only here, never in a committed `settings.json`.
 - After `agent prompt`, confirm with `agent get` that the agent started. Then run one `agent wait` per agent in the background. A timeout, or the state `idle` or `done`, does not prove that the task is finished: check its report, branch and checks.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust dialog for them.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.

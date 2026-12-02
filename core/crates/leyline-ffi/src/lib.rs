@@ -346,12 +346,8 @@ mod tests {
             .expect("check");
         let trash = dir.path().join("Trash");
         std::fs::create_dir(&trash).expect("trash");
-        let trashed = trash.join("a.md");
-        std::fs::rename(target.location(), &trashed).expect("move");
-        let again = saved
-            .workspace
-            .after_trash(target, trashed.display().to_string())
-            .expect("trashed");
+        std::fs::rename(target.location(), trash.join("a.md")).expect("move");
+        let again = saved.workspace.after_trash(target).expect("trashed");
         assert!(
             again
                 .folder

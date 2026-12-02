@@ -268,7 +268,7 @@ impl WorkspaceDrafts {
         let fd = rustix::fs::openat(
             &dir,
             temp.as_str(),
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         )?;
         let mut file = File::from(fd);

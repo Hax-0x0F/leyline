@@ -30,7 +30,7 @@ program or reads a secret.
 | `note_writing()` | why notes cannot be written (`WriteRefusal`), if they cannot, whether the folder is a git working tree, and the `git_operation` in progress now, if any |
 | `save_note(path, text, base_version, accept_suspected_secrets)` | writes a note; `base_version` is the document's `version`, or `None` for a new note. Returns `SavedNote`: the new version and the workspace read again |
 | `check_for_trash(path, base_version)` | checks a note before the shell moves it to the Trash, and returns a `TrashTarget` with its `location` now ([core: Moving a note to the Trash](../../README.md#moving-a-note-to-the-trash)) |
-| `after_trash(target, trashed_location)` | checks what the shell moved to the Trash, and returns the workspace read again; a note that changed is put back (`Conflict`), another file stays in the Trash (`LeftInTrash`) |
+| `after_trash(target)` | checks the note's file, which the target kept open, after the shell moved it to the Trash, and returns the workspace read again; a note that changed has its text put back (`Conflict`), and when another file was moved it stays in the Trash (`LeftInTrash`). Each target is used once |
 | `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
 | `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
 | `suggest_note_path(folder, title)` | a free path for a new note in `spaces/<space>/notes` or a folder below it |

@@ -6,39 +6,45 @@
 //! so the shell does the move, between two checks of the core:
 //!
 //! 1. [`Workspace::check_for_trash`] checks the note as a delete does (the
-//!    version that was read, git, a protected note) and says where the note
-//!    is now, by the folder handle that the workspace was read through, with
-//!    its device and inode.
+//!    version that was read, git, a protected note), opens the note's file
+//!    and keeps it open, and says where the note is now, by the folder
+//!    handle that the workspace was read through.
 //! 2. The shell moves that file to the Trash with the platform API, which
-//!    on one volume is a rename, and gets the place where it landed.
-//! 3. [`Workspace::after_trash`] reads what landed in the Trash. Only the
-//!    same file (device and inode) with the version that was read was
-//!    deleted. A file that changed in the meantime is put back in its place
-//!    with a rename that replaces nothing, and the delete is a conflict. A
-//!    different file is never moved into the workspace: it stays in the
-//!    Trash, and the error says so.
+//!    on one volume is a rename.
+//! 3. [`Workspace::after_trash`] looks at the file it kept open, never at the
+//!    Trash itself, which the system may not let it read (macOS protects
+//!    `~/.Trash`). The note was deleted only if that same file left its
+//!    path, still has a name (so the move took it, not another program's
+//!    delete), and still has the version that was read. A file that changed
+//!    in the meantime has its text put back at its path as a new file that
+//!    replaces nothing, and the delete is a conflict. If the move took
+//!    another file, or the path is taken, nothing is put back and the error
+//!    says to look in the Trash.
 //!
-//! So a change between the check and the move is never lost silently: it is
-//! put back, or it is in the Trash and the person is told.
+//! So a change between the check and the move is never lost silently: its
+//! text is put back, or it is in the Trash and the person is told.
 
 use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use rustix::fs::{AtFlags, Mode, OFlags, RenameFlags};
+use rustix::fs::{AtFlags, FileType, Mode, OFlags};
 use rustix::io::Errno;
 
 use super::{
-    Conflict, ConflictKind, Current, Folders, Version, WriteError, git_check, markers_on_disk,
-    may_replace, read_current, unsupported,
+    Conflict, ConflictKind, Current, Folders, Temp, Version, WriteError, commit_new, git_check,
+    markers_on_disk, may_replace, read_current, sync,
 };
 use crate::limits::Limits;
 use crate::source::FolderSource;
 use crate::workspace::Workspace;
 
-/// A note that passed the checks before it is moved to the Trash.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A note that passed the checks before it is moved to the Trash. It keeps
+/// the note's file and folder open until [`Workspace::after_trash`].
+#[derive(Debug)]
 pub struct TrashCheck {
     /// The note's path in the workspace.
     pub path: String,
@@ -47,8 +53,10 @@ pub struct TrashCheck {
     /// followed. The shell moves exactly this file to the Trash.
     pub location: PathBuf,
     base: Version,
-    device: i128,
-    inode: u64,
+    file: File,
+    dir: OwnedFd,
+    name: String,
+    mode: Mode,
 }
 
 impl Workspace {
@@ -73,8 +81,8 @@ impl Workspace {
             .note_path(path, limits, false)
             .map_err(WriteError::NotANote)?;
         let folders = Folders::open(folder, &place, false)?;
-        let dir = &folders.dir;
-        let current = read_current(dir, place.name, limits.max_file_size)?;
+        let dir = folders.dir;
+        let current = read_current(&dir, place.name, limits.max_file_size)?;
         let Current::File {
             bytes,
             mode,
@@ -94,107 +102,137 @@ impl Workspace {
             )));
         };
         markers_on_disk(bytes, in_git)?;
-        may_replace(dir, place.name, *mode, *locked)?;
-        // The file at the path now. If it was replaced since it was read,
-        // `after_trash` finds another version in this file, or another file.
-        let stat = rustix::fs::statat(dir, place.name, AtFlags::SYMLINK_NOFOLLOW)?;
-        let mut location = folder_path(dir)?;
+        may_replace(&dir, place.name, *mode, *locked)?;
+        // Keep the file itself open: what is checked after the move is this
+        // file, wherever it is then. It must still be the version read.
+        let fd = rustix::fs::openat(
+            &dir,
+            place.name,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|errno| match errno {
+            Errno::LOOP => WriteError::Unsafe(super::Unsafe::Link),
+            Errno::NOENT => WriteError::Conflict(Conflict::new(ConflictKind::Removed, None)),
+            other => other.into(),
+        })?;
+        let stat = rustix::fs::fstat(&fd)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
+            return Err(WriteError::Conflict(Conflict::new(
+                ConflictKind::Changed,
+                None,
+            )));
+        }
+        let mut file = File::from(fd);
+        let opened = contents(&mut file, limits.max_file_size)?;
+        if opened.as_deref().map(Version::of) != Some(base) {
+            return Err(WriteError::Conflict(Conflict::new(
+                ConflictKind::Changed,
+                opened.as_deref().map(Version::of),
+            )));
+        }
+        let mut location = folder_path(&dir)?;
         location.push(place.name);
         Ok(TrashCheck {
             path: path.to_owned(),
             location,
             base,
-            device: dev(stat.st_dev),
-            inode: stat.st_ino,
+            file,
+            name: place.name.to_owned(),
+            dir,
+            mode: *mode,
         })
     }
 
-    /// Checks what the shell moved to the Trash, at `trashed`, after
-    /// [`Workspace::check_for_trash`] gave `check`, and reads the workspace
-    /// again.
+    /// Checks the note after the shell moved it to the Trash, from the file
+    /// that [`Workspace::check_for_trash`] kept open, and reads the
+    /// workspace again.
     ///
     /// # Errors
     ///
-    /// - [`WriteError::Conflict`] with [`ConflictKind::Changed`]: the file
-    ///   changed after the check; it was put back at its path.
-    /// - [`WriteError::LeftInTrash`]: the file in the Trash is not the note
-    ///   that was checked, or not its version, and was not put back: another
-    ///   file is at the note's path now, or the file in the Trash is not the
-    ///   one that was checked. It stays in the Trash.
-    /// - Another [`WriteError`] if the file in the Trash cannot be read.
+    /// - [`WriteError::Conflict`] with [`ConflictKind::Changed`]: the note
+    ///   changed after the check. Its text was put back at its path; the
+    ///   changed file is also in the Trash.
+    /// - [`WriteError::LeftInTrash`]: what was moved is not the note that
+    ///   was checked (another program replaced or removed it first), or it
+    ///   changed and its path is taken now. Nothing was put back; whatever
+    ///   was moved is in the Trash.
+    /// - [`WriteError::Io`] if the note is still at its path: it was not
+    ///   moved.
     pub fn after_trash(
         &self,
         folder: &FolderSource,
-        check: &TrashCheck,
-        trashed: &Path,
+        check: TrashCheck,
         limits: &Limits,
     ) -> Result<Workspace, WriteError> {
-        let (Some(name), Some(parent)) = (trashed.file_name(), trashed.parent()) else {
-            return Err(WriteError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "not a file in the Trash",
+        let TrashCheck {
+            base,
+            mut file,
+            dir,
+            name,
+            mode,
+            ..
+        } = check;
+        let stat = rustix::fs::fstat(&file)?;
+        let at_path = rustix::fs::statat(&dir, name.as_str(), AtFlags::SYMLINK_NOFOLLOW);
+        if matches!(&at_path, Ok(s) if s.st_dev == stat.st_dev && s.st_ino == stat.st_ino) {
+            return Err(WriteError::Io(std::io::Error::other(
+                "the note was not moved to the Trash",
             )));
-        };
-        let trash = rustix::fs::open(
-            parent,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )?;
-        let name = name.as_bytes();
-        let stat = rustix::fs::statat(&trash, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        let same_file = dev(stat.st_dev) == check.device && stat.st_ino == check.inode;
-        // A link or special file is refused here as anywhere else.
-        let current = read_current(&trash, &String::from_utf8_lossy(name), limits.max_file_size)
-            .map(|c| c.version());
-        let version = match current {
-            Ok(version) => version,
-            Err(_) if !same_file => return Err(WriteError::LeftInTrash { current: None }),
-            Err(error) => return Err(error),
-        };
-        if same_file && version == Some(check.base) {
+        }
+        if stat.st_nlink == 0 {
+            // The file that was checked has no name left: another program
+            // removed or replaced it before the move, so the move took
+            // another file, or nothing.
+            return Err(WriteError::LeftInTrash { current: None });
+        }
+        let bytes = contents(&mut file, limits.max_file_size)?;
+        let version = bytes.as_deref().map(Version::of);
+        if version == Some(base) {
+            let _ = rustix::fs::fsync(&dir);
             return Ok(Workspace::read(folder, limits));
         }
-        if !same_file {
-            // Not the file that was checked: never move it into the
-            // workspace.
-            return Err(WriteError::LeftInTrash { current: version });
-        }
-        // The note that was checked, changed since: put it back.
-        let place = self
-            .note_path(&check.path, limits, false)
-            .map_err(WriteError::NotANote)?;
-        let put_back = Folders::open(folder, &place, false)
-            .is_ok_and(|folders| put_back(&trash, name, &folders.dir, place.name));
-        if put_back {
-            Err(WriteError::Conflict(Conflict::new(
+        // The note changed after the check: put its text back, unless the
+        // path is taken. A file over the size limit is left in the Trash.
+        let Some(bytes) = bytes else {
+            return Err(WriteError::LeftInTrash { current: None });
+        };
+        match restore(&dir, &name, &bytes, mode, limits.max_file_size) {
+            Ok(()) => Err(WriteError::Conflict(Conflict::new(
                 ConflictKind::Changed,
                 version,
-            )))
-        } else {
-            Err(WriteError::LeftInTrash { current: version })
+            ))),
+            Err(_) => Err(WriteError::LeftInTrash { current: version }),
         }
     }
 }
 
-/// Moves `name` from the Trash folder back to the note's folder, without
-/// replacing a file that is there now.
-fn put_back(trash: &OwnedFd, name: &[u8], dir: &OwnedFd, note: &str) -> bool {
-    let name = OsStr::from_bytes(name);
-    match rustix::fs::renameat_with(trash, name, dir, note, RenameFlags::NOREPLACE) {
-        Ok(()) => true,
-        Err(errno) if unsupported(errno) => {
-            matches!(
-                rustix::fs::statat(dir, note, AtFlags::SYMLINK_NOFOLLOW),
-                Err(Errno::NOENT)
-            ) && rustix::fs::renameat(trash, name, dir, note).is_ok()
-        }
-        Err(_) => false,
-    }
+/// The whole content of an open file, from its start, or `None` if it is
+/// larger than `limit`.
+fn contents(file: &mut File, limit: u64) -> Result<Option<Vec<u8>>, WriteError> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    Ok((bytes.len() as u64 <= limit).then_some(bytes))
 }
 
-// `st_dev` is signed on some systems and unsigned on others.
-fn dev(device: impl Into<i128>) -> i128 {
-    device.into()
+/// Writes `bytes` as a new file `name` in `dir`, with `mode`, without
+/// replacing a file that is there.
+fn restore(
+    dir: &OwnedFd,
+    name: &str,
+    bytes: &[u8],
+    mode: Mode,
+    limit: u64,
+) -> Result<(), WriteError> {
+    let (mut temp, mut file) = Temp::create(dir, Mode::RUSR | Mode::WUSR)?;
+    rustix::fs::fchmod(&file, mode)?;
+    file.write_all(bytes)?;
+    sync(&file)?;
+    drop(file);
+    commit_new(dir, &mut temp, name, limit)?;
+    let _ = rustix::fs::fsync(dir);
+    Ok(())
 }
 
 /// The path of an open folder on this computer now.

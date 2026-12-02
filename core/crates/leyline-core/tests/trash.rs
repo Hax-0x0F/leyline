@@ -1,7 +1,7 @@
-//! Moving a note to the Trash: `Workspace::check_for_trash`, a move that
-//! stands in for the shell's, and `Workspace::after_trash`. Every change
-//! between the check and the move is either put back or left in the Trash
-//! with an error; nothing is deleted silently.
+//! Moving a note to the Trash: `Workspace::check_for_trash`, a rename that
+//! stands in for the shell's move, and `Workspace::after_trash`. Every
+//! change between the check and the move is either put back or left in the
+//! Trash with an error; nothing is deleted silently.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -71,9 +71,15 @@ fn a_note_goes_to_the_trash() {
         fs::canonicalize(root.join(NOTE)).expect("real")
     );
     let trashed = shell_moves(&check, &trash);
+    // The Trash itself is never read: macOS may not let Leyline read it.
+    let mut permissions = fs::metadata(&trash).expect("meta").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o300);
+    fs::set_permissions(&trash, permissions.clone()).expect("chmod");
     let after = workspace
-        .after_trash(&folder, &check, &trashed, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .expect("trashed");
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o700);
+    fs::set_permissions(&trash, permissions).expect("chmod");
     assert!(after.document(NOTE).is_none());
     assert!(!root.join(NOTE).exists());
     // The note is in the Trash, as it was: nothing was deleted for good.
@@ -94,9 +100,9 @@ fn the_location_follows_a_renamed_workspace_folder() {
         fs::canonicalize(&check.location).expect("real"),
         fs::canonicalize(moved.join(NOTE)).expect("real")
     );
-    let trashed = shell_moves(&check, &trash);
+    shell_moves(&check, &trash);
     workspace
-        .after_trash(&folder, &check, &trashed, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .expect("trashed");
 }
 
@@ -131,7 +137,7 @@ fn a_change_in_place_after_the_check_is_put_back() {
     fs::write(root.join(NOTE), "# Backups\n\nTheir change.\n").expect("write");
     let trashed = shell_moves(&check, &trash);
     let error = workspace
-        .after_trash(&folder, &check, &trashed, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .unwrap_err();
     let WriteError::Conflict(conflict) = &error else {
         panic!("{error:?}")
@@ -145,47 +151,49 @@ fn a_change_in_place_after_the_check_is_put_back() {
         fs::read_to_string(root.join(NOTE)).expect("put back"),
         "# Backups\n\nTheir change.\n"
     );
-    assert!(!trashed.exists());
+    // The moved file is in the Trash too; nothing is deleted for good.
+    assert!(trashed.exists());
+    no_temporary_files(&root);
 }
 
 #[test]
-fn a_replaced_file_is_left_in_the_trash_and_never_moved_in() {
+fn a_change_after_the_move_is_put_back_too() {
+    let (_dir, root, trash) = setup();
+    let (folder, workspace, check) = check(&root);
+    let trashed = shell_moves(&check, &trash);
+    // A program that kept the file open writes after the move.
+    fs::write(&trashed, "# Backups\n\nLate.\n").expect("write");
+    let error = workspace
+        .after_trash(&folder, check, &Limits::default())
+        .unwrap_err();
+    assert!(
+        matches!(&error, WriteError::Conflict(c) if c.kind == ConflictKind::Changed),
+        "{error:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(NOTE)).expect("put back"),
+        "# Backups\n\nLate.\n"
+    );
+}
+
+#[test]
+fn a_replaced_note_is_left_in_the_trash_and_never_moved_in() {
     let (_dir, root, trash) = setup();
     let (folder, workspace, check) = check(&root);
     // A sync tool replaces the note with a rename: another file, with the
-    // same text even.
+    // same text even. The move then takes that file.
     put(&root, "spaces/lab/notes/.incoming", TEXT.as_bytes());
     fs::rename(root.join("spaces/lab/notes/.incoming"), root.join(NOTE)).expect("replace");
     let trashed = shell_moves(&check, &trash);
     let error = workspace
-        .after_trash(&folder, &check, &trashed, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .unwrap_err();
     assert!(
-        matches!(error, WriteError::LeftInTrash { current: Some(v) } if v == Version::of(TEXT.as_bytes())),
+        matches!(error, WriteError::LeftInTrash { current: None }),
         "{error:?}"
     );
     assert!(trashed.exists(), "it stays in the Trash");
-    assert!(
-        !root.join(NOTE).exists(),
-        "it is not moved into the workspace"
-    );
-}
-
-#[test]
-fn a_file_from_elsewhere_is_never_moved_in() {
-    let (dir, root, trash) = setup();
-    let (folder, workspace, check) = check(&root);
-    // The path the shell gives names a file that was never the note, with
-    // the note's text.
-    let other = dir.path().join("Trash/other.md");
-    fs::write(&other, TEXT).expect("write");
-    let error = workspace
-        .after_trash(&folder, &check, &other, &Limits::default())
-        .unwrap_err();
-    assert!(matches!(error, WriteError::LeftInTrash { .. }), "{error:?}");
-    assert!(other.exists());
-    assert_eq!(fs::read_to_string(root.join(NOTE)).expect("note"), TEXT);
-    let _ = trash;
+    assert!(!root.join(NOTE).exists(), "nothing is put in the workspace");
 }
 
 #[test]
@@ -197,9 +205,12 @@ fn a_changed_note_with_a_new_file_at_its_path_stays_in_the_trash() {
     // Meanwhile a new note took the path.
     put(&root, NOTE, b"# A new note\n");
     let error = workspace
-        .after_trash(&folder, &check, &trashed, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .unwrap_err();
-    assert!(matches!(error, WriteError::LeftInTrash { .. }), "{error:?}");
+    assert!(
+        matches!(error, WriteError::LeftInTrash { current: Some(v) } if v == Version::of(b"changed in place\n")),
+        "{error:?}"
+    );
     assert_eq!(
         fs::read_to_string(&trashed).expect("trash"),
         "changed in place\n"
@@ -208,20 +219,29 @@ fn a_changed_note_with_a_new_file_at_its_path_stays_in_the_trash() {
         fs::read_to_string(root.join(NOTE)).expect("note"),
         "# A new note\n"
     );
+    no_temporary_files(&root);
 }
 
 #[test]
-fn a_link_in_the_trash_is_not_followed() {
-    let (dir, root, trash) = setup();
+fn a_note_that_was_not_moved_is_not_reported_as_deleted() {
+    let (_dir, root, _trash) = setup();
     let (folder, workspace, check) = check(&root);
-    let link = dir.path().join("Trash/link.md");
-    std::os::unix::fs::symlink(root.join(NOTE), &link).expect("link");
     let error = workspace
-        .after_trash(&folder, &check, &link, &Limits::default())
+        .after_trash(&folder, check, &Limits::default())
         .unwrap_err();
-    assert!(matches!(error, WriteError::LeftInTrash { .. }), "{error:?}");
+    assert!(matches!(error, WriteError::Io(_)), "{error:?}");
     assert_eq!(fs::read_to_string(root.join(NOTE)).expect("note"), TEXT);
-    let _ = trash;
+}
+
+/// No `.leyline-*.tmp` file is left in the notes folder.
+fn no_temporary_files(root: &Path) {
+    let left: Vec<_> = fs::read_dir(root.join("spaces/lab/notes"))
+        .expect("list")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".leyline-"))
+        .collect();
+    assert_eq!(left, Vec::<String>::new());
 }
 
 #[test]
@@ -288,7 +308,7 @@ fn a_git_operation_blocks_the_trash() {
 }
 
 #[test]
-fn the_check_records_the_file_it_saw() {
+fn the_check_names_the_file_it_saw() {
     let (_dir, root, _trash) = setup();
     let (_folder, _workspace, check) = check(&root);
     let meta = fs::metadata(root.join(NOTE)).expect("meta");

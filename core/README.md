@@ -364,19 +364,21 @@ no programs and calls no platform API
 ([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)), so **the shell moves
 the file, between two checks of the core**:
 
-1. `check_for_trash` checks the note as a delete does: the workspace can be written, no git operation is in progress, the note is still the version that was read, it has no conflict markers in a git working tree, and it is not read-only or locked. It returns a `TrashCheck` with the note's `location` now, found from the folder handle that the workspace was read through (`F_GETPATH` on macOS, `/proc/self/fd` on Linux), so a renamed workspace folder is followed, and the file's device and inode.
-2. The shell moves exactly that file to the Trash with the platform API. On one volume this is a rename, so the same file lands in the Trash; the API gives its new place.
-3. `after_trash` reads what is at that place, never through a link. **Only the same file (device and inode), still the version that was read, counts as deleted.** The same file with other text, changed in place after the check, is put back at the note's path with a rename that replaces nothing, and the result is a `Changed` conflict. A different file, such as one a sync tool put at the path by a rename, or a file that the path given never was, is never moved into the workspace: it stays in the Trash and the result is `LeftInTrash`. So is the changed note when a new file took its path.
+1. `check_for_trash` checks the note as a delete does: the workspace can be written, no git operation is in progress, the note is still the version that was read, it has no conflict markers in a git working tree, and it is not read-only or locked. It **opens the note's file and keeps it open**, and returns a `TrashCheck` with the note's `location` now, found from the folder handle that the workspace was read through (`F_GETPATH` on macOS, `/proc/self/fd` on Linux), so a renamed workspace folder is followed.
+2. The shell moves exactly that file to the Trash with the platform API. On one volume this is a rename, so the same file lands in the Trash.
+3. `after_trash` looks at the file that it kept open, **never at the Trash**, which the system may not let it read: macOS protects `~/.Trash`. The note counts as deleted only if that file left its path, still has a name (a move keeps it; another program's delete or replacement leaves it with none), and still has the version that was read. A file that changed in place, before or right after the move, has its text written back at the note's path as a new file that replaces nothing, and the result is a `Changed` conflict; the changed file is in the Trash as well. If the file has no name left, the move took another file (one that a sync tool put at the path by a rename, say), and the result is `LeftInTrash`: nothing is put in the workspace. So is a changed note whose path a new file took. If the note is still at its path, it was not moved, and the result is an error.
 
 Why the check is split: a check inside the core and a move by the shell
 cannot be one step. A change between them is not prevented, but it is always
-found after the move, and then it is either back in its place or in the Trash
-with an error, never lost silently. Doing the move in the core instead, with
-a rename to a folder of its own, would detect the race the same way, but the
-file would then not be in the Trash that people know, and Finder's Put Back
-would not work. A volume without a Trash, such as some network shares, makes
-the shell's move fail, and nothing changes: the shell never deletes for good
-instead.
+found after the move, and then its text is back in its place or it is in the
+Trash with an error, never lost silently. Doing the move in the core instead,
+with a rename to a folder of its own, would detect the race the same way, but
+the file would then not be in the Trash that people know, and Finder's Put
+Back would not work. A volume without a Trash, such as some network shares,
+makes the shell's move fail, and nothing changes: the shell never deletes for
+good instead. A trash on another file system, which copies the file and
+deletes it, leaves the kept file with no name, so such a move reports
+`LeftInTrash` although the right file went to the Trash.
 
 ### Git operations and conflict markers
 
@@ -756,7 +758,7 @@ read (`Code::refuses_archive`).
 - `tests/local_state.rs`: local state: every part round-trips and matches the committed fixture; an empty state; a newer format is neither read nor overwritten; damaged, truncated, nested, oversized and hand-edited states are refused; a field that could hold a value is refused at every depth; one state per workspace and location; a save never overwrites a change; stops survive a restart; a locked keychain is unreadable, never empty;
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
-- `tests/trash.rs`: the checks before and after a move to the Trash, with a rename standing in for the shell's move: a renamed workspace folder, a change in place after the check (put back), a file replaced by a rename, a file that was never the note, a link in the Trash and a new file at the note's path (left in the Trash), protected notes, links, objects and a merge in progress;
+- `tests/trash.rs`: the checks before and after a move to the Trash, with a rename standing in for the shell's move and a Trash that cannot be read: a renamed workspace folder, a change in place before or after the move (put back), a note replaced by a rename and a new file at the note's path (left in the Trash), a note that was not moved, protected notes, links, objects and a merge in progress;
 - `tests/git_state.rs`: each operation in progress refuses save, create and delete, also with the repository above the workspace and in a linked worktree with a relative or absolute `gitdir`; writing works again after it; a broken `.git` file and a link named `.git`; conflict markers in the text and on disk, and as plain text outside git;
 - `tests/drafts.rs`: keeping, loading, listing and removing drafts; permissions; a drafts folder inside the workspace, also through a link; workspaces and notes kept apart; damaged, linked, hard-linked and misnamed draft files; a linked folder of drafts; sizes, paths and Unicode;
 - `tests/conflict_copies.rs`: copies are not notes and not searched, are reported at their note (front pages and missing notes too), nothing is merged or deleted, procedures are not copies, and a copy makes a `.leyline` file read-only;

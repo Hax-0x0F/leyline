@@ -275,7 +275,12 @@ fn moving_to_the_trash_and_git() {
         .unwrap();
     assert_eq!(target.path(), NOTE);
     let trashed = shell_moves(&target.location(), trash.path());
-    let after = workspace_git.after_trash(target, trashed.clone()).unwrap();
+    let after = workspace_git.after_trash(Arc::clone(&target)).unwrap();
+    // A target is used once.
+    assert!(matches!(
+        workspace_git.after_trash(target),
+        Err(NoteWriteError::Other { .. })
+    ));
     assert!(after.document(NOTE.to_owned()).is_none());
     assert!(after.note_writing().git_working_tree);
     assert!(!dir.path().join(NOTE).exists());
@@ -297,8 +302,8 @@ fn a_change_before_the_move_is_put_back() {
     let version = workspace.document(NOTE.to_owned()).unwrap().version;
     let target = workspace.check_for_trash(NOTE.to_owned(), version).unwrap();
     fs::write(dir.path().join(NOTE), "# Backups\n\nTheirs.\n").unwrap();
-    let trashed = shell_moves(&target.location(), trash.path());
-    let error = workspace.after_trash(target, trashed).err();
+    shell_moves(&target.location(), trash.path());
+    let error = workspace.after_trash(target).err();
     assert!(
         matches!(
             error,

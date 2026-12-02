@@ -70,6 +70,9 @@ approval screen of a plan also shows a draft event with its purpose, which the
 user can edit or turn off. After the plan, **Leyline, not Claude,** adds the
 result (`done`, `stopped` or `unknown`) and the steps that ran, and saves the
 event without another question. It asks first if it would add anything else.
+Delegated work has no event approved in advance ([ADR 0006](0006-gateway-and-plans.md)).
+Claude can propose one, or a change to a fact, and a person approves it
+separately, like any change set. Leyline never saves it by itself.
 Events never contain secrets or raw command output. For a change
 made elsewhere, **Leyline knows when it noticed the change, not when it
 happened, who made it or why**. It can ask, but never guesses. If two people
@@ -91,7 +94,7 @@ record the same change, Leyline offers to merge the events.
 
 ## Rejected alternatives
 
-- **Updating facts automatically:** a wrong reading would change shared knowledge, and this would be the only write without approval.
+- **Updating facts automatically:** a wrong reading would change shared knowledge, and this would be the only workspace change without a person's approval.
 - **Separate files for every observation:** they repeat the specification and fill the history with readings that mean nothing.
 - **Copying the current state into the specification:** a mistake on a device would become the intended state.
 - **Creating tasks automatically:** false alarms and duplicates would be visible to others at once.

@@ -60,8 +60,8 @@ one resets. **It never reads the login.** Claude Code passes these values
 
 - The status line set by Leyline runs a small helper, which passes on only these values. Like any status line, it runs outside the sandbox. It also needs the workspace to be trusted. Prototype 1 checks that it works with `--restricted`, after an account change and on different plans.
 - The limits belong to the account that the session uses, so work outside Leyline can also use them. Each value shows its age. **If it is missing or old, Leyline says so, and the automatic stop does not work.** Leyline never guesses a value.
-- Leyline warns at 80%. At 95%, **work without the user** starts no new part, and control of a panel, console or RDP stops before the next action. Leyline shows what is left and when the limit resets. When the user is working with Claude, it only warns. The limits can be changed locally.
-- Approved typed steps do not need Claude, so they can finish. Interactive steps need it. The approval screen warns if a limit is close.
+- Leyline warns at 80%. At 95%, **work without the user and delegated work** start no new part or action, and control of a panel, console or RDP stops before the next action. Delegated work stops in this way also when the user is there. Stopping can leave a change half done. Leyline shows what is left and when the limit resets. Otherwise, when the user is working with Claude, it only warns. The limits can be changed locally.
+- Approved typed steps do not need Claude, so they can finish. Interactive steps and delegated work need it. The approval screen warns if a limit is close, and says when the automatic stop does not work.
 
 ### Web access
 
@@ -121,7 +121,9 @@ it can find would allow it, including a rule for the whole server. It does not
 offer the tool in a permission mode that skips the classifier, unless a person
 must approve each call. Prototype 1 must show that the classifier sees the
 tool's arguments, and what happens when the permission mode changes during a
-session.
+session. **The tools for delegated SSH commands and connector changes follow
+the same rules** ([ADR 0006](0006-gateway-and-plans.md)). The classifier can
+judge a call, but it is never a guarantee.
 
 ### Settings that still apply
 
@@ -136,7 +138,7 @@ Leyline cannot replace them.
 2. If a managed source applies but cannot be checked, the session does not start. Prototype 1 decides how to find sources that are not files, such as MDM and server settings.
 3. **On Linux, the session starts with Bash only if Leyline has confirmed that the seccomp filter works.** Claude Code itself starts without it.
 4. Bash must not be able to connect to Claude Code's own messaging socket or use its token. If it can, the session has no Bash.
-5. Settings can reload during a session. If Leyline finds that managed settings, or its own file, now weaken a protection, it **cuts off the session's access to devices, gateway data, views and plans at once**. It shows the change and offers to close the session. A step that is already running may finish, but no further step starts. Until the session is closed, Bash may still run with the weaker protection. Claude may also have used it before Leyline noticed. Work continues only in a new session that has been checked.
+5. Settings can reload during a session. If Leyline finds that managed settings, or its own file, now weaken a protection, it **cuts off the session's access to devices, gateway data, views and plans at once, and ends its delegations**. It shows the change and offers to close the session. A step that is already running may finish, but no further step or action starts. Until the session is closed, Bash may still run with the weaker protection. Claude may also have used it before Leyline noticed. Work continues only in a new session that has been checked.
 
 Leyline's own MCP helper runs outside the sandbox and holds no secrets.
 
@@ -179,4 +181,4 @@ is not legal advice. Later use of `claude -p` needs its own check.
 - **Own agent loop:** needs API access and more work.
 - **`claude -p` as the main interface:** we would have to rebuild the chat, and it skips the workspace trust dialog. Reconsider it later for small jobs without device access.
 - **ACP or the Agent SDK:** ACP permission requests are advisory, and the SDK has its own authentication limits.
-- **Unsandboxed Bash:** Leyline could not promise that writes are approved.
+- **Unsandboxed Bash:** Leyline could not promise that writes are approved, or that they stay within a delegation.

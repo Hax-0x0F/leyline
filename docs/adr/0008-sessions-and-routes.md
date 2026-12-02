@@ -58,7 +58,7 @@ network or a VPN connection.
 ### Route checks
 
 Leyline checks the route **before every connection, before it fills in a web
-login, and again just before a plan runs**:
+login, and again just before a plan runs or a delegated action starts**:
 
 1. **System route:** which interface would carry the traffic to the target. This also depends on routing rules, scoped routes and the connection's own socket settings.
 2. **Peer, only within that interface:** for WireGuard, the most specific matching `AllowedIPs` entry and that peer's public key. For NetBird, the selected network and a peer from the expected set, because one network can have several routing peers. A NetBird peer is also identified by its **public key**, and its name is only shown. An old handshake only warns, since an idle tunnel can still work. Prototype 3 must show that these sources match the real traffic.
@@ -70,7 +70,7 @@ login, and again just before a plan runs**:
 | The right route is confirmed, with its required peer or local network | Connects. **An overlap alone only gives a warning** |
 | It would take the wrong route, peer or local network | Refuses |
 | It cannot confirm the route or the required local network, or an overlap leaves the path unclear | Refuses |
-| The interface is right and nothing overlaps, but a required peer **cannot be read** | Asks for consent **for each connection**, and only if the device's SSH host key or TLS identity was already confirmed. It shows "peer not confirmed", and checks that identity before it sends a secret. Claude's plans are blocked |
+| The interface is right and nothing overlaps, but a required peer **cannot be read** | Asks for consent **for each connection**, and only if the device's SSH host key or TLS identity was already confirmed. It shows "peer not confirmed", and checks that identity before it sends a secret. Claude's plans and delegated work are blocked |
 
 - A refusal says what is wrong and what the user could change, for example which VPN overlaps. No secret is read.
 - The last row never applies to a first connection, or to a target without a verifiable identity, such as plain HTTP or WinBox.
@@ -105,7 +105,7 @@ can set it up for a team, for example next to the VPN in an `any` route.
 - **A fallback route is not an emergency account.** The usual account can be used through a jump host. If an access entry is marked `emergency`, its own rules also apply ([ADR 0004](0004-secrets.md)).
 - **It only passes the connection on.** SSH to the target stays encrypted from end to end. The jump host and the target each have their own route, host key, account, binding and single login attempt. As long as the target's host key is checked correctly, the jump host does not see the target's password. Agent forwarding, Kerberos delegation and commands on the jump host are off.
 - **The route check covers only the way to the jump host.** From there, the jump host chooses the network and the path, and the same address can lead to another device. The target's own identity check therefore always stays. Targets without one follow the rules for plain HTTP, and never get auto.
-- **Access to the target gives no access to the jump host.** Claude's grant or plan for the target only lets its connections pass through. Commands on the jump host need their own grant, or a plan in its own space. A plan shows the jump host, and its route, identity, account and binding are part of the approval. The plan can still change only one space.
+- **Access to the target gives no access to the jump host.** Claude's grant, plan or delegation for the target only lets its connections pass through. A delegation never confirms such a connection, so delegated work waits for the user to confirm each one. Commands on the jump host need their own grant, or a plan in its own space. A plan shows the jump host, and its route, identity, account and binding are part of the approval. The plan can still change only one space.
 - **In another space of the same workspace:** shared data can also name the jump host. As in the same space, this is only a suggestion: each user checks its host key, uses their own login, and confirms the route locally before first use and after every change. **In another workspace:** each user sets it up only on their own computer, so shared data never refers to the other workspace.
 - **SSH comes first.** Web and RDP follow, each after its own tests, with a separate tunnel for each resource. A tunnel that other local users or programs can reach is not acceptable just because it listens only on this computer. Prototype 15 decides how to protect it. WinBox needs its own decision.
 
@@ -120,7 +120,7 @@ destination host and not any specified jump hosts"
 restoring an earlier state.** There is no automatic restore for now.
 
 - Switching is a separate, optional integration, starting with **NetBird**. It comes after its own tests and is not needed for the checks. For WireGuard and other VPNs, Leyline explains the overlap and what could be changed, but the user makes the change.
-- Before each change, Leyline shows it exactly, with the Leyline sessions it may interrupt. Other programs may also lose their connection. Claude must include a switch in its plan. Approving the plan is enough for that switch only if its screen shows the exact change. Restoring is always asked separately.
+- Before each change, Leyline shows it exactly, with the Leyline sessions it may interrupt. Other programs may also lose their connection. Claude must include a switch in its plan. Approving the plan is enough for that switch only if its screen shows the exact change. A delegation never covers a switch. Restoring is always asked separately.
 - Before a change, Leyline saves the current selection where it survives a crash. It adds and removes only the networks shown. **It never uses a command that replaces the whole selection.** By default, `netbird networks select` does, so adding needs `--append`, and removing uses `deselect`. These calls are not one atomic change, so Leyline reads the state after each one.
 - After the last Leyline session that uses the switched route ends, Leyline offers to restore the selection. It also offers this on exit and after a crash. **Restore** is always available. Until then, the app shows that the selection is changed. Leyline may not know whether another program, such as WinBox or a browser, still uses the route, and says so.
 - After restoring, it compares the state with the saved one. A list of selected networks may not be enough to restore the default, a partial selection or "all off", or to know how to treat networks added later. If the state changed in the meantime or cannot be restored exactly, Leyline shows the difference and the user decides.

@@ -18,8 +18,8 @@ is no application code.
 | **1. Prototypes** | the tests in [prototypes.md](prototypes.md), on macOS and Linux, including GNOME and KDE | each has a recorded pass, or a fallback chosen in an ADR |
 | **2. Core and data** | git, folder and `.leyline` workspaces, search, secrets, routes, CLI | two people edit one git workspace and a conflict loses nothing; folder and `.leyline` conflicts that Leyline detects are never overwritten silently, and the remaining risks are documented |
 | **3. Manual work** | **first working version:** the macOS and GNOME shells, with web (including WebFig and learned HTTPS logins), SSH, RDP, WinBox, route and peer checks, a simple check when a VPN fails, notes, procedures and vaults, adding a space, a simple scan and device data from RouterOS, SSH through jump hosts as a fallback, and the current state of RouterOS and Linux resources with change history | a pilot on synthetic data passes, then one on a small real workspace |
-| **4. Claude reads and entries** | scoped sessions, gateway and connector hub, RouterOS reads, reviewed and free SSH diagnosis, views and watches, exploring a space, tasks from a tracker as context, task drafts for problems; reviewed entries with Vaultwarden items, and KeePassXC entries in databases edited by hand, by the method prototype 8 selects | secret, wrong-target and injection tests pass; a found host is recorded in one review, with no duplicate and no secret visible to Claude |
-| **5. Claude changes** | plans, approval, executor; RouterOS on a virtual router; control of web panels, consoles and RDP in a lab; publishing after approval | no unapproved or repeated typed write; every interactive action stays in its approved session, and stops when the user takes over |
+| **4. Claude reads and entries** | scoped sessions, gateway and connector hub, RouterOS reads, the first two stages of SSH help (viewing one chosen terminal on request, and reviewed and free SSH diagnosis), Insert for suggested commands, views and watches, exploring a space, tasks from a tracker as context, task drafts for problems; reviewed entries with Vaultwarden items, and KeePassXC entries in databases edited by hand, by the method prototype 8 selects | secret, wrong-target and injection tests pass; a found host is recorded in one review, with no duplicate and no secret visible to Claude |
+| **5. Claude changes** | plans, approval, executor; RouterOS on a virtual router; control of web panels, consoles and RDP in a lab; publishing after approval; then delegated work, one method at a time, which the phase does not wait for | no repeated typed write, and none outside an approved plan or delegation; every interactive action stays in its approved session, and stops when the user takes over; a delegation never goes past its limits or time |
 | **6. Expansion** | more connectors (Proxmox, switches and Omada, then others), PowerShell over WinRM, separate helper sessions, other models, planned SSH commands, imports, SFTP, VNC | each write feature passes the phase 5 tests |
 
 Manual work comes first. Each shell is useful without Claude. Prototypes that
@@ -30,7 +30,12 @@ before prototypes 1 and 11 pass, and no real connector is used before its
 readiness level allows it. Proposed changes from readings need prototype 13, and a person approves each one. Views need prototype 10, and automatic waking falls
 back to notifications if that part fails. Scanning and finding devices need prototype 14, and jump hosts need prototype 15. If one fails, the rest of the phase does not wait for it. **Learned HTTPS logins are different: phase 3 waits until they pass their tests in prototype 4** ([ADR 0004](adr/0004-secrets.md)). Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels,
 consoles and RDP also needs the control tests in prototype 10. If only the RDP
-tests fail, RDP is only for viewing.
+tests fail, RDP is only for viewing. Viewing a chosen terminal and Insert each
+need their own tests in prototype 10.
+**Delegated changes come in phase 5 at the earliest, never before prototype 2
+passes, and each method only after its own tests pass** ([ADR 0006](adr/0006-gateway-and-plans.md)).
+A method that fails stays off and does not hold back the others. Manual work
+does not wait for any Claude feature.
 Using real data, physical devices and production systems each needs separate
 consent from the person responsible for them. The first stable release needs
 the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010](adr/0010-qt-shell-for-kde.md)).
@@ -55,3 +60,4 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **macOS:** minimum version, and a stable signing identity.
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Repository host:** Gitea for now, and GitLab later.
+- **Windows connector (MCP):** only an idea for later, to use RDP less. It is not designed, and is separate from PowerShell over WinRM ([ADR 0011](adr/0011-connector-hub.md)).

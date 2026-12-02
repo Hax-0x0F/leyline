@@ -86,7 +86,7 @@ available there.
 - **A typed password stays only in memory,** for this connection, its account and its `sudo`. Leyline clears it on disconnect, on lock or after the idle timeout, and never saves it by itself. Reconnecting needs it again. Clearing memory is best effort. After a successful login, the person can link an existing item. Leyline offers to save a new one only once that way of saving has passed its tests ([ADR 0009](0009-assisted-entries.md)).
 - A program that cannot take a password safely, such as WinBox, gets none, whichever way the login was chosen.
 
-These rules also apply to plans and Claude's reads. If a ticket or certificate
+These rules also apply to plans, delegated work and Claude's reads. If a ticket or certificate
 expires during them, the next login stops, and no other method is tried. An
 open SSH session can outlive its ticket or certificate.
 
@@ -137,7 +137,7 @@ take over the address, and plain HTTP can be read or changed.
 If a VPN peer is not required but Leyline can still confirm it, the first row
 applies, except through a jump host. A jump host can read and change plain
 HTTP. The route or peer can change between the check and the filling, so a
-small risk remains. **Claude's plans never use a password for these targets.**
+small risk remains. **Claude's plans and delegated work never use a password for these targets.**
 Background reads and connectors do not either, until their own decision.
 WinBox never gets a password from Leyline.
 
@@ -178,7 +178,7 @@ An access entry can have `emergency: true`. It must have its own login, so it
 never uses an inherited one.
 
 - **Auto, reconnecting, background reads and connectors never use it**, and Leyline never suggests its login for another entry. After a failed login, it is listed apart from the normal choices, and only a person can choose it.
-- **A person confirms every new connection**, on a screen that shows the target, the account and that it is for emergencies. The choice is never remembered for auto. A read grant alone is not enough. A plan's approval can confirm the connections of that plan, but only if its screen shows the emergency account.
+- **A person confirms every new connection**, on a screen that shows the target, the account and that it is for emergencies. The choice is never remembered for auto. A read grant alone is not enough. A plan's approval can confirm the connections of that plan, but only if its screen shows the emergency account. A delegation never can ([ADR 0006](0006-gateway-and-plans.md)).
 - The local log records each use, without the secret. The device's own log and alerts still matter. Leyline reminds the person that their rules may require changing the password after use.
 - **The mark only adds limits.** Each computer remembers it. If shared data removes it, or moves the same login to another entry, the limits stay until the person confirms the change locally. Even then, auto does not use the login until the person chooses it again.
 - Leyline recognises the account by its resource, user name and secret reference or key. **It cannot recognise the same account through another vault item, a typed password or another program.** It also cannot protect a computer that never saw the mark. Nothing here replaces limits on the device itself.
@@ -196,6 +196,7 @@ In a terminal, **Insert account password** is a shortcut that the user presses:
 - It sends the password of this session's account, and only to the active session. It **never adds Enter**: the user presses it after checking the prompt. A password with control characters, such as a line break, is refused, because it could act like Enter.
 - The first use of a password for `sudo` on a target needs its own binding, whichever method was used to log in. A typed password needs the same confirmation, but is not saved.
 - **Leyline never inserts it because of text on the screen.** The server controls that text and can fake a `sudo` prompt.
+- After delegated work on the resource, the next use also shows the warning about Claude's earlier work and asks for separate consent, as in [ADR 0006](0006-gateway-and-plans.md#sudo-in-plans). Further delegated work there asks again.
 - Claude's view of the session stops before the password is inserted, and stays paused until the user resumes it ([ADR 0012](0012-shared-views.md)). Before resuming, the user clears anything that should not be seen.
 - **Leyline cannot know which program reads the password.** After `ssh`, `su` or a container shell inside the session, it can be another host or account. The shortcut shows the original target and account, and says this. A compromised server can also take the password. In a normal shell, the text is visible but does not run until someone presses Enter.
 

@@ -20,19 +20,19 @@ Facts below were checked on 2026-12-01 in the
 
 | Session | See | Use |
 |---|---|---|
-| Web panel | yes | yes, in an approved plan, when no suitable connector exists |
-| Console (hypervisor, BMC) | yes, as an image | yes, in an approved plan; used when connectors, SSH or WinRM are unavailable |
-| Terminal | yes, mainly as text | not in the user's session; SSH tools use their own ([ADR 0006](0006-gateway-and-plans.md)) |
-| RDP | yes, as an image | yes, in an approved plan, if its own tests pass |
+| Web panel | yes | yes, in an approved plan or delegated work, when no suitable connector exists |
+| Console (hypervisor, BMC) | yes, as an image | yes, in an approved plan or delegated work; used when connectors, SSH or WinRM are unavailable |
+| Terminal | only the one that the user chose, on request, mainly as text | never; SSH tools use their own connection, and only the user can insert a suggested command ([ADR 0006](0006-gateway-and-plans.md)) |
+| RDP | yes, as an image | yes, in an approved plan or delegated work, if its own tests pass |
 | WinBox | only if a prototype and its terms allow it | no |
 
 ### When Claude looks
 
-- While Claude works, it can see **all open Leyline tabs of the resources in its scope**, not just the active one. No approval is needed for each image. It never sees other resources, other applications, notifications or the clipboard. Prototype 10 checks whether background tabs can be read reliably. If not, Claude sees only visible ones.
+- While Claude works, it can see **all open web panel, console and RDP tabs of the resources in its scope**, not just the active one. No approval is needed for each image. It never sees other resources, other applications, notifications or the clipboard. Prototype 10 checks whether background tabs can be read reliably. If not, Claude sees only visible ones.
 - Each tab that Claude can see is marked, and each capture is shown. The user can hide a tab from Claude, and one shortcut pauses all viewing.
-- **Terminal:** Claude sees the text on the screen and what appears later. Older history needs the user's consent, because it can contain passwords.
+- **Terminal: never viewed by default.** Only when the user asks does Claude see **the one terminal that the user chose**: the text on the screen and what appears later. This ends when the user stops it or chooses another terminal, when that connection closes, or when the work ends. Older history needs separate consent, because it can contain passwords. **Ask Claude for help**, a grant, a plan or a delegation never includes a terminal ([ADR 0006](0006-gateway-and-plans.md)).
 - **Web panel:** Claude gets the visible text and image. It never gets the page source, hidden fields, cookies or browser storage, where panels sometimes keep passwords.
-- **Claude can suggest opening a tab**, with a short reason and an **Open** button. The user's click opens it with the usual route, identity and login rules. Claude can open tabs itself only in **Keep working without me** ([ADR 0006](0006-gateway-and-plans.md)), and never a new RDP connection.
+- **Claude can suggest opening a tab**, with a short reason and an **Open** button. The user's click opens it with the usual route, identity and login rules. Claude can open tabs itself only in **Keep working without me** or delegated work ([ADR 0006](0006-gateway-and-plans.md)), and never a new RDP connection. Opening a terminal never lets Claude see it.
 - A password that a person types by hand cannot be detected reliably, so they pause viewing first.
 - **Leyline does not mask images. The user is responsible for what is on screen**, and pauses viewing before showing a secret. Leyline still never gives Claude a secret from a vault, but one shown on screen can reach it.
 - **Two exceptions are automatic:** Leyline pauses viewing and control before **Insert account password** and before it fills in a web login ([ADR 0004](0004-secrets.md)), until the user resumes them. This covers two known actions, and does not find other secrets. Claude cannot start either action or resume by itself.
@@ -58,21 +58,21 @@ request has more than 20 images, including earlier ones.
 
 ### Using a web panel or console
 
-- Control needs a plan whose interactive step names the resource, session, goal and limits ([ADR 0006](0006-gateway-and-plans.md)). It does not need approval for each click.
-- Leyline resizes the images itself and maps coordinates back to the session. Each action names the frame it is based on. If the target area has changed since then, Leyline refuses the action. Claude checks the result of each action before the next one.
-- **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval.
-- **Destructive actions:** the plan names them. Claude stops before each one that it recognises, control is off, and the person checks the screen and does it. Claude can miss such an action, so this is not a guarantee.
-- **RDP:** Claude can control only the RDP tab named in the plan. The clipboard, drives, printers and all other redirection must be off before control starts. If this needs a new connection, the user opens it. The approval screen warns that a full desktop shows other programs, and that a mistake can affect them. Passwords and administrator prompts (UAC) are for the person. Claude stops when it recognises one, but this is best effort.
+- Control needs a plan whose interactive step names the resource, session, goal and limits, or a delegation that names the session ([ADR 0006](0006-gateway-and-plans.md)). It does not need approval for each click.
+- Leyline resizes the images itself and maps coordinates back to the session. Each action names the frame it is based on. If the target area has changed since then, Leyline refuses the action. Claude checks the result of each action before the next one. In delegated work, each action is logged before it is sent.
+- **A click or key press by the user in that session stops Claude's next actions**, and the user takes over. An action already sent may still take effect. After the user hands control back, Claude checks the state first. If the plan no longer fits, it needs a new approval. In delegated work, control comes back only while the delegation is active.
+- **Destructive actions:** a plan names them. In delegated work, they are not known in advance. In both, Claude stops before each one that it recognises, control is off, and the person checks the screen and does it. Claude can miss such an action, so this is not a guarantee.
+- **RDP:** Claude can control only the RDP tab named in the plan or delegation. The clipboard, drives, printers and all other redirection must be off before control starts. If this needs a new connection, the user opens it. In delegated work, the user then gives Claude control of the new connection in the native UI, and only for the same access entry, account and identity. The approval screen warns that a full desktop shows other programs, and that a mistake can affect them. Passwords and administrator prompts (UAC) are for the person. Claude stops when it recognises one, but this is best effort.
 - A new page origin, resource, route or identity stops control. Only Leyline enters vault secrets, after its binding checks, and the user submits a web login that it filled in. The exception is a learned HTTPS login, which Leyline can submit, but Claude never can ([ADR 0004](0004-secrets.md)).
 
 ### Watching and waking up
 
 A user can start a watch on a chosen tab that is in scope, for example a web
-panel, RDP or their own terminal. It lasts **1 hour and can wake Claude 5 times
+panel, RDP or the terminal that they chose for Claude to see. It lasts **1 hour and can wake Claude 5 times
 by default**. The user can change both limits within the grant. At a limit,
 the watch stops and Leyline notifies the user. A relevant change **resumes Claude's
-work automatically**. It never extends a grant or an approval, and Claude
-first checks what is still valid.
+work automatically**. It never extends a grant, an approval or a delegation,
+and Claude first checks what is still valid.
 
 In the main conversation, an MCP call that runs for more than two minutes
 moves to the background, and its result later arrives as a notification. A
@@ -93,7 +93,7 @@ A coordinating session can split an investigation between helpers that only
 look for causes and report their sources. They never get more access than the
 parent work. Only the coordinator is meant to propose plans.
 
-- **First:** Claude Code's built-in subagents, with a limited number at once. They probably share the gateway connection, so Leyline may not be able to give each a narrower scope. Plan tools are hidden from them if Claude Code allows it. Prototype 1 checks both. Every change still needs the user's approval.
+- **First:** Claude Code's built-in subagents, with a limited number at once. They probably share the gateway connection, so Leyline may not be able to give each a narrower scope. Plan tools and the tools for delegated changes are hidden from them if Claude Code allows it. Prototype 1 checks both. If they cannot be hidden, a session that can start subagents gets no delegation. Every change still needs the user's approval of a plan or a delegation.
 - **Later:** separate sessions run by Leyline, each with a narrower read scope and a visible state.
 - **herdr** is an optional integration for research without device access. Sessions with device access, and approvals, stay outside it.
 

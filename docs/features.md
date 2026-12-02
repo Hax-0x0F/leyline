@@ -64,8 +64,12 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
-| | Ask Claude for help from any open session, without a task | Not found | Phase 4 |
+| | Ask Claude for help from any open session, without a task, and never with a terminal by default | Not found | Phase 4 |
+| | Choose how much Claude helps with SSH, in four stages, and go back or stop at any time | Not found | Stages 1 and 2 in phase 4, stages 3 and 4 in phase 5 or later |
+| | See one chosen terminal, only on request | Not found | Phase 4, if its tests in prototype 10 pass |
+| | Insert a suggested command in a chosen terminal, without Enter | Not found | Phase 4, if its tests in prototype 10 pass; otherwise copied by hand |
 | | Take over and fix, in one approved plan | Not found | Phase 5 |
+| | Delegated work within limits that the user approved at the start | Not found | Phase 5 at the earliest, after prototype 2; each method only after its own tests |
 | | Keep working without the user, within limits | Not found | Reads in phase 4, approved plans in phase 5 |
 | | Show subscription limits, and stop safely | Not found | Phase 4, if prototype 1 passes |
 | | Session isolated from the user's own Claude Code setup | Not found | Phase 4, if prototype 1 passes |
@@ -76,12 +80,13 @@ or documentation. Nothing here comes from decompiling.
 | | Open a task from a tracker, also without Claude | Not found | Phase 4, when its connector is ready |
 | | Explore a space: chosen data, starting points and scans | Not found | Phase 4, if prototype 14 passes |
 | | Device reads and SSH diagnosis | Not found | Phase 4 |
-| | See the open tabs in scope, including consoles, without sending every frame | Not found | Phase 4, if prototype 10 passes |
+| | See the open web panel, console and RDP tabs in scope, without sending every frame | Not found | Phase 4, if prototype 10 passes |
 | | Suggest a tab to open | Not found | Phase 4 |
 | | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
 | | Several pieces of work, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |
 | | Control RDP in an approved plan | Not found | Phase 5, if its own tests in prototype 10 pass |
+| | Control web panels, consoles and RDP in delegated work | Not found | After delegated work, each method after its own tests in prototype 10 |
 | | Tracker comments and statuses approved before sending | Not found | Phase 5 |
 | | Local work summary to copy, with the time of people and Claude kept apart | Not researched | Optional, after the first manual version |
 | | Send a summary or time entry to a tracker | Not researched | Not decided; after the connector checks and a change to ADR 0019 |
@@ -94,6 +99,7 @@ or documentation. Nothing here comes from decompiling.
 | | Draft a change for a generated inventory or database | Not found | Phase 4 |
 | | Approved device changes | Not found | Phase 5 |
 | | `sudo` in an approved plan | Not found | Phase 5; with a password only if prototype 2 passes |
+| | Passwordless `sudo` in delegated work, if the user allowed it | Not found | With delegated SSH changes; never with a password |
 | | Change a password on a device and in its vault | Not found | Phase 6 |
 
 ## Reference scenarios

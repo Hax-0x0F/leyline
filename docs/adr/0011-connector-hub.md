@@ -83,8 +83,13 @@ version starts at level 0.
 | 3. Lab writes | approved changes on lab targets | no bypass of approval and no repeated write |
 | 4. Writes | approved changes on real targets | rollback tests, or a documented reason why there is no rollback, and the user's explicit decision |
 
+"Approved changes" means a plan, or delegated work that names the connector
+([ADR 0006](0006-gateway-and-plans.md)). A tool's level does not turn on
+delegated changes by itself: they also need prototype 2 and the delegation
+tests in prototype 11 to pass.
+
 For services other than devices, the same levels use test accounts and cover
-reading and publishing. `leyline connector check` will run shared tests for
+reading and publishing. A delegation never covers publishing. `leyline connector check` will run shared tests for
 schemas, errors, interrupted calls, confirm tokens and secrets. It does not
 replace a review or tests on real systems.
 
@@ -98,6 +103,8 @@ RouterOS on a virtual router comes first. Then come a small set of task tools
 ClickUp as the first candidate. Other trackers can follow in the same way. After that: Proxmox, switches and Omada, then
 Synology, iDRAC and StoneOS as needed. Before each one, check its login, rate
 limits and terms.
+
+An idea for later only: a Windows connector (MCP) that could reduce the use of RDP. It is not designed, and it is separate from PowerShell over WinRM unless a later decision joins them.
 
 ### Outside Leyline
 

@@ -41,7 +41,8 @@ name, and where each secret comes from. The user can edit the set or reject
 parts of it. The core checks that the remaining parts are still consistent.
 Approval follows the rules for plans ([ADR 0006](0006-gateway-and-plans.md)):
 a digest, a short expiry, single use and a recheck. Any edit needs approval of
-the edited version. Claude cannot approve or apply a change set.
+the edited version. Claude cannot approve or apply a change set, and **a
+delegation never covers one**.
 
 Claude **cannot write workspace files directly** ([ADR 0005](0005-claude-code-sessions.md)).
 Saving a change set does not commit or push, so the user still decides when
@@ -62,7 +63,7 @@ Claude chooses none of the values. The user picks one option in the native UI:
 | Option | What happens |
 |---|---|
 | **Type it** | A secure native field passes the value straight to the vault helper |
-| **Generate it** | The vault helper generates it. This only stores a value; setting it on the device needs an approved plan |
+| **Generate it** | The vault helper generates it. This only stores a value; setting it on the device needs an approved plan, never a delegation |
 | **Link an existing item** | The user picks an item; Claude gets only a confirmation, not the list of items |
 | **Later** | The entry is saved without a secret, and Leyline lists it as missing |
 

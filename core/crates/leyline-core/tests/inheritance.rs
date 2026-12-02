@@ -112,17 +112,17 @@ fn ssh_takes_the_nearest_value_of_each_field() {
     );
 
     // Each place points at the value in its file.
-    let port = ssh.port.from().expect("place");
+    let port = ssh.port.source().expect("place");
     assert_eq!(port.id.as_str(), "dddddddd-0000-4000-8000-000000000011");
     assert_eq!(port.pointer, "/defaults/ssh/port");
     assert_eq!(port.line, Some(7));
-    let route = ssh.route.from().expect("place");
+    let route = ssh.route.source().expect("place");
     assert_eq!(route.id.as_str(), "dddddddd-0000-4000-8000-000000000010");
     assert_eq!(
         (route.pointer.as_str(), route.line),
         ("/defaults/ssh/route", Some(8))
     );
-    let host = ssh.host.from().expect("place");
+    let host = ssh.host.source().expect("place");
     assert_eq!((host.pointer.as_str(), host.line), ("/address", Some(7)));
     assert_eq!(host.id, north.id);
 }
@@ -153,13 +153,13 @@ fn values_on_the_entry_win_and_a_login_is_replaced_as_a_whole() {
             key: None,
         }
     );
-    let place = own.login.from().expect("place");
+    let place = own.login.source().expect("place");
     assert_eq!(
         (place.pointer.as_str(), place.line),
         ("/access/1/login", Some(16))
     );
     assert_eq!(
-        own.port.from().map(|p| p.pointer.as_str()),
+        own.port.source().map(|p| p.pointer.as_str()),
         Some("/access/1/port")
     );
 }
@@ -241,7 +241,7 @@ fn web_inherits_only_the_route() {
     assert_eq!(panel.host, Resolved::NotSet);
     assert_eq!(panel.port, Resolved::NotSet);
     assert_eq!(
-        panel.route.from().map(|p| p.pointer.as_str()),
+        panel.route.source().map(|p| p.pointer.as_str()),
         Some("/defaults/web/route")
     );
 
@@ -620,4 +620,52 @@ fn the_kerberos_check_uses_inherited_logins() {
         Some("spaces/a/resources/kerberos-inherited.yml")
     );
     assert!(kerberos[0].message.contains("location defaults"));
+}
+
+/// A location that does not exist sets nothing, so `check` still finds the
+/// problems of inherited values behind it, as it did before the resolver.
+/// A location whose file has errors might set values, so they stay unknown,
+/// and `check` does not guess.
+#[test]
+fn check_looks_past_a_location_that_does_not_exist() {
+    let workspace = fixture("inheritance-check");
+    let report = workspace.check();
+    let found: Vec<(&str, Code)> = report
+        .problems
+        .iter()
+        .map(|p| (p.file.as_deref().unwrap_or_default(), p.code))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("spaces/e/locations/bad.yml", Code::UnknownField),
+            ("spaces/e/resources/jump-host.yml", Code::MissingReference),
+            (
+                "spaces/e/resources/jump-host.yml",
+                Code::KerberosNeedsHostName
+            ),
+            ("spaces/e/routes/jump.yml", Code::RouteCycle),
+        ],
+        "{:#?}",
+        report.problems
+    );
+    let kerberos = &report.problems[2];
+    assert!(kerberos.message.contains("space defaults"), "{kerberos:?}");
+
+    // `show` does not guess: both locations leave the values unknown.
+    for name in ["jump-host", "behind-bad-location"] {
+        let resource = resolve(&workspace, name);
+        let ssh = entry(&resource, "ssh");
+        let unknown = Resolved::Unknown {
+            level: Level::Location,
+        };
+        assert_eq!(ssh.port, unknown, "{name}");
+        assert!(ssh.route.is_unknown() && ssh.login.is_unknown(), "{name}");
+    }
+    let problem = |name: &str| resolve(&workspace, name).location.and_then(|l| l.problem);
+    assert_eq!(problem("jump-host"), Some(Unresolved::NotFound));
+    assert_eq!(
+        problem("behind-bad-location"),
+        Some(Unresolved::FileHasErrors)
+    );
 }

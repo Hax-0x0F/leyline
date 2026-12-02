@@ -10,7 +10,7 @@ use crate::limits::Limits;
 use crate::markdown;
 use crate::model::{Id, Kind, Object};
 use crate::reader::{self, RawFile};
-use crate::resolve::{Index, LookupError, ResolvedResource};
+use crate::resolve::{Index, LookupError, ResolvedResource, Resolver};
 use crate::source::{FolderSource, Source};
 use crate::validate::{self, SchemaVersion};
 use crate::yaml::{self, Positions};
@@ -20,6 +20,7 @@ use crate::yaml::{self, Positions};
 pub struct Workspace {
     documents: Vec<Document>,
     problems: Vec<Diagnostic>,
+    index: Index,
 }
 
 /// One file that was read.
@@ -204,9 +205,11 @@ impl Workspace {
             problems.extend(found);
             documents.push(document);
         }
+        let index = Index::new(&documents);
         Workspace {
             documents,
             problems,
+            index,
         }
     }
 
@@ -232,7 +235,7 @@ impl Workspace {
     ///
     /// If no resource matches, if several do, or if the only match has no id.
     pub fn find_resource(&self, query: &str) -> Result<Id, LookupError> {
-        Index::new(&self.documents).find(query)
+        self.resolver().find(query)
     }
 
     /// The access entries of the resource with this id, with the values
@@ -245,14 +248,18 @@ impl Workspace {
     /// If no object or several objects have the id, if it is not a resource,
     /// or if the resource's file has errors.
     pub fn resolve_resource(&self, id: &Id) -> Result<ResolvedResource, LookupError> {
-        Index::new(&self.documents).resolve_id(id)
+        self.resolver().resolve_id(id)
+    }
+
+    fn resolver(&self) -> Resolver<'_> {
+        Resolver::new(&self.documents, &self.index)
     }
 
     /// Runs every check: of each file, and of the workspace as a whole.
     #[must_use]
     pub fn check(&self) -> Report {
         let mut problems = self.problems.clone();
-        problems.extend(crate::check::workspace(&self.documents));
+        problems.extend(crate::check::workspace(&self.documents, &self.index));
         sort(&mut problems);
         Report {
             problems,

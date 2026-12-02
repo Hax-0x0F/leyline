@@ -109,7 +109,7 @@ impl<T> Resolved<T> {
 
     /// The place that sets the value, if one does.
     #[must_use]
-    pub fn from(&self) -> Option<&Place> {
+    pub fn source(&self) -> Option<&Place> {
         match self {
             Resolved::Set { from, .. } => Some(from),
             _ => None,
@@ -496,36 +496,78 @@ impl<'a> Chain<'a> {
     }
 }
 
-/// The objects of a workspace by id, and its space files by folder.
-pub(crate) struct Index<'a> {
-    documents: &'a [Document],
-    by_id: HashMap<&'a str, Vec<&'a Document>>,
-    space_files: HashMap<&'a str, &'a Document>,
+/// The documents of a workspace by id, and its space files by folder, as
+/// positions in the workspace's list of documents. It is built once, when
+/// the workspace is read.
+#[derive(Debug, Default)]
+pub(crate) struct Index {
+    by_id: HashMap<String, Vec<usize>>,
+    space_files: HashMap<String, usize>,
 }
 
-impl<'a> Index<'a> {
-    pub(crate) fn new(documents: &'a [Document]) -> Index<'a> {
-        let mut by_id: HashMap<&str, Vec<&Document>> = HashMap::new();
-        let mut space_files = HashMap::new();
-        for document in documents {
+impl Index {
+    pub(crate) fn new(documents: &[Document]) -> Index {
+        let mut index = Index::default();
+        for (position, document) in documents.iter().enumerate() {
             if document.expected == Expected::Object(Kind::Space)
-                && let Some(folder) = document.space.as_deref()
+                && let Some(folder) = &document.space
             {
-                space_files.insert(folder, document);
+                index.space_files.insert(folder.clone(), position);
             }
             if let Some(id) = document.object_file().and_then(ObjectFile::id) {
-                by_id.entry(id).or_default().push(document);
+                index.by_id.entry(id.to_owned()).or_default().push(position);
             }
         }
-        Index {
+        index
+    }
+}
+
+/// How a resolution treats a `location` that no object has.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MissingLocation {
+    /// The values that the location could set are unknown. This is what
+    /// the API and `leyline show` report.
+    Unknown,
+    /// The resource counts as having no location. Only for `check`, which
+    /// reports the missing reference itself: a location that does not exist
+    /// sets nothing, so the checks of inherited values can still run.
+    Absent,
+}
+
+/// Resolves inherited values over the documents of one workspace.
+pub(crate) struct Resolver<'a> {
+    documents: &'a [Document],
+    index: &'a Index,
+    missing_location: MissingLocation,
+}
+
+impl<'a> Resolver<'a> {
+    /// A resolver for the API and `leyline show`.
+    pub(crate) fn new(documents: &'a [Document], index: &'a Index) -> Resolver<'a> {
+        Resolver {
             documents,
-            by_id,
-            space_files,
+            index,
+            missing_location: MissingLocation::Unknown,
         }
     }
 
-    fn with_id(&self, id: &str) -> &[&'a Document] {
-        self.by_id.get(id).map_or(&[], Vec::as_slice)
+    /// A resolver for `check`, where a location that does not exist counts
+    /// as no location.
+    pub(crate) fn for_check(documents: &'a [Document], index: &'a Index) -> Resolver<'a> {
+        Resolver {
+            missing_location: MissingLocation::Absent,
+            ..Resolver::new(documents, index)
+        }
+    }
+
+    fn with_id(&self, id: &str) -> Vec<&'a Document> {
+        self.index
+            .by_id
+            .get(id)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(|&position| self.documents.get(position))
+            .collect()
     }
 
     /// Finds a resource by its id or by its name. A name must belong to only
@@ -578,14 +620,14 @@ impl<'a> Index<'a> {
 
     /// Resolves the resource with this id.
     pub(crate) fn resolve_id(&self, id: &Id) -> Result<ResolvedResource, LookupError> {
-        let document = match self.with_id(id.as_str()) {
+        let document = match self.with_id(id.as_str())[..] {
             [] => {
                 return Err(LookupError::NotFound {
                     query: id.to_string(),
                 });
             }
-            [document] => *document,
-            several => {
+            [document] => document,
+            ref several => {
                 return Err(LookupError::DuplicateId {
                     id: id.clone(),
                     files: several.iter().map(|d| d.path.clone()).collect(),
@@ -631,6 +673,11 @@ impl<'a> Index<'a> {
                             document,
                         },
                     },
+                    _ if reference.problem == Some(Unresolved::NotFound)
+                        && self.missing_location == MissingLocation::Absent =>
+                    {
+                        Defaulting::Absent
+                    }
                     _ => Defaulting::Unknown(Level::Location),
                 };
                 (Some(reference), defaulting)
@@ -728,7 +775,8 @@ impl<'a> Index<'a> {
 
     /// The space in `folder`, and its defaults.
     fn space(&self, folder: &str) -> (SpaceInfo, Defaulting<'a>) {
-        let Some(document) = self.space_files.get(folder).copied() else {
+        let space_file = self.index.space_files.get(folder);
+        let Some(document) = space_file.and_then(|&p| self.documents.get(p)) else {
             let info = SpaceInfo {
                 folder: folder.to_owned(),
                 file: format!("spaces/{folder}/space.yml"),
@@ -774,9 +822,9 @@ impl<'a> Index<'a> {
             file: None,
             problem: None,
         };
-        let document = match self.with_id(id.as_str()) {
-            [document] => *document,
-            found => {
+        let document = match self.with_id(id.as_str())[..] {
+            [document] => document,
+            ref found => {
                 reference.problem = Some(if found.is_empty() {
                     Unresolved::NotFound
                 } else {
@@ -846,6 +894,40 @@ mod tests {
         }
     }
 
+    /// The index that a workspace keeps gives the same results as one built
+    /// for each call, and resolving twice gives the same result.
+    #[test]
+    fn the_kept_index_gives_the_same_results() {
+        for name in [
+            "inheritance",
+            "inheritance-broken",
+            "inheritance-check",
+            "valid-workspace",
+        ] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name);
+            let workspace = Workspace::open(&path, &Limits::default()).expect("fixture");
+            let documents = workspace.documents();
+            let fresh = Index::new(documents);
+            let resolver = Resolver::new(documents, &fresh);
+            let mut found = 0;
+            for file in documents.iter().filter_map(Document::object_file) {
+                let queries = [file.id(), file.name()];
+                for query in queries.into_iter().flatten() {
+                    let kept = workspace.find_resource(query);
+                    assert_eq!(kept, resolver.find(query), "{name}: {query}");
+                    let Ok(id) = kept else { continue };
+                    let first = workspace.resolve_resource(&id);
+                    assert_eq!(first, resolver.resolve_id(&id), "{name}: {id}");
+                    assert_eq!(first, workspace.resolve_resource(&id), "{name}: {id}");
+                    found += usize::from(first.is_ok());
+                }
+            }
+            assert!(found > 0, "{name}");
+        }
+    }
+
     /// The schema requires a login on an emergency entry. The resolver
     /// keeps the rule on its own, so an entry without one inherits none.
     #[test]
@@ -870,7 +952,10 @@ mod tests {
             .expect("emergency entry");
         emergency.login = None;
         let id = resource.id.clone();
-        let resolved = Index::new(&documents).resolve_id(&id).expect("resolve");
+        let index = Index::new(&documents);
+        let resolved = Resolver::new(&documents, &index)
+            .resolve_id(&id)
+            .expect("resolve");
         let entry = resolved
             .access
             .iter()
@@ -878,6 +963,6 @@ mod tests {
             .expect("emergency entry");
         // The location and the space both have a login for SSH.
         assert_eq!(entry.login, Resolved::NotSet);
-        assert_eq!(entry.port.from().map(|p| p.level), Some(Level::Location));
+        assert_eq!(entry.port.source().map(|p| p.level), Some(Level::Location));
     }
 }

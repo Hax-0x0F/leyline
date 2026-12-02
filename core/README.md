@@ -78,7 +78,7 @@ Each value is a `Resolved<T>`:
 
 - `Set { value, from }`: `from` is a `Place` with the level (`Access`, `Resource`, `Location` or `Space`), the id of the object that holds the value (the resource for `Access` and `Resource`), its file, a JSON Pointer to the value and its line.
 - `NotSet`: no level sets it. Local settings, the picker or the program decide, as the data model describes. The core never fills in a default such as port 22.
-- `Unknown { level }`: a level that could set the value cannot be read. **The resolver never skips such a level**, because it might set the value. This happens when the resource's `location` does not resolve, its file has errors, or the space's `space.yml` is missing or has errors. A value that the entry sets itself, or that its protocol never inherits, is still known.
+- `Unknown { level }`: a level that could set the value does not resolve or cannot be read. **The resolver never skips such a level**, because it might set the value. This happens when the resource's `location` does not resolve, its file has errors, or the space's `space.yml` is missing or has errors. A value that the entry sets itself, or that its protocol never inherits, is still known.
 
 A route is a `Reference` with the id, and the name and file of the route that
 it names. If the nearest route does not resolve, it is still the value, with
@@ -90,7 +90,13 @@ its `problem`: a route from farther away is never used instead. The resource's
 reference resolves.
 
 The types own their data and hold no references, so a platform binding can
-copy them as they are.
+copy them as they are. `Resolved<T>` is the only generic type: UniFFI does
+not export generic types, so a UniFFI adapter maps it to one concrete type for
+each field, such as a resolved host, port, route and login.
+
+A workspace indexes its objects by id once, when it is read, so
+`find_resource` and `resolve_resource` do not read through the whole
+workspace again on each call.
 
 ### Reading through a source
 
@@ -143,6 +149,16 @@ whose login, set or inherited, uses Kerberos; each directory holding the
 right kind of file; and procedures that have their sections. A shared
 procedure belongs to no space, so its `applies_to.resources` can name a
 resource in any space.
+
+The Kerberos and route cycle checks use inherited values, resolved as
+[above](#inherited-values), with one difference. A resource's `location` that
+no object has counts as no location, because a location that does not exist
+sets nothing, and `missing-reference` already reports it. So the space's
+login and route are still checked behind it. A location whose file has errors,
+that is of another kind, that is in another space or whose id is not unique
+might set values, so the checks do not guess: they skip the values that it
+could set until it can be read. `resolve_resource` and `leyline show` report
+`Unknown` in every one of these cases.
 
 Procedure sections are level-2 headings that start with "When to use",
 "Steps", "Expected result", "Verification" and "Rollback". A procedure that
@@ -368,7 +384,8 @@ added. Errors make `check` fail; warnings do not.
 - unit tests in each module;
 - `tests/examples.rs`: every valid schema example passes, and every invalid one fails with the one code listed for it;
 - `tests/workspace.rs`: the fixture workspaces, search, and a source in memory;
-- `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, and every reference that does not resolve on `inheritance-broken`;
+- `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, every reference that does not resolve on `inheritance-broken`, and the
+  checks of inherited values behind a location that does not resolve on `inheritance-check`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, and terminal control characters.
 

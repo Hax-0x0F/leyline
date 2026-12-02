@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000231
+name: jump-host
+type: device
+location: eeeeeeee-0000-4000-8000-000000000298
+address: 192.0.2.31
+access:
+  - id: ssh
+    protocol: ssh

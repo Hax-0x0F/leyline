@@ -11,7 +11,7 @@ use std::net::IpAddr;
 
 use crate::diagnostic::{Code, Diagnostic, readable_path};
 use crate::model::{Id, Kind, Login, LoginMethod, Object, Protocol, Resource, RouteType};
-use crate::resolve::{Index, Level, Resolved};
+use crate::resolve::{Index, Level, Resolved, Resolver};
 use crate::workspace::{Document, ObjectFile};
 
 struct Entry<'a> {
@@ -49,17 +49,18 @@ enum Scope<'a> {
 
 struct Checker<'a> {
     by_id: BTreeMap<&'a str, Vec<Entry<'a>>>,
-    /// Inherited values, resolved as `leyline show` resolves them.
-    index: Index<'a>,
+    /// Inherited values. A location that does not exist counts as no
+    /// location here, because `missing-reference` already reports it.
+    resolver: Resolver<'a>,
     resources: HashMap<&'a str, (&'a Document, &'a Resource)>,
     out: Vec<Diagnostic>,
 }
 
 /// Runs the whole-workspace checks.
-pub(crate) fn workspace(documents: &[Document]) -> Vec<Diagnostic> {
+pub(crate) fn workspace(documents: &[Document], index: &Index) -> Vec<Diagnostic> {
     let mut checker = Checker {
         by_id: BTreeMap::new(),
-        index: Index::new(documents),
+        resolver: Resolver::for_check(documents, index),
         resources: HashMap::new(),
         out: Vec::new(),
     };
@@ -457,7 +458,7 @@ impl<'a> Checker<'a> {
     /// The route that an access entry uses, set or inherited.
     fn route_of(&self, document: &'a Document, resource: &'a Resource, access: &str) -> Option<Id> {
         let folder = document.space.as_deref()?;
-        self.index
+        self.resolver
             .resolve(folder, document, resource)
             .access
             .into_iter()
@@ -477,7 +478,7 @@ impl<'a> Checker<'a> {
             ) else {
                 continue;
             };
-            let resolved = self.index.resolve(folder, document, resource);
+            let resolved = self.resolver.resolve(folder, document, resource);
             for (index, access) in resolved.access.iter().enumerate() {
                 if access.protocol != Protocol::Ssh {
                     continue;
@@ -510,7 +511,7 @@ impl<'a> Checker<'a> {
                     ),
                     Some(_) => continue,
                 };
-                let pointer = match access.host.from() {
+                let pointer = match access.host.source() {
                     Some(place) if place.level == Level::Access => format!("/access/{index}/host"),
                     _ => format!("/access/{index}"),
                 };

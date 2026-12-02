@@ -11,7 +11,9 @@ import AppKit
 /// files, which needs no permission.
 ///
 /// The channel only keeps checkouts apart. It is not access control: any
-/// process of this user can post to it. The log can hold names from the
+/// process of this user can post to it. That includes answering an alert, such as
+/// Save Anyway in the question about suspected secrets (ADR 0018), so a
+/// Debug build must not be used for real notes. The log can hold names from the
 /// workspace that is open, so it is emptied each time the app starts.
 @MainActor
 enum DebugBridge {

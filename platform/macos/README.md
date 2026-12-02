@@ -114,12 +114,21 @@ reading tab. The core does the writing and decides what is allowed
   default: a new note next to it, which opens in its own tab, while this tab
   shows the note on disk), **Keep Editing**, or **Reload and Discard My
   Changes**. If the note was removed: **Save Again**, **Keep Editing** or
-  **Discard My Changes**. Nothing is overwritten, and the person's text is
-  never dropped without a choice.
+  **Discard My Changes**. If a file with the note's name, or a note with a
+  similar name, appeared: **Save My Text as a Copy**, **Keep Editing** or
+  **Discard My Changes**, with its own text for each. Nothing is
+  overwritten, and the person's text is never dropped without a choice. In
+  one rare race the text is saved after all and the other version is kept
+  in a file: the alert says that the text was saved and names the file.
+- **Protected notes:** a note that is read-only or locked is not saved; the
+  alert says which, and where to change it in the Finder.
 - **Unsaved changes:** closing a tab asks **Save**, **Cancel** or **Don't
   Save**. Closing a workspace, closing the window and quitting ask too; with
   several notes, **Review Changes…** asks about each.
-- Saves run one at a time, off the main thread. After a save, every tab of
+- Saves run one at a time, off the main thread. The editor takes no typing
+  while its save runs; if its text differs from what was saved anyway, it
+  stays in edit mode, based on the version that was written. Closing a tab,
+  the window or the app waits for a running save before it asks. After a save, every tab of
   the workspace, the sidebar and the check show the workspace read again; a
   note that is being edited in another tab keeps its text.
 - Strings of the editor are in their own catalogue,

@@ -52,6 +52,7 @@ enum NoteText {
         case .assignment: LN("a value after a word such as “password” or “token”")
         case .urlCredentials: LN("a user name and password in an address")
         case .token: LN("a token or access key")
+        case .passwordHash: LN("a password hash or an encoded password")
         }
     }
 
@@ -80,6 +81,8 @@ enum NoteText {
             case .hardLink: LN("The file has more than one hard link, so it may be a file from outside the workspace.")
             case .specialFile: LN("A device, socket or other special file is in the way.")
             case .notAFolder: LN("A file is where a folder of the note should be.")
+            case .readOnlyFile: LN("The note is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod.")
+            case .locked: LN("The note is locked. If it should be edited, unlock it in its Get Info window in the Finder.")
             }
         case .NotText: info = LN("The file on disk is not UTF-8 text, so Leyline does not replace it.")
         case .NoSpace: info = LN("The disk is full. Free some space and save again.")
@@ -89,6 +92,56 @@ enum NoteText {
         case .Conflict, .SuspectedSecrets: info = ""
         }
         return (title, info + (info.isEmpty ? "" : "\n\n") + LN("Your text is still in the editor."))
+    }
+
+    /// What a conflict alert says, and its buttons.
+    struct Conflict: Equatable {
+        let title: String
+        let info: String
+        /// The first button: save the text again or as a copy. Empty for an
+        /// alert with only OK.
+        let primary: String
+        /// The destructive button: discard the changes.
+        let destructive: String
+    }
+
+    /// The alert for a conflict: what happened, for each kind, and, when the
+    /// text was saved in a race, that it was and where the other version is.
+    static func conflict(kind: ConflictKind, title: String, other: String?, kept: String?, written: Bool) -> Conflict {
+        let keptText = kept.map { "\n\n" + LNf("Another version of the note was kept in %@.", SafeText.line($0)) } ?? ""
+        if written {
+            return Conflict(
+                title: LNf("“%@” was saved, but changed on disk at the same time", title),
+                info: LN("Your text was saved. Another person or program changed the note at the same moment, and Leyline could not put their version back.") + keptText,
+                primary: "", destructive: ""
+            )
+        }
+        switch kind {
+        case .removed:
+            return Conflict(
+                title: LNf("“%@” was removed on disk", title),
+                info: LN("Another person or program removed this note after you started editing. Nothing was saved. Your text is still in the editor.") + keptText,
+                primary: LN("Save Again"), destructive: LN("Discard My Changes")
+            )
+        case .exists:
+            return Conflict(
+                title: LNf("A file named “%@” appeared on disk", title),
+                info: LN("A file with the note’s name appeared in its folder. Nothing was saved and nothing was overwritten. Your text is still in the editor.") + keptText,
+                primary: LN("Save My Text as a Copy"), destructive: LN("Discard My Changes")
+            )
+        case .similarName:
+            return Conflict(
+                title: LNf("A note with a similar name, “%@”, is in the folder", SafeText.line(other ?? title)),
+                info: LN("Its name differs only in case or accents, so Leyline does not save a second one. Nothing was saved. Your text is still in the editor.") + keptText,
+                primary: LN("Save My Text as a Copy"), destructive: LN("Discard My Changes")
+            )
+        case .changed:
+            return Conflict(
+                title: LNf("“%@” changed on disk", title),
+                info: LN("Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.") + keptText,
+                primary: LN("Save My Text as a Copy"), destructive: LN("Reload and Discard My Changes")
+            )
+        }
     }
 
     /// The title of a copy of a note, and of a new note.
@@ -108,10 +161,20 @@ enum NoteText {
 enum Alerts {
     private(set) static var current: NSAlert?
 
+    #if DEBUG
+    /// Tests answer alerts with the index of a button, without showing them.
+    static var answer: ((NSAlert) -> Int)?
+    #endif
+
     static func run(_ alert: NSAlert, in window: NSWindow?) async -> NSApplication.ModalResponse {
         current = alert
         DebugBridge.log("alert shown title=\(alert.messageText.debugDescription) buttons=\(alert.buttons.map(\.title))")
         defer { current = nil }
+        #if DEBUG
+        if let answer {
+            return NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + answer(alert))
+        }
+        #endif
         if let window { return await alert.beginSheetModal(for: window) }
         return alert.runModal()
     }
@@ -422,69 +485,129 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     // MARK: Saving
 
+    /// What a save ended with.
+    enum SaveOutcome: Equatable {
+        /// The text is on disk: in the note, or in a copy of it.
+        case saved
+        /// The person chose to discard their changes.
+        case discarded
+        /// Nothing was saved, and the text is still in the editor.
+        case notSaved
+    }
+
+    /// Writes a note in place of `NoteWrites`. Tests set it to make a save
+    /// slow, or fail.
+    var writer: ((OpenWorkspace, _ path: String, _ text: String, _ base: String?, _ accept: Bool) async -> NoteSaveResult)?
+
+    private func write(_ core: OpenWorkspace, path: String, text: String, base: String?, accept: Bool) async -> NoteSaveResult {
+        if let writer { return await writer(core, path, text, base, accept) }
+        return await NoteWrites.shared.save(core, path: path, text: text, base: base, accept: accept)
+    }
+
+    /// The version that the editor's text is based on, while editing.
+    var baseVersion: String? { base }
+
+    private var saveWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns when no save is running.
+    func waitForSave() async {
+        guard saving else { return }
+        await withCheckedContinuation { saveWaiters.append($0) }
+    }
+
     @objc func saveNote(_ sender: Any?) {
         Task { _ = await save() }
     }
 
-    /// Saves the text. Returns whether it was saved; if not, the text stays
-    /// in the editor.
+    /// Saves the text. The editor takes no typing while the save runs. If
+    /// the text in the editor still differs from what was saved, it stays in
+    /// edit mode, based on the version that was written.
     @discardableResult
-    func save() async -> Bool {
-        guard editing, !saving, let editor, let workspace else { return false }
+    func save() async -> SaveOutcome {
+        guard editing, !saving, let editor, let workspace else { return .notSaved }
         let text = editor.string
         saving = true
+        editor.isEditable = false
         updateBar()
         defer {
             saving = false
+            self.editor?.isEditable = true
             updateBar()
+            let waiters = saveWaiters
+            saveWaiters = []
+            for waiter in waiters { waiter.resume() }
         }
         var accept = false
         while true {
-            let result = await NoteWrites.shared.save(workspace.core, path: path, text: text, base: base, accept: accept)
-            switch result {
+            switch await write(workspace.core, path: path, text: text, base: base, accept: accept) {
             case let .saved(_, version, read):
-                original = text
-                editing = false
-                base = nil
-                // Every tab of the workspace, this one too, shows the
-                // workspace read again.
-                WorkspaceStore.shared.replace(workspaceID, with: read)
-                workspaceReplaced()
-                onStateChange?()
-                DebugBridge.log("note saved path=\(path.debugDescription) version=\(version)")
-                return true
+                saved(text: text, version: version, read: read)
+                return .saved
             case let .failed(.SuspectedSecrets(found)):
                 guard await confirmSecrets(found) else {
                     select(line: found.first?.line ?? 1)
-                    return false
+                    return .notSaved
                 }
                 accept = true
-            case let .failed(.Conflict(kind, current, _, kept)):
-                DebugBridge.log("note conflict path=\(path.debugDescription) kind=\(kind) current=\(current ?? "-")")
-                switch await resolve(kind: kind, kept: kept) {
+            case let .failed(.Conflict(kind, current, other, kept, written)):
+                DebugBridge.log("note conflict path=\(path.debugDescription) kind=\(kind) written=\(written) current=\(current ?? "-")")
+                if written {
+                    // The text is at the note's path; the other version was
+                    // kept in a file. Say so, and show the note on disk.
+                    await tell(NoteText.conflict(kind: kind, title: noteTitle, other: other, kept: kept, written: true))
+                    editing = false
+                    _ = await WorkspaceStore.shared.reload(workspaceID)
+                    endEditing()
+                    return .saved
+                }
+                switch await resolve(kind: kind, other: other, kept: kept) {
                 case .saveAgain:
                     // The note is gone: save the text again at the same
                     // path, as a new note, which never replaces a file that
                     // is there by then.
                     base = nil
                 case .saveCopy:
-                    return await saveCopy(text: text, accepted: accept)
+                    return await saveCopy(text: text, accepted: accept) ? .saved : .notSaved
                 case .reload:
                     editing = false
                     _ = await WorkspaceStore.shared.reload(workspaceID)
                     endEditing()
                     if workspace.core.document(path: path) == nil { onGone?() }
                     DebugBridge.log("note reloaded path=\(path.debugDescription)")
-                    return false
+                    return .discarded
                 case .keepEditing:
-                    return false
+                    return .notSaved
                 }
             case let .failed(error):
                 DebugBridge.log("note not saved path=\(path.debugDescription) error=\(error)")
                 await fail(error)
-                return false
+                return .notSaved
             }
         }
+    }
+
+    /// After a save: the workspace read again replaces the open one. If the
+    /// editor's text changed meanwhile, editing goes on from the version
+    /// that was written; otherwise the tab shows the saved note.
+    private func saved(text: String, version: String, read: ReadWorkspace) {
+        let current = editor?.string ?? text
+        if current != text {
+            original = text
+            base = version
+            WorkspaceStore.shared.replace(workspaceID, with: read)
+            onStateChange?()
+            DebugBridge.log("note saved path=\(path.debugDescription) version=\(version) newer text stays in the editor")
+            return
+        }
+        original = text
+        editing = false
+        base = nil
+        // Every tab of the workspace, this one too, shows the workspace read
+        // again.
+        WorkspaceStore.shared.replace(workspaceID, with: read)
+        workspaceReplaced()
+        onStateChange?()
+        DebugBridge.log("note saved path=\(path.debugDescription) version=\(version)")
     }
 
     /// Asks whether to save text that looks like it holds secrets. Keep
@@ -521,9 +644,14 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     private func fail(_ error: NoteWriteError) async {
         let (title, info) = NoteText.failure(error)
+        await tell(NoteText.Conflict(title: title, info: info, primary: "", destructive: ""))
+    }
+
+    /// An alert with only OK.
+    private func tell(_ text: NoteText.Conflict) async {
         let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = info
+        alert.messageText = text.title
+        alert.informativeText = text.info
         alert.addButton(withTitle: LN("OK"))
         _ = await Alerts.run(alert, in: view.window)
     }
@@ -532,25 +660,17 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// The note on disk is not what editing started from. Nothing was saved
     /// or overwritten; the person chooses what to do with their text.
-    private func resolve(kind: ConflictKind, kept: String?) async -> Resolution {
-        let removed = kind == .removed
+    private func resolve(kind: ConflictKind, other: String?, kept: String?) async -> Resolution {
+        let text = NoteText.conflict(kind: kind, title: noteTitle, other: other, kept: kept, written: false)
         let alert = NSAlert()
-        alert.messageText = removed
-            ? LNf("“%@” was removed on disk", noteTitle)
-            : LNf("“%@” changed on disk", noteTitle)
-        var info = removed
-            ? LN("Another person or program removed this note after you started editing. Nothing was saved. Your text is still in the editor.")
-            : LN("Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.")
-        if let kept {
-            info += "\n\n" + LNf("Another version of the note was kept in %@.", SafeText.line(kept))
-        }
-        alert.informativeText = info
-        alert.addButton(withTitle: removed ? LN("Save Again") : LN("Save My Text as a Copy"))
+        alert.messageText = text.title
+        alert.informativeText = text.info
+        alert.addButton(withTitle: text.primary)
         alert.addButton(withTitle: LN("Keep Editing"))
-        let reload = alert.addButton(withTitle: removed ? LN("Discard My Changes") : LN("Reload and Discard My Changes"))
+        let reload = alert.addButton(withTitle: text.destructive)
         reload.hasDestructiveAction = true
         switch Alerts.index(await Alerts.run(alert, in: view.window)) {
-        case 0: return removed ? .saveAgain : .saveCopy
+        case 0: return kind == .removed ? .saveAgain : .saveCopy
         case 2: return .reload
         default: return .keepEditing
         }
@@ -567,7 +687,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         }
         var accept = accepted
         while true {
-            switch await NoteWrites.shared.save(workspace.core, path: copy, text: text, base: nil, accept: accept) {
+            switch await write(workspace.core, path: copy, text: text, base: nil, accept: accept) {
             case let .saved(path, _, read):
                 WorkspaceStore.shared.replace(workspaceID, with: read)
                 editing = false
@@ -592,8 +712,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     // MARK: Closing
 
     /// Asks what to do with unsaved changes before the tab closes. Returns
-    /// whether it may close.
+    /// whether it may close. A save that is running is waited for first,
+    /// and a choice to discard the changes after a conflict lets it close.
     func mayClose() async -> Bool {
+        await waitForSave()
         guard isDirty else { return true }
         let alert = NSAlert()
         alert.messageText = LNf("Do you want to save the changes to “%@”?", noteTitle)
@@ -605,7 +727,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = [.command]
         switch Alerts.index(await Alerts.run(alert, in: view.window)) {
-        case 0: return await save()
+        case 0: return await save() != .notSaved
         case 2: return true
         default: return false
         }

@@ -492,7 +492,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func failCreate(_ error: NoteWriteError) async {
         let alert = NSAlert()
         alert.messageText = LN("The note was not created")
-        if case let .Conflict(kind, _, other, _) = error {
+        if case let .Conflict(kind, _, other, _, _) = error {
             alert.informativeText = kind == .similarName
                 ? LNf("The folder already has a note named “%@”, which differs only in case or accents. Choose another title.", D(other ?? ""))
                 : LN("A file with this name appeared in the folder. Choose another title.")

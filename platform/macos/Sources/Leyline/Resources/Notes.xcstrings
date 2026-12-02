@@ -81,6 +81,22 @@
         }
       }
     },
+    "A file named “%@” appeared on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file named “%@” appeared on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku pojawił się plik „%@”"
+          }
+        }
+      }
+    },
     "A file with the name of the copy appeared on disk. Try again.": {
       "localizations": {
         "en": {
@@ -97,6 +113,22 @@
         }
       }
     },
+    "A file with the note’s name appeared in its folder. Nothing was saved and nothing was overwritten. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with the note’s name appeared in its folder. Nothing was saved and nothing was overwritten. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze notatki pojawił się plik o jej nazwie. Nic nie zapisano ani nie nadpisano. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
     "A file with this name appeared in the folder. Choose another title.": {
       "localizations": {
         "en": {
@@ -109,6 +141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "W folderze pojawił się plik o tej nazwie. Wybierz inny tytuł."
+          }
+        }
+      }
+    },
+    "A note with a similar name, “%@”, is in the folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note with a similar name, “%@”, is in the folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze jest notatka o podobnej nazwie: „%@”"
           }
         }
       }
@@ -397,6 +445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeśli ich nie przejrzysz, wszystkie zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "Its name differs only in case or accents, so Leyline does not save a second one. Nothing was saved. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its name differs only in case or accents, so Leyline does not save a second one. Nothing was saved. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jej nazwa różni się tylko wielkością liter lub znakami diakrytycznymi, więc Leyline nie zapisuje drugiej. Nic nie zapisano. Twój tekst nadal jest w edytorze."
           }
         }
       }
@@ -865,6 +929,38 @@
         }
       }
     },
+    "The note is locked. If it should be edited, unlock it in its Get Info window in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is locked. If it should be edited, unlock it in its Get Info window in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka jest zablokowana. Jeśli ma być edytowana, odblokuj ją w oknie Informacje w Finderze."
+          }
+        }
+      }
+    },
+    "The note is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka jest tylko do odczytu. Jeśli ma być edytowana, zezwól na zapis w oknie Informacje w Finderze albo poleceniem chmod."
+          }
+        }
+      }
+    },
     "The note is saved in the space at once. %@": {
       "localizations": {
         "en": {
@@ -1121,6 +1217,38 @@
         }
       }
     },
+    "Your text was saved. Another person or program changed the note at the same moment, and Leyline could not put their version back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text was saved. Another person or program changed the note at the same moment, and Leyline could not put their version back."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twój tekst został zapisany. Inna osoba lub program zmieniły notatkę w tej samej chwili i Leyline nie mógł przywrócić ich wersji."
+          }
+        }
+      }
+    },
+    "a password hash or an encoded password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a password hash or an encoded password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skrót hasła lub zakodowane hasło"
+          }
+        }
+      }
+    },
     "a private key": {
       "localizations": {
         "en": {
@@ -1229,6 +1357,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notatka „%@” została usunięta z dysku"
+          }
+        }
+      }
+    },
+    "“%@” was saved, but changed on disk at the same time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was saved, but changed on disk at the same time"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatkę „%@” zapisano, ale w tej samej chwili zmieniła się na dysku"
           }
         }
       }

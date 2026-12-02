@@ -162,3 +162,146 @@ import Testing
         #expect(NoteText.copyTitle("Backups") != "Backups")
     }
 }
+
+@MainActor @Suite struct NoteConflictTextTests {
+    /// Each kind of conflict says what happened; none says that a file
+    /// changed when a new file or a similar name appeared.
+    @Test func eachKindHasItsOwnText() {
+        let kinds: [ConflictKind] = [.changed, .removed, .exists, .similarName]
+        let texts = kinds.map { NoteText.conflict(kind: $0, title: "Backups", other: "backups", kept: nil, written: false) }
+        #expect(Set(texts.map(\.title)).count == kinds.count)
+        #expect(Set(texts.map(\.info)).count == kinds.count)
+        for text in texts {
+            #expect(!text.primary.isEmpty)
+            #expect(!text.destructive.isEmpty)
+        }
+    }
+
+    /// When a race left the person's text in place, the alert says that it
+    /// was saved and where the other version is, never that nothing was.
+    @Test func aWrittenConflictSaysTheTextWasSaved() {
+        let kept = "spaces/lab/notes/.leyline-1-0-0.tmp"
+        let written = NoteText.conflict(kind: .changed, title: "Backups", other: nil, kept: kept, written: true)
+        let ordinary = NoteText.conflict(kind: .changed, title: "Backups", other: nil, kept: nil, written: false)
+        #expect(written.info.contains(kept))
+        #expect(written.title != ordinary.title)
+        #expect(!written.info.contains(ordinary.info))
+        #expect(written.primary.isEmpty)
+    }
+
+    @Test func protectedNotesHaveTheirOwnMessages() {
+        let readOnly = NoteText.failure(.Unsafe(kind: .readOnlyFile)).info
+        let locked = NoteText.failure(.Unsafe(kind: .locked)).info
+        let link = NoteText.failure(.Unsafe(kind: .link)).info
+        #expect(readOnly != locked && readOnly != link && locked != link)
+        #expect(!NoteText.secret(.passwordHash).isEmpty)
+        #expect(NoteText.secret(.passwordHash) != NoteText.secret(.token))
+    }
+}
+
+/// The note's tab on a copy of the example workspace, with saves and alert
+/// answers that the tests control.
+@MainActor @Suite(.serialized) struct NoteEditingTests {
+    static let note = "spaces/lab/notes/backups.md"
+
+    private func open() async throws -> (URL, LoadedWorkspace, DocumentTabController) {
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir),
+              let document = workspace.core.document(path: Self.note)
+        else { throw CocoaError(.fileReadUnknown) }
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nEdited.\n", append: false)
+        return (dir, workspace, tab)
+    }
+
+    private func close(_ dir: URL, _ workspace: LoadedWorkspace) {
+        Alerts.answer = nil
+        WorkspaceStore.shared.close(workspace.id)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// The editor takes no typing while a save runs. Text that changed
+    /// anyway stays in the editor, based on the version that was written.
+    @Test func textTypedDuringASaveIsKept() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        var editableDuringSave: Bool?
+        tab.writer = { core, path, text, base, accept in
+            editableDuringSave = tab.editor?.isEditable
+            tab.editor?.string += "Typed meanwhile.\n"
+            return await NoteWrites.shared.save(core, path: path, text: text, base: base, accept: accept)
+        }
+        let outcome = await tab.save()
+        #expect(outcome == .saved)
+        #expect(editableDuringSave == false)
+        #expect(tab.editing)
+        #expect(tab.isDirty)
+        #expect(tab.editor?.isEditable == true)
+        #expect(tab.baseVersion == workspace.core.document(path: Self.note)?.version)
+        let onDisk = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+        #expect(onDisk == "# Backups\n\nEdited.\n")
+    }
+
+    /// Closing while a save runs waits for it, and does not ask when the
+    /// save wrote the text.
+    @Test func closingWaitsForARunningSave() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        var resume: CheckedContinuation<Void, Never>?
+        tab.writer = { core, path, text, base, accept in
+            await withCheckedContinuation { resume = $0 }
+            return await NoteWrites.shared.save(core, path: path, text: text, base: base, accept: accept)
+        }
+        var asked = 0
+        Alerts.answer = { _ in
+            asked += 1
+            return 1
+        }
+        let saving = Task { await tab.save() }
+        while resume == nil { await Task.yield() }
+        let closing = Task { await tab.mayClose() }
+        for _ in 0..<10 { await Task.yield() }
+        resume?.resume()
+        #expect(await closing.value)
+        #expect(await saving.value == .saved)
+        #expect(asked == 0)
+    }
+
+    /// Choosing to discard the changes after a conflict lets the tab close.
+    @Test func discardingAfterAConflictLetsTheTabClose() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        tab.writer = { _, _, _, _, _ in
+            .failed(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, keptFile: nil, written: false))
+        }
+        var answers = [0, 2] // Save, then Reload and Discard My Changes.
+        Alerts.answer = { _ in answers.removeFirst() }
+        #expect(await tab.mayClose())
+        #expect(!tab.editing)
+    }
+
+    /// A conflict whose text was written counts as saved, and says so.
+    @Test func aWrittenConflictEndsEditing() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        let kept = "spaces/lab/notes/.leyline-1-0-0.tmp"
+        tab.writer = { _, _, _, _, _ in
+            .failed(.Conflict(kind: .changed, currentVersion: "sha256:0", otherName: nil, keptFile: kept, written: true))
+        }
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.informativeText)
+            return 0
+        }
+        #expect(await tab.save() == .saved)
+        #expect(!tab.editing)
+        #expect(shown.count == 1)
+        #expect(shown.first?.contains(kept) == true)
+    }
+}

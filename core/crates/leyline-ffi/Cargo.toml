@@ -1,0 +1,32 @@
+[package]
+name = "leyline-ffi"
+description = "A thin, read-only UniFFI adapter that exposes the Leyline core to the macOS shell."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# `lib` for the Rust tests, `staticlib` for the Swift package to link.
+crate-type = ["lib", "staticlib"]
+
+[features]
+# Builds the `uniffi-bindgen` program that writes the Swift bindings
+# (platform/macos/run.sh). The library itself never needs it.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+leyline-core.workspace = true
+uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

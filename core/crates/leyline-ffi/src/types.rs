@@ -1,0 +1,1007 @@
+//! Plain data types that cross the boundary to Swift.
+//!
+//! Every type here owns its data and has no behaviour, so `UniFFI` copies it as
+//! it is. Values are as written in the workspace: the shell decides how to
+//! show them and must treat free text as data, never as instructions.
+
+use std::fmt;
+
+// ---------------------------------------------------------------------------
+// Opening a workspace
+// ---------------------------------------------------------------------------
+
+/// Limits for reading an untrusted workspace (`leyline_core::Limits`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WorkspaceLimits {
+    /// Largest single file, in bytes.
+    pub max_file_size: u64,
+    /// Largest total of all files read, in bytes.
+    pub max_total_size: u64,
+    /// Most directory entries looked at, including ones that are not read.
+    pub max_entries: u64,
+    /// Deepest directory under `notes/`.
+    pub max_note_depth: u32,
+    /// Longest path relative to the workspace, in bytes.
+    pub max_path_length: u32,
+    /// Deepest nesting of YAML collections in one file.
+    pub max_yaml_depth: u32,
+    /// Most YAML values in one file.
+    pub max_yaml_nodes: u64,
+}
+
+/// Why a folder could not be opened as a workspace. Problems inside a
+/// workspace are never an error here: they are in its [`CheckReport`].
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum OpenError {
+    /// Nothing exists at the path.
+    NotFound {
+        /// What the system said.
+        message: String,
+    },
+    /// The system refused to open the folder.
+    PermissionDenied {
+        /// What the system said.
+        message: String,
+    },
+    /// The path is not a folder, or is a symbolic link.
+    NotAFolder {
+        /// What the system said.
+        message: String,
+    },
+    /// Any other failure.
+    Other {
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (OpenError::NotFound { message }
+        | OpenError::PermissionDenied { message }
+        | OpenError::NotAFolder { message }
+        | OpenError::Other { message }) = self;
+        f.write_str(message)
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+/// The workspace as a whole.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WorkspaceInfo {
+    /// The folder that was opened, as given.
+    pub path: String,
+    /// The id from `leyline.yml`, if it could be read.
+    pub id: Option<String>,
+    /// The name from `leyline.yml`, if it could be read.
+    pub name: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// The check
+// ---------------------------------------------------------------------------
+
+/// How serious a problem is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Severity {
+    /// The data is wrong or could not be read.
+    Error,
+    /// Worth a look, but the data can still be used.
+    Warning,
+}
+
+/// Another place that a problem refers to.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RelatedPlace {
+    /// Path relative to the workspace.
+    pub file: String,
+    /// Line, from 1, if known.
+    pub line: Option<u32>,
+}
+
+/// One problem from the check, with where it is and how to fix it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Problem {
+    /// The stable problem code, for example `missing-reference`.
+    pub code: String,
+    /// Error or warning.
+    pub severity: Severity,
+    /// Path relative to the workspace, or `None` for the workspace as a whole.
+    pub file: Option<String>,
+    /// Line, from 1, if known.
+    pub line: Option<u32>,
+    /// Column, from 1, if known.
+    pub column: Option<u32>,
+    /// The field for people, for example `access[0].login`.
+    pub field: Option<String>,
+    /// A JSON Pointer to the field.
+    pub pointer: Option<String>,
+    /// What is wrong, in English from the core.
+    pub message: String,
+    /// How to fix it, in English from the core.
+    pub hint: String,
+    /// Other places involved.
+    pub related: Vec<RelatedPlace>,
+}
+
+/// Errors and warnings, counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemCounts {
+    /// Errors.
+    pub errors: u32,
+    /// Warnings.
+    pub warnings: u32,
+}
+
+/// The totals of a check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CheckSummary {
+    /// Files read.
+    pub files: u64,
+    /// Object files among them.
+    pub objects: u64,
+    /// Notes among them.
+    pub notes: u64,
+    /// Errors and warnings.
+    pub problems: ProblemCounts,
+    /// No errors. Warnings are allowed.
+    pub passed: bool,
+    /// Some file has a schema version or fields that this version does not
+    /// know, so an editor would have to open the workspace read-only.
+    pub read_only: bool,
+}
+
+/// The result of checking the workspace.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CheckReport {
+    /// The totals.
+    pub summary: CheckSummary,
+    /// Every problem, sorted by file and line.
+    pub problems: Vec<Problem>,
+}
+
+// ---------------------------------------------------------------------------
+// The tree
+// ---------------------------------------------------------------------------
+
+/// Whether a resource is a device or a service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResourceType {
+    /// A device.
+    Device,
+    /// A service.
+    Service,
+}
+
+/// The `status` of a resource as written. It is not the result of a check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResourceStatus {
+    /// Found, not yet confirmed by a person.
+    Discovered,
+    /// In use.
+    Active,
+    /// Not there yet.
+    Planned,
+    /// No longer in use.
+    Retired,
+}
+
+/// A resource in the tree.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ResourceNode {
+    /// The resource's file, which identifies it in this API.
+    pub file: String,
+    /// The id as written, if it is text.
+    pub id: Option<String>,
+    /// The name as written, or the file name without `.yml` if it has none.
+    pub name: String,
+    /// Device or service, if the file could be read.
+    pub resource_type: Option<ResourceType>,
+    /// The category as written.
+    pub category: Option<String>,
+    /// The platform as written.
+    pub platform: Option<String>,
+    /// The address as written.
+    pub address: Option<String>,
+    /// The status as written, if the file could be read.
+    pub status: Option<ResourceStatus>,
+    /// Problems that the check found in the resource's file.
+    pub problems: ProblemCounts,
+}
+
+/// A location in the tree.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct LocationNode {
+    /// The location's file.
+    pub file: String,
+    /// The id as written, if it is text.
+    pub id: Option<String>,
+    /// The name as written, or the file name without `.yml`.
+    pub name: String,
+    /// Problems that the check found in the location's file.
+    pub problems: ProblemCounts,
+    /// The resources whose `location` names this location, by name.
+    pub resources: Vec<ResourceNode>,
+}
+
+/// A space in the tree.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SpaceNode {
+    /// The space folder, the `<space>` in `spaces/<space>/`.
+    pub folder: String,
+    /// The id from `space.yml`, if it is text.
+    pub id: Option<String>,
+    /// The name from `space.yml`, or the folder name.
+    pub name: String,
+    /// Problems that the check found in any file of the space.
+    pub problems: ProblemCounts,
+    /// The space's locations, by name.
+    pub locations: Vec<LocationNode>,
+    /// Resources without a location, or whose location is not one of this
+    /// space's locations, by name.
+    pub resources: Vec<ResourceNode>,
+}
+
+/// Everything the sidebar shows.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WorkspaceTree {
+    /// The workspace.
+    pub workspace: WorkspaceInfo,
+    /// The spaces, by name.
+    pub spaces: Vec<SpaceNode>,
+    /// Procedures shared by every space, by title.
+    pub shared_procedures: Vec<DocumentRef>,
+    /// Problems in files outside every space, and in the workspace as a whole.
+    pub problems: ProblemCounts,
+}
+
+// ---------------------------------------------------------------------------
+// Notes and procedures
+// ---------------------------------------------------------------------------
+
+/// What a Markdown document is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum DocumentKind {
+    /// A plain note under `notes/`.
+    Note,
+    /// The note `notes/README.md` of a space.
+    FrontPage,
+    /// A procedure, with front matter.
+    Procedure,
+}
+
+/// A note or procedure, without its text.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DocumentRef {
+    /// The file, which identifies the document in this API.
+    pub path: String,
+    /// The space folder, or `None` for a shared procedure.
+    pub space: Option<String>,
+    /// Note, front page or procedure.
+    pub kind: DocumentKind,
+    /// A procedure's `title`, or a note's first level-1 heading, or the file
+    /// name without `.md`.
+    pub title: String,
+}
+
+/// What a procedure says it does. It never grants access.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Effect {
+    /// Reads only.
+    Read,
+    /// Changes something.
+    Change,
+    /// Can destroy something.
+    Destructive,
+}
+
+/// A reference to another object, and what it names, if anything.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ObjectRef {
+    /// The id as written.
+    pub id: String,
+    /// The name or title of the object, if exactly one file has the id.
+    pub name: Option<String>,
+    /// The file with the id, if exactly one file has it. `None` means that
+    /// the reference does not resolve.
+    pub file: Option<String>,
+}
+
+/// When and where a procedure was last checked.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProcedureChecked {
+    /// The date as written.
+    pub date: String,
+    /// The environment as written.
+    pub environment: String,
+}
+
+/// The front matter of a procedure that passed its checks.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProcedureInfo {
+    /// The id.
+    pub id: String,
+    /// What it says it does.
+    pub effect: Effect,
+    /// Who looks after it.
+    pub owner: String,
+    /// The shared procedure that it extends.
+    pub extends: Option<ObjectRef>,
+    /// Platforms it applies to.
+    pub platforms: Vec<String>,
+    /// Versions it applies to, as written.
+    pub versions: Option<String>,
+    /// Resources it applies to.
+    pub resources: Vec<ObjectRef>,
+    /// When it was last checked.
+    pub checked: Option<ProcedureChecked>,
+    /// Where it comes from, as written.
+    pub sources: Vec<String>,
+    /// Tags.
+    pub tags: Vec<String>,
+}
+
+/// A note or procedure with its Markdown text.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ReadingDocument {
+    /// What it is.
+    pub reference: DocumentRef,
+    /// The Markdown text. For a procedure, the text after its front matter.
+    /// Empty if the file could not be read; `problems` say why.
+    pub markdown: String,
+    /// The line of the file where `markdown` starts, from 1.
+    pub first_line: u32,
+    /// The procedure's fields, if this is a procedure that passed its checks.
+    pub procedure: Option<ProcedureInfo>,
+    /// Problems that the check found in the file.
+    pub problems: Vec<Problem>,
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+/// The type of an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum EventType {
+    Update,
+    Replacement,
+    Change,
+    Drift,
+    Incident,
+    Undo,
+}
+
+/// How an event was noticed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum EventSource {
+    Reading,
+    Plan,
+    Person,
+}
+
+/// How a plan ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum PlanResult {
+    Done,
+    Stopped,
+    Unknown,
+}
+
+/// A short value in `facts`, `intended` or an event change.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FactValue {
+    /// Text.
+    Text {
+        /// As written.
+        value: String,
+    },
+    /// A number, as JSON writes it.
+    Number {
+        /// As JSON writes it, for example `10` or `7.5`.
+        value: String,
+    },
+    /// True or false.
+    Bool {
+        /// The value.
+        value: bool,
+    },
+    /// A list of text.
+    List {
+        /// As written.
+        values: Vec<String>,
+    },
+}
+
+/// One named value of `facts` or `intended`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Fact {
+    /// The name.
+    pub name: String,
+    /// The value.
+    pub value: FactValue,
+}
+
+/// One changed field of an event.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EventChange {
+    /// The field.
+    pub field: String,
+    /// The old value, if there was one.
+    pub from: Option<FactValue>,
+    /// The new value, if there is one.
+    pub to: Option<FactValue>,
+}
+
+/// One event in the history of a resource.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EventSummary {
+    /// The event's file.
+    pub file: String,
+    /// The event's id.
+    pub id: String,
+    /// The resource it is about.
+    pub resource: ObjectRef,
+    /// The resource's file, if the reference resolves to a resource.
+    pub resource_file: Option<String>,
+    /// When it was noticed, as written: a date or a date and time.
+    pub noticed: String,
+    /// What kind of event it is.
+    pub event_type: EventType,
+    /// How it was noticed.
+    pub source: EventSource,
+    /// The summary as written.
+    pub summary: String,
+    /// The reason, if one is known.
+    pub reason: Option<String>,
+    /// The fields that changed.
+    pub changes: Vec<EventChange>,
+    /// The event that this one undoes.
+    pub undoes: Option<String>,
+    /// A link to a task in a tracker, as written. Never opened by itself.
+    pub task: Option<String>,
+    /// How a plan ended, if the event comes from one.
+    pub result: Option<PlanResult>,
+}
+
+// ---------------------------------------------------------------------------
+// A space's overview
+// ---------------------------------------------------------------------------
+
+/// The location that an overview is narrowed to.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct LocationInfo {
+    /// The location's file.
+    pub file: String,
+    /// The id.
+    pub id: String,
+    /// The name, or the file name without `.yml`.
+    pub name: String,
+    /// The description as written.
+    pub description: Option<String>,
+}
+
+/// What the overview of a space, or of one location in it, shows.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SpaceOverview {
+    /// The space folder.
+    pub folder: String,
+    /// The space's `space.yml`.
+    pub file: String,
+    /// The id from `space.yml`, if it is text.
+    pub id: Option<String>,
+    /// The name from `space.yml`, or the folder name.
+    pub name: String,
+    /// The description as written.
+    pub description: Option<String>,
+    /// Tags as written.
+    pub tags: Vec<String>,
+    /// The location that the overview is narrowed to, if any.
+    pub location: Option<LocationInfo>,
+    /// `notes/README.md`, if the space has one.
+    pub front_page: Option<ReadingDocument>,
+    /// The other notes of the space, by title.
+    pub notes: Vec<DocumentRef>,
+    /// The space's procedures, then the shared procedures that name one of
+    /// the overview's resources or one of their platforms, by title.
+    pub procedures: Vec<DocumentRef>,
+    /// Problems in the overview's files: every file of the space, or for a
+    /// location, its file and its resources' files.
+    pub problems: Vec<Problem>,
+    /// The most recent events of the overview's resources, newest first.
+    pub events: Vec<EventSummary>,
+    /// Whether there are more events than `events` holds.
+    pub more_events: bool,
+    /// The number of resources in the overview.
+    pub resource_count: u32,
+    /// The number of locations in the space.
+    pub location_count: u32,
+}
+
+// ---------------------------------------------------------------------------
+// A resource's details and inherited values
+// ---------------------------------------------------------------------------
+
+/// The protocol of an access entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum AccessProtocol {
+    Web,
+    Ssh,
+    Rdp,
+    Winbox,
+    Mcp,
+}
+
+/// Where a value comes from, from the nearest to the farthest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Level {
+    /// The access entry itself.
+    Access,
+    /// The resource's `address`, used as the host.
+    Resource,
+    /// The `defaults` of the resource's location.
+    Location,
+    /// The `defaults` of the resource's space.
+    Space,
+}
+
+/// Why a reference, or the file of a space, cannot be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Unresolved {
+    /// No object that could be read has the id.
+    NotFound,
+    /// More than one file has the id.
+    DuplicateId,
+    /// The object with the id is of another kind.
+    WrongKind,
+    /// The object is in another space.
+    OutsideSpace,
+    /// The file has errors, so its values cannot be read.
+    FileHasErrors,
+    /// The file does not exist. Only for `space.yml`.
+    FileMissing,
+}
+
+/// The place in a file that sets a value.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ValueSource {
+    /// The level that sets the value.
+    pub level: Level,
+    /// The id of the object that holds the value.
+    pub object_id: String,
+    /// The file.
+    pub file: String,
+    /// A JSON Pointer to the value.
+    pub pointer: String,
+    /// The field for people, for example `defaults.ssh.port`.
+    pub field: String,
+    /// The line, from 1, if known.
+    pub line: Option<u32>,
+}
+
+/// A route or location that a value or a resource names.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ReferenceInfo {
+    /// The id as written.
+    pub id: String,
+    /// The name of the object, if a file with the id was found.
+    pub name: Option<String>,
+    /// The file with the id, if exactly one was found.
+    pub file: Option<String>,
+    /// Why the reference cannot be used, or `None` if it resolves.
+    pub problem: Option<Unresolved>,
+}
+
+/// Where a password or token is kept. Never the value itself.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum SecretReference {
+    Keepass {
+        database: String,
+        entry: String,
+        field: Option<String>,
+    },
+    Vaultwarden {
+        item: String,
+        field: Option<String>,
+    },
+    Local {
+        slot: String,
+    },
+}
+
+/// Which SSH key to use. Never the key itself.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum KeyReference {
+    SshAgent { fingerprint: String },
+    Local { slot: String },
+}
+
+/// The one way to log in with SSH.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum LoginMethod {
+    Password,
+    Key,
+    Certificate,
+    Kerberos,
+}
+
+/// A suggested login, as a whole. It holds references, never a secret.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LoginSuggestion {
+    /// Each person's own account, mapped locally through the slot.
+    Personal {
+        /// The slot.
+        slot: String,
+        /// The one SSH method, if set.
+        method: Option<LoginMethod>,
+    },
+    /// One account that several people use.
+    Shared {
+        /// The user name.
+        user: Option<String>,
+        /// Where its secret is kept.
+        secret: Option<SecretReference>,
+        /// Which key it uses.
+        key: Option<KeyReference>,
+    },
+}
+
+/// The host of an access entry after inheritance.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResolvedHost {
+    /// The value, and where it is written.
+    Set {
+        /// As written.
+        value: String,
+        /// Where it is written.
+        from: ValueSource,
+    },
+    /// No level sets it.
+    NotSet,
+    /// A level that could set it cannot be read.
+    Unknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+}
+
+/// The port of an access entry after inheritance.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResolvedPort {
+    /// The value, and where it is written.
+    Set {
+        /// As written.
+        value: u16,
+        /// Where it is written.
+        from: ValueSource,
+    },
+    /// No level sets it. The core never fills in a default such as 22.
+    NotSet,
+    /// A level that could set it cannot be read.
+    Unknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+}
+
+/// The route of an access entry after inheritance.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResolvedRoute {
+    /// The nearest route, and where it is written. It is the value even if it
+    /// does not resolve: a route from farther away is never used instead.
+    Set {
+        /// The route.
+        value: ReferenceInfo,
+        /// Where it is written.
+        from: ValueSource,
+    },
+    /// No level sets it.
+    NotSet,
+    /// A level that could set it cannot be read.
+    Unknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+}
+
+/// The login of an access entry after inheritance.
+// Plain data that is copied once across the boundary, so the size of a
+// variant does not matter.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ResolvedLogin {
+    /// The login, and where it is written.
+    Set {
+        /// The whole login.
+        value: LoginSuggestion,
+        /// Where it is written.
+        from: ValueSource,
+    },
+    /// No level sets it. Local settings or the picker decide.
+    NotSet,
+    /// A level that could set it cannot be read.
+    Unknown {
+        /// The level that cannot be read.
+        level: Level,
+    },
+}
+
+/// Expected identity. It never grants trust.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ExpectedIdentity {
+    /// SSH host key fingerprints.
+    pub ssh: Vec<String>,
+    /// TLS public key (SPKI) hashes.
+    pub tls_spki: Vec<String>,
+}
+
+/// An access entry with every value that it uses, and where each comes from.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct AccessDetails {
+    /// The entry's id, unique within the resource.
+    pub id: String,
+    /// The label, if it has one.
+    pub label: Option<String>,
+    /// The protocol.
+    pub protocol: AccessProtocol,
+    /// Emergency access: never used automatically.
+    pub emergency: bool,
+    /// The host.
+    pub host: ResolvedHost,
+    /// The port.
+    pub port: ResolvedPort,
+    /// The route.
+    pub route: ResolvedRoute,
+    /// The suggested login.
+    pub login: ResolvedLogin,
+    /// The URL of a `web` entry.
+    pub url: Option<String>,
+    /// The connector of an `mcp` entry.
+    pub connector: Option<String>,
+    /// The expected identity.
+    pub identity: Option<ExpectedIdentity>,
+    /// Whether every value is known and the route resolves.
+    pub complete: bool,
+}
+
+/// The space that holds a resource.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SpaceRef {
+    /// The space folder.
+    pub folder: String,
+    /// The space's `space.yml`.
+    pub file: String,
+    /// The id, if the file has one.
+    pub id: Option<String>,
+    /// The name, if the file has one.
+    pub name: Option<String>,
+    /// Why the space's defaults cannot be read, or `None` if they can.
+    pub problem: Option<Unresolved>,
+}
+
+/// Why the inherited values of a resource cannot be shown.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum InheritanceUnavailable {
+    /// The resource's file has errors, so its values cannot be read.
+    FileHasErrors,
+    /// Several files have the resource's id.
+    DuplicateId {
+        /// The files that have it.
+        files: Vec<String>,
+    },
+    /// The resource has no id that could be read.
+    NoId,
+}
+
+/// The access entries of a resource, with inherited values.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Inheritance {
+    /// The core resolved every access entry.
+    Resolved {
+        /// The space that holds the resource.
+        space: SpaceRef,
+        /// The resource's location, if it names one.
+        location: Option<ReferenceInfo>,
+        /// The access entries, in the order of the file.
+        access: Vec<AccessDetails>,
+        /// Whether every value is known and every reference resolves.
+        complete: bool,
+    },
+    /// The core could not resolve them.
+    Unavailable {
+        /// Why.
+        reason: InheritanceUnavailable,
+    },
+}
+
+/// The relation of a link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum Relation {
+    RunsOn,
+    DependsOn,
+    Related,
+}
+
+/// A link to a resource in another space. For information only: it gives no
+/// access and is not a route.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct LinkInfo {
+    /// The relation.
+    pub relation: Relation,
+    /// The space it names.
+    pub space: ObjectRef,
+    /// The resource it names. `file` is `None` when it is missing.
+    pub resource: ObjectRef,
+}
+
+/// The system that owns a generated resource.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct GeneratedSource {
+    /// The system's name.
+    pub system: String,
+    /// The resource's key in that system.
+    pub key: String,
+}
+
+/// What was seen, where and when, for a found resource.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EvidenceInfo {
+    /// The date as written.
+    pub date: String,
+    /// The source as written.
+    pub source: String,
+    /// The resource that saw it, if named.
+    pub resource: Option<ObjectRef>,
+    /// The finding as written.
+    pub finding: String,
+}
+
+/// The fields of a resource whose file passed its checks.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ResourceFields {
+    /// The id.
+    pub id: String,
+    /// Device or service.
+    pub resource_type: ResourceType,
+    /// The category.
+    pub category: Option<String>,
+    /// The platform.
+    pub platform: Option<String>,
+    /// The version.
+    pub version: Option<String>,
+    /// The model.
+    pub model: Option<String>,
+    /// The serial number.
+    pub serial: Option<String>,
+    /// MAC addresses.
+    pub macs: Vec<String>,
+    /// The status as written.
+    pub status: ResourceStatus,
+    /// When a person last confirmed it, as written.
+    pub verified: Option<String>,
+    /// The address.
+    pub address: Option<String>,
+    /// Tags.
+    pub tags: Vec<String>,
+    /// What the resource is.
+    pub facts: Vec<Fact>,
+    /// How it should be.
+    pub intended: Vec<Fact>,
+    /// The parent, for example a hypervisor.
+    pub parent: Option<ObjectRef>,
+    /// Links to resources in other spaces.
+    pub links: Vec<LinkInfo>,
+    /// The system that owns it, if it is generated.
+    pub source: Option<GeneratedSource>,
+    /// What was seen, for a found resource.
+    pub evidence: Vec<EvidenceInfo>,
+}
+
+/// Everything the details of a resource show.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ResourceDetails {
+    /// The resource's file.
+    pub file: String,
+    /// The space folder.
+    pub space_folder: String,
+    /// The name as written, or the file name without `.yml`.
+    pub name: String,
+    /// The fields, if the file passed its checks.
+    pub fields: Option<ResourceFields>,
+    /// The access entries with inherited values, or why they cannot be shown.
+    pub inheritance: Inheritance,
+    /// Problems in the resource's file.
+    pub problems: Vec<Problem>,
+    /// The resource's events, newest first.
+    pub events: Vec<EventSummary>,
+    /// Procedures that name the resource or its platform, by title.
+    pub procedures: Vec<DocumentRef>,
+}
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+
+/// The kind of thing a search found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum FoundKind {
+    Workspace,
+    Space,
+    Location,
+    Network,
+    Route,
+    Resource,
+    Procedure,
+    Event,
+    Note,
+    /// The file names no valid kind.
+    Unknown,
+}
+
+/// What opens when a search match is chosen.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum OpenTarget {
+    /// A resource's details.
+    Resource {
+        /// The resource's file.
+        file: String,
+    },
+    /// A note or procedure.
+    Document {
+        /// The file.
+        path: String,
+    },
+    /// A space's overview, narrowed to a location if one is given.
+    Overview {
+        /// The space folder.
+        space: String,
+        /// The location's id.
+        location: Option<String>,
+    },
+    /// Nothing more specific than the workspace.
+    Workspace,
+}
+
+/// One place where the query was found.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SearchHit {
+    /// The file.
+    pub file: String,
+    /// The line, from 1, if known.
+    pub line: Option<u32>,
+    /// The space folder, or `None` at the top level.
+    pub space: Option<String>,
+    /// What was found.
+    pub kind: FoundKind,
+    /// The id of the object, if it has one.
+    pub id: Option<String>,
+    /// The name or title, or for a note its title.
+    pub name: Option<String>,
+    /// The field, such as `name` or `access[0].host`, or `text` for Markdown.
+    pub field: String,
+    /// The value or line that matched, shortened if it is long.
+    pub text: String,
+    /// What opens when the match is chosen.
+    pub target: OpenTarget,
+}
+
+/// The result of a search.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SearchOutcome {
+    /// The query as given.
+    pub query: String,
+    /// Matches in path and line order.
+    pub hits: Vec<SearchHit>,
+    /// Whether more matches were found than the limit allowed.
+    pub truncated: bool,
+}

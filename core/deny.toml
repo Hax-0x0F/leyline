@@ -11,6 +11,9 @@ targets = [
   "aarch64-unknown-linux-gnu",
   "x86_64-unknown-linux-gnu",
 ]
+# Check every feature, so the `bindgen` feature of leyline-ffi, which builds
+# the program that writes the Swift bindings, is checked too.
+all-features = true
 
 [licenses]
 confidence-threshold = 0.93
@@ -18,6 +21,10 @@ allow = [
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
   "MIT",
+  # UniFFI (leyline-ffi). MPL-2.0 is compatible with GPL-3.0-or-later through
+  # its section 3.3, because the UniFFI crates carry no "Incompatible With
+  # Secondary Licenses" notice. See DEPENDENCIES.md.
+  "MPL-2.0",
   "Unicode-3.0",
 ]
 

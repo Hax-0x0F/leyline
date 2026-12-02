@@ -316,3 +316,31 @@ import Testing
         #expect(shown.first?.contains(kept) == true)
     }
 }
+
+/// Polish text of the editor, read from its catalogue.
+@Suite struct NotesPolishTests {
+    private func polish() throws -> [String] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Leyline/Resources/Notes.xcstrings")
+        let catalogue = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = catalogue?["strings"] as? [String: [String: Any]] ?? [:]
+        return strings.values.compactMap { entry in
+            let localizations = entry["localizations"] as? [String: Any]
+            let pl = localizations?["pl"] as? [String: Any]
+            let unit = pl?["stringUnit"] as? [String: Any]
+            return unit?["value"] as? String
+        }
+    }
+
+    /// With "lub", the verb agrees with the nearest subject, and "ich" would
+    /// be unclear; the Finder's window is named as macOS names it in Polish.
+    @Test func verbsAgreeAndTheFinderIsNamedAsInMacOS() throws {
+        let texts = try polish()
+        #expect(!texts.isEmpty)
+        for wrong in ["program zmieniły", "program usunęły", "przywrócić ich wersji", "oknie Informacje w Finderze"] {
+            #expect(!texts.contains { $0.contains(wrong) }, "\(wrong)")
+        }
+        #expect(texts.filter { $0.contains("oknie informacji Findera (Pokaż informacje, ⌘I)") }.count == 2)
+    }
+}

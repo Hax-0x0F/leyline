@@ -188,7 +188,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inna osoba lub program zmieniły tę notatkę po rozpoczęciu edycji. Nic nie zapisano ani nie nadpisano. Twój tekst nadal jest w edytorze."
+            "value": "Inna osoba lub program zmienił tę notatkę po rozpoczęciu edycji. Nic nie zapisano ani nie nadpisano. Twój tekst nadal jest w edytorze."
           }
         }
       }
@@ -204,7 +204,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inna osoba lub program usunęły tę notatkę po rozpoczęciu edycji. Nic nie zapisano. Twój tekst nadal jest w edytorze."
+            "value": "Inna osoba lub program usunął tę notatkę po rozpoczęciu edycji. Nic nie zapisano. Twój tekst nadal jest w edytorze."
           }
         }
       }
@@ -956,7 +956,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notatka jest zablokowana. Jeśli ma być edytowana, odblokuj ją w oknie Informacje w Finderze."
+            "value": "Notatka jest zablokowana. Jeśli ma być edytowana, odblokuj ją w oknie informacji Findera (Pokaż informacje, ⌘I)."
           }
         }
       }
@@ -972,7 +972,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notatka jest tylko do odczytu. Jeśli ma być edytowana, zezwól na zapis w oknie Informacje w Finderze albo poleceniem chmod."
+            "value": "Notatka jest tylko do odczytu. Jeśli ma być edytowana, zezwól na zapis w oknie informacji Findera (Pokaż informacje, ⌘I) albo poleceniem chmod."
           }
         }
       }
@@ -1244,7 +1244,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twój tekst został zapisany. Inna osoba lub program zmieniły notatkę w tej samej chwili i Leyline nie mógł przywrócić ich wersji."
+            "value": "Twój tekst został zapisany. Inna osoba lub program zmienił notatkę w tej samej chwili i Leyline nie mógł przywrócić tamtej wersji."
           }
         }
       }

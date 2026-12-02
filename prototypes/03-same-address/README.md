@@ -1,10 +1,11 @@
 # Prototype 3: design for two devices with the same address
 
-A design for [prototype 3](../../docs/prototypes.md). **Only steps 1 to 3 of
+A design for [prototype 3](../../docs/prototypes.md). **Only steps 1 to 4 of
 the [build order](#build-order) have been built and run**, on 2026-12-02
 ([step 1](../../labs/chr/README.md#step-1-the-guest-alone),
 [step 2](../../labs/chr/README.md#step-2-routes-mode-without-links),
-[step 3](../../labs/chr/README.md#step-3-links-to-both-routers)). Nothing
+[step 3](../../labs/chr/README.md#step-3-links-to-both-routers),
+[step 4](../../labs/chr/README.md#step-4-wireguard-tunnels)). Nothing
 else here has. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
@@ -109,7 +110,8 @@ a WireGuard interface, and that interface's `AllowedIPs` select a peer. The
 peer's gateway decrypts the packet, forwards it to its site, and replaces the
 source address with its own: `192.0.2.11` for `gw-a1`, `192.0.2.12` for `gw-a2`
 and `192.0.2.21` for `gw-b1`. The router replies to that address and needs no
-extra route. Its login log should show which gateway was used (unverified).
+extra route. Its login log shows which gateway was used: step 4 saw this for
+failed SSH logins on RouterOS 7.24.7.
 
 **WireGuard** uses the guest's kernel. Each interface is created in `transit`
 and then moved. Its UDP socket stays where the interface was created, which
@@ -519,7 +521,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables. **Passed on 2026-12-02** ([results](../../labs/chr/README.md#step-1-the-guest-alone)) | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
 | 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/README.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
 | 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
-| 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer | **new consent:** run on the host. No new download or host right |
+| 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
 | 5 | Add the traps, fake vault and stand-in | every positive and negative control works, and no canary is found in logs | **new consent:** run on the host; any new package is a separate download to approve |
 | 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results | **new consent:** run on the host, including the long idle tests |
 | 7 | Run the NetBird server alone, without a network card | setup and restart work offline; its memory, disk use and outside requests are recorded; the decisions on D5 to D7 can be made | **new consent:** NetBird downloads, licence review, and up to 2.5 GiB on the host with the routers stopped |

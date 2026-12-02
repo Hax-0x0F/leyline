@@ -6,9 +6,10 @@ rootless Podman on an x86-64 Linux host. The lab is for tests of identity and
 routes. It can also build the Linux guest of
 [prototype 3](../../prototypes/03-same-address/README.md) and check it alone
 ([step 1](#guest-for-prototype-3-step-1)), and run it with both routers in
-[routes mode](#routes-mode-prototype-3) (steps 2 and 3). These steps were run
-on 2026-12-02. Tunnels, NetBird and the rest of prototypes 2 and 3 are not
-part of it yet.
+[routes mode](#routes-mode-prototype-3), with WireGuard tunnels between a test
+computer and three gateways (steps 2 to 4). These steps were run on
+2026-12-02. Traps, NetBird and the rest of prototypes 2 and 3 are not part of
+it yet.
 
 ## Commands
 
@@ -241,13 +242,15 @@ change the tag while a lab exists.
 
 ## Routes mode (prototype 3)
 
-Steps 2 and 3 of the
+Steps 2 to 4 of the
 [build order](../../prototypes/03-same-address/README.md#build-order): the
 guest and both routers run in one Podman namespace that has only loopback,
-with a point-to-point link from each router to the guest, **without tunnels**.
-Step 2 ran without links or routers, and step 3 with them, both on 2026-12-02
+with a point-to-point link from each router to the guest, and
+[WireGuard tunnels](#tunnels) inside the guest. Step 2 ran without links or
+routers, step 3 added them, and step 4 the tunnels, all on 2026-12-02
 ([step 2](#step-2-routes-mode-without-links),
-[step 3](#step-3-links-to-both-routers)).
+[step 3](#step-3-links-to-both-routers),
+[step 4](#step-4-wireguard-tunnels)).
 
 ```text
  shared namespace, only lo
@@ -280,11 +283,48 @@ Nothing in the guest loads modules by itself, so it loads `virtio_net`,
 | `gw-a1`, `gw-a2` | a gateway on site a, for the tunnels of step 4 | 192.0.2.11, 192.0.2.12 |
 | `gw-b1` | a gateway on site b | 192.0.2.21 |
 | `mark-a`, `mark-b` | a listener on port 8080 that answers with a random marker of its site | 192.0.2.50 on both sites |
-| `pc` | the test computer; only `lo` until step 4 | none |
+| `pc` | the test computer, with a WireGuard interface for each site | none on a site; tunnel addresses below |
+| `transit` | only `lo`, which holds every WireGuard socket | 127.0.0.1 |
 
-- Each namespace gets IPv6 off and forwarding off before it gets a link, because a new namespace does not inherit these settings. Nothing forwards before the tunnels exist. The guest's own namespace keeps only `lo`, which stays off.
+- Each namespace gets IPv6 off and forwarding off before it gets a link, because a new namespace does not inherit these settings. Only the gateways forward. The guest's own namespace keeps only `lo`, which stays off.
 - **Test clients and the listeners run as `nobody`, without capabilities.** BusyBox's `setpriv` cannot change the user, so `su` does that, after `setpriv --nnp` sets no_new_privs.
 - Router commands go over SSH from `gw-a1` or `gw-b1`, with the recorded key and the password from `~/leyline-lab/secrets`. The password passes through the control channel, the guest's RAM and pipes, never through arguments. Requests are readable only by root in the guest. The guest mounts `/dev/pts`, which `sshpass` needs.
+
+### Tunnels
+
+`routes-up` adds these after both routers have answered. They use the guest's
+kernel WireGuard. Each interface is created in `transit` and then moved, so its
+UDP socket stays on `transit`'s loopback: `pc` and the gateways have no
+underlay link to each other. Tunnel addresses come from 203.0.113.0/24.
+Persistent keepalive is off.
+
+| Interface | Address | Peers and their allowed addresses |
+|---|---|---|
+| `wg-a` in `pc` | 203.0.113.1 | `gw-a1`: 203.0.113.2/32 and 192.0.2.0/24; `gw-a2`: 203.0.113.3/32 |
+| `wg-b` in `pc` | 203.0.113.9 | `gw-b1`: 203.0.113.10/32 and 192.0.2.0/24 |
+| `wg0` in `gw-a1`, `gw-a2` | 203.0.113.2, 203.0.113.3 | `pc`'s `wg-a`: 203.0.113.1/32 |
+| `wg0` in `gw-b1` | 203.0.113.10 | `pc`'s `wg-b`: 203.0.113.9/32 |
+
+- **The route chooses the interface**, and the interface's allowed addresses choose the peer. `pc` has one route to 192.0.2.1, on `wg-a` by default. The tests move it to `wg-b`, and move the site's range between the peers of `wg-a`.
+- **Each gateway** forwards only packets from its tunnel to 192.0.2.1, and their replies, and replaces their source with its own address (`masquerade`). Its nftables table drops all other forwarded packets, and counts the packets from its tunnel to the router.
+- **Private keys** are made in the guest, stay in `/run/wg`, which only root can read, and are never printed. `routes-up` prints the public keys. `wg show` is used only for `transfer`, `allowed-ips` and `latest-handshakes`, never `dump` or `showconf`.
+
+### Which peer carried the traffic
+
+`routes-test` uses the three observations of the design for each peer in turn:
+
+1. `pc`'s received and sent bytes for each peer (`wg show IF transfer`), before and after,
+2. each gateway's count of packets from its tunnel to the router,
+3. the router's log: an SSH login from `pc` as `probe-RUN`, with a random run id and a wrong password, which the router logs as a failure with the source address.
+
+The traffic is 80 echo requests of 1,000 bytes from `pc` to 192.0.2.1, more
+than 64 KiB each way, and the one failed login. The echo requests run as root
+in `pc`, because they are measuring traffic, not a test client. An idle run of
+12 s first sets the limit for the other peers. The expected peer's counters
+must grow by at least 64 KiB each way, and its gateway's by at least 80
+packets. The other peers and gateways may grow by no more than in the idle run.
+The expected router must log the probe from exactly the expected gateway's
+address, and the other router not at all.
 
 ### Control channel
 
@@ -367,6 +407,41 @@ licences, the manual agrees with the older page on the facts used here, and
 adds the steps for several instances.
 
 ## Results
+
+### Step 4: WireGuard tunnels
+
+This version adds the tunnels, the gateways' firewalls and the observations of
+the carrying peer. The guest image was unchanged. It ran on 2026-12-02 over
+SSH, on the same host and versions as step 2. The lab was stopped at the
+start, and every command below exited with 0.
+
+These commands ran in this order: `preflight`, `status`, `host-hashes`,
+`routes-up`, `routes-test`, `down`, `host-hashes`, `faults.sh refusals`, `up`,
+`test`, `down`, `status` and `host-hashes`.
+
+| Test | Result |
+|---|---|
+| `routes-up`: both routers answer with their recorded identity, then the tunnels come up | PASS: about 9 s |
+| `routes-test`, on the first run | PASS: 143 PASS, 0 FAIL and 2 NOT TESTED; about 3 min 52 s |
+| Check 3 with tunnels: `pc`, `transit` and the gateways have exactly their links, addresses, sorted main routes, rules, forwarding (on only in the gateways), IPv6 off, and nftables rules (only in the gateways, exactly the table above) | PASS |
+| R1: with the route on `wg-a`, `pc` sees lab-a with its recorded SSH key and certificate; on `wg-b`, lab-b; on `wg-a` again, lab-a | PASS |
+| R3: the site's range is on `gw-a1`'s peer, then on `gw-a2`'s, then on `gw-a1`'s again, each time on exactly one peer | PASS |
+| R3 with `gw-a1`, `gw-a2` and `gw-a1` again, and R1 with the route on `wg-b` (`gw-b1`): all three observations name the expected peer and only it | PASS: 4 × 6 checks |
+| The gateway forwards only to 192.0.2.1: with a route to 192.0.2.50 through `wg-a`, `pc` does not reach site a's marker, which `gw-a1` itself reaches; `pc` still reaches 192.0.2.1 afterwards | PASS. The drop itself was not counted |
+| Check 5 with tunnels: with one router shut down, its tunnel reaches nothing at 192.0.2.1, and the other tunnel still reaches the other router with its identity. Both ways | PASS |
+| Check 6: with both of `pc`'s interfaces down, it reaches nothing at 192.0.2.1 and has no route to it; with them up again, it sees lab-a | PASS |
+| The checks of steps 2 and 3, again, including the isolation checks with their controls, which now include `pc` reaching 192.0.2.1 through `wg-a` | PASS |
+| The trap, and other devices on the LAN | NOT TESTED |
+| After `down`: no container; no overlay; `configured.qcow2` of both routers unchanged (size, time and SHA-256); the host's network hashes match those at the start of step 3 | PASS |
+| `faults.sh refusals` | PASS: 18 PASS and 0 FAIL |
+| Normal lab tests: `up`, `test` and `down` | PASS: 62 PASS, 0 FAIL and 1 NOT TESTED (other devices on the LAN) |
+| Several peers with overlapping ranges (R4, R5), old and missing handshakes (R6, R7), and interruptions while a tunnel is up | NOT TESTED: steps 6 and later |
+
+- **Observations:** in each of the four runs, the expected peer grew by 89,232 to 89,420 bytes received and 90,364 to 90,512 bytes sent in `pc`, and its gateway counted 94 packets. Every other peer and gateway grew by 0. The idle run of 12 s showed at most 32 bytes for one peer and no packets, probably a WireGuard keepalive after the earlier traffic, which is sent even with persistent keepalive off. This is not verified.
+- **Router log:** RouterOS 7.24.7 logged each failed login with the gateway's address, as the design expected but had not verified.
+- **Memory:** `podman stats` showed about 273 MB for the guest's container and 167 to 170 MB for each router.
+- **Disk:** the lab used 681 MB before and after, including images. The host had 35 GB free.
+- **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1`. No container and no untagged image has the lab's id.
 
 ### Step 3: links to both routers
 

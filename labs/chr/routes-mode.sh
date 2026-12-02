@@ -87,6 +87,8 @@ dgram() { echo "dgram,id=$1,local.type=inet,local.host=127.0.0.1,local.port=$2,r
 # Namespaces in the guest. A site is a bridge with the link to its router.
 # Gateways and markers are attached to it. pc has only lo until the tunnels.
 GUEST_NAMESPACES="gw-a1 gw-a2 gw-b1 mark-a mark-b pc site-a site-b"
+# The namespace that holds the WireGuard sockets, from step 4.
+TUNNEL_NAMESPACES="$GUEST_NAMESPACES transit"
 ns_address() {
   case $1 in
     gw-a1) echo 192.0.2.11 ;;
@@ -157,6 +159,105 @@ done
 echo "network ready"
 END
 )
+
+# --- Tunnels (step 4) -----------------------------------------------------------
+
+# Tunnel addresses come from 203.0.113.0/24. pc has one interface per site;
+# wg-a has peers gw-a1 and gw-a2, and wg-b has peer gw-b1. The site's range is
+# an allowed address of one peer only. Every WireGuard interface is created in
+# transit and then moved, so its UDP socket stays on transit's loopback.
+# Keepalive is off.
+tunnel_address() {
+  case $1 in
+    pc-wg-a) echo 203.0.113.1 ;;
+    pc-wg-b) echo 203.0.113.9 ;;
+    gw-a1) echo 203.0.113.2 ;;
+    gw-a2) echo 203.0.113.3 ;;
+    gw-b1) echo 203.0.113.10 ;;
+  esac
+}
+gateway_site() { if [ "$1" = gw-b1 ]; then echo b; else echo a; fi; }
+
+# The firewall of each gateway: only packets from its tunnel to 192.0.2.1, and
+# the replies, are forwarded, with the gateway's own address as the source.
+# The first rule only counts the packets from the tunnel to the router.
+GATEWAY_FIREWALL=$(
+  cat <<'END'
+table ip leyline {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		iifname "wg0" oifname "eth0" ip daddr 192.0.2.1 counter packets 0 bytes 0
+		iifname "wg0" oifname "eth0" ip daddr 192.0.2.1 ct state new accept
+		iifname "wg0" oifname "eth0" ip daddr 192.0.2.1 ct state established accept
+		iifname "eth0" oifname "wg0" ct state established accept
+	}
+
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "eth0" masquerade
+	}
+}
+END
+)
+
+# Runs as root in the guest after the network. Private keys stay in
+# /run/wg, readable only by root, and are never printed.
+GUEST_TUNNELS=$(
+  cat <<'END'
+set -eu
+mkdir -p /run/wg
+ip netns add transit
+ip netns exec transit sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 net.ipv4.ip_forward=0
+ip -n transit link set lo up
+make() { # INTERFACE NAMESPACE ADDRESS PORT
+  wg genkey >"/run/wg/$2-$1.key"
+  ip -n transit link add "$1" type wireguard
+  ip -n transit link set "$1" netns "$2"
+  ip netns exec "$2" wg set "$1" listen-port "$4" private-key "/run/wg/$2-$1.key"
+  ip -n "$2" address add "$3/32" dev "$1"
+  ip -n "$2" link set "$1" up
+}
+public() { wg pubkey <"/run/wg/$1.key"; }
+peer() { # NAMESPACE INTERFACE KEY PORT ALLOWED-IPS
+  ip netns exec "$1" wg set "$2" peer "$(public "$3")" endpoint "127.0.0.1:$4" allowed-ips "$5"
+}
+make wg-a pc 203.0.113.1 51801
+make wg-b pc 203.0.113.9 51802
+make wg0 gw-a1 203.0.113.2 51811
+make wg0 gw-a2 203.0.113.3 51812
+make wg0 gw-b1 203.0.113.10 51821
+peer pc wg-a gw-a1-wg0 51811 203.0.113.2/32,192.0.2.0/24
+peer pc wg-a gw-a2-wg0 51812 203.0.113.3/32
+peer pc wg-b gw-b1-wg0 51821 203.0.113.10/32,192.0.2.0/24
+peer gw-a1 wg0 pc-wg-a 51801 203.0.113.1/32
+peer gw-a2 wg0 pc-wg-a 51801 203.0.113.1/32
+peer gw-b1 wg0 pc-wg-b 51802 203.0.113.9/32
+ip -n pc route add 203.0.113.2/32 dev wg-a
+ip -n pc route add 203.0.113.3/32 dev wg-a
+ip -n pc route add 203.0.113.10/32 dev wg-b
+ip -n pc route add 192.0.2.1/32 dev wg-a
+ip -n gw-a1 route add 203.0.113.1/32 dev wg0
+ip -n gw-a2 route add 203.0.113.1/32 dev wg0
+ip -n gw-b1 route add 203.0.113.9/32 dev wg0
+for gw in gw-a1 gw-a2 gw-b1; do
+  printf '%s\n' "$FIREWALL" | ip netns exec "$gw" nft -f -
+  ip netns exec "$gw" sysctl -qw net.ipv4.ip_forward=1
+done
+for key in gw-a1-wg0 gw-a2-wg0 gw-b1-wg0 pc-wg-a pc-wg-b; do echo "public $key $(public "$key")"; done
+echo "tunnels ready"
+END
+)
+
+setup_tunnels() {
+  local output
+  output=$({
+    printf 'FIREWALL=%s\n' "$(sq "$GATEWAY_FIREWALL")"
+    printf '%s\n' "$GUEST_TUNNELS"
+  } | guest_run 30) || true
+  [ "$(tail -n 1 <<<"$output")" = "tunnels ready" ] || die "could not set up the tunnels: $(tail -n 3 <<<"$output")"
+  say "tunnels are up; public keys:"
+  sed -n 's/^public /  /p' <<<"$output"
+}
 
 setup_guest_network() {
   local marks output
@@ -265,6 +366,7 @@ start_routes() {
   start_guest "${guest_args[@]}"
   setup_guest_network
   for site in $SITES; do wait_router "$site"; done
+  setup_tunnels
 }
 
 routes_running() {
@@ -357,26 +459,40 @@ describe() {
     cat <<END
 echo "links \$($ex sh -c 'cd /sys/class/net && echo *')"
 echo "addresses \$($ex ip -o -4 address show | awk '{ print \$2, \$4 }' | sort | tr '\n' ';')"
-echo "routes \$($ex ip -4 route show table main | sed 's/ *\$//' | tr '\n' ';')"
+echo "routes \$($ex ip -4 route show table main | sed 's/ *\$//' | sort | tr '\n' ';')"
 echo "rules \$($ex ip -4 rule show | tr -s ' \t' ' ' | tr '\n' ';')"
 echo "forwarding \$($ex cat /proc/sys/net/ipv4/ip_forward)"
 echo "ipv6-off \$($ex cat /proc/sys/net/ipv6/conf/all/disable_ipv6)"
-echo "nftables-lines \$($ex nft list ruleset | wc -l)"
+echo "nftables \$($ex nft list ruleset | sed -E 's/counter packets [0-9]+ bytes [0-9]+/counter/; s/^[[:space:]]+//' | grep -v '^\$' | tr '\n' ';')"
 END
   )"
 }
+normal_nft() { sed -E 's/counter packets [0-9]+ bytes [0-9]+/counter/; s/^[[:space:]]+//' | grep -v '^$' | tr '\n' ';'; }
 expected_description() { # NAMESPACE
-  local links="eth0 lo" address
+  local links="eth0 lo" address tunnel forwarding=0 nft=""
   address=$(ns_address "$1")
+  tunnel=$(tunnel_address "$1")
   case $1 in
-    root | pc) links=lo ;;
+    root | transit) links=lo ;;
+    pc) links="lo wg-a wg-b" ;;
+    gw-*) links="eth0 lo wg0" forwarding=1 nft=$(normal_nft <<<"$GATEWAY_FIREWALL") ;;
     site-a) links="br0 lo p-gw-a1 p-gw-a2 p-mark-a uplink" ;;
     site-b) links="br0 lo p-gw-b1 p-mark-b uplink" ;;
   esac
   echo "links $links"
-  if [ -n "$address" ]; then
+  if [ -n "$tunnel" ]; then
+    echo "addresses eth0 $address/24;lo 127.0.0.1/8;wg0 $tunnel/32;"
+    printf '%s\n' "192.0.2.0/24 dev eth0 proto kernel scope link src $address" \
+      "$(tunnel_address "pc-wg-$(gateway_site "$1")") dev wg0 scope link" | LC_ALL=C sort | tr '\n' ';' | sed 's/^/routes /'
+    echo
+  elif [ -n "$address" ]; then
     echo "addresses eth0 $address/24;lo 127.0.0.1/8;"
     echo "routes 192.0.2.0/24 dev eth0 proto kernel scope link src $address;"
+  elif [ "$1" = pc ]; then
+    echo "addresses lo 127.0.0.1/8;wg-a 203.0.113.1/32;wg-b 203.0.113.9/32;"
+    printf '%s\n' "192.0.2.1 dev wg-a scope link" "203.0.113.2 dev wg-a scope link" \
+      "203.0.113.3 dev wg-a scope link" "203.0.113.10 dev wg-b scope link" | LC_ALL=C sort | tr '\n' ';' | sed 's/^/routes /'
+    echo
   elif [ "$1" = root ]; then
     # The guest's own lo is never turned on: nothing runs there.
     echo "addresses "
@@ -386,18 +502,17 @@ expected_description() { # NAMESPACE
     echo "routes "
   fi
   echo "rules 0: from all lookup local;32766: from all lookup main;32767: from all lookup default;"
-  echo "forwarding 0"
+  echo "forwarding $forwarding"
   echo "ipv6-off 1"
-  echo "nftables-lines 0"
+  echo "nftables $nft"
 }
 
-# Check 3: every namespace is exactly as expected. Nothing forwards before the
-# tunnels exist, so no gateway does either.
+# Check 3: every namespace is exactly as expected. Only the gateways forward.
 test_guest_namespaces() {
   local ns
   check "the guest has exactly the expected namespaces" \
-    [ "$(on_guest 'ip netns list | cut -d " " -f 1 | sort | tr "\n" " "')" = "$GUEST_NAMESPACES " ]
-  for ns in root $GUEST_NAMESPACES; do
+    [ "$(on_guest 'ip netns list | cut -d " " -f 1 | sort | tr "\n" " "')" = "$TUNNEL_NAMESPACES " ]
+  for ns in root $TUNNEL_NAMESPACES; do
     check "namespace $ns has exactly its links, addresses, routes, rules, forwarding, IPv6 and firewall" \
       [ "$(describe "$ns")" = "$(expected_description "$ns")" ]
   done
@@ -429,7 +544,6 @@ test_sites() {
     check "lab-$other fetches the marker of its own site instead (control)" router_gets "$other" "http://$MARK_ADDRESS:8080/" "$other_mark"
   done
   refuse "pc reaches no marker" ns_fetches pc "$MARK_ADDRESS"
-  refuse "pc reaches nothing at $ROUTER" ns_connects pc "$ROUTER" 22
   # With one router off, its gateways must not find the other router.
   for site in $SITES; do
     other=$(other_site "$site")
@@ -467,10 +581,169 @@ test_links() {
   for site in $SITES; do on_guest "ip netns exec site-$site nft delete table bridge leyline"; done
 }
 
-# Each namespace with a link reaches its router, and each router fetches its
-# own marker. pc has no link before the tunnels, so it has no control.
+# --- Tunnel tests (step 4) ------------------------------------------------------
+
+pc_route() { on_guest "ip -n pc route replace $ROUTER/32 dev $1"; } # wg-a|wg-b
+# pc's routes go when its interfaces go down, so they are set again.
+pc_tunnels_up() {
+  on_guest "set -e
+ip -n pc link set wg-a up
+ip -n pc link set wg-b up
+ip -n pc route replace 203.0.113.2/32 dev wg-a
+ip -n pc route replace 203.0.113.3/32 dev wg-a
+ip -n pc route replace 203.0.113.10/32 dev wg-b
+ip -n pc route replace $ROUTER/32 dev wg-a"
+}
+# choose_peer GATEWAY: the peer on wg-a that has the site's range.
+choose_peer() {
+  local other="gw-a2"
+  [ "$1" = gw-a1 ] || other="gw-a1"
+  on_guest "set -e
+ip netns exec pc wg set wg-a peer \$(wg pubkey </run/wg/$1-wg0.key) allowed-ips $(tunnel_address "$1")/32,192.0.2.0/24
+ip netns exec pc wg set wg-a peer \$(wg pubkey </run/wg/$other-wg0.key) allowed-ips $(tunnel_address "$other")/32"
+}
+# The site's range is on exactly the chosen peer of wg-a.
+range_on() { # GATEWAY
+  local key
+  key=$(on_guest "wg pubkey </run/wg/$1-wg0.key") || return 1
+  [ "$(on_guest 'ip netns exec pc wg show wg-a allowed-ips' | grep -F 192.0.2.0/24 | cut -f 1)" = "$key" ]
+}
+
+# observations: for each gateway, pc's received and sent bytes for its peer,
+# and the gateway's count of packets from its tunnel to the router.
+observations() {
+  # shellcheck disable=SC2016 # expanded in the guest
+  on_guest '
+for gw in gw-a1 gw-a2 gw-b1; do
+  key=$(wg pubkey </run/wg/$gw-wg0.key)
+  bytes=$(for i in wg-a wg-b; do ip netns exec pc wg show $i transfer; done | awk -v k="$key" "\$1 == k { print \$2, \$3 }")
+  packets=$(ip netns exec $gw nft list chain ip leyline forward | sed -n "s/.*ip daddr 192.0.2.1 counter packets \([0-9]*\) .*/\1/p")
+  echo "$gw ${bytes:-none none} ${packets:-none}"
+done'
+}
+# deltas BEFORE AFTER: per gateway, the growth of received bytes, sent bytes
+# and packets.
+deltas() {
+  awk 'NR == FNR { rx[$1] = $2; tx[$1] = $3; p[$1] = $4; next }
+    { print $1, $2 - rx[$1], $3 - tx[$1], $4 - p[$1] }' <(echo "$1") <(echo "$2")
+}
+
+# probe RUN SITE: from pc, 80 echo requests of 1000 bytes, which is more than
+# 64 KiB each way, and one SSH login as probe-RUN with a wrong password, which
+# the router logs with its source address. The ping runs as root in pc: it is
+# traffic for the measurement, not a test client.
+probe() {
+  on_guest "ip netns exec pc ping -q -c 80 -s 1000 -A -W 2 $ROUTER >/dev/null 2>&1; true" 60 >/dev/null
+  in_ns pc 30 <<END >/dev/null
+known=\$(mktemp)
+printf '%s\n' $(sq "$(cat "$LAB/identity/$2.ssh")") >"\$known"
+printf '%s\n' wrong-$1 | sshpass -d 0 ssh -F none -l probe-$1 -o StrictHostKeyChecking=yes \
+  -o "UserKnownHostsFile=\$known" -o GlobalKnownHostsFile=/dev/null -o PubkeyAuthentication=no \
+  -o NumberOfPasswordPrompts=1 -o ConnectTimeout=5 $ROUTER true >/dev/null 2>&1
+true
+END
+}
+# Sources of the router's log lines about probe-RUN.
+probe_sources() { # SITE RUN
+  rros "$1" ":foreach l in=[/log/find where message~\"probe-$2\"] do={:put [/log/get \$l message]}" |
+    sed -n 's/.* from \([0-9.]*\) via ssh.*/\1/p' | sort -u | tr '\n' ' '
+}
+
+IDLE_BYTES=0 IDLE_PACKETS=0
+# An idle run as long as a probe sets the limit for the peers that must not
+# carry the traffic.
+measure_idle() {
+  local before after
+  before=$(observations)
+  sleep 12
+  after=$(observations)
+  read -r IDLE_BYTES IDLE_PACKETS < <(deltas "$before" "$after" |
+    awk '{ b = ($2 > $3 ? $2 : $3); if (b > mb) mb = b; if ($4 > mp) mp = $4 } END { print mb + 0, mp + 0 }')
+  say "idle run of 12 s: at most $IDLE_BYTES bytes and $IDLE_PACKETS packets for any peer"
+}
+
+# identifies GATEWAY CASE: one probe, then all three observations must name
+# the gateway, and only it.
+# shellcheck disable=SC2016 # awk programs
+identifies() {
+  local gw=$1 run site before after growth
+  site=$(gateway_site "$gw")
+  run=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+  before=$(observations)
+  probe "$run" "$site"
+  after=$(observations)
+  growth=$(deltas "$before" "$after")
+  say "$2, run $run: growth per gateway (received bytes, sent bytes, packets): $(tr '\n' ';' <<<"$growth")"
+  check "$2: pc's counters for $gw's peer grew by at least 64 KiB each way" \
+    awk -v g="$gw" '$1 == g { ok = ($2 >= 65536 && $3 >= 65536) } END { exit !ok }' <<<"$growth"
+  check "$2: pc's counters for the other peers grew no more than in the idle run" \
+    awk -v g="$gw" -v l="$IDLE_BYTES" '$1 != g && ($2 > l || $3 > l) { bad = 1 } END { exit bad }' <<<"$growth"
+  check "$2: $gw counted at least 80 packets from its tunnel to the router" \
+    awk -v g="$gw" '$1 == g { ok = ($4 >= 80) } END { exit !ok }' <<<"$growth"
+  check "$2: the other gateways counted no more than in the idle run" \
+    awk -v g="$gw" -v l="$IDLE_PACKETS" '$1 != g && $4 > l { bad = 1 } END { exit bad }' <<<"$growth"
+  check "$2: lab-$site logged the probe only from $gw's address" [ "$(probe_sources "$site" "$run")" = "$(ns_address "$gw") " ]
+  check "$2: lab-$(other_site "$site") did not log the probe" [ -z "$(probe_sources "$(other_site "$site")" "$run")" ]
+}
+
+test_tunnels() {
+  local site other
+  # R1: the route alone chooses the router.
+  check "R1: with the route on wg-a, pc sees lab-a" [ "$(identity_from pc)" = "$(recorded_identity a)" ]
+  pc_route wg-b
+  check "R1: with the route on wg-b, pc sees lab-b" [ "$(identity_from pc)" = "$(recorded_identity b)" ]
+  pc_route wg-a
+  check "R1: with the route on wg-a again, pc sees lab-a" [ "$(identity_from pc)" = "$(recorded_identity a)" ]
+
+  # R3 and the three observations, with each peer as the expected one.
+  measure_idle
+  check "the site's range is on gw-a1's peer of wg-a" range_on gw-a1
+  identifies gw-a1 "R3, gw-a1 chosen"
+  choose_peer gw-a2
+  check "after the change, the site's range is on gw-a2's peer of wg-a" range_on gw-a2
+  identifies gw-a2 "R3, gw-a2 chosen"
+  choose_peer gw-a1
+  check "after the change back, the site's range is on gw-a1's peer of wg-a" range_on gw-a1
+  identifies gw-a1 "R3, gw-a1 chosen again"
+  pc_route wg-b
+  identifies gw-b1 "R1, route on wg-b"
+  pc_route wg-a
+
+  # The gateways forward only to the router.
+  on_guest "ip -n pc route add $MARK_ADDRESS/32 dev wg-a"
+  check "gw-a1 itself reaches the marker of site a (control)" [ "$(ns_fetches gw-a1 "$MARK_ADDRESS")" = "$(mark_of mark-a)" ]
+  refuse "pc does not reach the marker through gw-a1, which forwards only to $ROUTER" ns_fetches pc "$MARK_ADDRESS"
+  on_guest "ip -n pc route del $MARK_ADDRESS/32 dev wg-a"
+  check "pc still reaches $ROUTER through gw-a1 (control)" ns_connects pc "$ROUTER" 22
+
+  # Check 5 with tunnels: with one router off, its tunnel reaches nothing,
+  # and the other tunnel still reaches the other router.
+  for site in $SITES; do
+    other=$(other_site "$site")
+    check "lab-$site shuts down cleanly" power_off "$(routes_router "$site")"
+    pc_route "wg-$site"
+    refuse "wg-$site reaches nothing at $ROUTER while lab-$site is off" ns_connects pc "$ROUTER" 22
+    pc_route "wg-$other"
+    check "wg-$other still reaches lab-$other (control)" [ "$(identity_from pc)" = "$(recorded_identity "$other")" ]
+    pc_route wg-a
+    remove "$(routes_router "$site")"
+    start_routes_router "$site"
+    wait_router "$site"
+  done
+
+  # Check 6: with all tunnels down, pc reaches neither site.
+  on_guest "ip -n pc link set wg-a down; ip -n pc link set wg-b down"
+  refuse "with both tunnels down, pc reaches nothing at $ROUTER" ns_connects pc "$ROUTER" 22
+  refuse "with both tunnels down, pc has no route to $ROUTER" on_guest "ip -n pc route get $ROUTER"
+  pc_tunnels_up
+  check "with the tunnels up again, pc sees lab-a (control)" [ "$(identity_from pc)" = "$(recorded_identity a)" ]
+}
+
+# Each namespace with a link reaches its router, pc reaches it through its
+# tunnel, and each router fetches its own marker.
 routes_controls() { # before|after
   local ns site
+  check "pc connects to $ROUTER through wg-a, $1 the isolation checks (control)" ns_connects pc "$ROUTER" 22
   for ns in gw-a1 gw-a2 gw-b1 mark-a mark-b; do
     check "$ns connects to $ROUTER on its site, $1 the isolation checks (control)" ns_connects "$ns" "$ROUTER" 22
   done
@@ -589,6 +862,7 @@ cmd_routes_test() {
   test_guest_namespaces
   test_sites
   test_links
+  test_tunnels
   test_routes_isolation
   say "memory in use:"
   mapfile -t containers < <(lab_containers)

@@ -9,12 +9,18 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use leyline_core::{Diagnostic, Limits, Report, SearchResults, Workspace, check_file};
+use leyline_core::model::{Id, KeyRef, Login, LoginMethod, Protocol, SecretRef};
+use leyline_core::{
+    Diagnostic, Level, Limits, Place, Reference, Report, Resolved, ResolvedAccess,
+    ResolvedResource, SearchResults, Unresolved, Workspace, check_file, readable_path,
+};
 use serde_json::{Value, json};
 
-/// Exit code: the check passed, or the search found something.
+/// Exit code: the check passed, the search found something, or every value
+/// was shown.
 const EXIT_OK: u8 = 0;
-/// Exit code: the check found errors, or the search found nothing.
+/// Exit code: the check found errors, the search found nothing, or some
+/// values are unknown or name objects that do not resolve.
 const EXIT_FOUND: u8 = 1;
 /// Exit code: the command could not run.
 const EXIT_FAILED: u8 = 2;
@@ -59,6 +65,20 @@ enum Command {
         #[arg(long, default_value_t = 200)]
         limit: usize,
     },
+    /// Show what each access entry of a resource uses, with inherited
+    /// values and where each one comes from.
+    ///
+    /// Exit code 0: every value is known. 1: some values are unknown or name
+    /// objects that do not resolve. 2: the resource could not be shown.
+    Show {
+        /// A workspace folder.
+        path: PathBuf,
+        /// The resource's id, or a name that only one resource has.
+        resource: String,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -71,6 +91,11 @@ fn main() -> ExitCode {
             json,
             limit,
         } => (json, search(&path, &query, json, limit)),
+        Command::Show {
+            path,
+            resource,
+            json,
+        } => (json, show(&path, &resource, json)),
     };
     match result {
         Ok(code) => ExitCode::from(code),
@@ -145,6 +170,26 @@ fn search(path: &Path, query: &str, json: bool, limit: usize) -> Result<u8, Stri
     })
 }
 
+fn show(path: &Path, query: &str, json: bool) -> Result<u8, String> {
+    let workspace = Workspace::open(path, &Limits::default())
+        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let resolved = workspace
+        .find_resource(query)
+        .and_then(|id| workspace.resolve_resource(&id))
+        .map_err(|e| e.to_string())?;
+    let report = workspace.check();
+    if json {
+        emit(&show_json(&resolved, &report));
+    } else {
+        print_show(&resolved, &report);
+    }
+    Ok(if resolved.complete() {
+        EXIT_OK
+    } else {
+        EXIT_FOUND
+    })
+}
+
 fn emit(value: &Value) {
     let text = serde_json::to_string_pretty(value).unwrap_or_default();
     let mut out = io::stdout().lock();
@@ -200,6 +245,123 @@ fn search_json(query: &str, results: &SearchResults, report: &Report) -> Value {
             "text": m.text,
         })).collect::<Vec<_>>(),
         "truncated": results.truncated,
+        "problems": {"errors": report.errors(), "warnings": report.warnings()},
+    })
+}
+
+fn place_json(place: &Place) -> Value {
+    json!({
+        "level": place.level.as_str(),
+        "id": place.id.as_str(),
+        "file": place.file,
+        "line": place.line,
+        "field": readable_path(&place.pointer),
+        "pointer": place.pointer,
+    })
+}
+
+fn resolved_json<T>(resolved: &Resolved<T>, value: impl Fn(&T) -> Value) -> Value {
+    match resolved {
+        Resolved::Set { value: set, from } => json!({
+            "state": "set",
+            "value": value(set),
+            "level": from.level.as_str(),
+            "from": place_json(from),
+        }),
+        Resolved::NotSet => {
+            json!({"state": "not-set", "value": null, "level": null, "from": null})
+        }
+        Resolved::Unknown { level } => {
+            json!({"state": "unknown", "value": null, "level": level.as_str(), "from": null})
+        }
+    }
+}
+
+fn reference_json(reference: &Reference) -> Value {
+    json!({
+        "id": reference.id.as_str(),
+        "name": reference.name,
+        "file": reference.file,
+        "problem": reference.problem.map(Unresolved::as_str),
+    })
+}
+
+fn secret_json(secret: &SecretRef) -> Value {
+    match secret {
+        SecretRef::Keepass {
+            database,
+            entry,
+            field,
+        } => {
+            json!({"provider": "keepass", "database": database, "entry": entry.as_str(), "field": field})
+        }
+        SecretRef::Vaultwarden { item, field } => {
+            json!({"provider": "vaultwarden", "item": item.as_str(), "field": field})
+        }
+        SecretRef::Local { slot } => json!({"provider": "local", "slot": slot}),
+    }
+}
+
+fn key_json(key: &KeyRef) -> Value {
+    match key {
+        KeyRef::SshAgent { fingerprint } => {
+            json!({"provider": "ssh-agent", "fingerprint": fingerprint})
+        }
+        KeyRef::Local { slot } => json!({"provider": "local", "slot": slot}),
+    }
+}
+
+fn login_json(login: &Login) -> Value {
+    match login {
+        Login::Personal { slot, method } => json!({
+            "account": "personal",
+            "slot": slot,
+            "method": method.map(LoginMethod::as_str),
+        }),
+        Login::Shared { user, secret, key } => json!({
+            "account": "shared",
+            "user": user,
+            "secret": secret.as_ref().map(secret_json),
+            "key": key.as_ref().map(key_json),
+        }),
+    }
+}
+
+fn access_json(access: &ResolvedAccess) -> Value {
+    json!({
+        "id": access.id,
+        "label": access.label,
+        "protocol": access.protocol.as_str(),
+        "emergency": access.emergency,
+        "host": resolved_json(&access.host, |h| json!(h)),
+        "port": resolved_json(&access.port, |p| json!(p)),
+        "route": resolved_json(&access.route, reference_json),
+        "login": resolved_json(&access.login, login_json),
+        "url": access.url,
+        "connector": access.connector,
+        "identity": access.identity.as_ref().map(|i| json!({"ssh": i.ssh, "tls_spki": i.tls_spki})),
+    })
+}
+
+fn show_json(resource: &ResolvedResource, report: &Report) -> Value {
+    let space = &resource.space;
+    json!({
+        "format": "leyline.show/1",
+        "resource": {
+            "id": resource.id.as_str(),
+            "name": resource.name,
+            "file": resource.file,
+            "space": {
+                "folder": space.folder,
+                "id": space.id.as_ref().map(Id::as_str),
+                "name": space.name,
+                "file": space.file,
+                "problem": space.problem.map(Unresolved::as_str),
+            },
+            "location": resource.location.as_ref().map(reference_json),
+        },
+        "complete": resource.complete(),
+        "access": resource.access.iter().map(access_json).collect::<Vec<_>>(),
         "problems": {"errors": report.errors(), "warnings": report.warnings()},
     })
 }
@@ -315,6 +477,164 @@ fn print_search(results: &SearchResults, report: &Report) {
     if report.errors() > 0 {
         eprintln!(
             "Note: the workspace has {}, so some data may be missing. Run `leyline check`.",
+            plural(report.errors(), "error", "errors")
+        );
+    }
+}
+
+fn reference_text(reference: &Reference) -> String {
+    let what = match &reference.name {
+        Some(name) => format!("`{name}` ({}", reference.id),
+        None => format!("({}", reference.id),
+    };
+    match (reference.problem, &reference.file) {
+        (None, Some(file)) => format!("{what}, {file})"),
+        (None, None) => format!("{what})"),
+        (Some(problem), _) => format!("{what}), which does not resolve: {}", problem.describe()),
+    }
+}
+
+fn secret_text(secret: &SecretRef) -> String {
+    let field = |field: &Option<String>| {
+        field
+            .as_ref()
+            .map_or_else(String::new, |f| format!(", field `{f}`"))
+    };
+    match secret {
+        SecretRef::Keepass {
+            database,
+            entry,
+            field: f,
+        } => format!("KeePass database `{database}`, entry {entry}{}", field(f)),
+        SecretRef::Vaultwarden { item, field: f } => {
+            format!("Vaultwarden item {item}{}", field(f))
+        }
+        SecretRef::Local { slot } => format!("local slot `{slot}`"),
+    }
+}
+
+fn login_text(login: &Login) -> String {
+    match login {
+        Login::Personal { slot, method } => {
+            let method = method.map_or_else(String::new, |m| format!(", method {}", m.as_str()));
+            format!("personal account, slot `{slot}`{method}")
+        }
+        Login::Shared { user, secret, key } => {
+            let mut parts = vec!["shared account".to_owned()];
+            if let Some(user) = user {
+                parts.push(format!("user `{user}`"));
+            }
+            if let Some(secret) = secret {
+                parts.push(format!("secret in {}", secret_text(secret)));
+            }
+            match key {
+                Some(KeyRef::SshAgent { fingerprint }) => {
+                    parts.push(format!("key {fingerprint} in ssh-agent"));
+                }
+                Some(KeyRef::Local { slot }) => parts.push(format!("key in local slot `{slot}`")),
+                None => {}
+            }
+            parts.join(", ")
+        }
+    }
+}
+
+/// Where a value comes from, for people.
+fn source_text(place: &Place, resource: &ResolvedResource) -> String {
+    let named = |name: Option<&str>| name.map_or_else(String::new, |n| format!(" `{n}`"));
+    let level = match place.level {
+        Level::Access => "this access entry".to_owned(),
+        Level::Resource => "the resource's address".to_owned(),
+        Level::Location => format!(
+            "the defaults of location{}",
+            named(resource.location.as_ref().and_then(|l| l.name.as_deref()))
+        ),
+        Level::Space => format!(
+            "the defaults of space{}",
+            named(resource.space.name.as_deref())
+        ),
+    };
+    let line = place.line.map_or_else(String::new, |l| format!(":{l}"));
+    format!("from {level}, {}{line}", place.file)
+}
+
+fn print_value<T>(
+    out: &mut impl Write,
+    resource: &ResolvedResource,
+    label: &str,
+    resolved: &Resolved<T>,
+    text: impl Fn(&T) -> String,
+) {
+    let _ = match resolved {
+        Resolved::Set { value, from } => writeln!(
+            out,
+            "  {label:<9} {}\n            {}",
+            clean(&text(value)),
+            clean(&source_text(from, resource))
+        ),
+        Resolved::NotSet => writeln!(out, "  {label:<9} not set"),
+        Resolved::Unknown { level } => writeln!(
+            out,
+            "  {label:<9} unknown, because the {level} cannot be read"
+        ),
+    };
+}
+
+fn print_show(resource: &ResolvedResource, report: &Report) {
+    let mut out = io::stdout().lock();
+    let space = &resource.space;
+    let _ = writeln!(out, "{} ({})", clean(&resource.name), resource.id);
+    let _ = writeln!(out, "  file      {}", clean(&resource.file));
+    let space_text = match (space.problem, &space.name) {
+        (None, Some(name)) => format!("`{name}` ({})", space.file),
+        (None, None) => space.file.clone(),
+        (Some(problem), _) => format!(
+            "folder `{}`, whose defaults cannot be read ({}: {})",
+            space.folder,
+            space.file,
+            problem.describe()
+        ),
+    };
+    let _ = writeln!(out, "  space     {}", clean(&space_text));
+    if let Some(location) = &resource.location {
+        let _ = writeln!(out, "  location  {}", clean(&reference_text(location)));
+    }
+    if resource.access.is_empty() {
+        let _ = writeln!(out, "\nNo access entries.");
+    }
+    for access in &resource.access {
+        let mut title = format!("Access entry `{}`, {}", access.id, access.protocol);
+        if access.emergency {
+            title.push_str(", emergency access");
+        }
+        if let Some(label) = &access.label {
+            title.push_str(": ");
+            title.push_str(label);
+        }
+        let _ = writeln!(out, "\n{}", clean(&title));
+        if let Some(url) = &access.url {
+            let _ = writeln!(out, "  {:<9} {}", "url", clean(url));
+        }
+        if let Some(connector) = &access.connector {
+            let _ = writeln!(out, "  {:<9} {}", "connector", clean(connector));
+        }
+        // A web entry has a URL instead of a host and a port.
+        if access.protocol != Protocol::Web {
+            print_value(&mut out, resource, "host", &access.host, String::clone);
+            print_value(&mut out, resource, "port", &access.port, u16::to_string);
+        }
+        print_value(&mut out, resource, "route", &access.route, reference_text);
+        print_value(&mut out, resource, "login", &access.login, login_text);
+    }
+    if !resource.complete() {
+        let _ = writeln!(
+            out,
+            "\nSome values are unknown, or name objects that do not resolve. Run `leyline check`."
+        );
+    }
+    if report.errors() > 0 {
+        eprintln!(
+            "Note: the workspace has {}. Run `leyline check`.",
             plural(report.errors(), "error", "errors")
         );
     }

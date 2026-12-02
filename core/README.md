@@ -3,7 +3,8 @@
 The Rust core of Leyline ([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)).
 This first slice reads a workspace folder, checks it against
 [schema v0](../schema/v0/leyline.schema.json) and the rules in the
-[data model](../docs/data-model.md), and searches it. **It never writes.**
+[data model](../docs/data-model.md), searches it, and resolves the values that
+access entries inherit. **It never writes.**
 
 ## Layout
 
@@ -39,7 +40,10 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::search(query, limit)` | returns `SearchResults` |
 | `Workspace::documents()` | every file read, as a `Document` with its space, kind and content |
 | `Workspace::identity()` | the workspace id and name from `leyline.yml` |
+| `Workspace::find_resource(query)` | the id of the resource with this id, or with a name that only one resource has |
+| `Workspace::resolve_resource(&id)` | a `ResolvedResource`: what each access entry uses, and where each value comes from |
 | `check_file(name, bytes, &Limits)` | checks one object file on its own, without references |
+| `ResolvedAccess`, `Resolved<T>`, `Place` | one access entry; each value is `Set` with its `Place`, `NotSet` or `Unknown` |
 | `Report` | `problems`, file counts, `errors()`, `warnings()`, `passed()`, `read_only()` |
 | `Diagnostic` | `code`, `file`, `line`, `column`, `pointer`, `message`, `hint`, `related` |
 | `Code` | the stable problem codes below, with `as_str()` and `severity()` |
@@ -51,6 +55,42 @@ An `ObjectFile` keeps `raw`, every field as written, including fields and
 schema versions that this version does not know, so nothing is lost. Its
 typed `object` is `Some` only when the file passed every check of a single
 file.
+
+### Inherited values
+
+`resolve_resource` follows the inheritance rules of the
+[data model](../docs/data-model.md#rules). Each value of an access entry is
+taken from the nearest level that sets it:
+
+| Protocol | port | route | login |
+|---|---|---|---|
+| `ssh`, `rdp`, `winbox` | entry, location, space | entry, location, space | entry, location, space |
+| `ssh`, `rdp`, `winbox` with `emergency` | entry, location, space | entry, location, space | entry only |
+| `web` | not allowed | entry, location, space | entry only |
+| `mcp` | entry only | entry only | entry only |
+
+- Each field is resolved on its own, so a port can come from the location and the login from the space. A protocol uses only its own defaults: `rdp` never uses the `ssh` defaults.
+- A login comes as a whole from one place. A login on the entry replaces the inherited one completely, and parts of two logins are never combined.
+- The host is the entry's `host`, or else the resource's `address`. A `web` entry has its URL instead of a host and a port.
+- URL, connector and expected identity are always the entry's own.
+
+Each value is a `Resolved<T>`:
+
+- `Set { value, from }`: `from` is a `Place` with the level (`Access`, `Resource`, `Location` or `Space`), the id of the object that holds the value (the resource for `Access` and `Resource`), its file, a JSON Pointer to the value and its line.
+- `NotSet`: no level sets it. Local settings, the picker or the program decide, as the data model describes. The core never fills in a default such as port 22.
+- `Unknown { level }`: a level that could set the value cannot be read. **The resolver never skips such a level**, because it might set the value. This happens when the resource's `location` does not resolve, its file has errors, or the space's `space.yml` is missing or has errors. A value that the entry sets itself, or that its protocol never inherits, is still known.
+
+A route is a `Reference` with the id, and the name and file of the route that
+it names. If the nearest route does not resolve, it is still the value, with
+its `problem`: a route from farther away is never used instead. The resource's
+`location` and `space` are given with their problems too. A problem is one of
+`not-found`, `duplicate-id`, `wrong-kind`, `outside-space`,
+`file-has-errors` and `file-missing` (only for `space.yml`).
+`ResolvedResource::complete()` is true when every value is known and every
+reference resolves.
+
+The types own their data and hold no references, so a platform binding can
+copy them as they are.
 
 ### Reading through a source
 
@@ -113,24 +153,29 @@ Procedure sections are level-2 headings that start with "When to use",
 ```text
 leyline check [--json] <path>
 leyline search [--json] [--limit <n>] <path> <query>
+leyline show [--json] <path> <resource>
 ```
 
 `check` takes a workspace folder, or one `.yml` or `.md` object file, which
 is checked on its own without references to other files. `search` finds text
 in names, titles, ids, addresses, network ranges, tags, access entry ids,
 labels, hosts and URLs, notes, and procedure text. It ignores case and Unicode
-form, and shows at most `--limit` matches (200 by default).
+form, and shows at most `--limit` matches (200 by default). `show` lists the
+access entries of one resource, named by its id or by a name that only one
+resource of the workspace has, exactly as written. For each entry it shows the
+host, port, route and login (a `web` entry: URL, route and login), and where
+each value comes from, with the file and line.
 
 Text output replaces control characters and bidirectional formatting
 characters from the workspace, so a file cannot change the terminal.
 
 ### Exit codes
 
-| Code | `check` | `search` |
-|---|---|---|
-| 0 | no errors; warnings are allowed | at least one match |
-| 1 | one or more errors | no match |
-| 2 | could not run: wrong arguments, or a path that cannot be opened | could not run, or the query is empty |
+| Code | `check` | `search` | `show` |
+|---|---|---|---|
+| 0 | no errors; warnings are allowed | at least one match | every value is known and every reference resolves |
+| 1 | one or more errors | no match | shown, but some values are unknown or a reference does not resolve |
+| 2 | could not run: wrong arguments, or a path that cannot be opened | could not run, or the query is empty | could not run: no resource or several resources match, the id is not a resource or is not unique, or the resource's file has errors |
 
 ### JSON output
 
@@ -197,6 +242,60 @@ Fields with no value are `null`.
 `kind` is the object kind, or `note`. `field` is `text` for a line of Markdown.
 `problems` counts what `check` would report, because matches can be missing
 from files with errors.
+
+`leyline show --json`, with one access entry shortened:
+
+```json
+{
+  "format": "leyline.show/1",
+  "resource": {
+    "id": "11111111-1111-4111-8111-111111111134",
+    "name": "server02",
+    "file": "spaces/site/resources/server02.yml",
+    "space": {"folder": "site", "id": "11111111-1111-4111-8111-111111111110", "name": "Site", "file": "spaces/site/space.yml", "problem": null},
+    "location": null
+  },
+  "complete": true,
+  "access": [
+    {
+      "id": "ssh",
+      "label": null,
+      "protocol": "ssh",
+      "emergency": false,
+      "host": {
+        "state": "set",
+        "value": "server02.example.com",
+        "level": "access",
+        "from": {"level": "access", "id": "11111111-1111-4111-8111-111111111134", "file": "spaces/site/resources/server02.yml", "line": 9, "field": "access[0].host", "pointer": "/access/0/host"}
+      },
+      "port": {
+        "state": "set",
+        "value": 2201,
+        "level": "space",
+        "from": {"level": "space", "id": "11111111-1111-4111-8111-111111111110", "file": "spaces/site/space.yml", "line": 7, "field": "defaults.ssh.port", "pointer": "/defaults/ssh/port"}
+      },
+      "route": {
+        "state": "set",
+        "value": {"id": "11111111-1111-4111-8111-111111111121", "name": "Local network", "file": "spaces/site/routes/local.yml", "problem": null},
+        "level": "space",
+        "from": {"level": "space", "id": "11111111-1111-4111-8111-111111111110", "file": "spaces/site/space.yml", "line": 8, "field": "defaults.ssh.route", "pointer": "/defaults/ssh/route"}
+      },
+      "login": {"state": "not-set", "value": null, "level": null, "from": null},
+      "url": null,
+      "connector": null,
+      "identity": null
+    }
+  ],
+  "problems": {"errors": 0, "warnings": 0}
+}
+```
+
+- Each of `host`, `port`, `route` and `login` has a `state`: `set`, `not-set` or `unknown`. `value` and `from` are `null` unless it is `set`. `level` is the level that sets the value, or for `unknown` the level that cannot be read.
+- `from` says where the value is written: `level` is `access`, `resource` (the address), `location` or `space`, and `id` is the id of the object in `file`. `line`, `field` and `pointer` are as in `check`.
+- A login has the shape of the workspace file, with every field: `{"account": "personal", "slot", "method"}` or `{"account": "shared", "user", "secret", "key"}`. A secret is `{"provider": "keepass", "database", "entry", "field"}`, `{"provider": "vaultwarden", "item", "field"}` or `{"provider": "local", "slot"}`, and a key `{"provider": "ssh-agent", "fingerprint"}` or `{"provider": "local", "slot"}`. These are references; the workspace never holds a secret.
+- A route `value`, `location` and `space` have a `problem`, as in [Inherited values](#inherited-values), or `null`. `space.id` and `space.name` are `null` when `space.yml` is missing.
+- `identity` is `{"ssh": [...], "tls_spki": [...]}` or `null`.
+- `complete` decides the exit code. `problems` counts what `check` would report.
 
 When a command cannot run, `--json` prints
 `{"format": "leyline.error/1", "error": "..."}` and exits with 2. Errors in the
@@ -269,8 +368,9 @@ added. Errors make `check` fail; warnings do not.
 - unit tests in each module;
 - `tests/examples.rs`: every valid schema example passes, and every invalid one fails with the one code listed for it;
 - `tests/workspace.rs`: the fixture workspaces, search, and a source in memory;
+- `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, and every reference that does not resolve on `inheritance-broken`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
-- `leyline-cli/tests/cli.rs`: exit codes, text and JSON output, and terminal control characters.
+- `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, and terminal control characters.
 
 Fixtures are synthetic: made-up UUIDs, `example.com` and the documentation
 address ranges ([ADR 0013](../docs/adr/0013-repository-boundaries.md)).

@@ -16,13 +16,26 @@ enum Snapshot {
                 ("light", .aqua), ("dark", .darkAqua),
                 ("contrast-light", .accessibilityHighContrastAqua), ("contrast-dark", .accessibilityHighContrastDarkAqua),
             ]
+            // The default window, then the same window with the right panel open.
             for (name, appearance) in appearances {
                 NSApp.appearance = NSAppearance(named: appearance)
                 await pause()
-                render(window, folder, "main-\(name)")
+                render(window, folder, "default-\(name)")
             }
+            main.showRightPanel(.info)
+            await pause(0.8)
+            for (name, appearance) in appearances.prefix(2) {
+                NSApp.appearance = NSAppearance(named: appearance)
+                await pause()
+                render(window, folder, "default-panel-\(name)")
+            }
+            main.toggleRightPanel(nil)
+            await pause(0.8)
             NSApp.appearance = NSAppearance(named: .aqua)
 
+            main.openMoreDemoTabs()
+            await pause()
+            render(window, folder, "split")
             main.showRightPanel(.info)
             await pause(0.8)
             render(window, folder, "info-panel")
@@ -52,6 +65,15 @@ enum Snapshot {
             AppState.shared.open(.document("proc-peer"))
             await pause()
             render(window, folder, "reading")
+
+            AppState.shared.openOverview(spaceID: "11111111-1111-4111-8111-111111111102", locationID: nil)
+            await pause(0.8)
+            render(window, folder, "overview-light")
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            await pause()
+            render(window, folder, "overview-dark")
+            NSApp.appearance = NSAppearance(named: .aqua)
+            await pause()
 
             main.toggleReadingLayout(nil)
             await pause(0.8)
@@ -142,8 +164,10 @@ enum SelfTest {
             window.makeKeyAndOrderFront(nil)
             await pause(0.8)
 
-            check(main.area.panes.count == 2, "demo opens two panes side by side")
-            check(main.area.allTabs.count == 3, "demo opens three tabs")
+            check(main.area.panes.count == 1 && main.area.allTabs.count == 1, "the default window shows one session")
+            main.openMoreDemoTabs()
+            await pause()
+            check(main.area.panes.count == 2 && main.area.allTabs.count == 3, "a tab opens beside the first one")
             check(main.split.splitViewItems[2].isCollapsed, "right panel is hidden at start")
 
             // Every menu item has a target in the main window.
@@ -207,6 +231,20 @@ enum SelfTest {
             send(#selector(MainWindowController.toggleReadingLayout(_:)))
             await pause(0.8)
             check(!main.split.splitViewItems[0].isCollapsed && !main.split.splitViewItems[2].isCollapsed, "reading layout restores both")
+
+            // Overview: a space, then one of its locations in the same tab
+            AppState.shared.openOverview(spaceID: "11111111-1111-4111-8111-111111111102", locationID: nil)
+            await pause()
+            let overviews = { TabRegistry.tabs.filter { if case .overview = $0.content { return true }; return false } }
+            check(overviews().count == 1 && main.area.selectedTab?.title.contains("Org A") == true, "selecting a space opens its overview")
+            AppState.shared.openOverview(spaceID: "11111111-1111-4111-8111-111111111102", locationID: "11111111-1111-4111-8111-111111111103")
+            await pause()
+            check(overviews().count == 1 && main.area.selectedTab?.title.contains("Rack") == true, "selecting a location narrows the same overview tab")
+            if let o = overviews().first { AppState.shared.moveToNewWindow(o, at: nil) }
+            await pause()
+            check(overviews().first?.window?.windowController is DetachedWindowController, "an overview can open in its own window")
+            if let o = overviews().first { o.pane?.close(o) }
+            await pause()
 
             // Sheets and palette
             main.reviewPlan(nil)

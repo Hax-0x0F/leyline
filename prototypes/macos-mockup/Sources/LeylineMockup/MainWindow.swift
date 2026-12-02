@@ -70,18 +70,23 @@ final class MainWindowController: SessionWindowController, NSToolbarDelegate {
 
     // MARK: Demo state
 
-    /// Opens a few tabs so that the mock-up shows its parts at once.
+    /// The default window: the tree and one session.
     func openDemoState() {
         guard let r1 = MockData.resourceNamed("router01") else { return }
         AppState.shared.openSession(r1, access: r1.access("ssh"))
+        sidebar.select(resourceID: r1.id)
+        sidebar.focusList()
+    }
+
+    /// More tabs, for the checks: a procedure, and WebFig beside the terminal.
+    func openMoreDemoTabs() {
+        guard let r1 = MockData.resourceNamed("router01") else { return }
         AppState.shared.open(.document("proc-vpn"))
         AppState.shared.openSession(r1, access: r1.access("panel"), beside: true)
         if let first = area.panes.first, let ssh = first.tabs.first {
             first.select(ssh)
             area.activePane = first
         }
-        sidebar.select(resourceID: r1.id)
-        sidebar.focusList()
     }
 
     // MARK: Selection

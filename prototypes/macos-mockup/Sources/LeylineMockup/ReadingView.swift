@@ -64,9 +64,9 @@ final class ReadingViewController: NSViewController, NSTableViewDataSource, NSTa
         ])
         fill(text)
 
-        let sep = NSBox()
-        sep.boxType = .separator
+        let sep = NSView()  // spacing only; no line
         sep.translatesAutoresizingMaskIntoConstraints = false
+        sep.widthAnchor.constraint(equalToConstant: 8).isActive = true
         for sub in [outlineBox, sep, scroll] as [NSView] { v.addSubview(sub) }
         outlineWidth = outlineBox.widthAnchor.constraint(equalToConstant: 190)
         NSLayoutConstraint.activate([
@@ -99,17 +99,15 @@ final class ReadingViewController: NSViewController, NSTableViewDataSource, NSTa
         case .note: kindName = L("Note")
         case .help: kindName = L("Documentation")
         }
-        s.addFullWidth(UI.secondary(kindName.uppercased(with: L10n.locale)))
         let title = UI.wrapping(doc.title, font: .systemFont(ofSize: 24, weight: .bold))
         title.setAccessibilityRole(.staticText)
         s.addFullWidth(title)
         s.addFullWidth(UI.wrapping(doc.summary, font: .systemFont(ofSize: 15), color: .secondaryLabelColor))
         if !doc.meta.isEmpty {
-            let grid = NSGridView(views: doc.meta.map { [UI.secondary($0.0), UI.secondary($0.1)] })
-            grid.rowSpacing = 2
-            grid.columnSpacing = 10
-            grid.translatesAutoresizingMaskIntoConstraints = false
-            s.addArrangedSubview(grid)
+            // One quiet line; the field names are in the tooltip.
+            let line = UI.secondary("\(kindName) · " + doc.meta.map(\.1).joined(separator: " · "))
+            line.toolTip = doc.meta.map { "\($0.0): \($0.1)" }.joined(separator: "\n")
+            s.addFullWidth(line)
         }
         if doc.kind == .note {
             let saved = UI.hstack([
@@ -120,7 +118,7 @@ final class ReadingViewController: NSViewController, NSTableViewDataSource, NSTa
         }
 
         for section in doc.sections {
-            s.setCustomSpacing(18, after: s.arrangedSubviews.last!)
+            s.setCustomSpacing(24, after: s.arrangedSubviews.last!)
             let h = UI.wrapping(section.heading, font: .systemFont(ofSize: 17, weight: .semibold))
             h.setAccessibilityRole(.staticText)
             h.setAccessibilityLabel(Lf("Heading: %@", section.heading))
@@ -147,8 +145,7 @@ final class ReadingViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let related = doc.resourceIDs.compactMap(MockData.resource)
         if !related.isEmpty {
-            s.setCustomSpacing(22, after: s.arrangedSubviews.last!)
-            s.addFullWidth(UI.separator())
+            s.setCustomSpacing(28, after: s.arrangedSubviews.last!)
             let h = UI.wrapping(L("Related Resources"), font: .systemFont(ofSize: 17, weight: .semibold))
             s.addFullWidth(h)
             headings.append(h)

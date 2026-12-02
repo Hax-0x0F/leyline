@@ -14,6 +14,7 @@ enum ClaudeMessage {
 
 struct ClaudeWork: Identifiable {
     let id: String
+    let spaceID: String
     let titleKey: String
     let stateKey: String
     let stateSymbol: String
@@ -24,7 +25,7 @@ struct ClaudeWork: Identifiable {
 enum ClaudeMock {
     static let works: [ClaudeWork] = [
         ClaudeWork(
-            id: "org-a", titleKey: "Org A · WireGuard tunnel on router01",
+            id: "org-a", spaceID: "11111111-1111-4111-8111-111111111102", titleKey: "Org A · WireGuard tunnel on router01",
             stateKey: "Working · SSH diagnosis", stateSymbol: "stethoscope",
             scope: "router01 · reads, SSH diagnosis",
             messages: [
@@ -37,7 +38,7 @@ enum ClaudeMock {
             ]
         ),
         ClaudeWork(
-            id: "org-b", titleKey: "Org B · Backup failed on files01",
+            id: "org-b", spaceID: "11111111-1111-4111-8111-111111111130", titleKey: "Org B · Backup failed on files01",
             stateKey: "Waiting for you · access request", stateSymbol: "hand.raised",
             scope: "files01 · reads",
             messages: [
@@ -47,7 +48,7 @@ enum ClaudeMock {
             ]
         ),
         ClaudeWork(
-            id: "org-a-disk", titleKey: "Org A · Disk space on server01",
+            id: "org-a-disk", spaceID: "11111111-1111-4111-8111-111111111102", titleKey: "Org A · Disk space on server01",
             stateKey: "Finished", stateSymbol: "checkmark.circle",
             scope: "server01 · reads (ended)",
             messages: [
@@ -83,18 +84,21 @@ final class ClaudePanelViewController: NSViewController {
 struct ClaudePanelView: View {
     @Bindable var model: ClaudeModel
 
+    private var stopped: Bool { model.stopped.contains(model.workID) }
+    private var scopeText: String { "\(L("Scope:")) \(L(model.work.scope)) · \(Lf("ends at %@", clockTime(minutesAgo: -428)))" }
+
     var body: some View {
         VStack(spacing: 0) {
             header
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    LazyVStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(model.messages.enumerated()), id: \.offset) { i, m in
                             MessageView(message: m).id(i)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
                 }
                 .onChange(of: model.messages.count) {
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(model.messages.count - 1, anchor: .bottom) }
@@ -104,25 +108,26 @@ struct ClaudePanelView: View {
         }
     }
 
+    /// The work, as a small menu, and its state underneath.
     private var header: some View {
-        let stopped = model.stopped.contains(model.workID)
-        return VStack(alignment: .leading, spacing: 8) {
-            Picker(L("Work"), selection: $model.workID) {
-                ForEach(ClaudeMock.works) { w in
-                    Text(L(w.titleKey)).tag(w.id)
-                }
-                Divider()
-                Text(L("New Work…")).tag("new").disabled(true)
-            }
-            .labelsHidden()
-            .accessibilityLabel(L("Work"))
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Label(stopped ? L("Stopped") : L(model.work.stateKey), systemImage: stopped ? "stop.circle" : model.work.stateSymbol)
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.quaternary.opacity(0.6), in: Capsule())
-                    .help("\(L("Scope:")) \(L(model.work.scope)) · \(Lf("ends at %@", clockTime(minutesAgo: -428)))")
+                Menu {
+                    Picker(L("Work"), selection: $model.workID) {
+                        ForEach(ClaudeMock.works) { w in
+                            Text(L(w.titleKey)).tag(w.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Button(L("New Work…")) {}.disabled(true)
+                } label: {
+                    Text(L(model.work.titleKey)).lineLimit(1).truncationMode(.tail)
+                }
+                .menuStyle(.borderlessButton)
+                .font(.callout.weight(.semibold))
+                .help(L(model.work.titleKey))
+                .accessibilityLabel(Lf("Work: %@", L(model.work.titleKey)))
                 Spacer(minLength: 4)
                 if !stopped && model.work.stateKey != "Finished" {
                     Button {
@@ -131,41 +136,37 @@ struct ClaudePanelView: View {
                         Image(systemName: "stop.fill")
                     }
                     .buttonStyle(.borderless)
+                    .controlSize(.small)
                     .help(L("Stop this work. A command already running on a host may still finish."))
                     .accessibilityLabel(L("Stop"))
                 }
             }
-            Text(verbatim: "\(L(model.work.scope)) · \(Lf("ends at %@", clockTime(minutesAgo: -428)))")
+            Label(stopped ? L("Stopped") : L(model.work.stateKey), systemImage: stopped ? "stop.circle" : model.work.stateSymbol)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .accessibilityLabel("\(L("Scope:")) \(L(model.work.scope)), \(Lf("ends at %@", clockTime(minutesAgo: -428)))")
+                .help(scopeText)
+                .accessibilityLabel("\(stopped ? L("Stopped") : L(model.work.stateKey)). \(scopeText)")
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     private var input: some View {
-        HStack(alignment: .bottom, spacing: 6) {
+        HStack(spacing: 6) {
             TextField(L("Message Claude"), text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
+                .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
                 .onSubmit(send)
             Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill").font(.title2)
+                Image(systemName: "arrow.up.circle.fill").font(.title3)
             }
             .buttonStyle(.borderless)
             .disabled(model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
             .accessibilityLabel(L("Send"))
             .help(L("Send"))
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
-        .padding(10)
+        .padding(12)
     }
 
     private func send() {
@@ -184,17 +185,14 @@ private struct MessageView: View {
     var body: some View {
         switch message {
         case let .user(text):
-            HStack {
-                Spacer(minLength: 30)
-                Text(L(text))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(L("You")): \(L(text))")
+            Text(L(text))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 36)
+                .accessibilityLabel("\(L("You")): \(L(text))")
 
         case let .claude(text):
             Text(L(text))
@@ -203,24 +201,21 @@ private struct MessageView: View {
                 .accessibilityLabel("\(L("Claude")): \(L(text))")
 
         case let .diagnosis(resource, command, lines):
-            card {
+            VStack(alignment: .leading, spacing: 4) {
                 Label(Lf("Ran on %@", resource), systemImage: "stethoscope")
-                    .font(.caption.weight(.medium))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help(Lf("SSH diagnosis on %@, over Claude's own connection", resource))
                 code(command)
-                Text(Lf("%d lines of output", lines)).font(.caption).foregroundStyle(.secondary)
             }
+            .help("\(Lf("SSH diagnosis on %@, over Claude's own connection", resource)) · \(Lf("%d lines of output", lines))")
 
         case let .suggestion(command, reason, resourceID):
-            card {
+            VStack(alignment: .leading, spacing: 6) {
                 code(command)
                 HStack(alignment: .firstTextBaseline) {
                     Text(L(reason)).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
                     Button(L("Insert")) { showInsert = true }
-                        .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .help(L("Insert this command in a terminal without pressing Return"))
                         .accessibilityLabel(Lf("Insert %@", command))
@@ -231,37 +226,26 @@ private struct MessageView: View {
             }
 
         case let .plan(title, steps):
-            card {
-                Label(L(title), systemImage: "checklist").fontWeight(.medium)
+            HStack(alignment: .firstTextBaseline) {
+                Label(L(title), systemImage: "checklist")
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Text(Lf("%d steps · 1 destructive", steps)).font(.callout).foregroundStyle(.secondary)
-                    Spacer(minLength: 6)
-                    Button(L("Review Plan…")) { AppState.shared.main?.reviewPlan(nil) }
-                        .controlSize(.small)
-                }
+                    .help(Lf("%d steps · 1 destructive", steps))
+                Spacer(minLength: 6)
+                Button(L("Review Plan…")) { AppState.shared.main?.reviewPlan(nil) }
+                    .controlSize(.small)
             }
 
         case let .request(text, resource):
-            card {
+            HStack(alignment: .firstTextBaseline) {
                 Label(L(text), systemImage: "hand.raised")
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Text(L("Reads only")).font(.callout).foregroundStyle(.secondary)
-                    Spacer(minLength: 6)
-                    Button(granted ? Lf("%@ added", resource) : Lf("Add %@", resource)) { granted = true }
-                        .controlSize(.small)
-                        .disabled(granted)
-                }
+                    .help(L("Reads only"))
+                Spacer(minLength: 6)
+                Button(granted ? Lf("%@ added", resource) : Lf("Add %@", resource)) { granted = true }
+                    .controlSize(.small)
+                    .disabled(granted)
             }
         }
-    }
-
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) { content() }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func code(_ command: String) -> some View {
@@ -269,7 +253,6 @@ private struct MessageView: View {
             .font(.system(.callout, design: .monospaced))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(Lf("Command: %@", command))
     }
 }

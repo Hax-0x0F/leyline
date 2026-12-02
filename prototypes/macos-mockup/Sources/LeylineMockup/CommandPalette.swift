@@ -1,5 +1,10 @@
 import AppKit
 
+/// A borderless panel that can still take keyboard input.
+final class PalettePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 /// Open Quickly (⌘K): find and open resources, sessions, procedures and notes.
 @MainActor
 final class CommandPalette: NSObject, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
@@ -25,7 +30,15 @@ final class CommandPalette: NSObject, NSSearchFieldDelegate, NSTableViewDataSour
                 items.append(Item(title: "\(r.name) — \(L(a.titleKey))", detail: "\(p.space) · \(r.address)", symbol: a.proto.symbol, content: .session(resourceID: r.id, accessID: a.id)))
             }
         }
-        for d in MockData.docs {
+        for w in MockData.workspaces {
+            for s in w.spaces {
+                items.append(Item(title: Lf("%@ Overview", s.name), detail: w.name, symbol: "square.3.layers.3d", content: .overview(spaceID: s.id, locationID: nil)))
+                for l in s.locations {
+                    items.append(Item(title: Lf("%@ Overview", l.name), detail: s.name, symbol: "building.2", content: .overview(spaceID: s.id, locationID: l.id)))
+                }
+            }
+        }
+        for d in MockData.docs where d.markdown == nil {
             let kind = d.kind == .procedure ? L("Procedure") : L("Note")
             items.append(Item(title: d.title, detail: kind, symbol: d.kind == .procedure ? "list.number" : "note.text", content: .document(d.id)))
         }
@@ -55,39 +68,43 @@ final class CommandPalette: NSObject, NSSearchFieldDelegate, NSTableViewDataSour
     private func close() { panel?.orderOut(nil) }
 
     private func makePanel() -> NSPanel {
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 380), styleMask: [.titled, .fullSizeContentView, .closable], backing: .buffered, defer: false)
+        let p = PalettePanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 360), styleMask: [.borderless], backing: .buffered, defer: false)
         p.title = L("Open Quickly")
-        p.titlebarAppearsTransparent = true
-        p.titleVisibility = .hidden
-        p.standardWindowButton(.closeButton)?.isHidden = true
-        p.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        p.standardWindowButton(.zoomButton)?.isHidden = true
-        p.isMovableByWindowBackground = true
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
         p.hidesOnDeactivate = true
         p.isReleasedWhenClosed = false
         p.level = .floating
         p.delegate = self
+        p.setAccessibilitySubrole(.dialog)
 
-        let effect = NSVisualEffectView()
-        effect.material = .menu
-        effect.state = .active
-        p.contentView = effect
+        // A floating control above the content, which the system has no
+        // standard view for, so it gets Liquid Glass itself.
+        let glass = NSGlassEffectView()
+        glass.cornerRadius = 24
+        let content = NSView()
+        glass.contentView = content
+        p.contentView = glass
 
         field.placeholderString = L("Find a resource, procedure or note")
         field.font = .systemFont(ofSize: 18)
         field.controlSize = .large
+        field.isBordered = false
         field.focusRingType = .none
+        field.drawsBackground = false
         field.delegate = self
         field.sendsSearchStringImmediately = true
         field.target = self
         field.action = #selector(searchChanged)
         field.setAccessibilityLabel(L("Open Quickly"))
+        field.toolTip = L("↩ Open   ⌥↩ Open Beside   ⌘↩ Open in New Window   esc Close")
         field.translatesAutoresizingMaskIntoConstraints = false
 
         table.addTableColumn(NSTableColumn(identifier: .init("item")))
         table.headerView = nil
         table.style = .inset
-        table.rowHeight = 36
+        table.rowHeight = 34
         table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
@@ -98,21 +115,18 @@ final class CommandPalette: NSObject, NSSearchFieldDelegate, NSTableViewDataSour
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
-        let hint = UI.secondary(L("↩ Open   ⌥↩ Open Beside   ⌘↩ Open in New Window   esc Close"))
-        for v in [field, scroll, hint] as [NSView] { effect.addSubview(v) }
+        for v in [field, scroll] as [NSView] { content.addSubview(v) }
         NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: effect.topAnchor, constant: 18),
-            field.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 14),
-            field.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -14),
+            field.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 18),
+            field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
             scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 10),
-            scroll.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
-            hint.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
-            hint.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 16),
-            hint.trailingAnchor.constraint(lessThanOrEqualTo: effect.trailingAnchor, constant: -16),
-            hint.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -8),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 6),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
+            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
         ])
         return p
     }

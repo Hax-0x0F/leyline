@@ -144,13 +144,6 @@ enum UI {
         return s
     }
 
-    static func separator() -> NSBox {
-        let b = NSBox()
-        b.boxType = .separator
-        b.translatesAutoresizingMaskIntoConstraints = false
-        return b
-    }
-
     static func spacer() -> NSView {
         let v = NSView()
         v.translatesAutoresizingMaskIntoConstraints = false
@@ -159,25 +152,17 @@ enum UI {
         return v
     }
 
-    /// A command in a monospaced, selectable block. Long commands wrap at any
+    /// A command in monospaced, selectable text. Long commands wrap at any
     /// character and keep every character.
     static func code(_ text: String) -> NSView {
-        let box = RoundedBackgroundView(color: .quaternaryLabelColor.withAlphaComponent(0.18))
         let t = NSTextField(wrappingLabelWithString: text)
-        t.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize - 1, weight: .regular)
+        t.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         t.isSelectable = true
         t.lineBreakMode = .byCharWrapping
         t.translatesAutoresizingMaskIntoConstraints = false
         t.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         t.setAccessibilityLabel(Lf("Command: %@", text))
-        box.addSubview(t)
-        NSLayoutConstraint.activate([
-            t.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 8),
-            t.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -8),
-            t.topAnchor.constraint(equalTo: box.topAnchor, constant: 6),
-            t.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -6),
-        ])
-        return box
+        return t
     }
 }
 
@@ -187,32 +172,6 @@ extension NSStackView {
     func addFullWidth(_ v: NSView) {
         addArrangedSubview(v)
         v.widthAnchor.constraint(equalTo: widthAnchor, constant: -(edgeInsets.left + edgeInsets.right)).isActive = true
-    }
-}
-
-final class RoundedBackgroundView: NSView {
-    var color: NSColor { didSet { needsDisplay = true } }
-    var borderColor: NSColor?
-    var radius: CGFloat = 6
-
-    init(color: NSColor, border: NSColor? = nil) {
-        self.color = color
-        self.borderColor = border
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-        color.setFill()
-        path.fill()
-        if let borderColor {
-            borderColor.setStroke()
-            path.lineWidth = 1
-            path.stroke()
-        }
     }
 }
 

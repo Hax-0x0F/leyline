@@ -52,14 +52,17 @@ final class RightPanelViewController: NSViewController {
         pin(placeholder, to: container)
 
         let top = UI.hstack([handle, segments, menuButton], spacing: 4)
-        for sub in [top, UI.separator(), container] as [NSView] { v.addSubview(sub) }
+        let gap = NSView()  // spacing only; no line
+        gap.translatesAutoresizingMaskIntoConstraints = false
+        for sub in [top, gap, container] as [NSView] { v.addSubview(sub) }
         let sep = v.subviews[1]
         NSLayoutConstraint.activate([
             top.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor, constant: 6),
             top.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 8),
             top.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -8),
             menuButton.widthAnchor.constraint(equalToConstant: 30),
-            sep.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 6),
+            sep.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 4),
+            sep.heightAnchor.constraint(equalToConstant: 0),
             sep.leadingAnchor.constraint(equalTo: v.leadingAnchor),
             sep.trailingAnchor.constraint(equalTo: v.trailingAnchor),
             container.topAnchor.constraint(equalTo: sep.bottomAnchor),
@@ -240,151 +243,149 @@ struct InfoPanelView: View {
 
     var body: some View {
         if let r = model.resource {
-            ScrollView {
-                InfoContent(resource: r).padding(14)
-            }
+            InfoContent(resource: r).id(r.id)
         } else {
-            ContentUnavailableView(L("No Selection"), systemImage: "info.circle", description: Text(L("Choose a resource to see its data.")))
+            ContentUnavailableView(L("No Selection"), systemImage: "info.circle")
         }
     }
 }
 
+/// Section headers only; each section opens on demand and stays as it was left.
 private struct InfoContent: View {
     let resource: Resource
+    @AppStorage("LeylineMockupInfoData") private var showData = false
+    @AppStorage("LeylineMockupInfoAccess") private var showAccess = false
+    @AppStorage("LeylineMockupInfoNotes") private var showNotes = false
+    @AppStorage("LeylineMockupInfoProcedures") private var showProcedures = false
+    @AppStorage("LeylineMockupInfoHistory") private var showHistory = false
+    @AppStorage("LeylineMockupInfoRelated") private var showRelated = false
 
     var body: some View {
         let r = resource
         let path = MockData.path(of: r.id)
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: r.kind.symbol).font(.title2).foregroundStyle(.secondary)
-                    .accessibilityLabel(L(r.kind.nameKey))
-                VStack(alignment: .leading, spacing: 2) {
+        List {
+            VStack(alignment: .leading, spacing: 4) {
+                Label {
                     Text(verbatim: r.name).font(.title3.weight(.semibold))
-                    Text(verbatim: ([path.space] + [path.location].compactMap { $0 }).joined(separator: " › "))
-                        .font(.callout).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: r.kind.symbol).accessibilityLabel(L(r.kind.nameKey))
                 }
+                Text(verbatim: ([path.space] + [path.location].compactMap { $0 }).joined(separator: " › "))
+                    .foregroundStyle(.secondary)
+                statusLine(r)
             }
-            statusLine(r)
+            .padding(.vertical, 6)
 
-            section(L("Data")) {
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
-                    row(L("Type"), L(r.kind.nameKey))
-                    row(L("Platform"), r.platform)
-                    if let v = r.version { row(L("Version"), v) }
-                    row(L("Address"), r.address)
-                    row(L("Route"), r.routeName)
-                    ForEach(r.facts, id: \.0) { row($0.0, $0.1) }
-                }
+            Section(isExpanded: $showData) {
+                row(L("Type"), L(r.kind.nameKey))
+                row(L("Platform"), r.platform)
+                if let v = r.version { row(L("Version"), v) }
+                row(L("Address"), r.address)
+                row(L("Route"), r.routeName)
+                ForEach(r.facts, id: \.0) { row($0.0, $0.1) }
+            } header: {
+                Text(L("Data"))
             }
 
-            section(L("Accesses")) {
+            Section(isExpanded: $showAccess) {
                 ForEach(r.accesses, id: \.id) { a in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: a.proto.symbol).foregroundStyle(.secondary).frame(width: 18)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 4) {
-                                Text(L(a.titleKey)).fontWeight(.medium)
-                                if a.emergency {
-                                    Label(L("Emergency"), systemImage: "exclamationmark.octagon")
-                                        .font(.caption.weight(.semibold)).foregroundStyle(.red)
-                                }
-                            }
-                            Text(verbatim: a.account)
-                                .font(.caption).foregroundStyle(.secondary)
-                                .help("\(a.account) · \(L(a.accountKindKey)) · \(L(a.methodKey))")
+                    HStack {
+                        Label(L(a.titleKey), systemImage: a.proto.symbol)
+                        if a.emergency {
+                            Text(L("Emergency")).foregroundStyle(.red)
                         }
-                        Spacer(minLength: 4)
+                        Spacer()
                         if a.proto != .mcp {
                             Button(L("Open")) { AppState.shared.openSession(r, access: a) }
                                 .controlSize(.small)
                                 .accessibilityLabel(Lf("Open %@ for %@", L(a.titleKey), r.name))
                         }
                     }
-                    .accessibilityElement(children: .combine)
+                    .help("\(a.account) · \(L(a.accountKindKey)) · \(L(a.methodKey))")
                 }
+            } header: {
+                header(L("Accesses"), r.accesses.count)
             }
 
-            docSection(L("Notes"), ids: r.noteIDs, empty: L("No notes yet."))
-            docSection(L("Procedures"), ids: r.procedureIDs, empty: L("No procedures match this resource."))
+            docSection(L("Notes"), ids: r.noteIDs, expanded: $showNotes, empty: L("No notes yet."))
+            docSection(L("Procedures"), ids: r.procedureIDs, expanded: $showProcedures, empty: L("No procedures match this resource."))
 
-            section(L("History")) {
-                if r.events.isEmpty {
-                    Text(L("No recorded changes.")).foregroundStyle(.secondary)
-                }
+            Section(isExpanded: $showHistory) {
+                if r.events.isEmpty { Text(L("No recorded changes.")).foregroundStyle(.secondary) }
                 ForEach(r.events, id: \.summaryKey) { e in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(L(e.summaryKey)).fixedSize(horizontal: false, vertical: true)
-                        Text(verbatim: "\(e.date) · \(L(e.sourceKey))").font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L(e.summaryKey))
+                        Text(verbatim: e.date).font(.caption).foregroundStyle(.secondary)
                     }
+                    .help(L(e.sourceKey))
                     .accessibilityElement(children: .combine)
                 }
+            } header: {
+                header(L("History"), r.events.count)
             }
 
             if !r.related.isEmpty {
-                section(L("Related")) {
+                Section(isExpanded: $showRelated) {
                     ForEach(r.related, id: \.resourceID) { link in
                         if let other = MockData.resource(link.resourceID) {
-                            HStack(spacing: 4) {
-                                Text(L(link.relationKey)).foregroundStyle(.secondary)
-                                Button(other.name) { AppState.shared.main?.showInfo(for: other) }
-                                    .buttonStyle(.link)
+                            Button {
+                                AppState.shared.main?.showInfo(for: other)
+                            } label: {
+                                Label(other.name, systemImage: other.kind.symbol)
                             }
+                            .buttonStyle(.plain)
+                            .help(L(link.relationKey))
                         }
                     }
+                } header: {
+                    header(L("Related"), r.related.count)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
     }
 
+    private func header(_ title: String, _ count: Int) -> some View {
+        Text(title).help(Lf("%d items", count))
+    }
+
+    /// Warnings and route problems stay visible as text.
     @ViewBuilder
     private func statusLine(_ r: Resource) -> some View {
         switch SidebarViewController.status(of: r) {
         case let .warning(key):
             Label(Lf("Warning: %@", L(key)), systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.primary)
                 .symbolRenderingMode(.multicolor)
         case .routeProblem:
             Label(L("Route not confirmed"), systemImage: "xmark.octagon.fill")
-                .help(L("192.0.2.0/24 is also in VPN A, and the system would use VPN A."))
                 .symbolRenderingMode(.multicolor)
-                .fixedSize(horizontal: false, vertical: true)
-        case .sessionOpen:
-            Label(L("Session open"), systemImage: "bolt.horizontal.circle.fill").foregroundStyle(.secondary)
-        case .none:
+                .help(L("192.0.2.0/24 is also in VPN A, and the system would use VPN A."))
+        default:
             EmptyView()
         }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
     private func row(_ label: String, _ value: String) -> some View {
-        GridRow {
-            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-            Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        LabeledContent(label) {
+            Text(verbatim: value).textSelection(.enabled)
         }
     }
 
-    private func docSection(_ title: String, ids: [String], empty: String) -> some View {
-        section(title) {
-            let docs = ids.compactMap(MockData.doc)
+    private func docSection(_ title: String, ids: [String], expanded: Binding<Bool>, empty: String) -> some View {
+        let docs = ids.compactMap { MockData.doc($0) }
+        return Section(isExpanded: expanded) {
             if docs.isEmpty { Text(empty).foregroundStyle(.secondary) }
             ForEach(docs, id: \.id) { d in
                 Button {
                     AppState.shared.open(.document(d.id))
                 } label: {
                     Label(d.title, systemImage: d.kind == .procedure ? "list.number" : "note.text")
-                        .multilineTextAlignment(.leading)
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.plain)
             }
+        } header: {
+            header(title, docs.count)
         }
     }
 }

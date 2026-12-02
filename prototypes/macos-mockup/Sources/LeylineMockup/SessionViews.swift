@@ -101,22 +101,9 @@ final class PlaceholderView: NSView {
             let field = UI.label(address, font: .systemFont(ofSize: NSFont.smallSystemFontSize), color: .secondaryLabelColor)
             field.isSelectable = true
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let pill = UI.hstack([lock, field], spacing: 5)
-            pill.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 12)
-            let bg = RoundedBackgroundView(color: .quaternaryLabelColor.withAlphaComponent(0.12))
-            bg.radius = 11
-            bg.addSubview(pill)
-            pin(pill, to: bg)
-            let holder = NSView()
-            holder.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(bg)
-            NSLayoutConstraint.activate([
-                bg.topAnchor.constraint(equalTo: holder.topAnchor, constant: 8),
-                bg.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -4),
-                bg.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
-                bg.leadingAnchor.constraint(greaterThanOrEqualTo: holder.leadingAnchor, constant: 12),
-            ])
-            top = [holder]
+            let line = UI.hstack([lock, field], spacing: 5)
+            line.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 4, right: 14)
+            top = [line]
         }
         let icon = UI.symbol(symbol, label: nil, color: .quaternaryLabelColor, pointSize: 40, weight: .ultraLight)
         let t = UI.wrapping(title, font: .systemFont(ofSize: 15, weight: .semibold), color: .secondaryLabelColor)
@@ -152,69 +139,75 @@ final class PlaceholderView: NSView {
 
 // MARK: - Status strip (SwiftUI)
 
-/// Load, memory, disk, uptime and the time of the last reading, with symbols
-/// instead of words. Each value has a full label for VoiceOver and a tooltip.
-/// A warning has a symbol and text; an old value is grey and shows its time.
+/// One short line under the session: a warning if there is one, otherwise one or
+/// two values, and the time of the reading. Every reading is in the tooltip and
+/// in a popover on click. Problems with the route or the reading stay visible
+/// as text, because they matter for safety.
 struct StatusStrip: View {
     let data: StatusStripData
     let resource: Resource
     let access: Access
+    @State private var showAll = false
 
     private static let symbols = ["CPU": "cpu", "Load": "gauge.with.dots.needle.33percent", "Memory free": "memorychip", "Memory available": "memorychip", "Disk": "internaldrive", "Uptime": "power"]
 
-    var body: some View {
-        Group {
-            if data.unsupported {
-                row([], note: L("No statistics for this device type"))
-            } else if data.readings.isEmpty {
-                row([], note: L("No reviewed read for this device yet"))
-            } else {
-                // The widest row that fits. Warnings and the reading time stay longest.
-                ViewThatFits(in: .horizontal) {
-                    row(data.readings)
-                    row(data.readings.filter { $0.labelKey != "Uptime" })
-                    row(data.readings.filter { $0.warningKey != nil || $0.labelKey == "Disk" || $0.labelKey == "CPU" || $0.labelKey == "Load" })
-                    row(data.readings.filter { $0.warningKey != nil || $0.labelKey == "Disk" })
-                    row(data.readings.filter { $0.warningKey != nil })
-                }
-            }
-        }
-        .lineLimit(1)
-        .font(.callout)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("Status"))
+    private var routeOK: Bool { !resource.status.isRouteProblem }
+    private var warnings: [Reading] { data.readings.filter { $0.warningKey != nil } }
+    private var summary: [Reading] {
+        if !warnings.isEmpty { return warnings }
+        return data.readings.filter { $0.labelKey == "CPU" || $0.labelKey == "Load" || $0.labelKey == "Disk" }
     }
 
-    private func row(_ list: [Reading], note: String? = nil) -> some View {
-        HStack(spacing: 14) {
-            if let note {
-                Text(note).foregroundStyle(.secondary)
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: routeOK ? "checkmark.shield" : "exclamationmark.shield.fill")
+                .foregroundStyle(routeOK ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                .help(trustText)
+                .accessibilityLabel(trustText)
+            if !routeOK {
+                Text(L("Route not confirmed")).foregroundStyle(.red).fixedSize()
             }
-            ForEach(list, id: \.labelKey) { reading($0).fixedSize() }
-            Spacer(minLength: 8)
             if access.emergency {
                 Label(L("Emergency access"), systemImage: "exclamationmark.octagon.fill")
                     .foregroundStyle(.red)
                     .fixedSize()
             }
-            trust.fixedSize()
+            if data.unsupported {
+                Text(L("No statistics for this device type")).foregroundStyle(.secondary)
+            } else if data.readings.isEmpty {
+                Text(L("No reviewed read for this device yet")).foregroundStyle(.secondary)
+            } else {
+                Button { showAll.toggle() } label: {
+                    HStack(spacing: 12) {
+                        ForEach(summary, id: \.labelKey) { reading($0) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .help(allReadingsText)
+                .accessibilityHint(L("Shows every reading"))
+                .popover(isPresented: $showAll, arrowEdge: .top) { allReadings }
+            }
+            Spacer(minLength: 8)
             if let f = data.failureKey {
-                Label(clockTime(minutesAgo: data.minutesAgo), systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                Text(L(f)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(L(f))
+            }
+            if !data.unsupported && !data.readings.isEmpty {
+                Text(clockTime(minutesAgo: data.minutesAgo))
+                    .foregroundStyle(data.stale ? .tertiary : .secondary)
                     .monospacedDigit()
                     .fixedSize()
-                    .help("\(Lf("Last reading %@", clockTime(minutesAgo: data.minutesAgo))). \(L(f))")
-                    .accessibilityLabel("\(Lf("Last reading %@", clockTime(minutesAgo: data.minutesAgo))). \(L(f))")
-            } else if note == nil {
-                readTime
+                    .accessibilityLabel(data.stale ? Lf("Last reading %@", clockTime(minutesAgo: data.minutesAgo)) : Lf("Read at %@", clockTime(minutesAgo: data.minutesAgo)))
             }
         }
+        .lineLimit(1)
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Status"))
     }
 
-    @ViewBuilder
     private func reading(_ r: Reading) -> some View {
         HStack(spacing: 4) {
             Image(systemName: r.warningKey != nil ? "exclamationmark.triangle.fill" : (Self.symbols[r.labelKey] ?? "circle"))
@@ -222,42 +215,58 @@ struct StatusStrip: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(r.value).monospacedDigit()
-                .fontWeight(r.warningKey != nil ? .semibold : .regular)
                 .foregroundStyle(r.stale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
             if let w = r.warningKey {
-                Text(L(w)).foregroundStyle(.primary)
+                Text(L(w))
             }
         }
-        .help(accessibilityText(r))
+        .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText(r))
+        .accessibilityLabel(text(r))
     }
 
-    private func accessibilityText(_ r: Reading) -> String {
+    private var allReadings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(data.readings, id: \.labelKey) { r in
+                    GridRow {
+                        Label(L(r.labelKey), systemImage: Self.symbols[r.labelKey] ?? "circle")
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text(r.value).monospacedDigit()
+                                .foregroundStyle(r.stale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                            if let w = r.warningKey {
+                                Label(L(w), systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(text(r))
+                }
+            }
+            Text(data.stale ? Lf("Last reading %@", clockTime(minutesAgo: data.minutesAgo)) : Lf("Read at %@", clockTime(minutesAgo: data.minutesAgo)))
+                .foregroundStyle(.secondary)
+            Text(L("Read by Leyline over its own connection, every 5 minutes while the session is open. The server sees a second login."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 300)
+    }
+
+    private func text(_ r: Reading) -> String {
         var s = "\(L(r.labelKey)) \(r.value)"
         if let w = r.warningKey { s += ", " + Lf("warning: %@", L(w)) }
         if r.stale { s += ", " + Lf("old value from %@", clockTime(minutesAgo: data.minutesAgo)) }
         return s
     }
 
-    /// Route and identity, as one symbol with the details in its tooltip.
-    private var trust: some View {
-        let ok = !resource.status.isRouteProblem
-        let identity = access.proto == .web ? L("TLS identity confirmed") : L("Host key confirmed")
-        let text = ok ? "\(Lf("Route: %@", resource.routeName)) · \(L("Route and peer confirmed")) · \(identity)" : L("Route not confirmed")
-        return Image(systemName: ok ? "checkmark.shield" : "exclamationmark.shield.fill")
-            .foregroundStyle(ok ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
-            .help(text)
-            .accessibilityLabel(text)
-    }
+    private var allReadingsText: String { data.readings.map(text).joined(separator: "\n") }
 
-    private var readTime: some View {
-        Text(clockTime(minutesAgo: data.minutesAgo))
-            .foregroundStyle(.tertiary)
-            .monospacedDigit()
-            .fixedSize()
-            .help(L("Read by Leyline over its own connection, every 5 minutes while the session is open. The server sees a second login."))
-            .accessibilityLabel(Lf("Read at %@", clockTime(minutesAgo: data.minutesAgo)))
+    private var trustText: String {
+        let identity = access.proto == .web ? L("TLS identity confirmed") : L("Host key confirmed")
+        return routeOK ? "\(Lf("Route: %@", resource.routeName)) · \(L("Route and peer confirmed")) · \(identity)" : L("Route not confirmed")
     }
 }
 
@@ -279,9 +288,7 @@ struct InsertConfirmView: View {
             Text(command)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
-                .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel(Lf("Command: %@", command))
             if terminals.isEmpty {
                 Text(L("No terminal is open. Open an SSH session first."))

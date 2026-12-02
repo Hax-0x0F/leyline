@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ Overview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Overview"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przegląd: %@"
+          }
+        }
+      }
+    },
     "%@ added": {
       "localizations": {
         "en": {
@@ -77,6 +93,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, port %@"
+          }
+        }
+      }
+    },
+    "%d items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d items"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d elementy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d elementów"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d element"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d elementu"
+                }
+              }
+            }
           }
         }
       }
@@ -185,6 +253,58 @@
         }
       }
     },
+    "%d pieces of work with Claude": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d piece of work with Claude"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d pieces of work with Claude"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d prace z Claude"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d prac z Claude"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d praca z Claude"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d pracy z Claude"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%d steps · 1 destructive": {
       "localizations": {
         "en": {
@@ -230,6 +350,58 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%d kroku · 1 niszczący"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%d warnings": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d warning"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d warnings"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d ostrzeżenia"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d ostrzeżeń"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d ostrzeżenie"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d ostrzeżenia"
                 }
               }
             }
@@ -713,22 +885,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wybierz Sesja › Poproś Claude o pomoc albo Sesja › Przejrzyj plan."
-          }
-        }
-      }
-    },
-    "Choose a resource to see its data.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a resource to see its data."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz zasób, aby zobaczyć jego dane."
           }
         }
       }
@@ -1981,6 +2137,22 @@
         }
       }
     },
+    "Links are not opened in this mock-up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links are not opened in this mock-up"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta makieta nie otwiera linków"
+          }
+        }
+      }
+    },
     "Linux server": {
       "localizations": {
         "en": {
@@ -2269,6 +2441,22 @@
         }
       }
     },
+    "Needs Attention": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Attention"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wymaga uwagi"
+          }
+        }
+      }
+    },
     "Network storage": {
       "localizations": {
         "en": {
@@ -2537,6 +2725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Żadna nie jest teraz otwarta."
+          }
+        }
+      }
+    },
+    "None yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeszcze brak."
           }
         }
       }
@@ -2989,6 +3193,22 @@
         }
       }
     },
+    "Overview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overview"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przegląd"
+          }
+        }
+      }
+    },
     "Panel": {
       "localizations": {
         "en": {
@@ -3289,6 +3509,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Powód"
+          }
+        }
+      }
+    },
+    "Recent Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnie zmiany"
           }
         }
       }
@@ -4013,6 +4249,22 @@
         }
       }
     },
+    "Show All (%d)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All (%d)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż wszystko (%d)"
+          }
+        }
+      }
+    },
     "Show Info": {
       "localizations": {
         "en": {
@@ -4025,6 +4277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pokaż informacje"
+          }
+        }
+      }
+    },
+    "Show Less": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Less"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż mniej"
           }
         }
       }
@@ -4141,6 +4409,22 @@
         }
       }
     },
+    "Shows every reading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows every reading"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokazuje wszystkie odczyty"
+          }
+        }
+      }
+    },
     "Source": {
       "localizations": {
         "en": {
@@ -4185,6 +4469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Podziel w prawo"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
           }
         }
       }
@@ -4905,6 +5205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Praca"
+          }
+        }
+      }
+    },
+    "Work: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Praca: %@"
           }
         }
       }

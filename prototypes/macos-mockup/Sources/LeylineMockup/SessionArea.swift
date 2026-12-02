@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 // The session area: editor-style tabs in one or more side-by-side panes.
 // Tabs can be dragged between panes, to a pane's edge to split it, to another
@@ -24,6 +25,7 @@ enum TabContent: Equatable {
     case session(resourceID: String, accessID: String)
     case document(String)
     case panel(PanelKind)
+    case overview(spaceID: String, locationID: String?)
 }
 
 @MainActor
@@ -41,7 +43,7 @@ final class SessionTab: NSObject {
         switch content {
         case let .session(rid, _): MockData.resource(rid)
         case let .document(did): MockData.doc(did)?.resourceIDs.first.flatMap(MockData.resource)
-        case .panel: nil
+        case .panel, .overview: nil
         }
     }
 
@@ -59,6 +61,10 @@ final class SessionTab: NSObject {
             return "\(r.name) — \(L(a.titleKey))"
         case let .document(did): return MockData.doc(did)?.title ?? "?"
         case let .panel(kind): return L(kind.titleKey)
+        case let .overview(sid, lid):
+            let space = MockData.space(sid)?.1
+            let name = space?.locations.first { $0.id == lid }?.name ?? space?.name ?? "?"
+            return Lf("%@ Overview", name)
         }
     }
 
@@ -72,6 +78,7 @@ final class SessionTab: NSObject {
             default: "book"
             }
         case let .panel(kind): kind.symbol
+        case let .overview(_, lid): lid == nil ? "square.3.layers.3d" : "building.2"
         }
     }
 
@@ -85,10 +92,14 @@ final class SessionTab: NSObject {
             default: L("Documentation")
             }
         case .panel: L("Panel")
+        case .overview: L("Overview")
         }
     }
 
     var subtitle: String {
+        if case let .overview(sid, lid) = content, let (w, s) = MockData.space(sid) {
+            return lid == nil ? w.name : "\(w.name) › \(s.name)"
+        }
         guard let r = resource else { return "" }
         let p = MockData.path(of: r.id)
         return [p.space, p.location].compactMap { $0 }.joined(separator: " › ")
@@ -101,6 +112,7 @@ final class SessionTab: NSObject {
         case .session: made = SessionViewController(tab: self)
         case let .document(did): made = ReadingViewController(doc: MockData.doc(did)!)
         case let .panel(kind): made = AppState.shared.panels.controller(kind)
+        case let .overview(sid, lid): made = NSHostingController(rootView: OverviewView(spaceID: sid, locationID: lid))
         }
         controller = made
         return made
@@ -503,7 +515,7 @@ final class PaneContentView: NSView {
     private func show(_ z: DropZone?) {
         zone = z
         guard let z else { overlay.isHidden = true; return }
-        var r = bounds.insetBy(dx: 6, dy: 6)
+        var r = bounds
         switch z {
         case .leading: r.size.width = r.width / 2
         case .trailing: r.origin.x += r.width / 2; r.size.width = r.width / 2
@@ -535,12 +547,8 @@ final class PaneContentView: NSView {
 
 final class DropOverlayView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
-        NSColor.controlAccentColor.withAlphaComponent(0.15).setFill()
-        path.fill()
-        NSColor.controlAccentColor.setStroke()
-        path.lineWidth = 2
-        path.stroke()
+        NSColor.selectedContentBackgroundColor.withAlphaComponent(0.2).setFill()
+        bounds.fill()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -571,7 +579,7 @@ final class TabBarView: NSView {
     private let overflow = NSPopUpButton(frame: .zero, pullsDown: true)
     private let indicator = NSView()
     private var dropIndex: Int?
-    static let height: CGFloat = 34
+    static let height: CGFloat = 36
 
     var isActivePane = false {
         didSet { for case let item as TabItemView in stack.arrangedSubviews { item.isActivePane = isActivePane } }
@@ -583,8 +591,9 @@ final class TabBarView: NSView {
         heightAnchor.constraint(equalToConstant: Self.height).isActive = true
 
         stack.orientation = .horizontal
-        stack.spacing = 2
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        stack.spacing = 4
+        stack.alignment = .centerY
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
@@ -727,104 +736,78 @@ final class TabBarView: NSView {
 
 // MARK: - Tab item
 
+/// One tab: a standard push-on button, so the system draws the hover and the
+/// selected state. While the pointer is over it, its symbol becomes a close
+/// button. It can be dragged to another pane, a pane's edge or out of the window.
 @MainActor
-final class TabItemView: NSView, NSDraggingSource {
+final class TabItemView: NSButton, NSDraggingSource {
     let tab: SessionTab
     private weak var bar: TabBarView?
-    private let icon: NSImageView
-    private let title: NSTextField
-    private let closeButton: NSButton
-    private var hovering = false { didSet { updateClose() } }
+    private var hovering = false { didSet { updateImage() } }
     private var downPoint: NSPoint?
+    private var downOnClose = false
 
-    var isSelected = false { didSet { needsDisplay = true; updateText(); updateClose() } }
-    var isActivePane = false { didSet { needsDisplay = true } }
+    var isSelected = false { didSet { state = isSelected ? .on : .off; updateImage() } }
+    var isActivePane = false { didSet { contentTintColor = isActivePane ? nil : .secondaryLabelColor } }
 
     init(tab: SessionTab, bar: TabBarView) {
         self.tab = tab
         self.bar = bar
-        icon = UI.symbol(tab.symbol, label: nil, color: .secondaryLabelColor, pointSize: 12)
-        title = UI.label(tab.title, font: .systemFont(ofSize: NSFont.systemFontSize - 1))
-        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: L("Close Tab"))!, target: nil, action: nil)
         super.init(frame: .zero)
+        setButtonType(.pushOnPushOff)
+        bezelStyle = .accessoryBarAction
+        controlSize = .regular
+        title = tab.title
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        lineBreakMode = .byTruncatingTail
         translatesAutoresizingMaskIntoConstraints = false
-        closeButton.isBordered = false
-        closeButton.bezelStyle = .accessoryBarAction
-        closeButton.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
-        closeButton.target = self
-        closeButton.action = #selector(closeClicked)
-        closeButton.toolTip = L("Close Tab")
-        closeButton.refusesFirstResponder = true
-        title.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
-        title.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        for v in [closeButton, icon, title] as [NSView] { addSubview(v) }
-        NSLayoutConstraint.activate([
-            closeButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: 16),
-            closeButton.heightAnchor.constraint(equalToConstant: 16),
-            icon.leadingAnchor.constraint(equalTo: closeButton.trailingAnchor, constant: 4),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
-            title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            title.centerYAnchor.constraint(equalTo: centerYAnchor),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 110),
-            widthAnchor.constraint(lessThanOrEqualToConstant: 220),
-        ])
+        setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
+        widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         toolTip = "\(tab.title)\n\(tab.kindDescription)"
-        updateText()
-        updateClose()
+        updateImage()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private func updateText() {
-        title.textColor = isSelected ? .labelColor : .secondaryLabelColor
-        icon.contentTintColor = isSelected ? .labelColor : .secondaryLabelColor
-    }
-
-    private func updateClose() {
-        // The close button stays in the layout so that tabs do not shift; it is
-        // only drawn while the pointer is over the tab or the tab is selected.
-        closeButton.alphaValue = (hovering || isSelected) ? 1 : 0
+    private func updateImage() {
+        let name = hovering ? "xmark" : tab.symbol
+        image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: hovering ? .semibold : .regular))
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
 
-    @objc private func closeClicked() { tab.pane?.close(tab) }
-
-    private var pill: NSBezierPath {
-        let r = bounds.insetBy(dx: 1, dy: 4)
-        return NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let fill: CGFloat = isSelected ? (isActivePane ? 0.11 : 0.06) : (hovering ? 0.05 : 0)
-        guard fill > 0 else { return }
-        NSColor.labelColor.withAlphaComponent(fill).setFill()
-        pill.fill()
-        if isSelected && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-            NSColor.labelColor.withAlphaComponent(isActivePane ? 0.6 : 0.3).setStroke()
-            pill.lineWidth = 1
-            pill.stroke()
-        }
+    /// The leading area where the symbol, or the close mark, is drawn.
+    private func isOnSymbol(_ event: NSEvent) -> Bool {
+        convert(event.locationInWindow, from: nil).x < 26
     }
 
     // MARK: Mouse and drag
 
     override func mouseDown(with event: NSEvent) {
         downPoint = event.locationInWindow
-        if let pane = tab.pane {
+        downOnClose = hovering && isOnSymbol(event)
+        if !downOnClose, let pane = tab.pane {
             pane.select(tab)
             pane.area?.activePane = pane
         }
     }
 
+    override func mouseUp(with event: NSEvent) {
+        if downOnClose && isOnSymbol(event) { tab.pane?.close(tab) }
+        downOnClose = false
+        downPoint = nil
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2 { tab.pane?.close(tab) }  // middle click closes
+    }
+
     override func mouseDragged(with event: NSEvent) {
-        guard let start = downPoint else { return }
+        guard let start = downPoint, !downOnClose else { return }
         let p = event.locationInWindow
         guard hypot(p.x - start.x, p.y - start.y) > 3 else { return }
         downPoint = nil
@@ -858,17 +841,13 @@ final class TabItemView: NSView, NSDraggingSource {
 
     // MARK: Keyboard (Full Keyboard Access)
 
-    override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { NSApp.isFullKeyboardAccessEnabled }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { pill.fill() }
 
     override func keyDown(with event: NSEvent) {
         switch event.specialKey {
         case .leftArrow: bar?.focusItem(after: self, step: -1)
         case .rightArrow: bar?.focusItem(after: self, step: 1)
-        case .carriageReturn, .enter:
-            tab.pane?.select(tab)
+        case .carriageReturn, .enter: tab.pane?.select(tab)
         default:
             if event.charactersIgnoringModifiers == " " { tab.pane?.select(tab) } else { super.keyDown(with: event) }
         }
@@ -876,7 +855,6 @@ final class TabItemView: NSView, NSDraggingSource {
 
     // MARK: Accessibility
 
-    override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
     override func accessibilityRoleDescription() -> String? { L("tab") }
     override func accessibilityLabel() -> String? { "\(tab.title), \(tab.kindDescription)" }

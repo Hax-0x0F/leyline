@@ -324,7 +324,17 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
-        main?.resourceSelectedInSidebar(selectedResource)
+        guard !restoring, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return }
+        switch node.kind {
+        case let .space(s):
+            AppState.shared.openOverview(spaceID: s.id, locationID: nil)
+        case let .location(l):
+            if let parent = outline.parent(forItem: node) as? SidebarNode, case let .space(s) = parent.kind {
+                AppState.shared.openOverview(spaceID: s.id, locationID: l.id)
+            }
+        default:
+            main?.resourceSelectedInSidebar(selectedResource)
+        }
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) { if !restoring { saveExpansion() } }
@@ -440,13 +450,15 @@ final class SidebarCell: NSTableCellView {
         let color: NSColor
         switch status {
         case .none: label = nil; color = .clear
-        case .sessionOpen: label = L("Session open"); color = .systemGreen
+        case .sessionOpen: label = L("Session open"); color = .tertiaryLabelColor
         case let .warning(key): label = Lf("Warning: %@", L(key)); color = .systemOrange
         case .routeProblem: label = L("Route not confirmed"); color = .systemRed
         }
         statusLabel = label
         if let symbol = status.symbol, let label {
-            statusImage.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            let size: CGFloat = { if case .sessionOpen = status { return 6 } else { return 11 } }()
+            statusImage.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
+                .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
             statusImage.contentTintColor = color
             statusImage.toolTip = label
             statusImage.isHidden = false

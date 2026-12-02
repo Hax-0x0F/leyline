@@ -217,9 +217,7 @@ struct PlanApprovalSheet: View {
             HStack(spacing: 6) {
                 Text(Lf("Step %d", step.id)).fontWeight(.semibold)
                 Text(L(step.kindKey))
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(.secondary)
                 if step.destructive {
                     Label(L("Destructive"), systemImage: "exclamationmark.octagon.fill")
                         .font(.caption.weight(.semibold))
@@ -230,9 +228,7 @@ struct PlanApprovalSheet: View {
                 .font(.system(.callout, design: .monospaced))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 5))
             if let e = step.expectKey {
                 Text(L(e)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

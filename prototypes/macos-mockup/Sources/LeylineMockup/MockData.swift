@@ -41,7 +41,7 @@ enum ResourceStatus {
     var symbol: String? {
         switch self {
         case .none: nil
-        case .sessionOpen: "bolt.horizontal.circle.fill"
+        case .sessionOpen: "circle.fill"
         case .warning: "exclamationmark.triangle.fill"
         case .routeProblem: "xmark.octagon.fill"
         }
@@ -132,6 +132,7 @@ struct Location {
     let id: String
     let name: String
     let resourceIDs: [String]
+    var description = ""
 }
 
 struct Space {
@@ -139,6 +140,9 @@ struct Space {
     let name: String
     let locations: [Location]
     let looseResourceIDs: [String]
+    var description = ""
+
+    var resourceIDs: [String] { locations.flatMap(\.resourceIDs) + looseResourceIDs }
 }
 
 struct Workspace {
@@ -168,6 +172,10 @@ struct Doc {
     let resourceIDs: [String]
     let sections: [DocSection]
     var meta: [(String, String)] = []
+    /// The space whose folder holds it; nil for a procedure shared by the workspace.
+    var spaceID: String? = nil
+    /// Plain Markdown, for notes shown as they are (notes/README.md).
+    var markdown: String? = nil
 }
 
 enum MockData {
@@ -272,6 +280,7 @@ enum MockData {
             platform: "Windows Server", version: "2025", address: "203.0.113.20", routeName: "Org B NetBird",
             accesses: [Access(id: "rdp", proto: .rdp, titleKey: "Remote desktop", account: "files-admin", accountKindKey: "personal", methodKey: "password from the vault")],
             status: .warning("Backup failed"),
+            noteIDs: ["note-files01"], procedureIDs: [],
             events: [HistoryEvent(date: "2026-12-02", summaryKey: "The last backup failed", sourceKey: "reading · incident")],
             related: [("depends-on", "11111111-1111-4111-8111-111111111151")],
             strip: StatusStripData(readings: [], minutesAgo: 0, unsupported: true)
@@ -324,25 +333,25 @@ enum MockData {
                     "11111111-1111-4111-8111-111111111107",
                     "11111111-1111-4111-8111-111111111120",
                     "11111111-1111-4111-8111-111111111131",
-                ]),
+                ], description: "The server room at the main office."),
                 Location(id: "11111111-1111-4111-8111-111111111104", name: "Hosting", resourceIDs: [
                     "11111111-1111-4111-8111-111111111140",
                     "11111111-1111-4111-8111-111111111133",
-                ]),
-            ], looseResourceIDs: []),
+                ], description: "Virtual servers at a hosting provider."),
+            ], looseResourceIDs: [], description: "A customer with an office rack and a few servers at a hosting provider."),
             Space(id: "11111111-1111-4111-8111-111111111130", name: "Org B", locations: [
                 Location(id: "11111111-1111-4111-8111-111111111135", name: "Branch office", resourceIDs: [
                     "11111111-1111-4111-8111-111111111111",
                     "11111111-1111-4111-8111-111111111150",
                     "11111111-1111-4111-8111-111111111151",
-                ]),
-            ], looseResourceIDs: []),
+                ], description: "The network cabinet at the branch."),
+            ], looseResourceIDs: [], description: "A customer with one branch office, reached over NetBird."),
         ]),
         Workspace(id: "11111111-1111-4111-8111-111111111170", name: "Personal", spaces: [
             Space(id: "11111111-1111-4111-8111-111111111171", name: "Home lab", locations: [], looseResourceIDs: [
                 "11111111-1111-4111-8111-111111111160",
                 "11111111-1111-4111-8111-111111111161",
-            ]),
+            ], description: "A small lab at home."),
         ]),
     ]
 
@@ -421,7 +430,8 @@ enum MockData {
                     .command("/interface wireguard peers enable [find comment=\"org-b\"]"),
                 ]),
             ],
-            meta: [("effect", "change"), ("owner", "Network team"), ("applies to", "RouterOS 7.x")]
+            meta: [("effect", "change"), ("owner", "Network team"), ("applies to", "RouterOS 7.x")],
+            spaceID: "11111111-1111-4111-8111-111111111102"
         ),
         Doc(
             id: "proc-disk", kind: .procedure, title: "Free disk space on a Linux server",
@@ -445,7 +455,8 @@ enum MockData {
                 DocSection(heading: "Verification", blocks: [.paragraph("Not needed, because nothing changes.")]),
                 DocSection(heading: "Rollback", blocks: [.paragraph("Not needed.")]),
             ],
-            meta: [("effect", "read"), ("owner", "Server team"), ("applies to", "Linux with systemd")]
+            meta: [("effect", "read"), ("owner", "Server team"), ("applies to", "Linux with systemd")],
+            spaceID: "11111111-1111-4111-8111-111111111102"
         ),
         Doc(
             id: "note-router01", kind: .note, title: "router01: WireGuard to the branch",
@@ -459,7 +470,8 @@ enum MockData {
                     .paragraph("Support is reachable at support@example.com. The contract number is in the vault item, not here."),
                 ]),
             ],
-            meta: [("saved in", "Example workspace (git)"), ("visible to", "everyone with access to the workspace")]
+            meta: [("saved in", "Example workspace (git)"), ("visible to", "everyone with access to the workspace")],
+            spaceID: "11111111-1111-4111-8111-111111111102"
         ),
         Doc(
             id: "note-server01", kind: .note, title: "server01: log rotation",
@@ -471,9 +483,67 @@ enum MockData {
                     .command("ls -l /etc/logrotate.d/app"),
                 ]),
             ],
-            meta: [("saved in", "Example workspace (git)"), ("visible to", "everyone with access to the workspace")]
+            meta: [("saved in", "Example workspace (git)"), ("visible to", "everyone with access to the workspace")],
+            spaceID: "11111111-1111-4111-8111-111111111102"
+        ),
+        Doc(
+            id: "readme-org-a", kind: .note, title: "README", summary: "", resourceIDs: [], sections: [],
+            spaceID: "11111111-1111-4111-8111-111111111102",
+            markdown: """
+            # Org A
+
+            Two places: the rack at the main office, and a few virtual servers at a hosting provider. Lab WireGuard reaches the office network from outside.
+
+            ## Where things are
+
+            - Network documentation: [docs.example.com/org-a](https://docs.example.com/org-a)
+            - Tickets: [tasks.example.com/org-a](https://tasks.example.com/org-a)
+            - Server configuration lives in the infrastructure repository. Change it there first.
+
+            ## Before you change something
+
+            Check **Needs attention** below, and tell the customer's contact in the ticket.
+            """
+        ),
+        Doc(
+            id: "readme-org-b", kind: .note, title: "README", summary: "", resourceIDs: [], sections: [],
+            spaceID: "11111111-1111-4111-8111-111111111130",
+            markdown: """
+            # Org B
+
+            One branch office, reached over NetBird. Its address range overlaps Org A, so **check the route** before you connect.
+
+            - Tickets: [tasks.example.com/org-b](https://tasks.example.com/org-b)
+            - Backup runbook: [docs.example.com/org-b/backup](https://docs.example.com/org-b/backup)
+            """
+        ),
+        Doc(
+            id: "readme-home", kind: .note, title: "README", summary: "", resourceIDs: [], sections: [],
+            spaceID: "11111111-1111-4111-8111-111111111171",
+            markdown: """
+            # Home lab
+
+            A router and a small server. Nothing here is urgent.
+            """
+        ),
+        Doc(
+            id: "note-files01", kind: .note, title: "files01: backup schedule",
+            summary: "When the backup runs, and where it writes.",
+            resourceIDs: ["11111111-1111-4111-8111-111111111150"],
+            sections: [
+                DocSection(heading: "Schedule", blocks: [
+                    .paragraph("The backup runs at 01:00 and writes to the share on nas01. It takes about 40 minutes."),
+                ]),
+            ],
+            meta: [("saved in", "Example workspace (git)"), ("visible to", "everyone with access to the workspace")],
+            spaceID: "11111111-1111-4111-8111-111111111130"
         ),
     ]
+
+    static func space(_ id: String) -> (Workspace, Space)? {
+        for w in workspaces { if let s = w.spaces.first(where: { $0.id == id }) { return (w, s) } }
+        return nil
+    }
 
     static func doc(_ id: String) -> Doc? { id == "help" ? helpDoc : docs.first { $0.id == id } }
 

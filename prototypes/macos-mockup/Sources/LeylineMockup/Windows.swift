@@ -68,6 +68,21 @@ final class AppState {
         main.window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Selecting a space or location shows its overview. One overview tab is
+    /// reused, so moving through the tree does not pile up tabs.
+    func openOverview(spaceID: String, locationID: String?) {
+        let content = TabContent.overview(spaceID: spaceID, locationID: locationID)
+        if TabRegistry.existing(content) != nil { open(content); return }
+        if let old = TabRegistry.tabs.first(where: { if case .overview = $0.content { return true }; return false }),
+           let pane = old.pane, let i = pane.tabs.firstIndex(of: old) {
+            pane.insert(SessionTab(content), at: i)
+            pane.close(old)
+            pane.area?.activePane = pane
+            return
+        }
+        open(content)
+    }
+
     func openSession(_ r: Resource, access: Access? = nil, beside: Bool = false, newWindow: Bool = false) {
         guard let a = access ?? r.defaultAccess else { return }
         if a.proto == .winbox {

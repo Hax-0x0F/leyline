@@ -9,9 +9,6 @@ cd "$(dirname "$0")"
 
 swift build -c release
 bin="$(swift build -c release --show-bin-path)"
-# The dSYM is not needed, and its relocation .yml file would reach the repo's
-# YAML check, which does not skip Git-ignored folders.
-rm -rf "$bin/LeylineMockup.dSYM"
 app=".build/Leyline Mock-up.app"
 
 rm -rf "$app"

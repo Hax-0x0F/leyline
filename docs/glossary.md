@@ -292,6 +292,20 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a git merge conflict, which git reports and Leyline helps to resolve.
 - **ADR:** [0003](adr/0003-workspace-data.md), [0015](adr/0015-single-file-workspace.md#conflicts)
 
+### Conflict copy
+
+- **PL:** Kopia konfliktu (decided)
+- **Is:** a file that a sync tool makes when two computers changed the same file, recognised by a known name pattern. Leyline reports it as a conflict copy of the note, with a warning at the note, and does not show it as a separate note. It deletes and merges nothing: the person compares and decides.
+- **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a git merge conflict.
+- **ADR:** [0003](adr/0003-workspace-data.md#decided-on-2026-12-02-not-built-yet)
+
+### Draft
+
+- **PL:** Szkic (decided)
+- **Is:** unsaved text of a note, kept at short intervals on this computer only, outside the workspace, so that it can be recovered after a crash or quit. It is never written to the workspace without the person's Save.
+- **Is not:** a private note, a saved file or a [task draft](#task-draft).
+- **ADR:** [0018](adr/0018-notes.md#decided-on-2026-12-02-not-built-yet)
+
 ### Check for secrets
 
 - **PL:** Sprawdzenie sekretów (in use)

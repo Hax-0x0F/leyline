@@ -54,6 +54,8 @@ terms:
   - {id: note, en: Note, pl: Notatka, status: in-use}
   - {id: front-page, en: Front page, pl: Strona startowa, status: decided}
   - {id: conflict, en: Conflict, pl: Konflikt, status: in-use}
+  - {id: conflict-copy, en: Conflict copy, pl: Kopia konfliktu, status: decided}
+  - {id: draft, en: Draft, pl: Szkic, status: decided}
   - {id: check-for-secrets, en: Check for secrets, pl: Sprawdzenie sekretów, status: in-use}
   - {id: overview, en: Overview, pl: Przegląd, status: in-use}
   - {id: procedure, en: Procedure, pl: Procedura, status: in-use}

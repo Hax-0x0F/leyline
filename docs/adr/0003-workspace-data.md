@@ -23,6 +23,15 @@ to run code or gain access.
 
 - **Every symbolic link is refused,** not only one that leaves the workspace. A link that points inside can be changed to point outside, and workspace files never need links. Hard links to a file are refused too ([data model](../data-model.md#files-outside-the-layout)).
 
+## Decided on 2026-12-02; not built yet
+
+- **Conflict copies of sync tools.** In a folder or git workspace, Leyline recognises a conflict copy by a known name pattern. It reports it in the check report as a conflict copy of note X, with a warning at note X, and does not show it as a separate note. **Nothing is deleted or merged automatically:** the person compares the files and decides. The patterns confirmed from the vendors' current documentation on 2026-12-02 are:
+  - **Syncthing:** `<filename>.sync-conflict-<date>-<time>-<modifiedBy>.<ext>` ([Syncing, "Conflicting Changes"](https://docs.syncthing.net/users/syncing.html)). Syncthing treats these as normal files and propagates them to other devices.
+  - **Dropbox:** the editor's username, "conflicted copy" and the save date are added to the file name ([What's a conflicted copy?](https://help.dropbox.com/organize/conflicted-copy), updated 2025-05-15). The page gives no exact layout, so Leyline matches the words "conflicted copy" in the name.
+
+  **The list is incomplete.** Other clients, such as OneDrive, Nextcloud and Google Drive, name their copies in ways that were not confirmed. A copy with an unknown pattern is read as an ordinary file.
+- **Writing during a git operation.** In a git working tree, writing a note is refused while a merge, rebase, cherry-pick or revert is in progress. Leyline detects it by reading files in the git directory, without starting git. A note that contains conflict markers is refused as well. Reading works as usual. The message says to finish the git operation first.
+
 ## Consequences
 
 Access follows the repository or folder permissions, so there are no

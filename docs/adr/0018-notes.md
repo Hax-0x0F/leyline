@@ -38,6 +38,12 @@ fields Leyline is missing.
 - **A space's front page:** the note `notes/README.md` in a space, if it exists, is that space's front page. The space's overview shows it first, followed by its notes, procedures, warnings, recent history and running threads with Claude. A location's overview is the same view narrowed to that location.
 - It is a plain Markdown note, with no schema and no new field. Links to external documentation or a ticket system are ordinary links in it. This does not make Leyline a wiki: the check for secrets before saving applies, and its text is data, never instructions.
 
+## Decided on 2026-12-02; not built yet
+
+- **Deleting a note.** Deleting a note in the interface moves it to the system Trash (the macOS Trash, the freedesktop trash in GNOME and KDE), after a confirmation. The version check stays: a note that changed since it was read is not deleted. In a git workspace, the deletion reaches others only after a commit.
+- **Saving stays explicit** (Save and Cancel), because the check for secrets and the audience come before the write. In addition, unsaved text is kept as a [draft](../glossary.md#draft) at short intervals. A draft lives only on this computer and outside the workspace, as local state ([ADR 0013](0013-repository-boundaries.md)), so that the text can be recovered after a crash or quit. **A draft is never written to the workspace without the person's Save.** Where local state is kept is left to the implementation.
+- **Conflict copies and git operations.** Conflict copies of sync tools are reported at the note they belong to, and a note is not written while a git merge, rebase, cherry-pick or revert is in progress or when it contains conflict markers. The rules are in [ADR 0003](0003-workspace-data.md#decided-on-2026-12-02-not-built-yet).
+
 ## Consequences
 
 Quick and unfinished notes can be seen by everyone with access to the

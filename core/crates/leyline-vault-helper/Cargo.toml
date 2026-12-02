@@ -1,0 +1,21 @@
+[package]
+name = "leyline-vault-helper"
+description = "Leyline's vault helper: one process for each vault"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+leyline-sealed = { path = "../leyline-sealed" }
+leyline-vault = { path = "../leyline-vault" }
+leyline-vault-protocol = { path = "../leyline-vault-protocol" }
+rustix = { version = "1.1.6", features = ["process"] }
+
+[dev-dependencies]
+leyline-helpers = { path = "../leyline-helpers" }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

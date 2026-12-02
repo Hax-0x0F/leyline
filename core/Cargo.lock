@@ -688,6 +688,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "leyline-helpers"
+version = "0.1.0"
+dependencies = [
+ "leyline-sealed",
+ "leyline-vault-protocol",
+]
+
+[[package]]
 name = "leyline-sealed"
 version = "0.1.0"
 dependencies = [
@@ -708,6 +716,27 @@ dependencies = [
  "tempfile",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "leyline-vault-helper"
+version = "0.1.0"
+dependencies = [
+ "leyline-helpers",
+ "leyline-sealed",
+ "leyline-vault",
+ "leyline-vault-protocol",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "leyline-vault-protocol"
+version = "0.1.0"
+dependencies = [
+ "leyline-sealed",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -28,6 +28,8 @@ are both compatible with GPL-3.0-or-later.
 | `keepass` (`leyline-vault`) | =0.18.5 | MIT | reading KDBX databases by entry UUID, with no default features; see [KDBX](#kdbx) |
 | `uuid` (`leyline-vault`) | 1.29.3 | Apache-2.0 OR MIT | entry UUIDs, only the `std` feature (already in the tree through keepass-rs) |
 | `rustix` (`leyline-vault`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | opening a database with `O_NONBLOCK`, so a pipe at its path never blocks, and clearing close-on-exec on the pipe that gives `bw` its master password |
+| `rustix` (`leyline-vault-helper`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `RLIMIT_CORE` 0 and, on Linux, `PR_SET_DUMPABLE` 0, with the `process` feature |
+| `serde`, `serde_json` (`leyline-vault-protocol`) | 1.0.229, 1.0.154 | MIT OR Apache-2.0 | the helper protocol's JSON messages |
 | `serde`, `serde_json` (`leyline-vault`) | 1.0.229, 1.0.154 | MIT OR Apache-2.0 | parsing `bw`'s JSON, with values borrowed from the output buffer |
 | `zeroize` (`leyline-vault`) | 1.9.2 | Apache-2.0 OR MIT | clearing `bw`'s output and the session key, only `alloc` |
 | `uniffi` (FFI only) | 0.33.0 | MPL-2.0 | Swift bindings for the macOS shell (`leyline-ffi`); see [UniFFI](#uniffi) |

@@ -24,6 +24,9 @@ core/
     leyline-cli/        the `leyline` command
     leyline-sealed/     secret values in memory, and their delivery to one target
     leyline-vault/      reading vault values, for the vault helper (KDBX and bw)
+    leyline-vault-protocol/  frames and messages between the app and its vault helpers
+    leyline-vault-helper/    the vault helper program, one process for each vault
+    leyline-helpers/    starting vault helpers and the channel to them
 ```
 
 The crates use edition 2024, the current Rust edition. `rust-toolchain.toml`
@@ -885,6 +888,7 @@ read (`Code::refuses_archive`).
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-sealed`: see [its README](crates/leyline-sealed/README.md#tests);
 - `leyline-vault`: see [its README](crates/leyline-vault/README.md#tests);
+- `leyline-vault-protocol`, `leyline-helpers`, `leyline-vault-helper`: see their READMEs;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 

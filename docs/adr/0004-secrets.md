@@ -1,7 +1,7 @@
 # 0004: Secrets stay in vaults
 
 - Status: proposed
-- Date: 2026-12-01
+- Date: 2026-12-01, updated 2026-12-02
 
 ## Context
 
@@ -98,7 +98,7 @@ the form, because it cannot reliably find the right control.
 
 - **Filling already gives the password to the page.** Its scripts can read and send it before anyone clicks. Submitting by hand is therefore not a safety check: the route, peer, identity, origin and binding are all checked **before** filling.
 - Auto fills a form only if it clearly finds the visible login fields, in the top-level page, at the bound origin (scheme, host and port), with a form that submits to the same origin. A script can still send the data elsewhere. If the user name and password are on separate pages, the same checks are made for each.
-- If the fields are not clear, the user clicks in a field and chooses **Fill here**. The same checks apply. Leyline never fills a frame from another origin.
+- If the fields are not clear, the user clicks in a field and chooses **Fill here**. The same checks apply, with one difference (decided on 2026-12-02): the field may be in a frame whose origin is exactly both the top-level page's origin and the bound origin. Every other check is unchanged. **Leyline never fills a frame of any other origin**, and auto still fills only the top-level page. Prototype 4 found that WebKit gives the native side each frame's origin and whether it is the main frame ([results](../../prototypes/04-web/results.md), W14 and W15 on macOS 27.2, checked on 2026-12-02). Those tests ran under the earlier rule, so they must be run again for a same-origin frame.
 - Auto fills a login once per connection. **If a login form appears again, it does not fill it again** and offers the picker, because it may not be able to tell whether the server rejected the login.
 - For a login window of the HTTP protocol itself, such as Basic authentication, Leyline fills in its own native window and the person confirms it. Prototype 4 checks how long each web engine then keeps and resends the login.
 - Claude's view and control of the tab stop before filling, and stay paused until the user resumes them. Claude cannot fill in or submit this login, or reveal its password ([ADR 0012](0012-shared-views.md)).

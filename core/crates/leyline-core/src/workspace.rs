@@ -10,6 +10,7 @@ use crate::limits::Limits;
 use crate::markdown;
 use crate::model::{Id, Kind, Object};
 use crate::reader::{self, RawFile};
+use crate::resolve::{Index, LookupError, ResolvedResource};
 use crate::source::{FolderSource, Source};
 use crate::validate::{self, SchemaVersion};
 use crate::yaml::{self, Positions};
@@ -222,6 +223,29 @@ impl Workspace {
             Some(Object::Workspace(w)) if d.space.is_none() => Some((&w.id, w.name.as_str())),
             _ => None,
         })
+    }
+
+    /// Finds a resource by its id, or by a name that only one resource of
+    /// the workspace has. Names must match exactly.
+    ///
+    /// # Errors
+    ///
+    /// If no resource matches, if several do, or if the only match has no id.
+    pub fn find_resource(&self, query: &str) -> Result<Id, LookupError> {
+        Index::new(&self.documents).find(query)
+    }
+
+    /// The access entries of the resource with this id, with the values
+    /// that each one inherits and where each value comes from
+    /// ([`crate::Resolved`]). Values that cannot be known are
+    /// [`crate::Resolved::Unknown`], never guessed.
+    ///
+    /// # Errors
+    ///
+    /// If no object or several objects have the id, if it is not a resource,
+    /// or if the resource's file has errors.
+    pub fn resolve_resource(&self, id: &Id) -> Result<ResolvedResource, LookupError> {
+        Index::new(&self.documents).resolve_id(id)
     }
 
     /// Runs every check: of each file, and of the workspace as a whole.

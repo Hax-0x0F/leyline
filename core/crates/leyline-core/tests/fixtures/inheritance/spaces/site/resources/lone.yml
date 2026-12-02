@@ -1,0 +1,14 @@
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000034
+name: lone
+type: device
+access:
+  - id: ssh
+    protocol: ssh
+    host: lone.example.com
+  - id: rdp
+    protocol: rdp
+    port: 3389
+  - id: winbox
+    protocol: winbox

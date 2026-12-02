@@ -1,0 +1,13 @@
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000033
+name: east-server
+type: device
+location: dddddddd-0000-4000-8000-000000000013
+address: 192.0.2.33
+access:
+  - id: ssh
+    protocol: ssh
+  - id: panel
+    protocol: web
+    url: https://east-server.example.com/

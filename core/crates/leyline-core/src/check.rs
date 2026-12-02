@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
 
 use crate::diagnostic::{Code, Diagnostic, readable_path};
-use crate::model::{Access, Id, Kind, Login, LoginMethod, Object, Protocol, Resource, RouteType};
+use crate::model::{Id, Kind, Login, LoginMethod, Object, Protocol, Resource, RouteType};
+use crate::resolve::{Index, Level, Resolved};
 use crate::workspace::{Document, ObjectFile};
 
 struct Entry<'a> {
@@ -48,8 +49,8 @@ enum Scope<'a> {
 
 struct Checker<'a> {
     by_id: BTreeMap<&'a str, Vec<Entry<'a>>>,
-    space_defaults: HashMap<&'a str, &'a crate::model::Space>,
-    locations: HashMap<&'a str, &'a crate::model::Location>,
+    /// Inherited values, resolved as `leyline show` resolves them.
+    index: Index<'a>,
     resources: HashMap<&'a str, (&'a Document, &'a Resource)>,
     out: Vec<Diagnostic>,
 }
@@ -58,8 +59,7 @@ struct Checker<'a> {
 pub(crate) fn workspace(documents: &[Document]) -> Vec<Diagnostic> {
     let mut checker = Checker {
         by_id: BTreeMap::new(),
-        space_defaults: HashMap::new(),
-        locations: HashMap::new(),
+        index: Index::new(documents),
         resources: HashMap::new(),
         out: Vec::new(),
     };
@@ -74,21 +74,10 @@ pub(crate) fn workspace(documents: &[Document]) -> Vec<Diagnostic> {
                 .or_default()
                 .push(Entry { document, file });
         }
-        match &file.object {
-            Some(Object::Space(space)) => {
-                if let Some(dir) = document.space.as_deref() {
-                    checker.space_defaults.insert(dir, space);
-                }
-            }
-            Some(Object::Location(location)) => {
-                checker.locations.insert(location.id.as_str(), location);
-            }
-            Some(Object::Resource(resource)) => {
-                checker
-                    .resources
-                    .insert(resource.id.as_str(), (document, resource));
-            }
-            _ => {}
+        if let Some(Object::Resource(resource)) = &file.object {
+            checker
+                .resources
+                .insert(resource.id.as_str(), (document, resource));
         }
     }
     checker.duplicate_ids();
@@ -100,7 +89,7 @@ pub(crate) fn workspace(documents: &[Document]) -> Vec<Diagnostic> {
             checker.references(document, file, object);
         }
     }
-    checker.kerberos();
+    checker.kerberos(documents);
     checker.parent_cycles();
     checker.extends_cycles();
     checker.route_cycles(documents);
@@ -465,76 +454,51 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The inherited `ssh` defaults of a resource: location, then space.
-    fn inherited_ssh<'b>(
-        &'b self,
-        document: &Document,
-        resource: &Resource,
-    ) -> [Option<&'b crate::model::ProtocolDefaults>; 2] {
-        let location = resource
-            .location
-            .as_ref()
-            .and_then(|id| self.locations.get(id.as_str()))
-            .and_then(|l| l.defaults.as_ref())
-            .and_then(|d| d.ssh.as_ref());
-        let space = document
-            .space
-            .as_deref()
-            .and_then(|dir| self.space_defaults.get(dir))
-            .and_then(|s| s.defaults.as_ref())
-            .and_then(|d| d.ssh.as_ref());
-        [location, space]
-    }
-
-    fn effective_ssh_route(
-        &self,
-        document: &Document,
-        resource: &Resource,
-        access: &Access,
-    ) -> Option<Id> {
-        if let Some(route) = &access.route {
-            return Some(route.clone());
-        }
-        self.inherited_ssh(document, resource)
+    /// The route that an access entry uses, set or inherited.
+    fn route_of(&self, document: &'a Document, resource: &'a Resource, access: &str) -> Option<Id> {
+        let folder = document.space.as_deref()?;
+        self.index
+            .resolve(folder, document, resource)
+            .access
             .into_iter()
-            .flatten()
-            .find_map(|d| d.route.clone())
+            .find(|a| a.id == access)?
+            .route
+            .value()
+            .map(|r| r.id.clone())
     }
 
-    fn kerberos(&mut self) {
+    fn kerberos(&mut self, documents: &'a [Document]) {
         let mut found = Vec::new();
-        for (document, resource) in self.resources.values() {
-            let Some(file) = document.object_file() else {
+        for document in documents {
+            let (Some(file), Some(Object::Resource(resource)), Some(folder)) = (
+                document.object_file(),
+                document.object(),
+                document.space.as_deref(),
+            ) else {
                 continue;
             };
-            for (index, access) in resource.access.iter().enumerate() {
+            let resolved = self.index.resolve(folder, document, resource);
+            for (index, access) in resolved.access.iter().enumerate() {
                 if access.protocol != Protocol::Ssh {
                     continue;
                 }
-                let inherited = self.inherited_ssh(document, resource);
-                let (login, from) = match &access.login {
-                    Some(login) => (Some(login), ""),
-                    None => match inherited {
-                        [Some(d), _] if d.login.is_some() => (
-                            d.login.as_ref(),
-                            " (the login comes from the location defaults)",
-                        ),
-                        [_, Some(d)] => (
-                            d.login.as_ref(),
-                            " (the login comes from the space defaults)",
-                        ),
-                        _ => (None, ""),
-                    },
-                };
-                let Some(Login::Personal {
-                    method: Some(LoginMethod::Kerberos),
-                    ..
-                }) = login
+                let Resolved::Set {
+                    value:
+                        Login::Personal {
+                            method: Some(LoginMethod::Kerberos),
+                            ..
+                        },
+                    from,
+                } = &access.login
                 else {
                     continue;
                 };
-                let host = access.host.as_deref().or(resource.address.as_deref());
-                let problem = match host {
+                let from = match from.level {
+                    Level::Location => " (the login comes from the location defaults)",
+                    Level::Space => " (the login comes from the space defaults)",
+                    Level::Access | Level::Resource => "",
+                };
+                let problem = match access.host.value() {
                     None => format!(
                         "Access entry `{}` logs in with Kerberos, but has no host name{from}.",
                         access.id
@@ -546,10 +510,9 @@ impl<'a> Checker<'a> {
                     ),
                     Some(_) => continue,
                 };
-                let pointer = if access.host.is_some() {
-                    format!("/access/{index}/host")
-                } else {
-                    format!("/access/{index}")
+                let pointer = match access.host.from() {
+                    Some(place) if place.level == Level::Access => format!("/access/{index}/host"),
+                    _ => format!("/access/{index}"),
                 };
                 found.push(diagnostic(
                     document,
@@ -649,8 +612,7 @@ impl<'a> Checker<'a> {
             let mut next: Vec<&'a str> = route.options.iter().map(Id::as_str).collect();
             if let Some(jump) = &route.jump
                 && let Some((host_document, host)) = self.resources.get(jump.resource.as_str())
-                && let Some(access) = host.access.iter().find(|a| a.id == jump.access)
-                && let Some(via) = self.effective_ssh_route(host_document, host, access)
+                && let Some(via) = self.route_of(host_document, host, &jump.access)
             {
                 owned.push((route.id.as_str(), via));
             }

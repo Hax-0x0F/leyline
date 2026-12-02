@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: eeeeeeee-0000-4000-8000-000000000024
+name: Broken route
+type: direct
+colour: blue

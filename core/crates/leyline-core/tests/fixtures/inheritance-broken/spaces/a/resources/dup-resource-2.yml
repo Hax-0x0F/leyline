@@ -1,0 +1,5 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000040
+name: dup-resource-two
+type: device

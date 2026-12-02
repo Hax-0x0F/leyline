@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000033
+name: location-is-route
+type: device
+location: eeeeeeee-0000-4000-8000-000000000021
+access:
+  - id: ssh
+    protocol: ssh

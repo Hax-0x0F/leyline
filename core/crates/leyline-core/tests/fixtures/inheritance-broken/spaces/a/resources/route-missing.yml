@@ -1,0 +1,13 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000036
+name: route-missing
+type: device
+access:
+  - id: ssh
+    protocol: ssh
+  - id: panel
+    protocol: web
+    url: https://route-missing.example.com/
+  - id: rdp
+    protocol: rdp

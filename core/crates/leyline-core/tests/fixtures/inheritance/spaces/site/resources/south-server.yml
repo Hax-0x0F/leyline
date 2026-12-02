@@ -1,0 +1,17 @@
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000032
+name: south-server
+type: device
+location: dddddddd-0000-4000-8000-000000000012
+address: 192.0.2.32
+access:
+  - id: ssh
+    protocol: ssh
+  - id: rdp-emergency
+    protocol: rdp
+    emergency: true
+    login: {account: personal, slot: emergency-rdp}
+  - id: panel
+    protocol: web
+    url: https://south-server.example.com/

@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000038
+name: kerberos-inherited
+type: device
+location: eeeeeeee-0000-4000-8000-000000000013
+address: 192.0.2.38
+access:
+  - id: ssh
+    protocol: ssh

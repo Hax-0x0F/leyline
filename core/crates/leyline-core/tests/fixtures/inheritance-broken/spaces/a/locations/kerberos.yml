@@ -1,0 +1,7 @@
+schema: leyline/v0
+kind: location
+id: eeeeeeee-0000-4000-8000-000000000013
+name: Kerberos
+defaults:
+  ssh:
+    login: {account: personal, slot: admin, method: kerberos}

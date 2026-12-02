@@ -23,6 +23,7 @@ mod limits;
 mod markdown;
 pub mod model;
 mod reader;
+mod resolve;
 mod schema;
 mod search;
 mod source;
@@ -33,6 +34,10 @@ mod yaml;
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use layout::Expected;
 pub use limits::Limits;
+pub use resolve::{
+    Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,
+    SpaceInfo, Unresolved,
+};
 pub use schema::SCHEMA_V0;
 pub use search::{Match, SearchResults};
 pub use source::{Entry, EntryKind, FolderSource, ReadError, Source};

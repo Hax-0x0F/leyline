@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000041
+name: bare-host
+type: device
+address: 198.51.100.41
+access:
+  - id: ssh
+    protocol: ssh

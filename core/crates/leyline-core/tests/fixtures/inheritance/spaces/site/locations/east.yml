@@ -1,0 +1,7 @@
+schema: leyline/v0
+kind: location
+id: dddddddd-0000-4000-8000-000000000013
+name: East
+defaults:
+  web:
+    route: dddddddd-0000-4000-8000-000000000023

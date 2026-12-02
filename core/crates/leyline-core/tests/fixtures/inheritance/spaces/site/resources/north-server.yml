@@ -1,0 +1,38 @@
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000031
+name: north-server
+type: device
+location: dddddddd-0000-4000-8000-000000000011
+address: 192.0.2.31
+access:
+  - id: ssh
+    protocol: ssh
+  - id: ssh-own
+    protocol: ssh
+    host: north-server.example.com
+    port: 22
+    route: dddddddd-0000-4000-8000-000000000023
+    login:
+      account: shared
+      user: root
+      secret: {provider: keepass, database: site, entry: dddddddd-0000-4000-8000-0000000000f2}
+  - id: ssh-emergency
+    label: Break glass
+    protocol: ssh
+    emergency: true
+    login:
+      account: shared
+      user: break-glass
+      secret: {provider: vaultwarden, item: dddddddd-0000-4000-8000-0000000000f3}
+  - id: rdp
+    protocol: rdp
+  - id: winbox
+    protocol: winbox
+  - id: panel
+    protocol: web
+    url: https://north-server.example.com/
+    login: {account: shared, user: admin}
+  - id: assistant
+    protocol: mcp
+    connector: site-inventory

@@ -1,0 +1,4 @@
+schema: leyline/v0
+kind: resource
+name: no-id
+type: device

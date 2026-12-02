@@ -1,0 +1,14 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000031
+name: missing-location
+type: device
+location: eeeeeeee-0000-4000-8000-000000000098
+access:
+  - id: ssh
+    protocol: ssh
+  - id: ssh-own
+    protocol: ssh
+    port: 22
+    route: eeeeeeee-0000-4000-8000-000000000021
+    login: {account: personal, slot: admin}

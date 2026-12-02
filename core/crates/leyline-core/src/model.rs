@@ -356,6 +356,26 @@ pub enum Protocol {
     Mcp,
 }
 
+impl Protocol {
+    /// The `protocol` value in a file.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Protocol::Web => "web",
+            Protocol::Ssh => "ssh",
+            Protocol::Rdp => "rdp",
+            Protocol::Winbox => "winbox",
+            Protocol::Mcp => "mcp",
+        }
+    }
+}
+
+impl fmt::Display for Protocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// How a resource is reached.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[allow(missing_docs)]
@@ -401,6 +421,19 @@ pub enum LoginMethod {
     Key,
     Certificate,
     Kerberos,
+}
+
+impl LoginMethod {
+    /// The `method` value in a file.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LoginMethod::Password => "password",
+            LoginMethod::Key => "key",
+            LoginMethod::Certificate => "certificate",
+            LoginMethod::Kerberos => "kerberos",
+        }
+    }
 }
 
 /// Where a password or token is kept. Never the value itself.

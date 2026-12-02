@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0000-4000-8000-000000000010
+name: Space A
+defaults:
+  ssh:
+    port: 2200
+    route: eeeeeeee-0000-4000-8000-000000000099
+  web:
+    route: eeeeeeee-0000-4000-8000-000000000024

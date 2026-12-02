@@ -1,0 +1,13 @@
+schema: leyline/v0
+kind: location
+id: dddddddd-0000-4000-8000-000000000011
+name: North
+defaults:
+  ssh:
+    port: 2202
+    login:
+      account: shared
+      user: deploy
+      key: {provider: local, slot: deploy-key}
+  web:
+    route: dddddddd-0000-4000-8000-000000000021

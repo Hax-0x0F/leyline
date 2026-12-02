@@ -1,0 +1,19 @@
+schema: leyline/v0
+kind: space
+id: dddddddd-0000-4000-8000-000000000010
+name: Site
+defaults:
+  ssh:
+    port: 2201
+    route: dddddddd-0000-4000-8000-000000000021
+    login: {account: personal, slot: ops}
+  rdp:
+    port: 3390
+    login:
+      account: shared
+      user: rdp-admin
+      secret: {provider: vaultwarden, item: dddddddd-0000-4000-8000-0000000000f1}
+  winbox:
+    route: dddddddd-0000-4000-8000-000000000022
+  web:
+    route: dddddddd-0000-4000-8000-000000000022

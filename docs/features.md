@@ -56,6 +56,7 @@ or documentation. Nothing here comes from decompiling.
 | | Wiki, or synchronising notes with other applications | Not researched | Out of scope |
 | | Procedures matched to a resource | Check | Phase 3 |
 | | Current state next to a session, compared with its specification | Not researched | Phase 3 for RouterOS and Linux, then with each connector |
+| | Status strip under an SSH or RouterOS session: load or CPU, memory, disk, uptime and the time of the reading | Not researched | Phase 3, without Claude; for each device type with a reviewed read or connector |
 | | Change history, with proposed changes to facts | Not researched | Phase 3, proposals from readings if prototype 13 passes |
 | | Warning about a problem | Not researched | Phase 3 |
 | | Task drafted for approval | Not researched | Copied by hand in phase 3, sent through a connector in phase 5 |
@@ -64,10 +65,10 @@ or documentation. Nothing here comes from decompiling.
 | | Import `rjson`, CSV, `.rdp` | Seen (file types) | Phase 6 |
 | | Import `rtsz` | Seen (file type) | Not planned; export to `rjson` first |
 | Claude | Session scoped to a resource or space | Not found | Phase 4 |
-| | Ask Claude for help from any open session, without a task, and never with a terminal by default | Not found | Phase 4 |
-| | Choose how much Claude helps with SSH, in four stages, and go back or stop at any time | Not found | Stages 1 and 2 in phase 4, stages 3 and 4 in phase 5 or later |
-| | See one chosen terminal, only on request | Not found | Phase 4, if its tests in prototype 10 pass |
-| | Insert a suggested command in a chosen terminal, without Enter | Not found | Phase 4, if its tests in prototype 10 pass; otherwise copied by hand |
+| | Ask Claude for help from any open session, without a task: includes SSH diagnosis, and offers the session's terminal only after the user confirms that nothing confidential is visible | Not found | Phase 4 |
+| | Choose how much Claude helps with SSH, in four stages, and go back or stop at any time | Not found | Stages 1 and 2 in phase 4; stages 3 and 4 in phase 5, each delegated method after its own tests |
+| | See one chosen terminal, only on request and after the user confirms that nothing confidential is visible | Not found | Phase 4, if its tests in prototype 10 pass |
+| | Insert a command that Claude suggests in a chosen terminal, without Enter | Not found | Phase 4, with its own tests |
 | | Take over and fix, in one approved plan | Not found | Phase 5 |
 | | Delegated work within limits that the user approved at the start | Not found | Phase 5 at the earliest, after prototype 2; each method only after its own tests |
 | | Keep working without the user, within limits | Not found | Reads in phase 4, approved plans in phase 5 |
@@ -98,8 +99,8 @@ or documentation. Nothing here comes from decompiling.
 | | Link entries that people added to a vault by hand | Not found | Phase 4 |
 | | Draft a change for a generated inventory or database | Not found | Phase 4 |
 | | Approved device changes | Not found | Phase 5 |
-| | `sudo` in an approved plan | Not found | Phase 5; with a password only if prototype 2 passes |
-| | Passwordless `sudo` in delegated work, if the user allowed it | Not found | With delegated SSH changes; never with a password |
+| | Typed SSH steps, and `sudo`, in an approved plan | Not found | Phase 5; `sudo` with a password only if prototype 2 passes |
+| | Passwordless `sudo` in delegated work, if the user allowed it | Not found | Phase 5, with delegated SSH changes; never with a password |
 | | Change a password on a device and in its vault | Not found | Phase 6 |
 
 ## Reference scenarios

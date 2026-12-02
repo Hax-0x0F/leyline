@@ -31,8 +31,8 @@ The user chooses the stage:
 
 | Stage | What Claude can do |
 |---|---|
-| 1. View on request | sees **the one terminal that the user chose**, explains it and suggests commands ([ADR 0012](0012-shared-views.md)) |
-| 2. Diagnosis | runs commands over **its own SSH connection**, under a read grant ([SSH diagnosis](#ssh-diagnosis)) |
+| 1. View on request | after the user confirms that nothing confidential is visible, sees **the one terminal that the user chose**, explains it and suggests commands ([ADR 0012](0012-shared-views.md)) |
+| 2. Diagnosis | runs any command over **its own SSH connection**, under a read grant. **Ask Claude for help** includes it ([SSH diagnosis](#ssh-diagnosis)) |
 | 3. Approved plan | proposes steps, and the executor runs the steps that the user approved ([Plans](#plans)) |
 | 4. Delegated work | solves a problem on its own, within limits that the user approved at the start ([Delegated work](#delegated-work)) |
 
@@ -48,13 +48,19 @@ After the session checks in [ADR 0005](0005-claude-code-sessions.md), one click
 gives Claude, for that resource:
 
 - its open web panel, console and RDP tabs ([ADR 0012](0012-shared-views.md)), saved data and notes,
-- allowed reads.
+- allowed reads, and SSH diagnosis over **Claude's own connection**, with the usual login rules. **Diagnosis can run any command, and Leyline cannot tell whether a command only reads** ([below](#ssh-diagnosis)). The user can leave it out before the click, or withdraw it later.
 
-**The click never includes a terminal or SSH diagnosis.** The user chooses
-each of them separately, for example on the same screen: one terminal for
-Claude to see, and SSH diagnosis over a **separate connection**, with the usual
-login rules. Older terminal history and other resources are also added
-separately. The scope is always visible, and the user can withdraw it at any
+**The click alone never shares a terminal.** It also offers the terminal of
+that session (stage 1), but first Leyline asks in the native UI, naming that
+terminal, whether the user has checked that nothing confidential is visible in
+it, such as passwords, tokens or private data. Only after the user confirms
+does Claude see that one terminal ([ADR 0012](0012-shared-views.md)).
+
+- A terminal is never shared without this confirmation.
+- It covers what is on the screen now and what appears later in that terminal. Older history still needs its own consent. The user can stop sharing at any time, and pausing works as before.
+- **This is the user's check.** Leyline cannot find secrets on the screen reliably, and the question does not make sharing safe.
+
+Other resources are added separately. The scope is always visible, and the user can withdraw it at any
 time. Like every grant, it ends with the work, **after 8 hours at most**. The
 click never approves a change, emergency access or an unconfirmed identity.
 
@@ -68,9 +74,11 @@ that Claude controls, they take over again.
 
 ### Inserting a suggested command
 
-When Claude suggests a command in the conversation, the user can choose a
-terminal and click **Insert**. Leyline puts the command in that terminal
-**without pressing Enter. The user always presses Enter.**
+Claude proposes a command through a Leyline tool, `suggest_command`, with the
+command and a short reason. Leyline shows exactly that text in the native UI.
+The user can choose a terminal and click **Insert**, which puts exactly that
+text in the terminal **without pressing Enter. The user always presses
+Enter.** Leyline never reads a command from the conversation's display.
 
 - Before the click, Leyline shows the full command, and the target and account of that tab's connection. If the text, the tab or its connection changes before the click, nothing is inserted.
 - Only a single line is accepted. Leyline refuses a command with a line break or any other control character, such as Tab or Escape, or with invisible formatting characters. It never removes them and inserts the rest.
@@ -78,7 +86,7 @@ terminal and click **Insert**. Leyline puts the command in that terminal
 - Claude cannot click Insert. Inserting does not let Claude see the terminal.
 - **This is manual work, not an approved plan,** so it has no state check or rollback.
 - There is no separate command bar and no ghost text.
-- Prototype 10 decides how Leyline gets the exact text of a command from the conversation. Until Insert passes its tests, the user copies commands by hand.
+- Insert comes in phase 4, with its own tests: programs that act on single characters, nested sessions and password prompts, every refused character, and a change to the text, tab or connection before the click.
 
 ### Working without the user
 
@@ -101,9 +109,10 @@ Claude Code starts a small stdio MCP helper that connects to the app over a
 local socket, with a short-lived token for one session. **Nothing on this
 channel can approve anything or run an approved plan or change set. It cannot
 create, approve, extend or widen a delegation either.** Claude gets search,
-reads, SSH diagnosis where the user chose it, and views
+reads, SSH diagnosis where it is included, and views
 ([ADR 0012](0012-shared-views.md)), and proposes:
 
+- commands for the user to insert, with `suggest_command`,
 - device changes with `propose_plan` and `get_plan_status`,
 - workspace and vault changes ([ADR 0009](0009-assisted-entries.md)),
 - comments and status changes in a task tracker.
@@ -115,7 +124,7 @@ Every device call names one resource. A plan or a delegation covers one space.
 
 ### Reads
 
-- A read grant names resources and tools. It ends with the work, **after 8 hours at most**, and can be revoked at any time. **SSH diagnosis is included only for the resources for which the user chose it.**
+- A read grant names resources and tools. It ends with the work, **after 8 hours at most**, and can be revoked at any time. **SSH diagnosis is included only for the resources for which the user chose it**, for example with **Ask Claude for help**.
 - The user chooses the resources at the start, and Leyline suggests those related to the work. If Claude needs another one, it asks with a short reason, and **the user adds it with one click in the native UI**, which shows whether diagnosis is included. Other work goes on in the meantime. Claude cannot add one itself.
 - Exploring a new space has its own grant, for chosen data, starting points and scan limits ([ADR 0017](0017-adding-and-exploring-spaces.md)). It gives no access to the devices that are found.
 - A grant for a resource behind a jump host lets its connections pass through that host, after the user's confirmation ([ADR 0008](0008-sessions-and-routes.md)). It allows no commands on the jump host.
@@ -147,7 +156,7 @@ convenience here, not a boundary. These controls reduce the risk:
 3. The approval is single-use, expires quickly and is bound to a digest of the target (space, resource, address, port, route, peer, identity, account, login method, emergency mark and secret binding), the connector, tool and policy versions, and the ordered steps with their arguments, starting state, checks and rollback.
 4. The executor rechecks all of it, claims the plan atomically, and only then reads secrets. **Any difference cancels the approval.** A plan does not run if a required VPN peer cannot be confirmed ([ADR 0008](0008-sessions-and-routes.md)), and never uses a password for a target without a verifiable identity ([ADR 0004](0004-secrets.md)). For interactive steps, Claude acts through the view tools, only while the claimed plan is active.
 5. **When something does not go as planned, the plan stops.** Claude can keep diagnosing within its read grant. It then proposes only the new steps, next to what was already done, and the user approves them. Short plans make improvising quick.
-6. If the outcome of a write is uncertain, the state is `unknown`. Claude reads the device before it proposes anything else. Leyline **never retries a write automatically**.
+6. If the outcome of a write is uncertain, the state is `unknown`. Leyline reconnects once, and the step's check reads the state ([below](#when-the-outcome-of-a-write-is-uncertain)). If the step took effect as planned, the next step can run. Otherwise the plan stops, and sending the step again needs a new approval. Leyline **never retries a write automatically**.
 
 ### Delegated work
 
@@ -188,7 +197,7 @@ Claude's control of tabs stops. An action that is already running may finish.
 - Claude can make changes within the limits **without approval of each plan**. Every action is **shown live, with the target and the full command or call, or the tab and the click or key, and logged before it runs** under the [audit](#audit) rules. Stop and take-over are always available. Stop cannot undo an action, may not end a command that already runs on the host, and can leave a change half done.
 - Before each connection and action, the core checks it against the delegation, and makes the route, peer, identity, account and binding checks that apply to it today. If a check fails, the action does not run. A required VPN peer that cannot be confirmed blocks it ([ADR 0008](0008-sessions-and-routes.md)). After one rejected login, that access stops until the user decides. Another login needs a new approval.
 - **Only one piece of work can change a resource at a time.** A delegation holds each of its resources until it ends, for every shell and the CLI. Other pieces of work can still read them. This does not stop people or other programs from changing them.
-- If the outcome of a write is uncertain, the state is `unknown`, and **Leyline never retries it automatically**. Claude can still read that resource, but its changes to that resource wait until the user decides.
+- If the outcome of a write is uncertain, Leyline reconnects once and Claude reads the state ([below](#when-the-outcome-of-a-write-is-uncertain)). **Leyline never retries a write automatically.**
 - Leyline refuses commands in which it recognises a change to shell startup files, `BASH_ENV` or the `sudo` configuration, or a new definition of `sudo`, as in diagnosis. **This is best effort.**
 - Limits on the subscription apply: at 95%, delegated work stops safely, as work without the user does ([ADR 0005](0005-claude-code-sessions.md)).
 
@@ -240,9 +249,22 @@ tests have passed. One that fails does not hold back the others.**
 
 | Method | Rules |
 |---|---|
-| SSH | over Claude's own connection, never in the user's terminal. Its tool follows the same rules as diagnosis in [ADR 0005](0005-claude-code-sessions.md). Not before SSH commands work in plans |
+| SSH | over Claude's own connection, never in the user's terminal. Its tool follows the same rules as diagnosis in [ADR 0005](0005-claude-code-sessions.md). In phase 5, after SSH steps work in plans |
 | Connectors | only device tools at the readiness level that the target needs ([ADR 0011](0011-connector-hub.md)) |
 | Web panels, consoles and RDP | each method on its own. **Leyline enforces the resource, session and time, but cannot know what a click or key will do.** A person still opens each new RDP connection and logs in to web panels. User input in a tab stops Claude's control of it ([ADR 0012](0012-shared-views.md)) |
+
+### When the outcome of a write is uncertain
+
+A change can itself drop the connection, for example a network or SSH change.
+If the connection drops during a write, or the outcome is uncertain for
+another reason, the state is `unknown` until a read shows more:
+
+1. Leyline **reconnects by itself once**, after a short wait, with the same route, peer, identity, account and binding checks and one login attempt. This is a reconnect, never a repeat of the write. It never reconnects by itself through a jump host or with emergency access, because a person confirms each of those connections ([ADR 0008](0008-sessions-and-routes.md), [ADR 0004](0004-secrets.md)).
+2. The state is then read: by the step's check in a plan, or by Claude in delegated work. If the read shows clearly whether the change took effect, work continues. **Claude never sends the same change again unless the read shows clearly that it did not take effect.** The log records the read and the decision. In delegated work, Claude judges the read and can be wrong. A plan's later steps still stop when something does not go as planned ([Plans](#plans)).
+3. If the reconnect fails, a check fails or the read is not clear, **the state stays `unknown`, and changes to that resource wait for the user.** Other resources go on.
+
+A change that cuts off access, such as a firewall, address or SSH change, can
+make the reconnect fail. A person, or a console, may then be needed.
 
 ### `sudo` in plans
 
@@ -306,4 +328,5 @@ against the same user.
 - **Unlimited standing approval for writes:** nothing would limit the resources, access or time. A delegation has exact limits, ends, and never covers secrets, vaults, the workspace or publishing.
 - **Letting Claude decide what is a small deviation:** the approval would no longer match what runs.
 - **Claude types in the user's terminal:** the user may be typing, and Leyline cannot know which program reads the text.
-- **A separate command bar or ghost text:** Insert in the conversation is enough, and adds no second place where commands appear.
+- **A separate command bar or ghost text:** Insert next to a suggested command is enough, and adds no second place where commands appear.
+- **Reading a command from the conversation's display:** wrapped lines, hidden characters and formatting could change the text that is inserted.

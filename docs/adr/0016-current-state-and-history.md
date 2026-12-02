@@ -28,6 +28,17 @@ its limits ([ADR 0012](0012-shared-views.md)).
 - Leyline shows when each value was read, and marks old ones. CPU, memory and similar readings are **never written to the workspace**. A private local copy of the last reading can be kept for a limited time (30 days by default), and can be deleted at any time.
 - Leyline does not scan networks or read resources around the clock. **This is not monitoring**, and it finds problems only while it is reading.
 
+### Status strip
+
+Under an open SSH session, or a RouterOS session in a Leyline tab, a strip
+shows load or CPU, available memory, disk usage, uptime, and the time of the
+last reading. It is manual work and needs no Claude.
+
+- **How:** one reviewed, fixed read command, or a connector for RouterOS, over **Leyline's own connection** with the bound account. It never uses the user's shell, history or terminal. It reads every 5 minutes while the session is open, as above, and uses the short, faster check when a threshold is near.
+- **On failure:** an old value is greyed out, with its time. After one rejected login, the strip stops and says why. A device without a reviewed read or connector shows "no statistics for this device type". Leyline never guesses a value.
+- **Warnings** use text, not only colour, with the thresholds and task drafts below. Nothing is written to the workspace. The private local copy follows the rules above.
+- **Cost:** the server sees a second login, and the strip shows it. The strip can be turned off for each resource.
+
 ### What a difference means
 
 | Meaning | Example | What Leyline does |
@@ -100,3 +111,7 @@ record the same change, Leyline offers to merge the events.
 - **Copying the current state into the specification:** a mistake on a device would become the intended state.
 - **Creating tasks automatically:** false alarms and duplicates would be visible to others at once.
 - **One fixed computer that reads everything:** this is monitoring, and it needs access to every network and many secrets.
+- **Status strip: reading every second:** it adds load and log entries on the device for little gain.
+- **Status strip: a script in the user's shell:** it would type into the user's session, depend on their shell and history, and could mix with their work.
+- **Status strip: listing other users' network connections:** it shows other people's activity, which the strip does not need.
+- **Status strip: failing without showing it:** an old or missing value would look current.

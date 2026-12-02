@@ -1,0 +1,87 @@
+import AppKit
+import LeylineKit
+import LeylineTerminal
+
+/// The Debug bridge's actions for the SSH tab (scripts/ui.sh, ssh-*).
+/// Release builds contain none of it.
+///
+/// `ssh-type` sends text to the session as if typed, so a test can type a
+/// synthetic password at OpenSSH's prompt. Its text is never written to the
+/// bridge's log. `ssh-screen` writes the visible screen to the log, so a
+/// Debug build must not be used for real sessions.
+@MainActor
+enum SSHDebug {
+    #if DEBUG
+    static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool {
+        let log = { (text: String) in DebugBridge.log(text, request: id) }
+        switch action {
+        case "ssh-open":
+            guard let w = main.currentWorkspace else { log("error no workspace"); return true }
+            main.openAccess(w, file: info["file"] ?? "", accessID: info["access"] ?? "")
+            log("ssh open asked")
+        case "sidebar-open":
+            // As Return on a selected row: select it, then open it.
+            guard main.sidebar.select(objectID: info["id_value"] ?? "") else { log("error no tree item"); return true }
+            main.sidebar.openSelectedRow()
+            log("sidebar open asked")
+        case "ssh-login":
+            guard let form = SSHDebugHooks.loginForm else { log("error no login form"); return true }
+            if let user = info["user"] { form.user.stringValue = user }
+            if let index = info["method"].flatMap(Int.init), index < form.method.numberOfItems { form.method.selectItem(at: index) }
+            log("ssh login form user=\(form.user.stringValue.debugDescription) methods=\(form.method.itemTitles) selected=\(form.method.indexOfSelectedItem) selectedTitle=\((form.method.titleOfSelectedItem ?? "-").debugDescription)")
+        case "ssh-state":
+            guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
+            log("ssh \(s.debugState) size=\(s.engine.cols)x\(s.engine.rows) bar=\(s.view.accessibilityLabel()?.debugDescription ?? "-")")
+        case "ssh-type":
+            guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
+            s.terminal.send(Array((info["value"] ?? "").utf8))
+            log("ssh typed")
+        case "ssh-key":
+            guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
+            let name = info["value"] ?? ""
+            if name.hasPrefix("ctrl-"), let letter = name.last {
+                s.terminal.send(s.terminal.controlBytes(letter))
+            } else if let key = TerminalView.SpecialKey(rawValue: name) {
+                s.terminal.send(s.terminal.bytes(for: key))
+            } else {
+                log("error unknown key \(name)")
+                return true
+            }
+            log("ssh key \(name)")
+        case "ssh-screen":
+            guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
+            let screen = s.engine.screenText().split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.replacingOccurrences(of: " +$", with: "", options: .regularExpression) }
+                .filter { !$0.isEmpty }
+            log("ssh screen \(screen.map(\.debugDescription).joined(separator: " | "))")
+        case "ssh-resize":
+            guard let window = main.window, let width = Double(info["width"] ?? ""), let height = Double(info["height"] ?? "") else {
+                log("error width and height")
+                return true
+            }
+            window.setContentSize(NSSize(width: width, height: height))
+            window.contentView?.layoutSubtreeIfNeeded()
+            if let s = main.selectedSession { log("ssh resized size=\(s.engine.cols)x\(s.engine.rows)") } else { log("ssh resized") }
+        case "ssh-disconnect":
+            main.disconnectSession(nil)
+            log("ssh disconnect asked")
+        case "ssh-reconnect":
+            main.reconnectSession(nil)
+            log("ssh reconnect asked")
+        case "sessions":
+            let iso = ISO8601DateFormatter()
+            let lines = SSHLocal.sessionLog.records.map {
+                "start=\(iso.string(from: $0.start)) end=\($0.end.map { iso.string(from: $0) } ?? "-") resource=\($0.resourceID) access=\($0.accessID) account=\($0.account) method=\($0.method.rawValue) key=\($0.keyFingerprint ?? "-") emergency=\($0.emergency) result=\($0.result ?? "-")"
+            }
+            log("sessions count=\(lines.count)")
+            for line in lines { log("session \(line)") }
+            log("sessions done")
+        default:
+            return false
+        }
+        return true
+    }
+    #else
+    static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool { false }
+    #endif
+}

@@ -1,0 +1,230 @@
+import Foundation
+import Testing
+@testable import LeylineKit
+
+/// A synthetic ed25519 public key blob: the type string and 32 bytes.
+private func key(_ seed: UInt8, type: String = "ssh-ed25519") -> SSHPublicKey {
+    var blob = Data()
+    func put(_ d: Data) {
+        var len = UInt32(d.count).bigEndian
+        blob.append(Data(bytes: &len, count: 4))
+        blob.append(d)
+    }
+    put(Data(type.utf8))
+    put(Data(repeating: seed, count: 32))
+    return SSHPublicKey(type: type, base64: blob.base64EncodedString())!
+}
+
+private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
+    SSHCommandInput(host: "192.0.2.10", port: 2222, user: "ops", method: method, hostKeyAlias: "leyline-0123abcd",
+                    hostKeyAlgorithms: ["ssh-ed25519"], knownHostsFile: "/tmp/x/known_hosts", logFile: "/tmp/x/ssh.log",
+                    home: "/tmp/x")
+}
+
+@Suite struct SSHCommandTests {
+    @Test func passwordOptionsMakeOneAttempt() throws {
+        let args = try SSHCommand.arguments(input())
+        let joined = args.joined(separator: " ")
+        for option in ["-F /dev/null", "StrictHostKeyChecking=yes", "UserKnownHostsFile=/tmp/x/known_hosts",
+                       "GlobalKnownHostsFile=/dev/null", "HostKeyAlias=leyline-0123abcd", "HostKeyAlgorithms=ssh-ed25519",
+                       "NumberOfPasswordPrompts=1", "PreferredAuthentications=password", "PubkeyAuthentication=no",
+                       "IdentityAgent=none", "IdentityFile=none", "KbdInteractiveAuthentication=no",
+                       "GSSAPIAuthentication=no", "ForwardAgent=no", "ControlPath=none", "ProxyCommand=none",
+                       "EscapeChar=none", "LogLevel=VERBOSE"] {
+            #expect(joined.contains(option), "missing \(option)")
+        }
+        #expect(!joined.contains("BatchMode=yes"))
+        // The destination comes last, after `--`, so it is never an option.
+        #expect(Array(args.suffix(5)) == ["-l", "ops", "-t", "--", "192.0.2.10"])
+        #expect(args.contains("2222"))
+    }
+
+    @Test func keyOptionsOfferOnlyThatKey() throws {
+        let args = try SSHCommand.arguments(input(.agentKey(publicKeyFile: "/tmp/x/key.pub", agentSocket: "/tmp/agent.sock")))
+        let joined = args.joined(separator: " ")
+        for option in ["PreferredAuthentications=publickey", "PasswordAuthentication=no", "BatchMode=yes",
+                       "IdentityAgent=/tmp/agent.sock", "IdentitiesOnly=yes", "IdentityFile=/tmp/x/key.pub"] {
+            #expect(joined.contains(option), "missing \(option)")
+        }
+        #expect(!joined.contains("IdentityAgent=none"))
+    }
+
+    @Test func unsafeValuesAreRefused() {
+        var i = input()
+        i.host = "-oProxyCommand=x"
+        #expect(throws: SSHCommand.Refusal.host) { try SSHCommand.arguments(i) }
+        i = input()
+        i.user = "-l"
+        #expect(throws: SSHCommand.Refusal.user) { try SSHCommand.arguments(i) }
+        i.user = "a b"
+        #expect(throws: SSHCommand.Refusal.user) { try SSHCommand.arguments(i) }
+        i.user = "%u"
+        #expect(throws: SSHCommand.Refusal.user) { try SSHCommand.arguments(i) }
+        i = input()
+        i.knownHostsFile = "/var/x/Application Support/known_hosts"
+        #expect(throws: SSHCommand.Refusal.path(i.knownHostsFile)) { try SSHCommand.arguments(i) }
+        i = input()
+        i.logFile = "/tmp/%d.log"
+        #expect(throws: SSHCommand.Refusal.path(i.logFile)) { try SSHCommand.arguments(i) }
+        i = input()
+        i.hostKeyAlias = "Leyline alias"
+        #expect(throws: SSHCommand.Refusal.alias) { try SSHCommand.arguments(i) }
+        i = input()
+        i.hostKeyAlgorithms = ["ssh-ed25519,ssh-rsa x"]
+        #expect(throws: SSHCommand.Refusal.algorithms) { try SSHCommand.arguments(i) }
+    }
+
+    @Test func environmentIsBuiltFromNothing() {
+        let env = SSHCommand.environment(home: "/tmp/x", language: "en_US.UTF-8")
+        #expect(env["SSH_AUTH_SOCK"] == nil)
+        #expect(env["SSH_ASKPASS"] == nil)
+        #expect(env["DISPLAY"] == nil)
+        #expect(env["SSH_ASKPASS_REQUIRE"] == "never")
+        #expect(env["HOME"] == "/tmp/x")
+        #expect(SSHCommand.environment(home: "/tmp/x", language: "x; rm").keys.contains("LANG") == false)
+    }
+
+    @Test func keyscanArguments() throws {
+        #expect(try SSHCommand.keyscanArguments(host: "192.0.2.10", port: nil, types: ["ed25519"]) == ["-T", "10", "-t", "ed25519", "--", "192.0.2.10"])
+        #expect(throws: SSHCommand.Refusal.host) { try SSHCommand.keyscanArguments(host: "-x", port: 22, types: ["rsa"]) }
+    }
+}
+
+@Suite struct HostKeyTests {
+    @Test func fingerprintMatchesOpenSSH() throws {
+        // A synthetic key made now with the system's ssh-keygen; its
+        // fingerprint must be the one `ssh-keygen -lf` prints.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-fp-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for type in ["ed25519", "ecdsa", "rsa"] {
+            let file = dir.appendingPathComponent(type)
+            func run(_ args: [String]) throws -> String {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+                p.arguments = args
+                let out = Pipe()
+                p.standardOutput = out
+                p.standardError = FileHandle.nullDevice
+                try p.run()
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                return String(decoding: data, as: UTF8.self)
+            }
+            _ = try run(["-q", "-t", type, "-N", "", "-C", "synthetic", "-f", file.path])
+            let expected = try run(["-lf", file.path + ".pub"]).split(separator: " ")[1]
+            let k = try #require(SSHPublicKey.parse(publicKeyLine: try String(contentsOf: file.appendingPathExtension("pub"), encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines)))
+            #expect(k.fingerprint == String(expected))
+            #expect(k.comment == "synthetic")
+        }
+    }
+
+    @Test func blobTypeMustMatch() {
+        let ed = key(1)
+        #expect(SSHPublicKey(type: "ssh-rsa", base64: ed.base64) == nil)
+        #expect(SSHPublicKey(type: "ssh-dss", base64: ed.base64) == nil)
+        #expect(SSHPublicKey(type: "ssh-ed25519", base64: "not base64") == nil)
+    }
+
+    @Test func keyscanOutputIsSortedBestFirst() {
+        let rsa = key(2, type: "ssh-rsa")
+        let ed = key(3)
+        let out = "# 192.0.2.10:22 SSH-2.0-OpenSSH\n[192.0.2.10]:2222 \(rsa.type) \(rsa.base64)\n[192.0.2.10]:2222 \(ed.type) \(ed.base64)\nbroken line\n"
+        #expect(SSHPublicKey.parseKeyscan(out) == [ed, rsa])
+        #expect(rsa.hostKeyAlgorithms == ["rsa-sha2-512", "rsa-sha2-256"])
+        #expect(ed.hostKeyAlgorithms == ["ssh-ed25519"])
+    }
+
+    @Test func agentList() {
+        let a = key(4), b = key(5)
+        let out = "\(a.publicKeyLine) alice@example.com\n\(b.publicKeyLine)\n\(a.publicKeyLine) again\n"
+        let keys = SSHPublicKey.parseAgentList(out)
+        #expect(keys.map(\.base64) == [a.base64, b.base64])
+        #expect(keys[0].comment == "alice@example.com")
+    }
+
+    @Test func decisions() {
+        let a = key(6), b = key(7)
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [], expected: []) == .noKey)
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: []) == .firstUse(a, matchesExpected: nil))
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a, b], expected: [b.fingerprint]) == .firstUse(b, matchesExpected: true))
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: [b.fingerprint]) == .notExpected(a, expected: [b.fingerprint]))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [b, a], expected: []) == .known(a))
+        // A confirmed key always wins over shared data: an expected value never grants trust.
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [b], expected: [b.fingerprint]) == .changed(confirmed: a, offered: b))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [], expected: []) == .changed(confirmed: a, offered: nil))
+    }
+
+    @Test func aliasIsPerAccessAndAddress() {
+        let one = HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "192.0.2.1", port: nil)
+        #expect(one == HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "192.0.2.1", port: 22))
+        #expect(one != HostKeyAlias.make(workspace: "w", resource: "r2", access: "ssh", host: "192.0.2.1", port: 22))
+        #expect(one != HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "192.0.2.2", port: 22))
+        #expect(one != HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "192.0.2.1", port: 2222))
+        #expect(one.range(of: "^leyline-[0-9a-f]{32}$", options: .regularExpression) != nil)
+    }
+
+    @Test func storeKeepsTheFirstKey() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-kh-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = KnownHostsStore(file: dir.appendingPathComponent("ssh/known_hosts"))
+        #expect(store.key(for: "leyline-a") == nil)
+        try store.confirm(key(8), for: "leyline-a")
+        try store.confirm(key(9), for: "leyline-b")
+        // A second confirm never replaces a key.
+        try store.confirm(key(10), for: "leyline-a")
+        #expect(store.key(for: "leyline-a") == key(8))
+        #expect(store.key(for: "leyline-b") == key(9))
+        let attrs = try FileManager.default.attributesOfItem(atPath: store.file.path)
+        #expect((attrs[.posixPermissions] as? Int) == 0o600)
+        let text = try String(contentsOf: store.file, encoding: .utf8)
+        #expect(text.split(separator: "\n").count == 2)
+    }
+}
+
+@Suite struct SSHOutcomeTests {
+    @Test func outcomes() {
+        #expect(SSHOutcome.read(log: "Authenticated to 192.0.2.10 ([192.0.2.10]:22) using \"password\".", exitCode: nil) == .authenticated)
+        #expect(SSHOutcome.read(log: "ops@192.0.2.10: Permission denied (password).", exitCode: 255) == .rejected)
+        #expect(SSHOutcome.read(log: "Host key verification failed.", exitCode: 255) == .hostKeyRefused)
+        #expect(SSHOutcome.read(log: "ssh: connect to host 192.0.2.10 port 22: Connection refused", exitCode: 255) == .unreachable("Connection refused"))
+        #expect(SSHOutcome.read(log: "", exitCode: nil) == nil)
+        #expect(SSHOutcome.read(log: "", exitCode: 255) == .other(code: 255))
+    }
+
+    @Test func memoryLogKeepsNoContent() {
+        let log = MemorySessionLog()
+        let r = SessionRecord(start: Date(), workspaceID: "w", resourceID: "r", accessID: "ssh", account: "ops",
+                              method: .password, keyFingerprint: nil, emergency: false)
+        log.started(r)
+        log.ended(r.id, at: Date(), result: "ended")
+        log.ended(r.id, at: Date.distantFuture, result: "again")
+        #expect(log.records.count == 1)
+        #expect(log.records[0].result == "ended")
+    }
+
+    @Test func accessChoice() {
+        #expect(AccessChoice.choose(entries: [], lastUsed: nil) == .none)
+        #expect(AccessChoice.choose(entries: ["ssh"], lastUsed: "web") == .only("ssh"))
+        #expect(AccessChoice.choose(entries: ["web", "ssh"], lastUsed: "ssh") == .menu(entries: ["web", "ssh"], preselected: "ssh"))
+        #expect(AccessChoice.choose(entries: ["web", "ssh"], lastUsed: "gone") == .menu(entries: ["web", "ssh"], preselected: "web"))
+    }
+}
+
+@Suite struct PaletteAccessTests {
+    @Test func anEntryNamedInTheQueryGoesAboveItsResource() {
+        // "pve ssh": the protocol names the entry, even with another id.
+        #expect(PaletteRanking.accessScore(resource: 80, id: "shell", label: nil, protocolName: "ssh", query: "pve ssh") == 81)
+        // By its id, or a word of its label, ignoring case.
+        #expect(PaletteRanking.accessScore(resource: 80, id: "panel", label: nil, protocolName: "web", query: "pve PANEL") == 81)
+        #expect(PaletteRanking.accessScore(resource: 80, id: "a1", label: "Management shell", protocolName: "ssh",
+                                            query: "pve management") == 81)
+    }
+
+    @Test func anEntryNotNamedGoesJustBelowItsResource() {
+        #expect(PaletteRanking.accessScore(resource: 80, id: "ssh", label: nil, protocolName: "ssh", query: "pve") == 79)
+        // A part of a word does not name an entry.
+        #expect(PaletteRanking.accessScore(resource: 80, id: "ssh", label: nil, protocolName: "ssh", query: "pve ss") == 79)
+    }
+}

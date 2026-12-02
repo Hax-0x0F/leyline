@@ -49,6 +49,17 @@ public enum PaletteRanking {
         }
     }
 
+    /// The score of a row for one of a resource's access entries in Open
+    /// Quickly (ADR 0020: the palette offers each entry directly). It sorts
+    /// just above its resource when a word of the query names the entry, by
+    /// its id, a word of its label or its protocol, as in "pve ssh";
+    /// otherwise just below it.
+    public static func accessScore(resource: Int, id: String, label: String?, protocolName: String, query: String) -> Int {
+        let names = Set(([id, protocolName] + words(label ?? "")).map(TreeFilter.fold))
+        let named = words(query).contains { word in names.contains(word) }
+        return named ? resource + 1 : resource - 1
+    }
+
     /// The words of a query, folded.
     static func words(_ query: String) -> [String] {
         TreeFilter.fold(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)

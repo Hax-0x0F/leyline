@@ -8,8 +8,9 @@ final class PalettePanel: NSPanel {
 }
 
 /// Open Quickly (⌘K): finds resources, overviews, procedures and notes in
-/// every open workspace through the core's search, and opens one. It never
-/// runs a command.
+/// every open workspace through the core's search, and opens one. Each
+/// resource found is followed by its access entries, so "pve ssh" opens the
+/// SSH entry directly (ADR 0020). It never runs a command.
 @MainActor
 final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
     static let shared = OpenQuickly()
@@ -18,6 +19,10 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
     private struct Row {
         let workspace: LoadedWorkspace
         let item: PaletteItem
+        /// Set for a row that opens one of the resource's access entries.
+        var access: AccessDetails? = nil
+        var score: Int { access == nil ? item.score : accessScore }
+        var accessScore = 0
     }
 
     private var panel: NSPanel?
@@ -29,6 +34,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
     /// The search in progress, cancelled when the query changes.
     private var running: Task<Void, Never>?
     nonisolated static let limit: UInt32 = 500
+    /// At most this many resources found get rows for their access entries.
+    nonisolated static let accessLimit = 50
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -143,11 +150,23 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         let handles = workspaces.map { ($0.id, $0.core) }
         running?.cancel()
         running = Task {
-            let search = Task.detached(priority: .userInitiated) { () -> [(UUID, SearchOutcome)] in
-                var found: [(UUID, SearchOutcome)] = []
+            let search = Task.detached(priority: .userInitiated) { () -> [(UUID, SearchOutcome, [String: [AccessDetails]])] in
+                var found: [(UUID, SearchOutcome, [String: [AccessDetails]])] = []
                 for (id, core) in handles {
                     if Task.isCancelled { break }
-                    found.append((id, core.search(query: PaletteRanking.searchTerm(query), limit: Self.limit)))
+                    let outcome = core.search(query: PaletteRanking.searchTerm(query), limit: Self.limit)
+                    // The access entries of the resources found, read here,
+                    // off the main thread.
+                    var entries: [String: [AccessDetails]] = [:]
+                    for hit in outcome.hits {
+                        guard entries.count < Self.accessLimit, case let .resource(file) = hit.target, entries[file] == nil else { continue }
+                        if let details = core.resource(file: file), case let .resolved(_, _, access, _) = details.inheritance {
+                            entries[file] = access
+                        } else {
+                            entries[file] = []
+                        }
+                    }
+                    found.append((id, outcome, entries))
                 }
                 return found
             }
@@ -156,13 +175,21 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
             var all: [Row] = []
             var truncated = false
             let tooMany = found.contains { $0.1.tooManyWords }
-            for (id, outcome) in found {
+            for (id, outcome, entries) in found {
                 guard let w = WorkspaceStore.shared.workspace(id) else { continue }
                 truncated = truncated || outcome.truncated
-                all += PaletteRanking.rank(outcome.hits, query: query).map { Row(workspace: w, item: $0) }
+                for item in PaletteRanking.rank(outcome.hits, query: query) {
+                    all.append(Row(workspace: w, item: item))
+                    guard case let .resource(file) = item.target else { continue }
+                    for entry in entries[file] ?? [] {
+                        let score = PaletteRanking.accessScore(resource: item.score, id: entry.id, label: entry.label,
+                                                               protocolName: Self.protocolName(entry.protocol), query: query)
+                        all.append(Row(workspace: w, item: item, access: entry, accessScore: score))
+                    }
+                }
             }
             self.rows = all.enumerated().sorted { a, b in
-                a.element.item.score != b.element.item.score ? a.element.item.score > b.element.item.score : a.offset < b.offset
+                a.element.score != b.element.score ? a.element.score > b.element.score : a.offset < b.offset
             }.map(\.element)
             self.table.reloadData()
             if !self.rows.isEmpty { self.table.selectRowIndexes([0], byExtendingSelection: false) }
@@ -196,19 +223,44 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         guard row >= 0, row < rows.count else { return }
         let chosen = rows[row]
         close()
-        main?.open(chosen.item.target, in: chosen.workspace)
+        if let entry = chosen.access, case let .resource(file) = chosen.item.target {
+            main?.openAccess(chosen.workspace, file: file, accessID: entry.id)
+        } else {
+            main?.open(chosen.item.target, in: chosen.workspace)
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
+    /// The protocol's name as written in a workspace, which a person types.
+    nonisolated static func protocolName(_ p: AccessProtocol) -> String {
+        switch p {
+        case .web: "web"
+        case .ssh: "ssh"
+        case .rdp: "rdp"
+        case .winbox: "winbox"
+        case .mcp: "mcp"
+        }
+    }
+
     private func title(of row: Row) -> String {
-        D(row.item.hit.name ?? Format.stem(row.item.hit.file))
+        let name = D(row.item.hit.name ?? Format.stem(row.item.hit.file))
+        guard let entry = row.access else { return name }
+        return LSf("%@ › %@", name, SessionOpening.name(entry))
     }
 
     private func detail(of row: Row) -> String {
         let hit = row.item.hit
+        if let entry = row.access {
+            var parts = [LS("Access entry")]
+            if entry.emergency { parts.append(LS("Emergency access")) }
+            if entry.protocol != .ssh { parts.append(LS("Only SSH opens in this version.")) }
+            if let space = hit.space { parts.append(row.workspace.spaceName(space)) }
+            if WorkspaceStore.shared.workspaces.count > 1 { parts.append(row.workspace.name) }
+            return parts.joined(separator: " · ")
+        }
         var parts = [Format.foundKind(hit.kind)]
         if let space = hit.space { parts.append(row.workspace.spaceName(space)) }
         if WorkspaceStore.shared.workspaces.count > 1 { parts.append(row.workspace.name) }
@@ -221,7 +273,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = rows[row]
         let cell = NSTableCellView()
-        let icon = NSImageView(image: NSImage(systemSymbolName: Format.foundSymbol(item.item.hit.kind), accessibilityDescription: nil) ?? NSImage())
+        let symbol = item.access.map { Format.protocolSymbol($0.protocol) } ?? Format.foundSymbol(item.item.hit.kind)
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         icon.setContentHuggingPriority(.required, for: .horizontal)
         let title = NSTextField(labelWithString: title(of: item))

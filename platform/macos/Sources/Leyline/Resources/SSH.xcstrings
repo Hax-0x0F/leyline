@@ -1,0 +1,1222 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@. Leyline tries this one login once. If the server rejects it, nothing else is tried.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@. Leyline tries this one login once. If the server rejects it, nothing else is tried."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@. Leyline próbuje tego jednego logowania jeden raz. Jeśli serwer je odrzuci, nic innego nie zostanie wypróbowane."
+          }
+        }
+      }
+    },
+    "%@ › %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ › %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ › %2$@"
+          }
+        }
+      }
+    },
+    "Access entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Checking the host key…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the host key…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie host key…"
+          }
+        }
+      }
+    },
+    "Closing the tab ends the SSH session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing the tab ends the SSH session."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknięcie karty kończy sesję SSH."
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączono"
+          }
+        }
+      }
+    },
+    "Connecting… Leyline tries this one login once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting… Leyline tries this one login once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Łączenie… Leyline próbuje tego jednego logowania jeden raz."
+          }
+        }
+      }
+    },
+    "Connection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie"
+          }
+        }
+      }
+    },
+    "Connect…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz…"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozłącz"
+          }
+        }
+      }
+    },
+    "Disconnect from %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect from %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozłączyć z %@?"
+          }
+        }
+      }
+    },
+    "Disconnected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozłączono"
+          }
+        }
+      }
+    },
+    "Emergency access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny"
+          }
+        }
+      }
+    },
+    "Emergency access. Use it only in an emergency. Your rules may require changing the password after use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access. Use it only in an emergency. Your rules may require changing the password after use."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny. Używaj go tylko w sytuacji awaryjnej. Twoje zasady mogą wymagać zmiany hasła po użyciu."
+          }
+        }
+      }
+    },
+    "It is one of the fingerprints that the workspace expects. That alone does not prove which device answers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is one of the fingerprints that the workspace expects. That alone does not prove which device answers."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To jeden z fingerprintów, których oczekuje obszar roboczy. Samo to nie dowodzi, które urządzenie odpowiada."
+          }
+        }
+      }
+    },
+    "Key %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz %@"
+          }
+        }
+      }
+    },
+    "Key %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key %@ (%@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Leyline cannot open %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot open %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może otworzyć %@"
+          }
+        }
+      }
+    },
+    "Leyline could not prepare the connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not prepare the connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł przygotować połączenia."
+          }
+        }
+      }
+    },
+    "Leyline could not read a host key from this address, so it did not connect. Check that the device is reachable and runs SSH.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not read a host key from this address, so it did not connect. Check that the device is reachable and runs SSH."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie odczytał host key spod tego adresu, więc nie połączył się. Sprawdź, czy urządzenie jest osiągalne i działa na nim SSH."
+          }
+        }
+      }
+    },
+    "Leyline could not save the confirmed host key, so it did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not save the confirmed host key, so it did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł zapisać potwierdzonego host key, więc nie połączył się."
+          }
+        }
+      }
+    },
+    "Leyline keeps the key in its own list on this computer, never in your ~/.ssh/known_hosts, and stops if it ever changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the key in its own list on this computer, never in your ~/.ssh/known_hosts, and stops if it ever changes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapisuje klucz na własnej liście na tym komputerze, nigdy w Twoim ~/.ssh/known_hosts, i zatrzymuje się, jeśli kiedykolwiek się zmieni."
+          }
+        }
+      }
+    },
+    "Leyline refused these connection values.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline refused these connection values."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline odrzucił te wartości połączenia."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: urządzenie podaje host key %1$@, którego obszar roboczy nie oczekuje (%2$@). Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: host key się zmienił. Potwierdzono %1$@; urządzenie podaje teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
+    "Log In Again…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log In Again…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj ponownie…"
+          }
+        }
+      }
+    },
+    "Log in to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj do %@"
+          }
+        }
+      }
+    },
+    "Log in with:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in with:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj przez:"
+          }
+        }
+      }
+    },
+    "Login method": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login method"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metoda logowania"
+          }
+        }
+      }
+    },
+    "No SSH agent is available, so only a password can be used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No SSH agent is available, so only a password can be used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent SSH jest niedostępny, więc można użyć tylko hasła."
+          }
+        }
+      }
+    },
+    "No SSH agent is available, so the key cannot be used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No SSH agent is available, so the key cannot be used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent SSH jest niedostępny, więc nie można użyć klucza."
+          }
+        }
+      }
+    },
+    "Not connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie połączono"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Only SSH access entries open in this version.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only SSH access entries open in this version."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W tej wersji otwierają się tylko dostępy SSH."
+          }
+        }
+      }
+    },
+    "Only SSH opens in this version.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only SSH opens in this version."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W tej wersji otwiera się tylko SSH."
+          }
+        }
+      }
+    },
+    "Open Access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz dostęp"
+          }
+        }
+      }
+    },
+    "OpenSSH could not be started.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSSH could not be started."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się uruchomić OpenSSH."
+          }
+        }
+      }
+    },
+    "OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSSH odrzucił host key: to nie ten, który potwierdzono. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Password, typed in the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password, typed in the terminal"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło, wpisane w terminalu"
+          }
+        }
+      }
+    },
+    "Port 0 is not a port.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port 0 is not a port."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port 0 nie jest portem."
+          }
+        }
+      }
+    },
+    "Reconnect…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz ponownie…"
+          }
+        }
+      }
+    },
+    "Session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja"
+          }
+        }
+      }
+    },
+    "Terminal, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal, %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal, %@"
+          }
+        }
+      }
+    },
+    "The connection could not be made (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection could not be made (%@)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się nawiązać połączenia (%@)."
+          }
+        }
+      }
+    },
+    "The connection ended (OpenSSH exit code %d).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection ended (OpenSSH exit code %d)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zakończyło się (kod wyjścia OpenSSH %d)."
+          }
+        }
+      }
+    },
+    "The connection ended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection ended."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zakończyło się."
+          }
+        }
+      }
+    },
+    "The host cannot be read: a level that could set it cannot be read (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host cannot be read: a level that could set it cannot be read (%@)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać hosta: nie można odczytać poziomu, który mógłby go ustawić (%@)."
+          }
+        }
+      }
+    },
+    "The host is not a plain host name or address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host is not a plain host name or address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host nie jest zwykłą nazwą hosta ani adresem."
+          }
+        }
+      }
+    },
+    "The host key changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host key changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host key się zmienił"
+          }
+        }
+      }
+    },
+    "The host key is not the expected one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host key is not the expected one"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host key nie jest oczekiwany"
+          }
+        }
+      }
+    },
+    "The port cannot be read: a level that could set it cannot be read (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The port cannot be read: a level that could set it cannot be read (%@)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać portu: nie można odczytać poziomu, który mógłby go ustawić (%@)."
+          }
+        }
+      }
+    },
+    "The resource has no such access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource has no such access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób nie ma takiego dostępu."
+          }
+        }
+      }
+    },
+    "The resource’s file has errors or its id is not unique, so its access entries cannot be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource’s file has errors or its id is not unique, so its access entries cannot be read."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik zasobu ma błędy lub jego id nie jest unikalne, więc nie można odczytać jego dostępów."
+          }
+        }
+      }
+    },
+    "The server rejected the login. Leyline stopped after one attempt and will not try again by itself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server rejected the login. Leyline stopped after one attempt and will not try again by itself."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie. Leyline zatrzymał się po jednej próbie i nie spróbuje ponownie sam."
+          }
+        }
+      }
+    },
+    "The suggested key %@ is not in your SSH agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The suggested key %@ is not in your SSH agent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proponowanego klucza %@ nie ma w Twoim agencie SSH."
+          }
+        }
+      }
+    },
+    "The suggested login cannot be read (%@), so nothing is suggested.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The suggested login cannot be read (%@), so nothing is suggested."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać proponowanego logowania (%@), więc nic nie jest proponowane."
+          }
+        }
+      }
+    },
+    "The workspace asks for your own key: choose it from your SSH agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace asks for your own key: choose it from your SSH agent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy prosi o Twój własny klucz: wybierz go z agenta SSH."
+          }
+        }
+      }
+    },
+    "The workspace lists no expected fingerprint for this access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace lists no expected fingerprint for this access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy nie podaje oczekiwanego fingerprintu dla tego dostępu."
+          }
+        }
+      }
+    },
+    "The workspace names a login method that is not available yet. Choose a password or a key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a login method that is not available yet. Choose a password or a key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wskazuje metodę logowania, która nie jest jeszcze dostępna. Wybierz hasło lub klucz."
+          }
+        }
+      }
+    },
+    "The workspace names a password in a vault. Vaults are not available yet: type the password in the terminal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a password in a vault. Vaults are not available yet: type the password in the terminal."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wskazuje hasło w sejfie. Sejfy nie są jeszcze dostępne: wpisz hasło w terminalu."
+          }
+        }
+      }
+    },
+    "The workspace suggests your own account (slot “%@”). Slots are not set up yet: type your user name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace suggests your own account (slot “%@”). Slots are not set up yet: type your user name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy proponuje Twoje własne konto (slot „%@”). Sloty nie są jeszcze dostępne: wpisz swoją nazwę użytkownika."
+          }
+        }
+      }
+    },
+    "This access entry has no host, and the resource has no address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry has no host, and the resource has no address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp nie ma hosta, a zasób nie ma adresu."
+          }
+        }
+      }
+    },
+    "This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp używa trasy „%@”. Trasy nie są jeszcze dostępne, więc Leyline nie łączy się przez nią."
+          }
+        }
+      }
+    },
+    "This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj fingerprint z samym urządzeniem."
+          }
+        }
+      }
+    },
+    "This resource has no access entries.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This resource has no access entries."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten zasób nie ma dostępów."
+          }
+        }
+      }
+    },
+    "This user name cannot be used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This user name cannot be used"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej nazwy użytkownika nie można użyć"
+          }
+        }
+      }
+    },
+    "Trust and Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust and Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufaj i połącz"
+          }
+        }
+      }
+    },
+    "Trust the host key of %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust the host key of %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufać host key zasobu %@?"
+          }
+        }
+      }
+    },
+    "Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz nazwę użytkownika bez spacji, znaków sterujących i znaków % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, która nie zaczyna się od łącznika."
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika"
+          }
+        }
+      }
+    },
+    "User name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika:"
+          }
+        }
+      }
+    },
+    "Whether this access entry needs a route cannot be read: a level that could set it cannot be read (%@). Leyline does not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whether this access entry needs a route cannot be read: a level that could set it cannot be read (%@). Leyline does not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać, czy ten dostęp wymaga trasy: nie można odczytać poziomu, który mógłby ją ustawić (%@). Leyline się nie łączy."
+          }
+        }
+      }
+    },
+    "no key of that type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no key of that type"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "brak klucza tego typu"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

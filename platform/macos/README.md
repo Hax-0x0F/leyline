@@ -1,10 +1,11 @@
 # Leyline for macOS
 
-The first slice of Leyline's macOS shell. It opens a workspace folder through
-the Rust core, lets you browse it, and edit its notes. **The only thing it
-writes in a workspace is a note,** through the core, and it moves notes to
-the Trash; outside the workspace it keeps drafts of notes. It makes no
-connections, uses no secrets and does not call Claude.
+The first slices of Leyline's macOS shell. It opens a workspace folder through
+the Rust core, lets you browse it, edit its notes, and open a resource's SSH
+access entry in a terminal tab. **The only thing it writes in a workspace is a
+note,** through the core, and it moves notes to the Trash; outside the
+workspace it keeps drafts of notes and its own SSH known_hosts. It reads no
+vaults and does not call Claude.
 
 ## Build and run
 
@@ -17,7 +18,8 @@ platform/macos/run.sh --build-only             # build only
 
 `run.sh` builds the core's adapter (`core/crates/leyline-ffi`) as a static
 library, writes its Swift bindings with UniFFI
-(`scripts/build-core.sh`), builds the Swift package, wraps it in
+(`scripts/build-core.sh`), builds the terminal library libghostty-vt
+(`scripts/build-vt.sh`, see [SSH tab](#ssh-tab)), builds the Swift package, wraps it in
 `.build/Leyline.app` (or `.build/Leyline Debug.app`) with the bundled example
 workspace and an ad hoc signature, and opens it.
 
@@ -27,7 +29,10 @@ It needs:
   2026-12-02.
 - Xcode or its command line tools, for Swift 6.2 or later.
 - Rust 1.100.1: rustup selects it from `core/rust-toolchain.toml`.
-- The first build downloads the Rust crates in `core/Cargo.lock`.
+- The first build downloads the Rust crates in `core/Cargo.lock`, and the
+  pinned Zig toolchain and libghostty-vt sources ([DEPENDENCIES.md](DEPENDENCIES.md)),
+  which takes a few minutes. Apple silicon only for now.
+- `uv`, which runs the script that checks the downloads' minisign signatures.
 
 The app has an ad hoc signature, so it runs only on the computer that built
 it. The bundle ids (`com.example.leyline`, `com.example.leyline.debug`) are
@@ -70,6 +75,9 @@ placeholders until there is a signing identity.
   `&#x202E;` and similar characters cannot reorder or hide text.
 - **Open Quickly** (⌘K) searches every open workspace through the core and
   opens a resource, overview, note or procedure. Several words must all match.
+  Each resource found is followed by its access entries, and an entry named in
+  the query, by its id, label or protocol, comes first: "pve ssh" opens the
+  SSH entry of `pve` ([ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource)).
 - **Check report** (⇧⌘R, or the toolbar button that shows the counts as
   text) lists every problem by file, with its line, field, message and fix.
 - A workspace with errors still opens. Files that cannot be read are listed
@@ -190,9 +198,86 @@ reading tab. The core does the writing and decides what is allowed
   note with conflict markers, on disk or in the text, is not saved either.
   Reading works as usual.
 
+## SSH tab
+
+Version 1 opens a resource's `ssh` access entry in a terminal tab. Other
+protocols are listed but do not open yet.
+
+- **Opening** follows [ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource):
+  a single click or the arrow keys only select. Double-click or Return opens
+  the only access entry; with several, a menu lists them with the last one
+  used on this computer preselected (kept in the app's local preferences,
+  never in the workspace). The context menu, **Session › Open Access** (⌘↩)
+  and Open Quickly offer each entry directly.
+- **Login:** a dialog asks for the account, prefilled from the entry's
+  suggested login, and one method: a password that the person types at
+  OpenSSH's prompt in the terminal, or one key from their SSH agent ([ADR 0004](../../docs/adr/0004-secrets.md),
+  manual entry). Leyline never holds the password as a value: the keys go to
+  the pseudo-terminal. OpenSSH runs with the options of
+  [prototype 5](../../prototypes/05-logins/README.md), so exactly one key or
+  one password is tried: no config file, one authentication method, one
+  password prompt, only the chosen public key with `IdentitiesOnly`, and no
+  agent or X11 forwarding. Vaults are not read yet; the login method is the
+  seam for them.
+- **The connection** is the system's OpenSSH client (`/usr/bin/ssh`) in a
+  pseudo-terminal, started by the shell, never by the core
+  ([ADR 0001](../../docs/adr/0001-rust-core-native-ui.md)). Its `HOME` is a
+  private folder for the connection, so the person's `~/.ssh` is not read.
+  The core only checks the entry and gives its host, port and login
+  (`ssh_target`). No secret goes into arguments, the environment, logs or the
+  workspace.
+- **The terminal** is libghostty-vt with Leyline's own drawing in AppKit
+  ([ADR 0008](../../docs/adr/0008-sessions-and-routes.md#terminal), the part
+  that is decided), as [prototype 16](../../prototypes/16-terminal/README.md)
+  proved it: output is parsed off the main thread, in 4 KiB pieces; the view
+  is an accessibility text area that VoiceOver reads; input methods and dead
+  keys go through `NSTextInputClient`; the size follows the window. Programs
+  cannot read or set the clipboard (OSC 52), and no key is logged. The build
+  leaves out Kitty graphics, so the library has no file or shared memory
+  calls.
+- **The tab** shows the state (connecting, checking the host key, connected,
+  ended, failed or stopped) with a symbol and words, the account and address,
+  **Disconnect** (⇧⌘D) and **Reconnect…** (⌘R). Reconnecting asks for the
+  login again, but not for a host key that is already confirmed.
+- **Session records:** start, end, resource, access entry, account, method,
+  the key's fingerprint and the outcome; never the content or a secret. The
+  core has no local log yet, so they are kept in memory for this run
+  (`SessionLog`, the seam for the core's log).
+
+### Provisional until ADR 0008 is accepted
+
+[ADR 0008](../../docs/adr/0008-sessions-and-routes.md) is proposed, so these
+are the safe behaviour of version 1, not its rules. They are marked
+*provisional* in the code.
+
+- **Host keys:** Leyline keeps its own known_hosts in
+  `~/Library/Application Support/<bundle id>/ssh/`, never the person's
+  `~/.ssh/known_hosts`. Each key is stored under a digest of the workspace,
+  resource, access entry, host and port (`HostKeyAlias`), so the file holds no
+  names or addresses and the same address in two places never shares trust.
+  Before the first connection Leyline reads the server's key and shows its
+  fingerprint in a confirmation; OpenSSH then runs with
+  `StrictHostKeyChecking=yes` and only that key. **A changed key is a hard
+  stop with no override** in this version, and nothing is sent. If the
+  workspace lists expected fingerprints and the key is not one of them, it
+  stops too; a match never grants trust by itself.
+- **Routes:** an access entry with a route, or a route that cannot be known,
+  is refused with "routes are not available yet" before any connection. Route
+  selection and route checks wait for ADR 0008.
+- **Terms:** *Host key* and *Fingerprint* are undecided in Polish
+  ([glossary](../../docs/glossary.md#host-key)), so Polish text uses the EN
+  terms for now.
+
+### Not tested yet
+
+Manual terminal checks (input method candidates, dead keys, VoiceOver
+reading, two displays, `fs_usage` for files the library touches), the access
+menu with several entries driven by the UI loop (NSMenu tracking), quitting
+with open sessions, and Intel Macs.
+
 ## What does not work yet
 
-Connections and sessions, editing other objects and
+Web, RDP, WinBox and connector sessions, routes, vault reads, editing other objects and
 procedures, secrets and vaults, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups and dragging
 tabs, the reading layout, and settings. Their menu items are not shown. A
@@ -207,13 +292,18 @@ run.sh                 build and open
 Sources/LeylineFFIC/   module map for the C header that UniFFI writes
 Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)
 Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
-                       sidebar filter, the order of Open Quickly
+                       sidebar filter, the order of Open Quickly, OpenSSH's
+                       arguments, host keys and session outcomes
+Sources/LeylineTerminal/ the terminal: libghostty-vt, its AppKit view and the PTY
+Sources/CGhosttyVT/    module map for libghostty-vt's C headers
 Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
                        SwiftUI for the detail views
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
-scripts/               build-core.sh, ui.sh, uitool.swift and ui-notes.sh
+scripts/               build-core.sh, build-vt.sh (with minisign_verify.py),
+                       ui.sh, uitool.swift, ui-notes.sh and ui-ssh.sh
+DEPENDENCIES.md        versions and licences of the terminal library
 ```
 
 `scripts/check.sh` builds and tests the package on macOS when Swift is
@@ -291,3 +381,27 @@ $S quit
   protects the Trash, so the note that the test moves there may stay in it. It stops an earlier Debug app of
   this checkout first. It prints `PASS: editing notes` when every step
   passed.
+- **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
+  Return does, `ssh-open <file> <access>` opens an access entry,
+  `ssh-login [user] [method]` fills in the login dialog, and `ssh-state`,
+  `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
+  `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
+  **`ssh-screen` writes the visible terminal to the bridge's log,** so never
+  use the Debug app for a real session. Identifiers: `ssh.terminal`,
+  `ssh.bar`, `ssh.state`, `ssh.target`, `ssh.connect`, `ssh.disconnect` and
+  `access.<id>` in the access menu.
+- **The SSH loop test,** `scripts/ui-ssh.sh`, starts a disposable OpenSSH
+  server in Docker (prototype 5's image `leyline-p5-sshd:local`, built if it
+  is missing, in a local Docker context, `orbstack` by default) that listens on
+  127.0.0.1 only, with synthetic accounts, passwords and keys made for the
+  run. It launches the app with its own known_hosts folder and a synthetic SSH
+  agent, never the person's, and checks: a route refused; the first-use
+  fingerprint confirmation and a password typed in the terminal, with exactly
+  one attempt on the server; Polish and wide text and a resize that the
+  server sees; disconnect and reconnect; a wrong password that stops after
+  one attempt; an agent key, where only the chosen one of two keys reaches the
+  server; an expected fingerprint that does not match; a changed host key, a
+  hard stop with no attempt; the session records, and no password in the
+  bridge's log; and Open Quickly opening the access entry. It removes the
+  container, the agent and its files at the end, also after a failure, and
+  prints `PASS: SSH tab`.

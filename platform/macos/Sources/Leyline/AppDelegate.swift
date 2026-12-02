@@ -195,6 +195,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         view.add(L("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
         bar.addItem(submenu(view, L("View")))
 
+        bar.addItem(submenu(SessionMenu.make(), LS("Session")))
+
         let window = NSMenu(title: L("Window"))
         window.add(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")
         window.add(L("Zoom"), #selector(NSWindow.performZoom(_:)))

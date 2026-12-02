@@ -1,0 +1,112 @@
+import CryptoKit
+import Foundation
+import LeylineKit
+
+/// Local state of the SSH tab on this computer, and the small programs it
+/// runs. Nothing here goes into a workspace ([ADR 0013]).
+enum SSHLocal {
+    /// The folder of Leyline's own SSH state: its known_hosts. In Application
+    /// Support, by bundle id, so a Debug build never shares it. A Debug
+    /// launch can point it elsewhere with `--ssh-state-dir`, for tests.
+    static let stateFolder: URL = {
+        #if DEBUG
+        if let path = launchValue("--ssh-state-dir") { return URL(fileURLWithPath: path, isDirectory: true) }
+        #endif
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.example.leyline", isDirectory: true)
+            .appendingPathComponent("ssh", isDirectory: true)
+    }()
+
+    static let knownHosts = KnownHostsStore(file: stateFolder.appendingPathComponent("known_hosts"))
+
+    /// The records of this run (a seam: the core has no local log yet).
+    static let sessionLog: SessionLog = MemorySessionLog()
+
+    /// The person's SSH agent: `SSH_AUTH_SOCK` of the app. A Debug launch can
+    /// name another with `--ssh-agent-socket`, so tests use a synthetic agent.
+    static var agentSocket: String? {
+        #if DEBUG
+        if let path = launchValue("--ssh-agent-socket") { return path }
+        #endif
+        let value = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]
+        return value?.isEmpty == false ? value : nil
+    }
+
+    #if DEBUG
+    static func launchValue(_ flag: String) -> String? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+    #endif
+
+    // MARK: Last access entry opened, per resource (ADR 0020)
+
+    private static func lastUsedKey(workspace: String, resource: String) -> String {
+        let digest = SHA256.hash(data: Data("\(workspace)\u{0}\(resource)".utf8))
+        return "LeylineLastAccess." + digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func lastUsedAccess(workspace: String, resource: String) -> String? {
+        UserDefaults.standard.string(forKey: lastUsedKey(workspace: workspace, resource: resource))
+    }
+
+    static func setLastUsedAccess(_ access: String, workspace: String, resource: String) {
+        UserDefaults.standard.set(access, forKey: lastUsedKey(workspace: workspace, resource: resource))
+    }
+
+    // MARK: Programs, off the main thread
+
+    struct Output: Sendable {
+        let status: Int32
+        let stdout: String
+    }
+
+    /// Runs a system program with exactly `arguments` and `environment`,
+    /// no input, and returns its output. Off the main thread.
+    static func run(_ program: String, _ arguments: [String], environment: [String: String]) async -> Output? {
+        await Task.detached {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: program)
+            process.arguments = arguments
+            process.environment = environment
+            let out = Pipe()
+            process.standardOutput = out
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            do { try process.run() } catch { return nil }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return Output(status: process.terminationStatus, stdout: String(decoding: data, as: UTF8.self))
+        }.value
+    }
+
+    /// The public keys in the agent, from `ssh-add -L`.
+    static func agentKeys(socket: String) async -> [SSHPublicKey] {
+        guard let out = await run(SSHCommand.sshAdd, ["-L"], environment: ["PATH": "/usr/bin:/bin", "SSH_AUTH_SOCK": socket]),
+              out.status == 0 else { return [] }
+        return SSHPublicKey.parseAgentList(out.stdout)
+    }
+
+    /// The host keys that the server offers now, best type first.
+    static func scanHostKeys(host: String, port: UInt16?) async -> [SSHPublicKey] {
+        guard let args = try? SSHCommand.keyscanArguments(host: host, port: port, types: ["ed25519", "ecdsa", "rsa"]),
+              let out = await run(SSHCommand.keyscan, args, environment: ["PATH": "/usr/bin:/bin"]) else { return [] }
+        return SSHPublicKey.parseKeyscan(out.stdout)
+    }
+
+    /// A new private folder for one connection, mode 0700, with no `%`,
+    /// quotes or spaces in its path.
+    static func makeConnectionFolder() throws -> URL {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).resolvingSymlinksInPath()
+        let folder = base.appendingPathComponent("leyline-ssh-\(UUID().uuidString.lowercased())", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return folder
+    }
+
+    /// Writes a file that only this user can read.
+    static func writePrivate(_ text: String, to url: URL) throws {
+        try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}

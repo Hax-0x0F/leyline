@@ -1,0 +1,261 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+// Opening a resource (ADR 0020): a single click only selects it and shows
+// its details. Double-click or Return opens its only access entry, or a
+// menu of its entries with the one opened last on this computer preselected.
+// The context menu always lists each entry. Only SSH opens in this version.
+
+/// The sidebar's outline, which also opens a row with Return and gives each
+/// row its own context menu.
+final class SidebarOutlineView: NSOutlineView {
+    var onReturn: (() -> Void)?
+    var menuForRow: ((Int) -> NSMenu?)?
+
+    override func keyDown(with event: NSEvent) {
+        if (event.keyCode == 36 || event.keyCode == 76), event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            onReturn?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = self.row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return nil }
+        return menuForRow?(row)
+    }
+}
+
+extension SidebarViewController {
+    private var outlineView: SidebarOutlineView? {
+        view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? SidebarOutlineView }.first
+    }
+
+    private func resourceRow(_ row: Int) -> (LoadedWorkspace, ResourceNode)? {
+        guard let node = outlineView?.item(atRow: row) as? SidebarNode, case let .resource(w, r) = node.kind else { return nil }
+        return (w, r)
+    }
+
+    @objc func openClickedRow() {
+        guard let outline = outlineView, let (w, r) = resourceRow(outline.clickedRow) else { return }
+        onOpenResource?(w, r, nil)
+    }
+
+    func openSelectedRow() {
+        guard let outline = outlineView, let (w, r) = resourceRow(outline.selectedRow) else { return }
+        onOpenResource?(w, r, nil)
+    }
+
+    /// The selected row's view and frame, to show the access menu there.
+    func selectedRowAnchor() -> (NSView, NSRect)? {
+        guard let outline = outlineView, outline.selectedRow >= 0 else { return nil }
+        return (outline, outline.rect(ofRow: outline.selectedRow))
+    }
+
+    /// The resource row's context menu: one item per access entry.
+    func accessMenu(row: Int) -> NSMenu? {
+        guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return nil }
+        let menu = NSMenu()
+        for entry in entries {
+            let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id) }
+            menu.addItem(item)
+        }
+        return menu
+    }
+}
+
+/// A menu item that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { run() }
+}
+
+@MainActor
+enum SessionOpening {
+    /// The access entries of the resource in `file`, in file order, or `nil`
+    /// if they cannot be read.
+    static func entries(_ workspace: LoadedWorkspace, _ file: String) -> [AccessDetails]? {
+        guard let details = workspace.core.resource(file: file), case let .resolved(_, _, access, _) = details.inheritance else { return nil }
+        return access
+    }
+
+    /// An entry's name for people: its label, or its protocol and id.
+    static func name(_ entry: AccessDetails) -> String {
+        if let label = entry.label { return D(label) }
+        return "\(Format.accessProtocol(entry.protocol)) (\(D(entry.id)))"
+    }
+
+    static func menuItem(_ entry: AccessDetails, run: @escaping () -> Void) -> NSMenuItem {
+        let item = ClosureMenuItem(title: name(entry), run: run)
+        item.image = NSImage(systemSymbolName: Format.protocolSymbol(entry.protocol), accessibilityDescription: Format.accessProtocol(entry.protocol))
+        if entry.emergency { item.title += " — " + LS("Emergency access") }
+        if entry.protocol != .ssh { item.toolTip = LS("Only SSH opens in this version.") }
+        item.setAccessibilityIdentifier("access.\(entry.id)")
+        return item
+    }
+
+    /// Why an entry cannot be opened, in words.
+    static func refusalText(_ reason: SshRefusal) -> String {
+        switch reason {
+        case .noResource: LS("The resource’s file has errors or its id is not unique, so its access entries cannot be read.")
+        case .noAccess: LS("The resource has no such access entry.")
+        case .notSsh: LS("Only SSH access entries open in this version.")
+        case .hostNotSet: LS("This access entry has no host, and the resource has no address.")
+        case let .hostUnknown(level): LSf("The host cannot be read: a level that could set it cannot be read (%@).", Format.level(level))
+        case .hostInvalid: LS("The host is not a plain host name or address.")
+        case let .portUnknown(level): LSf("The port cannot be read: a level that could set it cannot be read (%@).", Format.level(level))
+        case .portInvalid: LS("Port 0 is not a port.")
+        case let .routeNeeded(route):
+            LSf("This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it.", D(route.name ?? route.id))
+        case let .routeUnknown(level): LSf("Whether this access entry needs a route cannot be read: a level that could set it cannot be read (%@). Leyline does not connect.", Format.level(level))
+        }
+    }
+
+    static func debugName(_ reason: SshRefusal) -> String {
+        switch reason {
+        case .noResource: "no-resource"
+        case .noAccess: "no-access"
+        case .notSsh: "not-ssh"
+        case .hostNotSet: "host-not-set"
+        case .hostUnknown: "host-unknown"
+        case .hostInvalid: "host-invalid"
+        case .portUnknown: "port-unknown"
+        case .portInvalid: "port-invalid"
+        case .routeNeeded: "route-needed"
+        case .routeUnknown: "route-unknown"
+        }
+    }
+}
+
+/// The Session menu: every session command is in the menu bar (ADR 0020).
+@MainActor
+enum SessionMenu {
+    static func make() -> NSMenu {
+        let menu = NSMenu(title: LS("Session"))
+        menu.add(LS("Open Access"), #selector(MainWindowController.openAccessOfSelection(_:)), "\r", [.command])
+        menu.separator()
+        menu.add(LS("Reconnect…"), #selector(MainWindowController.reconnectSession(_:)), "r", [.command])
+        menu.add(LS("Disconnect"), #selector(MainWindowController.disconnectSession(_:)), "d", [.command, .shift])
+        return menu
+    }
+}
+
+extension MainWindowController {
+    /// The SSH session of the selected tab, if it is one.
+    var selectedSession: SSHTabController? { selected?.controller as? SSHTabController }
+
+    /// Opens a resource: the entry named, the only one, or a menu.
+    func openResource(_ workspace: LoadedWorkspace, _ node: ResourceNode, access: String?) {
+        guard let entries = SessionOpening.entries(workspace, node.file) else {
+            refuse(name: D(node.name), text: SessionOpening.refusalText(.noResource), reason: .noResource)
+            return
+        }
+        if let access {
+            openAccess(workspace, file: node.file, accessID: access)
+            return
+        }
+        let resourceKey = node.id ?? node.file
+        let last = SSHLocal.lastUsedAccess(workspace: workspace.url.path, resource: resourceKey)
+        switch AccessChoice.choose(entries: entries.map(\.id), lastUsed: last) {
+        case .none:
+            refuse(name: D(node.name), text: LS("This resource has no access entries."), reason: .noAccess)
+        case let .only(id):
+            openAccess(workspace, file: node.file, accessID: id)
+        case let .menu(ids, preselected):
+            let menu = NSMenu()
+            var chosen: NSMenuItem?
+            for entry in entries where ids.contains(entry.id) {
+                let item = SessionOpening.menuItem(entry) { [weak self] in self?.openAccess(workspace, file: node.file, accessID: entry.id) }
+                menu.addItem(item)
+                if entry.id == preselected { chosen = item }
+            }
+            DebugBridge.log("access menu entries=\(ids) preselected=\(preselected)")
+            // At the sidebar's selected row, with the last used entry under
+            // the pointer, so Return opens it and the arrows choose another.
+            if let (view, rect) = sidebar.selectedRowAnchor() {
+                menu.popUp(positioning: chosen, at: NSPoint(x: rect.minX + 24, y: rect.maxY), in: view)
+            } else if let window, let content = window.contentView {
+                menu.popUp(positioning: chosen, at: content.convert(window.mouseLocationOutsideOfEventStream, from: nil), in: content)
+            }
+        }
+    }
+
+    /// Opens an access entry: an SSH session in a new tab, or a refusal in
+    /// words. An entry that already has a tab goes to it.
+    func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String) {
+        let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
+        guard let details = workspace.core.resource(file: file) else { return }
+        let resourceName = D(details.name)
+        if let existing = tabs.first(where: { $0.content == content }) {
+            select(existing)
+            if let session = existing.controller as? SSHTabController, !session.state.isRunning { session.connect() }
+            return
+        }
+        switch workspace.core.sshTarget(file: file, accessId: accessID) {
+        case let .refused(reason):
+            refuse(name: resourceName, text: SessionOpening.refusalText(reason), reason: reason)
+        case let .ready(target):
+            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
+            let accessName = entry.map(SessionOpening.name) ?? D(accessID)
+            let controller = SSHTabController(workspace: workspace, file: file, target: target, resourceName: resourceName, accessName: accessName)
+            let space = workspace.spaceName(details.spaceFolder)
+            let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
+                          symbol: "terminal", controller: controller)
+            controller.onStateChange = { [weak self, weak tab, weak controller] in
+                guard let self, let tab, let controller else { return }
+                tab.symbol = controller.symbol
+                self.tabChanged()
+            }
+            addTab(tab)
+            DebugBridge.log("ssh tab opened access=\(accessID)")
+            controller.connect()
+        }
+    }
+
+    private func refuse(name: String, text: String, reason: SshRefusal) {
+        DebugBridge.log("ssh refused reason=\(SessionOpening.debugName(reason))")
+        let alert = NSAlert()
+        alert.messageText = LSf("Leyline cannot open %@", name)
+        alert.informativeText = text
+        alert.addButton(withTitle: LS("OK"))
+        Task { _ = await Alerts.run(alert, in: window) }
+    }
+
+    // MARK: Session menu
+
+    @objc func openAccessOfSelection(_ sender: Any?) {
+        guard case let .resource(id, file)? = selected?.content,
+              let workspace = WorkspaceStore.shared.workspace(id), let node = workspace.resourceNode(file) else { return }
+        openResource(workspace, node, access: nil)
+    }
+
+    @objc func reconnectSession(_ sender: Any?) { selectedSession?.connect() }
+    @objc func disconnectSession(_ sender: Any?) { selectedSession?.disconnect(sender) }
+
+    func validateSessionItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(openAccessOfSelection(_:)):
+            if case .resource? = selected?.content { return true }
+            return false
+        case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
+        case #selector(reconnectSession(_:)):
+            guard let session = selectedSession else { return false }
+            if case .stopped(_, true) = session.state { return false }
+            return !session.state.isRunning && session.state != .checkingHostKey
+        default: return true
+        }
+    }
+}

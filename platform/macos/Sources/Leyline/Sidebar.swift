@@ -49,8 +49,10 @@ final class SidebarNode: NSObject {
 @MainActor
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
     var onSelect: ((TabContent) -> Void)?
+    /// Double-click, Return or the context menu on a resource row (ADR 0020).
+    var onOpenResource: ((LoadedWorkspace, ResourceNode, String?) -> Void)?
     private let filterField = NSSearchField()
-    private let outline = NSOutlineView()
+    private let outline = SidebarOutlineView()
     private var roots: [SidebarNode] = []
     private var filter = ""
     private var reloading = false
@@ -79,6 +81,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.delegate = self
         outline.setAccessibilityLabel(L("Workspaces"))
         outline.setAccessibilityIdentifier("sidebar.tree")
+        outline.target = self
+        outline.doubleAction = #selector(openClickedRow)
+        outline.onReturn = { [weak self] in self?.openSelectedRow() }
+        outline.menuForRow = { [weak self] row in self?.accessMenu(row: row) }
 
         let scroll = NSScrollView()
         scroll.documentView = outline
@@ -165,7 +171,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// tree follows the active tab.
     /// A note or procedure has no row, so nothing is selected then.
     func reveal(_ content: TabContent?) {
-        guard let content, content.followsSidebar, let node = find(where: { $0.content == content }) else {
+        guard let content = content?.sidebarContent, let node = find(where: { $0.content == content }) else {
             reloading = true
             outline.deselectAll(nil)
             reloading = false

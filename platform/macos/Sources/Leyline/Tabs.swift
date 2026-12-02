@@ -9,10 +9,12 @@ enum TabContent: Hashable {
     case resource(workspace: UUID, file: String)
     /// A note or procedure, for reading.
     case document(workspace: UUID, path: String)
+    /// An SSH session to a resource's access entry (SSHTab.swift).
+    case session(workspace: UUID, file: String, access: String)
 
     var workspace: UUID {
         switch self {
-        case let .overview(w, _, _), let .resource(w, _), let .document(w, _): w
+        case let .overview(w, _, _), let .resource(w, _), let .document(w, _), let .session(w, _, _): w
         }
     }
 
@@ -20,8 +22,20 @@ enum TabContent: Hashable {
     /// window shows the tree and one tab by default. Each note or procedure
     /// opens in its own tab.
     var followsSidebar: Bool {
-        if case .document = self { return false }
-        return true
+        switch self {
+        case .document, .session: false
+        default: true
+        }
+    }
+
+    /// The sidebar row that this tab's content belongs to: its own, or the
+    /// resource of a session, so the tree follows the active tab.
+    var sidebarContent: TabContent? {
+        switch self {
+        case let .session(w, file, _): .resource(workspace: w, file: file)
+        case .document: nil
+        default: self
+        }
     }
 
     /// A stable name for automation and accessibility.
@@ -30,6 +44,7 @@ enum TabContent: Hashable {
         case .overview: "overview"
         case .resource: "resource"
         case .document: "document"
+        case .session: "session"
         }
     }
 }

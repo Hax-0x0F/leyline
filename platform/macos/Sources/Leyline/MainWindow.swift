@@ -58,6 +58,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         tabBar.onClose = { [weak self] tab in self?.requestClose(tab) }
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
+        sidebar.onOpenResource = { [weak self] w, r, access in self?.openResource(w, r, access: access) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 200
         sidebarItem.maximumThickness = 420
@@ -344,6 +345,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func workspaceReplaced(_ id: UUID) {
         guard let workspace = WorkspaceStore.shared.workspace(id) else { return }
         for tab in tabs where tab.content.workspace == id {
+            if case .session = tab.content { continue }
             if let document = tab.controller as? DocumentTabController {
                 document.workspaceReplaced()
                 continue
@@ -407,7 +409,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return Tab(content: content, title: D(document.reference.title), subtitle: "\(workspace.name) › \(place)",
                        symbol: Format.documentSymbol(document.reference.kind),
                        controller: DocumentTabController(document: document, workspaceID: workspace.id, actions: actions))
+        case .session:
+            // Sessions are made by openAccess (SessionOpening.swift).
+            return nil
         }
+    }
+
+    /// Adds a tab made elsewhere, such as an SSH session, and selects it.
+    func addTab(_ tab: Tab) {
+        tabs.append(tab)
+        select(tab)
+    }
+
+    /// Redraws the tab bar after a tab's title or symbol changed.
+    func tabChanged() {
+        tabBar.reload(tabs: tabs, selected: selected)
     }
 
     // MARK: Tabs
@@ -436,6 +452,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         (tab.controller as? DocumentTabController)?.closing()
         tabs.remove(at: index)
+        (tab.controller as? SSHTabController)?.tabClosed()
         window?.isDocumentEdited = !unsavedTabs().isEmpty
         if selected === tab {
             selected = nil
@@ -476,6 +493,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func mayClose(_ tab: Tab) async -> Bool {
+        if let session = tab.controller as? SSHTabController {
+            select(tab)
+            return await session.mayClose()
+        }
         guard let document = tab.controller as? DocumentTabController, document.isDirty else { return true }
         select(tab)
         return await document.mayClose()
@@ -530,6 +551,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case let .overview(_, space, _)?: return space
         case let .resource(_, file)?: return workspace.core.resource(file: file)?.spaceFolder
         case .document?: return selectedDocument?.document.reference.space
+        case let .session(_, file, _)?: return workspace.core.resource(file: file)?.spaceFolder
         case nil: return workspace.tree.spaces.first?.folder
         }
     }
@@ -667,6 +689,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument?.editing ?? false
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
+        case #selector(openAccessOfSelection(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)):
+            return validateSessionItem(item)
         case #selector(filterSidebar(_:)), #selector(openQuickly(_:)): return !WorkspaceStore.shared.workspaces.isEmpty
         default: return true
         }

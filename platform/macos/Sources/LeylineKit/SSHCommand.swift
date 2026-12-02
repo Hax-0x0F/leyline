@@ -1,0 +1,193 @@
+import Foundation
+
+/// How the person logs in, version 1 (ADR 0004, manual entry). Exactly one
+/// method, so OpenSSH makes exactly one attempt (prototype 5).
+public enum SSHLoginMethod: Equatable, Sendable {
+    /// The person types the password at OpenSSH's prompt in the terminal.
+    /// Leyline never sees it as a value: the keys go to the PTY.
+    case password
+    /// One key from the person's SSH agent: only that key is offered.
+    /// `publicKeyFile` holds its public key, `agentSocket` is the agent.
+    case agentKey(publicKeyFile: String, agentSocket: String)
+}
+
+/// Everything that one run of the OpenSSH client needs.
+public struct SSHCommandInput: Equatable, Sendable {
+    public var host: String
+    public var port: UInt16?
+    public var user: String
+    public var method: SSHLoginMethod
+    /// The name under which the host key is kept in `knownHostsFile`
+    /// (`HostKeyAlias`): one per resource and access entry, not per address.
+    public var hostKeyAlias: String
+    /// The host key algorithms of the one confirmed key, so OpenSSH accepts
+    /// only that key.
+    public var hostKeyAlgorithms: [String]
+    /// A known_hosts file with only the confirmed key, never the person's
+    /// own `~/.ssh/known_hosts`.
+    public var knownHostsFile: String
+    /// Where OpenSSH writes its own messages (`-E`), for Leyline to read the
+    /// outcome. It never holds a password.
+    public var logFile: String
+    /// A private folder for this connection, used as `HOME`.
+    public var home: String
+
+    public init(host: String, port: UInt16?, user: String, method: SSHLoginMethod, hostKeyAlias: String,
+                hostKeyAlgorithms: [String], knownHostsFile: String, logFile: String, home: String) {
+        self.host = host
+        self.port = port
+        self.user = user
+        self.method = method
+        self.hostKeyAlias = hostKeyAlias
+        self.hostKeyAlgorithms = hostKeyAlgorithms
+        self.knownHostsFile = knownHostsFile
+        self.logFile = logFile
+        self.home = home
+    }
+}
+
+/// The arguments and environment of the system's OpenSSH client for one
+/// connection. They come from prototype 5, where they made exactly one
+/// authentication attempt, and add a strict host key check against
+/// Leyline's own known_hosts (ADR 0008, provisional).
+public enum SSHCommand {
+    /// The system's client, never one found on `PATH`.
+    public static let program = "/usr/bin/ssh"
+    /// The system's key scanner, for the host key before the first
+    /// connection.
+    public static let keyscan = "/usr/bin/ssh-keyscan"
+    /// The system's agent client, to list the agent's public keys.
+    public static let sshAdd = "/usr/bin/ssh-add"
+    /// What the terminal tells the server it is.
+    public static let terminalType = "xterm-256color"
+
+    public enum Refusal: Error, Equatable {
+        case host
+        case user
+        case path(String)
+        case alias
+        case algorithms
+    }
+
+    /// A path that OpenSSH reads as one value: absolute, without
+    /// whitespace, quotes, `%` (tokens) or `~`.
+    static func safePath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.contains { $0.isWhitespace || $0.isNewline || "\"'%~,\\".contains($0) }
+    }
+
+    /// The same rule as the core's `ssh_host_is_valid`, checked again here
+    /// because these arguments go straight to a program.
+    static func safeHost(_ host: String) -> Bool {
+        guard let first = host.unicodeScalars.first, host.utf8.count <= 253 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:%_-")
+        return CharacterSet.alphanumerics.contains(first) && first.isASCII
+            && host.unicodeScalars.allSatisfy { $0.isASCII && allowed.contains($0) }
+    }
+
+    /// A user name as the core's `ssh_user_is_valid` accepts it.
+    static func safeUser(_ user: String) -> Bool {
+        !user.isEmpty && user.utf8.count <= 256 && !user.hasPrefix("-")
+            && !user.unicodeScalars.contains {
+                $0.properties.isWhitespace || $0.properties.generalCategory == .control
+                    || $0.properties.generalCategory == .format || "%'\"`$;&|<>(){}*?!~[]#".unicodeScalars.contains($0)
+            }
+    }
+
+    /// The arguments, after the program name.
+    public static func arguments(_ input: SSHCommandInput) throws(Refusal) -> [String] {
+        guard safeHost(input.host) else { throw .host }
+        guard safeUser(input.user) else { throw .user }
+        guard input.hostKeyAlias.range(of: "^[a-z0-9-]{1,64}$", options: .regularExpression) != nil else { throw .alias }
+        guard !input.hostKeyAlgorithms.isEmpty,
+              input.hostKeyAlgorithms.allSatisfy({ $0.range(of: "^[a-z0-9@.-]+$", options: .regularExpression) != nil })
+        else { throw .algorithms }
+        for path in [input.knownHostsFile, input.logFile] where !safePath(path) { throw .path(path) }
+        var args = [
+            "-F", "/dev/null", // no user or system configuration
+            "-E", input.logFile,
+            "-o", "LogLevel=VERBOSE",
+            "-o", "UserKnownHostsFile=\(input.knownHostsFile)",
+            "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "HostKeyAlias=\(input.hostKeyAlias)",
+            "-o", "HostKeyAlgorithms=\(input.hostKeyAlgorithms.joined(separator: ","))",
+            "-o", "UpdateHostKeys=no",
+            "-o", "CheckHostIP=no",
+            "-o", "VerifyHostKeyDNS=no",
+            "-o", "KnownHostsCommand=none",
+            "-o", "ControlMaster=no",
+            "-o", "ControlPath=none",
+            "-o", "ProxyCommand=none",
+            "-o", "ProxyJump=none",
+            "-o", "ForwardAgent=no",
+            "-o", "ForwardX11=no",
+            "-o", "ClearAllForwardings=yes",
+            "-o", "PermitLocalCommand=no",
+            "-o", "Tunnel=no",
+            "-o", "EscapeChar=none",
+            "-o", "EnableEscapeCommandline=no",
+            "-o", "GSSAPIAuthentication=no",
+            "-o", "GSSAPIDelegateCredentials=no",
+            "-o", "HostbasedAuthentication=no",
+            "-o", "KbdInteractiveAuthentication=no",
+            "-o", "AddKeysToAgent=no",
+            "-o", "CanonicalizeHostname=no",
+            "-o", "ConnectTimeout=15",
+            "-o", "ServerAliveInterval=30",
+            "-o", "NumberOfPasswordPrompts=1",
+        ]
+        switch input.method {
+        case let .agentKey(publicKeyFile, agentSocket):
+            guard safePath(publicKeyFile) else { throw .path(publicKeyFile) }
+            guard safePath(agentSocket) else { throw .path(agentSocket) }
+            args += [
+                "-o", "PreferredAuthentications=publickey",
+                "-o", "PubkeyAuthentication=yes",
+                "-o", "PasswordAuthentication=no",
+                "-o", "BatchMode=yes",
+                "-o", "IdentityAgent=\(agentSocket)",
+                "-o", "IdentitiesOnly=yes",
+                "-o", "IdentityFile=\(publicKeyFile)",
+            ]
+        case .password:
+            args += [
+                "-o", "PreferredAuthentications=password",
+                "-o", "PubkeyAuthentication=no",
+                "-o", "PasswordAuthentication=yes",
+                "-o", "IdentityAgent=none",
+                "-o", "IdentitiesOnly=yes",
+                "-o", "IdentityFile=none",
+            ]
+        }
+        if let port = input.port { args += ["-p", String(port)] }
+        args += ["-l", input.user, "-t", "--", input.host]
+        return args
+    }
+
+    /// The environment, built from nothing: no `SSH_AUTH_SOCK`,
+    /// `SSH_ASKPASS` or `DISPLAY` from the app, so OpenSSH asks for a
+    /// password only in the terminal, and uses only the agent named in its
+    /// arguments.
+    public static func environment(home: String, language: String?) -> [String: String] {
+        var env = [
+            "PATH": "/usr/bin:/bin",
+            "HOME": home,
+            "TERM": terminalType,
+            "SSH_ASKPASS_REQUIRE": "never",
+        ]
+        if let language, language.range(of: "^[A-Za-z_]+(\\.UTF-8)?$", options: .regularExpression) != nil {
+            env["LANG"] = language
+        }
+        return env
+    }
+
+    /// The arguments of `ssh-keyscan` for one host, with only the key types
+    /// that Leyline confirms.
+    public static func keyscanArguments(host: String, port: UInt16?, types: [String]) throws(Refusal) -> [String] {
+        guard safeHost(host) else { throw .host }
+        var args = ["-T", "10", "-t", types.joined(separator: ",")]
+        if let port { args += ["-p", String(port)] }
+        args += ["--", host]
+        return args
+    }
+}

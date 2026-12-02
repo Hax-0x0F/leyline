@@ -8,3 +8,12 @@ useDefault = true
 [[allowlists]]
 description = "Optional downloaded HIG copy, ignored by Git"
 paths = ['''^\.claude/skills/leyline-apple-hig/''']
+
+# OpenSSH fingerprints of public keys (SHA256: and 43 base64 characters), such
+# as the synthetic host keys that platform/macos/scripts/ui-ssh.sh confirms and
+# the Debug app writes to its ignored bridge log. A fingerprint is not a
+# secret. Only a match that carries the SHA256: prefix is allowed.
+[[allowlists]]
+description = "OpenSSH public key fingerprints"
+regexTarget = "match"
+regexes = ['''SHA256:[A-Za-z0-9+/]{43}''']

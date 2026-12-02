@@ -15,6 +15,12 @@
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
 #   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
 #   ui.sh ax tree [depth] | ax press <identifier>
+#   ui.sh sidebar-open <object id>   select a resource row and open it, as Return does
+#   ui.sh ssh-open <file> <access>   open an access entry
+#   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
+#   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
+#   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
+#   ui.sh ssh-resize <width> <height>   the window's content size
 #
 # Requests go to a channel derived from this checkout's path, and the app is
 # found by its exact bundle path, so another checkout's app is never touched.
@@ -141,6 +147,19 @@ alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
 alert-field) request action=alert-field "value=${1?text}" ;;
 window-close) request action=window-close ;;
 quit) request action=quit ;;
+sidebar-open) request action=sidebar-open "id_value=${1:?object id}" ;;
+ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access id}" ;;
+ssh-login)
+  if [ $# -ge 2 ]; then request action=ssh-login "user=$1" "method=$2"; elif [ $# -ge 1 ]; then request action=ssh-login "user=$1"; else request action=ssh-login; fi
+  ;;
+ssh-state) request action=ssh-state ;;
+ssh-screen) request action=ssh-screen ;;
+ssh-type) request action=ssh-type "value=${1?text}" ;;
+ssh-key) request action=ssh-key "value=${1:?key}" ;;
+ssh-resize) request action=ssh-resize "width=${1:?width}" "height=${2:?height}" ;;
+ssh-disconnect) request action=ssh-disconnect ;;
+ssh-reconnect) request action=ssh-reconnect ;;
+sessions) done_pattern="sessions done" request action=sessions ;;
 ax)
   need_app
   case "${1:-}" in
@@ -149,5 +168,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,26p' "$0"; exit 2 ;;
+*) sed -n '2,30p' "$0"; exit 2 ;;
 esac

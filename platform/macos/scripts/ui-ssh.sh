@@ -1,0 +1,344 @@
+#!/bin/sh
+# Drives the Debug app through the SSH tab against a disposable SSH server in
+# Docker, with synthetic accounts, keys and passwords made for this run, and
+# checks what the app shows and what the server logged:
+#
+#   1. an access entry that needs a route is refused, with no connection;
+#   2. first use: the login form, the host key's fingerprint to confirm, then
+#      a password typed in the terminal, exactly one attempt on the server;
+#   3. Polish and wide text, and a resize that the server sees;
+#   4. disconnect and reconnect, which asks again but not for the host key;
+#   5. a wrong password: one failed attempt, then nothing more;
+#   6. a key from a synthetic agent that holds two keys: only the chosen one
+#      reaches the server;
+#   7. an expected fingerprint in the workspace that does not match: a stop;
+#   8. a changed host key: a hard stop, and no attempt on the server;
+#   9. the session records, and that no password reached the bridge's log;
+#  10. Open Quickly lists the access entry above its resource and opens it.
+#
+# The server is the image of prototype 5 (leyline-p5-sshd:local), built from
+# prototypes/05-logins/sshd if it is missing, in a Docker context that must
+# be a local unix socket (default: orbstack). It listens on 127.0.0.1 only.
+# Nothing connects to any other host. The container, the agent and every
+# file made for the run are removed at the end, also after a failure.
+#
+# Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
+# (run.sh --debug --build-only). The person's own SSH agent, ~/.ssh and
+# Leyline's real known_hosts are never used.
+set -eu
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+repo="$(cd "$here/../.." && pwd -P)"
+ui="$here/scripts/ui.sh"
+log="$here/.build/ui/bridge.log"
+context="${LEYLINE_UI_DOCKER_CONTEXT:-orbstack}"
+image="leyline-p5-sshd:local"
+name="leyline-ui-ssh-$$"
+label="leyline-ui-ssh"
+ws="$here/.build/ui/ssh-test/workspace"
+# Keys, the agent's socket and the state stay outside the checkout, which
+# scripts/check.sh scans, and in a short path for the socket.
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/leyline-ui-ssh.XXXXXX")"
+tmp="$(cd "$tmp" && pwd -P)"
+agent_pid=""
+dk() { docker --context "$context" "$@"; }
+
+cleanup() {
+  "$ui" quit >/dev/null 2>&1 || true
+  sleep 1
+  tool="$here/.build/ui/uitool"
+  if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app" 2>/dev/null)"; then kill "$pid" 2>/dev/null || true; fi
+  for cid in $(dk ps -aq --filter "name=^$name\$" --filter "label=$label" 2>/dev/null); do dk rm -f "$cid" >/dev/null 2>&1 || true; done
+  [ -n "$agent_pid" ] && kill "$agent_pid" 2>/dev/null || true
+  rm -rf "$tmp" "$here/.build/ui/ssh-test"
+}
+trap cleanup EXIT INT TERM
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+lines() { wc -l <"$log" | tr -d ' '; }
+
+# Waits until the app's log has a line that matches, after the line count
+# given, for up to $3 seconds (default 15).
+wait_log() {
+  from="$1"
+  pattern="$2"
+  i=0
+  limit=$((${3:-15} * 10))
+  while [ $i -lt $limit ]; do
+    if tail -n +"$((from + 1))" "$log" | grep -q -- "$pattern"; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "no log line matching '$pattern'"
+}
+
+# Waits until the visible screen holds the text, for up to 15 s.
+wait_screen() {
+  i=0
+  while [ $i -lt 75 ]; do
+    if "$ui" ssh-screen | grep -qF -- "$1"; then return 0; fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  "$ui" ssh-screen >&2 || true
+  fail "the screen never showed '$1'"
+}
+
+wait_state() {
+  i=0
+  while [ $i -lt 75 ]; do
+    if "$ui" ssh-state | grep -q -- "state=$1 "; then return 0; fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  "$ui" ssh-state >&2 || true
+  fail "the session never reached state $1"
+}
+
+# Authentication lines in the server's log, after the line count given.
+server_lines() { dk logs "$name" 2>&1 | wc -l | tr -d ' '; }
+server_auth() { dk logs "$name" 2>&1 | tail -n +"$(($1 + 1))" | grep -E '(Accepted|Failed) (password|publickey|keyboard-interactive)' || true; }
+
+echo "== setup"
+endpoint="$(dk context inspect "$context" --format '{{.Endpoints.docker.Host}}')"
+case "$endpoint" in unix://*) ;; *) fail "Docker context $context must be a local unix socket, not $endpoint" ;; esac
+if ! dk image inspect "$image" >/dev/null 2>&1; then
+  dk build -q -t "$image" "$repo/prototypes/05-logins/sshd" >/dev/null
+fi
+dk run -d --rm --name "$name" --label "$label" -p 127.0.0.1::22 "$image" >/dev/null
+port="$(dk port "$name" 22/tcp | head -n 1 | sed 's/.*://')"
+[ -n "$port" ] || fail "no port for the server"
+i=0
+until dk logs "$name" 2>&1 | grep -q "Server listening"; do
+  i=$((i + 1)); [ $i -lt 50 ] || fail "sshd did not start"; sleep 0.2
+done
+
+# Synthetic keys and passwords, made now.
+for k in alice bob; do /usr/bin/ssh-keygen -q -t ed25519 -N '' -C "synthetic-$k" -f "$tmp/$k"; done
+alice_fp="$(/usr/bin/ssh-keygen -lf "$tmp/alice.pub" | cut -d ' ' -f 2)"
+bob_fp="$(/usr/bin/ssh-keygen -lf "$tmp/bob.pub" | cut -d ' ' -f 2)"
+pw="Synth-$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')"
+dk exec "$name" adduser -D -s /bin/sh alice >/dev/null
+printf 'alice:%s\n' "$pw" | dk exec -i "$name" chpasswd >/dev/null
+{ echo "# synthetic test key"; cat "$tmp/alice.pub"; } | dk exec -i "$name" sh -c \
+  'cd ~alice && mkdir -p .ssh && cat > .ssh/authorized_keys && chown -R alice:alice .ssh && chmod 700 .ssh && chmod 600 .ssh/authorized_keys'
+host_fp="$(dk exec "$name" cat /etc/ssh/ssh_host_ed25519_key.pub | /usr/bin/ssh-keygen -lf - | cut -d ' ' -f 2)"
+
+# A synthetic agent with both keys.
+sock="$tmp/agent.sock"
+/usr/bin/ssh-agent -D -a "$sock" >/dev/null 2>&1 &
+agent_pid=$!
+i=0
+until [ -S "$sock" ]; do i=$((i + 1)); [ $i -lt 50 ] || fail "no agent"; sleep 0.1; done
+for k in bob alice; do SSH_AUTH_SOCK="$sock" /usr/bin/ssh-add -q "$tmp/$k" 2>/dev/null; done
+
+# A synthetic workspace: a space without routes, so its entries connect
+# directly, and one routed resource.
+mkdir -p "$ws/spaces/bench/resources" "$ws/spaces/bench/routes"
+cat >"$ws/leyline.yml" <<EOF
+schema: leyline/v0
+kind: workspace
+id: eeeeeeee-0000-4000-8000-0000000000b0
+name: SSH test
+EOF
+cat >"$ws/spaces/bench/space.yml" <<EOF
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0000-4000-8000-0000000000b1
+name: Test bench
+EOF
+cat >"$ws/spaces/bench/routes/vpn.yml" <<EOF
+schema: leyline/v0
+kind: route
+id: eeeeeeee-0000-4000-8000-0000000000b2
+name: Test VPN
+type: external
+profile: test-vpn
+EOF
+resource() { # file id name extra-access-lines
+  cat >"$ws/spaces/bench/resources/$1.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: $2
+name: $3
+type: device
+address: 127.0.0.1
+access:
+  - id: ssh
+    protocol: ssh
+    port: $port
+$4
+EOF
+}
+resource box eeeeeeee-0000-4000-8000-0000000000c1 box ""
+resource keybox eeeeeeee-0000-4000-8000-0000000000c2 keybox "    login: {account: shared, user: alice, key: {provider: ssh-agent, fingerprint: \"$alice_fp\"}}"
+resource expectbox eeeeeeee-0000-4000-8000-0000000000c3 expectbox "    identity:
+      ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]"
+resource routed eeeeeeee-0000-4000-8000-0000000000c4 routed "    route: eeeeeeee-0000-4000-8000-0000000000b2"
+
+"$ui" quit >/dev/null 2>&1 || true
+sleep 1
+"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" >/dev/null
+
+echo "== 1. a route is refused"
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/routed.yml ssh >/dev/null
+wait_log "$n" "ssh refused reason=route-needed"
+wait_log "$n" "alert shown title=\"Leyline cannot open routed\""
+"$ui" alert | grep -q "Routes are not available yet" || fail "the refusal does not say why"
+"$ui" alert-press 0 >/dev/null
+[ -z "$(server_auth "$s")" ] || fail "the routed entry reached the server"
+
+echo "== 2. first use, password"
+n=$(lines)
+s=$(server_lines)
+"$ui" sidebar-open eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" snapshot ssh-login >/dev/null
+"$ui" ssh-login alice 0 | grep -q "selected=0" || fail "password not chosen"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of box?\""
+"$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
+"$ui" snapshot ssh-hostkey >/dev/null
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "ssh host key confirmed $host_fp"
+wait_screen "password:"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+[ "$(wc -l <"$tmp/state/known_hosts" | tr -d ' ')" = 1 ] || fail "known_hosts should hold one key"
+"$ui" snapshot ssh-connected >/dev/null
+[ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "expected one accepted password"
+[ "$(server_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected exactly one attempt: $(server_auth "$s")"
+
+echo "== 3. unicode and resize"
+"$ui" ssh-type "printf 'za\\305\\274\\303\\263\\305\\202\\304\\207 \\346\\227\\245\\346\\234\\254\\350\\252\\236 ok\\n'" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "zażółć 日本語 ok"
+"$ui" ssh-resize 1000 560 >/dev/null
+size="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+"$ui" ssh-type "stty size" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "$size"
+"$ui" ssh-resize 760 420 >/dev/null
+size2="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ "$size" != "$size2" ] || fail "the size did not change ($size, $size2)"
+"$ui" ssh-type "clear; stty size" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "$size2"
+"$ui" snapshot ssh-unicode >/dev/null
+
+echo "== 4. disconnect and reconnect"
+n=$(lines)
+"$ui" ssh-disconnect >/dev/null
+wait_state "ended:ended"
+s=$(server_lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" ssh-login | grep -q 'user="alice"' || fail "the form is not filled in with the previous login"
+"$ui" alert-press 0 >/dev/null
+wait_screen "password:"
+tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "a known host key was asked again"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+[ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "the reconnection made other than one attempt"
+
+echo "== 5. a wrong password stops after one attempt"
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" alert-press 0 >/dev/null
+wait_screen "password:"
+"$ui" ssh-type "wrong-$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:rejected"
+sleep 3
+"$ui" ssh-state | grep -q "state=ended:rejected" || fail "the session did not stay stopped"
+[ "$(server_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $(server_auth "$s")"
+server_auth "$s" | grep -q "Failed password for alice" || fail "no failed password on the server"
+"$ui" snapshot ssh-rejected >/dev/null
+
+echo "== 6. a key from the agent"
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/keybox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to keybox\""
+form="$("$ui" ssh-login)"
+echo "$form" | grep -q 'user="alice"' || fail "the suggested user is not filled in"
+echo "$form" | grep -q "$alice_fp" || fail "the agent's keys are not listed"
+selected="$(echo "$form" | sed -n 's/.*selected=\([0-9]*\).*/\1/p')"
+[ "$selected" != 0 ] || fail "the suggested agent key is not preselected"
+echo "$form" | sed 's/.*selectedTitle=//' | grep -q "$alice_fp" || fail "the wrong key is preselected"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of keybox?\""
+"$ui" alert-press 1 >/dev/null
+wait_state connected
+auth="$(server_auth "$s")"
+[ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
+echo "$auth" | grep -q "Accepted publickey for alice .*$alice_fp" || fail "not alice's key: $auth"
+dk logs "$name" 2>&1 | tail -n +"$((s + 1))" | grep -qF "$bob_fp" && fail "bob's key reached the server"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+
+echo "== 7. an expected fingerprint that does not match"
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/expectbox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to expectbox\""
+"$ui" ssh-login alice 0 >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"The host key is not the expected one\""
+"$ui" alert-press 0 >/dev/null
+wait_state stopped-hard
+[ -z "$(server_auth "$s")" ] || fail "a login reached the server"
+
+echo "== 8. a changed host key"
+dk exec "$name" sh -c "rm -f /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub && ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key && kill -HUP 1"
+sleep 1
+i=0
+until /usr/bin/ssh-keyscan -T 3 -t ed25519 -p "$port" 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; do
+  i=$((i + 1)); [ $i -lt 30 ] || fail "sshd did not come back"; sleep 0.3
+done
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/box.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"The host key changed\""
+"$ui" alert | grep -qF "$host_fp" || fail "the stop does not name the confirmed key"
+"$ui" snapshot ssh-changed >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_state stopped-hard
+sleep 1
+[ -z "$(server_auth "$s")" ] || fail "a login reached the server after the key changed"
+[ "$(wc -l <"$tmp/state/known_hosts" | tr -d ' ')" = 2 ] || fail "the confirmed keys changed"
+
+echo "== 9. session records and the log"
+records="$("$ui" sessions)"
+echo "$records" | grep -q "sessions count=4" || fail "expected 4 session records: $records"
+echo "$records" | grep -q "result=rejected" || fail "no rejected record"
+echo "$records" | grep -q "method=agent-key key=$alice_fp" || fail "no agent key record"
+echo "$records" | grep "^session" | grep -q "end=-" && fail "a session has no end"
+grep -qF -- "$pw" "$log" && fail "the password is in the bridge's log"
+dk logs "$name" >/dev/null 2>&1
+
+echo "== 10. Open Quickly offers the access entry"
+n=$(lines)
+"$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH (ssh) | keybox" ||
+  fail "Open Quickly does not list the access entry first: $(tail -1 "$log")"
+"$ui" palette-open >/dev/null
+wait_log "$n" "alert shown title=\"Log in to keybox\""
+"$ui" alert-press 1 >/dev/null
+"$ui" sessions | grep -q "sessions count=4" || fail "cancelling the login made a session record"
+
+echo "PASS: SSH tab"

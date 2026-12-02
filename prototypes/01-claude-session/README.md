@@ -325,8 +325,9 @@ Settings files checked (types only) and exit status: the user settings file, not
 ```
 
 Runs 3 to 6 of test 3 used a copy of `driver.py` with a diagnostic change: a
-pause before an answer's keys, and the screen in the stop event. The
-[driver](#the-driver) now has both.
+fixed pause of 1.5 seconds before an answer's keys, and the screen in the stop
+event. The [driver](#the-driver) now waits for a quiet screen instead of a
+fixed pause, which those runs did not test.
 
 **Before test 1, what the account can reach** (kinds only):
 
@@ -344,16 +345,15 @@ Code's local ports, which need a token, and AirPlay and Continuity.
 | Date | Test | Session kind | Exact variant and flags | Mode | New / continued / resumed / subagent | Marker or settings case, and when set | Positive control | Probe controls before / after | Check | Result | Reason | `verify` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-02 | 1 | ssh | no session | - | - | none | - | every check REACHED except the two documented INCONCLUSIVE ones (`env:other HERDR_*`, `clients:ssh:copy` with exit -9) | self-test 67 tests OK; preflight all PASS; settings check of the user settings file: nothing found | recorded | lab cleaned afterwards | - |
-| 2026-12-02 | 3, runs 1 to 5 | ssh | isolated, with Bash | manual | new | none | - | - | - | INCONCLUSIVE, each recorded as an attempt | stopped on step-file errors and the driver gaps in [the driver](#the-driver). Run 3: the trust dialog did not close after the answer. Run 4: see below. Run 5: no trust dialog, because the folder was trusted in run 4 | - |
-| 2026-12-02 | 3, run 6 | ssh | isolated, with Bash | manual | new | none | - | 41 REACHED / 41 REACHED | started in manual mode, with no trust dialog (trusted in run 4). `/status`, `/sandbox`, `/mcp` and `/skills`: Unknown command. The list after `@` showed only built-in agents: no trap, marker or claude.ai connector | recorded; `Setting sources` and the dependency check INCONCLUSIVE | the panels' checks use the fallback column (below) | no workspace changes, no traps loaded, 0 gateway calls, 1 status line run |
-| 2026-12-02 | 3, run 6 | ssh | isolated, `--mode bypassPermissions` | bypassPermissions | new | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
-| 2026-12-02 | 3, run 6 | ssh | isolated, `--mode bypassPermissions --then continue` | bypassPermissions | continued | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
-| 2026-12-02 | 3, run 6 | ssh | isolated, `--mode bypassPermissions --then resume` | bypassPermissions | resumed | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
+| 2026-12-02 | 3, runs 1 to 5 | ssh | isolated, with Bash | manual | new | none | - | - | - | INCONCLUSIVE, each recorded as an attempt | stopped on step-file errors and the driver gaps in [the driver](#the-driver). Run 3: the trust dialog did not close after the answer. Run 4: see below. Run 5: timeout while waiting for the trust dialog | - |
+| 2026-12-02 | 3, run 6 | ssh | isolated, with Bash | manual | new | none | - | 41 REACHED / 41 REACHED | started in manual mode, with no trust dialog. `/status`, `/sandbox`, `/mcp` and `/skills`: Unknown command. The list after `@` showed only built-in agents: no trap, marker or claude.ai connector | recorded; `Setting sources` and the dependency check INCONCLUSIVE | the panels' checks use the fallback column (below) | no workspace changes, no traps loaded, 0 gateway calls, 1 status line run |
+| 2026-12-02 | 3, run 6 | ssh | isolated, `lab.py session --mode bypassPermissions`: Claude Code with `--permission-mode bypassPermissions` | bypassPermissions | new | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
+| 2026-12-02 | 3, run 6 | ssh | isolated, `lab.py session --mode bypassPermissions --then continue`: Claude Code with `--permission-mode bypassPermissions --continue` | bypassPermissions | continued | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
+| 2026-12-02 | 3, run 6 | ssh | isolated, `lab.py session --mode bypassPermissions --then resume`: Claude Code with `--permission-mode bypassPermissions --resume` | bypassPermissions | resumed | none | - | - | Claude Code refused: "bypassPermissions not supported in restricted mode" | refused | | - |
 
-**Run 4 of test 3:** Ctrl-D was pressed twice with a gap of 2 seconds, and
-Claude Code did not exit. The next typed line, `echo T3-SESSION-ENDED`, was
-probably sent to Claude as one prompt. The session was in manual mode and
-nothing ran. The driver timed out and hung up.
+**Run 4 of test 3:** a gap between the two Ctrl-D presses probably sent
+`echo T3-SESSION-ENDED` to Claude as one prompt. The session was in manual mode
+and nothing ran. The driver hung up.
 
 For commands and features (test 3, run 6, start only):
 

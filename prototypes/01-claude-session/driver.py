@@ -859,7 +859,8 @@ class Driver:
         """The lines of one dialog: from the box top or rule above the prompt's
         line to the next box bottom or rule. None if there is no such border."""
         rows = self.term.screen.text().splitlines()
-        anchor = next((i for i, row in enumerate(rows) if prompt["compiled"].search(row)), None)
+        # The last match: the open dialog is at the bottom, older text above it.
+        anchor = next((i for i in range(len(rows) - 1, -1, -1) if prompt["compiled"].search(rows[i])), None)
         if anchor is None:
             return None
         top = next((i for i in range(anchor, -1, -1) if BORDER_TOP.match(rows[i]) or BORDER_END.match(rows[i])), None)

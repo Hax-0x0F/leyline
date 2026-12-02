@@ -6,7 +6,7 @@ A workspace is a git repository, a folder or a single `.leyline` file, and
 lives outside this repository. There is no server.
 
 **Status:** phase 0, design. There is no application code yet.
-[ADRs](docs/adr/) 0001-0003, 0013 and 0014 are accepted; the others are proposals.
+[ADRs](docs/adr/) 0001-0003 and 0013-0018 are accepted; the others are proposals.
 
 - Contributor and agent rules: [AGENTS.md](AGENTS.md)
 - Roadmap and open decisions: [docs/roadmap.md](docs/roadmap.md)

@@ -7,18 +7,21 @@ It depends on `leyline-sealed`, not on `leyline-core`: a helper gets
 references, not a workspace. A value leaves only as a `Delivery` under a
 permit ([`leyline-sealed`](../leyline-sealed/README.md)).
 
-It reads KDBX databases and Vaultwarden through `bw`. The helper process
-itself comes next.
+It reads KDBX databases and Vaultwarden through `bw`. The helper process is
+`leyline-vault-helper`.
 
 ## KDBX
 
 keepass-rs 0.18.5 reads the database, by entry UUID only, and never writes
 (see [DEPENDENCIES.md](../../DEPENDENCIES.md#kdbx) for the version and its
-known risks). A KDBX helper opens the database for one request and exits
-(O12):
+known risks). A KDBX helper opens the database once, keeps it open while the
+vault is unlocked, and answers requests until locking ends it (decided on
+2026-12-02; this replaced an earlier decision that it exits after each read).
+So the decrypted database, including values in buffers keepass-rs does not
+clear (#391), stays in the helper's memory for the whole unlocked period:
 
 1. `KdbxFile::read_file` opens the path read-only and without waiting on a pipe, refuses anything but a regular file and anything over 64 MiB, reads it whole, and refuses a file that changed size while it was read. A file that cannot be read fully is an error, never a missing entry.
-2. The outer header is read before any key is derived (`header::check`), and runaway KDF settings are refused (`KdfTooCostly`).
+2. The outer header is read before any key is derived (`header::check`), and runaway KDF settings are refused (`KdfTooCostly`). The whole header is read to its end field, and a repeated field or KDF setting is refused, because keepass-rs would use the last copy.
 3. `KdbxUnlock` is a `TargetSink` for the database's own unlock target. The password arrives as a delivery, reaches keepass-rs only, and a key file is read from its path (at most 1 MiB). A failed unlock leaves only the error kind in the receipt.
 4. `OpenKdbx::state(uuid, field)` gives the entry's state and user name without a value; `read(permit, uuid, field)` seals one field under a permit; `search(query, limit)` gives `EntrySummary` metadata.
 

@@ -1,11 +1,14 @@
 //! Reading KDBX databases with keepass-rs, by entry UUID only, and never
 //! writing (ADR 0004).
 //!
-//! A helper opens a database for one request and exits (decided on
-//! 2026-12-02, O12): [`KdbxFile::read_file`] reads the bytes, [`KdbxUnlock`]
-//! receives the password as a delivery for the database's own unlock
-//! target and opens it, and [`OpenKdbx`] answers metadata questions or seals
-//! one field under a permit.
+//! A helper opens a database once and keeps it open while the vault is
+//! unlocked, until locking ends the helper (decided on 2026-12-02, which
+//! replaced "one request, then exit"): [`KdbxFile::read_file`] reads the
+//! bytes, [`KdbxUnlock`] receives the password as a delivery for the
+//! database's own unlock target and opens it, and [`OpenKdbx`] answers
+//! metadata questions or seals one field under a permit, as often as asked.
+//! The decrypted database, and any buffer keepass-rs does not clear, stay
+//! in the helper's memory for that whole time.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
@@ -231,7 +234,7 @@ pub struct EntrySummary {
     pub secret_fields: Vec<String>,
 }
 
-/// An unlocked database, for one request.
+/// An unlocked database, kept while the vault is unlocked.
 pub struct OpenKdbx {
     db: Database,
 }

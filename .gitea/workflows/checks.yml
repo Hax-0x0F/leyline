@@ -1,4 +1,5 @@
-# Runs scripts/check.sh, where the linters and their versions are defined.
+# A thin wrapper: scripts/ci-install.sh installs the tools, and scripts/check.sh,
+# where the linters and their versions are defined, runs the checks.
 name: checks
 
 on:
@@ -14,12 +15,6 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  UV_VERSION: "0.13.11"
-  GITLEAKS_VERSION: "8.30.1"
-  RUSTUP_VERSION: "1.29.3"
-  CARGO_DENY_VERSION: "0.22.2"
-
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -32,68 +27,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The versions and sums are pinned in scripts/ci-install.sh.
       - name: Install uv
-        run: |
-          set -eu
-          curl -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" -o /tmp/uv-install.sh
-          UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh /tmp/uv-install.sh
+        run: scripts/ci-install.sh uv
 
       - name: Install gitleaks
-        run: |
-          set -eu
-          case "$(uname -m)" in
-            x86_64)
-              arch=x64
-              sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
-            aarch64)
-              arch=arm64
-              sum=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
-            *) echo "unsupported architecture" >&2; exit 1 ;;
-          esac
-          file="gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"
-          curl -fsSL -o "/tmp/$file" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$file"
-          echo "$sum  /tmp/$file" | sha256sum -c -
-          tar -xzf "/tmp/$file" -C /usr/local/bin gitleaks
+        run: scripts/ci-install.sh gitleaks
 
       - name: Install Rust
         run: |
-          set -eu
-          case "$(uname -m)" in
-            x86_64)
-              target=x86_64-unknown-linux-gnu
-              sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
-            aarch64)
-              target=aarch64-unknown-linux-gnu
-              sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
-            *) echo "unsupported architecture" >&2; exit 1 ;;
-          esac
-          curl -fsSL -o /tmp/rustup-init \
-            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$target/rustup-init"
-          echo "$sum  /tmp/rustup-init" | sha256sum -c -
-          chmod +x /tmp/rustup-init
-          /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          scripts/ci-install.sh rust
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          # Installs the version that core/rust-toolchain.toml names.
-          cd core && "$HOME/.cargo/bin/rustup" toolchain install
 
       - name: Install cargo-deny
-        run: |
-          set -eu
-          case "$(uname -m)" in
-            x86_64)
-              arch=x86_64
-              sum=9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf ;;
-            aarch64)
-              arch=aarch64
-              sum=e35a08517fd126a360361b316af76fbbbb55e608ce765010a9b5a537851b80fd ;;
-            *) echo "unsupported architecture" >&2; exit 1 ;;
-          esac
-          name="cargo-deny-${CARGO_DENY_VERSION}-${arch}-unknown-linux-musl"
-          curl -fsSL -o "/tmp/$name.tar.gz" \
-            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$name.tar.gz"
-          echo "$sum  /tmp/$name.tar.gz" | sha256sum -c -
-          tar -xzf "/tmp/$name.tar.gz" -C /usr/local/bin --strip-components=1 "$name/cargo-deny"
+        run: scripts/ci-install.sh cargo-deny
 
       - name: Checks
         env:

@@ -85,6 +85,13 @@ handle() {
 }
 
 serve() {
+  # Requests can hold a router's password, so only root may read them. Test
+  # clients run as nobody and need a /tmp of their own.
+  umask 077
+  chmod 1777 /tmp
+  # sshpass needs a pseudo-terminal.
+  mkdir -p /dev/pts
+  mount -t devpts -o mode=0620,ptmxmode=0666 devpts /dev/pts
   # IPv6 is off and nothing forwards until a later step asks for it.
   sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 net.ipv4.ip_forward=0
   modprobe virtio_console 2>/dev/null

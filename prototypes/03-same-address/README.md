@@ -1,9 +1,10 @@
 # Prototype 3: design for two devices with the same address
 
-A design for [prototype 3](../../docs/prototypes.md). **Only steps 1 and 2 of
+A design for [prototype 3](../../docs/prototypes.md). **Only steps 1 to 3 of
 the [build order](#build-order) have been built and run**, on 2026-12-02
 ([step 1](../../labs/chr/README.md#step-1-the-guest-alone),
-[step 2](../../labs/chr/README.md#step-2-routes-mode-without-links)). Nothing
+[step 2](../../labs/chr/README.md#step-2-routes-mode-without-links),
+[step 3](../../labs/chr/README.md#step-3-links-to-both-routers)). Nothing
 else here has. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
@@ -190,7 +191,7 @@ are. `test` refuses to run in `routes` mode, which has its own test command.
 4. A listener with a unique marker runs in `site-a` at an address that `site-b` does not use. Its gateways reach it, but router b, `gw-b1`, `pc` and the trap do not. Repeat in the other direction.
 5. With router a off, `wg-a` reaches nothing at `192.0.2.1`, while `wg-b` still reaches router b. Repeat the other way round.
 6. With all tunnels down, `pc` reaches neither site. In the NetBird cases, a direct route over the underlay to a gateway also fails.
-7. A frame with a unique marker, sent on one QEMU link, appears on that link but not on the other.
+7. A frame with a unique marker, sent on one QEMU link, appears on that link but not on the other. Step 3 uses echo requests of a random size from each router, counted on both sites' bridges in the guest.
 
 **Test before relying on A:** Alpine's kernel has WireGuard, TUN, network
 namespaces and nftables; two UDP-linked network cards work in one Podman
@@ -517,7 +518,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 0 | Decide D1 to D4, the WireGuard limits in D5, and D8 | the decisions are recorded, including any proposal they rely on | review only |
 | 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables. **Passed on 2026-12-02** ([results](../../labs/chr/README.md#step-1-the-guest-alone)) | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
 | 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/README.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
-| 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass | **new consent:** router restarts and the internet and LAN-address tests on the host |
+| 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
 | 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer | **new consent:** run on the host. No new download or host right |
 | 5 | Add the traps, fake vault and stand-in | every positive and negative control works, and no canary is found in logs | **new consent:** run on the host; any new package is a separate download to approve |
 | 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results | **new consent:** run on the host, including the long idle tests |

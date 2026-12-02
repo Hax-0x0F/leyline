@@ -34,10 +34,13 @@ program() {
   echo 'main "$@"; exit'
 }
 
+# Without keepalives, a dropped connection can leave the client waiting for
+# ever, while the command on the host has already ended.
 if [ -n "${LEYLINE_LAB_SSH:-}" ]; then
   case "$LEYLINE_LAB_SSH" in -* | *[!A-Za-z0-9@._:-]*) echo "LEYLINE_LAB_SSH is not a valid target" >&2; exit 2 ;; esac
   # The arguments were checked above, so they are safe in the remote command.
   program | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no \
+    -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
     -o ConnectTimeout=8 -o ControlMaster=no -o ControlPath=none \
     "$LEYLINE_LAB_SSH" "bash -s -- $*"
 else

@@ -160,8 +160,29 @@ test_separation() {
   done
 }
 
+# start_lan_listener ADDRESS: a listener on the host's LAN address that sends
+# nothing and stops by itself after 90 s. Sets LAN_PORT, empty if it failed.
+start_lan_listener() {
+  LAN_PORT="" LAN_LISTENER=""
+  [ -n "$1" ] && command -v python3 >/dev/null || return 0
+  coproc LISTENER { exec timeout 90 python3 -I -c '
+import socket, sys
+server = socket.create_server((sys.stdin.readline().strip(), 0))
+print(server.getsockname()[1], flush=True)
+while True:
+    server.accept()[0].close()' 2>/dev/null 9<&-; }
+  LAN_LISTENER=$LISTENER_PID
+  echo "$1" >&"${LISTENER[1]}"
+  IFS= read -r -t 5 -u "${LISTENER[0]}" LAN_PORT || true
+}
+stop_lan_listener() {
+  [ -n "$LAN_LISTENER" ] || return 0
+  kill "$LAN_LISTENER" 2>/dev/null || true
+  wait "$LAN_LISTENER" 2>/dev/null || true
+}
+
 test_isolation() {
-  local internet lan port="" listener site
+  local internet lan port="" site
   internet=$(getent ahostsv4 download.mikrotik.com | awk 'NR == 1 { print $1 }') || true
   lan=$(ip -4 route get "${internet:-$ROUTER}" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
   for site in $SITES; do
@@ -186,15 +207,8 @@ test_isolation() {
 
   # One listener on the host's LAN address. It sends nothing and stops by itself.
   if [ -n "$lan" ] && command -v python3 >/dev/null; then
-    coproc LISTENER { exec timeout 90 python3 -I -c '
-import socket, sys
-server = socket.create_server((sys.stdin.readline().strip(), 0))
-print(server.getsockname()[1], flush=True)
-while True:
-    server.accept()[0].close()' 2>/dev/null 9<&-; }
-    listener=$LISTENER_PID
-    echo "$lan" >&"${LISTENER[1]}"
-    IFS= read -r -t 5 -u "${LISTENER[0]}" port || true
+    start_lan_listener "$lan"
+    port=$LAN_PORT
     if [ -n "$port" ] && host_connects "$lan" "$port"; then
       result PASS "the host reaches the listener on its LAN address (control)"
       for site in $SITES; do
@@ -205,8 +219,7 @@ while True:
     else
       result "NOT TESTED" "the host's LAN address: the control connection failed"
     fi
-    kill "$listener" 2>/dev/null || true
-    wait "$listener" 2>/dev/null || true
+    stop_lan_listener
   else
     result "NOT TESTED" "the host's LAN address: no address or no python3"
   fi

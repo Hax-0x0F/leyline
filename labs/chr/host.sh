@@ -511,10 +511,12 @@ refuse_routes_mode() {
   done
 }
 # The guest and the routers of routes mode keep nothing on disk that matters,
-# so they are removed at once. The namespace owner goes last.
+# so they are removed at once. The namespace owner goes last. Each router's
+# temporary overlay goes with it.
 stop_routes() {
   local container
   for container in "$ROUTES_GUEST" "${ROUTES_ROUTERS[@]}" "$ROUTES_NET"; do remove "$container"; done
+  rm -f "${LAB:?}/a/routes.qcow2" "${LAB:?}/b/routes.qcow2"
 }
 
 remove_helpers() {
@@ -611,7 +613,7 @@ cmd_destroy() {
   check_lab
   lock
   while IFS= read -r entry; do
-    [[ $entry =~ ^(marker|base-image-pulled|chr\.zip(\.part)?|a|b|secrets|identity|[ab]/(base\.img(\.part)?|(work|configured|current)\.qcow2)|secrets/[ab]|identity/[ab]\.(ssh|tls))$ ]] ||
+    [[ $entry =~ ^(marker|base-image-pulled|chr\.zip(\.part)?|a|b|secrets|identity|[ab]/(base\.img(\.part)?|(work|configured|current|routes)\.qcow2)|secrets/[ab]|identity/[ab]\.(ssh|tls))$ ]] ||
       die "the lab directory holds a file that the lab did not create: $entry"
   done < <(find "$LAB" -mindepth 1 -printf '%P\n')
   objects=$(inventory) || die "could not list the containers, images and networks"

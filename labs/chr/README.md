@@ -5,10 +5,10 @@ Two RouterOS CHR virtual machines, `lab-a` and `lab-b`, that both use
 rootless Podman on an x86-64 Linux host. The lab is for tests of identity and
 routes. It can also build the Linux guest of
 [prototype 3](../../prototypes/03-same-address/README.md) and check it alone
-([step 1](#guest-for-prototype-3-step-1)), and start it in
-[routes mode](#routes-mode-prototype-3) without links (step 2). Both were run
+([step 1](#guest-for-prototype-3-step-1)), and run it with both routers in
+[routes mode](#routes-mode-prototype-3) (steps 2 and 3). These steps were run
 on 2026-12-02. Tunnels, NetBird and the rest of prototypes 2 and 3 are not
-part of it.
+part of it yet.
 
 ## Commands
 
@@ -28,7 +28,7 @@ labs/chr/lab.sh destroy --yes
 labs/chr/lab.sh routes-build    # build the guest image, or show its record
 labs/chr/lab.sh routes-check    # boot the guest alone, without a network card
 labs/chr/lab.sh routes-remove   # remove only the guest image
-labs/chr/lab.sh routes-up       # routes mode: start the guest in the shared namespace
+labs/chr/lab.sh routes-up       # routes mode: start the guest and both routers
 labs/chr/lab.sh routes-test     # its tests; they end with a reset
 labs/chr/lab.sh routes-reset    # start routes mode again from nothing
 labs/chr/lab.sh host-hashes     # only reads; hashes of the host's network state
@@ -107,7 +107,7 @@ the first one seen on the router's own network. Both are in
 | Alpine 3.24.4 | Docker Official Image `library/alpine`, by digest | 9 MB |
 | `leyline-lab-qemu` | Alpine with QEMU 11.0.5, socat, iproute2 and ethtool | 108 MB |
 | `leyline-lab-client` | Alpine with OpenSSH, sshpass, curl and OpenSSL | 25 MB |
-| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1), QEMU 11.0.5 and socat | 214 MB, measured on 2026-12-02 |
+| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1), QEMU 11.0.5 and socat | 229 MB, measured on 2026-12-02 |
 
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
@@ -145,8 +145,14 @@ are only in the image and not in the guest. socat reaches the guest's
 | `iproute2-minimal=7.0.0-r0` | GPL-2.0-or-later | Alpine 3.24 `main` |
 | `nftables=1.1.6-r1` | GPL-2.0-or-later | Alpine 3.24 `main` |
 | `qemu-system-x86_64=11.0.5-r0`, image only | GPL-2.0-only AND LGPL-2.1-only | Alpine 3.24 `community`; the lab's existing pin |
-| `socat=1.8.1.3-r0`, image only, since step 2 | GPL-2.0-only WITH OpenSSL-Exception | Alpine 3.24 `main`; the pin that the lab's QEMU image already has. Index checksum `Q1/YdIkYrnMAZUP+95dWa1p++WT5Q=`, 218,840 bytes, read from the index described as `v3.24.4-249-gcfb6d670722` on 2026-12-02 |
+| `openssh-client-default=10.3_p1-r2`, since step 3 | SSH-OpenSSH | Alpine 3.24 `main`; the pin of the lab's client image. Index checksum `Q1WX6/Yg7cDkKhjVZYe0zNmcosJ1Q=`, 350,772 bytes |
+| `sshpass=1.10-r0`, since step 3 | GPL-2.0-or-later | the same; `Q1IEFx+dE00/hpdt6RuEiY2HqC3OU=`, 7,214 bytes |
+| `curl=8.23.0-r0`, since step 3 | curl | the same; `Q1k3m4nZR17Catv0Y97/QQ0BpafYA=`, 180,007 bytes |
+| `openssl=3.5.10-r0`, since step 3 | Apache-2.0 | the same; `Q1tBD/o3zUrad66V7pR1Xzz/dcS7A=`, 340,446 bytes. It also raises `libcrypto3` and `libssl3` in the guest from 3.5.9 to 3.5.10 |
+| `socat=1.8.1.3-r0`, image only, since step 2 | GPL-2.0-only WITH OpenSSL-Exception | Alpine 3.24 `main`; the pin that the lab's QEMU image already has. Index checksum `Q1/YdIkYrnMAZUP+95dWa1p++WT5Q=`, 218,840 bytes |
 
+The index checksums are apk's own (`Q1` and a base64 SHA-1), read on
+2026-12-02 from the `main` index described as `v3.24.4-249-gcfb6d670722`.
 The other programs, such as `modprobe`, come with Alpine or as dependencies.
 The kernel package also needs an initramfs generator. Alpine should choose
 `mkinitfs`, which makes its own initramfs. The guest does not use it.
@@ -235,21 +241,50 @@ change the tag while a lab exists.
 
 ## Routes mode (prototype 3)
 
-Step 2 of the
+Steps 2 and 3 of the
 [build order](../../prototypes/03-same-address/README.md#build-order): the
-guest runs in a Podman namespace that has only loopback, **without links and
-without routers**. Steps 3 and later add the routers and the tunnels. It ran
-once, on 2026-12-02 ([results](#step-2-routes-mode-without-links)).
+guest and both routers run in one Podman namespace that has only loopback,
+with a point-to-point link from each router to the guest, **without tunnels**.
+Step 2 ran without links or routers, and step 3 with them, both on 2026-12-02
+([step 2](#step-2-routes-mode-without-links),
+[step 3](#step-3-links-to-both-routers)).
+
+```text
+ shared namespace, only lo
+ lab-a (QEMU) -- UDP 127.0.0.1:7101 <-> 7102 --+-- guest (QEMU, own kernel)
+ lab-b (QEMU) -- UDP 127.0.0.1:7201 <-> 7202 --+
+```
 
 | Container | Job | Limits and rights |
 |---|---|---|
 | `leyline-lab-routes-net` | owns the shared network namespace, made with `--network none` and IPv6 off; runs only `sleep` | 64 MiB, no swap, 16 processes; no capabilities, a read-only root, no log |
-| `leyline-lab-routes-guest` | QEMU with the guest, in that namespace, with `-nic none` | 960 MiB for the container and 768 MiB for the guest, no swap, 64 processes, 1 vCPU; no capabilities, a read-only root, `/dev/kvm` as the only added device, a 1 MB log |
-| `leyline-lab-routes-a`, `leyline-lab-routes-b` | the routers, from step 3 | not created yet |
+| `leyline-lab-routes-guest` | QEMU with the guest, in that namespace, with one network card for each link | 960 MiB for the container and 768 MiB for the guest, no swap, 64 processes, 1 vCPU; no capabilities, a read-only root, `/dev/kvm` as the only added device, a 1 MB log |
+| `leyline-lab-routes-a`, `leyline-lab-routes-b` | QEMU with a router, in that namespace, from the router image | as in the default mode: 1 GiB, no swap, 64 processes, 1 vCPU; no capabilities, a read-only root, `/dev/kvm`, a 1 MB log |
 
-- Both use the guest image. They have the lab's label and exact names, so the ownership checks, `status`, `down` and `destroy` cover them. The namespace owner is removed last, because Podman makes the guest depend on it.
-- The guest keeps everything in RAM. `routes-reset` and every new `routes-up` after a stop start it again from the image, so they are also a reset. Routes mode never touches the routers' disks.
+- The namespace owner and the guest use the guest image. All four have the lab's label and exact names, so the ownership checks, `status`, `down` and `destroy` cover them. The namespace owner is removed last, because Podman makes the others depend on it. Together the four may use at most 3 GiB (3,072 MiB).
+- **Disks:** each router starts from a new overlay, `routes.qcow2`, over its `configured.qcow2`, which QEMU only reads. `down`, `routes-reset` and every new start delete the overlays. Routes mode never uses `current.qcow2`, so the default mode's state stays as it was.
+- **Identities:** a router must show its recorded SSH key and certificate to a gateway in the guest, or the start stops. Routes mode never records an identity: the default mode must have done that first.
+- The guest keeps everything in RAM. `routes-reset` and every new `routes-up` after a stop start all three virtual machines again, so they are also a reset.
 - **Only one mode at a time.** `routes-up`, `routes-test` and `routes-reset` refuse while any router, wire or client container of the default mode exists. `up`, `test`, `reset`, `routes-check`, `routes-build` and `routes-remove` refuse while the namespace owner or a routes-mode router exists. `down` stops both modes, routes mode first.
+- **The boundary between the sites is weaker than in the default mode** (decision D3): the routers share loopback, and the guest is connected to both. A compromised QEMU process could send frames to the other link's loopback ports. The checks do not cover that.
+
+### Network in the guest
+
+`routes-up` builds this in the guest, as root, through the control channel.
+Nothing in the guest loads modules by itself, so it loads `virtio_net`,
+`bridge` and `veth` first.
+
+| Namespace | Holds | Address |
+|---|---|---|
+| `site-a`, `site-b` | a bridge with the site's network card and the ports below | none |
+| `gw-a1`, `gw-a2` | a gateway on site a, for the tunnels of step 4 | 192.0.2.11, 192.0.2.12 |
+| `gw-b1` | a gateway on site b | 192.0.2.21 |
+| `mark-a`, `mark-b` | a listener on port 8080 that answers with a random marker of its site | 192.0.2.50 on both sites |
+| `pc` | the test computer; only `lo` until step 4 | none |
+
+- Each namespace gets IPv6 off and forwarding off before it gets a link, because a new namespace does not inherit these settings. Nothing forwards before the tunnels exist. The guest's own namespace keeps only `lo`, which stays off.
+- **Test clients and the listeners run as `nobody`, without capabilities.** BusyBox's `setpriv` cannot change the user, so `su` does that, after `setpriv --nnp` sets no_new_privs.
+- Router commands go over SSH from `gw-a1` or `gw-b1`, with the recorded key and the password from `~/leyline-lab/secrets`. The password passes through the control channel, the guest's RAM and pipes, never through arguments. Requests are readable only by root in the guest. The guest mounts `/dev/pts`, which `sshpass` needs.
 
 ### Control channel
 
@@ -332,6 +367,65 @@ licences, the manual agrees with the older page on the facts used here, and
 adds the steps for several instances.
 
 ## Results
+
+### Step 3: links to both routers
+
+This version adds both routers to routes mode, the guest's network and the
+client tools in the guest. It ran on 2026-12-02 over SSH, on the same host and
+versions as step 2. The lab was stopped at the start.
+
+These commands ran in this order: `preflight`, `status`, `host-hashes`,
+`routes-up` (refused the image of step 2), `routes-remove`, `routes-build`,
+`routes-check`, `routes-up`, `routes-test`, `down`, `faults.sh refusals`, then
+`up`, `test` and `down` three times, and `host-hashes`. The rows below say
+which runs failed and why.
+
+| Test | Result |
+|---|---|
+| `routes-check` with the new image: the four new pins are in the guest's package database | PASS: 22 PASS and 0 FAIL |
+| `routes-up`: both routers answer a gateway in the guest with their recorded SSH key and certificate | PASS: after 1 to 15 s; the command took about 10 s |
+| `routes-test`, run once after all the fixes below | PASS: 99 PASS, 0 FAIL and 2 NOT TESTED |
+| Check 1: the shared namespace has only `lo`, no route, only the four UDP link sockets on 127.0.0.1 and no TCP socket; no QEMU process and no `sleep` has capabilities; each container has its limits, no published port, and `/dev/kvm` as its only added device | PASS |
+| Check 3: the guest has exactly the expected namespaces, and each one, including the guest's own, has exactly its links, addresses, main routes, rules, forwarding off, IPv6 off and no nftables rule | PASS |
+| A test client runs as `nobody` with no permitted, effective or ambient capabilities | PASS |
+| Identities: `gw-a1`, `gw-a2` and `gw-b1` each see their router with the recorded SSH key and certificate | PASS |
+| Check 4: each site's gateways and router get that site's marker at 192.0.2.50; the other site's gateways and router get their own marker instead, and `pc` gets none | PASS |
+| Check 5 without tunnels: with one router shut down, its gateway reaches nothing at 192.0.2.1, while the other gateway still sees its router; then the router starts again with its identity | PASS, both ways |
+| Check 6 without tunnels: `pc` reaches nothing at 192.0.2.1 | PASS. `pc` has no link yet, so this has no control |
+| Check 7: 10 echo requests of a random size (1,000 to 1,399 bytes) from each router to its first gateway are counted on its own site's bridge, and none on the other bridge | PASS, both ways |
+| Check 2: the host reaches the internet and a listener on its LAN address (controls). `pc`, every gateway, both markers and both routers reach neither. Each namespace with a link reaches its router, and each router fetches its marker, just before and just after these checks | PASS |
+| The trap in check 2, check 4 and later steps | NOT TESTED: step 5 adds it |
+| Other devices on the LAN | NOT TESTED: the lab never contacts them |
+| Reset: a file in the guest and a note on each router are gone after the reset | PASS |
+| After `down`: no container; both `routes.qcow2` overlays are gone; `configured.qcow2` and `current.qcow2` of both routers have the same size, time and SHA-256 as at the start | PASS |
+| `faults.sh refusals` again, now with the routers in routes mode | PASS: 18 PASS and 0 FAIL |
+| Normal lab tests: `up`, `test` and `down` | PASS on the third run: 62 PASS, 0 FAIL and 1 NOT TESTED (other devices on the LAN) |
+| The first two runs of the normal `test` | inconclusive, see below |
+| The host's network hashes at the end match those at the start | PASS |
+| Interruptions of the router start, and of `routes-test` | NOT TESTED in this step |
+
+**Two runs of the normal `test` broke off.** Both times the command on the host
+ended without its last lines, while the local SSH client kept waiting. The
+host showed no session for it, so the SSH connection had been lost. The host's
+journal showed no out-of-memory kill, and its memory pressure was zero. A
+200-second SSH connection with keepalives then stayed up. `lab.sh` now sends
+SSH keepalives every 15 s and gives up after 4 missed answers. The third run,
+with keepalives, passed. The cause of the lost connections is **unverified**.
+
+Faults of the scripts were found on the host and fixed before the results
+above. The guest does not load `virtio_net` by itself. A variable had the
+wrong case. BusyBox's `setpriv` cannot change the user. `sshpass` needs
+`/dev/pts`, which the guest did not mount. The expected order of the
+capability lines was wrong, and the guest's own `lo` is off. In the first
+complete `routes-test`, every check that needs a router login failed. That run
+showed the isolation checks for the routers as PASS without a working control,
+so the controls now run just before and after them.
+
+- **Guest image:** build id `3580fd84ee2d761601b8a4d25083c6866726574640e4aae0048b5aa0ed41043a`, image `80a71f8291cb` of 229,266,517 bytes, `initramfs` of 40,925,229 bytes with SHA-256 `d071aa4cc72006cd11989885634f68e6073864831bf0e45ac45c2cfe7dad9b88`. `vmlinuz` is unchanged.
+- **Memory:** `podman stats` showed about 260 MB for the guest's container, 167 to 169 MB for each router and 0.3 MB for the namespace owner. The guest saw about 541,000 KiB available of 736,924 KiB.
+- **Disk:** the lab used 666 MB before and 681 MB after, including images. The host had 35 GB free before and after.
+- **Time:** `routes-test` took about 1 min 40 s.
+- **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1`. No container and no untagged image has the lab's id.
 
 ### Step 2: routes mode without links
 

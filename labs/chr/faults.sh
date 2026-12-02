@@ -129,7 +129,7 @@ case ${1:-} in
     expected=$(images)
     # The guest answers about 1 s after it starts, so the fault comes at once:
     # before the namespace owner starts, and while the guest boots.
-    for mark in "routes-up: lab" "starting the guest without links"; do
+    for mark in "routes-up: lab" "starting the guest"; do
       for fault in "${faults[@]}"; do
         interrupt routes-up "$mark" 0 "$fault"
         settle "routes-up with $fault after '$mark'" "$expected"

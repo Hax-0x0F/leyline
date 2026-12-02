@@ -5,7 +5,10 @@
 
 # Alpine's linux-virt is the long-term kernel 6.18, built for virtual machines.
 KERNEL_PACKAGE=linux-virt=6.18.66-r0
-GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-minimal=7.0.0-r0 nftables=1.1.6-r1)
+# From step 3, the guest also has the client tools of the lab's client image,
+# with the same pins, to check the routers' identities from inside.
+GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-minimal=7.0.0-r0 nftables=1.1.6-r1
+  "${CLIENT_PACKAGES[@]}")
 # Only in the image, not in the guest: QEMU, and socat for the control channel.
 IMAGE_PACKAGES=("$QEMU_PACKAGE" socat=1.8.1.3-r0)
 # The guest image's label with its build id.

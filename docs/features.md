@@ -51,6 +51,7 @@ or documentation. Nothing here comes from decompiling.
 | | Readable diff, conflict handling | Check | Phase 2 |
 | | Server product | Not researched | Non-goal |
 | Knowledge | Simple Markdown notepad, with search and links to resources | Check | Phase 3 |
+| | Space overview, opened from the tree: the front page (`notes/README.md`), notes, procedures, warnings, recent history and running work with Claude; a location's overview is narrowed to it | Not researched | Phase 3; work with Claude appears from phase 4 |
 | | Turn text from a note into an existing field | Not researched | Phase 3 |
 | | Local ideas for new fields, never sent automatically | Not researched | Phase 3 |
 | | Wiki, or synchronising notes with other applications | Not researched | Out of scope |

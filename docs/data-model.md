@@ -46,8 +46,14 @@ workspace, a space or a location, with examples.
 
 ### Files outside the layout
 
-- Leyline reads only the files and folders that the layout gives. Every other file or folder is an `unknown-file` warning, and Leyline does not read it. This includes `.yaml` files: objects use `.yml`. `.git` at the top level and `.DS_Store` files are skipped without a warning.
-- A file with more than one hard link is an error (`hard-link`), and Leyline does not read it, because it may be a file from outside the workspace. Symbolic links are never followed, and devices, sockets and pipes are never read.
+Leyline reads only the files and folders that the layout gives. What happens
+to any other file depends on the kind of workspace:
+
+- **Folder or git workspace:** every other file or folder, such as a README or another tool's file, is an `unknown-file` warning. Leyline does not read it, and saving changes only Leyline's own files. This includes `.yaml` files: objects use `.yml`. `.git` at the top level and `.DS_Store` files are skipped without a warning.
+- **`.leyline` file:** an unknown file opens the workspace read-only, because saving rewrites the whole archive and could lose it ([ADR 0015](adr/0015-single-file-workspace.md)).
+- **A newer schema version** opens any workspace read-only.
+- **Every symbolic link** is an error (`link-not-followed`) and is never followed, also one that points inside the workspace: it can be changed to point outside, and workspace files never need links ([ADR 0003](adr/0003-workspace-data.md)).
+- A file with more than one hard link is an error (`hard-link`), and Leyline does not read it, because it may be a file from outside the workspace. Devices, sockets and pipes are never read.
 
 ## YAML
 
@@ -83,6 +89,7 @@ Leyline.
 - **Found resources** have the status `discovered` and at least one piece of `evidence` (date, source and finding). They cannot have a `verified` date until a person confirms them. `macs` and `serial` help to find duplicates ([ADR 0009](adr/0009-assisted-entries.md)).
 - **Facts and intended state:** `facts` says what a resource is, and `intended` says how it should be. A name can be in only one of them. Leyline can propose changes from readings only to `version` and existing `facts`, never to `intended`. A person approves each change. They are never used for secrets or full configuration ([ADR 0016](adr/0016-current-state-and-history.md)).
 - **Notes** are plain Markdown and are saved in the workspace straight away. They are never private, and there are no custom field definitions. Ideas for new fields are local state, never workspace data ([ADR 0018](adr/0018-notes.md)).
+- **Front page:** `notes/README.md` in a space, if it exists, is that space's front page, and the space's overview shows it first. It is a plain note, with no schema and no field of its own. Links to external documentation or a ticket system are ordinary links in it ([ADR 0018](adr/0018-notes.md)).
 - **Work summaries** and their times are local state, never workspace data ([ADR 0019](adr/0019-work-summaries.md)).
 - **Events** record what changed. An event from a plan can also have a `result`: `done`, `stopped` or `unknown`. Leyline sets it, never Claude. `noticed` is when a person or Leyline noticed it, which can be later than when it happened. Unknown reasons are left out. CPU, memory and similar readings are not stored as facts. An `incident` can summarise them in its text.
 - **A missing secret** is a missing reference. There is no placeholder value.

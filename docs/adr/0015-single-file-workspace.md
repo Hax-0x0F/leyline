@@ -63,6 +63,10 @@ it is saved. Any other change, including a deletion on one side and an edit on
 the other, needs a choice. Without a base, the user compares whole objects.
 Nothing is overwritten silently.
 
+## Clarifications (2026-12-02)
+
+- **Unknown files depend on the kind of workspace.** In a `.leyline` file, an unknown file opens the workspace read-only, because saving rewrites the whole archive and could lose it. In a folder or git workspace, an unknown file, such as a README or another tool's file, is only a warning: Leyline does not read it, and saving changes only its own files. A newer schema version opens any workspace read-only ([data model](../data-model.md#files-outside-the-layout)).
+
 ## Rejected alternatives
 
 - **SQLite:** it is hard to review, and changes between copies are harder to compare.

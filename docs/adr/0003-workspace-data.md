@@ -19,6 +19,10 @@ to run code or gain access.
 - Git runs with workspace hooks, filters and external diff tools disabled. Submodules are not fetched, and symlinks that leave the workspace are refused.
 - Local state stays outside the workspace: secret bindings, trusted identities, connector approvals, sessions, audit, favourites and recent items.
 
+## Clarifications (2026-12-02)
+
+- **Every symbolic link is refused,** not only one that leaves the workspace. A link that points inside can be changed to point outside, and workspace files never need links. Hard links to a file are refused too ([data model](../data-model.md#files-outside-the-layout)).
+
 ## Consequences
 
 Access follows the repository or folder permissions, so there are no

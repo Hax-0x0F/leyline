@@ -92,7 +92,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprawdzanie host key…"
+            "value": "Sprawdzanie klucza hosta…"
           }
         }
       }
@@ -284,7 +284,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To jeden z fingerprintów, których oczekuje obszar roboczy. Samo to nie dowodzi, które urządzenie odpowiada."
+            "value": "To jeden z odcisków klucza, których oczekuje obszar roboczy. Samo to nie dowodzi, które urządzenie odpowiada."
           }
         }
       }
@@ -364,7 +364,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie odczytał host key spod tego adresu, więc nie połączył się. Sprawdź, czy urządzenie jest osiągalne i działa na nim SSH."
+            "value": "Leyline nie odczytał klucza hosta spod tego adresu, więc nie połączył się. Sprawdź, czy urządzenie jest osiągalne i działa na nim SSH."
           }
         }
       }
@@ -380,7 +380,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie mógł zapisać potwierdzonego host key, więc nie połączył się."
+            "value": "Leyline nie mógł zapisać potwierdzonego klucza hosta, więc nie połączył się."
           }
         }
       }
@@ -428,7 +428,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zatrzymał się: urządzenie podaje host key %1$@, którego obszar roboczy nie oczekuje (%2$@). Nic nie zostało wysłane."
+            "value": "Leyline zatrzymał się: urządzenie podaje klucz hosta %1$@, którego obszar roboczy nie oczekuje (%2$@). Nic nie zostało wysłane."
           }
         }
       }
@@ -444,7 +444,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zatrzymał się: host key się zmienił. Potwierdzono %1$@; urządzenie podaje teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+            "value": "Leyline zatrzymał się: klucz hosta się zmienił. Potwierdzono %1$@; urządzenie podaje teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
           }
         }
       }
@@ -652,7 +652,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSSH odrzucił host key: to nie ten, który potwierdzono. Nic nie zostało wysłane."
+            "value": "OpenSSH odrzucił klucz hosta: to nie ten, który potwierdzono. Nic nie zostało wysłane."
           }
         }
       }
@@ -828,7 +828,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host key się zmienił"
+            "value": "Klucz hosta się zmienił"
           }
         }
       }
@@ -844,7 +844,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host key nie jest oczekiwany"
+            "value": "Klucz hosta nie jest oczekiwany"
           }
         }
       }
@@ -972,7 +972,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obszar roboczy nie podaje oczekiwanego fingerprintu dla tego dostępu."
+            "value": "Obszar roboczy nie podaje oczekiwanego odcisku klucza dla tego dostępu."
           }
         }
       }
@@ -1068,7 +1068,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj fingerprint z samym urządzeniem."
+            "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj odcisk klucza z samym urządzeniem."
           }
         }
       }
@@ -1132,7 +1132,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zaufać host key zasobu %@?"
+            "value": "Zaufać kluczowi hosta zasobu %@?"
           }
         }
       }

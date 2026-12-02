@@ -29,6 +29,11 @@ terms:
   - {id: login, en: Login, pl: Logowanie, status: decided}
   - {id: account, en: Account, pl: Konto, status: in-use}
   - {id: picker, en: Picker, pl: "Wybierz logowanie…", status: decided}
+  - {id: slot, en: Slot, pl: null, status: undecided, candidates: [Slot, Miejsce logowania]}
+  - {id: auto, en: Auto, pl: null, status: undecided, candidates: [Automatycznie, Auto]}
+  - {id: manual-entry, en: Manual entry, pl: null, status: undecided, candidates: [Wpisz ręcznie, Logowanie ręczne]}
+  - {id: remembered-choice, en: Remembered choice, pl: null, status: undecided, candidates: [Zapamiętany wybór, Zapamiętane logowanie]}
+  - {id: stopped-entry, en: Stopped entry, pl: null, status: undecided, candidates: [Wstrzymany dostęp, Dostęp zatrzymany po odrzuceniu]}
   - {id: binding, en: Binding, pl: Powiązanie, status: decided}
   - {id: emergency-access, en: Emergency access, pl: Dostęp awaryjny, status: in-use}
   - {id: vault, en: Vault, pl: Sejf, status: in-use}

@@ -113,6 +113,41 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** something Claude can see or use.
 - **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
 
+### Slot
+
+- **PL:** undecided. Candidates: *Slot*, which keeps the technical word, and *Miejsce logowania*, which reads more plainly.
+- **Is:** a name in shared data for a personal login or key, such as `admin`. Each person maps it locally to their own user name and methods, or to a key or certificate in the agent.
+- **Is not:** a secret, a vault item or an account. Shared data never says what a slot points to.
+- **ADR:** [0004](adr/0004-secrets.md#references)
+
+### Auto
+
+- **PL:** undecided. Candidates: *Automatycznie* and *Auto*.
+- **Is:** choosing a login without asking: the remembered choice, else the suggestion in shared data, else for SSH the person's local default. It uses the first that exists, and stops if that one cannot be used.
+- **Is not:** trying another login, method or account after a failure, or emergency access.
+- **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Manual entry
+
+- **PL:** undecided. Candidates: *Wpisz ręcznie* and *Logowanie ręczne*.
+- **Is:** a person typing a user name, then a password or choosing a key, certificate or ticket, for one connection. A typed password stays in memory only and is never saved.
+- **Is not:** a vault item, or a remembered choice.
+- **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Remembered choice
+
+- **PL:** undecided. Candidates: *Zapamiętany wybór* and *Zapamiętane logowanie*.
+- **Is:** a login a person chose in the picker and asked to remember for one access entry, kept on this computer. Auto uses it first while its binding is unchanged.
+- **Is not:** shared data, a suggestion for other entries, or emergency access, which is never remembered.
+- **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Stopped entry
+
+- **PL:** undecided. Candidates: *Wstrzymany dostęp* and *Dostęp zatrzymany po odrzuceniu*.
+- **Is:** an access entry after the target rejected a login. Nothing tries it again by itself, also after a restart, until a person connects or tries again.
+- **Is not:** a disabled or deleted entry, or a locked account on the target.
+- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
 ### Binding
 
 - **PL:** Powiązanie (decided). Related resources are *Związane zasoby* in the interface, so that they do not mix with *Powiązanie*.

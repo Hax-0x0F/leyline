@@ -6,9 +6,11 @@
 # Alpine's linux-virt is the long-term kernel 6.18, built for virtual machines.
 KERNEL_PACKAGE=linux-virt=6.18.66-r0
 # From step 3, the guest also has the client tools of the lab's client image,
-# with the same pins, to check the routers' identities from inside.
+# with the same pins, to check the routers' identities from inside. From R12,
+# util-linux's setpriv (it brings libcap-ng), to run a command as an ordinary
+# user with CAP_NET_ADMIN alone, which BusyBox's setpriv cannot do.
 GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-minimal=7.0.0-r0 nftables=1.1.6-r1
-  "${CLIENT_PACKAGES[@]}")
+  "${CLIENT_PACKAGES[@]}" setpriv=2.42.3-r1)
 # Only in the image, not in the guest: QEMU, and socat for the control channel.
 IMAGE_PACKAGES=("$QEMU_PACKAGE" socat=1.8.1.3-r0)
 # The guest image's label with its build id.
@@ -163,7 +165,7 @@ guest_answer() {
 only_known_lines() { # ANSWER
   awk '
     /^package [^ ]+ [^ ]+$/ { next }
-    /^(build|kernel|memory-kb|disk-mounts|links-before|wireguard|tun|netns|nftables|links-after) [^ ]/ { next }
+    /^(build|kernel|memory-kb|disk-mounts|links-before|wireguard|tun|netns|nftables|links-after|setpriv|capped|uncapped) [^ ]/ { next }
     /^tool [^ ]+ [0-9a-f]+ [0-9]+$/ { next }
     { unknown = 1 }
     END { exit unknown }' <<<"$1"
@@ -177,6 +179,15 @@ has_value() { # ANSWER KEY VALUE
   local found
   found=$(value "$1" "$2") && [ "$found" = "$3" ]
 }
+starts_with_value() { # ANSWER KEY PREFIX
+  local found
+  found=$(value "$1" "$2") && [[ $found == "$3"* ]]
+}
+# What a command sees when setpriv runs it as in guest.sh and cases.sh: uid,
+# gid, groups, then CapInh, CapPrm, CapEff, CapBnd and CapAmb (CAP_NET_ADMIN
+# is bit 12), and NoNewPrivs.
+CAPPED_STATUS="4100 4100 4100 0000000000001000 0000000000001000 0000000000001000 0000000000001000 0000000000001000 1"
+UNCAPPED_STATUS="4100 4100 4100 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 1"
 has_package() { # ANSWER NAME=VERSION
   awk -v name="${2%%=*}" -v version="${2#*=}" '
     $1 == "package" && $2 == name { count++; same = ($3 "" == version "") }
@@ -217,6 +228,12 @@ check_guest() {
   for pin in "${GUEST_TOOLS[@]}"; do
     check "the guest has ${pin%%=*} with its pinned SHA-256, and it runs" has_tool "$answer" "${pin%%=*}" "${pin#*=}"
   done
+  check "util-linux's setpriv runs (R12): $(value "$answer" setpriv || echo "no clear answer")" \
+    starts_with_value "$answer" setpriv "setpriv from util-linux 2.42.3"
+  check "setpriv leaves uid 4100 with CAP_NET_ADMIN alone in every set, and no_new_privs (R12)" \
+    has_value "$answer" capped "$CAPPED_STATUS"
+  check "setpriv leaves uid 4100 with no capability, and no_new_privs (R12)" \
+    has_value "$answer" uncapped "$UNCAPPED_STATUS"
   check "the guest has at most 768 MiB of memory" memory_fits "$answer"
   check "the guest has no file system on a disk" has_value "$answer" disk-mounts 0
   check "the guest has only lo before the checks, so no network card" has_value "$answer" links-before lo

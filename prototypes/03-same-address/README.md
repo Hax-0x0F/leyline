@@ -10,8 +10,12 @@ on 2026-12-02, on its second run** (84 PASS and 0 FAIL; the first run had 1 FAIL
 ([results](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in-1),
 [downloads](#step-5-downloads-to-approve)). **Step 6 ran on 2026-12-02**: every
 attempt is recorded and the `T` results are kept apart from the stand-in
-results, with R10 and the smallest right of R12 NOT TESTED
+results, with R10 NOT TESTED
 ([results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core)).
+**The smallest right of R12 was tested later that day**, with one more guest
+package ([download](#r12-download-to-approve)): `CAP_NET_ADMIN` alone reads
+every public value of the peers, and also the interface's private key, and it
+can write routes ([results](../../labs/chr/README.md#r12-the-smallest-extra-right-on-linux)).
 Nothing else here has been built. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
@@ -529,7 +533,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
 | 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
 | 5 | Add the trap (one program for SSH and HTTPS), fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Passed on 2026-12-02** on the second run, after one setup check's expectation was corrected ([results](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in-1)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
-| 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results. **Ran on 2026-12-02** with the guest image of step 5 and no download: the second run of `routes-cases` had 2 FAIL, which a justified fix and a repeat resolved, and `routes-idle-cases` had its 10-minute idle test. 74 `T` PASS, 246 stand-in PASS before connecting and 88 after approval (only the stand-in's own second check), 0 FAIL. NOT TESTED: R10, the smallest right in R12 (it needs one more guest package), the write in C7 ([results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core)) | **new consent:** run on the host, including the long idle tests |
+| 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results. **Ran on 2026-12-02** with the guest image of step 5 and no download: the second run of `routes-cases` had 2 FAIL, which a justified fix and a repeat resolved, and `routes-idle-cases` had its 10-minute idle test. 74 `T` PASS, 246 stand-in PASS before connecting and 88 after approval (only the stand-in's own second check), 0 FAIL. NOT TESTED: R10, the smallest right in R12 (it needs one more guest package), the write in C7 ([results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core)). **R12's smallest right ran later on 2026-12-02** with util-linux's `setpriv` added to the guest: R12 passed (`T` 81 PASS, 0 FAIL in `routes-cases`). The regression runs had 1 FAIL in `routes-test` and 2 in the default lab's `test`, from extra interfaces (`gre0`, `gretap0`, `erspan0`) in every new namespace, which appeared on the host between the two runs and which no lab command creates; their cause on the host is unverified ([results](../../labs/chr/README.md#r12-the-smallest-extra-right-on-linux)) | **new consent:** run on the host, including the long idle tests |
 | 7 | Run the NetBird server alone, without a network card | setup and restart work offline; its memory, disk use and outside requests are recorded; the decisions on D5 to D7 can be made | **new consent:** NetBird downloads, licence review, and up to 2.5 GiB on the host with the routers stopped |
 | 8 | Add NetBird clients and routing peers | the isolation checks pass, and R11 can tell the peers apart; otherwise use the smaller test | **new consent:** the 4.5 GiB profile and a host with 7 GiB available |
 | 9 | Run the NetBird switching cases | S1 to S6 have stand-in results, every state is reset, and x stays connected; otherwise switching stays off | **new consent:** forced stops and changes to the throwaway selection |
@@ -607,6 +611,46 @@ download them again.
 2. Downloading items 3 and 4 again, in `routes-remove` and `routes-build`.
 3. Items 5 to 7, on the computer that builds the programs, if it does not have them yet.
 4. That the consent of 2026-12-02 still covers the [commands for the host](../../labs/chr/README.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
+
+### R12: download to approve
+
+**The maintainer approved one more guest package on 2026-12-02**, for the
+smallest extra right of R12 only: a rebuild of the routes guest image with it,
+and the run of R12 with the regression commands on the lab's host. Nothing
+else is new: no other package, no host package, and no change to the host,
+SELinux or the routers' images.
+
+The guest needs a tool that can run a command as an ordinary user with
+`CAP_NET_ADMIN` alone, and BusyBox's `setpriv` cannot. The two candidates were
+util-linux's `setpriv` and libcap's `capsh`. Checked on 2026-12-02 in the
+Alpine 3.24 indexes (`main` and `community`, `x86_64`), with the dependency
+closure of the guest's pins worked out offline (56 packages, as in the build
+record of step 5):
+
+| Candidate | What it adds to the guest | Download | Installed |
+|---|---|---|---|
+| `setpriv` | `setpriv` and `libcap-ng`; `libeconf` and `musl` are already in the guest | 26,466 bytes | 75,024 bytes |
+| `libcap-utils` (`capsh`) | `libcap-utils`, `libcap-getcap`, `libcap-setcap`; `libcap2` is already in the guest, through `iproute2-minimal` | 29,152 bytes | 88,736 bytes |
+
+**`setpriv` is the smaller one**, and it does the job in one command:
+`--reuid`, `--regid`, `--clear-groups`, `--inh-caps`, `--ambient-caps`,
+`--bounding-set` and `--nnp`, described in
+[`setpriv(1)`](https://man7.org/linux/man-pages/man1/setpriv.1.html), read on
+2026-12-02. That page describes util-linux 2.43 (a development version); the
+guest has 2.42.3, so R12 shows the capability sets that it really sets.
+
+| # | Item | Exact version | Size | Licence | Source |
+|---|---|---|---|---|---|
+| 8 | `setpriv`, the pinned package (origin `util-linux`) | `setpriv=2.42.3-r1`, index checksum `Q15taVikiRviTF4a77QNVTyKkQbPI=` | 15,077 bytes, 34,864 installed | GPL-2.0-or-later | `dl-cdn.alpinelinux.org`, Alpine 3.24 `main`, signatures checked by `apk` |
+| 9 | `libcap-ng`, its one new dependency, not pinned | `0.8.5-r2`, index checksum `Q1P2Qf9SCQ39rUJZv0U0SL3EXvlLY=` | 11,389 bytes, 40,160 installed | GPL-2.0-or-later AND LGPL-2.1-or-later | the same |
+
+The build showed that the image already had `libcap-ng`, for QEMU, so the
+only new bytes were `setpriv`'s 15,077; what the guest gains is still both
+packages.
+
+**Downloaded again by the host, not new:** the guest image is built again, so
+`routes-build` downloads items 3 and 4 of step 5 again. If Alpine has removed a
+pinned version since then, the build fails and the pins need a new review.
 
 ## Problems found in other documents
 

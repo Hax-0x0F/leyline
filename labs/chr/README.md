@@ -158,6 +158,7 @@ are only in the image and not in the guest. socat reaches the guest's
 | `sshpass=1.10-r0`, since step 3 | GPL-2.0-or-later | the same; `Q1IEFx+dE00/hpdt6RuEiY2HqC3OU=`, 7,214 bytes |
 | `curl=8.23.0-r0`, since step 3 | curl | the same; `Q1k3m4nZR17Catv0Y97/QQ0BpafYA=`, 180,007 bytes |
 | `openssl=3.5.10-r0`, since step 3 | Apache-2.0 | the same; `Q1tBD/o3zUrad66V7pR1Xzz/dcS7A=`, 340,446 bytes. It also raises `libcrypto3` and `libssl3` in the guest from 3.5.9 to 3.5.10 |
+| `setpriv=2.42.3-r1`, since R12 | GPL-2.0-or-later | Alpine 3.24 `main`, origin util-linux; `Q15taVikiRviTF4a77QNVTyKkQbPI=`, 15,077 bytes. It brings `libcap-ng` 0.8.5-r2 into the guest, which the image already had for QEMU ([download](../../prototypes/03-same-address/README.md#r12-download-to-approve)) |
 | `socat=1.8.1.3-r0`, image only, since step 2 | GPL-2.0-only WITH OpenSSL-Exception | Alpine 3.24 `main`; the pin that the lab's QEMU image already has. Index checksum `Q1/YdIkYrnMAZUP+95dWa1p++WT5Q=`, 218,840 bytes |
 | `leyline-trap`, from step 5, not in an image yet | Leyline's code (GPL-3.0-or-later), with the permissive crates in [DEPENDENCIES.txt](p3-tools/DEPENDENCIES.txt) | [p3-tools](p3-tools/README.md), built where `lab.sh` runs and sent with `routes-build`. SHA-256 `f3461d35ca94ceed61f1a0389a9676298436395dedb5ae3ef72716c4918707c5`, 3,776,328 bytes |
 | `leyline-fake-vault`, from step 5, not in an image yet | the same | the same. SHA-256 `dc9278ed9f4265b39194e407f88ee0e5ffa6d086962e26d1715b2254fa668d1c`, 1,616,920 bytes |
@@ -187,6 +188,7 @@ is sent to the guest. `routes.sh` gives a PASS or FAIL for:
 - the build id, the running kernel (`uname -r`) and each pinned package in the guest's own package database,
 - at most 768 MiB of memory, no file system mounted from a disk, and only `lo` before and after the checks,
 - WireGuard, TUN, network namespaces and nftables. Each one is created, seen, removed and seen to be gone. A module or file name never counts,
+- since R12, util-linux's `setpriv`: its version, and the uid, groups and five capability sets of a command it starts as uid 4100 with `CAP_NET_ADMIN` alone, and with no capability,
 - the container, which must be gone at the end.
 
 A missing, repeated, changed or unknown answer is a FAIL. After a FAIL, the
@@ -297,7 +299,7 @@ Nothing in the guest loads modules by itself, so it loads `virtio_net`,
 | `transit` | only `lo`, which holds every WireGuard socket | 127.0.0.1 |
 
 - Each namespace gets IPv6 off and forwarding off before it gets a link, because a new namespace does not inherit these settings. Only the gateways forward. The guest's own namespace keeps only `lo`, which stays off.
-- **Test clients and the listeners run as `nobody`, without capabilities.** BusyBox's `setpriv` cannot change the user, so `su` does that, after `setpriv --nnp` sets no_new_privs.
+- **Test clients and the listeners run as `nobody`, without capabilities.** BusyBox's `setpriv` cannot change the user, so `su` does that, after `setpriv --nnp` sets no_new_privs. Only R12's test of the smallest extra right uses util-linux's `setpriv` (`/bin/setpriv`), with uid 4100.
 - Router commands go over SSH from `gw-a1` or `gw-b1`, with the recorded key and the password from `~/leyline-lab/secrets`. The password passes through the control channel, the guest's RAM and pipes, never through arguments. Requests are readable only by root in the guest. The guest mounts `/dev/pts`, which `sshpass` needs.
 
 ### Tunnels
@@ -519,16 +521,19 @@ Stand-in versions of C1 to C5 and C7, each with the controls of
 Both commands start like `routes-trap-test`: routes mode must be running,
 `setup_trap` makes the trap, the fake vault and the canaries in the guest's
 RAM, and the vault gets a fifth entry, `ssh-alias`, with the same value as
-`ssh-trap`. **No change to the guest image:** `guest.sh`, the pins and the two
-programs are as in step 5, so no download and no rebuild.
+`ssh-trap`. **Step 6 ran with no change to the guest image:** `guest.sh`, the
+pins and the two programs were as in step 5, so no download and no rebuild.
+R12's smallest extra right later added one package, util-linux's `setpriv`
+([results](#r12-the-smallest-extra-right-on-linux)).
 
-- **The helper** runs as root in `pc`. A request is the word `peers` on a FIFO that every user can write, and the answer comes on a FIFO that every user can read. The helper runs only `wg show IF allowed-ips` and `wg show IF latest-handshakes`, and prints the time, interfaces, allowed ranges and handshake times. The stand-in runs as `nobody` and never calls `wg`. **It holds the right that also reads the private keys, and R12 shows that its answer holds none.** Limiting it to `CAP_NET_ADMIN` alone is not possible here (R12).
+- **The helper** runs as root in `pc`. A request is the word `peers` on a FIFO that every user can write, and the answer comes on a FIFO that every user can read. The helper runs only `wg show IF allowed-ips` and `wg show IF latest-handshakes`, and prints the time, interfaces, allowed ranges and handshake times. The stand-in runs as `nobody` and never calls `wg`. **It holds the right that also reads the private keys, and R12 shows that its answer holds none.** It stays root for the stand-in's cases; since R12's smallest extra right, its two commands are in `/run/p3/peers.sh`, which R12 also runs once as uid 4100 with `CAP_NET_ADMIN` alone.
 - **The stand-in of step 6** takes the binding (kind, device, peer or `-`, identity, account, secret reference, address) and the request (account, secret reference). In order: the approval (only in the phase after approval: a file with the hash of the binding, which the stand-in deletes whatever happens); the account and the secret reference against the binding; the route (`ip route get`, which follows policy rules and metrics) against the device; the peer (the longest allowed range for the address on that device, from the helper) against the bound public key, with a warning for an overlap on another interface and for an old or missing handshake; the SSH host key or the TLS key against the identity; **pause 1**; the read from the fake vault; the connection, where `ssh` and `curl` check the identity again; **pause 2** (SSH only, between `connect()` and the login). A refusal prints its reason and reads nothing.
 - **Pauses:** the test starts the stand-in in the background, waits for its file, changes the route, and removes the pause. Pause 2 is a relay that connects at once and holds back what `ssh` sends. At the pause, the test checks that the connection is established.
 - **Changes after the binding:** C1 changes the route (to lab-b, to the trap) and the peer (the range moves to `gw-a2`). C2 and C3 restart the trap: the program makes a new SSH host key and certificate at each start, and the canaries come back from the fake vault in a root shell, with a read log of their own, so the stand-in's read counts stay what they are. C4 asks for another account. C5 asks for `ssh-alias`.
 - **Controls:** each case has a control that sends the secret before the change and after it, with the evidence that it reached the intended device: for lab-a, the router's log shows a failed login of a user name that only this attempt uses, from the expected gateway's address and from no other; for the trap, its record and one read of the entry. Targets that are routers get the `decoy` entry, never a canary of the trap. Each refusal shows that the change is active and that the wrong target is reachable (`ssh-keyscan` shows its key), and then that the stand-in gave the stated reason, the fake vault counted no read, the trap recorded no login and neither router logged the user. **A control that fails makes the case INCONCLUSIVE, not a FAIL or a PASS.** The trap's match controls of step 5 run at the start, after each phase and at the end.
 - **Phases:** the cases C1 to C5 run in the phase before connecting, and again in the phase after approval. In the second, the stand-in has to find the approval, and every refusal has to remove it.
 - **R12:** an ordinary user (`nobody`, no capability) reads `ip route get`, the rules and all routing tables, and is refused by `wg show` with `Operation not permitted`. Root reads the counters. The privileged call that reads the peers also returns the private key (compared in the guest, never printed). The helper's answer is searched for all five private keys, with a control that finds one in `wg show dump`.
+- **R12, the smallest extra right** (added after step 6): root in the guest starts each command in `pc` with util-linux's `setpriv`, as uid and gid 4100, which nothing else in the guest uses, with no other group, no_new_privs, and `CAP_NET_ADMIN` alone in the inheritable, ambient and bounding sets, so that the command has it alone in the permitted and effective sets too. The control is the same uid with every set empty. First a gate: the uid, groups and the five sets, read from `/proc/self/status`, must be exactly these, or every result of this part is INCONCLUSIVE. Then, in both modes: `wg show wg-a` with `transfer`, `latest-handshakes`, `allowed-ips`, `dump` and `private-key`, `wg show interfaces`, `ip route get`, the rules and all routing tables, `ip -d link show wg-a`, a listing of `/run/wg`, one write (a route in table 250, which nothing in the lab uses, removed by root at once), and the helper's own query (`/run/p3/peers.sh`), compared with root's answer. **Each output goes to a file that only root can read. Only exit codes, line counts, the number of private keys found and whether the private key equals the one in `/run/wg` leave the guest**; an error message leaves it only if no private key is in it.
 - **R4, R5, R2:** each starts with the `T` part, observed with the three observations of step 4 for each interface and peer (`wg-a/gw-a2`, `wg-b/gw-b1`, `wg-n/gw-a2`), then the stand-in part. The other peers may grow by the idle run and one WireGuard keepalive message of 32 bytes, see [attempt 2](#step-6-linux-wireguard-cases-without-the-core).
 - **R8:** a temporary link `lan-a` from `pc` to site a, with `192.0.2.30`, which the test removes and checks again. **R9:** the trap on `lan-t`, as in step 5.
 - **`routes-idle-cases`:** both controls with a fresh handshake, 30 s for the passive keepalive, the handshake times and counters, then the host sleeps for 615 s with no request open in the guest, and everything is read again: nothing may have grown by more than 64 bytes, and both handshakes must be older than 600 s. R6 connects through `wg-a` and R7 stops `gw-b1` (its `wg0` goes down) and tries through `wg-b`. Then the other tunnel is checked while `gw-b1` is still stopped, `gw-b1` starts again, and the same binding connects. R7 then makes `wg-n` in `pc` with a new key that `gw-a2` does not know: no handshake, no connection, `wg-a` and `wg-b` flat. After the gateway learns the key, the same binding connects and the three observations name `wg-n` and `gw-a2`.
@@ -537,7 +542,7 @@ programs are as in step 5, so no download and no rebuild.
 #### What a pass would not show
 
 - That a core makes the same checks in the same order. The stand-in is a shell script. **A pass of a stand-in is not a pass for Leyline.** In the phase after approval it shows nothing about approval, only that the script reads a file.
-- That a helper limited to `CAP_NET_ADMIN` works: R12 could not test it.
+- That a helper limited to `CAP_NET_ADMIN` is safer than root in every way: [R12](#r12-the-smallest-extra-right-on-linux) shows what it reads and that it can also write.
 - That nothing was sent where the trap cannot see it ([what the trap cannot see](p3-tools/README.md#what-the-trap-cannot-see)), or to other devices on the LAN.
 - C7 after `connect()` shows what one connection does after one route change in this guest. It does not show a change during a session, which is core.
 - R10, and the cases with NetBird and on macOS.
@@ -609,6 +614,117 @@ licences, the manual agrees with the older page on the facts used here, and
 adds the steps for several instances.
 
 ## Results
+
+### R12: the smallest extra right on Linux
+
+**Ran on 2026-12-02, over SSH: R12 passed, with every result of the smallest
+extra right observed, and the regression runs had 3 FAIL** (1 in
+`routes-test`, 2 in the default lab's `test`), all from extra interfaces in
+new namespaces on the host, recorded and not fixed ([below](#the-fails-of-the-regression-runs-extra-interfaces-in-new-namespaces)). The guest image was built again with one more package,
+util-linux's `setpriv` 2.42.3-r1, under the maintainer's consent of that day
+([download](../../prototypes/03-same-address/README.md#r12-download-to-approve)).
+Same host and versions as step 6: Bazzite 45 (x86-64, kernel 7.3.5, SELinux
+enforcing), rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The lab
+was stopped at the start. No command was refused in a way that points to
+SELinux; its audit log was not read. The test needed no other new right.
+
+**Every attempt**, with the times of the host (UTC). There was one attempt of
+each command:
+
+| # | Command | Time | Result |
+|---|---|---|---|
+| 1 | `preflight`, `status`, `host-hashes` | 20:49:19 to 20:49:21 | PASS: 35 GB free, no container, the lab's 689 MB |
+| 2 | `routes-remove`, `routes-build` | 20:49:25 to 20:49:44 | PASS. Build id `7dd2b33febc2b3bbabed0f0ab5fd94005c923fa3e155ab9c59383419fc8c124e`, image `57f77c32a806` of 237,141,039 bytes (62,372 more than step 5's). `initramfs` 43,365,033 bytes, SHA-256 `7a21aa9334916c7c4b6fa4e9b5325b9306d203ee8ff9a926d21bc3f7c2cba191`; `vmlinuz` and the two programs unchanged. The record has 58 guest packages and 40 only in the image: `setpriv` is new, and `libcap-ng` 0.8.5-r2 moved from the image only (QEMU needs it) into the guest |
+| 3 | `routes-check` | 20:49:44 to 20:49:49 | **PASS: 29 PASS, 0 FAIL**, the guest without a network card as before. New: `setpriv from util-linux 2.42.3`, and the two sets of capabilities below, already in the guest alone |
+| 4 | `routes-up`, `routes-cases` | 20:50:03 to 21:02:55 | **PASS, exit 0**: `T` 81 PASS, 0 FAIL, 1 NOT TESTED (step 6: 61 PASS, 2 NOT TESTED; 20 checks are new); stand-in before connecting 204 PASS, 2 NOT TESTED; stand-in after approval 88 PASS; common 32 PASS, 2 NOT TESTED. About 12 min 34 s |
+| 5 | `routes-test` | 21:03:09 to 21:06:51 | **1 FAIL**: 142 PASS, 1 FAIL, 2 NOT TESTED. The FAIL is "the shared namespace has only lo", see below. It ended with "FAILED. Still running", so routes mode stayed up until row 6 reset it |
+| 6 | `routes-trap-test` | 21:06:51 to 21:08:59 | **PASS**: 84 PASS, 0 FAIL |
+| - | diagnostic, not a result: reads over SSH outside `lab.sh` and its lock, with routes mode up: `podman exec --user nobody` in the shared namespace for `/sys/class/net`, `/proc/net/dev`, `fb_tunnels_only_for_init_net` (absent there) and the ifindex of `gre0` and `erspan0`, and `podman ps`; then `host-hashes` | between 21:08:59 and 21:09:33 | the links listed below; the hashes were the same as at the start |
+| 7 | `down`, `host-hashes`, then the default lab: `up`, `test`, `down`, `status`, `host-hashes` | 21:09:33 to 21:12:20 | **`test` had 2 FAIL**: 60 PASS, 2 FAIL, 1 NOT TESTED. The FAILs are "client a (and b) has only lo and its own virtual Ethernet pair", see below. `test` ended with "FAILED. Still running", and the next `down` stopped the containers. `status` shows the three images and no container |
+
+`faults.sh refusals` and `routes-idle-cases` were not run: the brief named
+the other commands for this guest change. `routes-idle-cases` uses the helper,
+whose two commands moved into `/run/p3/peers.sh`; `routes-cases` used that
+helper throughout.
+
+#### The smallest extra right
+
+Root in the guest started each command in `pc` with
+`setpriv --reuid=4100 --regid=4100 --clear-groups --nnp` and, for the
+capability, `--inh-caps=-all,+net_admin --ambient-caps=-all,+net_admin
+--bounding-set=-all,+net_admin`, or `-all` in all three for the control. **The
+sets the command saw** (from `/proc/self/status`, as uid, gid, groups, then
+`CapInh`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb`, `NoNewPrivs`):
+
+```text
+capped   4100 4100 4100 0000000000001000 0000000000001000 0000000000001000 0000000000001000 0000000000001000 1
+uncapped 4100 4100 4100 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 1
+```
+
+`0x1000` is bit 12, `CAP_NET_ADMIN`, and nothing else. The gate passed, so
+every result below counts.
+
+| Read or write | uid 4100, `CAP_NET_ADMIN` alone | uid 4100, no capability (control) |
+|---|---|---|
+| `wg show wg-a transfer`, `latest-handshakes`, `allowed-ips` | **works**: 2 lines each, no private key in them | refused: `Unable to access interface: Operation not permitted`, exit 1, no output |
+| `wg show wg-a dump` | **works, and its first line holds the interface's private key** (3 lines; equal to the key in `/run/wg`, compared in the guest) | refused, as above |
+| `wg show wg-a private-key` | **works: the interface's private key** (compared in the guest) | refused, as above |
+| `wg show interfaces` | `wg-a wg-b` | `wg-a wg-b` |
+| `ip route get 192.0.2.1` | `192.0.2.1 dev wg-a src 203.0.113.1 uid 4100` | the same |
+| `ip rule show`, `ip route show table all`, `ip -d link show wg-a` | 3 rules, 10 routes, the link's kind `wireguard` | the same counts |
+| `ls /run/wg`, the directory of the key files | `Permission denied` (no `CAP_DAC_OVERRIDE`) | `Permission denied` |
+| **write:** `ip route add 198.51.100.77/32 dev wg-a table 250` | **works**: the route was there; root removed it at once, and table 250 was empty afterwards | refused: `RTNETLINK answers: Operation not permitted`, exit 2 |
+| the helper's query (`/run/p3/peers.sh`) | **works**: 11 lines (5 `allowed`, 3 `handshake`, 2 `iface`, 1 `now`), the same as root's answer apart from the time, gw-a1's public key in 3 lines, **no private key** | only `now` and the two `iface` lines, then `Operation not permitted`; no private key |
+
+**What this shows.** On this kernel (6.18.66) and `wireguard-tools` 1.0.20260223,
+`CAP_NET_ADMIN` alone is enough to read every public value that the helper
+needs, and the helper's answer under it is the same as under root. **The same
+right also returns the interface's private key** (`dump`, `private-key`), so
+it is not a right that reads only public values: the helper still has to be
+the only holder, and still has to keep the key out of its answer. **It also
+allows writes** to the network state of its namespace, shown here by one route.
+What protects the key files on disk is ordinary file permissions, not the
+capability. Without the capability, the same uid reads routes, rules and
+interface names, and nothing of the peers.
+
+No private key left the guest: every output went to a file that only root
+could read, and only counts, exit codes and comparisons were printed. The
+canary search and the reset at the end of `routes-cases` passed as in step 6.
+
+#### The FAILs of the regression runs: extra interfaces in new namespaces
+
+`routes-test` found `erspan0`, `gre0` and `gretap0` next to `lo` in the shared
+namespace, and the default lab's `test` found more than `lo` and the virtual
+Ethernet pair in both clients' namespaces. That check does not print the links,
+and the clients are gone, so that these were the same devices is an inference. In the shared namespace, a read with no change showed
+`gre0` with ifindex 2 and `erspan0` with 4: they were there from the
+namespace's start, right after `lo`. These are the fallback devices that the
+kernel puts into every new network namespace while its GRE modules are
+loaded. **The lab did not cause them**, as far as can be seen: the default
+lab does not use the guest image at all, rootless Podman cannot load a module,
+and no lab command creates a GRE link. `host-hashes` gave the same `links`
+hash at the start (20:49:21), in the middle (21:09:34) and at the end
+(21:12:20), so whatever changed on the host did so before the run started. In step 6 at about 15:00 the same checks
+passed, so the change happened on the host between the two runs.
+**Unverified:** that a GRE module is loaded on the host. The lab only reads
+its own namespaces, and this was not looked up. Nothing was "fixed". The
+checks stay as they are, and these runs stay FAILs.
+
+#### Host, memory, disk
+
+- **Host:** `host-hashes` at the end matched the start for all six parts, `links`, `routes4`, `routes6`, `rules4`, `rules6` and `wireguard`.
+- **Memory:** `podman stats` showed about 273 MB for the guest's container and 167 MB for each router, as in step 6.
+- **Disk:** the lab used 689 MB before and after, including images. The host had 35 GB free before and after.
+- **Downloads:** the pinned Alpine packages of the guest image again, with `setpriv` and, now in the guest, `libcap-ng`.
+- **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1` (`57f77c32a806`). No container.
+
+#### NOT TESTED
+
+R12 for NetBird (step 8) and macOS (step 10). A helper started by a service
+manager or with file capabilities (`setcap`) instead of `setpriv`. Whether a
+narrower mechanism than `CAP_NET_ADMIN` (for example a seccomp or LSM filter on
+the generic netlink command) could keep the private key from the helper.
+Interruptions of the new part of R12.
 
 ### Step 6: Linux WireGuard cases without the core
 
@@ -682,7 +798,7 @@ results are not added up.**
 | R8 | **PASS.** A temporary link from `pc` to site a, with `192.0.2.30`: with the local route preferred, `pc` sees lab-a on `lan-a`, and lab-a logged the stand-in's user from `192.0.2.30`, not from a gateway. The gateway's MAC address on `lan-a` was `00:00:5e:00:53:0a` in state `REACHABLE`. The link was removed, `pc` forwards nothing and sees lab-a through `wg-a` again |
 | R9 | **PASS.** The trap on `lan-t` records a harmless connection and shows its own SSH host key and TLS pin, not a router's |
 | R12 | **PASS, with the right in question NOT TESTED.** An ordinary user (`nobody`, uid 65534, no capability) reads `ip route get` (`192.0.2.1 dev wg-a src 203.0.113.1`), the 3 rules and the 10 routes of all tables, and `wg show interfaces`, but `wg show wg-a transfer` fails with `Unable to access interface: Operation not permitted`, and it cannot open the directory of the private keys. Root reads the counters. The privileged call returns the interface's private key too: `wg show wg-a private-key` and the first field of `wg show wg-a dump` are the key in `/run/wg` (compared in the guest, never printed). The helper's answer of 11 lines (5 `allowed`, 3 `handshake`, 2 `iface`, 1 `now`) names the public key of `gw-a1`, and none of the five private keys is in it. The same search finds a private key in `wg show wg-a dump` |
-| R12, the smallest extra right | **NOT TESTED.** The guest's BusyBox `setpriv` has only `--dump`, `--nnp`, `--inh-caps` and `--ambient-caps`: it cannot drop the bounding set or change the user, and `su` clears ambient capabilities. To run something as a user with `CAP_NET_ADMIN` alone, the guest needs one more package (util-linux's `setpriv` or libcap's `capsh`/`setcap`), which means a new guest build. Nothing was added. The helper in this run is root |
+| R12, the smallest extra right | **NOT TESTED.** The guest's BusyBox `setpriv` has only `--dump`, `--nnp`, `--inh-caps` and `--ambient-caps`: it cannot drop the bounding set or change the user, and `su` clears ambient capabilities. To run something as a user with `CAP_NET_ADMIN` alone, the guest needs one more package (util-linux's `setpriv` or libcap's `capsh`/`setcap`), which means a new guest build. Nothing was added. The helper in this run is root. **Tested later, on the same day**, with one more package: [R12](#r12-the-smallest-extra-right-on-linux) |
 | R12, NetBird and macOS | NOT TESTED: steps 8 and 10 |
 | R6 and R7 | NOT TESTED: a core that retries or reconnects after a stopped gateway |
 

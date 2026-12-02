@@ -5,3 +5,8 @@
 # leyline_ffiFFI.h: Swift build output, and the bindings that UniFFI writes
 # for the macOS shell; Git ignores all three.
 skip = .git,handoff,target,build,.build,dist,*.lock,*.xcstrings,leyline_ffi.swift,leyline_ffiFFI.h
+# Cap(Inh|Prm...: the kernel's names of the capability sets in
+# /proc/PID/status (CapInh is the inheritable set), as the CHR lab's R12
+# reads them. Changing guest.sh to avoid the word would change the guest's
+# build id, which describes the image that was tested.
+ignore-regex = Cap\(Inh\|Prm

@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Step 6 of prototype 3: the Linux WireGuard cases that need no core, in routes
 # mode. Uses the functions in host.sh, routes.sh, routes-mode.sh, traps.sh and
-# tests.sh, and the guest image of step 5: no change to the image.
+# tests.sh. The guest image of step 5 had all it needed; R12's smallest extra
+# right added one package to it (util-linux's setpriv), and nothing else.
 #
 # Three kinds of result are kept apart. Every result line is marked with its
 # kind (GROUP in tests.sh) and counted for it:
@@ -49,12 +50,26 @@ set_phase() {
 
 # --- The helper: public values of the peers, and nothing else ---------------------
 
-# Runs in pc as root. A request is one word on a FIFO that every user can
-# write, and the answer comes on a FIFO that every user can read. The helper
-# runs only these two commands, never one that can print a private key:
+# The helper's query. It runs only these two commands, never one that can
+# print a private key:
 #   wg show IF allowed-ips      wg show IF latest-handshakes
-# It cannot be limited to CAP_NET_ADMIN here: BusyBox's setpriv has no way
-# to drop the bounding set, so R12 records that as NOT TESTED.
+# R12 also runs it once as an ordinary user with CAP_NET_ADMIN alone.
+GUEST_PEERS=$(
+  cat <<'END'
+echo "now $(date +%s)"
+for i in $(wg show interfaces); do
+  echo "iface $i"
+  wg show "$i" allowed-ips | while read -r key cidrs; do
+    for c in $cidrs; do [ "$c" = "(none)" ] || echo "allowed $i $key $c"; done
+  done
+  wg show "$i" latest-handshakes | while read -r key t; do echo "handshake $i $key $t"; done
+done
+END
+)
+# Runs in pc as root, for the stand-in. A request is one word on a FIFO that
+# every user can write, and the answer comes on a FIFO that every user can
+# read. It stays root: the FIFOs and the stand-in's cases are as in step 6, and
+# R12 tests the smallest right on its own.
 GUEST_HELPER=$(
   cat <<'END'
 REQ=/run/p3/h-req
@@ -63,16 +78,7 @@ while :; do
   IFS= read -r request <"$REQ" || { sleep 0.2; continue; }
   {
     case $request in
-      peers)
-        echo "now $(date +%s)"
-        for i in $(wg show interfaces); do
-          echo "iface $i"
-          wg show "$i" allowed-ips | while read -r key cidrs; do
-            for c in $cidrs; do [ "$c" = "(none)" ] || echo "allowed $i $key $c"; done
-          done
-          wg show "$i" latest-handshakes | while read -r key t; do echo "handshake $i $key $t"; done
-        done
-        ;;
+      peers) sh /run/p3/peers.sh ;;
       *) echo "error unknown request" ;;
     esac
   } 2>&1 | timeout 5 sh -c "cat >$REP"
@@ -90,6 +96,13 @@ for dir in approvals pause; do
 done
 mkfifo -m 0622 /run/p3/h-req
 mkfifo -m 0644 /run/p3/h-rep
+cat >/run/p3/peers.sh <<'PEERS'
+END
+)
+GUEST_CASES_MID=$(
+  cat <<'END'
+PEERS
+chmod 0644 /run/p3/peers.sh
 cat >/run/p3/helper.sh <<'HELPER'
 END
 )
@@ -109,7 +122,7 @@ setup_cases() {
   GROUP=$KIND_C
   setup_trap
   output=$({
-    printf '%s\n' "$GUEST_CASES_HEAD" "$GUEST_HELPER" "$GUEST_CASES_TAIL"
+    printf '%s\n' "$GUEST_CASES_HEAD" "$GUEST_PEERS" "$GUEST_CASES_MID" "$GUEST_HELPER" "$GUEST_CASES_TAIL"
   } | guest_run 30) || true
   keep "$output"
   [ "$(tail -n 1 <<<"$output")" = "cases ready" ] || die "could not set up the helper: $(tail -n 3 <<<"$output")"
@@ -643,8 +656,111 @@ END
     [ "$(on_guest 'ip netns exec pc wg show wg-a dump | grep -cF -f /run/wg/pc-wg-a.key')" = 1 ]
   check "R12: none of the five private keys is in the helper's answer" \
     [ "$(ip_helper_leaks)" = 0 ]
-  result "NOT TESTED" "R12: the smallest extra right (CAP_NET_ADMIN alone): the guest's BusyBox setpriv cannot drop the bounding set or change the user, and file capabilities need a package that the guest does not have (libcap's setcap, or util-linux's setpriv). The kernel specification names the right; this run did not test it"
+  test_r12_caps
   result "NOT TESTED" "R12: NetBird (step 8) and macOS (step 10)"
+}
+
+# The smallest extra right: uid 4100, which no other process in the guest
+# uses, with CAP_NET_ADMIN alone in every set and no_new_privs, and the same
+# uid with no capability as the control. Runs as root in the guest, which
+# starts each command with util-linux's setpriv. Every output goes to a file
+# that only root can read, and only counts, exit codes and comparisons leave
+# the guest: never a private key. Lines: MODE KEY VALUE...
+GUEST_R12_CAPS=$(
+  cat <<'END'
+set -u
+umask 077
+D=/run/p3/r12
+mkdir -m 0700 "$D"
+SP="/bin/setpriv --reuid=4100 --regid=4100 --clear-groups --nnp"
+capped() { ip netns exec pc $SP --inh-caps=-all,+net_admin --ambient-caps=-all,+net_admin --bounding-set=-all,+net_admin -- "$@"; }
+uncapped() { ip netns exec pc $SP --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- "$@"; }
+status='echo $(id -u) $(id -g) $(id -G) $(awk '"'"'/^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs):/ { print $2 }'"'"' /proc/self/status)'
+leaks() { n=0; for k in /run/wg/*.key; do n=$((n + $(grep -cF -f "$k" "$1"))); done; echo $n; }
+key=$(cat /run/wg/pc-wg-a.key)
+first_err() { if [ "$(leaks "$D/err")" = 0 ]; then head -n 1 "$D/err"; else echo "(withheld: it has a private key)"; fi; }
+echo "setpriv $(/bin/setpriv --version 2>&1 | head -n 1)"
+for m in capped uncapped; do
+  echo "$m status $($m sh -c "$status" 2>&1 | head -n 1)"
+  for what in transfer latest-handshakes allowed-ips dump private-key; do
+    $m wg show wg-a "$what" >"$D/out" 2>"$D/err"
+    rc=$?
+    case $what in
+      dump) if [ "$(head -n 1 "$D/out" | cut -f 1)" = "$key" ]; then pk=same; elif [ -s "$D/out" ]; then pk=different; else pk=empty; fi ;;
+      private-key) if [ "$(cat "$D/out")" = "$key" ]; then pk=same; elif [ -s "$D/out" ]; then pk=different; else pk=empty; fi ;;
+      *) pk=- ;;
+    esac
+    echo "$m wg-$what rc=$rc lines=$(wc -l <"$D/out") keys=$(leaks "$D/out") errkeys=$(leaks "$D/err") private-key=$pk err=$(first_err)"
+  done
+  $m wg show interfaces >"$D/out" 2>"$D/err"
+  echo "$m wg-interfaces rc=$? $(tr '\n' ' ' <"$D/out")err=$(first_err)"
+  $m ip route get 192.0.2.1 >"$D/out" 2>&1
+  echo "$m route rc=$? $(head -n 1 "$D/out")"
+  echo "$m rules $($m ip rule show 2>&1 | wc -l) routes-all $($m ip route show table all 2>&1 | wc -l) wg-link $($m ip -d link show wg-a 2>&1 | grep -c wireguard)"
+  $m ls /run/wg >/dev/null 2>"$D/err"
+  echo "$m keys-dir rc=$? err=$(first_err)"
+  # A write, to show what else the right allows: a route in table 250, which
+  # nothing in the lab uses. Root removes it at once.
+  $m ip route add 198.51.100.77/32 dev wg-a table 250 >"$D/out" 2>&1
+  rc=$?
+  echo "$m route-write rc=$rc present=$(ip -n pc route show table 250 | grep -c '^198.51.100.77') err=$(head -n 1 "$D/out")"
+  ip -n pc route flush table 250 2>/dev/null
+  # The helper's own query, from the same file as the root helper's.
+  $m sh /run/p3/peers.sh >"$D/out" 2>"$D/err"
+  rc=$?
+  ip netns exec pc sh /run/p3/peers.sh 2>&1 | grep -v '^now ' >"$D/root"
+  if [ "$(grep -v '^now ' "$D/out")" = "$(cat "$D/root")" ]; then same=yes; else same=no; fi
+  echo "$m helper rc=$rc lines=$(wc -l <"$D/out") kinds=$(cut -d ' ' -f 1 <"$D/out" | sort | uniq -c | awk '{ printf "%s:%s,", $2, $1 }') keys=$(leaks "$D/out") errkeys=$(leaks "$D/err") same-as-root=$same gw-a1=$(grep -cF "$(wg pubkey </run/wg/gw-a1-wg0.key)" "$D/out") err=$(first_err)"
+done
+echo "route-write-gone $(ip -n pc route show table 250 | wc -l)"
+rm -rf "$D"
+echo "r12 done"
+END
+)
+
+R12_CAPS=""
+r12_has() { grep -qE "^$1" <<<"$R12_CAPS"; } # REGEX, from the start of a line
+test_r12_caps() {
+  local output m line
+  GROUP=$KIND_T
+  say "R12, the smallest extra right: uid 4100 in pc, started by util-linux's setpriv with CAP_NET_ADMIN alone (inheritable, permitted, effective, bounding and ambient) and no_new_privs; the control is the same uid with no capability"
+  output=$(on_guest "$GUEST_R12_CAPS" 60) || true
+  keep "$output"
+  while IFS= read -r line; do say "R12, caps: $line"; done <<<"$output"
+  if [ "$(tail -n 1 <<<"$output")" != "r12 done" ]; then
+    result INCONCLUSIVE "R12, the smallest extra right: the guest's script did not finish"
+    return 1
+  fi
+  # The gate: without exactly these sets, nothing below says anything.
+  if ! grep -qxF "capped status $CAPPED_STATUS" <<<"$output" || ! grep -qxF "uncapped status $UNCAPPED_STATUS" <<<"$output"; then
+    result INCONCLUSIVE "R12, the smallest extra right: the capability sets are not the ones asked for, so the results below are not counted ($(grep ' status ' <<<"$output" | tr '\n' '|'))"
+    return 1
+  fi
+  R12_CAPS=$output
+  result PASS "R12: setpriv gives uid 4100 (groups: 4100 only) CAP_NET_ADMIN alone in all five sets and no_new_privs, and the control none"
+  # With CAP_NET_ADMIN alone.
+  check "R12, CAP_NET_ADMIN alone: wg show transfer works (2 peers on wg-a), with no private key in it" r12_has "capped wg-transfer rc=0 lines=2 keys=0 errkeys=0 "
+  check "R12, CAP_NET_ADMIN alone: wg show latest-handshakes works, with no private key in it" r12_has "capped wg-latest-handshakes rc=0 lines=2 keys=0 errkeys=0 "
+  check "R12, CAP_NET_ADMIN alone: wg show allowed-ips works, with no private key in it" r12_has "capped wg-allowed-ips rc=0 lines=2 keys=0 errkeys=0 "
+  check "R12, CAP_NET_ADMIN alone: wg show dump also returns the interface's private key (compared in the guest, not printed)" r12_has "capped wg-dump rc=0 lines=3 keys=1 errkeys=0 private-key=same "
+  check "R12, CAP_NET_ADMIN alone: wg show private-key returns the interface's private key (compared in the guest, not printed)" r12_has "capped wg-private-key rc=0 lines=1 keys=1 errkeys=0 private-key=same "
+  check "R12, CAP_NET_ADMIN alone: it reads the route as the kernel sees it" r12_has "capped route rc=0 192.0.2.1 dev wg-a src 203.0.113.1"
+  check "R12, CAP_NET_ADMIN alone: it cannot list the directory of the private keys (no CAP_DAC_OVERRIDE)" r12_has "capped keys-dir rc=[1-9][0-9]* err=.*Permission denied"
+  check "R12, CAP_NET_ADMIN alone: it can also write: a route in the unused table 250 was added (root removed it)" r12_has "capped route-write rc=0 present=1 "
+  check "R12, CAP_NET_ADMIN alone: the helper's query works, matches root's answer, names gw-a1, and holds no private key" \
+    r12_has "capped helper rc=0 lines=[0-9]+ kinds=[^ ]* keys=0 errkeys=0 same-as-root=yes gw-a1=[1-9]"
+  # The control: the same uid and commands, with no capability.
+  for m in transfer latest-handshakes allowed-ips dump private-key; do
+    check "R12, control without a capability: wg show $m is refused (Operation not permitted), and prints no private key" \
+      r12_has "uncapped wg-$m rc=[1-9][0-9]* lines=0 keys=0 errkeys=0 private-key=(-|empty) err=Unable to access interface: Operation not permitted"
+  done
+  check "R12, control: it still reads the route" r12_has "uncapped route rc=0 192.0.2.1 dev wg-a src 203.0.113.1"
+  check "R12, control: it cannot write a route" r12_has "uncapped route-write rc=[1-9][0-9]* present=0 err=.*Operation not permitted"
+  check "R12, control: the helper's query is refused, with no private key in its output" \
+    r12_has "uncapped helper rc=[0-9]+ lines=[0-9]+ kinds=[^ ]* keys=0 errkeys=0 same-as-root=no "
+  check "R12: both reads of the rules and of all routing tables give the same counts" \
+    [ "$(sed -n 's/^capped rules \([0-9]* routes-all [0-9]*\).*/\1/p' <<<"$output")" = "$(sed -n 's/^uncapped rules \([0-9]* routes-all [0-9]*\).*/\1/p' <<<"$output")" ]
+  check "R12: the route that the write added is gone" r12_has "route-write-gone 0$"
 }
 ip_helper_leaks() {
   # shellcheck disable=SC2016 # expanded in the guest

@@ -134,6 +134,16 @@ for tool in /usr/local/bin/leyline-*; do
   code=$?
   echo "tool ${tool##*/} $(sha256sum <"$tool" | cut -d ' ' -f 1) $code"
 done
+# From R12: util-linux's setpriv, and what a command run by it as uid 4100 sees,
+# with CAP_NET_ADMIN alone and with no capability. The same recipe is in
+# cases.sh, and the expected lines in routes.sh.
+echo "setpriv $(/bin/setpriv --version 2>&1 | head -n 1)"
+# shellcheck disable=SC2016 # expanded by the sh that setpriv starts
+r12_status='echo $(id -u) $(id -g) $(id -G) $(awk '"'"'/^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs):/ { print $2 }'"'"' /proc/self/status)'
+echo "capped $(/bin/setpriv --reuid=4100 --regid=4100 --clear-groups --nnp --inh-caps=-all,+net_admin \
+  --ambient-caps=-all,+net_admin --bounding-set=-all,+net_admin -- sh -c "$r12_status" 2>&1 | head -n 1)"
+echo "uncapped $(/bin/setpriv --reuid=4100 --regid=4100 --clear-groups --nnp --inh-caps=-all \
+  --ambient-caps=-all --bounding-set=-all -- sh -c "$r12_status" 2>&1 | head -n 1)"
 echo "memory-kb $(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { print t, a }' /proc/meminfo)"
 echo "disk-mounts $(grep -c '^/dev/' /proc/mounts)"
 echo "links-before $(links)"

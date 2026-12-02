@@ -45,7 +45,7 @@ pub use resolve::{
     SpaceInfo, Unresolved,
 };
 pub use schema::SCHEMA_V0;
-pub use search::{Match, SearchResults};
+pub use search::{MAX_WORDS, Match, SearchResults};
 pub use source::{Entry, EntryKind, FolderSource, ReadError, Source, SourceKind};
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};

@@ -3,6 +3,7 @@ kind: resource
 id: cccccccc-0000-4000-8000-000000000023
 name: t1
 type: device
+platform: linux
 access:
   - id: ssh
     protocol: ssh

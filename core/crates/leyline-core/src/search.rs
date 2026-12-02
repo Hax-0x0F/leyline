@@ -3,6 +3,8 @@
 //! The search reads the fields as written, so it also finds objects in files
 //! that have problems. Matching ignores case and Unicode form.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
@@ -38,7 +40,14 @@ pub struct SearchResults {
     pub matches: Vec<Match>,
     /// Whether more matches were found than the limit allowed.
     pub truncated: bool,
+    /// Whether the query had more than [`MAX_WORDS`] different words, so
+    /// nothing was searched and `matches` is empty.
+    pub too_many_words: bool,
 }
+
+/// The most different words that a query can have. A longer query finds
+/// nothing and sets [`SearchResults::too_many_words`].
+pub const MAX_WORDS: usize = 32;
 
 /// Fields searched at the top level of an object.
 const TOP_FIELDS: [&str; 5] = ["id", "name", "title", "address", "cidr"];
@@ -46,8 +55,41 @@ const TOP_FIELDS: [&str; 5] = ["id", "name", "title", "address", "cidr"];
 const ACCESS_FIELDS: [&str; 4] = ["id", "label", "host", "url"];
 const MAX_TEXT: usize = 160;
 
+/// Whether a character is a Unicode `Default_Ignorable_Code_Point`
+/// (Unicode 16.0, `DerivedCoreProperties.txt`): it is not shown, such as a
+/// zero-width space, a soft hyphen, a byte order mark or a variation
+/// selector, so a person cannot see it in a query or in a file.
+fn ignorable(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF0}'..='\u{FFF8}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E0FFF}'
+    )
+}
+
+/// The form in which queries and text are compared: without characters that
+/// are not shown, in Unicode form NFC, in lower case.
 fn fold(text: &str) -> String {
-    text.nfc().collect::<String>().to_lowercase()
+    text.chars()
+        .filter(|c| !ignorable(*c))
+        .nfc()
+        .collect::<String>()
+        .to_lowercase()
 }
 
 fn shorten(text: &str) -> String {
@@ -129,15 +171,21 @@ fn lines<'a>(
 }
 
 /// The words of a query: folded, split at white space, each once, in the
-/// order of their first use.
-fn words(query: &str) -> Vec<String> {
+/// order of their first use. `None` if there are more than [`MAX_WORDS`]
+/// different words.
+fn words(query: &str) -> Option<Vec<String>> {
+    let folded = fold(query);
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut words: Vec<String> = Vec::new();
-    for word in fold(query).split_whitespace() {
-        if !words.iter().any(|w| w == word) {
+    for word in folded.split_whitespace() {
+        if seen.insert(word) {
+            if words.len() == MAX_WORDS {
+                return None;
+            }
             words.push(word.to_owned());
         }
     }
-    words
+    Some(words)
 }
 
 struct Searcher {
@@ -242,11 +290,19 @@ impl Workspace {
     /// every word is found somewhere in it, in any field or line, ignoring
     /// case and Unicode form; each field or line of that file that holds at
     /// least one of the words is a match. Matches are in path order, and
-    /// within a file in field and line order. An empty query finds nothing.
+    /// within a file in field and line order. An empty query finds nothing,
+    /// and so does one with more than [`MAX_WORDS`] different words, which
+    /// sets [`SearchResults::too_many_words`].
     #[must_use]
     pub fn search(&self, query: &str, limit: usize) -> SearchResults {
+        let Some(words) = words(query) else {
+            return SearchResults {
+                too_many_words: true,
+                ..SearchResults::default()
+            };
+        };
         let mut searcher = Searcher {
-            words: words(query),
+            words,
             limit,
             results: SearchResults::default(),
         };
@@ -264,18 +320,50 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::words;
+    use super::{MAX_WORDS, fold, words};
+
+    fn all(query: &str) -> Vec<String> {
+        words(query).expect("not too many words")
+    }
 
     #[test]
     fn a_query_is_split_into_folded_words_each_once() {
-        assert_eq!(
-            words("  Router01   LAB\trouter01 lab "),
-            ["router01", "lab"]
-        );
-        assert_eq!(words("a\u{3000}b\nc"), ["a", "b", "c"]);
-        assert_eq!(words(""), Vec::<String>::new());
-        assert_eq!(words(" \t\n"), Vec::<String>::new());
+        assert_eq!(all("  Router01   LAB\trouter01 lab "), ["router01", "lab"]);
+        assert_eq!(all("a\u{3000}b\nc\u{a0}d"), ["a", "b", "c", "d"]);
+        assert_eq!(all(""), Vec::<String>::new());
+        assert_eq!(all(" \t\n"), Vec::<String>::new());
         // NFD and NFC forms of one word are the same word.
-        assert_eq!(words("e\u{301} \u{e9}"), ["\u{e9}"]);
+        assert_eq!(all("e\u{301} \u{e9}"), ["\u{e9}"]);
+        // Quotes are part of a word: there are no phrases yet.
+        assert_eq!(all("\"last handshake\""), ["\"last", "handshake\""]);
+    }
+
+    #[test]
+    fn characters_that_are_not_shown_are_removed() {
+        assert_eq!(fold("\u{200B}Al\u{AD}pha\u{FEFF}"), "alpha");
+        assert_eq!(fold("a\u{2060}b\u{FE0F}\u{E0041}c"), "abc");
+        // Only white space separates words; a zero-width space does not.
+        assert_eq!(all("\u{200B}alpha \u{200B}"), ["alpha"]);
+        assert_eq!(all("al\u{200B}pha"), ["alpha"]);
+        // Visible characters around the ranges stay.
+        assert_eq!(
+            fold("\u{AC}\u{AE}\u{2070}\u{FE10}"),
+            "\u{AC}\u{AE}\u{2070}\u{FE10}"
+        );
+    }
+
+    #[test]
+    fn a_query_has_at_most_the_word_limit() {
+        let words_n = |n: usize| {
+            (0..n)
+                .map(|i| format!("w{i}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(all(&words_n(MAX_WORDS)).len(), MAX_WORDS);
+        assert_eq!(words(&words_n(MAX_WORDS + 1)), None);
+        // Repeated words count once.
+        let repeated = format!("{} {}", words_n(MAX_WORDS), words_n(MAX_WORDS));
+        assert_eq!(all(&repeated).len(), MAX_WORDS);
     }
 }

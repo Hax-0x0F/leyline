@@ -112,6 +112,7 @@ fn a_space_has_its_files_notes_and_procedures() {
     assert_eq!(
         own,
         [
+            "spaces/s/procedures/own-dup.md",
             "spaces/s/procedures/own-generic.md",
             "spaces/s/procedures/own-names.md",
             "spaces/s/procedures/own-platform.md",
@@ -124,6 +125,7 @@ fn a_space_has_its_files_notes_and_procedures() {
         shared,
         [
             "procedures/broken.md",
+            "procedures/by-id-copy.md",
             "procedures/by-id.md",
             "procedures/by-platform.md",
             "procedures/no-applies.md",
@@ -174,6 +176,8 @@ fn titles_come_from_the_heading_the_name_or_the_file() {
     // A procedure with errors still has the title as written.
     assert_eq!(title("procedures/broken.md"), "Broken shared");
     assert_eq!(title("spaces/s/space.yml"), "Space S");
+    // An empty name is no title: the file name is used instead.
+    assert_eq!(title("spaces/s/resources/empty-name.yml"), "empty-name");
 }
 
 #[test]
@@ -218,12 +222,15 @@ fn procedures_of_a_resource_name_it_or_its_platform() {
             .collect()
     };
     // The space's own first, then shared ones, each in the workspace's order.
-    // The broken shared procedure names alpha but never applies.
+    // The broken shared procedure names alpha but never applies: it does not
+    // pass the checks of a single file. The copy of `by-id.md` has the same
+    // id, an error that only the whole-workspace check finds, so both apply.
     assert_eq!(
         of("spaces/s/resources/alpha.yml"),
         [
             "spaces/s/procedures/own-names.md",
             "spaces/s/procedures/own-platform.md",
+            "procedures/by-id-copy.md",
             "procedures/by-id.md",
             "procedures/by-platform.md",
         ]
@@ -232,20 +239,28 @@ fn procedures_of_a_resource_name_it_or_its_platform() {
         of("spaces/s/resources/beta.yml"),
         ["procedures/other-platform.md"]
     );
-    // A resource whose id is not unique still has the procedures for its
-    // platform.
+    // A procedure that names an id which two resources have applies to both,
+    // and a duplicate id does not remove a resource's other procedures.
     assert_eq!(
         of("spaces/s/resources/dup-1.yml"),
         [
+            "spaces/s/procedures/own-dup.md",
             "spaces/s/procedures/own-platform.md",
             "procedures/by-platform.md"
         ]
     );
-    assert_eq!(of("spaces/s/resources/dup-2.yml"), Vec::<String>::new());
+    assert_eq!(
+        of("spaces/s/resources/dup-2.yml"),
+        ["spaces/s/procedures/own-dup.md"]
+    );
     // A resource with errors has none, though its platform would match.
     assert_eq!(of("spaces/s/resources/no-id.yml"), Vec::<String>::new());
-    // Another space's procedures never apply.
-    assert_eq!(of("spaces/t/resources/t1.yml"), Vec::<String>::new());
+    // Another space's procedures never apply: t1 runs linux, like alpha, but
+    // gets only the shared procedure for linux, not space s's.
+    assert_eq!(
+        of("spaces/t/resources/t1.yml"),
+        ["procedures/by-platform.md"]
+    );
     // Only a resource has procedures.
     assert_eq!(of("spaces/s/space.yml"), Vec::<String>::new());
     assert_eq!(of("procedures/by-id.md"), Vec::<String>::new());
@@ -254,7 +269,7 @@ fn procedures_of_a_resource_name_it_or_its_platform() {
 // --- Events -------------------------------------------------------------------
 
 #[test]
-fn events_are_newest_first_and_one_day_in_path_order() {
+fn events_are_newest_first_and_one_day_in_file_order() {
     let workspace = fixture("queries");
     let summaries = |events: Vec<leyline_core::EventFile<'_>>| -> Vec<String> {
         events.iter().map(|e| e.event.summary.clone()).collect()
@@ -263,6 +278,7 @@ fn events_are_newest_first_and_one_day_in_path_order() {
         summaries(workspace.resource_events(ALPHA).collect()),
         [
             "Newest",
+            // One day: in file order, which is not the order of their ids.
             "Same day, first file",
             "Same day, second file",
             "First",
@@ -316,10 +332,10 @@ fn problems_are_counted_by_file() {
     assert_eq!(counts.file("spaces/s/stray.txt"), count(0, 1));
     assert_eq!(counts.file("spaces/s/resources/alpha.yml"), count(0, 0));
     assert_eq!(counts.file("no/such/file"), count(0, 0));
-    assert_eq!(counts.space("s"), count(8, 1));
+    assert_eq!(counts.space("s"), count(9, 1));
     assert_eq!(counts.space("t"), count(1, 0));
     assert_eq!(counts.space("nope"), count(0, 0));
-    assert_eq!(counts.outside_spaces(), count(2, 1));
+    assert_eq!(counts.outside_spaces(), count(4, 1));
     // Every problem is counted once.
     let total = counts.iter().fold(count(0, 0), |mut sum, (_, c)| {
         sum.errors += c.errors;
@@ -329,7 +345,7 @@ fn problems_are_counted_by_file() {
     assert_eq!(total, count(report.errors(), report.warnings()));
 
     assert_eq!(report.problems_in_file("procedures/broken.md").count(), 2);
-    assert_eq!(report.problems_in_space("s").count(), 9);
+    assert_eq!(report.problems_in_space("s").count(), 10);
     assert!(
         report
             .problems_in_space("t")
@@ -446,6 +462,13 @@ fn repeated_words_and_extra_space_count_once() {
         found(&workspace, "alpha gamma"),
         found(&workspace, "alpha gamma alpha GAMMA")
     );
+    // Characters that are not shown, such as a pasted zero-width space or a
+    // byte order mark, are ignored.
+    assert_eq!(
+        found(&workspace, "alpha"),
+        found(&workspace, "\u{200B}al\u{AD}pha\u{FEFF}")
+    );
+    assert_ne!(found(&workspace, "alpha").len(), 0);
 }
 
 #[test]
@@ -456,6 +479,7 @@ fn one_word_finds_what_it_found_before() {
     assert_eq!(
         files(&workspace, "alpha"),
         [
+            "procedures/by-id-copy.md",
             "procedures/by-id.md",
             "spaces/s/notes/deep/fenced.md",
             "spaces/s/procedures/own-names.md",
@@ -490,13 +514,15 @@ fn an_empty_query_finds_nothing() {
 }
 
 #[test]
-fn very_long_queries_stay_within_the_limits() {
+fn a_query_has_at_most_32_different_words() {
     let workspace = fixture("queries");
+    assert_eq!(leyline_core::MAX_WORDS, 32);
     // One very long word finds nothing, and does not fail.
     let long = "a".repeat(100_000);
-    assert_eq!(workspace.search(&long, 200).matches.len(), 0);
-    // Many words, all present in one file, still find it; the result limit
-    // still applies.
+    let results = workspace.search(&long, 200);
+    assert_eq!(results.matches.len(), 0);
+    assert!(!results.too_many_words);
+    // A word repeated many times is one word.
     let mut many = String::new();
     for _ in 0..5_000 {
         many.push_str("alpha gamma ");
@@ -505,18 +531,32 @@ fn very_long_queries_stay_within_the_limits() {
     let limited = workspace.search(&many, 1);
     assert_eq!(limited.matches.len(), 1);
     assert!(limited.truncated);
-    // Many different words, one of them missing: nothing.
-    let mut different = String::new();
-    for n in 0..2_000 {
-        different.push('w');
-        different.push_str(&n.to_string());
-        different.push(' ');
+    assert!(!limited.too_many_words);
+    // 32 different words are searched; alpha.yml has none of the fillers.
+    let words = |n: usize| -> String {
+        let mut query = String::from("alpha");
+        for i in 1..n {
+            query.push_str(" w");
+            query.push_str(&i.to_string());
+        }
+        query
+    };
+    let at_limit = workspace.search(&words(32), 200);
+    assert!(!at_limit.too_many_words);
+    assert_eq!(at_limit.matches.len(), 0);
+    // 33 different words: nothing is searched, and the results say why.
+    let over = workspace.search(&words(33), 200);
+    assert!(over.too_many_words);
+    assert_eq!(over.matches.len(), 0);
+    assert!(!over.truncated);
+    // A query of 100 000 different words is refused too.
+    let mut huge = String::new();
+    for i in 0..100_000 {
+        huge.push('w');
+        huge.push_str(&i.to_string());
+        huge.push(' ');
     }
-    different.push_str("alpha");
-    assert_eq!(workspace.search(&different, 200).matches.len(), 0);
-    // A long query's text is never copied into a match.
-    let hit = workspace.search(&format!("alpha {long}"), 200);
-    assert_eq!(hit.matches.len(), 0);
+    assert!(workspace.search(&huge, 200).too_many_words);
 }
 
 #[test]

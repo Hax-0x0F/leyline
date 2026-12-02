@@ -43,7 +43,9 @@ never writes, connects, starts a program or reads a secret.
   to any of its resources; a location's overview lists those that apply to
   its resources.
 - **Search** is the core's: every word of the query must be found in the
-  same file ([core search](../../README.md#search)).
+  same file ([core search](../../README.md#search)). A query with more than
+  the core's 32 different words finds nothing; `SearchOutcome` has no field
+  for that reason yet, because adding one changes the Swift bindings.
 - **Inherited values** are the core's `Resolved<T>`, mapped to one enum per
   field (`ResolvedHost`, `ResolvedPort`, `ResolvedRoute`, `ResolvedLogin`),
   because UniFFI does not export generic types.

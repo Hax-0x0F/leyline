@@ -31,16 +31,20 @@ impl Lookup {
         for (position, document) in documents.iter().enumerate() {
             lookup.by_path.insert(document.path.clone(), position);
             if let Some(folder) = &document.space {
-                lookup
-                    .spaces
-                    .entry(folder.clone())
-                    .or_default()
-                    .push(position);
+                // Allocate the key only for the first file of a space.
+                match lookup.spaces.get_mut(folder) {
+                    Some(positions) => positions.push(position),
+                    None => {
+                        lookup.spaces.insert(folder.clone(), vec![position]);
+                    }
+                }
             }
             if let Some(Object::Event(event)) = document.object() {
                 events.push((position, document, event));
             }
         }
+        // Documents come in path order today, so the path only guards the
+        // rule against a source that lists files in another order.
         events.sort_by(|(_, a_file, a), (_, b_file, b)| {
             b.noticed
                 .cmp(&a.noticed)
@@ -77,15 +81,17 @@ fn in_space(file: &str, folder: &str) -> bool {
 pub struct EventFile<'a> {
     /// The event's file.
     pub document: &'a Document,
-    /// The event, which passed every check of its file.
+    /// The event. Its file passed the checks of a single file; errors that
+    /// only the whole-workspace check finds, such as a duplicate id, may
+    /// remain.
     pub event: &'a Event,
 }
 
 impl Document {
     /// What a person would call the file: for a note, the text of its first
-    /// level-1 heading (`# `) outside code; for an object, its `name`, or a
-    /// procedure's `title`, as written. Otherwise the file name without its
-    /// extension.
+    /// level-1 heading (`#` and a space) outside code; for an object, its
+    /// `name`, or a procedure's `title`, as written. Otherwise, or if that
+    /// is empty or only white space, the file name without its extension.
     #[must_use]
     pub fn title(&self) -> &str {
         let found = match &self.content {
@@ -93,7 +99,9 @@ impl Document {
             Content::Object(file) => file.name(),
             Content::Unreadable => None,
         };
-        found.unwrap_or_else(|| stem(&self.path))
+        found
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| stem(&self.path))
     }
 
     /// Whether this is a note.
@@ -212,14 +220,19 @@ impl Workspace {
     /// The procedures that apply to a resource: those of its space, then the
     /// shared ones, that name it in `applies_to.resources` or name its
     /// platform in `applies_to.platforms` ([`Procedure::applies_to_resource`]).
-    /// Each group is in the workspace's order. Only procedures that passed
-    /// their checks can apply. Empty if `resource` is not a resource file of
-    /// a space that passed its checks.
+    /// Each group is in the workspace's order. A procedure or resource whose
+    /// file does not pass the checks of a single file (it has no typed
+    /// object) takes no part; errors that only the whole-workspace check
+    /// finds, such as a duplicate id, do not remove it. A procedure that
+    /// names an id that two resources have applies to both. Empty if
+    /// `resource` is not such a resource file in a space.
     #[must_use]
     pub fn resource_procedures(&self, resource: &Document) -> Vec<&Document> {
         let (Some(Object::Resource(r)), Some(folder)) = (resource.object(), &resource.space) else {
             return Vec::new();
         };
+        // A typed resource is always in a resource file; this only guards
+        // against a change to how files are typed.
         if resource.expected != Expected::Object(Kind::Resource) {
             return Vec::new();
         }
@@ -235,7 +248,9 @@ impl Workspace {
             .collect()
     }
 
-    /// Every event that passed its checks, newest first. `noticed` is a date
+    /// Every event whose file passes the checks of a single file (it has a
+    /// typed event), newest first. Errors that only the whole-workspace
+    /// check finds, such as an event in the wrong space, do not remove it. `noticed` is a date
     /// (`YYYY-MM-DD`), so text order is date order. Events of one day are in
     /// path order.
     pub fn events(&self) -> impl Iterator<Item = EventFile<'_>> {
@@ -304,11 +319,14 @@ impl ProblemsByFile {
     /// folder itself.
     #[must_use]
     pub fn space(&self, folder: &str) -> ProblemCounts {
-        let mut total = ProblemCounts::default();
-        for (file, counts) in &self.files {
-            if in_space(file, folder) {
-                total.merge(*counts);
+        let mut total = self.file(&format!("spaces/{folder}"));
+        // The files of a space are next to each other in path order.
+        let prefix = format!("spaces/{folder}/");
+        for (file, counts) in self.files.range(prefix.clone()..) {
+            if !file.starts_with(&prefix) {
+                break;
             }
+            total.merge(*counts);
         }
         total
     }
@@ -374,7 +392,33 @@ impl Report {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_space, stem};
+    use super::{ProblemCounts, ProblemsByFile, in_space, stem};
+
+    #[test]
+    fn a_space_counts_its_folder_and_files_only() {
+        let one = |errors| ProblemCounts {
+            errors,
+            warnings: 0,
+        };
+        let mut counts = ProblemsByFile::default();
+        for (file, errors) in [
+            ("spaces/lab", 1),
+            ("spaces/lab-x/space.yml", 10),
+            ("spaces/lab.x/space.yml", 100),
+            ("spaces/lab/notes/a.md", 1000),
+            ("spaces/lab/space.yml", 10_000),
+            ("spaces/lab0/space.yml", 100_000),
+            ("spaces/labx", 1_000_000),
+            ("procedures/lab.md", 10_000_000),
+        ] {
+            counts.files.insert(file.to_owned(), one(errors));
+        }
+        assert_eq!(counts.space("lab"), one(11_001));
+        assert_eq!(counts.space("lab-x"), one(10));
+        assert_eq!(counts.space("lab.x"), one(100));
+        assert_eq!(counts.space("la"), one(0));
+        assert_eq!(counts.outside_spaces(), one(10_000_000));
+    }
 
     #[test]
     fn stem_drops_folder_and_extension() {

@@ -88,11 +88,33 @@ fn code_fence(line: &str) -> Option<(char, usize, &str)> {
     (length >= 3).then(|| (marker, length, after.trim()))
 }
 
-/// The text of the first level-1 ATX heading (`# `), outside fenced code
-/// blocks and indented code. `None` if there is none, or only empty ones.
+/// The text of an ATX heading after its opening `#`s: without the closing
+/// sequence, which is `#`s after a space or tab, or `#`s only.
+fn heading_text(rest: &str) -> &str {
+    let content = rest.trim_matches([' ', '\t']);
+    let before = content.trim_end_matches('#');
+    if before.is_empty() {
+        before
+    } else if before.ends_with([' ', '\t']) {
+        before.trim_end_matches([' ', '\t'])
+    } else {
+        content
+    }
+}
+
+/// The lines of a text, ended by `\n`, `\r\n` or a bare `\r`, as `CommonMark`
+/// reads them.
+fn markdown_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split('\n')
+        .flat_map(|line| line.strip_suffix('\r').unwrap_or(line).split('\r'))
+}
+
+/// The text of the first level-1 ATX heading (`#` and a space), outside
+/// fenced code blocks and indented code. `None` if there is none, or only
+/// empty ones.
 pub(crate) fn title(text: &str) -> Option<&str> {
     let mut open: Option<(char, usize)> = None;
-    for line in text.lines() {
+    for line in markdown_lines(text) {
         if let Some((marker, length)) = open {
             // A closing fence has the same character, at least as many, and
             // nothing after it.
@@ -119,7 +141,7 @@ pub(crate) fn title(text: &str) -> Option<&str> {
         if let Some(rest) = trimmed.strip_prefix('#')
             && (rest.is_empty() || rest.starts_with([' ', '\t']))
         {
-            let title = rest.trim().trim_end_matches('#').trim();
+            let title = heading_text(rest);
             if !title.is_empty() {
                 return Some(title);
             }
@@ -152,6 +174,16 @@ mod tests {
         assert_eq!(title("``` a`b\n# Real"), Some("Real"));
         assert_eq!(title(""), None);
         assert_eq!(title("# Zażółć  #  \n"), Some("Zażółć"));
+        // A closing sequence needs a space or tab before it.
+        assert_eq!(title("# C#\n"), Some("C#"));
+        assert_eq!(title("# a #b\n"), Some("a #b"));
+        assert_eq!(title("# F# ##\n"), Some("F#"));
+        assert_eq!(title("# ###\n# Real"), Some("Real"));
+        assert_eq!(title("#\t Tabbed\t#\t\n"), Some("Tabbed"));
+        // A bare CR ends a line, as does CR LF.
+        assert_eq!(title("x\r# Title CR\r"), Some("Title CR"));
+        assert_eq!(title("x\r\n# Title CRLF\r\nmore"), Some("Title CRLF"));
+        assert_eq!(title("```\r# code\r```\r# Out"), Some("Out"));
     }
 
     #[test]

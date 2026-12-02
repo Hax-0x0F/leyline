@@ -176,6 +176,15 @@ fn search_takes_several_words() {
     assert_eq!(none.status.code(), Some(1));
     // No words is an error of the arguments.
     assert_eq!(run(&["search", path(&workspace)]).status.code(), Some(2));
+    // More than 32 different words cannot run.
+    let words: Vec<String> = (0..33).map(|i| format!("w{i}")).collect();
+    let mut args = vec!["search", "--json", path(&workspace)];
+    args.extend(words.iter().map(String::as_str));
+    let refused = run(&args);
+    assert_eq!(refused.status.code(), Some(2));
+    assert_eq!(json(&refused)["format"], "leyline.error/1");
+    args.pop();
+    assert_eq!(run(&args).status.code(), Some(1));
 }
 
 #[test]

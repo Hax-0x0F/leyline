@@ -197,6 +197,12 @@ fn search(path: &Path, query: &str, json: bool, limit: usize) -> Result<u8, Stri
     }
     let workspace = open_readable(path)?;
     let results = workspace.search(query, limit);
+    if results.too_many_words {
+        return Err(format!(
+            "the query has more than {} different words",
+            leyline_core::MAX_WORDS
+        ));
+    }
     let report = workspace.check();
     if json {
         emit(&search_json(query, &results, &report));

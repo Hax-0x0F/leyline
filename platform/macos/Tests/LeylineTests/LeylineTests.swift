@@ -48,7 +48,8 @@ import Testing
         let markdown = "# Head &#x202E;ing\n\nSafe &#x202E;txt.exe and &#8238;x\n\n| a&#x2066; | b |\n|---|---|\n| c&#x202E; | d |\n"
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/x.md", space: "a", kind: .note, title: "x"),
-            markdown: markdown, firstLine: 1, procedure: nil, problems: []
+            markdown: markdown, firstLine: 1, procedure: nil, problems: [],
+            version: "sha256:0", editable: false
         )
         let text = MarkdownText.document(document, maxBlocks: 100).text.string
         for bad in ["\u{202E}", "\u{2066}"] { #expect(!text.contains(bad)) }
@@ -80,7 +81,8 @@ import Testing
             + String(repeating: "-|", count: n) + "\n|" + String(repeating: "x|", count: n) + "\n"
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/wide.md", space: "a", kind: .note, title: "wide"),
-            markdown: markdown, firstLine: 1, procedure: nil, problems: []
+            markdown: markdown, firstLine: 1, procedure: nil, problems: [],
+            version: "sha256:0", editable: false
         )
         let start = Date()
         let built = MarkdownText.document(document, maxBlocks: ReadingViewController.maxBlocks)
@@ -107,7 +109,8 @@ import Testing
         #expect(markdown.utf8.count > 1_000_000)
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/big.md", space: "a", kind: .note, title: "big"),
-            markdown: markdown, firstLine: 1, procedure: nil, problems: []
+            markdown: markdown, firstLine: 1, procedure: nil, problems: [],
+            version: "sha256:0", editable: false
         )
         let start = Date()
         let built = MarkdownText.document(document, maxBlocks: ReadingViewController.maxBlocks)
@@ -126,3 +129,36 @@ import Testing
     }
 }
 #endif
+
+@MainActor @Suite struct NoteTextTests {
+    /// The editor always says who gets a saved note (ADR 0018).
+    @Test func audienceFollowsTheKindOfFolder() {
+        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true))
+        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false))
+        #expect(git != folder)
+        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false))
+        #expect(place.contains("spaces/lab/notes/a.md"))
+        #expect(place.contains(folder))
+    }
+
+    @Test func secretsListLinesWithoutTheirText() {
+        let found = (1...10).map { SuspectedSecret(line: UInt32($0), kind: .assignment) }
+        let text = NoteText.secrets(found, limit: 3)
+        #expect(text.split(separator: "\n").count == 4)
+        #expect(text.contains("3"))
+    }
+
+    @Test func everyRefusalAndFailureHasText() {
+        for refusal in [WriteRefusal.archive, .readOnly(reasons: [.newerSchema]), .readOnly(reasons: [.refused]), .notFromFolder, .otherFolder] {
+            #expect(!NoteText.refusal(refusal).isEmpty)
+        }
+        for error in [NoteWriteError.NoSpace, .NotText, .BadVersion, .TooLarge(limit: 2048), .Unsafe(kind: .link), .NotANote(reason: .badName)] {
+            #expect(!NoteText.failure(error).info.isEmpty)
+        }
+    }
+
+    @Test func aCopyGoesNextToTheNote() {
+        #expect(NoteText.folder(of: "spaces/lab/notes/sub/a.md") == "spaces/lab/notes/sub")
+        #expect(NoteText.copyTitle("Backups") != "Backups")
+    }
+}

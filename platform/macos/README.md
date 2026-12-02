@@ -1,8 +1,9 @@
 # Leyline for macOS
 
 The first slice of Leyline's macOS shell. It opens a workspace folder through
-the Rust core and lets you browse it. **It only reads:** it makes no
-connections, uses no secrets, does not call Claude and writes nothing.
+the Rust core, lets you browse it, and edit its notes. **The only thing it
+writes is a note,** through the core: it makes no connections, uses no
+secrets and does not call Claude.
 
 ## Build and run
 
@@ -83,13 +84,59 @@ accent colour marks it only while the window has focus, and the sidebar draws
 its selection without the accent fill. Closing the window quits the app. A
 workspace without spaces opens with its check report.
 
+## Editing notes
+
+A note (and a space's front page) can be edited as plain Markdown text in its
+reading tab. The core does the writing and decides what is allowed
+([core: Writing notes](../../core/README.md#writing-notes)).
+
+- **Where it is saved:** a bar above the note says where it is saved and who
+  gets it: in a git working tree, others after a commit and push; in a plain
+  folder, anyone with access may see it at once (ADR 0018). In a workspace
+  that cannot be written, such as one with a newer schema, the bar says why,
+  and there is no Edit. Procedures have no bar: only notes are edited.
+- **Edit, Save, Cancel:** **Edit** (or File › Edit Note) shows the text in a
+  monospaced editor in the same reading column, with undo and find, and
+  without smart quotes, dashes or text replacement, so Markdown stays as
+  typed. **Save** (⌘S) saves; **Cancel** (or Esc) stops editing, and asks
+  before it discards changes. While there are unsaved changes, the tab's
+  symbol is a filled pencil, the window's close button has a dot, and the
+  subtitle says "Edited".
+- **New Note…** (⌘N) asks for a space, preset from the active tab, and a
+  title. The note is saved at once, named after the title, with the title as
+  its heading, and opens for editing.
+- **Secrets:** before each save the core looks for text that looks like a
+  secret. An alert lists the lines and what each looks like, never the text.
+  **Keep Editing** is the default; **Save Anyway** saves only after that
+  choice. This is best effort.
+- **Conflicts:** a save names the version that editing started from. If the
+  note changed on disk, the alert offers **Save My Text as a Copy** (the
+  default: a new note next to it, which opens in its own tab, while this tab
+  shows the note on disk), **Keep Editing**, or **Reload and Discard My
+  Changes**. If the note was removed: **Save Again**, **Keep Editing** or
+  **Discard My Changes**. Nothing is overwritten, and the person's text is
+  never dropped without a choice.
+- **Unsaved changes:** closing a tab asks **Save**, **Cancel** or **Don't
+  Save**. Closing a workspace, closing the window and quitting ask too; with
+  several notes, **Review Changes…** asks about each.
+- Saves run one at a time, off the main thread. After a save, every tab of
+  the workspace, the sidebar and the check show the workspace read again; a
+  note that is being edited in another tab keeps its text.
+- Strings of the editor are in their own catalogue,
+  [Notes.xcstrings](Sources/Leyline/Resources/Notes.xcstrings), so other work
+  can add strings to Localizable.xcstrings without touching them.
+- Explicit saving is used, rather than the autosave that the HIG prefers,
+  because a note must pass the check for secrets and reach others only after
+  the person chooses (ADR 0018).
+
 ## What does not work yet
 
-Connections and sessions, editing, secrets and vaults, Claude, git and
-`.leyline` workspaces, the right panel, favourites, several tab groups and
-dragging tabs, the reading layout, and settings. Their menu items are not
-shown. A workspace is read once when it opens; reopen it to see changes on
-disk.
+Connections and sessions, deleting notes, editing other objects and
+procedures, secrets and vaults, Claude, git operations and `.leyline`
+workspaces, the right panel, favourites, several tab groups and dragging
+tabs, the reading layout, and settings. Their menu items are not shown. A
+workspace is read once when it opens, and again after a save; reopen it to
+see other changes on disk.
 
 ## Layout
 
@@ -105,7 +152,7 @@ Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
-scripts/               build-core.sh, ui.sh and uitool.swift
+scripts/               build-core.sh, ui.sh, uitool.swift and ui-notes.sh
 ```
 
 `scripts/check.sh` builds and tests the package on macOS when Swift is
@@ -164,5 +211,18 @@ $S quit
   events. Important controls have stable identifiers: `sidebar.tree`,
   `sidebar.filter`, `tabs.bar`, `tab.<n>`, `toolbar.check`, `palette.field`,
   `palette.results`, `report.list`, `overview`, `resource.details`,
-  `resource.access.<id>`, `reading.document`, `welcome.open` and
-  `welcome.example`.
+  `resource.access.<id>`, `reading.document`, `note.place`, `note.edit`,
+  `note.save`, `note.cancel`, `note.editor`, `newNote.space`, `newNote.title`,
+  `welcome.open` and `welcome.example`.
+- **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
+  `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit` and
+  `window-close` drive the editor. `ui.sh alert` reads the open alert,
+  `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
+  fills its text field.
+- **The notes loop test,** `scripts/ui-notes.sh`, copies the example
+  workspace to `.build/ui/notes-test`, launches the app in English, and
+  checks the files on disk while it edits and saves a note, makes a conflict
+  and saves a copy, refuses a suspected secret, creates a note, and closes a
+  tab and the window with unsaved changes. It stops an earlier Debug app of
+  this checkout first. It prints `PASS: editing notes` when every step
+  passed.

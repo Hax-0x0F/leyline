@@ -331,6 +331,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func close(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tabs.remove(at: index)
+        window?.isDocumentEdited = !unsavedTabs().isEmpty
         if selected === tab {
             selected = nil
             tab.controller.view.removeFromSuperview()

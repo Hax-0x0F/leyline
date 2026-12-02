@@ -44,8 +44,16 @@ lines() { wc -l <"$log" | tr -d ' '; }
 contains() { grep -qF -- "$2" "$ws/$1" || fail "$1 does not contain '$2'"; }
 lacks() { if grep -qF -- "$2" "$ws/$1"; then fail "$1 contains '$2'"; fi; }
 
+# A Debug app left from an earlier run may be waiting for an answer about
+# unsaved changes, so Quit alone may not end it. Only this checkout's app is
+# stopped: it is found by its exact bundle path.
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
+tool="$here/.build/ui/uitool"
+if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app")"; then
+  kill "$pid"
+  sleep 1
+fi
 rm -rf "$here/.build/ui/notes-test"
 mkdir -p "$ws"
 cp -R "$here/fixtures/example-workspace/." "$ws/"

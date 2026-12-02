@@ -36,15 +36,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
+    /// Whether the person already answered about unsaved changes for this
+    /// quit.
+    private var reviewedForQuit = false
+
     /// Asks about notes with unsaved changes before quitting. Closing the
-    /// window quits too, so it asks then as well.
+    /// window quits too, so it asks then as well. The quit is cancelled
+    /// while the sheets ask, and started again after the answers:
+    /// `.terminateLater` would run a modal loop in which the sheets never
+    /// appear.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let main, !main.unsavedTabs().isEmpty else { return .terminateNow }
+        guard let main, !reviewedForQuit, !main.unsavedTabs().isEmpty else { return .terminateNow }
         Task {
-            let quit = await main.reviewUnsaved()
-            NSApp.reply(toApplicationShouldTerminate: quit)
+            guard await main.reviewUnsaved() else { return }
+            reviewedForQuit = true
+            NSApp.terminate(nil)
         }
-        return .terminateLater
+        return .terminateCancel
     }
 
     // MARK: Opening workspaces

@@ -234,6 +234,16 @@ attempt with its chosen method, emergency access is never automatic, and no
 other session changes. **Fail:** choose another way to integrate that vault. If
 only Kerberos or certificates fail, that method stays off on that platform.
 
+### Results on macOS (2026-12-02)
+
+macOS 27.2.1 on arm64, with disposable servers in Docker on 127.0.0.1 and
+synthetic accounts only. Linux is not tested.
+
+- **KDBX:** read with keepass-rs, by UUID only ([test kit](../prototypes/05-kdbx/README.md), 2026-12-01). Challenge-response is not tested.
+- **`bw`:** a separate `BITWARDENCLI_APPDATA_DIR` and `HOME` isolate Leyline's `bw` from another session ([test kit](../prototypes/05-bw/README.md)). Leyline's login, unlock, wrong unlock, lock and logout leave the other session's folder unchanged, and its running `bw serve` answers throughout. A shared folder fails the same test (control). No master password, session key or value was found in any process's arguments, in files, on stderr or in the server's log. The helper must pass the master password through a pipe, the session key only in `BW_SESSION`, and always `--nointeraction`. The system log, another local user and network connections are not tested. `bw` 2026.11.1, Vaultwarden 1.37.5.
+- **Logins, binding and emergency access:** all tested rules pass in a model over synthetic data for two people ([test kit](../prototypes/05-logins/README.md)). A control shows that each of the 13 bound fields is checked. Against an OpenSSH 10.3 server, each automatic login made exactly one attempt with one key or one password, also with three keys in the agent and after a rejection. Without Leyline's client options, the same kind of login tried every key and the password several times. The model is not the core, which needs the same tests. Two rules that ADR 0004 does not state were added and need a decision: see the kit's [open points](../prototypes/05-logins/README.md#what-the-adr-does-not-say).
+- **Not tested:** the `sudo` shortcut, which needs a terminal in a shell, and the idle timeout. Kerberos and SSH certificates stay off.
+
 ## 6. RDP and helper isolation
 
 Test FreeRDP 3 in Leyline's Rust helper, which uses its own binding to

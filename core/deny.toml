@@ -51,6 +51,15 @@ wildcards = "deny"
 # Path dependencies between the workspace's own unpublished crates.
 allow-wildcard-paths = true
 
+# keepass-rs only reads (ADR 0004). Features that dump every value, compute
+# TOTP codes, add a command-line program or talk to a YubiKey never build.
+# `save_kdbx4` is not listed: leyline-vault's tests enable it to build their
+# fixtures. Without it `Database::save` does not exist, and only the
+# dev-dependency enables it, so no normal build can write.
+[[bans.features]]
+crate = "keepass"
+deny = ["serialization", "utilities", "totp", "challenge_response"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

@@ -1,0 +1,56 @@
+# leyline-vault
+
+Reading secret values from vaults, for Leyline's vault helper
+([ADR 0004](../../../docs/adr/0004-secrets.md)). It runs in a helper process,
+one for each vault (decided on 2026-12-02), never in code that serves Claude.
+It depends on `leyline-sealed`, not on `leyline-core`: a helper gets
+references, not a workspace. A value leaves only as a `Delivery` under a
+permit ([`leyline-sealed`](../leyline-sealed/README.md)).
+
+This first part reads KDBX. Vaultwarden (`bw`) and the helper process come
+next.
+
+## KDBX
+
+keepass-rs 0.18.5 reads the database, by entry UUID only, and never writes
+(see [DEPENDENCIES.md](../../DEPENDENCIES.md#kdbx) for the version and its
+known risks). A KDBX helper opens the database for one request and exits
+(O12):
+
+1. `KdbxFile::read_file` opens the path read-only and without waiting on a pipe, refuses anything but a regular file and anything over 64 MiB, reads it whole, and refuses a file that changed size while it was read. A file that cannot be read fully is an error, never a missing entry.
+2. The outer header is read before any key is derived (`header::check`), and runaway KDF settings are refused (`KdfTooCostly`).
+3. `KdbxUnlock` is a `TargetSink` for the database's own unlock target. The password arrives as a delivery, reaches keepass-rs only, and a key file is read from its path (at most 1 MiB). A failed unlock leaves only the error kind in the receipt.
+4. `OpenKdbx::state(uuid, field)` gives the entry's state and user name without a value; `read(permit, uuid, field)` seals one field under a permit; `search(query, limit)` gives `EntrySummary` metadata.
+
+- **UUIDs:** `KdbxUuid::parse` takes only the 8-4-4-4-12 lower-case form that shared data uses.
+- **Recycle bin:** an entry in the bin, or in a group inside it, is `Deleted` and never read.
+- **Fields (O2):** the password, and other fields only when they are protected. The title, user name, URL and notes, TOTP fields (`otp`, `TOTP …`, `TimeOtp-…`, `HmacOtp-…`) and plain visible fields are refused.
+- **Search** matches only the title, user name, URL and tags, case ignored. A password or any other field is never searched, and a summary holds no value.
+- **Errors** are fixed `VaultError` variants. No message from keepass-rs, which could quote a value, is kept. KDBX 3.1 reports a wrong password as a padding error, so it is `WrongKeyOrDamaged`.
+- **Duplicate UUIDs** refuse the whole database (`DuplicateIds`); keepass-rs does this itself.
+
+### KDF limits
+
+| Setting | Limit | Measured on 2026-12-02 |
+|---|---|---|
+| Argon2 memory | 1 GiB | keepass-rs's default: 1 MiB |
+| Argon2 lanes | 16 | keepass-rs's default: 4 |
+| Argon2 iterations | 256 | keepass-rs's default: 50 |
+| Argon2 work (iterations × MiB) | 16 384 | |
+| AES-KDF rounds | 2^30 | `keepassxc-cli db-create` 2.8.0: 1 000 000 by default, 6 666 666 for `-t 100` on an Apple M-series Mac |
+
+`keepassxc-cli` 2.8.0 writes KDBX 3.1 with AES-KDF, so its Argon2 defaults
+were not measured here; the KeePassXC application's settings are not checked
+yet. The limits are `KdfLimits`, and a caller can lower them. A timeout for
+unlocking and `RLIMIT_AS` belong to the helper process.
+
+## Limits
+
+- keepass-rs keeps the whole database, values included, in the helper's memory until the helper exits; some of its buffers are not cleared (#391). `Sealed` clears the copy that leaves.
+- A key file's contents are a secret too; they stay in the helper.
+
+## Tests
+
+- `src/header/tests.rs`: ordinary settings pass; 64 GiB of memory, a million iterations, 64 lanes, too much work and `u64::MAX` rounds are refused; empty files, other files, KDB 1, every truncation up to the KDF settings, and an unknown KDF.
+- `tests/kdbx.rs`, on the committed fixtures: KDBX 4.1 and 3.1 open (R1); a wrong password and a missing or wrong key file (R2, R4, R5); a failed unlock leaves only the error kind; a delivery for another target never unlocks; reading leaves the bytes, inode and modification time unchanged (R3); by UUID only, and only the shared-data form (R6, R7, R9, R10); the recycle bin and a group inside it (R8, R12); protected fields read and every refused kind of field (R11, O2); search on metadata only, where a query equal to a password, protected field, note or TOTP secret matches nothing (S5); a generated database (G1, G2); truncated and half-written files are never `Missing`; a missing file, a folder and a pipe; a file over the limit; runaway KDF settings patched into a real header refused within two seconds; errors of damaged files hold no value (S4); and 2 000 random byte changes in a child process.
+- `tests/kdbx_fixtures.rs` builds the KDBX 4.1 fixtures when it is run by hand ([fixtures README](tests/fixtures/kdbx/README.md)).

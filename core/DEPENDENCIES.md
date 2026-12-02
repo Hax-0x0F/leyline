@@ -25,9 +25,14 @@ are both compatible with GPL-3.0-or-later.
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | the CRC-32 of each entry of a `.leyline` file |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | the version of a file that a note's write names (SHA-256), without default features |
 | `zeroize` (`leyline-sealed`) | 1.9.2 | Apache-2.0 OR MIT | clearing the memory of a secret value (`Sealed`), with writes that the compiler may not remove; only the `alloc` feature, which brings no dependency |
+| `keepass` (`leyline-vault`) | =0.18.5 | MIT | reading KDBX databases by entry UUID, with no default features; see [KDBX](#kdbx) |
+| `uuid` (`leyline-vault`) | 1.29.3 | Apache-2.0 OR MIT | entry UUIDs, only the `std` feature (already in the tree through keepass-rs) |
+| `rustix` (`leyline-vault`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | opening a database with `O_NONBLOCK`, so a pipe at its path never blocks |
 | `uniffi` (FFI only) | 0.33.0 | MPL-2.0 | Swift bindings for the macOS shell (`leyline-ffi`); see [UniFFI](#uniffi) |
 | `clap` (CLI only) | 4.6.10 | MIT OR Apache-2.0 | command line parsing, without colour or suggestions |
 | `static_assertions` (tests only) | 1.1.0 | MIT OR Apache-2.0 | checks, when the tests of `leyline-sealed` compile, that its types have none of the traits that could expose or copy a secret |
+| `keepass` (tests only, with `save_kdbx4`) | =0.18.5 | MIT | building the committed KDBX fixtures of `leyline-vault` |
+| `rust-argon2` (tests only) | 3.0.0 | MIT/Apache-2.0 | the Argon2 version in the fixtures' KDF settings (already in the tree through keepass-rs) |
 | `tempfile` (tests only) | 3.27.0 | MIT OR Apache-2.0 | hostile workspaces built when a test runs |
 | `miniz_oxide` (tests only, with default features) | 0.9.1 | MIT OR Zlib OR Apache-2.0 | deflating `.leyline` files that tests build byte by byte |
 
@@ -157,6 +162,22 @@ and data descriptors. It refuses everything else, so its code stays short
 enough to review and test in full. The tests build every archive byte by
 byte. Archives written by Info-ZIP, Python's `zipfile` and macOS `ditto`
 were checked by hand (prototype 12 in [prototypes](../docs/prototypes.md)).
+
+## KDBX
+
+`leyline-vault` reads KDBX with keepass-rs (MIT), accepted on 2026-12-02 with
+isolation: a helper process that ends after each read, one exact version, and
+these risks written down (O12). Checked on 2026-12-02 against
+<https://crates.io/crates/keepass/0.18.5> and its issues, as recorded in
+[prototype 5](../prototypes/05-kdbx/README.md):
+
+- **Exact pin `=0.18.5`.** The API changes often; an update needs prototype 5's harness and `leyline-vault`'s tests again.
+- **#391: some buffers with secrets are not cleared.** Values stay in the helper's memory until it exits, which it does after each request.
+- **#395: a malformed header can crash the parser.** `leyline-vault` reads the outer header itself first (signatures, version, KDF settings) and refuses runaway KDF settings before keepass-rs derives a key; the parser runs only in the helper, and the tests make 2 000 random changes in a child process.
+- **#373: no saving of KDBX 4.0**, and **#389: history order**: Leyline never saves, and does not read history.
+- **Duplicate UUIDs:** keepass-rs 0.18.5 refuses a whole database in which two entries or groups share a UUID (`DuplicateEntryId`), so it never picks one of them. Its error type is not exported, so `leyline-vault` recognises it by its variant's name and reports `DuplicateIds`. KeePassXC 2.8.0 drops one of two such entries on import, so no fixture can be made with the tools at hand; this path is not tested with a file.
+- **Features:** no default features. `serialization` (dumps every value), `utilities`, `totp` and `challenge_response` are banned in `deny.toml`. `save_kdbx4` is enabled only by the dev-dependency that builds the fixtures; without it keepass-rs has no `Database::save`, so a normal build cannot write.
+- **Licences:** its tree is MIT or Apache-2.0 (`rust-argon2` 3.0.0, `quick-xml` 0.42.0, `chrono` 0.4.45, `secrecy` 0.10.3, the RustCrypto crates). `flate2` 1.1.11 uses its default `miniz_oxide` backend here, so `zlib-rs` 0.6.9 is in `Cargo.lock` but not built, and the Zlib exception decided for it (O13) is not needed; it would be added, for that crate only, if a feature turned it on.
 
 ## UniFFI
 

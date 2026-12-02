@@ -27,6 +27,11 @@ __pycache__/
 !.env.example
 *.kdbx
 *.keyx
+# Small synthetic KDBX test fixtures with obviously fake passwords, decided in
+# ADR 0004 (O11). Only this folder; core/crates/leyline-vault/tests/fixtures/kdbx/README.md
+# says how they are made.
+!/core/crates/leyline-vault/tests/fixtures/kdbx/*.kdbx
+!/core/crates/leyline-vault/tests/fixtures/kdbx/*.keyx
 *.pem
 *.key
 *.log

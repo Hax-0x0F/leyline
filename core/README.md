@@ -23,6 +23,7 @@ core/
       tests/fixtures/   synthetic workspaces
     leyline-cli/        the `leyline` command
     leyline-sealed/     secret values in memory, and their delivery to one target
+    leyline-vault/      reading vault values, for the vault helper (KDBX so far)
 ```
 
 The crates use edition 2024, the current Rust edition. `rust-toolchain.toml`
@@ -613,7 +614,9 @@ nothing is chosen.
 passphrase or session key exists in Rust only as its `Sealed` type, and
 leaves only once, to the target it was approved for
 ([ADR 0004](../docs/adr/0004-secrets.md)). The choice of logins uses it
-behind feature `vault` ([Logins](#logins)). It is a crate of its own, not a module of
+behind feature `vault` ([Logins](#logins)), and
+[`leyline-vault`](crates/leyline-vault/README.md) seals values read from KDBX
+databases with it. It is a crate of its own, not a module of
 `leyline-core`, so that vault helpers can use it without linking the
 workspace code, and so that a crate that serves Claude can be refused any
 path to a secret by its dependencies alone.
@@ -881,6 +884,7 @@ read (`Code::refuses_archive`).
 - `tests/conflict_copies.rs`: copies are not notes and not searched, are reported at their note (front pages and missing notes too), nothing is merged or deleted, procedures are not copies, and a copy makes a `.leyline` file read-only;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-sealed`: see [its README](crates/leyline-sealed/README.md#tests);
+- `leyline-vault`: see [its README](crates/leyline-vault/README.md#tests);
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 

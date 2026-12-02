@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/leyline-core", "crates/leyline-cli", "crates/leyline-ffi", "crates/leyline-sealed"]
+members = ["crates/leyline-core", "crates/leyline-cli", "crates/leyline-ffi", "crates/leyline-sealed", "crates/leyline-vault"]
 
 [workspace.package]
 version = "0.1.0"

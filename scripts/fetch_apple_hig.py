@@ -4,13 +4,17 @@
 # ///
 """Download an optional local copy of the Apple HIG references for the macOS UI skill.
 
-Run it yourself, in a terminal:  uv run scripts/fetch_apple_hig.py
+In a terminal, it asks first:  uv run scripts/fetch_apple_hig.py
+Without asking (agents):        uv run scripts/fetch_apple_hig.py --yes
+Into another worktree:          uv run scripts/fetch_apple_hig.py --yes --root PATH
 
 It fetches one pinned commit of a third-party project with Git, checks the
 commit and a SHA-256 digest of the files it keeps, and writes them to a new,
-Git-ignored folder in this checkout. It keeps only Markdown references and the
-licence and notice, writes its own SKILL.md, and never runs downloaded code.
-It refuses if the folder already exists, so it never replaces anything.
+Git-ignored folder in this checkout, or in the worktree of this repository
+given with --root. It keeps only Markdown references and the licence and
+notice, writes its own SKILL.md, and never runs downloaded code. If the folder
+already holds the pinned copy, it changes nothing. If it holds anything else,
+it refuses, so it never replaces anything. It always refuses in CI.
 Details, updating and removal: docs/agent-kit.md.
 """
 
@@ -18,6 +22,7 @@ import argparse
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -165,17 +170,70 @@ To remove this copy, delete this folder. Updating is described in
 """
 
 
-def preflight(root: Path, env: dict[str, str]) -> Path:
-    """Return the target, or refuse if it exists, could leave the checkout, or is not ignored by Git."""
+def rev_parse(where: Path, env: dict[str, str], *args: str) -> Path | None:
+    """Ask Git for a path about the worktree at `where`, or None if it is not in one."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", *args],
+        cwd=where,
+        env=env,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return Path(result.stdout.rstrip("\n")).resolve()
+
+
+def worktree_root(requested: Path, checkout: Path, env: dict[str, str]) -> Path:
+    """Return the requested root, or refuse unless it is the top level of a worktree of checkout's repository."""
+    path = requested.absolute()
+    if path.is_symlink():
+        raise Refused(f"{path} is a link. Give the worktree's own path.")
+    if not path.is_dir():
+        raise Refused(f"{path} is not a folder")
+    path = path.resolve()
+    if rev_parse(path, env, "--show-toplevel") != path:
+        raise Refused(f"{path} is not the top level of a Git worktree")
+    common = rev_parse(path, env, "--git-common-dir")
+    expected = rev_parse(checkout, env, "--git-common-dir")
+    if expected is None:
+        raise Refused(f"{checkout} is not a Git checkout")
+    if common != expected:
+        raise Refused(f"{path} is not a worktree of this repository")
+    return path
+
+
+def is_pinned_copy(target: Path, commit: str, expected: str) -> bool:
+    """True if target holds exactly the pinned files and Leyline's SKILL.md. Never follows links."""
+    if target.is_symlink() or not target.is_dir():
+        return False
+    files = {}
+    for folder, folders, names in os.walk(target):
+        for name in folders + names:
+            if Path(folder, name).is_symlink():
+                return False
+        for name in names:
+            path = Path(folder, name)
+            if not path.is_file():
+                return False
+            files[path.relative_to(target).as_posix()] = path.read_bytes()
+    skill = files.pop("SKILL.md", None)
+    return skill == skill_text(commit).encode() and digest(files) == expected
+
+
+def preflight(root: Path, env: dict[str, str], commit: str, expected: str) -> tuple[Path, bool]:
+    """Return the target and whether it already holds the pinned copy.
+
+    Refuse if the target could leave the checkout, is not ignored by Git, or holds anything else.
+    """
     skills = root / ".claude" / "skills"
     for folder in (root / ".claude", skills):
         if folder.is_symlink() or not folder.is_dir():
-            raise Refused(f"{folder.relative_to(root)} must be a real folder in this checkout")
+            raise Refused(f"{folder.relative_to(root)} must be a real folder in {root}")
     target = root / RELATIVE_TARGET
-    if os.path.lexists(target):
-        raise Refused(f"{RELATIVE_TARGET} already exists. Nothing was changed. Delete it yourself to download again.")
     if not target.parent.resolve().is_relative_to(root.resolve()):
-        raise Refused("the target is outside this checkout")
+        raise Refused(f"the target is outside {root}")
     probe = subprocess.run(
         ["git", "check-ignore", "--quiet", "--", str(RELATIVE_TARGET / "SKILL.md")],
         cwd=root,
@@ -184,8 +242,15 @@ def preflight(root: Path, env: dict[str, str]) -> Path:
         check=False,
     )
     if probe.returncode != 0:
-        raise Refused(f"{RELATIVE_TARGET} is not ignored by Git in this checkout")
-    return target
+        raise Refused(f"{RELATIVE_TARGET} is not ignored by Git in {root}")
+    if not os.path.lexists(target):
+        return target, False
+    if is_pinned_copy(target, commit, expected):
+        return target, True
+    raise Refused(
+        f"{target} exists but is not the pinned copy. Nothing was changed. "
+        f"Check what is in it, remove it with `rm -r -- {shlex.quote(str(target))}`, and run this again."
+    )
 
 
 def install(files: dict[str, bytes], target: Path, commit: str) -> None:
@@ -206,25 +271,47 @@ def install(files: dict[str, bytes], target: Path, commit: str) -> None:
         raise
 
 
+def refuse_in_ci() -> None:
+    if os.environ.get("CI"):
+        raise Refused("CI never downloads this copy")
+
+
 def ask_in_terminal(plan: str) -> bool:
     """Ask the person. Refuse without an interactive terminal, and in CI."""
-    if os.environ.get("CI") or not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise Refused("run this script yourself in an interactive terminal")
+    refuse_in_ci()
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise Refused("run this in an interactive terminal, or use --yes to download without asking")
     print(plan)
     return input("Type yes to download: ").strip() == "yes"
+
+
+def accept_without_asking(plan: str) -> bool:
+    """--yes: show the plan and go on without a question or a terminal. Still refuse in CI."""
+    refuse_in_ci()
+    print(plan)
+    return True
 
 
 def run(
     root: Path,
     ask: Callable[[str], bool],
+    checkout: Path = ROOT,
     source: str = REPOSITORY,
     commit: str = COMMIT,
     expected: str = CONTENT_SHA256,
     protocols: str = "https",
-) -> Path:
+) -> tuple[Path, bool]:
+    """Write the copy into root, a worktree of checkout's repository.
+
+    Return the target and whether it was already present, in which case nothing was asked or changed.
+    """
     with tempfile.TemporaryDirectory(prefix="leyline-apple-hig-") as temporary:
         workdir = Path(temporary)
-        target = preflight(root, git_env(workdir, protocols))
+        env = git_env(workdir, protocols)
+        root = worktree_root(root, checkout, env)
+        target, present = preflight(root, env, commit, expected)
+        if present:
+            return target, True
         plan = (
             f"This downloads Apple HIG references from {source}\n"
             f"at commit {commit} (release {RELEASE}), through a temporary folder,\n"
@@ -239,17 +326,29 @@ def run(
         if actual != expected:
             raise Refused(f"content digest {actual} does not match the pinned {expected}")
         install(files, target, commit)
-    return target
+    return target, False
 
 
 def main(argv: list[str] | None = None) -> int:
-    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--yes", action="store_true", help="download without asking and without a terminal")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        metavar="PATH",
+        help="the top level of another worktree of this repository to write into (default: this checkout)",
+    )
+    args = parser.parse_args(argv)
     try:
-        target = run(ROOT, ask_in_terminal)
+        refuse_in_ci()
+        target, present = run(args.root or ROOT, accept_without_asking if args.yes else ask_in_terminal, checkout=ROOT)
     except Refused as error:
         print(f"fetch_apple_hig: {error}", file=sys.stderr)
         return 1
-    print(f"Done: {target.relative_to(ROOT)}. Claude Code loads it as the {NAME} skill.")
+    if present:
+        print(f"Already present: {target}. Nothing was changed.")
+    else:
+        print(f"Done: {target}. Claude Code loads it as the {NAME} skill.")
     return 0
 
 

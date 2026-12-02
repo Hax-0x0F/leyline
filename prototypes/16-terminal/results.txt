@@ -1,0 +1,56 @@
+# Prototype 16 results, 2026-12-02, macOS 27.2.1 (arm64, Mac14,9), Xcode 27.2, Swift 6.4.2
+# libghostty-vt 1.0.2 (Zig 0.17.1, ReleaseFast, all features), SwiftTerm 1.21.0
+
+## ./run.sh hooks
+libghostty-vt 1.0.2, SwiftTerm 1.21.0
+E1 libghostty-vt PASS replies to queries, no title or clipboard echoed back: DA1=\e[?62;22c; DA2=\e[>1;0;0c; DA3=\eP!|00000000\e\; DSR status=\e[0n; DSR cursor=\e[1;1R; DECRQM 2004=\e[?2004;2$y; XTVERSION=\eP>|libghostty\e\; window size px=-; window size cells=-; title report=-; icon report=-; DECRQSS SGR=\eP1$r0m\e\; XTGETTCAP TN=-; OSC 10 fg=-; OSC 11 bg=-; OSC 4 palette=\e]4;1;rgb:cccc/6666/6666\e\; OSC 52 read=\e]52;c;\e\; ENQ=-; color scheme=-; kitty keyboard=\e[?0u; kitty graphics query=\e_Gi=31;OK\e\; OSC 5522 read=-; DECXCPR=\e[?1;1;1R; mode 2048 size report=-
+E1 SwiftTerm PASS replies to queries, no title or clipboard echoed back: DA1=\e[?65;4;1;2;6;21;22;17;28c; DA2=\e[>65;20;1c; DA3=-; DSR status=\e[0n; DSR cursor=\e[1;1R; DECRQM 2004=\e[?2004;2$y; XTVERSION=\eP>|SwiftTerm 1.21.0+v1.21.0:\e\; window size px=\e[4;384;800t; window size cells=\e[8;24;80t; title report=\e]l\e\; icon report=\e]L\e\; DECRQSS SGR=\eP1$r0m\e\; XTGETTCAP TN=-; OSC 10 fg=\e]10;rgb:8a3d/8a3d/8a3d\e\; OSC 11 bg=\e]11;rgb:0000/0000/0000\e\; OSC 4 palette=\e]4;1;rgb:c2c2/3636/2121\e\; OSC 52 read=-; ENQ=-; color scheme=-; kitty keyboard=\e[?0u; kitty graphics query=\e_Gi=31;OK\e\; OSC 5522 read=-; DECXCPR=\e[?1;1;1R; mode 2048 size report=-
+C1 libghostty-vt PASS clipboard writes: 5 of 6 reached the host, the pasteboard changed 0 times, replies: \e]5522;type=write:status=EPERM\e\
+C2 libghostty-vt PASS clipboard reads: 3 reached the host, replies: \e]52;c;\e\ \e]52;p;\a \e]5522;type=read:status=EPERM\e\
+C1 SwiftTerm PASS clipboard writes: 4 of 6 reached the host, the pasteboard changed 0 times, replies: 
+C2 SwiftTerm PASS clipboard reads: 2 reached the host, replies: none
+L1 libghostty-vt PASS OSC 8 is data for the host: link=https://example.com/p16, text without OSC 8=nil; the core opens nothing
+L1 SwiftTerm PASS OSC 8 is data for the host: link=https://example.com/p16, text without OSC 8=nil; the core opens nothing
+F1 libghostty-vt PASS Kitty t=f, t=t, t=s refused: temp file kept=true, shm kept=true, media switches: file=false temp-file-dir="" shm=false, replies: \e_Gi=41;EINVAL: unsupported medium\e\ \e_Gi=42;EINVAL: unsupported medium\e\ \e_Gi=43;EINVAL: unsupported medium\e\
+F1 SwiftTerm PASS Kitty t=f, t=t, t=s refused: temp file kept=true, shm kept=true, media switches: not readable, replies: \e_Gi=41;EINVAL: unsupported medium\e\ \e_Gi=42;EINVAL: unsupported medium\e\ \e_Gi=43;EINVAL: unsupported medium\e\
+E2 libghostty-vt PASS fuzz: 1354848 bytes of random and broken sequences, with resizes, in 0.10 s; state usable after RIS
+E2 SwiftTerm PASS fuzz: 1356504 bytes of random and broken sequences, with resizes, in 0.26 s; state usable after RIS
+V1 libghostty-vt PASS screen and new text as text: sample=true wrapped line joined=true no history in screen/new=true new text only new=true history without consent=refused with consent=true
+V1 SwiftTerm PASS screen and new text as text: sample=true wrapped line joined=true no history in screen/new=true new text only new=true history without consent=refused with consent=true
+V2 libghostty-vt INFO grapheme cluster widths (default): skin tone, flag, family, combining mark = [4, 4, 6, 1], expected [2, 2, 2, 1]
+V2 libghostty-vt PASS grapheme cluster widths (mode 2027 on by default): skin tone, flag, family, combining mark = [2, 2, 2, 1], expected [2, 2, 2, 1]
+V2 SwiftTerm PASS grapheme cluster widths (default): skin tone, flag, family, combining mark = [2, 2, 2, 1], expected [2, 2, 2, 1]
+P1 libghostty-vt PASS paused view returns nothing; after resume, rows that scrolled away while paused stay out (true); text still on the screen reaches it (true), so the person clears it before resuming
+P1 SwiftTerm PASS paused view returns nothing; after resume, rows that scrolled away while paused stay out (true); text still on the screen reaches it (true), so the person clears it before resuming
+R1 libghostty-vt PASS reflow: long line intact after 40->17->120 columns, unwrap=true/true, one row again at 120=true
+R1 SwiftTerm PASS reflow: long line intact after 40->17->120 columns, unwrap=true/true, one row again at 120=true
+I0 both PASS Insert refuses line breaks, control, invisible formatting and separator characters (11 cases) and accepts 3 one-line commands; the check is in the host, not the library
+I0p both PASS Insert account password refuses control characters and separators
+I1c test PASS control: a Return inside the inserted bytes is detected (ended before Return: 6c73)
+I1 libghostty-vt PASS Insert one line, bracketed paste off: server got exactly the text and no Enter until the person pressed it=true; the library's paste helper would send echo 'za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87' | grep \xe6\xbc\xa2\xe5\xad\x97
+I2 libghostty-vt PASS account password, bracketed paste off: sudo-like reader got exactly the password bytes, no markers=true; view paused before=true; after resume the view got: "[sudo] password for synthetic-user: | received 19 bytes"
+I1 libghostty-vt PASS Insert one line, bracketed paste on: server got exactly the text and no Enter until the person pressed it=true; the library's paste helper would send \e[200~echo 'za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87' | grep \xe6\xbc\xa2\xe5\xad\x97\e[201~
+I2 libghostty-vt PASS account password, bracketed paste on: sudo-like reader got exactly the password bytes, no markers=true; view paused before=true; after resume the view got: "[sudo] password for synthetic-user: | received 19 bytes"
+I1 SwiftTerm PASS Insert one line, bracketed paste off: server got exactly the text and no Enter until the person pressed it=true; the library's paste helper would send echo 'za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87' | grep \xe6\xbc\xa2\xe5\xad\x97
+I2 SwiftTerm PASS account password, bracketed paste off: sudo-like reader got exactly the password bytes, no markers=true; view paused before=true; after resume the view got: "[sudo] password for synthetic-user: | received 19 bytes"
+I1 SwiftTerm PASS Insert one line, bracketed paste on: server got exactly the text and no Enter until the person pressed it=true; the library's paste helper would send \e[200~echo 'za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87' | grep \xe6\xbc\xa2\xe5\xad\x97\e[201~
+I2 SwiftTerm PASS account password, bracketed paste on: sudo-like reader got exactly the password bytes, no markers=true; view paused before=true; after resume the view got: "[sudo] password for synthetic-user: | received 19 bytes"
+
+## p16 app --selftest
+A1 libghostty-vt PASS accessibility: element=true role=AXTextArea label=Terminal, libghostty-vt value has the screen text=true characters=31 insertion line=0 cursor range={4, 0}
+A1 SwiftTerm FAIL accessibility: element=false role=AXUnknown label=none value has the screen text=false characters=0 insertion line=0 cursor range={0, 0}
+K1 libghostty-vt PASS NSTextInputClient: text, a composed dead key, Polish letters, Japanese and Chinese composition reach the server exactly once=true, marked text while composing=true, candidate window rect {{145, 544}, {9, 16}} inside the view=true
+K1 SwiftTerm PASS NSTextInputClient: text, a composed dead key, Polish letters, Japanese and Chinese composition reach the server exactly once=true, marked text while composing=true, candidate window rect {{760.5, 544}, {8, 16}} inside the view=true
+K3 libghostty-vt PASS Option-A as Polish Pro types it (characters "ą"), default: server got c485, expected c485
+K3 SwiftTerm FAIL Option-A as Polish Pro types it (characters "ą"), default: server got 1b61, expected c485
+K3 SwiftTerm PASS Option-A as Polish Pro types it (characters "ą"), optionAsMetaKey = false: server got c485, expected c485
+S1 libghostty-vt PASS app: 50 MB of logs through the PTY in 0.8 s, 73 frames (92 per second), longest main-thread stall 11 ms, process CPU 1.0 s, peak RSS 207 MB, 3 window resizes during output
+S1 SwiftTerm FAIL app: 50 MB of logs through the PTY in 3.5 s, 3 frames (1 per second), longest main-thread stall 2030 ms, process CPU 3.9 s, peak RSS 270 MB, 2 window resizes during output
+
+## ./run.sh bench 200 (parse only, 200x50, 10000 lines of scrollback)
+bench libghostty-vt logs 200 MB: 0.67 s wall, 0.33 s CPU, 300.3 MB/s, slowest 64 KiB chunk 28.7 ms, peak RSS 227 MB (before 208 MB), scrollback 10000 lines, total rows 10004
+bench libghostty-vt long 200 MB: 2.11 s wall, 0.68 s CPU, 94.7 MB/s, slowest 64 KiB chunk 88.5 ms, peak RSS 426 MB (before 408 MB), scrollback 10000 lines, total rows 9813
+bench libghostty-vt fullscreen 200 MB: 0.52 s wall, 0.15 s CPU, 388.1 MB/s, slowest 64 KiB chunk 47.3 ms, peak RSS 208 MB (before 207 MB), scrollback 10000 lines, total rows 50
+bench SwiftTerm logs 200 MB: 17.90 s wall, 13.04 s CPU, 11.2 MB/s, slowest 64 KiB chunk 120.3 ms, peak RSS 264 MB (before 209 MB), scrollback 10000 lines, total rows 10050
+bench SwiftTerm long 200 MB: 13.43 s wall, 13.41 s CPU, 14.9 MB/s, slowest 64 KiB chunk 6.8 ms, peak RSS 463 MB (before 408 MB), scrollback 10000 lines, total rows 10050
+bench SwiftTerm fullscreen 200 MB: 1.38 s wall, 1.37 s CPU, 145.4 MB/s, slowest 64 KiB chunk 1.2 ms, peak RSS 209 MB (before 207 MB), scrollback 10000 lines, total rows 50

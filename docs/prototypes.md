@@ -395,3 +395,25 @@ scrolling, accessibility and the PTY.
 **Pass:** a candidate meets all of these on that shell. **Fail:** the next
 candidate is tested. A failure on one shell does not change the others. SSH
 terminals in phase 3 wait for a pass on their shell.
+
+### Results on macOS (2026-12-02)
+
+Run with libghostty-vt 1.0.2 (Zig 0.17.1) and SwiftTerm 1.21.0 on macOS
+27.2.1 (arm64), with synthetic servers on a local PTY. The commands, the full
+table and the measurements are in
+[prototypes/16-terminal](../prototypes/16-terminal/README.md). **Neither
+candidate passes yet,** so libghostty-vt stays first. GNOME and KDE are not
+tested.
+
+- **libghostty-vt passed every automated test,** with Leyline's own minimal view of about 490 lines: Escape sequences, Insert, Insert account password, Claude's view, pausing, refused Kitty media, reflow, IME composition through `NSTextInputClient`, and exposing the screen to VoiceOver. It parsed logs at 300 MB/s. During a 50 MB flood, the longest main-thread stall was 11 ms.
+- **The pass for libghostty-vt is blocked by:**
+  1. the tests that need a person or root, which are not done: a real IME, real dead keys, VoiceOver, two displays and `fs_usage`,
+  2. having no newer minor version to test,
+  3. its README still calling the API "in flux", although its stability page promises a stable C ABI across 1.x,
+  4. the drawing code that Leyline would own.
+- **SwiftTerm fails as shipped:**
+  - its macOS view is not an accessibility element,
+  - it parses on the main thread: a 2.0 s stall with 50 MB, and 11 MB/s on logs,
+  - its default Option-as-Meta sends Escape and "a" for "ą" on Polish Pro.
+- **For either candidate,** Leyline's code writes Insert and the password to the PTY, keeps consent for the clipboard and links, and keeps the view and its pause. Neither library's paste helper may be used, because both add bracketed paste markers.
+- **Build:** libghostty-vt builds offline from signed tarballs in 103 s. Zig fails when the build path goes through a symlink. With Hardened Runtime, an ad hoc-signed dylib is refused, so the test app links libghostty-vt statically.

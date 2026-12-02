@@ -41,3 +41,7 @@ __pycache__/
 /platform/macos/.swiftpm/
 /platform/macos/Sources/LeylineFFIC/leyline_ffiFFI.h
 /platform/macos/Sources/LeylineFFI/leyline_ffi.swift
+
+# --- Prototype 16: downloaded toolchain and sources, and build output ---
+/prototypes/16-terminal/.vendor/
+/prototypes/16-terminal/.build/

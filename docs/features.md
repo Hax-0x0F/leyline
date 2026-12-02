@@ -19,7 +19,9 @@ or documentation. Nothing here comes from decompiling.
 | | Fuzzy search | Seen | Phase 3, in a command palette ([ADR 0020](adr/0020-main-window.md)) |
 | | Ad hoc connection | Seen | Phase 3 |
 | | Tabs and split view | Check | Phase 3, in tab groups ([ADR 0020](adr/0020-main-window.md)) |
-| Connect | Web | Seen | Phase 3, with a separate store per resource |
+| Connect | Web | Seen | Phase 3, with a separate store per resource by default |
+| | Sign in with Google on web panels, with the sign-in shared within one space and never across spaces | Not researched | Phase 3, by the approach that prototype 4 selects ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)) |
+| | Sign out of a space's web sign-ins in one command | Not researched | Phase 3 |
 | | Terminal (SSH) | Seen | Phase 3 |
 | | RDP | Seen | Phase 3, embedded if prototype 6 passes, otherwise external |
 | | WinBox | Check | Phase 3, external program |
@@ -94,6 +96,8 @@ or documentation. Nothing here comes from decompiling.
 | | Send a summary or time entry to a tracker | Not researched | Not decided; after the connector checks and a change to ADR 0019 |
 | | Boards, timesheets, invoices and performance reports | Not researched | Out of scope |
 | | Mail, chat, and tasks collected from many services | Not researched | Out of scope |
+| | Google Workspace administration: read the directory and reports, then narrow approved writes | Not researched | After the MVP, read-only first ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)) |
+| | Google mail, Drive and Calendar content | Not researched | Out of scope |
 | | Record a found host, with evidence and duplicate checks | Not found | Phase 4 |
 | | Create its Vaultwarden item in the same review | Not found | Phase 4 |
 | | Add its KeePassXC entry in the same review (database edited by hand) | Not found | Phase 4, by the method prototype 8 selects |

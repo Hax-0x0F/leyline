@@ -1,7 +1,7 @@
 # 0011: Connectors run in Leyline
 
 - Status: proposed
-- Date: 2026-12-01
+- Date: 2026-12-01, updated 2026-12-02
 
 ## Context
 
@@ -16,6 +16,7 @@ which tools are available, which secrets they get and what needs approval.
 - A session gets only the tools that match its scope, plus a way to find others in the same scope.
 - Each connector gets only its own secrets, from a vault, and a profile for one space. Remote services use their own OAuth login or a token. Leyline keeps it in a vault or the system keychain, never in shared data.
 - **For services other than devices, Leyline connects only to task trackers, and this is optional.** The user can open a task from a link or a simple list of their own tasks. Its text and comments can be a starting point for a thread, after the user confirms the space. Comments and status changes are drafted first, and sent only after approval. Once the connector is ready, all of this also works without Claude. Until then, the user copies the text by hand.
+- **Planned exception, after the MVP: Google Workspace administration.** A read-only connector for the Admin SDK Directory and Reports APIs, then narrow approved writes, because an organisation's Google Workspace is a managed target like a device. It uses one OAuth client in each organisation's own project, a token per space and no domain-wide delegation ([ADR 0021](0021-google-sign-in-and-workspace.md#part-2-google-workspace-administration-after-the-mvp)). The content of mail, Drive and Calendar stays out of scope.
 - **Mail, chat, calendars, and collecting or ranking tasks from many services are out of scope.** Users can do that in other tools, then paste a link or describe the work.
 - Optional work summaries can be copied to a tracker. Sending them, or time entries, is not part of the first version ([ADR 0019](0019-work-summaries.md)).
 - Leyline does not copy or synchronise task lists. It keeps only a link to the task being worked on. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
@@ -102,7 +103,8 @@ RouterOS on a virtual router comes first. Then come a small set of task tools
 (read a task and its comments, draft a comment and a status change), with
 ClickUp as the first candidate. Other trackers can follow in the same way. After that: Proxmox, switches and Omada, then
 Synology, iDRAC and StoneOS as needed. Before each one, check its login, rate
-limits and terms.
+limits and terms. Google Workspace administration comes after the MVP, read-only
+first ([ADR 0021](0021-google-sign-in-and-workspace.md)).
 
 An idea for later only: a Windows connector (MCP) that could reduce the use of RDP. It is not designed, and it is separate from PowerShell over WinRM unless a later decision joins them.
 

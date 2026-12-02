@@ -41,6 +41,9 @@ terms:
   - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
+  - {id: space-web-store, en: Space web store, pl: null, status: undecided, candidates: [Wspólne dane witryn przestrzeni, Wspólne logowanie przestrzeni]}
+  - {id: sign-out-of-space, en: Sign out of space, pl: null, status: undecided, candidates: [Wyloguj przestrzeń, Wyloguj z przestrzeni]}
+  - {id: system-browser, en: System browser, pl: null, status: undecided, candidates: [Przeglądarka systemowa, Domyślna przeglądarka]}
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
   - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
   - {id: fact-and-intended-state, en: Fact and intended state, pl: "Fakty, Stan zamierzony", status: decided}

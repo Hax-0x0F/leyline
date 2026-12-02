@@ -201,6 +201,27 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a session. A session can be closed while others stay open in tabs.
 - **ADR:** [0001](adr/0001-rust-core-native-ui.md#clarifications-2026-12-02), [0020](adr/0020-main-window.md#layout)
 
+### Space web store
+
+- **PL:** undecided. Candidates: *Wspólne dane witryn przestrzeni*, which says what is stored, and *Wspólne logowanie przestrzeni*, which says what it is for but is close to *Logowanie*, the term for a login.
+- **Is:** one persistent web store for the resources of one space that use it, so that a sign-in such as Google's is made once for that space. Optional for each resource, and confirmed locally.
+- **Is not:** shared between spaces, a vault, or a login. A resource keeps its own store by default.
+- **ADR:** [0008](adr/0008-sessions-and-routes.md#sessions), [0021](adr/0021-google-sign-in-and-workspace.md#a-sign-in-is-shared-within-one-space-never-across-spaces)
+
+### Sign out of space
+
+- **PL:** undecided. Candidates: *Wyloguj przestrzeń* and *Wyloguj z przestrzeni*.
+- **Is:** the one command that closes a space's web tabs that use its space web store, and clears that store.
+- **Is not:** signing out on Google's or a service's servers, where the sessions stay valid until they expire. It does not touch resources with their own store or a system browser.
+- **ADR:** [0021](adr/0021-google-sign-in-and-workspace.md#signing-out-of-a-space)
+
+### System browser
+
+- **PL:** undecided. Candidates: *Przeglądarka systemowa* and *Domyślna przeglądarka*.
+- **Is:** the user's default web browser, outside Leyline, in which some resources open, for example when Google blocks its sign-in in an embedded view.
+- **Is not:** a web tab in Leyline. Leyline checks the route only before opening, and Claude cannot see it.
+- **ADR:** [0021](adr/0021-google-sign-in-and-workspace.md#candidate-approaches-decided-by-prototype-4)
+
 ### Status strip
 
 - **PL:** Pasek stanu (in use)

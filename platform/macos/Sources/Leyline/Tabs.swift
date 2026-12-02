@@ -43,6 +43,8 @@ final class Tab {
     var subtitle: String
     var symbol: String
     var controller: NSViewController
+    /// Whether the tab has changes that are not saved.
+    var edited = false
 
     init(content: TabContent, title: String, subtitle: String, symbol: String, controller: NSViewController) {
         self.content = content
@@ -165,11 +167,12 @@ final class TabItemView: NSButton {
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
         toolTip = tab.subtitle.isEmpty ? tab.title : "\(tab.title)\n\(tab.subtitle)"
+        if tab.edited { toolTip = (toolTip ?? "") + "\n" + LN("Edited") }
         target = self
         action = #selector(clicked)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(tab.title)
+        setAccessibilityLabel(tab.edited ? LNf("%@, edited", tab.title) : tab.title)
         setAccessibilityHelp(tab.subtitle)
         updateImage()
     }

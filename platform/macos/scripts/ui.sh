@@ -10,6 +10,9 @@
 #   ui.sh filter <text>              filter the sidebar
 #   ui.sh appearance light|dark|system
 #   ui.sh state | reading | close-tab | quit
+#   ui.sh new-note | edit | editor | save | cancel-edit | window-close
+#   ui.sh editor-set <text> | editor-append <text>   change the note being edited
+#   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
 #   ui.sh ax tree [depth] | ax press <identifier>
 #
 # Requests go to a channel derived from this checkout's path, and the app is
@@ -123,6 +126,17 @@ appearance) request action=appearance "value=${1:?light|dark|system}" ;;
 state) request action=state ;;
 reading) request action=reading ;;
 close-tab) request action=close-tab ;;
+new-note) request action=new-note ;;
+edit) request action=edit ;;
+editor) request action=editor ;;
+editor-set) request action=editor-set "value=${1?text}" ;;
+editor-append) request action=editor-append "value=${1?text}" ;;
+save) request action=save ;;
+cancel-edit) request action=cancel-edit ;;
+alert) request action=alert ;;
+alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
+alert-field) request action=alert-field "value=${1?text}" ;;
+window-close) request action=window-close ;;
 quit) request action=quit ;;
 ax)
   need_app
@@ -132,5 +146,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,22p' "$0"; exit 2 ;;
+*) sed -n '2,25p' "$0"; exit 2 ;;
 esac

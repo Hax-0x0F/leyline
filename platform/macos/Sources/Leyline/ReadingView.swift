@@ -30,7 +30,7 @@ enum LinkOpener {
 
 /// A text view that keeps the reading column about 70 characters wide and
 /// centred, whatever the window's width.
-final class ReadingTextView: NSTextView {
+class ReadingTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         let side = max(32, (newSize.width - MarkdownText.readingWidth) / 2)

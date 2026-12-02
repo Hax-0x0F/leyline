@@ -1,0 +1,630 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+/// Text of the note editor. These strings live in their own catalogue,
+/// Resources/Notes.xcstrings (table "Notes"), so that other work on the shell
+/// can add strings to Localizable.xcstrings without touching them.
+func LN(_ key: String) -> String {
+    L10n.bundle.localizedString(forKey: key, value: nil, table: "Notes")
+}
+
+/// A formatted string from the Notes catalogue.
+func LNf(_ key: String, _ args: CVarArg...) -> String {
+    String(format: LN(key), locale: L10n.locale, arguments: args)
+}
+
+// MARK: - Words
+
+/// What the editor says about where a note is saved, who gets it, and why a
+/// save did not happen. The core decides; this only puts it in words.
+enum NoteText {
+    /// Who gets a saved note (ADR 0018): in a git working tree after a commit
+    /// and push, in a plain folder possibly at once.
+    static func audience(_ writing: NoteWriting) -> String {
+        writing.gitWorkingTree
+            ? LN("Others get it after a commit and push.")
+            : LN("Anyone with access to this folder may see it at once.")
+    }
+
+    /// The line above a note: where it is saved, and who gets it.
+    static func place(path: String, workspace: String, writing: NoteWriting) -> String {
+        LNf("Saved in %@, %@. %@", workspace, SafeText.line(path), audience(writing))
+    }
+
+    /// Why notes cannot be edited in this workspace.
+    static func refusal(_ refusal: WriteRefusal) -> String {
+        switch refusal {
+        case .archive:
+            LN("Notes in a .leyline file cannot be edited yet.")
+        case let .readOnly(reasons) where reasons.contains(.newerSchema):
+            LN("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Notes cannot be edited.")
+        case .readOnly:
+            LN("This workspace opens read-only, so notes cannot be edited.")
+        case .notFromFolder, .otherFolder:
+            LN("Notes in this workspace cannot be edited.")
+        }
+    }
+
+    static func secret(_ kind: SecretKind) -> String {
+        switch kind {
+        case .privateKey: LN("a private key")
+        case .assignment: LN("a value after a word such as “password” or “token”")
+        case .urlCredentials: LN("a user name and password in an address")
+        case .token: LN("a token or access key")
+        }
+    }
+
+    /// The lines that look like secrets, at most `limit` of them.
+    static func secrets(_ found: [SuspectedSecret], limit: Int = 8) -> String {
+        var lines = found.prefix(limit).map { LNf("Line %lld: %@", Int64($0.line), secret($0.kind)) }
+        if found.count > limit { lines.append(LNf("and %lld more", Int64(found.count - limit))) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Title and text for an error that is not a conflict or a secret.
+    static func failure(_ error: NoteWriteError) -> (title: String, info: String) {
+        let title = LN("The note was not saved")
+        let info: String
+        switch error {
+        case let .NotWritable(refusal): info = Self.refusal(refusal)
+        case let .NotANote(reason):
+            info = switch reason {
+            case .badName: LN("The name has characters that a note’s name cannot have, such as a leading dot, : or a control character.")
+            case .noSuchSpace: LN("The space of this note is not in the workspace any more.")
+            case .badPath, .outsideNotes: LN("Only notes in a space’s notes folder can be saved.")
+            }
+        case let .Unsafe(kind):
+            info = switch kind {
+            case .link: LN("A symbolic link is in the way. Leyline never writes through links.")
+            case .hardLink: LN("The file has more than one hard link, so it may be a file from outside the workspace.")
+            case .specialFile: LN("A device, socket or other special file is in the way.")
+            case .notAFolder: LN("A file is where a folder of the note should be.")
+            }
+        case .NotText: info = LN("The file on disk is not UTF-8 text, so Leyline does not replace it.")
+        case .NoSpace: info = LN("The disk is full. Free some space and save again.")
+        case let .TooLarge(limit): info = LNf("The note is larger than %lld KiB.", Int64(limit / 1024))
+        case .BadVersion: info = LN("Leyline could not tell which version of the note you edited. Reload it and edit again.")
+        case let .Other(message): info = SafeText.line(message)
+        case .Conflict, .SuspectedSecrets: info = ""
+        }
+        return (title, info + (info.isEmpty ? "" : "\n\n") + LN("Your text is still in the editor."))
+    }
+
+    /// The title of a copy of a note, and of a new note.
+    static func copyTitle(_ title: String) -> String { LNf("%@ (my copy)", title) }
+
+    /// The folder of a note: its path without the file name.
+    static func folder(of path: String) -> String {
+        path.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
+    }
+}
+
+// MARK: - Alerts
+
+/// Shows alerts as sheets and keeps the one that is open, so the Debug
+/// bridge can read and answer it.
+@MainActor
+enum Alerts {
+    private(set) static var current: NSAlert?
+
+    static func run(_ alert: NSAlert, in window: NSWindow?) async -> NSApplication.ModalResponse {
+        current = alert
+        DebugBridge.log("alert shown title=\(alert.messageText.debugDescription) buttons=\(alert.buttons.map(\.title))")
+        defer { current = nil }
+        if let window { return await alert.beginSheetModal(for: window) }
+        return alert.runModal()
+    }
+
+    /// The index of the button that ended an alert, from 0.
+    static func index(_ response: NSApplication.ModalResponse) -> Int {
+        response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    }
+}
+
+// MARK: - Writing off the main thread
+
+/// What a save gave.
+enum NoteSaveResult: Sendable {
+    case saved(path: String, version: String, read: ReadWorkspace)
+    case failed(NoteWriteError)
+}
+
+/// Saves notes one at a time, off the main thread, so the workspaces that
+/// come back replace each other in the order they were written.
+actor NoteWrites {
+    static let shared = NoteWrites()
+
+    func save(_ core: OpenWorkspace, path: String, text: String, base: String?, accept: Bool) -> NoteSaveResult {
+        do {
+            let saved = try core.saveNote(path: path, text: text, baseVersion: base, acceptSuspectedSecrets: accept)
+            return .saved(path: saved.path, version: saved.version, read: ReadWorkspace(saved.workspace))
+        } catch let error as NoteWriteError {
+            return .failed(error)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription))
+        }
+    }
+}
+
+// MARK: - The editor's text view
+
+/// A plain text view for Markdown, in the reading column. Escape asks to
+/// stop editing.
+final class NoteTextView: ReadingTextView {
+    var onCancel: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        if let onCancel { onCancel() } else { super.cancelOperation(sender) }
+    }
+}
+
+// MARK: - The document tab
+
+/// A note or procedure in its tab. A note that the core marks as editable
+/// has a bar with where it is saved, and Edit; while editing, plain Markdown
+/// text with Save and Cancel. A save names the version that the editing
+/// started from, so a note that changed on disk is never overwritten: the
+/// person chooses to keep a copy of their text, keep editing, or reload.
+@MainActor
+final class DocumentTabController: NSViewController, NSTextViewDelegate {
+    let workspaceID: UUID
+    let actions: ViewActions
+    private(set) var document: ReadingDocument
+    private(set) var editing = false
+    /// The version and text that editing started from.
+    private var base: String?
+    private var original = ""
+    private var saving = false
+    /// Called when editing starts or ends, or the text changes.
+    var onStateChange: (() -> Void)?
+    /// Called when the note is gone and the tab should close.
+    var onGone: (() -> Void)?
+
+    private let bar = NSStackView()
+    private let placeLabel = NSTextField(wrappingLabelWithString: "")
+    private let editButton = NSButton(title: "", target: nil, action: nil)
+    private let saveButton = NSButton(title: "", target: nil, action: nil)
+    private let cancelButton = NSButton(title: "", target: nil, action: nil)
+    private let content = NSView()
+    private var reading: ReadingViewController?
+    private var editorScroll: NSScrollView?
+    private(set) var editor: NoteTextView?
+
+    init(document: ReadingDocument, workspaceID: UUID, actions: ViewActions) {
+        self.document = document
+        self.workspaceID = workspaceID
+        self.actions = actions
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    var path: String { document.reference.path }
+    var noteTitle: String { SafeText.line(document.reference.title) }
+    private var workspace: LoadedWorkspace? { WorkspaceStore.shared.workspace(workspaceID) }
+
+    /// Whether there are changes that are not saved.
+    var isDirty: Bool { editing && (editor?.string ?? original) != original }
+
+    /// Whether this is a note that could be edited, if the workspace allows it.
+    private var isNote: Bool { document.reference.kind == .note || document.reference.kind == .frontPage }
+
+    /// The reading view, while not editing.
+    var readingController: ReadingViewController? { reading }
+
+    override func loadView() {
+        let root = NSView()
+        bar.orientation = .horizontal
+        bar.alignment = .centerY
+        bar.spacing = 8
+        bar.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        placeLabel.font = .preferredFont(forTextStyle: .subheadline)
+        placeLabel.textColor = .secondaryLabelColor
+        placeLabel.maximumNumberOfLines = 2
+        placeLabel.lineBreakMode = .byTruncatingMiddle
+        placeLabel.isSelectable = true
+        placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        placeLabel.setAccessibilityIdentifier("note.place")
+        for (button, title, id, action) in [
+            (editButton, LN("Edit"), "note.edit", #selector(editNote(_:))),
+            (cancelButton, LN("Cancel"), "note.cancel", #selector(cancelEditing(_:))),
+            (saveButton, LN("Save"), "note.save", #selector(saveNote(_:))),
+        ] {
+            button.title = title
+            button.bezelStyle = .push
+            button.controlSize = .small
+            button.target = self
+            button.action = action
+            button.setAccessibilityIdentifier(id)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        editButton.toolTip = LN("Edit this note as Markdown text")
+        bar.addArrangedSubview(placeLabel)
+        bar.addArrangedSubview(NSView())
+        bar.addArrangedSubview(editButton)
+        bar.addArrangedSubview(cancelButton)
+        bar.addArrangedSubview(saveButton)
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        root.addSubview(line)
+        root.addSubview(content)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.topAnchor.constraint(equalTo: line.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        view = root
+        showReading()
+    }
+
+    // MARK: Showing
+
+    private func fill(_ child: NSView) {
+        for v in content.subviews { v.removeFromSuperview() }
+        child.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            child.topAnchor.constraint(equalTo: content.topAnchor),
+            child.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+    }
+
+    private func showReading() {
+        let controller = ReadingViewController(document: document, actions: actions)
+        reading = controller
+        editor = nil
+        editorScroll = nil
+        fill(controller.view)
+        updateBar()
+    }
+
+    /// The bar: hidden for a procedure; for a note, where it is saved and
+    /// Edit, or why it cannot be edited; while editing, Save and Cancel.
+    private func updateBar() {
+        guard isViewLoaded else { return }
+        let workspace = workspace
+        bar.isHidden = !isNote
+        editButton.isHidden = editing || !document.editable
+        cancelButton.isHidden = !editing
+        saveButton.isHidden = !editing
+        saveButton.keyEquivalent = editing ? "s" : ""
+        saveButton.keyEquivalentModifierMask = [.command]
+        saveButton.isEnabled = !saving
+        cancelButton.isEnabled = !saving
+        if let workspace, document.editable || editing {
+            placeLabel.stringValue = NoteText.place(path: path, workspace: workspace.name, writing: workspace.writing)
+        } else if let refusal = workspace?.writing.refusal {
+            placeLabel.stringValue = NoteText.refusal(refusal)
+        } else {
+            placeLabel.stringValue = LN("This note cannot be edited.")
+        }
+    }
+
+    // MARK: Editing
+
+    @objc func editNote(_ sender: Any?) { beginEditing() }
+
+    func beginEditing(cursorAtEnd: Bool = false) {
+        guard !editing, document.editable, isViewLoaded else { return }
+        editing = true
+        base = document.version
+        original = document.markdown
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        let text = NoteTextView(frame: .zero)
+        text.isEditable = true
+        text.isSelectable = true
+        text.isRichText = false
+        text.importsGraphics = false
+        text.allowsUndo = true
+        text.usesFindBar = true
+        text.isIncrementalSearchingEnabled = true
+        // Markdown is kept exactly as typed.
+        text.isAutomaticQuoteSubstitutionEnabled = false
+        text.isAutomaticDashSubstitutionEnabled = false
+        text.isAutomaticTextReplacementEnabled = false
+        text.isAutomaticLinkDetectionEnabled = false
+        text.isAutomaticDataDetectionEnabled = false
+        text.smartInsertDeleteEnabled = false
+        text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        text.textColor = .textColor
+        text.drawsBackground = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.minSize = NSSize(width: 0, height: 0)
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.textContainer?.widthTracksTextView = true
+        text.textContainerInset = NSSize(width: 32, height: 24)
+        text.string = original
+        text.delegate = self
+        text.onCancel = { [weak self] in self?.cancelEditing(nil) }
+        text.setAccessibilityIdentifier("note.editor")
+        text.setAccessibilityLabel(LNf("Markdown text of %@", noteTitle))
+        scroll.documentView = text
+        editor = text
+        editorScroll = scroll
+        reading = nil
+        fill(scroll)
+        updateBar()
+        if cursorAtEnd { text.setSelectedRange(NSRange(location: (original as NSString).length, length: 0)) }
+        view.window?.makeFirstResponder(text)
+        onStateChange?()
+        DebugBridge.log("note editing path=\(path.debugDescription)")
+    }
+
+    func textDidChange(_ notification: Notification) { onStateChange?() }
+
+    /// Ends editing without saving. Asks first if there are changes.
+    @objc func cancelEditing(_ sender: Any?) {
+        guard editing, !saving else { return }
+        Task {
+            if isDirty {
+                let alert = NSAlert()
+                alert.messageText = LNf("Discard your changes to “%@”?", noteTitle)
+                alert.informativeText = LN("The note stays as it was saved.")
+                alert.addButton(withTitle: LN("Keep Editing"))
+                let discard = alert.addButton(withTitle: LN("Discard Changes"))
+                discard.hasDestructiveAction = true
+                guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return }
+            }
+            endEditing()
+            DebugBridge.log("note editing cancelled path=\(path.debugDescription)")
+        }
+    }
+
+    /// Leaves edit mode and shows the document as the workspace has it.
+    private func endEditing() {
+        editing = false
+        base = nil
+        original = ""
+        if let latest = workspace?.core.document(path: path) { document = latest }
+        showReading()
+        onStateChange?()
+    }
+
+    /// The workspace was read again. A tab that is not editing shows the
+    /// note as it is now; a tab that is editing keeps the person's text.
+    func workspaceReplaced() {
+        guard let workspace else { return }
+        guard !editing else {
+            updateBar()
+            return
+        }
+        guard let latest = workspace.core.document(path: path) else {
+            onGone?()
+            return
+        }
+        if latest != document {
+            document = latest
+            showReading()
+        } else {
+            updateBar()
+        }
+    }
+
+    // MARK: Saving
+
+    @objc func saveNote(_ sender: Any?) {
+        Task { _ = await save() }
+    }
+
+    /// Saves the text. Returns whether it was saved; if not, the text stays
+    /// in the editor.
+    @discardableResult
+    func save() async -> Bool {
+        guard editing, !saving, let editor, let workspace else { return false }
+        let text = editor.string
+        saving = true
+        updateBar()
+        defer {
+            saving = false
+            updateBar()
+        }
+        var accept = false
+        while true {
+            let result = await NoteWrites.shared.save(workspace.core, path: path, text: text, base: base, accept: accept)
+            switch result {
+            case let .saved(_, version, read):
+                original = text
+                editing = false
+                base = nil
+                // Every tab of the workspace, this one too, shows the
+                // workspace read again.
+                WorkspaceStore.shared.replace(workspaceID, with: read)
+                workspaceReplaced()
+                onStateChange?()
+                DebugBridge.log("note saved path=\(path.debugDescription) version=\(version)")
+                return true
+            case let .failed(.SuspectedSecrets(found)):
+                guard await confirmSecrets(found) else {
+                    select(line: found.first?.line ?? 1)
+                    return false
+                }
+                accept = true
+            case let .failed(.Conflict(kind, current, _, kept)):
+                DebugBridge.log("note conflict path=\(path.debugDescription) kind=\(kind) current=\(current ?? "-")")
+                switch await resolve(kind: kind, kept: kept) {
+                case .saveAgain:
+                    // The note is gone: save the text again at the same
+                    // path, as a new note, which never replaces a file that
+                    // is there by then.
+                    base = nil
+                case .saveCopy:
+                    return await saveCopy(text: text, accepted: accept)
+                case .reload:
+                    editing = false
+                    _ = await WorkspaceStore.shared.reload(workspaceID)
+                    endEditing()
+                    if workspace.core.document(path: path) == nil { onGone?() }
+                    DebugBridge.log("note reloaded path=\(path.debugDescription)")
+                    return false
+                case .keepEditing:
+                    return false
+                }
+            case let .failed(error):
+                DebugBridge.log("note not saved path=\(path.debugDescription) error=\(error)")
+                await fail(error)
+                return false
+            }
+        }
+    }
+
+    /// Asks whether to save text that looks like it holds secrets. Keep
+    /// Editing is the default; saving is never the default (ADR 0018).
+    private func confirmSecrets(_ found: [SuspectedSecret]) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = LN("This note may contain a secret")
+        alert.informativeText = NoteText.secrets(found) + "\n\n"
+            + LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.")
+        alert.addButton(withTitle: LN("Keep Editing"))
+        let anyway = alert.addButton(withTitle: LN("Save Anyway"))
+        anyway.hasDestructiveAction = true
+        anyway.keyEquivalent = ""
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 1
+    }
+
+    /// Selects a line of the editor, from 1.
+    private func select(line: UInt32) {
+        guard let editor else { return }
+        let text = editor.string as NSString
+        var location = 0
+        var current: UInt32 = 1
+        while current < line, location < text.length {
+            let range = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(range)
+            current += 1
+        }
+        let range = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
+        editor.setSelectedRange(range)
+        editor.scrollRangeToVisible(range)
+        view.window?.makeFirstResponder(editor)
+    }
+
+    private func fail(_ error: NoteWriteError) async {
+        let (title, info) = NoteText.failure(error)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = info
+        alert.addButton(withTitle: LN("OK"))
+        _ = await Alerts.run(alert, in: view.window)
+    }
+
+    private enum Resolution { case saveAgain, saveCopy, reload, keepEditing }
+
+    /// The note on disk is not what editing started from. Nothing was saved
+    /// or overwritten; the person chooses what to do with their text.
+    private func resolve(kind: ConflictKind, kept: String?) async -> Resolution {
+        let removed = kind == .removed
+        let alert = NSAlert()
+        alert.messageText = removed
+            ? LNf("“%@” was removed on disk", noteTitle)
+            : LNf("“%@” changed on disk", noteTitle)
+        var info = removed
+            ? LN("Another person or program removed this note after you started editing. Nothing was saved. Your text is still in the editor.")
+            : LN("Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.")
+        if let kept {
+            info += "\n\n" + LNf("Another version of the note was kept in %@.", SafeText.line(kept))
+        }
+        alert.informativeText = info
+        alert.addButton(withTitle: removed ? LN("Save Again") : LN("Save My Text as a Copy"))
+        alert.addButton(withTitle: LN("Keep Editing"))
+        let reload = alert.addButton(withTitle: removed ? LN("Discard My Changes") : LN("Reload and Discard My Changes"))
+        reload.hasDestructiveAction = true
+        switch Alerts.index(await Alerts.run(alert, in: view.window)) {
+        case 0: return removed ? .saveAgain : .saveCopy
+        case 2: return .reload
+        default: return .keepEditing
+        }
+    }
+
+    /// Saves the person's text as a new note next to this one, and shows the
+    /// note on disk here.
+    private func saveCopy(text: String, accepted: Bool) async -> Bool {
+        guard let workspace,
+              let copy = workspace.core.suggestNotePath(folder: NoteText.folder(of: path), title: NoteText.copyTitle(document.reference.title))
+        else {
+            await fail(.Other(message: LN("No name for a copy was found.")))
+            return false
+        }
+        var accept = accepted
+        while true {
+            switch await NoteWrites.shared.save(workspace.core, path: copy, text: text, base: nil, accept: accept) {
+            case let .saved(path, _, read):
+                WorkspaceStore.shared.replace(workspaceID, with: read)
+                editing = false
+                endEditing()
+                actions.openDocument(path)
+                DebugBridge.log("note copy saved path=\(path.debugDescription)")
+                return true
+            case let .failed(.SuspectedSecrets(found)):
+                guard await confirmSecrets(found) else { return false }
+                accept = true
+            case let .failed(error):
+                if case .Conflict = error {
+                    await fail(.Other(message: LN("A file with the name of the copy appeared on disk. Try again.")))
+                } else {
+                    await fail(error)
+                }
+                return false
+            }
+        }
+    }
+
+    // MARK: Closing
+
+    /// Asks what to do with unsaved changes before the tab closes. Returns
+    /// whether it may close.
+    func mayClose() async -> Bool {
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = LNf("Do you want to save the changes to “%@”?", noteTitle)
+        alert.informativeText = LN("Your changes are lost if you don’t save them.")
+        alert.addButton(withTitle: LN("Save"))
+        alert.addButton(withTitle: LN("Cancel"))
+        let discard = alert.addButton(withTitle: LN("Don’t Save"))
+        discard.hasDestructiveAction = true
+        discard.keyEquivalent = "d"
+        discard.keyEquivalentModifierMask = [.command]
+        switch Alerts.index(await Alerts.run(alert, in: view.window)) {
+        case 0: return await save()
+        case 2: return true
+        default: return false
+        }
+    }
+
+    // MARK: Debug
+
+    /// Replaces the editor's text as typing would, with undo.
+    func debugSetText(_ text: String, append: Bool) {
+        guard let editor else { return }
+        let length = (editor.string as NSString).length
+        let range = append ? NSRange(location: length, length: 0) : NSRange(location: 0, length: length)
+        if editor.shouldChangeText(in: range, replacementString: text) {
+            editor.replaceCharacters(in: range, with: text)
+            editor.didChangeText()
+        }
+    }
+
+    var debugState: String {
+        "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) version=\(document.version)"
+    }
+}

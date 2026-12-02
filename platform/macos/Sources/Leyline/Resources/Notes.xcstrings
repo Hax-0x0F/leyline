@@ -1,0 +1,1238 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ (my copy)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (my copy)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (moja kopia)"
+          }
+        }
+      }
+    },
+    "%@ — Edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — Edited"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — zmieniono"
+          }
+        }
+      }
+    },
+    "%@, edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, edited"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, zmieniona"
+          }
+        }
+      }
+    },
+    "A device, socket or other special file is in the way.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A device, socket or other special file is in the way."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tej ścieżce jest urządzenie, gniazdo lub inny plik specjalny."
+          }
+        }
+      }
+    },
+    "A file is where a folder of the note should be.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file is where a folder of the note should be."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W miejscu folderu notatki jest plik."
+          }
+        }
+      }
+    },
+    "A file with the name of the copy appeared on disk. Try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with the name of the copy appeared on disk. Try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku pojawił się plik o nazwie kopii. Spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "A file with this name appeared in the folder. Choose another title.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name appeared in the folder. Choose another title."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze pojawił się plik o tej nazwie. Wybierz inny tytuł."
+          }
+        }
+      }
+    },
+    "A symbolic link is in the way. Leyline never writes through links.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A symbolic link is in the way. Leyline never writes through links."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ścieżce jest dowiązanie symboliczne. Leyline nigdy nie zapisuje przez dowiązania."
+          }
+        }
+      }
+    },
+    "Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmieniły tę notatkę po rozpoczęciu edycji. Nic nie zapisano ani nie nadpisano. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
+    "Another person or program removed this note after you started editing. Nothing was saved. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program removed this note after you started editing. Nothing was saved. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program usunęły tę notatkę po rozpoczęciu edycji. Nic nie zapisano. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
+    "Another version of the note was kept in %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another version of the note was kept in %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inną wersję notatki zachowano w %@."
+          }
+        }
+      }
+    },
+    "Anyone with access to this folder may see it at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with access to this folder may see it at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma dostęp do tego folderu, może ją zobaczyć od razu."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Cancel Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Editing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj edycję"
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć zmiany"
+          }
+        }
+      }
+    },
+    "Discard My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Discard your changes to “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard your changes to “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzucić zmiany w notatce „%@”?"
+          }
+        }
+      }
+    },
+    "Do you want to save the changes to “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you want to save the changes to “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czy zapisać zmiany w notatce „%@”?"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t Save"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisuj"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj"
+          }
+        }
+      }
+    },
+    "Edit Note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj notatkę"
+          }
+        }
+      }
+    },
+    "Edit this note as Markdown text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this note as Markdown text"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj tę notatkę jako tekst Markdown"
+          }
+        }
+      }
+    },
+    "Edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniono"
+          }
+        }
+      }
+    },
+    "If you don’t review them, all your changes are lost.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you don’t review them, all your changes are lost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli ich nie przejrzysz, wszystkie zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "Keep Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Editing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj dalej"
+          }
+        }
+      }
+    },
+    "Leyline could not tell which version of the note you edited. Reload it and edit again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not tell which version of the note you edited. Reload it and edit again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie rozpoznaje, którą wersję notatki edytowano. Wczytaj ją ponownie i edytuj jeszcze raz."
+          }
+        }
+      }
+    },
+    "Line %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz %lld: %@"
+          }
+        }
+      }
+    },
+    "Markdown text of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown text of %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst Markdown notatki %@"
+          }
+        }
+      }
+    },
+    "New Note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa notatka"
+          }
+        }
+      }
+    },
+    "New Note…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa notatka…"
+          }
+        }
+      }
+    },
+    "No name for a copy was found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No name for a copy was found."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono nazwy dla kopii."
+          }
+        }
+      }
+    },
+    "No name for the note was found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No name for the note was found."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono nazwy dla notatki."
+          }
+        }
+      }
+    },
+    "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki nie służą do sekretów: każdy, kto ma dostęp do obszaru roboczego, może je czytać, a zapisany sekret może zostać w kopiach i historii. Usuń go i odwołaj się do elementu sejfu albo zapisz mimo to, jeśli to fałszywy alarm."
+          }
+        }
+      }
+    },
+    "Notes in a .leyline file cannot be edited yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in a .leyline file cannot be edited yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatek w pliku .leyline nie można jeszcze edytować."
+          }
+        }
+      }
+    },
+    "Notes in this workspace cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in this workspace cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatek w tym obszarze roboczym nie można edytować."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Only notes in a space’s notes folder can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only notes in a space’s notes folder can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisać można tylko notatki w folderze notatek przestrzeni."
+          }
+        }
+      }
+    },
+    "Others get it after a commit and push.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others get it after a commit and push."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne osoby dostaną ją po commicie i wypchnięciu (push)."
+          }
+        }
+      }
+    },
+    "Reload and Discard My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload and Discard My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytaj ponownie i odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Review Changes…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Changes…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przejrzyj zmiany…"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz"
+          }
+        }
+      }
+    },
+    "Save Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Again"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz ponownie"
+          }
+        }
+      }
+    },
+    "Save Anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz mimo to"
+          }
+        }
+      }
+    },
+    "Save My Text as a Copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save My Text as a Copy"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz mój tekst jako kopię"
+          }
+        }
+      }
+    },
+    "Saved in %@, %@. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in %@, %@. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce zapisu: %@, %@. %@"
+          }
+        }
+      }
+    },
+    "Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń"
+          }
+        }
+      }
+    },
+    "Space:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń:"
+          }
+        }
+      }
+    },
+    "The disk is full. Free some space and save again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk is full. Free some space and save again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dysk jest pełny. Zwolnij miejsce i zapisz ponownie."
+          }
+        }
+      }
+    },
+    "The file has more than one hard link, so it may be a file from outside the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has more than one hard link, so it may be a file from outside the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik ma więcej niż jedno dowiązanie twarde, więc może pochodzić spoza obszaru roboczego."
+          }
+        }
+      }
+    },
+    "The file on disk is not UTF-8 text, so Leyline does not replace it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file on disk is not UTF-8 text, so Leyline does not replace it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik na dysku nie jest tekstem UTF-8, więc Leyline go nie zastępuje."
+          }
+        }
+      }
+    },
+    "The folder already has a note named “%@”, which differs only in case or accents. Choose another title.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder already has a note named “%@”, which differs only in case or accents. Choose another title."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze jest już notatka „%@”, która różni się tylko wielkością liter lub znakami diakrytycznymi. Wybierz inny tytuł."
+          }
+        }
+      }
+    },
+    "The name has characters that a note’s name cannot have, such as a leading dot, : or a control character.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name has characters that a note’s name cannot have, such as a leading dot, : or a control character."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa ma znaki niedozwolone w nazwie notatki, na przykład kropkę na początku, : lub znak sterujący."
+          }
+        }
+      }
+    },
+    "The note is larger than %lld KiB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is larger than %lld KiB."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka jest większa niż %lld KiB."
+          }
+        }
+      }
+    },
+    "The note is saved in the space at once. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is saved in the space at once. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka zostanie od razu zapisana w przestrzeni. %@"
+          }
+        }
+      }
+    },
+    "The note stays as it was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note stays as it was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka zostanie taka, jak ją zapisano."
+          }
+        }
+      }
+    },
+    "The note was not created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was not created"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie utworzono notatki"
+          }
+        }
+      }
+    },
+    "The note was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano notatki"
+          }
+        }
+      }
+    },
+    "The space of this note is not in the workspace any more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space of this note is not in the workspace any more."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeni tej notatki nie ma już w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "The title looks like it holds a password or other secret. Notes are not for secrets.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The title looks like it holds a password or other secret. Notes are not for secrets."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tytuł wygląda, jakby zawierał hasło lub inny sekret. Notatki nie służą do sekretów."
+          }
+        }
+      }
+    },
+    "This note cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej notatki nie można edytować."
+          }
+        }
+      }
+    },
+    "This note may contain a secret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note may contain a secret"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta notatka może zawierać sekret"
+          }
+        }
+      }
+    },
+    "This workspace opens read-only, so notes cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace opens read-only, so notes cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy jest otwarty tylko do odczytu, więc notatek nie można edytować."
+          }
+        }
+      }
+    },
+    "This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Notes cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Notes cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy jest otwarty tylko do odczytu: niektóre pliki mają nowszy schemat lub pola, których ta wersja Leyline nie zna. Notatek nie można edytować."
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tytuł"
+          }
+        }
+      }
+    },
+    "Title:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tytuł:"
+          }
+        }
+      }
+    },
+    "Untitled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez tytułu"
+          }
+        }
+      }
+    },
+    "You have unsaved changes in %lld notes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have unsaved changes in %lld notes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niezapisane zmiany są w %lld notatkach."
+          }
+        }
+      }
+    },
+    "Your changes are lost if you don’t save them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes are lost if you don’t save them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli ich nie zapiszesz, zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
+    "a private key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a private key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klucz prywatny"
+          }
+        }
+      }
+    },
+    "a token or access key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a token or access key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "token lub klucz dostępu"
+          }
+        }
+      }
+    },
+    "a user name and password in an address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a user name and password in an address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nazwa użytkownika i hasło w adresie"
+          }
+        }
+      }
+    },
+    "a value after a word such as “password” or “token”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a value after a word such as “password” or “token”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartość po słowie takim jak „password” lub „token”"
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "oraz jeszcze %lld"
+          }
+        }
+      }
+    },
+    "“%@” changed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” changed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka „%@” zmieniła się na dysku"
+          }
+        }
+      }
+    },
+    "“%@” was removed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was removed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka „%@” została usunięta z dysku"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -36,6 +36,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
+    /// Asks about notes with unsaved changes before quitting. Closing the
+    /// window quits too, so it asks then as well.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let main, !main.unsavedTabs().isEmpty else { return .terminateNow }
+        Task {
+            let quit = await main.reviewUnsaved()
+            NSApp.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
+    }
+
     // MARK: Opening workspaces
 
     @objc func openWorkspace(_ sender: Any?) {
@@ -44,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = L("Open")
-        panel.message = L("Choose a workspace folder: the folder that holds leyline.yml. Leyline only reads it.")
+        panel.message = L("Choose a workspace folder: the folder that holds leyline.yml.")
         guard let window = main.window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -140,6 +151,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.add(L("Open Example Workspace"), #selector(openExampleWorkspace(_:)), target: self)
         file.separator()
         file.add(L("Open Quickly…"), #selector(MainWindowController.openQuickly(_:)), "k")
+        file.separator()
+        file.add(LN("New Note…"), #selector(MainWindowController.newNote(_:)), "n")
+        file.add(LN("Edit Note"), #selector(MainWindowController.editNote(_:)))
+        file.add(LN("Save"), #selector(MainWindowController.saveNote(_:)), "s")
+        file.add(LN("Cancel Editing"), #selector(MainWindowController.cancelNoteEditing(_:)))
         file.separator()
         file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
         file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])

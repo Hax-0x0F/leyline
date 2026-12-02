@@ -55,7 +55,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         ])
         area.view = areaView
         tabBar.onSelect = { [weak self] tab in self?.select(tab) }
-        tabBar.onClose = { [weak self] tab in self?.close(tab) }
+        tabBar.onClose = { [weak self] tab in self?.requestClose(tab) }
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
@@ -78,6 +78,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         w.center()
         w.setFrameAutosaveName("LeylineMainWindow")
         WorkspaceStore.shared.onChange = { [weak self] in self?.workspacesChanged() }
+        WorkspaceStore.shared.onReplace = { [weak self] id in self?.workspaceReplaced(id) }
         workspacesChanged()
     }
 
@@ -201,10 +202,63 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             reused.controller = made.controller
             select(reused, force: true)
         } else {
+            wire(made)
             tabs.append(made)
             select(made)
         }
         return true
+    }
+
+    /// Lets a note's tab say when editing starts or ends, its text changes,
+    /// or the note is gone.
+    private func wire(_ tab: Tab) {
+        guard let document = tab.controller as? DocumentTabController else { return }
+        document.onStateChange = { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            self.documentStateChanged(tab)
+        }
+        document.onGone = { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            self.close(tab)
+        }
+    }
+
+    private func documentStateChanged(_ tab: Tab) {
+        guard let document = tab.controller as? DocumentTabController else { return }
+        tab.title = D(document.document.reference.title)
+        tab.edited = document.isDirty
+        tab.symbol = document.editing
+            ? (document.isDirty ? "pencil.circle.fill" : "pencil")
+            : Format.documentSymbol(document.document.reference.kind)
+        window?.isDocumentEdited = tabs.contains { ($0.controller as? DocumentTabController)?.isDirty == true }
+        tabBar.reload(tabs: tabs, selected: selected)
+        updateTitle()
+    }
+
+    /// The workspace was read again after a write: every tab of it shows what
+    /// it has now. A note that is being edited keeps the person's text.
+    private func workspaceReplaced(_ id: UUID) {
+        guard let workspace = WorkspaceStore.shared.workspace(id) else { return }
+        for tab in tabs where tab.content.workspace == id {
+            if let document = tab.controller as? DocumentTabController {
+                document.workspaceReplaced()
+                continue
+            }
+            guard let made = makeTab(tab.content, workspace) else {
+                close(tab)
+                continue
+            }
+            tab.title = made.title
+            tab.subtitle = made.subtitle
+            tab.symbol = made.symbol
+            tab.controller = made.controller
+            if tab === selected { select(tab, force: true) }
+        }
+        sidebar.reload()
+        sidebar.reveal(selected?.content)
+        tabBar.reload(tabs: tabs, selected: selected)
+        updateCheckButton()
+        updateTitle()
     }
 
     private func actions(for workspace: LoadedWorkspace) -> ViewActions {
@@ -248,7 +302,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let place = document.reference.space.map { workspace.spaceName($0) } ?? L("Shared procedures")
             return Tab(content: content, title: D(document.reference.title), subtitle: "\(workspace.name) › \(place)",
                        symbol: Format.documentSymbol(document.reference.kind),
-                       controller: ReadingViewController(document: document, actions: actions))
+                       controller: DocumentTabController(document: document, workspaceID: workspace.id, actions: actions))
         }
     }
 
@@ -291,13 +345,161 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     private func updateTitle() {
         window?.title = selected?.title ?? L("Leyline")
-        window?.subtitle = selected?.subtitle ?? ""
+        let subtitle = selected?.subtitle ?? ""
+        window?.subtitle = selected?.edited == true ? LNf("%@ — Edited", subtitle) : subtitle
+    }
+
+    // MARK: Unsaved changes
+
+    /// The note's tab, if the selected tab is one.
+    var selectedDocument: DocumentTabController? { selected?.controller as? DocumentTabController }
+
+    /// Tabs with changes that are not saved, of one workspace or of all.
+    func unsavedTabs(in workspace: UUID? = nil) -> [Tab] {
+        tabs.filter { tab in
+            (tab.controller as? DocumentTabController)?.isDirty == true
+                && (workspace == nil || tab.content.workspace == workspace)
+        }
+    }
+
+    /// Closes a tab after asking what to do with unsaved changes.
+    func requestClose(_ tab: Tab) {
+        Task {
+            if await mayClose(tab) { close(tab) }
+        }
+    }
+
+    private func mayClose(_ tab: Tab) async -> Bool {
+        guard let document = tab.controller as? DocumentTabController, document.isDirty else { return true }
+        select(tab)
+        return await document.mayClose()
+    }
+
+    /// Asks about every tab with unsaved changes, as the system does when an
+    /// app with several documents quits. Returns whether to go on.
+    func reviewUnsaved(in workspace: UUID? = nil) async -> Bool {
+        let unsaved = unsavedTabs(in: workspace)
+        guard !unsaved.isEmpty else { return true }
+        if unsaved.count > 1 {
+            let alert = NSAlert()
+            alert.messageText = LNf("You have unsaved changes in %lld notes.", Int64(unsaved.count))
+            alert.informativeText = LN("If you don’t review them, all your changes are lost.")
+            alert.addButton(withTitle: LN("Review Changes…"))
+            alert.addButton(withTitle: LN("Cancel"))
+            let discard = alert.addButton(withTitle: LN("Discard Changes"))
+            discard.hasDestructiveAction = true
+            switch Alerts.index(await Alerts.run(alert, in: window)) {
+            case 0: break
+            case 2: return true
+            default: return false
+            }
+        }
+        for tab in unsaved {
+            guard await mayClose(tab) else { return false }
+        }
+        return true
     }
 
     // MARK: Commands
 
     @objc func closeTab(_ sender: Any?) {
-        if let selected { close(selected) }
+        if let selected { requestClose(selected) }
+    }
+
+    @objc func editNote(_ sender: Any?) { selectedDocument?.beginEditing() }
+    @objc func saveNote(_ sender: Any?) { selectedDocument?.saveNote(sender) }
+    @objc func cancelNoteEditing(_ sender: Any?) { selectedDocument?.cancelEditing(sender) }
+    @objc func newNote(_ sender: Any?) { Task { await createNote() } }
+
+    /// The space that a new note goes to by default: the active tab's, or
+    /// the selected row's.
+    private func currentSpace(_ workspace: LoadedWorkspace) -> String? {
+        switch selected?.content {
+        case let .overview(_, space, _)?: return space
+        case let .resource(_, file)?: return workspace.core.resource(file: file)?.spaceFolder
+        case .document?: return selectedDocument?.document.reference.space
+        case nil: return workspace.tree.spaces.first?.folder
+        }
+    }
+
+    /// Asks for a space and a title, saves the note at once (ADR 0018), and
+    /// opens it for editing.
+    func createNote(title presetTitle: String? = nil) async {
+        guard let workspace = currentWorkspace, workspace.writing.refusal == nil, !workspace.tree.spaces.isEmpty else { return }
+        let spaces = workspace.tree.spaces
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        for space in spaces { popup.addItem(withTitle: D(space.name)) }
+        if let current = currentSpace(workspace), let index = spaces.firstIndex(where: { $0.folder == current }) {
+            popup.selectItem(at: index)
+        }
+        popup.setAccessibilityIdentifier("newNote.space")
+        let field = NSTextField(string: presetTitle ?? "")
+        field.placeholderString = LN("Untitled")
+        field.setAccessibilityIdentifier("newNote.title")
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        let spaceLabel = NSTextField(labelWithString: LN("Space:"))
+        let titleLabel = NSTextField(labelWithString: LN("Title:"))
+        popup.setAccessibilityLabel(LN("Space"))
+        field.setAccessibilityLabel(LN("Title"))
+        let grid = NSGridView(views: [[spaceLabel, popup], [titleLabel, field]])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 56)
+        let alert = NSAlert()
+        alert.messageText = LN("New Note")
+        alert.informativeText = LNf("The note is saved in the space at once. %@", NoteText.audience(workspace.writing))
+        alert.accessoryView = grid
+        alert.addButton(withTitle: LN("Create"))
+        alert.addButton(withTitle: LN("Cancel"))
+        alert.window.initialFirstResponder = field
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
+        let space = spaces[max(0, popup.indexOfSelectedItem)].folder
+        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = typed.isEmpty ? LN("Untitled") : typed
+        guard let path = workspace.core.suggestNotePath(folder: "spaces/\(space)/notes", title: title) else {
+            await failCreate(.Other(message: LN("No name for the note was found.")))
+            return
+        }
+        var accept = false
+        while true {
+            switch await NoteWrites.shared.save(workspace.core, path: path, text: "# \(title)\n\n", base: nil, accept: accept) {
+            case let .saved(path, _, read):
+                WorkspaceStore.shared.replace(workspace.id, with: read)
+                show(.document(workspace: workspace.id, path: path))
+                selectedDocument?.beginEditing(cursorAtEnd: true)
+                DebugBridge.log("note created path=\(path.debugDescription)")
+                return
+            case .failed(.SuspectedSecrets):
+                // Only the title is in the text; say so and let the person
+                // choose, as for any save.
+                let ask = NSAlert()
+                ask.alertStyle = .warning
+                ask.messageText = LN("This note may contain a secret")
+                ask.informativeText = LN("The title looks like it holds a password or other secret. Notes are not for secrets.")
+                ask.addButton(withTitle: LN("Cancel"))
+                let anyway = ask.addButton(withTitle: LN("Save Anyway"))
+                anyway.hasDestructiveAction = true
+                guard Alerts.index(await Alerts.run(ask, in: window)) == 1 else { return }
+                accept = true
+            case let .failed(error):
+                await failCreate(error)
+                return
+            }
+        }
+    }
+
+    private func failCreate(_ error: NoteWriteError) async {
+        let alert = NSAlert()
+        alert.messageText = LN("The note was not created")
+        if case let .Conflict(kind, _, other, _) = error {
+            alert.informativeText = kind == .similarName
+                ? LNf("The folder already has a note named “%@”, which differs only in case or accents. Choose another title.", D(other ?? ""))
+                : LN("A file with this name appeared in the folder. Choose another title.")
+        } else {
+            alert.informativeText = NoteText.failure(error).info
+        }
+        alert.addButton(withTitle: LN("OK"))
+        _ = await Alerts.run(alert, in: window)
     }
 
     @objc func selectNextTab(_ sender: Any?) { step(1) }
@@ -323,8 +525,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     @objc func closeWorkspace(_ sender: Any?) {
         guard let w = currentWorkspace else { return }
-        CheckReportWindows.shared.close(w.id)
-        WorkspaceStore.shared.close(w.id)
+        Task {
+            guard await reviewUnsaved(in: w.id) else { return }
+            CheckReportWindows.shared.close(w.id)
+            WorkspaceStore.shared.close(w.id)
+        }
     }
 
     @objc func openQuickly(_ sender: Any?) { OpenQuickly.shared.toggle() }
@@ -335,6 +540,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             item.title = sidebarItem.isCollapsed ? L("Show Sidebar") : L("Hide Sidebar")
             return true
         case #selector(closeTab(_:)): return selected != nil
+        case #selector(newNote(_:)):
+            return currentWorkspace.map { $0.writing.refusal == nil && !$0.tree.spaces.isEmpty } ?? false
+        case #selector(editNote(_:)):
+            return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
+        case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
+            return selectedDocument?.editing ?? false
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
         case #selector(filterSidebar(_:)), #selector(openQuickly(_:)): return !WorkspaceStore.shared.workspaces.isEmpty
@@ -429,7 +640,7 @@ struct WelcomeView: View {
         VStack(spacing: 14) {
             Image(systemName: "tray.full").font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(L("No workspace is open")).font(.title2)
-            Text(L("Open a workspace folder to browse its spaces, resources, notes and procedures. Leyline only reads it."))
+            Text(L("Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes."))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 420)

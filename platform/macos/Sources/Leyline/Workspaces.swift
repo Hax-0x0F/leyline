@@ -2,20 +2,31 @@ import AppKit
 import LeylineFFI
 
 /// A workspace that is open in the window: the core's handle, and the tree and
-/// report read once when it was opened. Nothing here changes it.
+/// report read with it. A note's save returns the workspace read again, which
+/// replaces all three at once (`WorkspaceStore.replace`); the id stays.
 @MainActor
 final class LoadedWorkspace {
     let id = UUID()
     let url: URL
-    let core: OpenWorkspace
-    let tree: WorkspaceTree
-    let report: CheckReport
+    private(set) var core: OpenWorkspace
+    private(set) var tree: WorkspaceTree
+    private(set) var report: CheckReport
+    /// Whether notes can be written, and who gets a new note.
+    private(set) var writing: NoteWriting
 
     init(url: URL, core: OpenWorkspace, tree: WorkspaceTree, report: CheckReport) {
         self.url = url
         self.core = core
         self.tree = tree
         self.report = report
+        self.writing = core.noteWriting()
+    }
+
+    fileprivate func replace(with read: ReadWorkspace) {
+        core = read.core
+        tree = read.tree
+        report = read.report
+        writing = read.writing
     }
 
     /// The name from `leyline.yml`, or the folder's name.
@@ -33,6 +44,22 @@ final class LoadedWorkspace {
             }
         }
         return nil
+    }
+}
+
+/// A workspace with its tree, report and writing state, read off the main
+/// thread, ready to replace an open one.
+struct ReadWorkspace: Sendable {
+    let core: OpenWorkspace
+    let tree: WorkspaceTree
+    let report: CheckReport
+    let writing: NoteWriting
+
+    nonisolated init(_ core: OpenWorkspace) {
+        self.core = core
+        tree = core.tree()
+        report = core.report()
+        writing = core.noteWriting()
     }
 }
 
@@ -114,6 +141,31 @@ final class WorkspaceStore {
         case let .failure(failure):
             return .failure(failure)
         }
+    }
+
+    /// Called after a workspace was read again, with its id.
+    var onReplace: ((UUID) -> Void)?
+
+    /// Uses a workspace that the core read again after a write in place of
+    /// the one that was open.
+    func replace(_ id: UUID, with read: ReadWorkspace) {
+        guard let workspace = workspace(id) else { return }
+        workspace.replace(with: read)
+        onReplace?(id)
+    }
+
+    /// Reads a workspace again from its folder, off the main thread, for
+    /// example after a conflict, to show what is on disk now.
+    func reload(_ id: UUID) async -> Bool {
+        guard let workspace = workspace(id) else { return false }
+        let path = workspace.url.path
+        let read = await Task.detached(priority: .userInitiated) { () -> ReadWorkspace? in
+            guard let core = try? openWorkspace(path: path, limits: defaultLimits()) else { return nil }
+            return ReadWorkspace(core)
+        }.value
+        guard let read else { return false }
+        replace(id, with: read)
+        return true
     }
 
     func close(_ id: UUID) {

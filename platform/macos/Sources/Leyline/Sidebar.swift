@@ -34,7 +34,7 @@ final class SidebarNode: NSObject {
     }
 
     /// The object id, if the row has one, for automation.
-    var objectID: String? {
+    @MainActor var objectID: String? {
         switch kind {
         case .workspace(let w): w.tree.workspace.id
         case .space(_, let s): s.id

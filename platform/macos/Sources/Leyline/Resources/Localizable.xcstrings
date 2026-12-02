@@ -677,18 +677,18 @@
         }
       }
     },
-    "Choose a workspace folder: the folder that holds leyline.yml. Leyline only reads it.": {
+    "Choose a workspace folder: the folder that holds leyline.yml.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a workspace folder: the folder that holds leyline.yml. Leyline only reads it."
+            "value": "Choose a workspace folder: the folder that holds leyline.yml."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wybierz folder obszaru roboczego, czyli folder z plikiem leyline.yml. Leyline tylko go czyta."
+            "value": "Wybierz folder obszaru roboczego, czyli folder z plikiem leyline.yml."
           }
         }
       }
@@ -2181,18 +2181,18 @@
         }
       }
     },
-    "Open a workspace folder to browse its spaces, resources, notes and procedures. Leyline only reads it.": {
+    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures. Leyline only reads it."
+            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury. Leyline tylko go czyta."
+            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować notatki."
           }
         }
       }

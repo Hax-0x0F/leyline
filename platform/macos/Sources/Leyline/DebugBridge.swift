@@ -100,7 +100,7 @@ enum DebugBridge {
             guard isSafeName(name) else { return log("error snapshot name must be letters, digits, '.', '_' or '-'", request: id) }
             Task { await snapshot(name: name, request: id) }
         case "reading":
-            if let reading = main.selected?.controller as? ReadingViewController {
+            if let reading = main.selectedDocument?.readingController {
                 log("reading loaded=\(reading.loaded) truncated=\(reading.truncated)", request: id)
             } else {
                 log("error the selected tab is not a reading tab", request: id)
@@ -111,12 +111,51 @@ enum DebugBridge {
         case "close-tab":
             main.closeTab(nil)
             log("closed tab", request: id)
+        case "new-note":
+            main.newNote(nil)
+            log("new note asked", request: id)
+        case "edit", "editor-set", "editor-append", "save", "cancel-edit", "editor":
+            guard let document = main.selectedDocument else { return log("error the selected tab is not a document", request: id) }
+            switch action {
+            case "edit": document.beginEditing()
+            case "editor-set": document.debugSetText(info["value"] ?? "", append: false)
+            case "editor-append": document.debugSetText(info["value"] ?? "", append: true)
+            case "save": main.saveNote(nil)
+            case "cancel-edit": main.cancelNoteEditing(nil)
+            default: break
+            }
+            log("editor \(action) \(document.debugState)", request: id)
+        case "alert":
+            guard let alert = Alerts.current else { return log("alert none", request: id) }
+            log("alert title=\(alert.messageText.debugDescription) text=\(alert.informativeText.debugDescription) buttons=\(alert.buttons.map(\.title))", request: id)
+        case "alert-press":
+            guard let alert = Alerts.current, let index = Int(info["value"] ?? ""), alert.buttons.indices.contains(index) else {
+                return log("error no alert or no such button", request: id)
+            }
+            let title = alert.buttons[index].title
+            alert.buttons[index].performClick(nil)
+            log("alert pressed \(title.debugDescription)", request: id)
+        case "alert-field":
+            guard let field = Alerts.current?.accessoryView.flatMap(firstTextField) else {
+                return log("error no text field in an alert", request: id)
+            }
+            field.stringValue = info["value"] ?? ""
+            log("alert field set", request: id)
+        case "window-close":
+            main.window?.performClose(nil)
+            log("window close asked", request: id)
         case "quit":
             log("quitting", request: id)
             NSApp.terminate(nil)
         default:
             log("error unknown action \(action)", request: id)
         }
+    }
+
+    private static func firstTextField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for sub in view.subviews { if let found = firstTextField(in: sub) { return found } }
+        return nil
     }
 
     /// Renders each visible window of the app into a PNG file. The window

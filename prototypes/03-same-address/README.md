@@ -5,8 +5,10 @@ the [build order](#build-order) have been built and run**, on 2026-12-02
 ([step 1](../../labs/chr/README.md#step-1-the-guest-alone),
 [step 2](../../labs/chr/README.md#step-2-routes-mode-without-links),
 [step 3](../../labs/chr/README.md#step-3-links-to-both-routers),
-[step 4](../../labs/chr/README.md#step-4-wireguard-tunnels)). Nothing
-else here has. "Expected" never means "observed". Facts come from the
+[step 4](../../labs/chr/README.md#step-4-wireguard-tunnels)). **Step 5 is
+prepared, not run** ([lab](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in),
+[downloads to approve](#step-5-downloads-to-approve)). Nothing else here has
+been built. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
 
@@ -522,7 +524,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/README.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
 | 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
 | 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
-| 5 | Add the traps, fake vault and stand-in | every positive and negative control works, and no canary is found in logs | **new consent:** run on the host; any new package is a separate download to approve |
+| 5 | Add the traps, fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Prepared on 2026-12-02, not run** ([lab](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
 | 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results | **new consent:** run on the host, including the long idle tests |
 | 7 | Run the NetBird server alone, without a network card | setup and restart work offline; its memory, disk use and outside requests are recorded; the decisions on D5 to D7 can be made | **new consent:** NetBird downloads, licence review, and up to 2.5 GiB on the host with the routers stopped |
 | 8 | Add NetBird clients and routing peers | the isolation checks pass, and R11 can tell the peers apart; otherwise use the smaller test | **new consent:** the 4.5 GiB profile and a host with 7 GiB available |
@@ -546,6 +548,52 @@ on macOS. C6 and C8 wait for step 11. If step 1 shows that the guest cannot
 work, return to D1. Design B would then need a separately approved test on the
 host, with standard SELinux. **If SELinux blocks it, stop. Do not work around
 it.**
+
+### Step 5: downloads to approve
+
+**Step 5 is prepared, not run** (2026-12-02). This is everything that it
+would bring to the lab's host, for a person to approve before the run. Each
+item is listed with what was checked on 2026-12-02. Approving it is not
+consent to run anything: the [commands](../../labs/chr/README.md#commands-for-the-host-step-5) need that separately.
+
+**New for the host:** two programs written for the test, which the computer
+that runs `lab.sh` builds and sends over the existing SSH connection with
+`routes-build`. The host downloads nothing new for them, and gets no new
+Alpine package, container image, capability, device or port.
+
+| # | Item | Exact version or digest | Size | Licence | Source |
+|---|---|---|---|---|---|
+| 1 | `leyline-trap`, static Linux x86-64 binary | SHA-256 `f3461d35ca94ceed61f1a0389a9676298436395dedb5ae3ef72716c4918707c5` | 3,776,328 bytes | Leyline's code, GPL-3.0-or-later, with permissive crates ([list](../../labs/chr/p3-tools/DEPENDENCIES.txt)), Rust's standard library (MIT OR Apache-2.0), musl (MIT) and LLVM's libunwind (Apache-2.0 WITH LLVM-exception) | [p3-tools](../../labs/chr/p3-tools/README.md), built by `build.sh`, pinned in `labs/chr/routes.sh` |
+| 2 | `leyline-fake-vault`, static Linux x86-64 binary | SHA-256 `dc9278ed9f4265b39194e407f88ee0e5ffa6d086962e26d1715b2254fa668d1c` | 1,616,920 bytes | the same | the same |
+
+**Downloaded again by the host, not new:** the guest image must be built
+again, because its build id now covers the two programs. `routes-build`
+downloads the same pinned packages as in steps 3 and 4.
+
+| # | Item | Exact version or digest | Size | Licence | Source |
+|---|---|---|---|---|---|
+| 3 | Alpine packages of the guest image | the pins in `labs/chr/routes.sh` and `host.sh`, unchanged since step 3; their dependencies are not pinned | about 80 MB with the indexes, an estimate | listed in the build record; accepted for local use on 2026-12-02 (D4) | `dl-cdn.alpinelinux.org`, Alpine 3.24 `main` and `community`, signatures checked by `apk` |
+| 4 | Alpine base image, only if it is missing | `docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf` | 9 MB | as before | Docker Hub; it was on the host in step 1 |
+
+If Alpine has removed a pinned version since then, the build fails and the
+pins need a new review.
+
+**On the computer that builds the programs, not the host.** They were already
+downloaded on the computer that prepared this step. Another computer would
+download them again.
+
+| # | Item | Exact version or digest | Size | Licence | Source |
+|---|---|---|---|---|---|
+| 5 | Rust standard library for `x86_64-unknown-linux-musl` | Rust 1.100.1, channel date 2026-11-27, `.tar.xz` SHA-256 `077a34ee391534782ff4b33e7d47f9517f694b92ae7c60e2a8526cce043da8ad` | 41,120,120 bytes | MIT OR Apache-2.0; it includes musl (MIT) and libunwind (Apache-2.0 WITH LLVM-exception) | `static.rust-lang.org`, through `rustup target add` |
+| 6 | `llvm-tools` for the build computer, here `aarch64-apple-darwin` | Rust 1.100.1, `.tar.xz` SHA-256 `82033b7ab7a1dfbf4a34e7520cc8d1c743561db5ddd26b0c555bf624dc30790f` | 26,852,616 bytes | Apache-2.0 WITH LLVM-exception | `static.rust-lang.org`, through `rustup component add` |
+| 7 | 165 crates | exact versions and checksums in [Cargo.lock](../../labs/chr/p3-tools/Cargo.lock) | 13,158,893 bytes as `.crate` files | MIT, Apache-2.0, BSD-3-Clause, ISC, Zlib, Unicode-3.0, or choices that include them ([list](../../labs/chr/p3-tools/DEPENDENCIES.txt)); `cargo-deny` passed, with no RustSec advisory | crates.io |
+
+**Before the run, a person approves:**
+
+1. The two programs, after comparing the SHA-256 that `build.sh` prints with items 1 and 2, and their crates and licences for local use in the lab's guest. Points to review: `ring` has had no release since 2025-03-11, `russh` depends on a release candidate of `ssh-key`, and the [review of where a value could be logged](../../labs/chr/p3-tools/README.md#where-a-value-could-be-logged).
+2. Downloading items 3 and 4 again, in `routes-remove` and `routes-build`.
+3. Items 5 to 7, on the computer that builds the programs, if it does not have them yet.
+4. Running the [commands for the host](../../labs/chr/README.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
 
 ## Problems found in other documents
 

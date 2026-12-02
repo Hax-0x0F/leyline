@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: resource
+name: nameless
+type: device
+platform: linux
+access:
+  - id: ssh
+    protocol: ssh

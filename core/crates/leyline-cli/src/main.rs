@@ -58,8 +58,10 @@ enum Command {
     Search {
         /// A workspace folder or .leyline file.
         path: PathBuf,
-        /// The text to find. Case does not matter.
-        query: String,
+        /// The words to find. A file matches when it has every word, in any
+        /// field or line. Case does not matter.
+        #[arg(required = true, num_args = 1..)]
+        query: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -92,7 +94,7 @@ fn main() -> ExitCode {
             query,
             json,
             limit,
-        } => (json, search(&path, &query, json, limit)),
+        } => (json, search(&path, &query.join(" "), json, limit)),
         Command::Show {
             path,
             resource,

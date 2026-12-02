@@ -1,0 +1,11 @@
+schema: leyline/v0
+kind: resource
+id: cccccccc-0000-4000-8000-000000000020
+name: alpha web
+type: device
+platform: linux
+address: 192.0.2.10
+tags: [gamma]
+access:
+  - id: ssh
+    protocol: ssh

@@ -154,6 +154,31 @@ fn search_exit_codes_and_json() {
 }
 
 #[test]
+fn search_takes_several_words() {
+    let workspace = fixture("valid-workspace");
+    // Words as separate arguments are the same as one quoted argument.
+    let apart = run(&["search", "--json", path(&workspace), "router01", "EDGE"]);
+    let quoted = run(&["search", "--json", path(&workspace), "router01 edge"]);
+    assert_eq!(apart.status.code(), Some(0));
+    let apart = json(&apart);
+    assert_eq!(apart["query"], "router01 EDGE");
+    assert_eq!(apart["matches"], json(&quoted)["matches"]);
+    // Every match is in the one file that has both words.
+    let matches = apart["matches"].as_array().expect("matches");
+    assert_ne!(matches.len(), 0);
+    assert!(
+        matches
+            .iter()
+            .all(|m| m["file"] == "spaces/lab/resources/router01.yml")
+    );
+    // A word that no file has with the others finds nothing.
+    let none = run(&["search", path(&workspace), "router01", "no-such-word"]);
+    assert_eq!(none.status.code(), Some(1));
+    // No words is an error of the arguments.
+    assert_eq!(run(&["search", path(&workspace)]).status.code(), Some(2));
+}
+
+#[test]
 fn text_output_cannot_control_the_terminal() {
     let dir = tempfile::tempdir().expect("temp dir");
     std::fs::write(

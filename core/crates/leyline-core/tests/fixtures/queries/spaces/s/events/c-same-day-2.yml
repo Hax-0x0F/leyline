@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: event
+id: cccccccc-0000-4000-8000-000000000052
+resource: cccccccc-0000-4000-8000-000000000020
+noticed: "2026-11-02"
+type: incident
+source: person
+summary: Same day, second file

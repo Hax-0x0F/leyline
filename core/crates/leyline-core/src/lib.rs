@@ -25,6 +25,7 @@ mod layout;
 mod limits;
 mod markdown;
 pub mod model;
+mod query;
 mod reader;
 mod resolve;
 mod schema;
@@ -38,6 +39,7 @@ pub use archive::{ArchiveError, ArchiveSource};
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use layout::Expected;
 pub use limits::Limits;
+pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
     Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,
     SpaceInfo, Unresolved,

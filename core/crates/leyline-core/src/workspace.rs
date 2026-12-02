@@ -10,6 +10,7 @@ use crate::layout::Expected;
 use crate::limits::Limits;
 use crate::markdown;
 use crate::model::{Id, Kind, Object};
+use crate::query::Lookup;
 use crate::reader::{self, RawFile};
 use crate::resolve::{Index, LookupError, ResolvedResource, Resolver};
 use crate::source::{FolderSource, Source, SourceKind};
@@ -21,7 +22,8 @@ use crate::yaml::{self, Positions};
 pub struct Workspace {
     documents: Vec<Document>,
     problems: Vec<Diagnostic>,
-    index: Index,
+    pub(crate) index: Index,
+    pub(crate) lookup: Lookup,
     source: SourceKind,
 }
 
@@ -296,6 +298,7 @@ impl Workspace {
             documents: Vec::new(),
             problems: vec![problem],
             index: Index::new(&[]),
+            lookup: Lookup::default(),
             source: SourceKind::Archive,
         }
     }
@@ -312,10 +315,12 @@ impl Workspace {
             documents.push(document);
         }
         let index = Index::new(&documents);
+        let lookup = Lookup::new(&documents);
         Workspace {
             documents,
             problems,
             index,
+            lookup,
             source: source.kind(),
         }
     }

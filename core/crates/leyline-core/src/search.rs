@@ -60,8 +60,88 @@ fn shorten(text: &str) -> String {
     }
 }
 
+/// Where a piece of searched text is: a field of an object file, or a line
+/// of Markdown.
+enum Place<'a> {
+    /// A field, by its JSON Pointer.
+    Field(String),
+    /// A line of Markdown text, from 1, in a procedure (with its object
+    /// file) or in a note.
+    Line(u32, Option<&'a ObjectFile>),
+}
+
+/// One piece of text that the search looks at.
+struct Candidate<'a> {
+    place: Place<'a>,
+    text: &'a str,
+}
+
+/// The searchable fields of an object file, in the order they are reported.
+fn fields(file: &ObjectFile) -> Vec<Candidate<'_>> {
+    let mut candidates = Vec::new();
+    for field in TOP_FIELDS {
+        if let Some(text) = file.raw.get(field).and_then(Value::as_str) {
+            candidates.push(Candidate {
+                place: Place::Field(format!("/{field}")),
+                text,
+            });
+        }
+    }
+    if let Some(tags) = file.raw.get("tags").and_then(Value::as_array) {
+        for (index, tag) in tags.iter().enumerate() {
+            if let Some(text) = tag.as_str() {
+                candidates.push(Candidate {
+                    place: Place::Field(format!("/tags/{index}")),
+                    text,
+                });
+            }
+        }
+    }
+    if let Some(access) = file.raw.get("access").and_then(Value::as_array) {
+        for (index, entry) in access.iter().enumerate() {
+            for field in ACCESS_FIELDS {
+                if let Some(text) = entry.get(field).and_then(Value::as_str) {
+                    candidates.push(Candidate {
+                        place: Place::Field(format!("/access/{index}/{field}")),
+                        text,
+                    });
+                }
+            }
+        }
+    }
+    candidates
+}
+
+/// The lines of Markdown text, numbered from `first_line`.
+fn lines<'a>(
+    text: &'a str,
+    first_line: u32,
+    file: Option<&'a ObjectFile>,
+    candidates: &mut Vec<Candidate<'a>>,
+) {
+    for (offset, line) in text.lines().enumerate() {
+        let number = first_line.saturating_add(u32::try_from(offset).unwrap_or(u32::MAX));
+        candidates.push(Candidate {
+            place: Place::Line(number, file),
+            text: line,
+        });
+    }
+}
+
+/// The words of a query: folded, split at white space, each once, in the
+/// order of their first use.
+fn words(query: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for word in fold(query).split_whitespace() {
+        if !words.iter().any(|w| w == word) {
+            words.push(word.to_owned());
+        }
+    }
+    words
+}
+
 struct Searcher {
-    query: String,
+    words: Vec<String>,
     limit: usize,
     results: SearchResults,
 }
@@ -76,65 +156,26 @@ impl Searcher {
         true
     }
 
-    fn object(&mut self, document: &Document, file: &ObjectFile) -> bool {
-        let base = |pointer: &str, text: &str| Match {
-            file: document.path.clone(),
-            line: file.position(pointer).map(|p: Position| p.line),
-            space: document.space.clone(),
-            kind: file.kind.map(|k| k.as_str().to_owned()),
-            id: file.id().map(str::to_owned),
-            name: file.name().map(str::to_owned),
-            field: readable_path(pointer),
-            text: shorten(text),
-        };
-        let mut candidates: Vec<(String, &str)> = Vec::new();
-        for field in TOP_FIELDS {
-            if let Some(text) = file.raw.get(field).and_then(Value::as_str) {
-                candidates.push((format!("/{field}"), text));
-            }
-        }
-        if let Some(tags) = file.raw.get("tags").and_then(Value::as_array) {
-            for (index, tag) in tags.iter().enumerate() {
-                if let Some(text) = tag.as_str() {
-                    candidates.push((format!("/tags/{index}"), text));
+    fn found(document: &Document, candidate: &Candidate<'_>) -> Match {
+        match &candidate.place {
+            Place::Field(pointer) => {
+                let file = document.object_file();
+                Match {
+                    file: document.path.clone(),
+                    line: file
+                        .and_then(|f| f.position(pointer))
+                        .map(|p: Position| p.line),
+                    space: document.space.clone(),
+                    kind: file.and_then(|f| f.kind).map(|k| k.as_str().to_owned()),
+                    id: file.and_then(ObjectFile::id).map(str::to_owned),
+                    name: file.and_then(ObjectFile::name).map(str::to_owned),
+                    field: readable_path(pointer),
+                    text: shorten(candidate.text),
                 }
             }
-        }
-        if let Some(access) = file.raw.get("access").and_then(Value::as_array) {
-            for (index, entry) in access.iter().enumerate() {
-                for field in ACCESS_FIELDS {
-                    if let Some(text) = entry.get(field).and_then(Value::as_str) {
-                        candidates.push((format!("/access/{index}/{field}"), text));
-                    }
-                }
-            }
-        }
-        for (pointer, text) in candidates {
-            if fold(text).contains(&self.query) && !self.push(base(&pointer, text)) {
-                return false;
-            }
-        }
-        if let Some(body) = &file.body {
-            return self.text(document, Some(file), &body.text, body.first_line);
-        }
-        true
-    }
-
-    fn text(
-        &mut self,
-        document: &Document,
-        file: Option<&ObjectFile>,
-        text: &str,
-        first_line: u32,
-    ) -> bool {
-        for (offset, line) in text.lines().enumerate() {
-            if !fold(line).contains(&self.query) {
-                continue;
-            }
-            let number = first_line.saturating_add(u32::try_from(offset).unwrap_or(u32::MAX));
-            let found = Match {
+            Place::Line(number, file) => Match {
                 file: document.path.clone(),
-                line: Some(number),
+                line: Some(*number),
                 space: document.space.clone(),
                 kind: Some(
                     file.and_then(|f| f.kind)
@@ -144,9 +185,48 @@ impl Searcher {
                 id: file.and_then(ObjectFile::id).map(str::to_owned),
                 name: file.and_then(ObjectFile::name).map(str::to_owned),
                 field: "text".to_owned(),
-                text: shorten(line),
-            };
-            if !self.push(found) {
+                text: shorten(candidate.text),
+            },
+        }
+    }
+
+    /// Searches one document. Returns `false` when the limit is reached.
+    fn document(&mut self, document: &Document) -> bool {
+        let mut candidates = Vec::new();
+        match &document.content {
+            Content::Object(file) => {
+                candidates = fields(file);
+                if let Some(body) = &file.body {
+                    lines(&body.text, body.first_line, Some(file), &mut candidates);
+                }
+            }
+            Content::Note(text) => lines(text, 1, None, &mut candidates),
+            Content::Unreadable => {}
+        }
+        // Which candidates hold at least one word, and which words were
+        // found anywhere in the document.
+        let mut seen = vec![false; self.words.len()];
+        let mut hits = Vec::new();
+        for (position, candidate) in candidates.iter().enumerate() {
+            let text = fold(candidate.text);
+            let mut any = false;
+            for (word, seen) in self.words.iter().zip(seen.iter_mut()) {
+                if text.contains(word.as_str()) {
+                    *seen = true;
+                    any = true;
+                }
+            }
+            if any {
+                hits.push(position);
+            }
+        }
+        if !seen.iter().all(|s| *s) {
+            return true;
+        }
+        for position in hits {
+            if let Some(candidate) = candidates.get(position)
+                && !self.push(Self::found(document, candidate))
+            {
                 return false;
             }
         }
@@ -155,30 +235,47 @@ impl Searcher {
 }
 
 impl Workspace {
-    /// Finds `query` in names, ids, addresses, URLs, tags, notes and the text
-    /// of procedures. Returns at most `limit` matches. An empty query finds
-    /// nothing.
+    /// Finds the words of `query` in names, ids, addresses, URLs, tags,
+    /// notes and the text of procedures. Returns at most `limit` matches.
+    ///
+    /// The query is split into words at white space. A file matches when
+    /// every word is found somewhere in it, in any field or line, ignoring
+    /// case and Unicode form; each field or line of that file that holds at
+    /// least one of the words is a match. Matches are in path order, and
+    /// within a file in field and line order. An empty query finds nothing.
     #[must_use]
     pub fn search(&self, query: &str, limit: usize) -> SearchResults {
-        let query = fold(query.trim());
         let mut searcher = Searcher {
-            query,
+            words: words(query),
             limit,
             results: SearchResults::default(),
         };
-        if searcher.query.is_empty() {
+        if searcher.words.is_empty() {
             return searcher.results;
         }
         for document in self.documents() {
-            let more = match &document.content {
-                Content::Object(file) => searcher.object(document, file),
-                Content::Note(text) => searcher.text(document, None, text, 1),
-                Content::Unreadable => true,
-            };
-            if !more {
+            if !searcher.document(document) {
                 break;
             }
         }
         searcher.results
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::words;
+
+    #[test]
+    fn a_query_is_split_into_folded_words_each_once() {
+        assert_eq!(
+            words("  Router01   LAB\trouter01 lab "),
+            ["router01", "lab"]
+        );
+        assert_eq!(words("a\u{3000}b\nc"), ["a", "b", "c"]);
+        assert_eq!(words(""), Vec::<String>::new());
+        assert_eq!(words(" \t\n"), Vec::<String>::new());
+        // NFD and NFC forms of one word are the same word.
+        assert_eq!(words("e\u{301} \u{e9}"), ["\u{e9}"]);
     }
 }

@@ -520,6 +520,16 @@ impl Index {
         }
         index
     }
+
+    /// The positions of the documents whose `id` is `id`, as written.
+    pub(crate) fn with_id(&self, id: &str) -> &[usize] {
+        self.by_id.get(id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The position of the `space.yml` of a space folder, if it was read.
+    pub(crate) fn space_file(&self, folder: &str) -> Option<usize> {
+        self.space_files.get(folder).copied()
+    }
 }
 
 /// How a resolution treats a `location` that no object has.

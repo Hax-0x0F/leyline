@@ -39,14 +39,24 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::read_archive(bytes, &Limits)` | the same, for a `.leyline` file already in memory |
 | `Workspace::read(&dyn Source, &Limits)` | reads a workspace from any source |
 | `Workspace::check()` | returns a `Report`: every problem, sorted by file and line |
-| `Workspace::search(query, limit)` | returns `SearchResults` |
+| `Workspace::search(query, limit)` | returns `SearchResults`; every word of the query must match ([Search](#search)) |
 | `Workspace::documents()` | every file read, as a `Document` with its space, kind and content |
+| `Workspace::document(path)` | the document at this path, exactly as written |
+| `Workspace::document_with_id(id)` | the document with this id, if exactly one has it |
+| `Workspace::spaces()`, `space_file(folder)`, `space_documents(folder)` | the space folders, a space's `space.yml`, and every file of a space |
+| `Workspace::notes(folder)`, `front_page(folder)` | a space's notes, and its front page |
+| `Workspace::space_procedures(folder)`, `shared_procedures()` | a space's procedure files, or the shared ones |
+| `Workspace::resource_procedures(&document)` | the procedures that apply to a resource ([Queries](#queries)) |
+| `Workspace::events()`, `space_events(folder)`, `resource_events(id)` | events as `EventFile`s (the event and its file), newest first |
+| `Document::title()`, `is_note()`, `is_procedure()`, `is_front_page()` | what a person calls the file, and what it is |
+| `Procedure::applies_to_resource(id, platform)` | whether a procedure names a resource or its platform |
 | `Workspace::identity()` | the workspace id and name from `leyline.yml` |
 | `Workspace::find_resource(query)` | the id of the resource with this id, or with a name that only one resource has |
 | `Workspace::resolve_resource(&id)` | a `ResolvedResource`: what each access entry uses, and where each value comes from |
 | `check_file(name, bytes, &Limits)` | checks one object file on its own, without references |
 | `ResolvedAccess`, `Resolved<T>`, `Place` | one access entry; each value is `Set` with its `Place`, `NotSet` or `Unknown` |
-| `Report` | `problems`, file counts, `unreadable`, `source`, `errors()`, `warnings()`, `passed()`, `read_only()`, `read_only_reasons()`, `refused()` |
+| `Report` | `problems`, file counts, `unreadable`, `source`, `errors()`, `warnings()`, `passed()`, `read_only()`, `read_only_reasons()`, `refused()`, `counts_by_file()`, `problems_in_file(path)`, `problems_in_space(folder)` |
+| `ProblemsByFile`, `ProblemCounts` | errors and warnings counted once by file, with totals for a file, a space and everything outside the spaces |
 | `ReadOnly` | why a workspace would open read-only: `Refused`, `NewerSchema` or `NotRead`, with `as_str()` |
 | `Diagnostic` | `code`, `file`, `line`, `column`, `pointer`, `message`, `hint`, `related` |
 | `Code` | the stable problem codes below, with `as_str()` and `severity()` |
@@ -100,6 +110,34 @@ each field, such as a resolved host, port, route and login.
 A workspace indexes its objects by id once, when it is read, so
 `find_resource` and `resolve_resource` do not read through the whole
 workspace again on each call.
+
+### Queries
+
+What a shell shows of a workspace comes from these rules, so every shell
+shows the same thing. Indexes by path, by space folder and of events are
+built once, when the workspace is read.
+
+- **Documents** are found by their exact path, with `/` between parts. `document_with_id` answers only when exactly one file has the id, because a broken workspace can have the same id twice. The lists of a space are in the workspace's order (path order within each folder), and include files with errors.
+- **Spaces** are the folders under `spaces/` that hold at least one file that was read. A space without a readable `space.yml` is still listed, with `space_file` `None`.
+- **Front page:** a space's `notes/README.md`, exactly so spelled ([data model](../docs/data-model.md#rules)). `notes(folder)` includes it; `Document::is_front_page` tells it apart.
+- **Titles:** a note's title is the text of its first level-1 ATX heading (`#` and a space) that is not in a fenced code block or indented code, with closing `#` removed, as CommonMark reads it: a tab moves to the next multiple of four columns, and a fence closes only with the same character, at least as many, and nothing after it. An object's title is its `name`, or a procedure's `title`, as written, also in a file with errors. Otherwise, and for a file that cannot be read, it is the file name without its extension.
+- **Procedures of a resource:** the procedures of its space, then the shared ones, that name it in `applies_to.resources` or name its `platform` in `applies_to.platforms`, exactly as written. A procedure or resource whose file has errors takes no part, and `applies_to.versions` and `applies_to.tags` do not narrow the list. Each group is in the workspace's order.
+- **Events:** only events that pass their checks, newest first. `noticed` is a date (`YYYY-MM-DD`), so text order is date order, and events of one day are in path order. `resource_events(id)` is every event whose `resource` is the id, in any space, also when the id is not unique or the event is in the wrong space, which `check` reports.
+- **Problems by file:** `Report::counts_by_file` counts each problem once, by its file. A space's total holds its folder and every file in it. Everything else, including problems with no file, is outside the spaces. Count once and keep the result: each call goes through every problem.
+
+These answers borrow from the workspace, so a binding copies what it shows,
+as the [FFI adapter](crates/leyline-ffi/README.md) does.
+
+### Search
+
+`Workspace::search` looks in names, titles, ids, addresses, network ranges,
+tags, access entry ids, labels, hosts and URLs, notes, and procedure text,
+as written, so it also finds objects in files with errors.
+
+- The query is split into **words** at white space. Each word counts once, whatever its case, so `router router` is `router`. A query with no words finds nothing.
+- **Every word must be found in the same file,** in any of those fields or lines, and in any order. Words in different files never combine. Matching ignores case and Unicode form (NFC), and a word matches any part of a value, so `rout` finds `router01`.
+- **Each field or line of a matching file that holds at least one word is a match.** Matches are in path order, and within a file in field order, then line order, and stop at the limit, with `truncated` set.
+- A phrase is not kept together: `last handshake` also finds a file with the two words on different lines. There is no limit on the number of words. The time grows with the number of different words and the size of the text.
 
 ### Reading through a source
 
@@ -209,17 +247,18 @@ Procedure sections are level-2 headings that start with "When to use",
 
 ```text
 leyline check [--json] <path>
-leyline search [--json] [--limit <n>] <path> <query>
+leyline search [--json] [--limit <n>] <path> <word>...
 leyline show [--json] <path> <resource>
 ```
 
 `path` is a workspace folder, or a `.leyline` file (by its extension). A
 folder whose name ends in `.leyline` is still read as a folder. `check` also
 takes one `.yml` or `.md` object file, which
-is checked on its own without references to other files. `search` finds text
-in names, titles, ids, addresses, network ranges, tags, access entry ids,
-labels, hosts and URLs, notes, and procedure text. It ignores case and Unicode
-form, and shows at most `--limit` matches (200 by default). `show` lists the
+is checked on its own without references to other files. `search` finds files
+that have every word, as [above](#search): the words can be separate
+arguments or one quoted argument, which is the same. It shows at most
+`--limit` matches (200 by default), and `query` in its JSON output is the
+words joined by one space. `show` lists the
 access entries of one resource, named by its id or by a name that only one
 resource of the workspace has, exactly as written. For each entry it shows the
 host, port, route and login (a `web` entry: URL, route and login), and where
@@ -450,11 +489,12 @@ read (`Code::refuses_archive`).
 - unit tests in each module;
 - `tests/examples.rs`: every valid schema example passes, and every invalid one fails with the one code listed for it;
 - `tests/workspace.rs`: the fixture workspaces, search, and a source in memory;
+- `tests/queries.rs`: documents by path and by space, front pages and titles, procedures and events of a resource, problems by file, and search with several words, on the `queries` fixture with duplicate and missing ids, files with errors, unknown files and an event in the wrong space;
 - `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, every reference that does not resolve on `inheritance-broken`, and the
   checks of inherited values behind a location that does not resolve on `inheritance-check`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
-- `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, and terminal control characters;
+- `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 
 Fixtures are synthetic: made-up UUIDs, `example.com` and the documentation

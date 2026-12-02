@@ -616,8 +616,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             + (workspace.writing.gitWorkingTree
                 ? LN("Others see that it was deleted after a commit and push.")
                 : LN("Anyone with access to this folder may see that it was deleted at once."))
-        let move = alert.addButton(withTitle: LN("Move to Trash"))
-        move.hasDestructiveAction = true
+        // A deliberately chosen action, and one that the Trash can undo: not
+        // styled as destructive (HIG, Alerts, release 2026-09-27).
+        alert.addButton(withTitle: LN("Move to Trash"))
         let cancel = alert.addButton(withTitle: LN("Cancel"))
         cancel.keyEquivalent = "\u{1b}"
         guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }

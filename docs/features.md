@@ -126,3 +126,15 @@ vault. Together they must cover:
 - Personal and shared vaults, including KeePass databases that are generated and ones that are edited by hand.
 - Existing infrastructure-as-code stays the source of truth for configuration. Leyline links to it and never becomes a second place to change it. A procedure can say that the change belongs there.
 - Inventory is imported or generated from what exists, not typed in twice.
+
+**Escalation from end-user support** (decided on 2026-12-02): a person in
+support handles a user's problem, such as a printer, a login or a share. When
+the cause is in the infrastructure, such as DHCP, a VPN, permissions on a file
+server, a domain controller or a router, the work moves to a server or network
+device. There Leyline opens the right connection and shows the resource's
+notes and history, and Claude can help with the diagnosis. A thread can start
+from the task in the tracker, and a summary goes back to that task after a
+person approves its exact content.
+
+- Leyline is not a ticketing system or a helpdesk. It does not connect to or manage the end user's computer, and offers no remote support for end users.
+- Leyline is not a device management (MDM) system either. An MDM's admin panel or server is an ordinary resource that a person opens and configures through Leyline, like any other web panel or server.

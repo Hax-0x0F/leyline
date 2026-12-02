@@ -1,11 +1,11 @@
 # RDP clients: FreeRDP and IronRDP
 
-Which RDP client library will Leyline use? [ADR 0008](adr/0008-sessions-and-routes.md#sessions)
-(proposed) compares FreeRDP and IronRDP in a helper process
-([prototype 6](prototypes.md#6-rdp-and-helper-isolation)), with an external
-program as the fallback. This document collects the facts for that choice.
-**It decides nothing.** The [recommendation](#recommendation) at the end is a
-proposal for the maintainer.
+Which RDP client library will Leyline use? This document compared FreeRDP and
+IronRDP against the maintainer's requirements. **The maintainer chose FreeRDP 3
+on 2026-12-02** ([decision](#decision-2026-12-02)), recorded in
+[ADR 0008](adr/0008-sessions-and-routes.md#sessions), which stays proposed.
+IronRDP is not pursued. Its facts stay here as the comparison that led to the
+choice. [Prototype 6](prototypes.md#6-rdp-and-helper-isolation) tests FreeRDP.
 
 All facts were checked on **2026-12-02**, from the projects' source at the
 named tag or commit, their changelogs, READMEs and release notes, the GitHub
@@ -82,8 +82,10 @@ part of the system, so Leyline ships no decoder. On Linux, the choices are
 FFmpeg from the distribution or Flatpak runtime, or Cisco's OpenH264 binary
 loaded at runtime. Cisco's patent licence covers only its own binary; a build
 from source does not get it (IronRDP's `ironrdp-egfx` README and
-`THIRD_PARTY_NOTICES`). How each Linux package gets a decoder is open and
-belongs with [ADR 0007](adr/0007-platforms-and-packaging.md).
+`THIRD_PARTY_NOTICES`). **Decided on 2026-12-02:** H.264 comes from the same
+place as the package: the Flatpak runtime's codec extensions in a Flatpak, and
+the system FFmpeg in an RPM ([ADR 0007](adr/0007-platforms-and-packaging.md)).
+Prototypes 6 and 7 check that it is available and what its licence allows.
 
 ## 3. Very poor links
 
@@ -173,10 +175,11 @@ so this is Leyline's own design, the same for both libraries:
 - **GNOME:** a shared memory buffer (for example memfd) mapped in the shell and given to `GdkMemoryTextureBuilder`, which accepts an update region (GTK 4.16). `GdkDmabufTextureBuilder` (4.14) can follow if a decoder produces DMA buffers.
 - **KDE:** a `QImage` built over the mapped buffer, as KRDC does over its own buffer. `QRhi` has no compatibility guarantee.
 
-**Language.** FreeRDP's helper is C, or Rust over a C binding that Leyline
-writes and maintains. IronRDP fits a Rust helper directly, and its core does
-no I/O. Either way the helper talks to the core over IPC, so the core's API
-does not depend on the choice.
+**Language.** A FreeRDP helper is C, or Rust over a C binding. IronRDP would
+have fitted a Rust helper directly. **Decided on 2026-12-02:** the helper is
+written in Rust, with Leyline's own binding to the part of FreeRDP's C API
+that it uses. The helper talks to the core over IPC, so the core's API does
+not depend on FreeRDP.
 
 ## Licences, maintenance and security
 
@@ -208,21 +211,25 @@ Nothing else seemed worth adding to prototype 6.
 
 ## Not established
 
-- How either library behaves on a very poor link: no published measurements.
+- How FreeRDP behaves on a very poor link: no published measurements.
 - Whether changing FreeRDP's clipboard mask during a session is safe across threads, and what happens to drive requests in flight after removal.
 - Whether FreeRDP's "Gfx runtime scale" (3.34.0) changes anything else at runtime.
-- When IronRDP releases its macOS clipboard backend, and whether Linux file transfer is planned.
 - Which RDP stack Remote Desktop Manager uses on macOS and Linux. A forum post by a Devolutions developer, not official documentation, calls FreeRDP the most complete stack and IronRDP a long-term goal on all platforms.
-- How each Linux package gets an H.264 decoder ([ADR 0007](adr/0007-platforms-and-packaging.md)).
+- Whether the Flatpak runtime's codec extensions and the system FFmpeg on Fedora provide H.264 decoding, and under which licence (prototypes 6 and 7).
 - NVD severities for FreeRDP's CVEs; the counts above are from GitHub's own ratings.
 - A written ABI policy for FreeRDP 3.x.
 
-## Recommendation
+## Decision (2026-12-02)
 
-> **Recommendation, not a decision.** The maintainer decides, after prototype 6.
+The maintainer decided, on the facts above. ADR 0008 records it and stays
+proposed; prototype 6 still has to pass.
 
-1. **Use FreeRDP 3.x as the first candidate**, in a helper process for all three shells. It meets requirements 1 to 3 today: file transfer both ways on macOS and Linux, VideoToolbox on macOS, every GFX codec, a full set of quality options, a complete RD Gateway and auto-reconnect.
-2. **Requirement 4 looks possible with either library**, because frames and input pass through the helper and the clipboard and drives can be stopped without reconnecting. The helper must enforce this in its own code, and prototype 6 must prove it.
-3. **Keep IronRDP as the second candidate, not the fallback.** Its safety record and Rust core fit Leyline, but today it has no Linux clipboard files, an unreleased macOS clipboard, software-only H.264 on macOS and Linux, a gateway without reconnection, and APIs that break often. Check it again when its next release appears.
-4. **Prototype 6 runs FreeRDP through every case, and IronRDP through the cases where it could match**: clipboard text and images, GFX and AVC on a poor link, redirection off and frame hand-off. The fallback stays an external program, for a person only.
-5. **Plan for FreeRDP's security pace:** follow its releases closely, keep the helper isolated, and turn off the channels and codecs that Leyline does not use.
+1. **FreeRDP 3 only**, in a helper process for all three shells. It meets requirements 1 to 3 today: file transfer both ways on macOS and Linux, VideoToolbox on macOS, every GFX codec, a full set of quality options, a complete RD Gateway and auto-reconnect. **An external program is the fallback, for a person only**: Claude neither sees nor controls it.
+2. **IronRDP is not pursued.** Its safety record and Rust core fit Leyline, but at the time of the comparison it had no Linux clipboard files, an unreleased macOS clipboard, software-only H.264 on macOS and Linux, a gateway without reconnection, and APIs that break often.
+3. **The helper is written in Rust**, with Leyline's own binding to the part of FreeRDP's C API that it uses.
+4. **H.264 comes from the same place as the package:** the Flatpak runtime's codec extensions in a Flatpak, the system FFmpeg in an RPM, and VideoToolbox on macOS. Prototypes 6 and 7 check availability and licences.
+5. **Requirement 4 depends on prototype 6:** the helper stops the clipboard and removes drives in its own code, without reconnecting, before Claude's control starts.
+
+What follows from the facts, not decided separately: Leyline follows FreeRDP's
+releases closely, keeps the helper isolated, and turns off the channels and
+codecs that it does not use.

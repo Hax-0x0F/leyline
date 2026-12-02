@@ -236,16 +236,18 @@ only Kerberos or certificates fail, that method stays off on that platform.
 
 ## 6. RDP and helper isolation
 
-Compare FreeRDP and IronRDP for login, gateway, display scaling, clipboard and
-reconnection. Crash the helper. From RDP and connector helpers, try to read
-other secrets, files and sockets and to reach other hosts. Use Seatbelt on
-macOS, where `sandbox-exec` is marked deprecated, and bubblewrap with seccomp
-on Linux.
+Test FreeRDP 3 in Leyline's Rust helper, which uses its own binding to
+FreeRDP's C API (decided on 2026-12-02, [RDP clients](rdp-clients.md#decision-2026-12-02)),
+for login, gateway, display scaling, clipboard and reconnection. Crash the
+helper. From RDP and connector helpers, try to read other secrets, files and
+sockets and to reach other hosts. Use Seatbelt on macOS, where `sandbox-exec`
+is marked deprecated, and bubblewrap with seccomp on Linux.
 
-The facts behind these tests, and a recommendation, are in
-[RDP clients](rdp-clients.md). Run every case with FreeRDP, and with IronRDP
-where its released crates support the feature. Record the version, build
-options and H.264 decoder of each library, the shell, and the server. Use
+Record the FreeRDP version and build options, the H.264 decoder, the shell,
+the package, and the server. H.264 comes from the package's own source:
+VideoToolbox on macOS, the Flatpak runtime's codec extensions in a Flatpak,
+and the system FFmpeg in an RPM. Check that each is available, and record its
+licence and the codecs it decodes. Use
 Windows on KVM ([testing](testing.md)), and gnome-remote-desktop or FreeRDP's
 shadow server as a second server on Linux. The helper decodes into its own
 buffer, and each shell draws it: an `IOSurface` on macOS, shared memory with a
@@ -268,8 +270,20 @@ buffer, and each shell draws it: an `IOSurface` on macOS, shared memory with a
 - **Frames and input for Claude:** read frames from the helper's buffer while the tab is visible, in the background and in a hidden window. Send clicks and keys from the helper while the user also types, and check that the user's input wins. The control tests themselves are in [prototype 10](#10-views-consoles-and-waking-up-gates-adr-0012).
 - **Helper:** crash the helper during a file copy, during H.264 decoding and while Claude controls the tab. The app survives, the tab shows that the session ended, and control stops.
 
-**Pass:** one library meets requirements 1 to 4 on every shell in its phase,
-with numbers on the very poor profiles that the maintainer accepts before the
+**Pass criteria for the link profiles (proposed, not yet accepted by the
+maintainer).** Measured in a 1280 × 720 session, with the minimum settings on
+the Very poor and Minimum profiles:
+
+| Profile | Key to echo (median, 95th percentile) | Frames per second while scrolling | Usable |
+|---|---|---|---|
+| None (lab network) | under 50 ms, under 100 ms | 30 or more | yes |
+| Poor | under 250 ms, under 500 ms | 15 or more | yes: typing, reading and clicking work without errors |
+| Very poor | under 700 ms, under 1.5 s | 5 or more | yes: changed text is readable within 3 s, and no input is lost |
+| Minimum | under 1.5 s, under 3 s | 1 or more | yes, slowly: the session stays connected for 15 minutes, a click lands where it was aimed, and no input is lost |
+| Outage | | | the session comes back within 30 s after the link returns, with one ARC cookie and no password attempt, or says that it cannot |
+
+**Pass:** FreeRDP meets requirements 1 to 4 on every shell in its phase, and
+the link profiles meet the criteria that the maintainer accepts before the
 test. The app survives, and nothing outside the helper's scope is reachable.
 **Fallback:** an external RDP program, for a person only: Claude neither sees
 nor controls it. If only the redirection switch fails, Claude's control needs
@@ -288,6 +302,7 @@ enforcing.
 - **Access to the host:** check the route and peer checks, the user's own `claude`, the SSH agent, the Secret Service, KeePass files, `bw`, the web engine and RDP. Record every permission, what each one allows, and which programs run outside the package.
 - **Claude Code's sandbox:** it must work in full, without any setting that weakens it.
 - **Flatpak:** read the exact documentation for running host commands, and test what the app could run on the host. Record that this access is not a security boundary.
+- **H.264 for RDP:** check that the Flatpak runtime's codec extensions, and the system FFmpeg for the RPM, decode H.264 for FreeRDP ([RDP clients](rdp-clients.md#decision-2026-12-02)). Record where each comes from and its licence, and what the app does when none is installed.
 - Test each shell's package on its own desktop. It must not bring in the other shell's toolkit.
 
 **Pass:** one documented path per system supports every feature in its phase,

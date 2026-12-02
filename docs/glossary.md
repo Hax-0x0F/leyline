@@ -210,7 +210,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Redirection
 
-- **PL:** undecided. Candidates: *Przekierowanie*, the usual word in RDP clients, and *Udostępnianie urządzeń*, which says what the user shares.
+- **PL:** Przekierowanie (decided)
 - **Is:** what an RDP session shares between this computer and the remote one: the clipboard, drives, printers, smart cards, audio and other devices. It is off before Claude controls the session.
 - **Is not:** a route, or the server redirecting a connection to another host.
 - **ADR:** [0012](adr/0012-shared-views.md#using-a-web-panel-or-console); facts in [RDP clients](rdp-clients.md#4-claudes-viewing-and-control)

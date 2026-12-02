@@ -23,7 +23,7 @@ or documentation. Nothing here comes from decompiling.
 | | Sign in with Google on web panels, with the sign-in shared within one space and never across spaces | Not researched | Phase 3, by the approach that prototype 4 selects ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)) |
 | | Sign out of a space's web sign-ins in one command | Not researched | Phase 3 |
 | | Terminal (SSH) | Seen | Phase 3 |
-| | RDP | Seen | Phase 3, embedded if prototype 6 passes, otherwise external |
+| | RDP | Seen | Phase 3, embedded with FreeRDP 3 if prototype 6 passes, otherwise an external program for a person only |
 | | WinBox | Check | Phase 3, external program |
 | | VNC | Seen | Phase 6 |
 | | File transfer | Seen | Phase 6 |

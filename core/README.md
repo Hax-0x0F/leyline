@@ -154,7 +154,7 @@ as the [FFI adapter](crates/leyline-ffi/README.md) does.
 ### Search
 
 `Workspace::search` looks in names, titles, ids, addresses, network ranges,
-tags, access entry ids, labels, hosts and URLs, notes, and procedure text,
+tags, access entry ids, labels, protocols, hosts and URLs, notes, and procedure text,
 as written, so it also finds objects in files with errors.
 
 - The query is split into **words** at white space. Each word counts once, whatever its case, so `router router` is `router`. A query with no words finds nothing.

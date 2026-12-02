@@ -52,7 +52,9 @@ pub const MAX_WORDS: usize = 32;
 /// Fields searched at the top level of an object.
 const TOP_FIELDS: [&str; 5] = ["id", "name", "title", "address", "cidr"];
 /// Fields searched in each access entry.
-const ACCESS_FIELDS: [&str; 4] = ["id", "label", "host", "url"];
+/// The protocol is searched so that "pve ssh" finds a resource whose SSH
+/// entry has another id (ADR 0020, command palette).
+const ACCESS_FIELDS: [&str; 5] = ["id", "label", "protocol", "host", "url"];
 const MAX_TEXT: usize = 160;
 
 /// Whether a character is a Unicode `Default_Ignorable_Code_Point`

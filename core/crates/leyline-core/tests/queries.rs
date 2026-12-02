@@ -633,3 +633,21 @@ fn lines_are_counted_the_same_for_cr_only_files() {
         "Mac"
     );
 }
+
+#[test]
+fn an_access_entry_is_found_by_its_protocol() {
+    let (_dir, workspace) = temp_workspace(&[(
+        "spaces/s/resources/pve.yml",
+        "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000b1\nname: pve\ntype: device\naccess:\n  - id: shell\n    protocol: ssh\n    host: 192.0.2.30\n",
+    )]);
+    assert_eq!(
+        found(&workspace, "pve ssh"),
+        [
+            ("spaces/s/resources/pve.yml".to_owned(), "name".to_owned()),
+            (
+                "spaces/s/resources/pve.yml".to_owned(),
+                "access[0].protocol".to_owned()
+            ),
+        ]
+    );
+}

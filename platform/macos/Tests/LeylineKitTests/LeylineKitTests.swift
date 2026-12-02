@@ -296,3 +296,37 @@ func openExample() throws -> OpenWorkspace {
         #expect(items.first?.target == .document(path: "spaces/a/notes/pl.md"))
     }
 }
+
+@Suite struct WideTableTests {
+    /// The reviewer's note: one table with 100,000 columns (about 890 KB).
+    static let wide: String = {
+        let n = 100_000
+        let header = "|" + (0..<n).map { "c\($0)" }.joined(separator: "|") + "|"
+        let delimiter = "|" + String(repeating: "-|", count: n)
+        let row = "|" + String(repeating: "x|", count: n)
+        return "# Wide\n\n\(header)\n\(delimiter)\n\(row)\n"
+    }()
+
+    @Test func columnsAreCappedAndCellsCount() {
+        #expect(Self.wide.utf8.count > 800_000)
+        let start = Date()
+        let limited = Markdown.parse(Self.wide, maxBlocks: 5_000)
+        #expect(Date().timeIntervalSince(start) < 5)
+        #expect(limited.columnsCut)
+        guard case let .table(header, rows)? = limited.blocks.last else { Issue.record("no table"); return }
+        #expect(header.count == Markdown.maxColumns)
+        #expect(rows.allSatisfy { $0.count == Markdown.maxColumns })
+    }
+
+    @Test func cellsCountAgainstTheBudget() {
+        let row = "|" + String(repeating: "x|", count: 10)
+        let table = "|" + String(repeating: "h|", count: 10) + "\n|" + String(repeating: "-|", count: 10) + "\n"
+            + Array(repeating: row, count: 100).joined(separator: "\n")
+        let limited = Markdown.parse(table, maxBlocks: 50)
+        guard case let .table(_, rows)? = limited.blocks.first else { Issue.record("no table"); return }
+        // 1 part for the table, 10 for the header, 10 for each row.
+        #expect(rows.count == 3)
+        #expect(limited.truncated)
+        #expect(!limited.columnsCut)
+    }
+}

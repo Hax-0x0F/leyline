@@ -35,6 +35,20 @@ enum MarkdownText {
         }
     }
 
+    /// A font with bold or italic added. NSFontDescriptor is safe off the
+    /// main thread; NSFontManager is not documented to be.
+    static func styled(_ font: NSFont, bold: Bool = false, italic: Bool = false) -> NSFont {
+        guard bold || italic else { return font }
+        var traits = font.fontDescriptor.symbolicTraits
+        if bold { traits.insert(.bold) }
+        if italic { traits.insert(.italic) }
+        return NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font
+    }
+
+    /// Cell text longer than this is measured by its start only: a column is
+    /// at most 260 points wide anyway.
+    static let measuredCellLength = 80
+
     static func paragraph(indent: CGFloat, first: CGFloat? = nil, before: CGFloat = 0, after: CGFloat = 8, tabs: [CGFloat] = []) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.headIndent = indent
@@ -49,12 +63,10 @@ enum MarkdownText {
     /// Inline Markdown with a base font and colour.
     static func inline(_ markdown: String, font: NSFont, color: NSColor = .labelColor, paragraph: NSParagraphStyle) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let manager = NSFontManager.shared
         for run in Inline.runs(markdown) {
             var f = font
             if run.code { f = .monospacedSystemFont(ofSize: font.pointSize * 0.95, weight: .regular) }
-            if run.strong { f = manager.convert(f, toHaveTrait: .boldFontMask) }
-            if run.emphasis { f = manager.convert(f, toHaveTrait: .italicFontMask) }
+            f = styled(f, bold: run.strong, italic: run.emphasis)
             var attributes: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: color, .paragraphStyle: paragraph]
             if run.strikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let url = run.link {
@@ -131,11 +143,11 @@ enum MarkdownText {
                     }
                 }
             case let .table(header, rows):
-                let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+                let bold = styled(body, bold: true)
                 var widths = Array(repeating: CGFloat(0), count: header.count)
                 for row in [header] + rows {
                     for (c, cell) in row.enumerated() where c < widths.count {
-                        let w = (Inline.plain(Inline.runs(cell)) as NSString).size(withAttributes: [.font: bold]).width
+                        let w = (String(cell.prefix(measuredCellLength)) as NSString).size(withAttributes: [.font: bold]).width
                         widths[c] = max(widths[c], min(w, 260))
                     }
                 }
@@ -211,6 +223,10 @@ enum MarkdownText {
             }
         }
         let parsed = Markdown.parse(document.markdown, maxBlocks: maxBlocks)
+        if parsed.columnsCut {
+            out.append(plain(Lf("A table has more than %lld columns, so only its first %lld are shown.", Markdown.maxColumns, Markdown.maxColumns) + "\n",
+                             font: body, color: .systemOrange, paragraph: paragraph(indent: 0, before: 6, after: 10)))
+        }
         if parsed.truncated {
             out.append(plain(Lf("This note is long, so Leyline shows only its first %lld parts. Open the file in another editor to read the rest.", maxBlocks) + "\n",
                              font: body, color: .systemOrange, paragraph: paragraph(indent: 0, before: 6, after: 10)))

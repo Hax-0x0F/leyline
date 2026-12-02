@@ -34,6 +34,9 @@ public struct MarkdownDocument: Equatable, Sendable {
     public var blocks: [MarkdownBlock]
     /// Whether blocks were left out because of the limit.
     public var truncated: Bool
+    /// Whether a table had more than `Markdown.maxColumns` columns, so the
+    /// rest were left out.
+    public var columnsCut = false
 }
 
 public enum Markdown {
@@ -50,13 +53,20 @@ public enum Markdown {
     public static func parse(_ text: String, maxBlocks: Int) -> MarkdownDocument {
         var limiter = Limiter(budget: maxBlocks)
         let blocks = limiter.limit(parse(text))
-        return MarkdownDocument(blocks: blocks, truncated: limiter.truncated)
+        return MarkdownDocument(blocks: blocks, truncated: limiter.truncated, columnsCut: limiter.columnsCut)
     }
 
-    /// Keeps blocks while a budget lasts.
+    /// The most columns of a table that are shown. Each column is a tab stop
+    /// in the reading view, and a paragraph with very many tab stops takes
+    /// TextKit minutes to lay out.
+    public static let maxColumns = 32
+
+    /// Keeps blocks while a budget lasts. A table costs one part per cell,
+    /// header included, so one wide table cannot use up more than a long note.
     struct Limiter {
         var budget: Int
         var truncated = false
+        var columnsCut = false
 
         mutating func limit(_ blocks: [MarkdownBlock]) -> [MarkdownBlock] {
             var kept: [MarkdownBlock] = []
@@ -81,10 +91,20 @@ public enum Markdown {
                     }
                     kept.append(.list(ordered: ordered, start: start, items: keptItems))
                 case let .table(header, rows):
-                    let room = max(0, budget)
-                    if rows.count > room { truncated = true }
-                    budget -= min(rows.count, room)
-                    kept.append(.table(header: header, rows: Array(rows.prefix(room))))
+                    let columns = min(header.count, Markdown.maxColumns)
+                    if header.count > columns { columnsCut = true }
+                    let cut = { (row: [String]) in Array(row.prefix(columns)) }
+                    budget -= min(budget, columns)
+                    var keptRows: [[String]] = []
+                    for row in rows {
+                        guard budget >= columns else {
+                            truncated = true
+                            break
+                        }
+                        budget -= columns
+                        keptRows.append(cut(row))
+                    }
+                    kept.append(.table(header: cut(header), rows: keptRows))
                 default:
                     kept.append(block)
                 }

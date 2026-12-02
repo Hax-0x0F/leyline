@@ -389,6 +389,22 @@
         }
       }
     },
+    "A table has more than %lld columns, so only its first %lld are shown.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A table has more than %lld columns, so only its first %lld are shown."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabela ma więcej niż %lld kolumn, więc widać tylko pierwsze %lld."
+          }
+        }
+      }
+    },
     "About %@": {
       "localizations": {
         "en": {

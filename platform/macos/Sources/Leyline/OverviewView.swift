@@ -25,7 +25,7 @@ struct OverviewView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         if let frontPage {
                             MarkdownView(document: frontPage)
-                            if frontPage.truncated {
+                            if frontPage.truncated || frontPage.columnsCut {
                                 HStack {
                                     Text(L("The front page continues."))
                                         .foregroundStyle(.secondary)

@@ -72,6 +72,35 @@ import Testing
         #expect(s.string == "https://example.com/docs (https://attacker.example.net/)")
     }
 
+    /// A table with 100,000 columns is built quickly, says that it was cut,
+    /// and gives TextKit no paragraph with more tab stops than columns shown.
+    @Test func aVeryWideTableIsCut() {
+        let n = 100_000
+        let markdown = "# Wide\n\n|" + (0..<n).map { "c\($0)" }.joined(separator: "|") + "|\n|"
+            + String(repeating: "-|", count: n) + "\n|" + String(repeating: "x|", count: n) + "\n"
+        let document = ReadingDocument(
+            reference: DocumentRef(path: "spaces/a/notes/wide.md", space: "a", kind: .note, title: "wide"),
+            markdown: markdown, firstLine: 1, procedure: nil, problems: []
+        )
+        let start = Date()
+        let built = MarkdownText.document(document, maxBlocks: ReadingViewController.maxBlocks)
+        #expect(Date().timeIntervalSince(start) < 5)
+        let text = built.text
+        var most = 0
+        text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            most = max(most, (value as? NSParagraphStyle)?.tabStops.count ?? 0)
+        }
+        #expect(most < Markdown.maxColumns)
+        #expect(text.string.contains("32"))
+    }
+
+    @Test func boldAndItalicFontsComeFromDescriptors() {
+        let bold = MarkdownText.styled(MarkdownText.body, bold: true)
+        let italic = MarkdownText.styled(MarkdownText.body, italic: true)
+        #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
+        #expect(italic.fontDescriptor.symbolicTraits.contains(.italic))
+    }
+
     /// A note at the core's size limit is cut, and building it stays fast.
     @Test func aLargeNoteIsLimited() {
         let markdown = String(repeating: "A short paragraph of text.\n\n", count: 38_000)

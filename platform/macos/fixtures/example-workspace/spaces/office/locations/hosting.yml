@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: location
+id: eeeeeeee-0000-4000-8000-000000000042
+name: Hosting provider
+description: Two servers rented from a hosting provider. Reach them through the bastion.
+defaults:
+  ssh:
+    port: 2201
+    route: eeeeeeee-0000-4000-8000-000000000046

@@ -1,0 +1,12 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-000000000028
+resource: eeeeeeee-0000-4000-8000-000000000023
+noticed: "2026-11-30"
+type: change
+source: plan
+result: done
+summary: The memory of vm01 was raised
+changes:
+  - {field: facts.memory-mib, from: 2048, to: 4096}
+reason: The build jobs ran out of memory.

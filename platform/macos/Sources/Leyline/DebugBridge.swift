@@ -1,0 +1,156 @@
+import AppKit
+
+/// Lets scripts on this computer drive and look at a Debug build without a
+/// person: platform/macos/scripts/ui.sh. Release builds contain none of it:
+/// every function below is empty unless the build defines `DEBUG`.
+///
+/// Requests are distributed notifications whose name carries this checkout's
+/// channel, which run.sh writes into the Debug bundle's Info.plist, so two
+/// checkouts never drive each other's app. The app answers in a log file in
+/// this checkout's `.build/ui` folder. It renders its own windows into PNG
+/// files, which needs no permission.
+@MainActor
+enum DebugBridge {
+    #if DEBUG
+    private static weak var main: MainWindowController?
+    private static var outputFolder: URL?
+    private static var observer: NSObjectProtocol?
+
+    static var channel: String? { Bundle.main.object(forInfoDictionaryKey: "LeylineDebugChannel") as? String }
+
+    static func start(main: MainWindowController) {
+        self.main = main
+        guard let channel, let output = Bundle.main.object(forInfoDictionaryKey: "LeylineDebugOutput") as? String else { return }
+        outputFolder = URL(fileURLWithPath: output, isDirectory: true)
+        try? FileManager.default.createDirectory(at: outputFolder!, withIntermediateDirectories: true)
+        let name = Notification.Name("com.example.leyline.debug.\(channel).request")
+        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { note in
+            let info = (note.userInfo as? [String: String]) ?? [:]
+            MainActor.assumeIsolated { handle(info) }
+        }
+        log("bridge ready pid=\(ProcessInfo.processInfo.processIdentifier)")
+    }
+
+    static func log(_ message: String, request: String? = nil) {
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(request.map { "req=\($0) " } ?? "")\(message)\n"
+        print(line, terminator: "")
+        guard let file = outputFolder?.appendingPathComponent("bridge.log") else { return }
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: file)
+        }
+    }
+
+    private static func handle(_ info: [String: String]) {
+        let id = info["id"] ?? "-"
+        let action = info["action"] ?? ""
+        guard let main else { return log("error no window", request: id) }
+        switch action {
+        case "select":
+            let ok = main.sidebar.select(objectID: info["id_value"] ?? "")
+            log(ok ? "selected \(info["id_value"] ?? "")" : "error no tree item with id \(info["id_value"] ?? "")", request: id)
+        case "open":
+            guard let w = main.currentWorkspace else { return log("error no workspace", request: id) }
+            let value = info["value"] ?? ""
+            switch info["kind"] {
+            case "overview": main.show(.overview(workspace: w.id, space: value, location: info["location"]))
+            case "resource": main.show(.resource(workspace: w.id, file: value))
+            case "document": main.show(.document(workspace: w.id, path: value))
+            case "report": main.showCheckReport(nil)
+            default: return log("error unknown kind \(info["kind"] ?? "")", request: id)
+            }
+            log("opened \(info["kind"] ?? "") \(value)", request: id)
+        case "palette":
+            OpenQuickly.shared.show(query: info["query"])
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                log("palette results=\(OpenQuickly.shared.resultTitles.prefix(8).joined(separator: " | "))", request: id)
+            }
+        case "palette-open":
+            OpenQuickly.shared.openSelected()
+            log("palette opened \(main.selected?.title ?? "-")", request: id)
+        case "filter":
+            main.sidebar.setFilter(info["query"] ?? "")
+            log("filter \(info["query"] ?? "")", request: id)
+        case "appearance":
+            switch info["value"] {
+            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            default: NSApp.appearance = nil
+            }
+            log("appearance \(info["value"] ?? "system")", request: id)
+        case "snapshot":
+            Task { await snapshot(name: info["name"] ?? "window", request: id) }
+        case "state":
+            let tabs = main.tabs.map { "\($0.content.kindName):\($0.title)" }.joined(separator: " | ")
+            log("state tabs=[\(tabs)] selected=\(main.selected?.title ?? "-") workspaces=\(WorkspaceStore.shared.workspaces.map(\.name))", request: id)
+        case "close-tab":
+            main.closeTab(nil)
+            log("closed tab", request: id)
+        case "quit":
+            log("quitting", request: id)
+            NSApp.terminate(nil)
+        default:
+            log("error unknown action \(action)", request: id)
+        }
+    }
+
+    /// Renders each visible window of the app into a PNG file. The window
+    /// server draws Liquid Glass and the sidebar selection, so these files
+    /// can miss them; `ui.sh snapshot --window` captures them instead.
+    private static func snapshot(name: String, request: String) async {
+        guard let folder = outputFolder?.appendingPathComponent("snapshots", isDirectory: true) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? await Task.sleep(for: .milliseconds(300))
+        var count = 0
+        for window in NSApp.windows where window.isVisible {
+            guard let view = window.contentView?.superview ?? window.contentView else { continue }
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let kind = window.identifier?.rawValue ?? "window"
+            let url = folder.appendingPathComponent("\(name)-\(kind).png")
+            if let data = rep.representation(using: .png, properties: [:]), (try? data.write(to: url)) != nil {
+                log("png \(url.path)", request: request)
+                count += 1
+            }
+        }
+        log("snapshot done files=\(count)", request: request)
+    }
+
+    /// `--open-example`, `--open <folder>`, `--select <id>`, `--document <path>`,
+    /// `--appearance light|dark` and `--palette <query>` open a named state.
+    /// Returns whether any was given.
+    static func applyLaunchArguments(main: MainWindowController) async -> Bool {
+        let args = CommandLine.arguments
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        var used = false
+        if let appearance = value("--appearance") {
+            NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+            used = true
+        }
+        var url: URL?
+        if args.contains("--open-example") { url = WorkspaceStore.exampleURL }
+        if let path = value("--open") { url = URL(fileURLWithPath: path) }
+        guard let url else { return used }
+        guard let delegate = NSApp.delegate as? AppDelegate, let workspace = await delegate.open(url) else { return true }
+        if let id = value("--select") { main.sidebar.select(objectID: id) }
+        if let path = value("--document") { main.show(.document(workspace: workspace.id, path: path)) }
+        if let query = value("--palette") { OpenQuickly.shared.show(query: query) }
+        if value("--palette") == nil { main.sidebar.focusTree() }
+        log("launch state applied")
+        return true
+    }
+    #else
+    static func start(main: MainWindowController) {}
+    static func log(_ message: String, request: String? = nil) {}
+    static func applyLaunchArguments(main: MainWindowController) async -> Bool { false }
+    #endif
+}

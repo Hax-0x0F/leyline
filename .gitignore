@@ -34,3 +34,10 @@ __pycache__/
 
 # --- Optional local copy from scripts/fetch_apple_hig.py (docs/agent-kit.md) ---
 /.claude/skills/leyline-apple-hig/
+
+# --- macOS shell (platform/macos) ---
+# Swift build output, and the bindings that scripts/build-core.sh writes.
+/platform/macos/.build/
+/platform/macos/.swiftpm/
+/platform/macos/Sources/LeylineFFIC/leyline_ffiFFI.h
+/platform/macos/Sources/LeylineFFI/leyline_ffi.swift

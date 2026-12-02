@@ -1,0 +1,12 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000049
+name: printer01
+type: device
+category: printer
+location: eeeeeeee-0000-4000-8000-000000000041
+address: 198.51.100.30
+access:
+  - id: panel
+    protocol: web
+    url: http://printer01.office.example.com/

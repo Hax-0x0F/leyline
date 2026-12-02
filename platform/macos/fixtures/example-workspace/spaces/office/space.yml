@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0000-4000-8000-000000000040
+name: Example office
+description: An office with a firewall and a printer, and two servers at a hosting provider.
+tags: [office]
+defaults:
+  ssh:
+    login: {account: personal, slot: admin, method: key}
+    route: eeeeeeee-0000-4000-8000-000000000043

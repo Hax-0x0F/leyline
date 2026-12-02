@@ -1,0 +1,13 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000023
+name: vm01
+type: device
+category: vm
+platform: linux
+parent: eeeeeeee-0000-4000-8000-000000000022
+address: 192.0.2.30
+access:
+  - id: ssh
+    protocol: ssh
+    route: eeeeeeee-0000-4000-8000-000000000016

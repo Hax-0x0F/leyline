@@ -1,0 +1,20 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000048
+name: web01
+type: service
+category: website
+platform: linux
+location: eeeeeeee-0000-4000-8000-000000000042
+address: 203.0.113.20
+links:
+  - {relation: depends-on, space: eeeeeeee-0000-4000-8000-000000000010, resource: eeeeeeee-0000-4000-8000-000000000024}
+access:
+  - id: ssh
+    protocol: ssh
+  - id: site
+    label: Website
+    protocol: web
+    url: https://www.example.com/
+    identity:
+      tls_spki: ["sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="]

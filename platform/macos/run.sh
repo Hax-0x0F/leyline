@@ -1,0 +1,86 @@
+#!/bin/sh
+# Builds Leyline for macOS and opens it.
+#
+#   ./run.sh                 build a release app and open it
+#   ./run.sh --debug         build a Debug app, which scripts/ui.sh can drive
+#   ./run.sh --build-only    build, do not open
+#   ./run.sh [--debug] -- <arguments for the app>
+#        for example: -- -AppleLanguages '(pl)'
+#
+# Needs Xcode (Swift 6.2 or later), and rustup or Rust 1.100.1. See README.md.
+set -eu
+here="$(cd "$(dirname "$0")" && pwd -P)"
+cd "$here"
+
+config=release
+open_app=true
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --debug) config=debug ;;
+  --build-only) open_app=false ;;
+  --) shift; break ;;
+  -h | --help) sed -n '2,10p' "$0"; exit 0 ;;
+  *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+scripts/build-core.sh
+swift build -c "$config"
+bin="$(swift build -c "$config" --show-bin-path)"
+
+if [ "$config" = debug ]; then
+  app="$here/.build/Leyline Debug.app"
+  name="Leyline Debug"
+  id="com.example.leyline.debug"
+else
+  app="$here/.build/Leyline.app"
+  name="Leyline"
+  id="com.example.leyline"
+fi
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
+cp -R "$bin/Leyline_Leyline.bundle" "$app/Contents/Resources/"
+# The synthetic example workspace, offered when no workspace is open.
+cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Workspace"
+
+debug_keys=""
+if [ "$config" = debug ]; then
+  # A channel for this checkout only, so scripts/ui.sh never drives the
+  # Debug app of another checkout.
+  channel="$(printf '%s' "$here" | shasum -a 256 | cut -c1-12)"
+  debug_keys="<key>LeylineDebugChannel</key><string>$channel</string>
+  <key>LeylineDebugOutput</key><string>$here/.build/ui</string>"
+fi
+
+cat >"$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>Leyline</string>
+  <key>CFBundleIdentifier</key><string>$id</string>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>pl</string></array>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  $debug_keys
+</dict>
+</plist>
+PLIST
+# An ad hoc signature, for this computer only.
+codesign --force --sign - "$app" >/dev/null
+echo "Built: $app"
+
+if [ "$open_app" = true ]; then
+  open -n "$app" --args "$@"
+fi

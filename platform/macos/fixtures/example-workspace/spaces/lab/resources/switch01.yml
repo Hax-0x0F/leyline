@@ -1,0 +1,14 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000021
+name: switch01
+type: device
+category: switch
+platform: swos
+location: eeeeeeee-0000-4000-8000-000000000011
+address: 192.0.2.2
+parent: eeeeeeee-0000-4000-8000-000000000020
+access:
+  - id: panel
+    protocol: web
+    url: https://switch01.lab.example.com/

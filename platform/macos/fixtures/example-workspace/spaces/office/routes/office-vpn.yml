@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: eeeeeeee-0000-4000-8000-000000000043
+name: Office VPN
+type: external
+profile: office-vpn

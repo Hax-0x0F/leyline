@@ -1,0 +1,16 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000044
+name: fw01
+type: device
+category: firewall
+platform: routeros
+version: "7.24.7"
+location: eeeeeeee-0000-4000-8000-000000000041
+address: 198.51.100.1
+access:
+  - id: ssh
+    protocol: ssh
+  - id: winbox
+    protocol: winbox
+    login: {account: personal, slot: admin}

@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: network
+id: eeeeeeee-0000-4000-8000-000000000017
+name: Management
+cidr: 192.0.2.0/24
+vlan: 10
+location: eeeeeeee-0000-4000-8000-000000000011
+route: eeeeeeee-0000-4000-8000-000000000014

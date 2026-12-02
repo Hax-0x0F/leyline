@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-000000000027
+resource: eeeeeeee-0000-4000-8000-000000000022
+noticed: "2026-11-28"
+type: incident
+source: person
+summary: The data disk was full
+reason: Old backups were not removed.
+task: https://tasks.example.com/items/123

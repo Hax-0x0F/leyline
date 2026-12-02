@@ -1,0 +1,207 @@
+import AppKit
+import LeylineFFI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
+    private(set) var main: MainWindowController!
+    private let recentMenu = NSMenu()
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        NSApp.mainMenu = buildMainMenu()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        main = MainWindowController()
+        OpenQuickly.shared.main = main
+        main.showWindow(nil)
+        NSApp.activate()
+        DebugBridge.start(main: main)
+
+        Task {
+            // Debug launch arguments open a named state instead.
+            if await DebugBridge.applyLaunchArguments(main: main) { return }
+            for url in WorkspaceStore.shared.previouslyOpen {
+                _ = await WorkspaceStore.shared.open(url)
+            }
+            if let last = WorkspaceStore.shared.workspaces.last { main.didOpen(last) }
+            main.sidebar.focusTree()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { main.showWindow(nil) }
+        return true
+    }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    // MARK: Opening workspaces
+
+    @objc func openWorkspace(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("Open")
+        panel.message = L("Choose a workspace folder: the folder that holds leyline.yml. Leyline only reads it.")
+        guard let window = main.window else { return }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in await self?.open(url) }
+        }
+    }
+
+    @objc func openExampleWorkspace(_ sender: Any?) {
+        guard let url = WorkspaceStore.exampleURL else { return }
+        Task { await open(url) }
+    }
+
+    @objc func openRecent(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        Task { await open(URL(fileURLWithPath: path)) }
+    }
+
+    @objc func clearRecent(_ sender: Any?) { WorkspaceStore.shared.clearRecent() }
+
+    /// Opens a folder and shows it. A folder that cannot be read gets an
+    /// alert; problems inside a workspace never stop it from opening.
+    @discardableResult
+    func open(_ url: URL) async -> LoadedWorkspace? {
+        switch await WorkspaceStore.shared.open(url) {
+        case let .success(workspace):
+            main.didOpen(workspace)
+            DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription)")
+            return workspace
+        case let .failure(failure):
+            DebugBridge.log("workspace failed path=\(failure.url.path.debugDescription)")
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = Lf("“%@” could not be opened", failure.url.lastPathComponent)
+            alert.informativeText = failure.message
+            if let window = main.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            return nil
+        }
+    }
+
+    // MARK: Open Recent
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === recentMenu else { return }
+        menu.removeAllItems()
+        let recent = WorkspaceStore.shared.recent
+        for url in recent {
+            // Recognisable names, not paths (HIG, The menu bar); the path is in the tooltip.
+            let item = NSMenuItem(title: D(url.lastPathComponent), action: #selector(openRecent(_:)), keyEquivalent: "")
+            item.representedObject = url.path
+            item.target = self
+            item.toolTip = D(url.path)
+            item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        if !recent.isEmpty { menu.addItem(.separator()) }
+        let clear = NSMenuItem(title: L("Clear Menu"), action: recent.isEmpty ? nil : #selector(clearRecent(_:)), keyEquivalent: "")
+        clear.target = self
+        menu.addItem(clear)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(openExampleWorkspace(_:)) { return WorkspaceStore.exampleURL != nil }
+        return true
+    }
+
+    // MARK: Menu bar
+
+    private func buildMainMenu() -> NSMenu {
+        let bar = NSMenu()
+        let appName = L("Leyline")
+
+        let app = NSMenu(title: appName)
+        app.add(Lf("About %@", appName), #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        app.separator()
+        let services = NSMenu(title: L("Services"))
+        app.addItem(withTitle: L("Services"), action: nil, keyEquivalent: "").submenu = services
+        NSApp.servicesMenu = services
+        app.separator()
+        app.add(Lf("Hide %@", appName), #selector(NSApplication.hide(_:)), "h")
+        app.add(L("Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
+        app.add(L("Show All"), #selector(NSApplication.unhideAllApplications(_:)))
+        app.separator()
+        app.add(Lf("Quit %@", appName), #selector(NSApplication.terminate(_:)), "q")
+        bar.addItem(submenu(app, appName))
+
+        let file = NSMenu(title: L("File"))
+        file.add(L("Open Workspace…"), #selector(openWorkspace(_:)), "o", target: self)
+        let recentItem = NSMenuItem(title: L("Open Recent"), action: nil, keyEquivalent: "")
+        recentMenu.title = L("Open Recent")
+        recentMenu.delegate = self
+        recentItem.submenu = recentMenu
+        file.addItem(recentItem)
+        file.add(L("Open Example Workspace"), #selector(openExampleWorkspace(_:)), target: self)
+        file.separator()
+        file.add(L("Open Quickly…"), #selector(MainWindowController.openQuickly(_:)), "k")
+        file.separator()
+        file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
+        file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
+        file.add(L("Close Workspace"), #selector(MainWindowController.closeWorkspace(_:)))
+        bar.addItem(submenu(file, L("File")))
+
+        let edit = NSMenu(title: L("Edit"))
+        edit.add(L("Undo"), Selector(("undo:")), "z")
+        edit.add(L("Redo"), Selector(("redo:")), "z", [.command, .shift])
+        edit.separator()
+        edit.add(L("Cut"), #selector(NSText.cut(_:)), "x")
+        edit.add(L("Copy"), #selector(NSText.copy(_:)), "c")
+        edit.add(L("Paste"), #selector(NSText.paste(_:)), "v")
+        edit.add(L("Select All"), #selector(NSText.selectAll(_:)), "a")
+        edit.separator()
+        let find = NSMenu(title: L("Find"))
+        find.add(L("Filter Sidebar"), #selector(MainWindowController.filterSidebar(_:)), "f", [.command, .option])
+        edit.addItem(submenu(find, L("Find")))
+        bar.addItem(submenu(edit, L("Edit")))
+
+        let view = NSMenu(title: L("View"))
+        view.add(L("Hide Sidebar"), #selector(MainWindowController.toggleSidebarPanel(_:)), "s", [.command, .control])
+        view.add(L("Show Check Report"), #selector(MainWindowController.showCheckReport(_:)), "r", [.command, .shift])
+        view.separator()
+        view.add(L("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
+        bar.addItem(submenu(view, L("View")))
+
+        let window = NSMenu(title: L("Window"))
+        window.add(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")
+        window.add(L("Zoom"), #selector(NSWindow.performZoom(_:)))
+        window.separator()
+        window.add(L("Show Previous Tab"), #selector(MainWindowController.selectPreviousTab(_:)), "[", [.command, .shift])
+        window.add(L("Show Next Tab"), #selector(MainWindowController.selectNextTab(_:)), "]", [.command, .shift])
+        window.separator()
+        window.add(L("Bring All to Front"), #selector(NSApplication.arrangeInFront(_:)))
+        bar.addItem(submenu(window, L("Window")))
+        NSApp.windowsMenu = window
+
+        // The system adds its search field to the Help menu. Leyline has no
+        // help book yet, so the menu has no items of its own.
+        let help = NSMenu(title: L("Help"))
+        bar.addItem(submenu(help, L("Help")))
+        NSApp.helpMenu = help
+        return bar
+    }
+
+    private func submenu(_ menu: NSMenu, _ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+}
+
+extension NSMenu {
+    @discardableResult
+    func add(_ title: String, _ action: Selector?, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command], target: AnyObject? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = key.isEmpty ? [] : mods
+        item.target = target
+        addItem(item)
+        return item
+    }
+
+    func separator() { addItem(.separator()) }
+}

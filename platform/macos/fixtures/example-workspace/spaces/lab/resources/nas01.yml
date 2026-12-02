@@ -1,0 +1,16 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000024
+name: nas01
+type: device
+category: nas
+platform: linux
+location: eeeeeeee-0000-4000-8000-000000000012
+address: 192.0.2.40
+access:
+  - id: panel
+    label: Web panel
+    protocol: web
+    url: https://nas01.lab.example.com:5001/
+  - id: ssh
+    protocol: ssh

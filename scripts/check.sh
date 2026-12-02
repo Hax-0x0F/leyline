@@ -1,7 +1,8 @@
 #!/bin/sh
 # Every check that must pass before a task is finished. CI runs this file.
-# Needs uv, Node.js and Rust (rustup). The linters are pinned here and nowhere
-# else; the Rust version is pinned in core/rust-toolchain.toml.
+# Needs uv, Node.js and Rust (rustup), and on macOS Xcode for the shell. The
+# linters are pinned here and nowhere else; the Rust version is pinned in
+# core/rust-toolchain.toml.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -51,6 +52,25 @@ fi
   cargo clippy --locked --workspace --all-targets -- -D warnings
   cargo test --locked --workspace
 )
+
+# The macOS shell needs Swift, which Linux CI does not have.
+step "macOS shell"
+if [ "$(uname -s)" = Darwin ] && command -v swift >/dev/null 2>&1; then
+  platform/macos/scripts/build-core.sh
+  (
+    cd platform/macos
+    swift build
+    swift test
+    # A release build must not contain the Debug automation (DebugBridge).
+    swift build -c release
+    if grep -aq LeylineDebugChannel "$(swift build -c release --show-bin-path)/Leyline"; then
+      echo "The release build contains the Debug automation" >&2
+      exit 1
+    fi
+  )
+else
+  echo "SKIPPED: the macOS shell is built only on macOS with Swift"
+fi
 
 # Licences of Rust dependencies must be compatible with GPL-3.0-or-later
 # (ADR 0014). cargo-deny is a separate program. CI always runs it.

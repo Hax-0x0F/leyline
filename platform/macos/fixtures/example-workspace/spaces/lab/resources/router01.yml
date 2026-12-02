@@ -1,0 +1,45 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000020
+name: router01
+type: device
+category: router
+platform: routeros
+version: "7.24.7"
+model: Example router
+location: eeeeeeee-0000-4000-8000-000000000011
+address: 192.0.2.1
+tags: [core, edge]
+facts:
+  interfaces: [ether1, ether2, ether3]
+  memory-mib: 1024
+intended:
+  management-vlan: 10
+access:
+  - id: ssh
+    protocol: ssh
+    port: 22
+    login:
+      account: shared
+      user: backup
+      key: {provider: ssh-agent, fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+  - id: winbox
+    protocol: winbox
+    login: {account: shared, user: operator}
+  - id: panel
+    label: WebFig
+    protocol: web
+    url: https://router01.lab.example.com/
+    login:
+      account: shared
+      user: operator
+      secret: {provider: keepass, database: lab, entry: 22222222-2222-4222-8222-222222222201}
+    identity:
+      tls_spki: ["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]
+  - id: api
+    label: RouterOS API
+    protocol: mcp
+    connector: routeros
+    login:
+      account: shared
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-333333333301}

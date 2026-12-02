@@ -1,0 +1,16 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000045
+name: bastion
+type: device
+category: server
+platform: linux
+location: eeeeeeee-0000-4000-8000-000000000042
+address: 203.0.113.10
+access:
+  - id: ssh
+    protocol: ssh
+    host: bastion.example.com
+    route: eeeeeeee-0000-4000-8000-000000000047
+    identity:
+      ssh: ["SHA256:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"]

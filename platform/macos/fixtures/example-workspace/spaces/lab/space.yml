@@ -1,0 +1,12 @@
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0000-4000-8000-000000000010
+name: Home lab
+description: A small lab at home, with a router, a switch, one server and a NAS.
+tags: [lab]
+defaults:
+  ssh:
+    login: {account: personal, slot: admin}
+    route: eeeeeeee-0000-4000-8000-000000000014
+  web:
+    route: eeeeeeee-0000-4000-8000-000000000014

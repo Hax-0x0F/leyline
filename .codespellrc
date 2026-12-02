@@ -1,5 +1,7 @@
 [codespell]
 # *.xcstrings: string catalogues also hold Polish text, which an English
 # dictionary reads as typos. Their English text is the key in the Swift
-# sources, which are still checked.
-skip = .git,handoff,target,build,dist,*.lock,*.xcstrings
+# sources, which are still checked. .build, leyline_ffi.swift and
+# leyline_ffiFFI.h: Swift build output, and the bindings that UniFFI writes
+# for the macOS shell; Git ignores all three.
+skip = .git,handoff,target,build,.build,dist,*.lock,*.xcstrings,leyline_ffi.swift,leyline_ffiFFI.h

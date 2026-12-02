@@ -1,0 +1,128 @@
+#!/bin/sh
+# Drives and looks at THIS checkout's Debug app (run.sh --debug), without a
+# person. Debug builds only: a release app has none of this.
+#
+#   ui.sh launch [app arguments]     start it, e.g. launch --open-example
+#   ui.sh snapshot [name] [--window] save PNGs of its windows, print their paths
+#   ui.sh select <object id>         select a sidebar item, and open it
+#   ui.sh open overview <space> [<location id>] | resource <file> | document <path> | report
+#   ui.sh palette <query>            Open Quickly with a query; palette-open opens the first
+#   ui.sh filter <text>              filter the sidebar
+#   ui.sh appearance light|dark|system
+#   ui.sh state | close-tab | quit
+#   ui.sh ax tree [depth] | ax press <identifier>
+#
+# Requests go to a channel derived from this checkout's path, and the app is
+# found by its exact bundle path, so another checkout's app is never touched.
+# snapshot renders the views itself (no permission needed, but no glass or
+# sidebar selection). --window captures this app's own windows with
+# screencapture, by window id, when Screen Recording is granted; never the
+# whole screen or another app.
+set -eu
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+app="$here/.build/Leyline Debug.app"
+out="$here/.build/ui"
+log="$out/bridge.log"
+channel="$(printf '%s' "$here" | shasum -a 256 | cut -c1-12)"
+tool="$out/uitool"
+
+mkdir -p "$out"
+if [ ! -x "$tool" ] || [ "$here/scripts/uitool.swift" -nt "$tool" ]; then
+  swiftc -O -o "$tool" "$here/scripts/uitool.swift"
+fi
+
+app_pid() { "$tool" pid "$app"; }
+
+need_app() {
+  [ -d "$app" ] || { echo "No Debug app; run: $here/run.sh --debug --build-only" >&2; exit 2; }
+  app_pid >/dev/null || { echo "The Debug app of this checkout is not running; run: $0 launch" >&2; exit 2; }
+}
+
+# Sends one request and prints the app's answer lines, waiting for the
+# line that ends it.
+request() {
+  need_app
+  id="$(date +%s)-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+  : "${done_pattern:=req=$id }"
+  start=$(wc -l <"$log" 2>/dev/null || echo 0)
+  "$tool" post "$channel" "id=$id" "$@"
+  i=0
+  while [ $i -lt 100 ]; do
+    if tail -n +"$((start + 1))" "$log" 2>/dev/null | grep -q -- "$done_pattern"; then
+      tail -n +"$((start + 1))" "$log" | grep -- "req=$id " | sed 's/^[^ ]* req=[^ ]* //'
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  echo "No answer from the app within 10 s" >&2
+  return 1
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+launch)
+  [ -d "$app" ] || "$here/run.sh" --debug --build-only
+  if app_pid >/dev/null; then echo "Already running (pid $(app_pid))"; exit 0; fi
+  : >"$log"
+  open -n "$app" --args -ApplePersistenceIgnoreState YES "$@"
+  i=0
+  until grep -q "bridge ready" "$log" 2>/dev/null; do
+    i=$((i + 1))
+    [ $i -lt 150 ] || { echo "The app did not start within 15 s" >&2; exit 1; }
+    sleep 0.1
+  done
+  grep -q "launch state applied" "$log" 2>/dev/null || sleep 1
+  echo "Running: pid $(app_pid)"
+  ;;
+snapshot)
+  name="snapshot"
+  window=false
+  for a in "$@"; do
+    case "$a" in --window) window=true ;; *) name="$a" ;; esac
+  done
+  if [ "$window" = true ]; then
+    need_app
+    if "$tool" env | grep -q '^screen_recording=true'; then
+      mkdir -p "$out/snapshots"
+      n=0
+      for wid in $("$tool" windows "$(app_pid)"); do
+        file="$out/snapshots/$name-window-$wid.png"
+        screencapture -x -o -l "$wid" "$file"
+        echo "png $file"
+        n=$((n + 1))
+      done
+      echo "captured $n window(s) of pid $(app_pid)"
+      exit 0
+    fi
+    echo "Screen Recording is not granted to this process chain, so the app renders its own views instead (no glass or sidebar selection)." >&2
+  fi
+  done_pattern="snapshot done" request action=snapshot "name=$name"
+  ;;
+select) request action=select "id_value=${1:?object id}" ;;
+open)
+  kind="${1:?overview|resource|document|report}"
+  if [ "$kind" = overview ] && [ $# -ge 3 ]; then
+    request action=open kind=overview "value=$2" "location=$3"
+  else
+    request action=open "kind=$kind" "value=${2:-}"
+  fi
+  ;;
+palette) request action=palette "query=${1:-}" ;;
+palette-open) request action=palette-open ;;
+filter) request action=filter "query=${1:-}" ;;
+appearance) request action=appearance "value=${1:?light|dark|system}" ;;
+state) request action=state ;;
+close-tab) request action=close-tab ;;
+quit) request action=quit ;;
+ax)
+  need_app
+  case "${1:-}" in
+  tree) "$tool" ax-tree "$(app_pid)" "${2:-8}" ;;
+  press) "$tool" ax-press "$(app_pid)" "${2:?identifier}" ;;
+  *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
+  esac
+  ;;
+*) sed -n '2,22p' "$0"; exit 2 ;;
+esac

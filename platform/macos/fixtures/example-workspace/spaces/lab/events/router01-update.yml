@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-000000000026
+resource: eeeeeeee-0000-4000-8000-000000000020
+noticed: "2026-11-20"
+type: update
+source: reading
+summary: RouterOS was updated
+changes:
+  - {field: version, from: "7.24.6", to: "7.24.7"}

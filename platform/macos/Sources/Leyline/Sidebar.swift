@@ -1,0 +1,382 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+/// One row of the sidebar.
+final class SidebarNode: NSObject {
+    enum Kind {
+        case workspace(LoadedWorkspace)
+        case space(LoadedWorkspace, SpaceNode)
+        case location(LoadedWorkspace, space: String, LocationNode)
+        case resource(LoadedWorkspace, ResourceNode)
+    }
+
+    let kind: Kind
+    /// Stable across reloads: the workspace's folder and the file of the row.
+    let key: String
+    var children: [SidebarNode] = []
+
+    init(_ kind: Kind, key: String) {
+        self.kind = kind
+        self.key = key
+    }
+
+    var isGroup: Bool { if case .workspace = kind { true } else { false } }
+
+    /// The tab that selecting this row shows.
+    var content: TabContent? {
+        switch kind {
+        case .workspace: nil
+        case let .space(w, s): .overview(workspace: w.id, space: s.folder, location: nil)
+        case let .location(w, space, l): l.id.map { .overview(workspace: w.id, space: space, location: $0) }
+        case let .resource(w, r): .resource(workspace: w.id, file: r.file)
+        }
+    }
+
+    /// The object id, if the row has one, for automation.
+    var objectID: String? {
+        switch kind {
+        case .workspace(let w): w.tree.workspace.id
+        case .space(_, let s): s.id
+        case .location(_, _, let l): l.id
+        case .resource(_, let r): r.id
+        }
+    }
+}
+
+/// The outline: each workspace is a section with its spaces, locations and
+/// resources, and a filter field above it.
+@MainActor
+final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
+    var onSelect: ((TabContent) -> Void)?
+    private let filterField = NSSearchField()
+    private let outline = NSOutlineView()
+    private var roots: [SidebarNode] = []
+    private var filter = ""
+    private var reloading = false
+    private var collapsed: Set<String> = []
+
+    override func loadView() {
+        let v = NSView()
+        filterField.placeholderString = L("Filter")
+        filterField.setAccessibilityLabel(L("Filter the sidebar"))
+        filterField.setAccessibilityIdentifier("sidebar.filter")
+        filterField.toolTip = L("Filter by name, address, platform or id (⌥⌘F)")
+        filterField.sendsSearchStringImmediately = true
+        filterField.target = self
+        filterField.action = #selector(filterChanged)
+        filterField.delegate = self
+        filterField.translatesAutoresizingMaskIntoConstraints = false
+
+        let column = NSTableColumn(identifier: .init("main"))
+        outline.addTableColumn(column)
+        outline.outlineTableColumn = column
+        outline.headerView = nil
+        outline.style = .sourceList
+        outline.floatsGroupRows = false
+        outline.allowsEmptySelection = true
+        outline.dataSource = self
+        outline.delegate = self
+        outline.setAccessibilityLabel(L("Workspaces"))
+        outline.setAccessibilityIdentifier("sidebar.tree")
+
+        let scroll = NSScrollView()
+        scroll.documentView = outline
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
+        v.addSubview(filterField)
+        v.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            filterField.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor, constant: 6),
+            filterField.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10),
+            filterField.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10),
+            scroll.topAnchor.constraint(equalTo: filterField.bottomAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: v.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: v.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: v.bottomAnchor),
+        ])
+        view = v
+        reload()
+    }
+
+    // MARK: Tree
+
+    private func buildTree() -> [SidebarNode] {
+        WorkspaceStore.shared.workspaces.map { workspace in
+            let base = workspace.url.path
+            let root = SidebarNode(.workspace(workspace), key: base)
+            let tree = TreeFilter.apply(filter, to: workspace.tree)
+            func resources(_ list: [ResourceNode]) -> [SidebarNode] {
+                list.map { SidebarNode(.resource(workspace, $0), key: "\(base)/\($0.file)") }
+            }
+            root.children = tree.spaces.map { space in
+                let node = SidebarNode(.space(workspace, space), key: "\(base)/spaces/\(space.folder)")
+                node.children = space.locations.map { location in
+                    let l = SidebarNode(.location(workspace, space: space.folder, location), key: "\(base)/\(location.file)")
+                    l.children = resources(location.resources)
+                    return l
+                } + resources(space.resources)
+                return node
+            }
+            return root
+        }
+    }
+
+    func reload() {
+        let selectedKey = (outline.item(atRow: outline.selectedRow) as? SidebarNode)?.key
+        roots = buildTree()
+        reloading = true
+        outline.reloadData()
+        func expand(_ nodes: [SidebarNode]) {
+            for n in nodes where !n.children.isEmpty {
+                if !filter.isEmpty || !collapsed.contains(n.key) {
+                    outline.expandItem(n)
+                    expand(n.children)
+                }
+            }
+        }
+        expand(roots)
+        if let selectedKey, let node = find(selectedKey) {
+            outline.selectRowIndexes([outline.row(forItem: node)], byExtendingSelection: false)
+        }
+        reloading = false
+    }
+
+    private func find(_ key: String, in nodes: [SidebarNode]? = nil) -> SidebarNode? {
+        for n in nodes ?? roots {
+            if n.key == key { return n }
+            if let c = find(key, in: n.children) { return c }
+        }
+        return nil
+    }
+
+    private func find(where test: (SidebarNode) -> Bool, in nodes: [SidebarNode]? = nil) -> SidebarNode? {
+        for n in nodes ?? roots {
+            if test(n) { return n }
+            if let c = find(where: test, in: n.children) { return c }
+        }
+        return nil
+    }
+
+    /// Selects the row for a tab's content without opening anything, so the
+    /// tree follows the active tab.
+    func reveal(_ content: TabContent?) {
+        guard let content, content.followsSidebar, let node = find(where: { $0.content == content }) else {
+            if content?.followsSidebar == true { outline.deselectAll(nil) }
+            return
+        }
+        select(node, notify: false)
+    }
+
+    /// Selects the row of the object with this id, and opens it. For automation.
+    @discardableResult
+    func select(objectID: String) -> Bool {
+        guard let node = find(where: { $0.objectID == objectID && !$0.isGroup }) else { return false }
+        select(node, notify: true)
+        return true
+    }
+
+    private func select(_ node: SidebarNode, notify: Bool) {
+        var chain: [SidebarNode] = []
+        var parent = outline.parent(forItem: node) as? SidebarNode
+        while let p = parent {
+            chain.insert(p, at: 0)
+            parent = outline.parent(forItem: p) as? SidebarNode
+        }
+        reloading = !notify
+        for p in chain { outline.expandItem(p) }
+        let row = outline.row(forItem: node)
+        if row >= 0 {
+            outline.selectRowIndexes([row], byExtendingSelection: false)
+            outline.scrollRowToVisible(row)
+        }
+        reloading = false
+        if notify, let content = node.content { onSelect?(content) }
+    }
+
+    /// The first space of the most recently opened workspace, for a new window.
+    var firstSpace: TabContent? {
+        find(where: { if case .space = $0.kind { true } else { false } })?.content
+    }
+
+    func focusTree() { view.window?.makeFirstResponder(outline) }
+    func focusFilter() { view.window?.makeFirstResponder(filterField) }
+
+    /// The workspace of the selected row, if any.
+    var selectedWorkspace: LoadedWorkspace? {
+        guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return nil }
+        switch node.kind {
+        case let .workspace(w), let .space(w, _), let .location(w, _, _), let .resource(w, _): return w
+        }
+    }
+
+    @objc private func filterChanged() {
+        filter = filterField.stringValue
+        reload()
+    }
+
+    func setFilter(_ text: String) {
+        filterField.stringValue = text
+        filterChanged()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        if sel == #selector(NSResponder.moveDown(_:)) {
+            focusTree()
+            if outline.selectedRow < 0, let first = (0..<outline.numberOfRows).first(where: { !((outline.item(atRow: $0) as? SidebarNode)?.isGroup ?? true) }) {
+                outline.selectRowIndexes([first], byExtendingSelection: false)
+            }
+            return true
+        }
+        if sel == #selector(NSResponder.cancelOperation(_:)), !filterField.stringValue.isEmpty {
+            setFilter("")
+            return true
+        }
+        return false
+    }
+
+    // MARK: Data source and delegate
+
+    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        (item as? SidebarNode)?.children.count ?? roots.count
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        (item as? SidebarNode)?.children[index] ?? roots[index]
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        !((item as? SidebarNode)?.children.isEmpty ?? true)
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
+        (item as? SidebarNode)?.isGroup ?? false
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
+        !((item as? SidebarNode)?.isGroup ?? false)
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+        guard let node = item as? SidebarNode else { return nil }
+        switch node.kind {
+        case let .workspace(w):
+            let cell = SidebarCell(symbol: nil, symbolLabel: nil, title: w.name, group: true)
+            cell.setProblems(w.report.summary.problems, extra: nil)
+            cell.toolTip = D(w.url.path)
+            return cell
+        case let .space(_, s):
+            let cell = SidebarCell(symbol: "square.3.layers.3d", symbolLabel: L("Space"), title: D(s.name))
+            cell.setProblems(s.problems, extra: nil)
+            return cell
+        case let .location(_, _, l):
+            let cell = SidebarCell(symbol: "building.2", symbolLabel: L("Location"), title: D(l.name))
+            cell.setProblems(l.problems, extra: nil)
+            return cell
+        case let .resource(_, r):
+            let cell = SidebarCell(
+                symbol: Format.resourceSymbol(category: r.category, type: r.resourceType),
+                symbolLabel: r.resourceType.map(Format.resourceType) ?? L("Resource"),
+                title: D(r.name)
+            )
+            cell.setProblems(r.problems, extra: r.status == .discovered ? L("Discovered, not confirmed by a person") : nil)
+            cell.toolTip = [r.name, r.address, r.platform].compactMap { $0.map(D) }.joined(separator: " · ")
+            return cell
+        }
+    }
+
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        guard !reloading, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, let content = node.content else { return }
+        onSelect?(content)
+    }
+
+    func outlineViewItemDidCollapse(_ notification: Notification) {
+        if !reloading, filter.isEmpty, let node = notification.userInfo?["NSObject"] as? SidebarNode { collapsed.insert(node.key) }
+    }
+
+    func outlineViewItemDidExpand(_ notification: Notification) {
+        if !reloading, filter.isEmpty, let node = notification.userInfo?["NSObject"] as? SidebarNode { collapsed.remove(node.key) }
+    }
+}
+
+/// A row: symbol, name, and a status symbol for problems from the check. The
+/// status has a label for VoiceOver and a tooltip; the details say it in text.
+final class SidebarCell: NSTableCellView {
+    private let status = NSImageView()
+    private var statusText: String?
+
+    init(symbol: String?, symbolLabel: String?, title: String, group: Bool = false) {
+        super.init(frame: .zero)
+        let text = NSTextField(labelWithString: title)
+        text.lineBreakMode = .byTruncatingTail
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        if group {
+            text.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+            text.textColor = .secondaryLabelColor
+        }
+        textField = text
+        var views: [NSView] = []
+        if let symbol {
+            let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbolLabel) ?? NSImage())
+            icon.setContentHuggingPriority(.required, for: .horizontal)
+            imageView = icon
+            views.append(icon)
+        }
+        status.setContentHuggingPriority(.required, for: .horizontal)
+        status.setContentCompressionResistancePriority(.required, for: .horizontal)
+        status.isHidden = true
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        views += [text, spacer, status]
+        let stack = NSStackView(views: views)
+        stack.orientation = .horizontal
+        stack.spacing = 5
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func setProblems(_ counts: ProblemCounts, extra: String?) {
+        let symbol: String?
+        let color: NSColor
+        if counts.errors > 0 {
+            symbol = "xmark.octagon.fill"
+            color = .systemRed
+        } else if counts.warnings > 0 {
+            symbol = "exclamationmark.triangle.fill"
+            color = .systemOrange
+        } else if extra != nil {
+            symbol = "questionmark.circle"
+            color = .secondaryLabelColor
+        } else {
+            symbol = nil
+            color = .clear
+        }
+        let parts = [counts.errors + counts.warnings > 0 ? Format.counts(counts) : nil, extra].compactMap { $0 }
+        statusText = parts.isEmpty ? nil : parts.joined(separator: ", ")
+        if let symbol, let statusText {
+            status.image = NSImage(systemSymbolName: symbol, accessibilityDescription: statusText)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+            status.contentTintColor = color
+            status.toolTip = statusText
+            status.isHidden = false
+        } else {
+            status.isHidden = true
+        }
+    }
+
+    override func accessibilityLabel() -> String? {
+        [textField?.stringValue, imageView?.image?.accessibilityDescription, statusText].compactMap { $0 }.joined(separator: ", ")
+    }
+}

@@ -1,0 +1,27 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000022
+name: server01
+type: device
+category: server
+platform: linux
+version: "Debian 13"
+location: eeeeeeee-0000-4000-8000-000000000011
+address: 192.0.2.20
+tags: [hypervisor]
+facts:
+  cpu-cores: 8
+  disks: [nvme0, sda]
+access:
+  - id: ssh
+    protocol: ssh
+    identity:
+      ssh: ["SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"]
+  - id: ssh-emergency
+    label: Emergency account
+    protocol: ssh
+    emergency: true
+    login:
+      account: shared
+      user: root
+      key: {provider: local, slot: emergency-key}

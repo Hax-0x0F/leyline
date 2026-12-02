@@ -8,8 +8,10 @@ rules:
   comments:
     min-spaces-from-content: 1
 # The optional copy from scripts/fetch_apple_hig.py is third-party data that
-# Git ignores (docs/agent-kit.md). The macOS mock-up's SwiftPM build output is
-# ignored by Git too; a release build writes a relocation .yml into its dSYM.
+# Git ignores (docs/agent-kit.md). The SwiftPM build output of the macOS
+# mock-up and shell is ignored by Git too; a release build writes a
+# relocation .yml into its dSYM.
 ignore: |
   /.claude/skills/leyline-apple-hig/
   /prototypes/macos-mockup/.build/
+  /platform/macos/.build/

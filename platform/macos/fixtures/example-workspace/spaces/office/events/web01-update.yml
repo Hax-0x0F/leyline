@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-00000000004a
+resource: eeeeeeee-0000-4000-8000-000000000048
+noticed: "2026-11-25"
+type: update
+source: reading
+summary: The web server package was updated
+changes:
+  - {field: facts.web-server, from: "2.4.65", to: "2.4.66"}

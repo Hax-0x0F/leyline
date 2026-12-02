@@ -1,0 +1,7 @@
+schema: leyline/v0
+kind: network
+id: eeeeeeee-0000-4000-8000-00000000004d
+name: Office network
+cidr: 198.51.100.0/24
+location: eeeeeeee-0000-4000-8000-000000000041
+route: eeeeeeee-0000-4000-8000-000000000043

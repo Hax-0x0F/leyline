@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-000000000029
+resource: eeeeeeee-0000-4000-8000-000000000020
+noticed: "2026-12-01"
+type: drift
+source: reading
+summary: A VLAN that should not be there was found on ether3
+changes:
+  - {field: facts.vlans, from: [vlan10], to: [vlan10, vlan30]}

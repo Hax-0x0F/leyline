@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: event
+id: eeeeeeee-0000-4000-8000-00000000004b
+resource: eeeeeeee-0000-4000-8000-000000000044
+noticed: "2026-10-02"
+type: replacement
+source: person
+summary: The firewall was replaced after a power supply failure
+changes:
+  - {field: serial, from: EXAMPLE-0001, to: EXAMPLE-0002}

@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: eeeeeeee-0000-4000-8000-000000000046
+name: Through the bastion
+type: jump
+jump: {resource: eeeeeeee-0000-4000-8000-000000000045, access: ssh}

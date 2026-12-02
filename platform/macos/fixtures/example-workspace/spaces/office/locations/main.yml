@@ -1,0 +1,5 @@
+schema: leyline/v0
+kind: location
+id: eeeeeeee-0000-4000-8000-000000000041
+name: Main office
+description: The office itself. The firewall is in the cupboard by the door.

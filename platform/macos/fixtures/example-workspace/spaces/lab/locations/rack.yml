@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: location
+id: eeeeeeee-0000-4000-8000-000000000011
+name: Rack
+description: The small rack in the utility room.
+defaults:
+  ssh:
+    port: 2222

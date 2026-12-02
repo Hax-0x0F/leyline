@@ -1,0 +1,38 @@
+// swift-tools-version: 6.2
+// Leyline's macOS shell. Build it with run.sh, which first builds the Rust
+// library and writes the Swift bindings that the targets below need.
+import Foundation
+import PackageDescription
+
+/// Where scripts/build-core.sh puts the Rust library and the bindings.
+let coreBuild = Context.packageDirectory + "/.build/leyline-ffi"
+
+let package = Package(
+    name: "Leyline",
+    defaultLocalization: "en",
+    platforms: [.macOS(.v26)],
+    targets: [
+        // The C header and module map that UniFFI writes for the Rust library.
+        .systemLibrary(name: "LeylineFFIC", path: "Sources/LeylineFFIC"),
+        // The Swift bindings that UniFFI writes. Generated code, so it keeps
+        // the Swift 5 language mode that UniFFI targets.
+        .target(
+            name: "LeylineFFI",
+            dependencies: ["LeylineFFIC"],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.unsafeFlags(["-L", coreBuild + "/lib"])]
+        ),
+        // Logic without AppKit, so it can be tested: Markdown blocks, text
+        // that is safe to show, the sidebar filter and Open Quickly's order.
+        .target(name: "LeylineKit", dependencies: ["LeylineFFI"]),
+        .executableTarget(
+            name: "Leyline",
+            dependencies: ["LeylineKit", "LeylineFFI"],
+            resources: [.process("Resources")]
+        ),
+        .testTarget(
+            name: "LeylineKitTests",
+            dependencies: ["LeylineKit", "LeylineFFI"]
+        ),
+    ]
+)

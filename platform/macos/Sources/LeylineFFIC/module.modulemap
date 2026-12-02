@@ -1,0 +1,6 @@
+// The header is written by scripts/build-core.sh (UniFFI), next to this file.
+module leyline_ffiFFI {
+    header "leyline_ffiFFI.h"
+    link "leyline_ffi"
+    export *
+}

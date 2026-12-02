@@ -3,23 +3,12 @@
 **Start every session here.** This file gives the order of work. Decisions
 live in [adr/](adr/).
 
-Status as of 2026-12-02: **phase 0.** ADRs 0001-0004 and 0013-0021 are
-accepted, and the others are proposals. The parts of 0015, 0016 and 0017 that
-wait for prototypes 12, 13 and 14 stay off until those pass. The [CHR lab](../labs/chr/README.md) and the
-[test kit for prototype 1](../prototypes/01-claude-session/README.md) are
-merged. **No prototype has passed**, and the kit has not been used in a Claude
-Code session. The first [KDBX tests](../prototypes/05-kdbx/README.md) for
-prototypes 5 and 8 are merged and reviewed. Prototype 5 also tested `bw`
-isolation and the choice of logins on macOS, so
-[ADR 0004](adr/0004-secrets.md) is accepted. Its `sudo` shortcut stays off
-until it passes its own test. No way of adding entries has passed, so writing
-to KeePassXC databases stays off. KeeShare is not tested yet. The
-first slice of phase 2 is merged: the [Rust core](../core/README.md) reads and
-checks a workspace folder and searches it, with a `leyline` command. It never
-writes, and git and `.leyline` workspaces, secrets and routes are still to
-come. A read-only [macOS shell](../platform/macos/README.md) opens a
-workspace folder through the core, with UniFFI, and lets you browse it; it
-makes no connections and writes nothing. There is no GNOME or KDE shell yet.
+Status as of 2026-12-02:
+
+- **Phase 0.** ADRs 0001-0004 and 0013-0021 are accepted. ADRs 0005-0012 are proposals that list what they wait for, and 0005 also waits for decisions on its open findings. Parts of 0015-0017 stay off until prototypes 12-14 pass.
+- **No prototype has passed as a whole.** [Prototype 5](../prototypes/05-kdbx/README.md) tested KDBX, `bw` isolation and the choice of logins on macOS, enough to accept [ADR 0004](adr/0004-secrets.md). Its `sudo` shortcut stays off, no way of adding KeePassXC entries has passed, and KeeShare is not tested. The [CHR lab](../labs/chr/README.md) ran steps 1 to 6 of [prototype 3](../prototypes/03-same-address/README.md) on Linux, without R10 and part of R12; macOS is not started. [Prototype 16](../prototypes/16-terminal/README.md): libghostty-vt is chosen on macOS, its manual tests are open. The [test kit for prototype 1](../prototypes/01-claude-session/README.md) and its SSH driver have never run in a real session.
+- **Core:** the [Rust core](../core/README.md), with a `leyline` command, reads, checks and searches folder and `.leyline` workspaces. It writes notes in folder workspaces, with version and secrets checks, the Trash, drafts and reported conflict copies, but not during a git operation or over conflict markers. Secret references, bindings, `leyline-sealed` and local state in the keychain are merged. Logins from vaults, routes, other writes and phase 2's git conflict test are not.
+- **Shells:** the [macOS shell](../platform/macos/README.md) opens a workspace folder through the core, with UniFFI, to browse, search and edit notes; it makes no connections. No GNOME or KDE shell yet.
 
 | Phase | Result | Done when |
 |---|---|---|
@@ -64,8 +53,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md), accepted without sending). They must not delay phase 3.
 - **Task tracker connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.
-- **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It is not created yet. An everyday account can only run the safe subset.
-- **Test kit for prototype 1:** add the isolated session before the full tests.
+- **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It exists, and Claude Code is signed in there. An everyday account can only run the safe subset.
 - **Web search service:** its terms, privacy and cost ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.

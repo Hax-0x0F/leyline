@@ -20,6 +20,7 @@ core/
       tests/            integration tests
       tests/fixtures/   synthetic workspaces
     leyline-cli/        the `leyline` command
+    leyline-sealed/     secret values in memory, and their delivery to one target
 ```
 
 The crates use edition 2024, the current Rust edition. `rust-toolchain.toml`
@@ -355,6 +356,18 @@ They cannot rule out every loss:
 - **A crash** between the temporary file and the rename can leave a `.leyline-*.tmp` file. The note itself is either the old or the new version. The check reports the left file as `unknown-file`; it is never removed without a person.
 - **Git:** a write in a git working tree is an ordinary change in the working tree. `is_git_working_tree` looks for `.git` in the workspace folder and in each folder above it, and stops where another file system is mounted, as git does by default; it does not read git's settings, so a folder that git ignores still counts. `git_repository` says whether the `.git` is at the workspace's top level (`AtTop`) or above it (`Above`). In the second case the repository may ignore the workspace's folder, as a repository of settings in a home folder often ignores a synced folder, so a shell does not promise that only a commit and push reach others. The core does not look for a merge or rebase in progress, or for conflict markers in the text.
 
+## Secrets in memory
+
+`leyline-sealed` is a separate, small crate that depends only on `zeroize`
+([its README](crates/leyline-sealed/README.md)). A password, token,
+passphrase or session key exists in Rust only as its `Sealed` type, and
+leaves only once, to the target it was approved for
+([ADR 0004](../docs/adr/0004-secrets.md)). Nothing uses it yet: vaults and
+logins come later and build on it. It is a crate of its own, not a module of
+`leyline-core`, so that vault helpers can use it without linking the
+workspace code, and so that a crate that serves Claude can be refused any
+path to a secret by its dependencies alone.
+
 ## The `leyline` command
 
 ```text
@@ -608,6 +621,7 @@ read (`Code::refuses_archive`).
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
+- `leyline-sealed`: see [its README](crates/leyline-sealed/README.md#tests);
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 

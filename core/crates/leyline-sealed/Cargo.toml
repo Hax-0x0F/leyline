@@ -1,0 +1,19 @@
+[package]
+name = "leyline-sealed"
+description = "Secret values in memory, delivered only to the target they were approved for. Depends only on zeroize."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Only `alloc`: clearing a `Vec<u8>`. No other dependency, so the crate stays
+# small enough to review in full, and nothing can serialize its values.
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+static_assertions = "1.1.0"

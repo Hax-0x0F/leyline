@@ -24,8 +24,10 @@ are both compatible with GPL-3.0-or-later.
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | inflating deflate entries of `.leyline` files, without default features; see [ZIP](#zip) |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | the CRC-32 of each entry of a `.leyline` file |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | the version of a file that a note's write names (SHA-256), without default features |
+| `zeroize` (`leyline-sealed`) | 1.9.2 | Apache-2.0 OR MIT | clearing the memory of a secret value (`Sealed`), with writes that the compiler may not remove; only the `alloc` feature, which brings no dependency |
 | `uniffi` (FFI only) | 0.33.0 | MPL-2.0 | Swift bindings for the macOS shell (`leyline-ffi`); see [UniFFI](#uniffi) |
 | `clap` (CLI only) | 4.6.10 | MIT OR Apache-2.0 | command line parsing, without colour or suggestions |
+| `static_assertions` (tests only) | 1.1.0 | MIT OR Apache-2.0 | checks, when the tests of `leyline-sealed` compile, that its types have none of the traits that could expose or copy a secret |
 | `tempfile` (tests only) | 3.27.0 | MIT OR Apache-2.0 | hostile workspaces built when a test runs |
 | `miniz_oxide` (tests only, with default features) | 0.9.1 | MIT OR Zlib OR Apache-2.0 | deflating `.leyline` files that tests build byte by byte |
 

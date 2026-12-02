@@ -437,6 +437,105 @@ fn links_and_special_files_are_refused() {
     no_leftovers(dir.path());
 }
 
+/// A rename needs only the folder's permission, so a note made read-only
+/// or locked would be replaced silently: both are refused, and so is a
+/// delete.
+#[test]
+fn read_only_and_locked_notes_are_refused() {
+    let dir = workspace_dir();
+    let full = dir.path().join(NOTE);
+    fs::set_permissions(&full, fs::Permissions::from_mode(0o444)).expect("chmod");
+    let (folder, workspace) = open(dir.path());
+    let base = version_of(&workspace, NOTE);
+    let result = workspace
+        .save_note(&folder, &edit(NOTE, "mine", base), &Limits::default())
+        .map(|s| s.version);
+    assert!(
+        matches!(result, Err(WriteError::Unsafe(Unsafe::ReadOnlyFile))),
+        "{result:?}"
+    );
+    let result = workspace.delete_note(&folder, NOTE, base, &Limits::default());
+    assert!(matches!(
+        result,
+        Err(WriteError::Unsafe(Unsafe::ReadOnlyFile))
+    ));
+    assert_eq!(fs::read_to_string(&full).expect("read"), TEXT);
+    fs::set_permissions(&full, fs::Permissions::from_mode(0o644)).expect("chmod");
+    no_leftovers(dir.path());
+
+    #[cfg(target_os = "macos")]
+    {
+        let flags = |flag: &str| {
+            let status = std::process::Command::new("/usr/bin/chflags")
+                .arg(flag)
+                .arg(&full)
+                .status()
+                .expect("chflags");
+            assert!(status.success());
+        };
+        flags("uchg");
+        let result = workspace
+            .save_note(&folder, &edit(NOTE, "mine", base), &Limits::default())
+            .map(|s| s.version);
+        flags("nouchg");
+        assert!(
+            matches!(result, Err(WriteError::Unsafe(Unsafe::Locked))),
+            "{result:?}"
+        );
+        assert_eq!(fs::read_to_string(&full).expect("read"), TEXT);
+    }
+}
+
+/// A new note's folders that differ from one on disk only in case or
+/// Unicode form are refused, so the path that a save returns is the path
+/// on disk.
+#[test]
+fn new_folders_with_similar_names_are_refused() {
+    let dir = workspace_dir();
+    put(dir.path(), "spaces/lab/notes/sub/x.md", b"x");
+    let result = save(dir.path(), &new("spaces/lab/notes/SUB/new.md", "mine"));
+    match result {
+        Err(WriteError::Conflict(conflict)) => {
+            assert_eq!(conflict.kind, ConflictKind::SimilarName);
+            assert_eq!(conflict.other_name.as_deref(), Some("sub"));
+        }
+        other => panic!("expected a conflict, got {other:?}"),
+    }
+    let names: Vec<String> = fs::read_dir(dir.path().join("spaces/lab/notes"))
+        .expect("list")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(!names.iter().any(|n| n == "SUB"), "{names:?}");
+    assert!(!dir.path().join("spaces/lab/notes/sub/new.md").exists());
+
+    let (folder, workspace) = open(dir.path());
+    let path = "spaces/lab/notes/sub/new.md";
+    let saved = workspace
+        .save_note(&folder, &new(path, "mine"), &Limits::default())
+        .expect("save");
+    assert_eq!(saved.path, path);
+    assert!(saved.workspace.document(&saved.path).is_some());
+}
+
+/// A text over the size limit is refused before the look for secrets, which
+/// would take long on a very large text.
+#[test]
+fn the_size_is_checked_before_secrets() {
+    let dir = workspace_dir();
+    let limits = Limits {
+        max_file_size: 64,
+        ..Limits::default()
+    };
+    let folder = FolderSource::open(dir.path()).expect("open");
+    let workspace = Workspace::read(&folder, &limits);
+    let text = format!("password={}\n{}", "abcdefgh", "x".repeat(100));
+    let result = workspace.save_note(&folder, &new("spaces/lab/notes/big.md", &text), &limits);
+    assert!(
+        matches!(result, Err(WriteError::TooLarge { limit: 64 })),
+        "{result:?}"
+    );
+}
+
 #[test]
 fn only_notes_can_be_written() {
     let dir = workspace_dir();
@@ -465,6 +564,11 @@ fn only_notes_can_be_written() {
         ("spaces/lab/notes/x\u{202e}dm.md", NotANote::BadName),
         ("spaces/lab/notes/ lead.md", NotANote::BadName),
         ("spaces/lab/notes/.git/x.md", NotANote::BadName),
+        ("spaces/lab/notes/CON.md", NotANote::BadName),
+        ("spaces/lab/notes/lpt1.txt.md", NotANote::BadName),
+        ("spaces/lab/notes/a. .md", NotANote::BadName),
+        ("spaces/lab/notes/aux/x.md", NotANote::BadName),
+        ("spaces/lab/notes/folder./x.md", NotANote::BadName),
     ];
     for (path, expected) in cases {
         let result = save(dir.path(), &new(path, "text"));
@@ -698,6 +802,13 @@ fn a_git_working_tree_is_written_like_a_folder() {
     });
     assert!(!link);
     assert!(!workspace_with_git(|_| {}));
+
+    // A workspace in a folder below the working tree's top level.
+    let repo = tempfile::tempdir().expect("temp dir");
+    put(repo.path(), ".git/HEAD", b"ref: refs/heads/main\n");
+    let inside = repo.path().join("infra/workspace");
+    put(&inside, "leyline.yml", WORKSPACE.as_bytes());
+    assert!(open(&inside).1.is_git_working_tree());
 }
 
 fn workspace_with_git(make: impl Fn(&Path)) -> bool {

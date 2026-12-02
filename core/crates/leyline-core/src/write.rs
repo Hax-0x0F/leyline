@@ -118,6 +118,10 @@ pub struct NoteChange<'a> {
 /// A note that was saved, and the workspace read again after the change.
 #[derive(Debug)]
 pub struct Saved {
+    /// The note's path, exactly as its file and folders are named on disk.
+    /// A new note whose name or folders differ only in case or Unicode form
+    /// from what is there is refused, so this is the path that was asked for.
+    pub path: String,
     /// The version of the note as it was written. The next save of the same
     /// text names it.
     pub version: Version,
@@ -215,12 +219,15 @@ pub enum ConflictKind {
 }
 
 /// A write that was refused because the file on disk is not what the
-/// change was based on. Nothing was overwritten.
+/// change was based on. Nothing was overwritten, except in one rare race
+/// that [`Conflict::written`] marks: then the new text is in place, and the
+/// other version is kept in [`Conflict::kept`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conflict {
     /// What happened.
     pub kind: ConflictKind,
-    /// The version on disk now, if there is a file that could be read.
+    /// The version at the note's path now, if there is a file that could be
+    /// read. When `written` is true, this is the new text's version.
     pub current: Option<Version>,
     /// For [`ConflictKind::SimilarName`], the other name in the folder.
     pub other_name: Option<String>,
@@ -228,6 +235,11 @@ pub struct Conflict {
     /// relative to the workspace. It holds another program's text and is
     /// kept, never deleted. `None` in every ordinary conflict.
     pub kept: Option<String>,
+    /// Whether the new text was written after all. This happens only when
+    /// another program changed the note between the check and the exchange,
+    /// and the exchange back failed: the new text then stays at the path,
+    /// and the other version is in `kept`. False in every other conflict.
+    pub written: bool,
 }
 
 impl Conflict {
@@ -237,6 +249,7 @@ impl Conflict {
             current,
             other_name: None,
             kept: None,
+            written: false,
         }
     }
 }
@@ -253,10 +266,19 @@ pub enum Unsafe {
     SpecialFile,
     /// A file where the path needs a folder.
     NotAFolder,
+    /// A note without write permission, such as one made read-only with
+    /// `chmod a-w`. A rename would replace it, because only the folder's
+    /// permission counts, so the core refuses as an editor warns.
+    ReadOnlyFile,
+    /// A locked note: the immutable or append-only flag (`chflags uchg` on
+    /// macOS, `chattr +i` on Linux).
+    Locked,
 }
 
-/// Why a note was not written. In every case the file on disk is as it was,
-/// and no temporary file is left.
+/// Why a note was not written. The file on disk is then as it was, and no
+/// temporary file is left, in every case but one rare race: a
+/// [`Conflict`] with [`Conflict::written`], where the new text is in place
+/// and the other version is kept under the name in [`Conflict::kept`].
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WriteError {
@@ -318,6 +340,8 @@ impl fmt::Display for WriteError {
                     Unsafe::HardLink => "the file has more than one hard link",
                     Unsafe::SpecialFile => "a special file is in the way",
                     Unsafe::NotAFolder => "a file is where a folder should be",
+                    Unsafe::ReadOnlyFile => "the note is read-only",
+                    Unsafe::Locked => "the note is locked",
                 }
             ),
             WriteError::NotText => f.write_str("not written: the file on disk is not UTF-8 text"),
@@ -445,6 +469,7 @@ impl Workspace {
     ) -> Result<Saved, WriteError> {
         let version = self.save_note_with(folder, change, limits, &mut |_| {})?;
         Ok(Saved {
+            path: change.path.to_owned(),
             version,
             workspace: Workspace::read(folder, limits),
         })
@@ -591,6 +616,13 @@ impl Workspace {
         let place = self
             .note_path(change.path, limits, new)
             .map_err(WriteError::NotANote)?;
+        // A text over the limit is refused before the look for secrets,
+        // which would take long on a very large text.
+        if change.text.len() as u64 > limits.max_file_size {
+            return Err(WriteError::TooLarge {
+                limit: limits.max_file_size,
+            });
+        }
         if change.secrets == SecretCheck::Look {
             let found = suspected_secrets(change.text);
             if !found.is_empty() {
@@ -627,13 +659,24 @@ impl Workspace {
 /// so most characters are allowed, but none that hide text, that other
 /// systems refuse, or that make a hidden file.
 fn good_new_name(name: &str) -> bool {
+    // Windows refuses a name, and a folder, whose part before the first dot
+    // is a device name, and one that ends in a dot or a space before `.md`.
+    let stem = name.strip_suffix(".md").unwrap_or(name);
+    let device = name.split('.').next().unwrap_or(name).trim_end();
     name.len() <= 255
         && !name.starts_with(['.', ' '])
-        && !name.ends_with(' ')
+        && !stem.ends_with(['.', ' '])
+        && !RESERVED.iter().any(|r| r.eq_ignore_ascii_case(device))
         && !name
             .chars()
             .any(|c| c.is_control() || invisible(c) || "\\:*?\"<>|".contains(c))
 }
+
+/// Device names that Windows reserves, in any case and with any extension.
+const RESERVED: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
 
 /// Characters that change how text is shown without being seen: bidirectional
 /// controls, zero-width characters and the like.
@@ -677,6 +720,9 @@ fn clean_name(title: &str) -> String {
         .trim_end_matches(['.', ' ']);
     if without_md.is_empty() {
         "Note".to_owned()
+    } else if !good_new_name(&format!("{without_md}.md")) {
+        // A device name that Windows reserves, such as `CON`.
+        format!("{without_md} note")
     } else {
         without_md.to_owned()
     }
@@ -718,6 +764,14 @@ impl Folders {
         for (index, part) in place.space.iter().chain(&place.folders).enumerate() {
             // The space must exist; folders under it are made for a new note.
             let may_create = new && index >= place.space.len();
+            // A new note's folders must not differ from a folder that is
+            // there only in case or Unicode form: one system would make a
+            // second folder, another would use the existing one under a
+            // name that is not the note's path.
+            if may_create && let Err(error) = similar_name(&current, part) {
+                remove(&mut created);
+                return Err(error);
+            }
             let next = match open_dir(&current, part) {
                 Ok(fd) => fd,
                 Err(Errno::NOENT) if may_create => {
@@ -826,6 +880,9 @@ enum Current {
         bytes: Option<Vec<u8>>,
         mode: Mode,
         gid: u32,
+        /// The immutable or append-only flag is set (macOS); Linux reports
+        /// it through the access check instead.
+        locked: bool,
     },
 }
 
@@ -876,12 +933,47 @@ fn read_current(dir: &OwnedFd, name: &str, limit: u64) -> Result<Current, WriteE
     }
     let mode = Mode::from_raw_mode(stat.st_mode) & (Mode::RWXU | Mode::RWXG | Mode::RWXO);
     let gid = stat.st_gid;
+    #[cfg(target_vendor = "apple")]
+    let locked = {
+        // UF_IMMUTABLE, UF_APPEND, SF_IMMUTABLE and SF_APPEND.
+        const LOCKS: u32 = 0x2 | 0x4 | 0x0002_0000 | 0x0004_0000;
+        stat.st_flags & LOCKS != 0
+    };
+    #[cfg(not(target_vendor = "apple"))]
+    let locked = false;
     let mut bytes = Vec::new();
     File::from(fd)
         .take(limit.saturating_add(1))
         .read_to_end(&mut bytes)?;
     let bytes = (bytes.len() as u64 <= limit).then_some(bytes);
-    Ok(Current::File { bytes, mode, gid })
+    Ok(Current::File {
+        bytes,
+        mode,
+        gid,
+        locked,
+    })
+}
+
+/// Refuses to replace or delete a note that is read-only or locked. A rename
+/// needs only the folder's write permission, so without this a note made
+/// read-only would be replaced silently. The owner's write bit is checked
+/// first, so it counts also for a user who could write anyway, such as
+/// root.
+fn may_replace(dir: &OwnedFd, name: &str, mode: Mode, locked: bool) -> Result<(), WriteError> {
+    if locked {
+        return Err(WriteError::Unsafe(Unsafe::Locked));
+    }
+    if !mode.contains(Mode::WUSR) {
+        return Err(WriteError::Unsafe(Unsafe::ReadOnlyFile));
+    }
+    match rustix::fs::accessat(dir, name, rustix::fs::Access::WRITE_OK, AtFlags::EACCESS) {
+        Err(Errno::ACCESS | Errno::ROFS) => Err(WriteError::Unsafe(Unsafe::ReadOnlyFile)),
+        // Linux says "not permitted" for an immutable file.
+        Err(Errno::PERM) => Err(WriteError::Unsafe(Unsafe::Locked)),
+        // Any other answer does not say that the file is protected; the
+        // write itself reports a real failure.
+        _ => Ok(()),
+    }
 }
 
 /// A private temporary file in the note's folder. It is removed when it is
@@ -996,7 +1088,15 @@ fn write_in(
                 None,
             )));
         }
-        (Base::Read(base), Current::File { bytes, mode, gid }) => {
+        (
+            Base::Read(base),
+            Current::File {
+                bytes,
+                mode,
+                gid,
+                locked,
+            },
+        ) => {
             let Some(bytes) = bytes.as_ref().filter(|b| Version::of(b) == base) else {
                 return Err(WriteError::Conflict(Conflict::new(
                     ConflictKind::Changed,
@@ -1006,6 +1106,7 @@ fn write_in(
             if std::str::from_utf8(bytes).is_err() {
                 return Err(WriteError::NotText);
             }
+            may_replace(dir, name, *mode, *locked)?;
             (
                 bytes.starts_with(BOM),
                 breaks(bytes) == Breaks::CrLf,
@@ -1088,6 +1189,7 @@ fn similar_name(dir: &OwnedFd, name: &str) -> Result<(), WriteError> {
                 current: None,
                 other_name: Some(other.to_owned()),
                 kept: None,
+                written: false,
             }));
         }
     }
@@ -1185,9 +1287,12 @@ fn commit_replace(
     // Exchange back, so that its version is in place again.
     if rename_with(dir, temp.name.as_str(), name, RenameFlags::EXCHANGE).is_err() {
         // The new text stays in place, and the other version could not be
-        // put back: keep it under the temporary name, and say where.
+        // put back: keep it under the temporary name, and say where, and
+        // that the new text is what is at the path now.
         temp.disarm();
         conflict.kept = Some(join(&folders.rel, &temp.name));
+        conflict.written = true;
+        conflict.current = Some(written);
         return Err(WriteError::Conflict(conflict));
     }
     // The temporary name should hold the new text again. If a third change
@@ -1231,7 +1336,7 @@ fn delete_in(
                 current.version(),
             )));
         }
-        Current::File { .. } => {}
+        Current::File { mode, locked, .. } => may_replace(dir, name, *mode, *locked)?,
     }
     // Move the note out of its place in one step, then check what was
     // moved: only the version that was read is removed.

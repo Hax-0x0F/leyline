@@ -104,9 +104,9 @@ pub trait Source {
         None
     }
 
-    /// Whether the top level has a `.git` folder or file, so the folder is
-    /// the working tree of a git repository. A link named `.git` does not
-    /// count.
+    /// Whether the folder, or a folder above it on the same file system,
+    /// has a `.git` folder or file, so the workspace is in the working tree
+    /// of a git repository. A link named `.git` does not count.
     fn git_working_tree(&self) -> bool {
         false
     }
@@ -202,12 +202,47 @@ impl Source for FolderSource {
     }
 
     fn git_working_tree(&self) -> bool {
-        rustix::fs::statat(&self.root, ".git", AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
-            matches!(
-                FileType::from_raw_mode(stat.st_mode),
-                FileType::Directory | FileType::RegularFile
-            )
-        })
+        // Like git, look in the folder and then in each folder above it,
+        // and stop at the top of the file system or where another file
+        // system is mounted.
+        let has_git = |dir: &OwnedFd| {
+            rustix::fs::statat(dir, ".git", AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+                matches!(
+                    FileType::from_raw_mode(stat.st_mode),
+                    FileType::Directory | FileType::RegularFile
+                )
+            })
+        };
+        let Ok(mut dir) = rustix::io::dup(&self.root) else {
+            return false;
+        };
+        let Ok(mut stat) = rustix::fs::fstat(&dir) else {
+            return false;
+        };
+        // The limit only bounds a loop on a broken file system.
+        for _ in 0..4096 {
+            if has_git(&dir) {
+                return true;
+            }
+            let Ok(parent) = rustix::fs::openat(
+                &dir,
+                "..",
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                Mode::empty(),
+            ) else {
+                return false;
+            };
+            let Ok(above) = rustix::fs::fstat(&parent) else {
+                return false;
+            };
+            let top = above.st_dev == stat.st_dev && above.st_ino == stat.st_ino;
+            if top || above.st_dev != stat.st_dev {
+                return false;
+            }
+            dir = parent;
+            stat = above;
+        }
+        false
     }
 
     fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {

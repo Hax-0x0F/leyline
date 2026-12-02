@@ -229,6 +229,54 @@ fn a_third_change_during_the_exchange_back_is_kept() {
     assert_eq!(fs::read_to_string(root.join(&kept)).expect("read"), "third");
 }
 
+/// When the exchange back fails, the new text stays in place: the conflict
+/// says so, and names what is at the path and where the other version is.
+#[test]
+fn a_failed_exchange_back_says_that_the_text_was_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, folder, workspace) = setup();
+    let root = dir.path();
+    let notes = root.join("spaces/lab/notes");
+    let result = workspace.save_note_with(
+        &folder,
+        &change("mine", base()),
+        &Limits::default(),
+        &mut |step| match step {
+            Step::Commit => fs::write(root.join(NOTE), "second").expect("write"),
+            // A folder that cannot be written makes the exchange back fail.
+            Step::ExchangeBack => {
+                fs::set_permissions(&notes, fs::Permissions::from_mode(0o555)).expect("chmod");
+            }
+            _ => {}
+        },
+    );
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let conflict = conflict(result);
+    assert_eq!(conflict.kind, ConflictKind::Changed);
+    assert!(conflict.written);
+    assert_eq!(conflict.current, Some(Version::of(b"mine")));
+    let kept = conflict.kept.expect("a kept file");
+    assert_eq!(fs::read_to_string(root.join(NOTE)).expect("read"), "mine");
+    assert_eq!(fs::read_to_string(root.join(kept)).expect("read"), "second");
+}
+
+#[test]
+fn ordinary_conflicts_were_not_written() {
+    let (dir, folder, workspace) = setup();
+    let root = dir.path();
+    let result = workspace.save_note_with(
+        &folder,
+        &change("mine", base()),
+        &Limits::default(),
+        &mut |step| {
+            if step == Step::Commit {
+                fs::write(root.join(NOTE), "theirs").expect("write");
+            }
+        },
+    );
+    assert!(!conflict(result).written);
+}
+
 #[test]
 fn a_delete_never_removes_a_changed_note() {
     both_ways(|| {
@@ -384,4 +432,11 @@ fn new_names() {
     assert_eq!(clean_name("notes.md"), "notes");
     assert_eq!(clean_name("\u{202e}"), "Note");
     assert_eq!(clean_name(""), "Note");
+    for reserved in ["CON.md", "con.txt.md", "LPT1.md", "a. .md", "a..md", "nul"] {
+        assert!(!good_new_name(reserved), "{reserved:?}");
+    }
+    assert!(good_new_name("Console.md"));
+    assert!(good_new_name("~$a.md"));
+    assert_eq!(clean_name("CON"), "CON note");
+    assert_eq!(clean_name("aux.txt"), "aux.txt note");
 }

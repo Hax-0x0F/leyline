@@ -418,8 +418,9 @@ impl Workspace {
         self.source
     }
 
-    /// Whether the folder was the working tree of a git repository when it
-    /// was read: its top level has `.git`. A new note there reaches other
+    /// Whether the folder was in the working tree of a git repository when
+    /// it was read: it, or a folder above it on the same file system, has
+    /// `.git`. A new note there reaches other
     /// people after a commit and push; in a plain folder they may see it at
     /// once (ADR 0018).
     #[must_use]

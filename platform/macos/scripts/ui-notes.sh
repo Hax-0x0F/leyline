@@ -170,7 +170,9 @@ n=$(lines)
 "$ui" trash
 wait_log "$n" "alert shown title=\"Move"
 "$ui" alert-press 0
-wait_log "$n" "note not trashed path=\"$note\""
+# The core refused before the move, so the alert says that nothing was
+# moved, not that the note was put back.
+wait_log "$n" "note not trashed path=\"$note\" moved=false"
 wait_log "$n" "alert shown title=.*changed on disk"
 "$ui" alert-press 0
 contains "$note" "Changed before the move."

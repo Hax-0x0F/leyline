@@ -1225,6 +1225,13 @@ pub enum NoteWriteError {
         /// The version of the file in the Trash, if it could be read.
         current_version: Option<String>,
     },
+    /// The note was not moved to the Trash: another program renamed it in
+    /// the workspace at the same moment, to `now`. The move may have taken
+    /// another file, which is then in the Trash.
+    NotTrashed {
+        /// The note's path in the workspace now, if it is known.
+        now: Option<String>,
+    },
     /// Any other error from the system.
     Other {
         /// What the system said.

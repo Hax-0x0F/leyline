@@ -315,7 +315,11 @@ mod tests {
     #[test]
     fn a_saved_workspace_shares_the_folder() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let root = dir.path();
+        // The Trash is next to the workspace, never inside it: a file moved
+        // within the workspace folder is not in the Trash.
+        let workspace = dir.path().join("workspace");
+        let root = workspace.as_path();
+        std::fs::create_dir(root).expect("mkdir");
         std::fs::write(
             root.join("leyline.yml"),
             "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-000000000001\nname: W\n",

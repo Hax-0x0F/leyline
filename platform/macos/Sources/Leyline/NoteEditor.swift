@@ -106,6 +106,7 @@ enum NoteText {
                 ? LNf("The note on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.", Int64(line))
                 : LNf("The text has git conflict markers from line %lld. Remove them before you save.", Int64(line))
         case .LeftInTrash: info = LN("The note was left in the Trash.")
+        case .NotTrashed: info = LN("Another person or program renamed the note at the same moment, so it was not moved to the Trash.")
         case .Conflict, .SuspectedSecrets: info = ""
         }
         return info
@@ -610,6 +611,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     @discardableResult
     func trash() async -> Bool {
         guard canMoveToTrash, let workspace else { return false }
+        // The version the person sees when they confirm. If the workspace is
+        // read again while the alert is open, a newer version is not moved.
+        let version = document.version
         let alert = NSAlert()
         alert.messageText = LNf("Move “%@” to the Trash?", noteTitle)
         alert.informativeText = LN("You can put it back from the Trash in the Finder.") + " "
@@ -628,19 +632,20 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             saving = false
             updateBar()
         }
-        let version = document.version
         switch await NoteWrites.shared.trash(workspace.core, path: path, version: version) {
         case let .trashed(read, landed):
             discardDraft()
             DebugBridge.log("note trashed path=\(path.debugDescription) to=\(landed.debugDescription)")
             WorkspaceStore.shared.replace(workspaceID, with: read)
             return true
-        case let .failed(error):
-            DebugBridge.log("note not trashed path=\(path.debugDescription) error=\(error)")
-            let text = NoteText.trashFailure(error, title: noteTitle)
+        case let .failed(error, moved):
+            DebugBridge.log("note not trashed path=\(path.debugDescription) moved=\(moved) error=\(error)")
+            let text = NoteText.trashFailure(error, title: noteTitle, moved: moved)
             await tell(NoteText.Conflict(title: text.title, info: text.info, primary: "", destructive: ""))
-            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
-            if case .LeftInTrash = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
+            switch error {
+            case .Conflict, .LeftInTrash, .NotTrashed: _ = await WorkspaceStore.shared.reload(workspaceID)
+            default: break
+            }
             return false
         case let .notMoved(message):
             DebugBridge.log("note not trashed path=\(path.debugDescription) system refused")

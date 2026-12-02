@@ -158,10 +158,15 @@ reading tab. The core does the writing and decides what is allowed
   put it back. It works while the note is not being edited, so ⌘⌫ never
   leaves the editor. The core checks the note before the move and the same
   file after it ([core: Moving a note to the Trash](../../core/README.md#moving-a-note-to-the-trash)):
-  a note that changed since it was read is not moved; one that changed during
-  the move has its text put back, and the alert says so; if another file was
-  moved, the alert says to look in the Trash. Nothing is ever deleted for
-  good.
+  a note that changed since it was read, or while the confirmation was
+  open, is not moved, and the alert says that nothing was moved; one that
+  changed during the move has its text put back, and the alert says so; if
+  another file was moved, the alert says to look in the Trash. If another
+  program renamed the note in the workspace at the same moment (a sync
+  tool's conflict copy), the alert names its new name, says it was not
+  moved, and that another file may be in the Trash. Nothing is ever
+  deleted for good. The move is by path; what that leaves open, and File
+  Provider folders, are in the core's README.
 - **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
   Dropbox) has a warning under its bar that names the copy. The copy is not
   listed as a note; the check report lists it. Nothing is merged or deleted.

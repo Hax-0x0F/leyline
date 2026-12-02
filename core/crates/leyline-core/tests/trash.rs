@@ -222,6 +222,70 @@ fn a_changed_note_with_a_new_file_at_its_path_stays_in_the_trash() {
     no_temporary_files(&root);
 }
 
+/// A sync tool resolves a conflict between the check and the move: it
+/// renames the checked note to a conflict copy and puts the other device's
+/// newer version at the note's path. The move takes the newer version; the
+/// checked file is still in the workspace, so the note was not deleted.
+#[test]
+fn a_note_renamed_by_a_sync_tool_is_not_reported_as_trashed() {
+    let (_dir, root, trash) = setup();
+    let (folder, workspace, check) = check(&root);
+    let copy = "spaces/lab/notes/backups.sync-conflict-20261202-101500-ABCDEFG.md";
+    fs::rename(root.join(NOTE), root.join(copy)).expect("conflict copy");
+    put(&root, NOTE, b"# Backups\n\nTheir newer text.\n");
+    let trashed = shell_moves(&check, &trash);
+    let error = workspace
+        .after_trash(&folder, check, &Limits::default())
+        .unwrap_err();
+    assert!(
+        matches!(&error, WriteError::NotTrashed { now: Some(now) } if now == copy),
+        "{error:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&trashed).expect("trash"),
+        "# Backups\n\nTheir newer text.\n"
+    );
+    assert_eq!(fs::read_to_string(root.join(copy)).expect("copy"), TEXT);
+    assert!(!root.join(NOTE).exists(), "nothing is put in the workspace");
+}
+
+/// An editor that saves by renaming the old file to a backup and writing a
+/// new one, between the check and the move.
+#[test]
+fn a_note_renamed_to_a_backup_is_not_reported_as_trashed() {
+    let (_dir, root, trash) = setup();
+    let (folder, workspace, check) = check(&root);
+    fs::rename(root.join(NOTE), root.join(format!("{NOTE}~"))).expect("backup");
+    put(&root, NOTE, b"# Backups\n\nSaved by an editor.\n");
+    shell_moves(&check, &trash);
+    let error = workspace
+        .after_trash(&folder, check, &Limits::default())
+        .unwrap_err();
+    assert!(
+        matches!(&error, WriteError::NotTrashed { now: Some(now) } if *now == format!("{NOTE}~")),
+        "{error:?}"
+    );
+}
+
+/// The same, with the checked note moved to another folder of the workspace
+/// and nothing put at its path: the move found nothing to take.
+#[test]
+fn a_note_moved_within_the_workspace_is_not_reported_as_trashed() {
+    let (_dir, root, _trash) = setup();
+    let (folder, workspace, check) = check(&root);
+    put(&root, "spaces/lab/archive/.keep", b"");
+    fs::rename(root.join(NOTE), root.join("spaces/lab/archive/backups.md")).expect("move");
+    // The shell's move fails: nothing is at the path.
+    assert!(fs::rename(&check.location, root.join("elsewhere")).is_err());
+    let error = workspace
+        .after_trash(&folder, check, &Limits::default())
+        .unwrap_err();
+    assert!(
+        matches!(&error, WriteError::NotTrashed { now: Some(now) } if now == "spaces/lab/archive/backups.md"),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn a_note_that_was_not_moved_is_not_reported_as_deleted() {
     let (_dir, root, _trash) = setup();

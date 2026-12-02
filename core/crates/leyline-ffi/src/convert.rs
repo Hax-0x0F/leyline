@@ -471,6 +471,7 @@ impl From<core::WriteError> for NoteWriteError {
             core::WriteError::LeftInTrash { current } => NoteWriteError::LeftInTrash {
                 current_version: current.map(|v| v.to_string()),
             },
+            core::WriteError::NotTrashed { now } => NoteWriteError::NotTrashed { now },
             other => NoteWriteError::Other {
                 message: other.to_string(),
             },

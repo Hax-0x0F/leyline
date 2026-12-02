@@ -428,10 +428,20 @@ extension NoteEditingTests {
             #expect(!NoteText.reason(error).isEmpty)
         }
         #expect(NoteText.reason(.ConflictMarkers(line: 3, onDisk: true)) != NoteText.reason(.ConflictMarkers(line: 3, onDisk: false)))
-        let changed = NoteText.trashFailure(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false), title: "Backups")
-        let left = NoteText.trashFailure(.LeftInTrash(currentVersion: nil), title: "Backups")
-        #expect(changed.title.contains("Backups") && left.title.contains("Backups"))
-        #expect(changed.info != left.info)
+        let changed = NoteWriteError.Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false)
+        let putBack = NoteText.trashFailure(changed, title: "Backups", moved: true)
+        let notMoved = NoteText.trashFailure(changed, title: "Backups", moved: false)
+        let left = NoteText.trashFailure(.LeftInTrash(currentVersion: nil), title: "Backups", moved: true)
+        #expect(putBack.title.contains("Backups") && left.title.contains("Backups"))
+        #expect(putBack.info != left.info)
+        // A note that changed before the move was never moved, so nothing
+        // was put back.
+        #expect(putBack.info == LN("Another person or program changed this note while it was being moved to the Trash. It was put back in its place, with their change. Nothing was deleted."))
+        #expect(notMoved.info == LN("Another person or program changed this note after you opened it. Nothing was moved to the Trash. Look at the note as it is now before you move it again."))
+        let renamed = NoteText.trashFailure(.NotTrashed(now: "spaces/lab/notes/backups.sync-conflict-20261202-101500-ABCDEFG.md"), title: "Backups", moved: true)
+        #expect(renamed.info.contains("backups.sync-conflict-20261202-101500-ABCDEFG.md"))
+        #expect(!NoteText.trashFailure(.NotTrashed(now: nil), title: "Backups", moved: true).info.isEmpty)
+        #expect(!NoteText.reason(.NotTrashed(now: nil)).isEmpty)
     }
 
     /// Typing keeps a draft outside the workspace; Save removes it.

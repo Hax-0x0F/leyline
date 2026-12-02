@@ -83,7 +83,9 @@ impl OpenWorkspace {
     ///
     /// `Conflict` with `Changed` if the note changed after the check: its
     /// text was put back. `LeftInTrash` if the move took another file, or
-    /// the changed note's path is taken: look in the Trash. `Other` if the
+    /// the changed note's path is taken: look in the Trash. `NotTrashed` if
+    /// another program renamed the note in the workspace before the move,
+    /// so the move may have taken another file. `Other` if the
     /// note was not moved, or the target was used already.
     pub fn after_trash(
         &self,

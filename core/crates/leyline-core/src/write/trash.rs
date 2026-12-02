@@ -15,7 +15,12 @@
 //!    Trash itself, which the system may not let it read (macOS protects
 //!    `~/.Trash`). The note was deleted only if that same file left its
 //!    path, still has a name (so the move took it, not another program's
-//!    delete), and still has the version that was read. A file that changed
+//!    delete), is no longer inside the workspace folder (so the move took
+//!    it, not another program's rename, such as a sync tool's conflict copy
+//!    or an editor's backup), and still has the version that was read.
+//!    Where the file is now comes from the open file itself (`F_GETPATH` on
+//!    macOS, `/proc/self/fd` on Linux), never from a listing of the Trash.
+//!    A file that changed
 //!    in the meantime has its text put back at its path as a new file that
 //!    replaces nothing, and the delete is a conflict. If the move took
 //!    another file, or the path is taken, nothing is put back and the error
@@ -131,7 +136,7 @@ impl Workspace {
                 opened.as_deref().map(Version::of),
             )));
         }
-        let mut location = folder_path(&dir)?;
+        let mut location = open_path(&dir)?;
         location.push(place.name);
         Ok(TrashCheck {
             path: path.to_owned(),
@@ -157,6 +162,10 @@ impl Workspace {
     ///   was checked (another program replaced or removed it first), or it
     ///   changed and its path is taken now. Nothing was put back; whatever
     ///   was moved is in the Trash.
+    /// - [`WriteError::NotTrashed`]: the file that was checked is still in
+    ///   the workspace under another name, because another program renamed
+    ///   it before the move. The note was not moved; the move may have taken
+    ///   another file, which is then in the Trash.
     /// - [`WriteError::Io`] if the note is still at its path: it was not
     ///   moved.
     pub fn after_trash(
@@ -185,6 +194,15 @@ impl Workspace {
             // removed or replaced it before the move, so the move took
             // another file, or nothing.
             return Err(WriteError::LeftInTrash { current: None });
+        }
+        // The file still has a name. If that name is inside the workspace,
+        // another program renamed it before the move (a sync tool's conflict
+        // copy, an editor's backup), and the move took whatever was at the
+        // path then, or nothing.
+        if let Some(now) = in_workspace(folder, &file)? {
+            return Err(WriteError::NotTrashed {
+                now: now.to_str().map(str::to_owned),
+            });
         }
         let bytes = contents(&mut file, limits.max_file_size)?;
         let version = bytes.as_deref().map(Version::of);
@@ -235,19 +253,28 @@ fn restore(
     Ok(())
 }
 
-/// The path of an open folder on this computer now.
+/// The path in the workspace of an open file that still has a name, or
+/// `None` if it is outside the workspace folder now. Both paths come from
+/// open handles, so a renamed workspace folder is followed.
+fn in_workspace(folder: &FolderSource, file: &File) -> Result<Option<PathBuf>, WriteError> {
+    let root = open_path(folder.root())?;
+    let now = open_path(file)?;
+    Ok(now.strip_prefix(&root).ok().map(PathBuf::from))
+}
+
+/// The path of an open file or folder on this computer now.
 #[cfg(target_vendor = "apple")]
-fn folder_path(dir: &OwnedFd) -> Result<PathBuf, WriteError> {
-    let path = rustix::fs::getpath(dir)?;
+fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
+    let path = rustix::fs::getpath(fd)?;
     Ok(PathBuf::from(OsStr::from_bytes(path.as_bytes())))
 }
 
-/// The path of an open folder on this computer now.
+/// The path of an open file or folder on this computer now.
 #[cfg(not(target_vendor = "apple"))]
-fn folder_path(dir: &OwnedFd) -> Result<PathBuf, WriteError> {
+fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
     use std::os::fd::AsRawFd;
     Ok(std::fs::read_link(format!(
         "/proc/self/fd/{}",
-        dir.as_raw_fd()
+        fd.as_fd().as_raw_fd()
     ))?)
 }

@@ -257,6 +257,38 @@
         }
       }
     },
+    "Another file may have been moved to the Trash in its place: look in the Trash in the Finder, and put it back if you need it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another file may have been moved to the Trash in its place: look in the Trash in the Finder, and put it back if you need it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamiast niej do Kosza mógł trafić inny plik: zajrzyj do Kosza w Finderze i w razie potrzeby odłóż go z powrotem."
+          }
+        }
+      }
+    },
+    "Another person or program changed this note after you opened it. Nothing was moved to the Trash. Look at the note as it is now before you move it again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed this note after you opened it. Nothing was moved to the Trash. Look at the note as it is now before you move it again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił tę notatkę po jej otwarciu. Nic nie zostało przeniesione do Kosza. Zobacz, jak notatka wygląda teraz, zanim znów przeniesiesz ją do Kosza."
+          }
+        }
+      }
+    },
     "Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.": {
       "localizations": {
         "en": {
@@ -317,6 +349,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inna osoba lub program usunął tę notatkę po rozpoczęciu edycji. Nic nie zapisano. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
+    "Another person or program renamed the note at the same moment, so it was not moved to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program renamed the note at the same moment, so it was not moved to the Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił w tej samej chwili nazwę notatki, więc nie została przeniesiona do Kosza."
+          }
+        }
+      }
+    },
+    "Another person or program renamed this note at the same moment, so it is still in the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program renamed this note at the same moment, so it is still in the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił w tej samej chwili nazwę tej notatki, więc nadal jest w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "Another person or program renamed this note to “%@” at the same moment, so it is still in the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program renamed this note to “%@” at the same moment, so it is still in the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił w tej samej chwili nazwę tej notatki na „%@”, więc nadal jest w obszarze roboczym."
           }
         }
       }
@@ -1805,6 +1885,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notatka „%@” zmieniła się na dysku"
+          }
+        }
+      }
+    },
+    "“%@” was not moved to the Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not moved to the Trash"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka „%@” nie została przeniesiona do Kosza"
           }
         }
       }

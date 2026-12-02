@@ -89,8 +89,9 @@ actor DraftWrites {
 enum NoteTrashResult: Sendable {
     /// The note is in the Trash, at `landed`.
     case trashed(read: ReadWorkspace, landed: String)
-    /// The core refused, or found a change after the move.
-    case failed(NoteWriteError)
+    /// The core refused before the move (`moved` is false), or found a
+    /// problem after it (`moved` is true).
+    case failed(NoteWriteError, moved: Bool)
     /// The system could not move the file to the Trash; nothing changed.
     case notMoved(String)
 }
@@ -102,23 +103,29 @@ extension NoteWrites {
     /// what landed in the Trash. A note that changed in between is put back
     /// or left in the Trash, and the result says so.
     func trash(_ core: OpenWorkspace, path: String, version: String) -> NoteTrashResult {
+        let target: TrashTarget
         do {
-            let target = try core.checkForTrash(path: path, baseVersion: version)
-            var landed: NSURL?
-            do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: target.location()), resultingItemURL: &landed)
-            } catch {
-                return .notMoved(error.localizedDescription)
-            }
-            guard let landed = landed as URL? else {
-                return .failed(.Other(message: "The system did not say where the note was moved."))
-            }
-            let after = try core.afterTrash(target: target)
-            return .trashed(read: ReadWorkspace(after), landed: landed.path)
+            target = try core.checkForTrash(path: path, baseVersion: version)
         } catch let error as NoteWriteError {
-            return .failed(error)
+            return .failed(error, moved: false)
         } catch {
-            return .failed(.Other(message: error.localizedDescription))
+            return .failed(.Other(message: error.localizedDescription), moved: false)
+        }
+        var landed: NSURL?
+        do {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: target.location()), resultingItemURL: &landed)
+        } catch {
+            return .notMoved(error.localizedDescription)
+        }
+        do {
+            let after = try core.afterTrash(target: target)
+            // The core checked the file it kept open; where the system says
+            // it went is only for the log.
+            return .trashed(read: ReadWorkspace(after), landed: (landed as URL?)?.path ?? "")
+        } catch let error as NoteWriteError {
+            return .failed(error, moved: true)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription), moved: true)
         }
     }
 }
@@ -158,11 +165,16 @@ extension NoteText {
     }
 
     /// Why a move to the Trash did not happen, or what happened instead.
-    static func trashFailure(_ error: NoteWriteError, title noteTitle: String) -> (title: String, info: String) {
+    /// `moved` says whether the system had moved a file when the core found
+    /// the problem.
+    static func trashFailure(_ error: NoteWriteError, title noteTitle: String, moved: Bool) -> (title: String, info: String) {
         switch error {
-        case .Conflict(.changed, _, _, _, _, _):
+        case .Conflict(.changed, _, _, _, _, _) where moved:
             return (LNf("“%@” changed on disk", noteTitle),
                     LN("Another person or program changed this note while it was being moved to the Trash. It was put back in its place, with their change. Nothing was deleted."))
+        case .Conflict(.changed, _, _, _, _, _):
+            return (LNf("“%@” changed on disk", noteTitle),
+                    LN("Another person or program changed this note after you opened it. Nothing was moved to the Trash. Look at the note as it is now before you move it again."))
         case .Conflict(.removed, _, _, _, _, _):
             return (LNf("“%@” was removed on disk", noteTitle),
                     LN("Another person or program removed or moved this note. Nothing was moved to the Trash."))
@@ -171,6 +183,11 @@ extension NoteText {
         case .LeftInTrash:
             return (LNf("Check the Trash for “%@”", noteTitle),
                     LN("The file that was moved to the Trash is not the version of the note you saw: another person or program changed or replaced it at the same moment, and it could not be put back. It was left in the Trash, so nothing was deleted. Compare it with the workspace and put it back from the Trash in the Finder if you need it."))
+        case let .NotTrashed(now):
+            let info = now.map { LNf("Another person or program renamed this note to “%@” at the same moment, so it is still in the workspace.", D($0)) }
+                ?? LN("Another person or program renamed this note at the same moment, so it is still in the workspace.")
+            return (LNf("“%@” was not moved to the Trash", noteTitle),
+                    info + " " + LN("Another file may have been moved to the Trash in its place: look in the Trash in the Finder, and put it back if you need it."))
         default:
             return (LN("The note was not moved to the Trash"), reason(error))
         }

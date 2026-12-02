@@ -327,6 +327,15 @@ pub enum WriteError {
         /// The version of the file in the Trash, if it could be read.
         current: Option<Version>,
     },
+    /// The note was not moved to the Trash: the file that was checked is
+    /// still in the workspace under another name, because another program
+    /// renamed it at the same moment (a sync tool's conflict copy, an
+    /// editor's backup). The move may have taken another file, which is then
+    /// in the Trash; nothing was deleted for good.
+    NotTrashed {
+        /// The checked note's path in the workspace now, if it is UTF-8.
+        now: Option<String>,
+    },
     /// Any other error from the system.
     Io(io::Error),
 }
@@ -385,6 +394,9 @@ impl fmt::Display for WriteError {
             ),
             WriteError::LeftInTrash { .. } => f.write_str(
                 "not deleted: the file in the Trash changed or is another file; it was left there",
+            ),
+            WriteError::NotTrashed { .. } => f.write_str(
+                "not deleted: another program renamed the note in the workspace; another file may be in the Trash",
             ),
             WriteError::Io(error) => write!(f, "not written: {error}"),
         }

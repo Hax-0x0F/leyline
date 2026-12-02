@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000103
+name: srv-space
+type: device
+address: 192.0.2.13
+access:
+  - id: ssh
+    protocol: ssh

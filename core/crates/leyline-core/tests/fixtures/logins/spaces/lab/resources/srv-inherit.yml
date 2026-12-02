@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000101
+name: srv-inherit
+type: device
+location: eeeeeeee-0005-4000-8000-000000000011
+address: 192.0.2.11
+access:
+  - id: ssh
+    protocol: ssh

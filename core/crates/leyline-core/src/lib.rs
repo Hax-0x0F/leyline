@@ -29,6 +29,7 @@ mod git;
 mod layout;
 mod limits;
 mod local;
+mod logins;
 mod markdown;
 pub mod model;
 mod query;
@@ -40,6 +41,7 @@ mod secrets;
 mod source;
 mod ssh;
 mod validate;
+mod vault;
 mod web;
 mod workspace;
 mod write;
@@ -61,6 +63,13 @@ pub use local::{
     MemoryStore, MethodMapping, OtherWorkspace, StoreError, StoreKey, StoredVersion,
     VaultwardenAccount, load_local_state, save_local_state,
 };
+pub use logins::{
+    ApprovedPlan, AttemptResult, Caller, ConnectionId, EmergencyScreen, LoginChooser, LoginOrigin,
+    MethodsOn, Next, PersonAction, PersonStep, Picked, PickerReason, ReadyAttempt, RefusedReason,
+    Request, TYPED_PASSWORD_IDLE, Target, UsableLogin,
+};
+#[cfg(feature = "vault")]
+pub use logins::{AttemptTicket, TypedPasswords};
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
     Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,
@@ -77,6 +86,9 @@ pub use ssh::{
     ssh_user_is_valid,
 };
 pub use validate::SchemaVersion;
+#[cfg(feature = "vault")]
+pub use vault::Vault;
+pub use vault::{AgentView, MetadataText, RefState, VaultError, VaultId, VaultView};
 pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{

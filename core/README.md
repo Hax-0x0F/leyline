@@ -70,6 +70,8 @@ The API does not depend on UniFFI, GTK or Qt
 | `SecretRef::field()`, `KeyRef::fingerprint()` | the field that holds a secret, with the schema's default (`Password` for KeePassXC, `password` for Vaultwarden), and the fingerprint of an `ssh-agent` key. `Login`, `SecretRef`, `KeyRef`, `LoginMethod` and `Id` can be compared, ordered, hashed and serialized back to the form of a workspace file |
 | `Binding`, `BindingField`, `BindingDigest` | the exact use of a secret, key, certificate or ticket that a person confirmed, which fields differ between two uses, and a digest of one ([Bindings](#bindings)) |
 | `LocalState`, `LocalStateStore`, `load_local_state`, `save_local_state`, `MemoryStore` | each person's own choices on this computer, kept in the platform's keychain through a store the shell supplies ([Local state](#local-state)) |
+| `LoginChooser`, `Request`, `Caller`, `Next`, `UsableLogin` | the choice of a login: the next step for one connection, a confirmation, the picker, unlocking, typing a password, a refusal or one ready attempt ([Logins](#logins)) |
+| `VaultView`, `AgentView`, `Vault`, `RefState`, `VaultError`, `MetadataText` | what the choice sees of vaults and the agent (metadata only), and, with feature `vault`, reading one value for one permit |
 | `Limits` | limits for untrusted input, with defaults |
 | `Source`, `SourceKind`, `FolderSource`, `ArchiveSource` | where files come from: a folder or a `.leyline` file |
 | `FolderId`, `Source::folder_id()`, `FolderSource::try_clone()` | the folder that a workspace was read from, so that a write goes only there |
@@ -504,14 +506,90 @@ secret values.**
 - **No lost change:** `save_local_state` takes the version the state was loaded from (the SHA-256 of its bytes, or `Absent`), reads the item again, and refuses with `Changed` if it differs. A keychain has no compare-and-swap, so a write between that read and the save is not detected; Leyline writes local state from one place.
 - **Stops are kept** for every caller, so after a restart nothing tries an entry again by itself until a person does (decided on 2026-12-02).
 
+## Logins
+
+`LoginChooser` decides which login a connection uses
+([ADR 0004](../docs/adr/0004-secrets.md#choosing-a-login-auto-picker-manual)).
+It reads nothing and starts nothing: it sees shared data through a
+`ResolvedResource`, the person's choices through `LocalState`, and vaults and
+the agent through `VaultView` and `AgentView`, which give only whether an
+item exists, is locked, deleted or ambiguous, its user name, and whether a
+key is in the agent. `next(&local, &Request, &vaults, &agent)` returns one
+`Next`:
+
+| Step | When |
+|---|---|
+| `Confirm { login, binding, account }` | the exact use is not bound yet: one screen and one click confirm the binding and the first use on this target |
+| `ConfirmEmergency { login, screen }` | a person picked emergency access: the screen shows the target, the account and the entry |
+| `Unlock { vault }` | the vault of the login is locked |
+| `Picker { reason, prefill_user }` | nothing can be used, and why (`PickerReason`) |
+| `TypePassword { user, connection }` | the person types a password for this connection |
+| `Refused(RefusedReason)` | nothing is sent |
+| `Ready(ReadyAttempt)` | one attempt with one user name and one method |
+
+**Callers.** A `Request` names its `Caller`: a person (`Connect`, `TryAgain`
+or `Pick(Picked)`), an approved plan, a reconnect, a background read, a
+connector, delegated work or a read grant. Only a person confirms, unlocks,
+picks or types: every other caller gets `Refused(NeedsPerson(step))` where a
+person would be asked, so it can use only a login that a person already bound
+for this exact target, and never a local default. A login from the picker
+exists only inside `PersonAction::Pick`. `ApprovedPlan` can be made only by
+the core's own approval record, which comes with plans (phase 5); until then
+no plan can be built outside the core's tests.
+
+**Rules, in the order they apply:**
+
+0. A `sudo` purpose is refused for every caller: the shortcut stays off, and no `sudo` password is sent before prototype 2 passes ([ADR 0006](../docs/adr/0006-gateway-and-plans.md)).
+1. Web entries are refused until web logins are built (prototype 4); `mcp` entries have no login.
+2. An entry stopped after a rejected login opens the picker for a person's `Connect` and is refused for every other caller. `TryAgain` and `Pick` are new attempts; the stop is cleared when one works.
+3. An entry marked emergency, in shared data or remembered on this computer, is refused unless a person picked the login (or an approved plan showed the account), before any vault is asked.
+4. Auto takes the first that exists, and never the next one: the choice remembered for this entry, the suggestion in shared data, and for SSH and a person only, their default for the resource, else for the space. A suggestion from a level that cannot be read (`Resolved::Unknown`) opens the picker.
+5. A suggestion is mapped to one login and never combined: a personal slot (the method named in shared data, else the slot's preference for this resource, its preferred method, its key, its password; a method the slot lacks opens the picker); a shared login with a key (the key; a `secret` is kept for `sudo` and not read); a shared login with only a user name opens the picker with the name filled in; a shared secret uses the item's user name if shared data has none, and opens the picker if they differ. User names are compared exactly, with case.
+6. A former emergency login that waits to be chosen again opens the picker.
+7. A method that is off on this platform opens the picker; `MethodsOn::default()` is a password and a key. Certificates and Kerberos stay off until their tests pass.
+8. `WinBox` never gets a password, however it was chosen.
+9. A login that is a remembered emergency account on this resource (same user name, and the same item, key, certificate or ticket, or the same slot) is emergency access on any entry.
+10. A key must be in the agent, else the picker; the login's password is never tried instead. A vault item is checked again; a typed password must be there for this connection and account.
+11. A use that is not bound asks (`Confirm`). A typed password is not bound; a key typed by hand is bound like any key.
+12. Reconnecting never goes through a jump host: added with routes.
+13. Otherwise `Ready`.
+
+**Results.** `record` (or, with feature `vault`, `record_delivery` and
+`record_without_value`) takes the server's answer. `Rejected` and `Unknown`
+stop the entry for every caller, and the stop is kept in local state.
+`Accepted` clears it, and remembers a picked login for this entry only if the
+person asked and it is not emergency access.
+
+**Permits** (feature `vault`). `issue(attempt, generation)` turns a ready
+attempt into a single-use `leyline_sealed::Permit` for its target: the
+binding's digest and the workspace's generation (`Binding::target_id`), so a
+`sudo` use and a login never share a target, and a reload makes older permits
+useless. `read(vault, local, permit, ticket, generation)` is the only way the
+core reads a vault value: it refuses and withdraws a permit of another
+ticket, an older generation, or a binding no longer confirmed, then calls
+`Vault::read`, which consumes the permit and returns a `Delivery` for that
+target. A typed password is kept as `Sealed` for its connection and account
+only, and `typed_delivery` seals it under its permit once. `disconnect`,
+`lock_all` and `expire` (15 minutes without use) clear typed passwords;
+clearing memory is best effort.
+
+**Untrusted text.** User names on confirmation screens come as
+`MetadataText`: cut to 256 characters, and flagged when they hold control,
+invisible or direction-changing characters. The binding keeps the exact
+name.
+
+**Feature `vault`.** Everything that can reach a value (`Vault`, permits,
+deliveries, typed passwords) compiles only with it. It is on by default; a
+crate that serves Claude depends on `leyline-core` without it.
+
 ## Secrets in memory
 
 `leyline-sealed` is a separate, small crate that depends only on `zeroize`
 ([its README](crates/leyline-sealed/README.md)). A password, token,
 passphrase or session key exists in Rust only as its `Sealed` type, and
 leaves only once, to the target it was approved for
-([ADR 0004](../docs/adr/0004-secrets.md)). Nothing uses it yet: vaults and
-logins come later and build on it. It is a crate of its own, not a module of
+([ADR 0004](../docs/adr/0004-secrets.md)). The choice of logins uses it
+behind feature `vault` ([Logins](#logins)). It is a crate of its own, not a module of
 `leyline-core`, so that vault helpers can use it without linking the
 workspace code, and so that a crate that serves Claude can be refused any
 path to a secret by its dependencies alone.
@@ -770,6 +848,7 @@ read (`Code::refuses_archive`).
 - `tests/references.rs`: the defaults of `field`, which are the schema's own; every form of login serializes back to the form it was read in, and passes the schema; references as keys of a set; the hint for a KeePassXC UUID without hyphens;
 - `tests/binding.rs`: rows K1 to K4 of prototype 5: each of its 13 bound fields changed alone asks again, and so do the method, slot, purpose and emergency mark; a remapped slot; `sudo` bound apart; no `local` slot as an item, also from JSON; a default field is the same item; every part of a certificate identity and a ticket; identity kinds and peers; text moved between fields, lists and empty values; a round trip through JSON. `src/binding/tests.rs` has row K6, the control: leaving one field out of the digest hides a change to that field only, and a fixed digest, computed apart from Rust, keeps the encoding from drifting;
 - `tests/local_state.rs`: local state: every part round-trips and matches the committed fixture; an empty state; a newer format is neither read nor overwritten; damaged, truncated, nested, oversized and hand-edited states are refused; a field that could hold a value is refused at every depth; one state per workspace and location; a save never overwrites a change; stops survive a restart; a locked keychain is unreadable, never empty;
+- `tests/logins.rs`: rows M1 to M29, W1 and K1 in context of prototype 5 on the `logins` fixture (prototype 5's workspace in schema v0, with alice and bob in `tests/support/`), and the caller rules: `sudo` refused for every caller, web entries refused, `WinBox` never gets a password, callers other than a person never confirm and never use a local default, stops for every caller across a restart, permits that are stale, of another ticket or of another chooser, a `sudo` sink that never sees a login value, nothing read before `Ready`, typed passwords per connection and account, cleared on disconnect, lock and idle time, untrusted user names cut and flagged; `tests/emergency_rules.rs`: rows E1, E2, E4 and E5, a mark remembered locally, and a marked entry refused before its vault is asked; `src/logins/tests.rs`: E3 and E6, with an approved plan;
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
 - `tests/trash.rs`: the checks before and after a move to the Trash, with a rename standing in for the shell's move and a Trash that cannot be read: a renamed workspace folder, a change in place before or after the move (put back), a note replaced by a rename and a new file at the note's path (left in the Trash), a note that was not moved, protected notes, links, objects and a merge in progress;

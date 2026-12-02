@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: location
+id: eeeeeeee-0005-4000-8000-000000000011
+name: rack-a
+defaults:
+  ssh:
+    login:
+      account: shared
+      user: ops
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-3333333333a1}

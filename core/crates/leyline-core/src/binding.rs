@@ -374,6 +374,16 @@ impl Binding {
         self.digest_without(None)
     }
 
+    /// The target of a permit for this exact use in this state of the
+    /// workspace: the digest and the workspace's generation, which a reload
+    /// increases. A `sudo` binding and a login binding never share one,
+    /// since the purpose is a bound field.
+    #[cfg(feature = "vault")]
+    #[must_use]
+    pub fn target_id(&self, generation: u64) -> leyline_sealed::TargetId {
+        crate::logins::permit_target(&self.digest().bytes(), generation)
+    }
+
     /// The digest, leaving out one field. Only the tests' control uses a
     /// field here, to show that each field is part of the digest.
     fn digest_without(&self, left_out: Option<BindingField>) -> BindingDigest {

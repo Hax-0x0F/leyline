@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000106
+name: srv-pw
+type: device
+address: 192.0.2.16
+access:
+  - id: ssh
+    protocol: ssh
+    login: {account: personal, slot: admin, method: password}

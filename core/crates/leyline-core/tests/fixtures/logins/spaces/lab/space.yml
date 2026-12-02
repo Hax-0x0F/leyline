@@ -1,0 +1,7 @@
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0005-4000-8000-000000000010
+name: Lab
+defaults:
+  ssh:
+    login: {account: personal, slot: admin}

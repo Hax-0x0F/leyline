@@ -1,0 +1,14 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000105
+name: srv-service
+type: device
+address: 192.0.2.15
+access:
+  - id: ssh
+    protocol: ssh
+    login:
+      account: shared
+      user: service
+      key: {provider: local, slot: personal-key}
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-3333333333a2}

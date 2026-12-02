@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000110
+name: srv-bare
+type: device
+address: 198.51.100.20
+access:
+  - id: ssh
+    protocol: ssh

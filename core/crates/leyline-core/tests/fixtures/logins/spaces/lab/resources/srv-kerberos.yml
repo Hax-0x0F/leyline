@@ -1,0 +1,11 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000112
+name: srv-kerberos
+type: device
+address: 192.0.2.22
+access:
+  - id: ssh
+    protocol: ssh
+    host: srv-kerberos.example.com
+    login: {account: personal, slot: admin, method: kerberos}

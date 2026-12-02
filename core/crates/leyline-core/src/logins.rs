@@ -1,0 +1,1296 @@
+//! Choosing a login: auto, the picker and manual entry (ADR 0004).
+//!
+//! This module decides; it reads nothing and starts nothing. It sees shared
+//! data through [`ResolvedResource`], the person's own state through
+//! [`LocalState`], vaults and the agent through [`VaultView`] and
+//! [`AgentView`], which give metadata only, and returns the next step: a
+//! confirmation, the picker, unlocking, typing a password, a refusal, or one
+//! attempt that is ready ([`ReadyAttempt`]). With the `vault` feature, a ready
+//! attempt becomes a single-use permit for its exact target, and only that
+//! permit can read a vault value.
+//!
+//! The rules, in the order they apply, are in `core/README.md` ("Logins").
+
+#[cfg(feature = "vault")]
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+#[cfg(feature = "vault")]
+use std::fmt;
+use std::time::Duration;
+#[cfg(feature = "vault")]
+use std::time::Instant;
+
+use sha2::{Digest, Sha256};
+
+use crate::binding::{
+    Binding, Credential, Peer, Purpose, TargetIdentity, VaultItem, WorkspacePlace,
+};
+use crate::local::{AccessKey, EmergencyAccount, KeySlot, LocalLogin, LocalState, MethodMapping};
+use crate::model::{Id, KeyRef, Login, LoginMethod, Protocol, SecretRef};
+use crate::resolve::{Level, Resolved, ResolvedAccess, ResolvedResource};
+use crate::vault::{AgentView, MetadataText, RefState, VaultId, VaultView};
+
+/// One connection, as the caller numbers them. A typed password belongs to
+/// one connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ConnectionId(pub u64);
+
+/// The login methods that this platform allows. Certificates and Kerberos
+/// stay off until their tests pass (ADR 0004).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MethodsOn(BTreeSet<LoginMethod>);
+
+impl MethodsOn {
+    /// Exactly these methods.
+    #[must_use]
+    pub fn only(methods: &[LoginMethod]) -> MethodsOn {
+        MethodsOn(methods.iter().copied().collect())
+    }
+
+    /// Whether `method` is allowed.
+    #[must_use]
+    pub fn allows(&self, method: LoginMethod) -> bool {
+        self.0.contains(&method)
+    }
+}
+
+impl Default for MethodsOn {
+    fn default() -> Self {
+        MethodsOn::only(&[LoginMethod::Password, LoginMethod::Key])
+    }
+}
+
+/// Where the connection goes, as the route and identity checks found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// The host name or address.
+    pub address: String,
+    /// The port the program will use.
+    pub port: u16,
+    /// The route, if one was checked.
+    pub route: Option<Id>,
+    /// The confirmed VPN peer, if any.
+    pub peer: Option<Peer>,
+    /// The confirmed identity, or that there is none to verify.
+    pub identity: TargetIdentity,
+}
+
+/// Who asks for a login. Only a person confirms, picks or types; every
+/// other caller can use only what a person already bound (ADR 0004,
+/// ADR 0006). A login from the picker exists only inside a person's action,
+/// so no other caller can carry one:
+///
+/// ```compile_fail
+/// # use leyline_core::{Caller, Picked, UsableLogin};
+/// let picked = Picked { login: UsableLogin::typed("root"), remember: false, emergency_confirmed: true };
+/// let caller = Caller::Reconnect(picked);
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// A person's click.
+    Person(PersonAction),
+    /// An approved plan.
+    Plan(ApprovedPlan),
+    /// Reconnecting a session.
+    Reconnect,
+    /// A background read, such as the status strip.
+    BackgroundRead,
+    /// A connector.
+    Connector,
+    /// Delegated work.
+    Delegation,
+    /// Claude under a read grant.
+    ReadGrant,
+}
+
+impl Caller {
+    fn is_person(&self) -> bool {
+        matches!(self, Caller::Person(_))
+    }
+}
+
+/// What a person did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PersonAction {
+    /// Connect, letting auto choose.
+    Connect,
+    /// Try again after a rejected login.
+    TryAgain,
+    /// Use a login from the picker or typed by hand. Only a person can pick,
+    /// so no other caller can carry a `Picked`.
+    Pick(Box<Picked>),
+}
+
+/// A login that a person chose in the picker, or typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picked {
+    /// The login.
+    pub login: UsableLogin,
+    /// Whether to remember it for this access entry.
+    pub remember: bool,
+    /// Whether the person confirmed the emergency screen for this
+    /// connection.
+    pub emergency_confirmed: bool,
+}
+
+/// A plan that a person approved. Only the core's own approval record makes
+/// one, from the screen the person saw, so no shell can claim that a plan
+/// showed the emergency account. Plans come in a later phase; until then
+/// none can be made outside the core's tests.
+///
+/// ```compile_fail
+/// let plan = leyline_core::ApprovedPlan { shows_emergency_account: true };
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovedPlan {
+    shows_emergency_account: bool,
+}
+
+impl ApprovedPlan {
+    #[cfg(test)]
+    pub(crate) fn approved(shows_emergency_account: bool) -> ApprovedPlan {
+        ApprovedPlan {
+            shows_emergency_account,
+        }
+    }
+}
+
+/// One account and one method, after mapping: the glossary's login.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UsableLogin {
+    /// The user name.
+    pub user: String,
+    /// The one method.
+    pub method: LoginMethod,
+    /// What it uses. `None` only for a password that the person types.
+    pub mapping: Option<MethodMapping>,
+    /// The local slot it was mapped from, if any.
+    pub slot: Option<String>,
+    /// Where it came from.
+    pub origin: LoginOrigin,
+    /// The account's password for `sudo`, if the login has one. Never read
+    /// for logging in.
+    pub sudo: Option<VaultItem>,
+}
+
+impl UsableLogin {
+    /// A password that the person types for `user`.
+    #[must_use]
+    pub fn typed(user: &str) -> UsableLogin {
+        UsableLogin {
+            user: user.to_owned(),
+            method: LoginMethod::Password,
+            mapping: None,
+            slot: None,
+            origin: LoginOrigin::Manual,
+            sudo: None,
+        }
+    }
+
+    /// A login from the picker or typed by hand, with what it uses.
+    #[must_use]
+    pub fn picked(user: &str, mapping: MethodMapping, origin: LoginOrigin) -> UsableLogin {
+        UsableLogin {
+            user: user.to_owned(),
+            method: mapping.method(),
+            mapping: Some(mapping),
+            slot: None,
+            origin,
+            sudo: None,
+        }
+    }
+
+    fn from_local(login: &LocalLogin, origin: LoginOrigin) -> UsableLogin {
+        UsableLogin {
+            user: login.user.clone(),
+            method: login.mapping.method(),
+            mapping: Some(login.mapping.clone()),
+            slot: login.slot.clone(),
+            origin,
+            sudo: None,
+        }
+    }
+
+    /// What a binding records as used, if anything is bound.
+    fn credential(&self, address: &str) -> Option<Credential> {
+        Some(match self.mapping.as_ref()? {
+            MethodMapping::Password { item } => Credential::Vault { item: item.clone() },
+            MethodMapping::Key { fingerprint } => Credential::Key {
+                fingerprint: fingerprint.clone(),
+            },
+            MethodMapping::Certificate { identity } => Credential::Certificate(identity.clone()),
+            MethodMapping::Kerberos { principal, cache } => Credential::Ticket {
+                principal: principal.clone(),
+                cache: cache.clone(),
+                service: format!("host/{address}"),
+            },
+        })
+    }
+}
+
+/// Where a login came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginOrigin {
+    /// The choice remembered for this access entry.
+    Remembered,
+    /// The suggestion in shared data, from this level.
+    Suggestion(Level),
+    /// The person's own default for this resource.
+    ResourceDefault,
+    /// The person's own default for the space.
+    SpaceDefault,
+    /// The picker.
+    Picker,
+    /// Typed by the person.
+    Manual,
+}
+
+/// What comes next.
+#[derive(Debug)]
+pub enum Next {
+    /// A person confirms this exact use once: the binding, and the first use
+    /// on this target, in one click.
+    Confirm {
+        /// The login.
+        login: UsableLogin,
+        /// What is confirmed.
+        binding: Binding,
+        /// The account, as it can be shown.
+        account: MetadataText,
+    },
+    /// A person confirms a connection with emergency access.
+    ConfirmEmergency {
+        /// The login.
+        login: UsableLogin,
+        /// What the screen shows.
+        screen: EmergencyScreen,
+    },
+    /// The vault must be unlocked first.
+    Unlock {
+        /// The vault.
+        vault: VaultId,
+    },
+    /// The picker opens.
+    Picker {
+        /// Why.
+        reason: PickerReason,
+        /// A user name to fill in, if shared data gives one.
+        prefill_user: Option<String>,
+    },
+    /// The person types the password for this connection.
+    TypePassword {
+        /// The user name.
+        user: String,
+        /// The connection.
+        connection: ConnectionId,
+    },
+    /// Nothing is sent.
+    Refused(RefusedReason),
+    /// One attempt, with one user name and one method.
+    Ready(ReadyAttempt),
+}
+
+/// What the emergency screen shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EmergencyScreen {
+    /// The target's address.
+    pub target: String,
+    /// The account.
+    pub account: MetadataText,
+    /// The access entry.
+    pub access: String,
+}
+
+/// Why the picker opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickerReason {
+    /// The entry was stopped after a rejected login.
+    Stopped,
+    /// Nothing suggests a login, and there is no local default.
+    NothingToUse,
+    /// A level that could set the login cannot be read.
+    SuggestionUnknown,
+    /// This slot is not mapped on this computer.
+    SlotNotMapped(String),
+    /// Shared data or the person's preference names a method the slot does
+    /// not have.
+    MethodNotInSlot(LoginMethod),
+    /// The slot has no method.
+    SlotHasNoMethod,
+    /// A shared login gives only a user name.
+    UserOnly,
+    /// Neither shared data nor the vault item gives a user name.
+    NoUserName,
+    /// The vault item's user name differs from the shared login's.
+    ItemUserDiffers,
+    /// The vault item is missing.
+    ItemMissing,
+    /// The vault item was deleted.
+    ItemDeleted,
+    /// More than one vault item has this id.
+    ItemAmbiguous,
+    /// No vault is mapped for the item's alias.
+    VaultNotMapped,
+    /// The vault cannot be reached.
+    VaultUnavailable,
+    /// A former emergency login waits to be chosen again.
+    ChooseAgain,
+    /// The method is off on this platform.
+    MethodOff(LoginMethod),
+    /// The key is not in the agent.
+    KeyNotInAgent,
+}
+
+/// Why nothing is sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefusedReason {
+    /// `sudo` passwords stay off (ADR 0004, ADR 0006).
+    SudoOff,
+    /// Web logins wait for their own slices.
+    WebNotYet,
+    /// This access entry has no login (`mcp`).
+    NoLogin,
+    /// The resource has no access entry with this id.
+    NoSuchAccess,
+    /// The entry was stopped after a rejected login, and only a person can
+    /// try again.
+    Stopped,
+    /// Emergency access is never used automatically.
+    EmergencyNeverAutomatic,
+    /// The program cannot take a password safely (`WinBox`).
+    ProgramTakesNoPassword,
+    /// The next step needs a person, and the caller is not one.
+    NeedsPerson(PersonStep),
+}
+
+/// A step that only a person can take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PersonStep {
+    /// Confirm a binding.
+    Confirm,
+    /// Confirm emergency access.
+    ConfirmEmergency,
+    /// Unlock a vault.
+    Unlock(VaultId),
+    /// Choose in the picker.
+    Picker(PickerReason),
+    /// Type a password.
+    TypePassword,
+}
+
+/// One attempt that every check allowed. It cannot be copied, and it is
+/// used up by recording its result or, with the `vault` feature, by turning
+/// it into a permit.
+#[derive(Debug)]
+pub struct ReadyAttempt {
+    login: UsableLogin,
+    binding: Option<Binding>,
+    access: AccessKey,
+    connection: ConnectionId,
+    person: bool,
+    remember: bool,
+    emergency: bool,
+    #[cfg_attr(
+        not(feature = "vault"),
+        expect(
+            dead_code,
+            reason = "only a permit, behind feature `vault`, uses the target"
+        )
+    )]
+    target: [u8; 32],
+}
+
+impl ReadyAttempt {
+    /// The login.
+    #[must_use]
+    pub fn login(&self) -> &UsableLogin {
+        &self.login
+    }
+
+    /// The confirmed binding, or `None` for a typed password.
+    #[must_use]
+    pub fn binding(&self) -> Option<&Binding> {
+        self.binding.as_ref()
+    }
+
+    /// The access entry.
+    #[must_use]
+    pub fn access(&self) -> &AccessKey {
+        &self.access
+    }
+
+    /// The connection.
+    #[must_use]
+    pub fn connection(&self) -> ConnectionId {
+        self.connection
+    }
+
+    /// Whether it is emergency access.
+    #[must_use]
+    pub fn emergency(&self) -> bool {
+        self.emergency
+    }
+}
+
+/// The server's answer to one attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttemptResult {
+    /// The login worked.
+    Accepted,
+    /// The server rejected it.
+    Rejected,
+    /// It is not known, for example the connection dropped. Treated as
+    /// rejected: auto stops.
+    Unknown,
+}
+
+/// One request for the next step.
+#[derive(Clone, Debug)]
+pub struct Request<'a> {
+    /// The resource, with inherited values.
+    pub resource: &'a ResolvedResource,
+    /// The access entry's id.
+    pub access: &'a str,
+    /// Where the connection goes.
+    pub target: &'a Target,
+    /// The workspace as this computer opened it.
+    pub place: &'a WorkspacePlace,
+    /// Who asks.
+    pub caller: Caller,
+    /// Logging in, or `sudo`.
+    pub purpose: Purpose,
+    /// The connection.
+    pub connection: ConnectionId,
+}
+
+/// Chooses logins. It keeps the permits it issued and the passwords that
+/// people typed, nothing else; local state is passed in.
+#[derive(Debug, Default)]
+pub struct LoginChooser {
+    methods: MethodsOn,
+    #[cfg(feature = "vault")]
+    issuer: leyline_sealed::PermitIssuer,
+    #[cfg(feature = "vault")]
+    typed: TypedPasswords,
+}
+
+impl LoginChooser {
+    /// A chooser that allows `methods`.
+    #[must_use]
+    pub fn new(methods: MethodsOn) -> LoginChooser {
+        LoginChooser {
+            methods,
+            #[cfg(feature = "vault")]
+            issuer: leyline_sealed::PermitIssuer::new(),
+            #[cfg(feature = "vault")]
+            typed: TypedPasswords::default(),
+        }
+    }
+
+    /// The next step for `request`.
+    #[must_use]
+    pub fn next(
+        &self,
+        local: &LocalState,
+        request: &Request<'_>,
+        vaults: &dyn VaultView,
+        agent: &dyn AgentView,
+    ) -> Next {
+        let step = self.decide(local, request, vaults, agent);
+        if request.caller.is_person() {
+            return step;
+        }
+        // Every caller but a person can only use what a person bound.
+        let needs = match step {
+            Next::Ready(_) | Next::Refused(_) => return step,
+            Next::Confirm { .. } => PersonStep::Confirm,
+            Next::ConfirmEmergency { .. } => PersonStep::ConfirmEmergency,
+            Next::Unlock { vault } => PersonStep::Unlock(vault),
+            Next::Picker { reason, .. } => PersonStep::Picker(reason),
+            Next::TypePassword { .. } => PersonStep::TypePassword,
+        };
+        Next::Refused(RefusedReason::NeedsPerson(needs))
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the rules read in one place, in the order core/README.md lists them"
+    )]
+    fn decide(
+        &self,
+        local: &LocalState,
+        request: &Request<'_>,
+        vaults: &dyn VaultView,
+        agent: &dyn AgentView,
+    ) -> Next {
+        let Request {
+            resource,
+            access: access_id,
+            target,
+            place,
+            ref caller,
+            purpose,
+            connection,
+        } = *request;
+        let person = caller.is_person();
+
+        // 0. `sudo` passwords stay off.
+        if purpose == Purpose::Sudo {
+            return Next::Refused(RefusedReason::SudoOff);
+        }
+        let Some(access) = resource.access.iter().find(|a| a.id == *access_id) else {
+            return Next::Refused(RefusedReason::NoSuchAccess);
+        };
+        // 1. Web logins wait for their own slices; `mcp` has no login.
+        match access.protocol {
+            Protocol::Web => return Next::Refused(RefusedReason::WebNotYet),
+            Protocol::Mcp => return Next::Refused(RefusedReason::NoLogin),
+            Protocol::Ssh | Protocol::Rdp | Protocol::Winbox => {}
+        }
+        let key = AccessKey {
+            resource: resource.id.clone(),
+            access: access.id.clone(),
+        };
+        let picked = match caller {
+            Caller::Person(PersonAction::Pick(picked)) => Some(picked),
+            _ => None,
+        };
+
+        // 2. Stopped after a rejected login.
+        if local.is_stopped(&key) {
+            match caller {
+                Caller::Person(PersonAction::Connect) => {
+                    return picker(PickerReason::Stopped, None);
+                }
+                Caller::Person(_) => {}
+                _ => return Next::Refused(RefusedReason::Stopped),
+            }
+        }
+
+        // 3. An entry marked emergency, now or before, is never automatic.
+        let marked = access.emergency || local.emergency.entries.contains(&key);
+        if marked && picked.is_none() {
+            let plan_shows = matches!(caller, Caller::Plan(plan) if plan.shows_emergency_account);
+            if !plan_shows {
+                return Next::Refused(RefusedReason::EmergencyNeverAutomatic);
+            }
+        }
+
+        // 4 and 5. The first login that exists, and never the next one.
+        let login = match picked {
+            Some(picked) => picked.login.clone(),
+            None => match LoginChooser::candidate(local, resource, access, &key, vaults, person) {
+                Ok(login) => login,
+                Err(step) => return *step,
+            },
+        };
+
+        // 6. A former emergency login waits until a person chooses it again.
+        let account_marked = is_emergency_account(local, &resource.id, &login, &target.address);
+        if picked.is_none() && is_waiting_for_rechoice(local, &resource.id, &login, &target.address)
+        {
+            return picker(PickerReason::ChooseAgain, None);
+        }
+
+        // 7. The method must be on.
+        if !self.methods.allows(login.method) {
+            return picker(PickerReason::MethodOff(login.method), None);
+        }
+
+        // 8. `WinBox` gets no password, whichever way it was chosen.
+        if access.protocol == Protocol::Winbox && login.method == LoginMethod::Password {
+            return Next::Refused(RefusedReason::ProgramTakesNoPassword);
+        }
+
+        // 9. Emergency access, by the entry or by the account.
+        let emergency = marked || account_marked;
+        if emergency {
+            match caller {
+                Caller::Person(PersonAction::Pick(p)) if p.emergency_confirmed => {}
+                Caller::Person(PersonAction::Pick(_)) => {
+                    return Next::ConfirmEmergency {
+                        screen: EmergencyScreen {
+                            target: target.address.clone(),
+                            account: MetadataText::new(&login.user),
+                            access: access.id.clone(),
+                        },
+                        login,
+                    };
+                }
+                Caller::Plan(plan) if plan.shows_emergency_account => {}
+                _ => return Next::Refused(RefusedReason::EmergencyNeverAutomatic),
+            }
+        }
+
+        // A remembered or picked slot must still be mapped.
+        if let Some(slot) = &login.slot
+            && !local.login_slots.contains_key(slot)
+            && !local.key_slots.contains_key(slot)
+        {
+            return picker(PickerReason::SlotNotMapped(slot.clone()), None);
+        }
+
+        // 10. What it uses must be there now.
+        match &login.mapping {
+            Some(MethodMapping::Key { fingerprint }) => {
+                if !agent.has_key(fingerprint) {
+                    return picker(PickerReason::KeyNotInAgent, None);
+                }
+            }
+            Some(MethodMapping::Password { item }) => {
+                if let Err(step) = item_ready(vaults, item) {
+                    return *step;
+                }
+            }
+            Some(MethodMapping::Certificate { .. } | MethodMapping::Kerberos { .. }) => {}
+            None => {
+                if !self.has_typed(connection, &login.user) {
+                    return Next::TypePassword {
+                        user: login.user.clone(),
+                        connection,
+                    };
+                }
+            }
+        }
+
+        // 11. The exact use must be confirmed. A typed password is not bound.
+        let binding = login.credential(&target.address).map(|credential| Binding {
+            workspace: (*place).clone(),
+            resource: resource.id.clone(),
+            access: access.id.clone(),
+            protocol: access.protocol,
+            address: target.address.clone(),
+            port: target.port,
+            route: target.route.clone(),
+            peer: target.peer.clone(),
+            identity: target.identity.clone(),
+            account: login.user.clone(),
+            method: login.method,
+            credential,
+            slot: login.slot.clone(),
+            purpose,
+            emergency,
+        });
+        if let Some(binding) = &binding
+            && !local.is_bound(binding)
+        {
+            return Next::Confirm {
+                account: MetadataText::new(&login.user),
+                binding: binding.clone(),
+                login,
+            };
+        }
+
+        // 13. One attempt.
+        let target_digest = match &binding {
+            Some(binding) => binding.digest().bytes(),
+            None => typed_target(place, &key, target, &login.user, purpose, connection),
+        };
+        Next::Ready(ReadyAttempt {
+            remember: picked.is_some_and(|p| p.remember),
+            login,
+            binding,
+            access: key,
+            connection,
+            person,
+            emergency,
+            target: target_digest,
+        })
+    }
+
+    /// Rule 4: the remembered choice, then the suggestion, then for SSH the
+    /// person's local default. The first that exists is used or stops auto.
+    fn candidate(
+        local: &LocalState,
+        resource: &ResolvedResource,
+        access: &ResolvedAccess,
+        key: &AccessKey,
+        vaults: &dyn VaultView,
+        person: bool,
+    ) -> Result<UsableLogin, Box<Next>> {
+        if let Some(choice) = local.choices.get(key) {
+            return Ok(UsableLogin::from_local(choice, LoginOrigin::Remembered));
+        }
+        match &access.login {
+            Resolved::Set { value, from } => {
+                suggestion(value, from.level, local, &resource.id, vaults)
+            }
+            Resolved::Unknown { .. } => {
+                Err(Box::new(picker(PickerReason::SuggestionUnknown, None)))
+            }
+            Resolved::NotSet => {
+                // Local defaults are for SSH, and only for a person.
+                if access.protocol != Protocol::Ssh || !person {
+                    return Err(Box::new(picker(PickerReason::NothingToUse, None)));
+                }
+                if let Some(default) = local.resource_defaults.get(&resource.id) {
+                    return Ok(UsableLogin::from_local(
+                        default,
+                        LoginOrigin::ResourceDefault,
+                    ));
+                }
+                let space_default = resource
+                    .space
+                    .id
+                    .as_ref()
+                    .and_then(|space| local.space_defaults.get(space));
+                match space_default {
+                    Some(default) => {
+                        Ok(UsableLogin::from_local(default, LoginOrigin::SpaceDefault))
+                    }
+                    None => Err(Box::new(picker(PickerReason::NothingToUse, None))),
+                }
+            }
+        }
+    }
+
+    /// Records what the server said, and uses the attempt up. A rejection
+    /// stops the entry for every caller until a person acts; an accepted
+    /// picked login is remembered if the person asked, and never for
+    /// emergency access.
+    pub fn record(&self, local: &mut LocalState, attempt: ReadyAttempt, result: AttemptResult) {
+        match result {
+            AttemptResult::Rejected | AttemptResult::Unknown => local.stop(attempt.access),
+            AttemptResult::Accepted => {
+                local.clear_stop(&attempt.access);
+                let login = &attempt.login;
+                if attempt.person && login.origin == LoginOrigin::Picker {
+                    let resource = attempt.access.resource.clone();
+                    let address = attempt
+                        .binding
+                        .as_ref()
+                        .map_or(String::new(), |b| b.address.clone());
+                    local
+                        .emergency
+                        .needs_rechoice
+                        .retain(|account| !account_matches(account, &resource, login, &address));
+                    if attempt.remember
+                        && !attempt.emergency
+                        && let Some(mapping) = &login.mapping
+                    {
+                        local.remember(
+                            attempt.access.clone(),
+                            LocalLogin {
+                                user: login.user.clone(),
+                                mapping: mapping.clone(),
+                                slot: login.slot.clone(),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "vault")]
+    fn has_typed(&self, connection: ConnectionId, user: &str) -> bool {
+        self.typed.has(connection, user)
+    }
+
+    #[cfg(not(feature = "vault"))]
+    #[allow(clippy::unused_self)]
+    fn has_typed(&self, _: ConnectionId, _: &str) -> bool {
+        false
+    }
+}
+
+fn picker(reason: PickerReason, prefill_user: Option<String>) -> Next {
+    Next::Picker {
+        reason,
+        prefill_user,
+    }
+}
+
+/// Rule 5: one suggestion from shared data as one login, never combined with
+/// anything else.
+fn suggestion(
+    login: &Login,
+    level: Level,
+    local: &LocalState,
+    resource: &Id,
+    vaults: &dyn VaultView,
+) -> Result<UsableLogin, Box<Next>> {
+    let origin = LoginOrigin::Suggestion(level);
+    match login {
+        Login::Personal { slot, method } => {
+            let Some(mapped) = local.login_slots.get(slot) else {
+                return Err(Box::new(picker(
+                    PickerReason::SlotNotMapped(slot.clone()),
+                    None,
+                )));
+            };
+            let has = |m: LoginMethod| mapped.method(m).is_some();
+            let chosen = method
+                .or_else(|| mapped.per_resource.get(resource).copied())
+                .or(mapped.preferred)
+                .or_else(|| has(LoginMethod::Key).then_some(LoginMethod::Key))
+                .or_else(|| has(LoginMethod::Password).then_some(LoginMethod::Password));
+            let Some(chosen) = chosen else {
+                return Err(Box::new(picker(PickerReason::SlotHasNoMethod, None)));
+            };
+            let Some(mapping) = mapped.method(chosen) else {
+                return Err(Box::new(picker(
+                    PickerReason::MethodNotInSlot(chosen),
+                    None,
+                )));
+            };
+            Ok(UsableLogin {
+                user: mapped.user.clone(),
+                method: chosen,
+                mapping: Some(mapping.clone()),
+                slot: Some(slot.clone()),
+                origin,
+                sudo: mapped.sudo.clone(),
+            })
+        }
+        Login::Shared { user, secret, key } => {
+            let sudo = match secret {
+                Some(secret) => Some(vault_item(secret, local)?),
+                None => None,
+            };
+            if let Some(key) = key {
+                return shared_key(user.as_deref(), key, sudo, local, origin);
+            }
+            let Some(item) = sudo else {
+                // Decided on 2026-12-02: a user name alone is never completed
+                // with the person's own key or password.
+                return Err(Box::new(picker(PickerReason::UserOnly, user.clone())));
+            };
+            let item_user = item_ready(vaults, &item)?;
+            let user = match (user, item_user) {
+                (None, None) => return Err(Box::new(picker(PickerReason::NoUserName, None))),
+                (None, Some(item_user)) => item_user,
+                (Some(user), None) => user.clone(),
+                (Some(user), Some(item_user)) => {
+                    // Decided on 2026-12-02: compared exactly. A different
+                    // user name means the secret may be another account's.
+                    if *user != item_user {
+                        return Err(Box::new(picker(
+                            PickerReason::ItemUserDiffers,
+                            Some(user.clone()),
+                        )));
+                    }
+                    item_user
+                }
+            };
+            let slot = match secret {
+                Some(SecretRef::Local { slot }) => Some(slot.clone()),
+                _ => None,
+            };
+            Ok(UsableLogin {
+                user,
+                method: LoginMethod::Password,
+                mapping: Some(MethodMapping::Password { item: item.clone() }),
+                slot,
+                origin,
+                sudo: Some(item),
+            })
+        }
+    }
+}
+
+/// A shared login with a key: the key, never the secret, which is kept for
+/// `sudo` and not read. A key needs a user name (schema v0).
+fn shared_key(
+    user: Option<&str>,
+    key: &KeyRef,
+    sudo: Option<VaultItem>,
+    local: &LocalState,
+    origin: LoginOrigin,
+) -> Result<UsableLogin, Box<Next>> {
+    let (mapping, slot) = match key {
+        KeyRef::SshAgent { fingerprint } => (
+            MethodMapping::Key {
+                fingerprint: fingerprint.clone(),
+            },
+            None,
+        ),
+        KeyRef::Local { slot } => match local.key_slots.get(slot) {
+            Some(KeySlot::Key { fingerprint }) => (
+                MethodMapping::Key {
+                    fingerprint: fingerprint.clone(),
+                },
+                Some(slot.clone()),
+            ),
+            Some(KeySlot::Certificate { identity }) => (
+                MethodMapping::Certificate {
+                    identity: identity.clone(),
+                },
+                Some(slot.clone()),
+            ),
+            None => {
+                return Err(Box::new(picker(
+                    PickerReason::SlotNotMapped(slot.clone()),
+                    None,
+                )));
+            }
+        },
+    };
+    Ok(UsableLogin {
+        user: user.unwrap_or_default().to_owned(),
+        method: mapping.method(),
+        mapping: Some(mapping),
+        slot,
+        origin,
+        sudo,
+    })
+}
+
+/// A secret reference as a vault item, mapping a `local` slot.
+fn vault_item(secret: &SecretRef, local: &LocalState) -> Result<VaultItem, Box<Next>> {
+    match secret {
+        SecretRef::Local { slot } => local
+            .secret_slots
+            .get(slot)
+            .cloned()
+            .ok_or_else(|| Box::new(picker(PickerReason::SlotNotMapped(slot.clone()), None))),
+        other => VaultItem::new(other.clone())
+            .map_err(|_| Box::new(picker(PickerReason::NothingToUse, None))),
+    }
+}
+
+/// Whether a vault item can be read now; its user name if so.
+fn item_ready(vaults: &dyn VaultView, item: &VaultItem) -> Result<Option<String>, Box<Next>> {
+    match vaults.state(item) {
+        RefState::Ok { user } => Ok(user),
+        RefState::Locked => Err(Box::new(Next::Unlock {
+            vault: VaultId::of(item),
+        })),
+        RefState::Missing => Err(Box::new(picker(PickerReason::ItemMissing, None))),
+        RefState::Deleted => Err(Box::new(picker(PickerReason::ItemDeleted, None))),
+        RefState::Ambiguous => Err(Box::new(picker(PickerReason::ItemAmbiguous, None))),
+        RefState::NotMapped => Err(Box::new(picker(PickerReason::VaultNotMapped, None))),
+        RefState::Unavailable => Err(Box::new(picker(PickerReason::VaultUnavailable, None))),
+    }
+}
+
+/// Whether `account` is `login` on `resource`: the same user name, and the
+/// same credential or the same slot (decided on 2026-12-02: either keeps
+/// the limits).
+fn account_matches(
+    account: &EmergencyAccount,
+    resource: &Id,
+    login: &UsableLogin,
+    address: &str,
+) -> bool {
+    if account.resource != *resource || account.user != login.user {
+        return false;
+    }
+    let same_credential = account.credential.is_some()
+        && account.credential == login.credential(address).map(strip_service);
+    let same_slot = account.slot.is_some() && account.slot == login.slot;
+    same_credential || same_slot
+}
+
+/// A ticket is recognised by its principal and cache; the service follows
+/// the address.
+fn strip_service(credential: Credential) -> Credential {
+    match credential {
+        Credential::Ticket {
+            principal, cache, ..
+        } => Credential::Ticket {
+            principal,
+            cache,
+            service: String::new(),
+        },
+        other => other,
+    }
+}
+
+fn is_emergency_account(
+    local: &LocalState,
+    resource: &Id,
+    login: &UsableLogin,
+    address: &str,
+) -> bool {
+    local
+        .emergency
+        .accounts
+        .iter()
+        .any(|account| account_matches(account, resource, login, address))
+}
+
+fn is_waiting_for_rechoice(
+    local: &LocalState,
+    resource: &Id,
+    login: &UsableLogin,
+    address: &str,
+) -> bool {
+    local
+        .emergency
+        .needs_rechoice
+        .iter()
+        .any(|account| account_matches(account, resource, login, address))
+}
+
+/// The target of a typed password: its connection and everything about
+/// where it goes, since nothing is bound.
+fn typed_target(
+    place: &WorkspacePlace,
+    key: &AccessKey,
+    target: &Target,
+    user: &str,
+    purpose: Purpose,
+    connection: ConnectionId,
+) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(b"leyline.typed/1\0");
+    for part in [
+        place.id.as_str(),
+        place.location.as_str(),
+        key.resource.as_str(),
+        key.access.as_str(),
+        target.address.as_str(),
+        user,
+    ] {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
+    hash.update(target.port.to_be_bytes());
+    hash.update([purpose as u8]);
+    hash.update(connection.0.to_be_bytes());
+    hash.finalize().into()
+}
+
+/// Passwords that people typed, in memory only, each for one connection and
+/// account. Cleared on disconnect, on lock and after the idle time.
+#[cfg(feature = "vault")]
+#[derive(Default)]
+pub struct TypedPasswords {
+    entries: BTreeMap<ConnectionId, Typed>,
+}
+
+#[cfg(feature = "vault")]
+struct Typed {
+    user: String,
+    value: leyline_sealed::Sealed,
+    last_use: Instant,
+}
+
+#[cfg(feature = "vault")]
+impl fmt::Debug for TypedPasswords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TypedPasswords")
+            .field("connections", &self.entries.keys().collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
+}
+
+/// How long a typed password is kept without use.
+pub const TYPED_PASSWORD_IDLE: Duration = Duration::from_mins(15);
+
+#[cfg(feature = "vault")]
+impl TypedPasswords {
+    fn has(&self, connection: ConnectionId, user: &str) -> bool {
+        self.entries
+            .get(&connection)
+            .is_some_and(|t| t.user == user)
+    }
+}
+
+#[cfg(feature = "vault")]
+impl LoginChooser {
+    /// Keeps a password that a person typed for `user` on `connection`.
+    pub fn type_password(
+        &mut self,
+        connection: ConnectionId,
+        user: &str,
+        value: leyline_sealed::Sealed,
+        now: Instant,
+    ) {
+        self.typed.entries.insert(
+            connection,
+            Typed {
+                user: user.to_owned(),
+                value,
+                last_use: now,
+            },
+        );
+    }
+
+    /// Clears the typed password of a connection that ended.
+    pub fn disconnect(&mut self, connection: ConnectionId) {
+        self.typed.entries.remove(&connection);
+    }
+
+    /// Clears every typed password, when Leyline locks.
+    pub fn lock_all(&mut self) {
+        self.typed.entries.clear();
+    }
+
+    /// Clears typed passwords not used for [`TYPED_PASSWORD_IDLE`].
+    pub fn expire(&mut self, now: Instant) {
+        self.typed
+            .entries
+            .retain(|_, t| now.saturating_duration_since(t.last_use) < TYPED_PASSWORD_IDLE);
+    }
+
+    /// Turns a ready attempt into a single-use permit for its exact target
+    /// and this state of the workspace, and a ticket to record its result.
+    pub fn issue(
+        &mut self,
+        attempt: ReadyAttempt,
+        generation: u64,
+    ) -> (leyline_sealed::Permit, AttemptTicket) {
+        let target = permit_target(&attempt.target, generation);
+        let permit = self.issuer.issue(target);
+        let ticket = AttemptTicket {
+            permit: permit.id(),
+            generation,
+            attempt,
+        };
+        (permit, ticket)
+    }
+
+    /// Reads the vault value of a ticket's login with its permit, if the
+    /// workspace is still in the state the permit was issued for and the
+    /// binding is still confirmed. A stale permit is withdrawn.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::VaultError::Stale`] for a stale permit or one of another
+    /// ticket, and the vault's own errors.
+    pub fn read(
+        &mut self,
+        vault: &mut dyn crate::vault::Vault,
+        local: &LocalState,
+        permit: leyline_sealed::Permit,
+        ticket: &AttemptTicket,
+        generation: u64,
+    ) -> Result<leyline_sealed::Delivery, crate::vault::VaultError> {
+        let fresh = permit.id() == ticket.permit
+            && generation == ticket.generation
+            && ticket
+                .attempt
+                .binding
+                .as_ref()
+                .is_some_and(|b| local.is_bound(b));
+        let item = match &ticket.attempt.login.mapping {
+            Some(MethodMapping::Password { item }) if fresh => item.clone(),
+            _ => {
+                self.issuer.withdraw(permit);
+                return Err(crate::vault::VaultError::Stale);
+            }
+        };
+        vault.read(permit, &item)
+    }
+
+    /// Seals the typed password of a ticket's connection under its permit.
+    /// It is taken out: a second attempt needs it typed again.
+    pub fn typed_delivery(
+        &mut self,
+        permit: leyline_sealed::Permit,
+        ticket: &AttemptTicket,
+        now: Instant,
+    ) -> Option<leyline_sealed::Delivery> {
+        self.expire(now);
+        let ok = permit.id() == ticket.permit
+            && ticket.attempt.login.mapping.is_none()
+            && self
+                .typed
+                .has(ticket.attempt.connection, &ticket.attempt.login.user);
+        if !ok {
+            self.issuer.withdraw(permit);
+            return None;
+        }
+        let typed = self.typed.entries.remove(&ticket.attempt.connection)?;
+        Some(leyline_sealed::Delivery::seal(permit, typed.value))
+    }
+
+    /// Records the result of a delivered attempt. A delivery that did not
+    /// reach its target counts as rejected.
+    ///
+    /// # Errors
+    ///
+    /// The receipt, unchanged, if it is not this ticket's.
+    pub fn record_delivery(
+        &mut self,
+        local: &mut LocalState,
+        ticket: AttemptTicket,
+        receipt: leyline_sealed::Receipt,
+        result: AttemptResult,
+    ) -> Result<(), leyline_sealed::Receipt> {
+        if receipt.permit() != ticket.permit {
+            return Err(receipt);
+        }
+        let settled = self.issuer.settle(receipt)?;
+        let result = if settled.outcome == leyline_sealed::Outcome::Delivered {
+            result
+        } else {
+            AttemptResult::Rejected
+        };
+        self.record(local, ticket.attempt, result);
+        Ok(())
+    }
+
+    /// Records the result of an attempt that sends no value from Leyline,
+    /// such as a key in the agent, and withdraws its permit. A login whose
+    /// value comes from a vault or was typed must go through a delivery.
+    ///
+    /// # Errors
+    ///
+    /// The permit, unchanged, if it is not this ticket's or the login has a
+    /// value to deliver.
+    pub fn record_without_value(
+        &mut self,
+        local: &mut LocalState,
+        permit: leyline_sealed::Permit,
+        ticket: AttemptTicket,
+        result: AttemptResult,
+    ) -> Result<(), leyline_sealed::Permit> {
+        let sends_value = matches!(
+            ticket.attempt.login.mapping,
+            None | Some(MethodMapping::Password { .. })
+        );
+        if permit.id() != ticket.permit || sends_value {
+            return Err(permit);
+        }
+        self.issuer.withdraw(permit);
+        self.record(local, ticket.attempt, result);
+        Ok(())
+    }
+
+    /// Permits issued and not yet settled or withdrawn.
+    #[must_use]
+    pub fn outstanding(&self) -> usize {
+        self.issuer.outstanding()
+    }
+}
+
+/// A permit's target: the binding (or typed target) and the workspace's
+/// generation, so a permit never matches after the workspace changed.
+#[cfg(feature = "vault")]
+pub(crate) fn permit_target(target: &[u8; 32], generation: u64) -> leyline_sealed::TargetId {
+    let mut hash = Sha256::new();
+    hash.update(b"leyline.target/1\0");
+    hash.update(target);
+    hash.update(generation.to_be_bytes());
+    leyline_sealed::TargetId::from_digest(hash.finalize().into())
+}
+
+/// The record of an issued permit, used up by recording its result.
+#[cfg(feature = "vault")]
+#[derive(Debug)]
+pub struct AttemptTicket {
+    permit: leyline_sealed::PermitId,
+    generation: u64,
+    attempt: ReadyAttempt,
+}
+
+#[cfg(feature = "vault")]
+impl AttemptTicket {
+    /// The attempt.
+    #[must_use]
+    pub fn attempt(&self) -> &ReadyAttempt {
+        &self.attempt
+    }
+
+    /// The target that a sink for this attempt must name.
+    #[must_use]
+    pub fn target(&self) -> leyline_sealed::TargetId {
+        permit_target(&self.attempt.target, self.generation)
+    }
+}
+
+#[cfg(test)]
+mod tests;

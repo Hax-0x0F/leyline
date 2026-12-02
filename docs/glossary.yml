@@ -1,0 +1,139 @@
+# The terms of docs/glossary.md, for scripts, and the words that interface
+# text must not use. scripts/check_glossary.py reads this file, checks that it
+# matches docs/glossary.md, and checks every interface string file against
+# `forbidden`.
+#
+# terms: `en` is the heading in docs/glossary.md. `status` is decided, in-use,
+# undecided (with `candidates`, and `pl` left empty) or not-shown.
+#
+# forbidden: `patterns` are Python regular expressions, matched without regard
+# to case against strings in `lang` (en or pl), after format placeholders such
+# as %@, %d, %1$@ and Qt's %1 are removed. Before matching, every match of
+# `allowed` is removed from the string. A string that matches `allowed_if` is
+# not checked against that entry at all. Keep both narrow.
+#
+# exceptions: one string that may use a forbidden word, with its file, key and
+# reason. Use it only when the glossary's own term cannot be used.
+
+terms:
+  - {id: workspace, en: Workspace, pl: Obszar roboczy, status: in-use}
+  - {id: space, en: Space, pl: Przestrzeń, status: in-use}
+  - {id: location, en: Location, pl: Lokalizacja, status: in-use}
+  - {id: network, en: Network, pl: null, status: undecided, candidates: [Sieć]}
+  - {id: saved-local-network, en: Saved local network, pl: null, status: undecided, candidates: [Zapisana sieć lokalna]}
+  - {id: route, en: Route, pl: Trasa, status: in-use}
+  - {id: peer, en: Peer, pl: Peer, status: in-use}
+  - {id: jump-host, en: Jump host, pl: null, status: undecided, candidates: [Host pośredniczący, Jump host]}
+  - {id: resource, en: Resource, pl: Zasób, status: in-use}
+  - {id: access-entry, en: Access entry, pl: null, status: undecided, candidates: [Dostęp, Wpis dostępu]}
+  - {id: login, en: Login, pl: null, status: undecided, candidates: [Dane logowania, Login]}
+  - {id: account, en: Account, pl: Konto, status: in-use}
+  - {id: picker, en: Picker, pl: null, status: undecided, candidates: [Wybór logowania, Wybierz logowanie…]}
+  - {id: binding, en: Binding, pl: null, status: undecided, candidates: [Powiązanie, Przypisanie sekretu]}
+  - {id: emergency-access, en: Emergency access, pl: Dostęp awaryjny, status: in-use}
+  - {id: vault, en: Vault, pl: Sejf, status: in-use}
+  - {id: secret-reference, en: Secret reference, pl: null, status: undecided, candidates: [Odwołanie do sekretu]}
+  - {id: connector, en: Connector, pl: Konektor, status: in-use}
+  - {id: session, en: Session, pl: Sesja, status: in-use}
+  - {id: tab, en: Tab, pl: Karta, status: in-use}
+  - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
+  - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
+  - {id: fact-and-intended-state, en: Fact and intended state, pl: null, status: undecided, candidates: [Fakty / Stan zamierzony, Stan faktyczny / Stan docelowy]}
+  - {id: event-and-history, en: Event and history, pl: "Zdarzenie, Historia", status: in-use}
+  - {id: warning, en: Warning, pl: Ostrzeżenie, status: in-use}
+  - {id: note, en: Note, pl: Notatka, status: in-use}
+  - {id: front-page, en: Front page, pl: null, status: undecided, candidates: [Strona główna, Strona startowa]}
+  - {id: overview, en: Overview, pl: Przegląd, status: in-use}
+  - {id: procedure, en: Procedure, pl: Procedura, status: in-use}
+  - {id: insert, en: Insert, pl: Wstaw, status: in-use}
+  - {id: insert-account-password, en: Insert account password, pl: null, status: undecided, candidates: [Wstaw hasło konta]}
+  - {id: manual-work, en: Manual work, pl: null, status: undecided, candidates: [Praca ręczna, Bez Claude'a]}
+  - {id: thread, en: Thread, pl: Wątek, status: decided}
+  - {id: scope, en: Scope, pl: Zakres, status: in-use}
+  - {id: grant, en: Grant, pl: null, status: undecided, candidates: [Uprawnienie, Zgoda na dostęp]}
+  - {id: ask-claude-for-help, en: Ask Claude for help, pl: Poproś Claude'a o pomoc, status: in-use}
+  - {id: stages-of-ssh-help, en: Stages of SSH help, pl: null, status: undecided, candidates: [Etapy pomocy przy SSH]}
+  - {id: view-on-request, en: View on request, pl: null, status: undecided, candidates: [Podgląd na żądanie]}
+  - {id: ssh-diagnosis, en: SSH diagnosis, pl: Diagnoza SSH, status: in-use}
+  - {id: plan, en: Plan, pl: Plan, status: in-use}
+  - {id: approval, en: Approval, pl: null, status: undecided, candidates: [Zatwierdzenie, Zgoda]}
+  - {id: take-over-and-fix, en: Take over and fix, pl: null, status: undecided, candidates: [Przejmij i napraw]}
+  - {id: delegation, en: Delegation and delegated work, pl: null, status: undecided, candidates: [Delegowanie, Pełnomocnictwo]}
+  - {id: keep-working-without-me, en: Keep working without me, pl: Pracuj beze mnie, status: decided}
+  - {id: suggested-command, en: Suggested command, pl: null, status: undecided, candidates: [Proponowane polecenie]}
+  - {id: change-set, en: Change set, pl: null, status: undecided, candidates: [Zestaw zmian, Propozycja zmian]}
+  - {id: watch, en: Watch, pl: null, status: undecided, candidates: [Obserwacja, Czuwanie]}
+  - {id: task-tracker, en: Task tracker, pl: null, status: undecided, candidates: [Tracker zadań, Tracker]}
+  - {id: tracker-task, en: Task (in a task tracker), pl: null, status: undecided, candidates: [Zadanie w trackerze]}
+  - {id: task-draft, en: Task draft, pl: null, status: undecided, candidates: [Szkic dla trackera]}
+  - {id: publishing, en: Publishing, pl: null, status: undecided, candidates: [Publikowanie]}
+  - {id: work-summary, en: Work summary, pl: null, status: undecided, candidates: [Podsumowanie pracy, Podsumowanie czasu]}
+  - {id: gateway, en: Gateway, pl: null, status: not-shown}
+  - {id: executor, en: Executor, pl: null, status: not-shown}
+
+forbidden:
+  - id: task-en
+    lang: en
+    patterns: ['\btasks?\b']
+    reason: A conversation with Claude is a thread. Leyline is not a task manager; tasks live only in a task tracker.
+    instead: thread
+    # A task in a task tracker is allowed when the string names the tracker.
+    allowed_if: ['\btrackers?\b']
+  - id: task-pl
+    lang: pl
+    patterns: ['\bzada(?:nie|nia|niu|niem|ń|niom|niami|niach)\b']
+    reason: Rozmowa z Claude'em to wątek. Leyline nie zarządza zadaniami; zadania są tylko w trackerze.
+    instead: wątek
+    allowed_if: ['\btracker\w*']
+  - id: ticket-en
+    lang: en
+    patterns: ['\btickets?\b']
+    reason: A conversation with Claude is a thread, not a ticket.
+    instead: thread
+    # Kerberos tickets are a login method; a ticket in a tracker names the tracker.
+    allowed_if: ['\bkerberos\b', '\btrackers?\b', '\bticket cache', '\bservice tickets?\b']
+  - id: ticket-pl
+    lang: pl
+    patterns: ['\bzgłosze(?:nie|nia|niu|niem|ń|niom|niami|niach)\b', '\b(?:ticket|tiket)\w*']
+    reason: Rozmowa z Claude'em to wątek, nie zgłoszenie. Bilet Kerberos to „bilet”.
+    instead: wątek
+    allowed_if: ['\bkerberos\b', '\btracker\w*']
+  - id: job-en
+    lang: en
+    patterns: ['\bjobs?\b']
+    reason: A conversation with Claude is a thread, not a job.
+    instead: thread
+  - id: job-pl
+    lang: pl
+    patterns: ['\bzlece(?:nie|nia|niu|niem|ń|niom|niami|niach)\b']
+    reason: Rozmowa z Claude'em to wątek, nie zlecenie.
+    instead: wątek
+  - id: work-en
+    lang: en
+    # Only "work" as the name of a thread. The verb ("Keep working without me",
+    # "does not work") is allowed.
+    patterns:
+      - '^\W*works?\W*$'
+      - '^\W*works?\s*:'
+      - '\bpieces? of work\b'
+      - '\bwork ?items?\b'
+      - '\bnew work\b'
+      - '\b(?:this|that) work\b'
+      - '\b(?:add|move) to (?:this |the )?work\b'
+      - '\bworks? with claude\b'
+    reason: A conversation with Claude is a thread. Calling it "work" makes Leyline look like a task manager.
+    instead: thread
+  - id: work-pl
+    lang: pl
+    # Every form of the noun "praca". Verb forms such as "Pracuj beze mnie" and
+    # "Pracuje" do not match.
+    patterns: ['\bprac(?:ami|ach|om|a|y|ę|ą|e)?\b']
+    reason: Rozmowa z Claude'em to wątek. Nazwa „praca” upodabnia Leyline do menedżera zadań.
+    instead: wątek
+    allowed:
+      - '\bpodsumowa\w* pracy\b'
+      - '\bczas\w* pracy\b'
+      - '\bprac\w* ręczn\w*'
+      - '\bręczn\w* prac\w*'
+
+exceptions: []

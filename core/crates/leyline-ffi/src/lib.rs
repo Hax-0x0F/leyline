@@ -17,6 +17,7 @@ mod notes;
 pub mod ssh;
 pub mod types;
 mod view;
+pub mod web;
 
 pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
 

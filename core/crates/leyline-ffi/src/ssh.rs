@@ -124,7 +124,7 @@ pub fn ssh_user_is_valid(user: String) -> bool {
     leyline_core::ssh_user_is_valid(&user)
 }
 
-fn level(value: leyline_core::Level) -> Level {
+pub(crate) fn level(value: leyline_core::Level) -> Level {
     match value {
         leyline_core::Level::Access => Level::Access,
         leyline_core::Level::Resource => Level::Resource,
@@ -142,7 +142,7 @@ fn method(value: model::LoginMethod) -> LoginMethod {
     }
 }
 
-fn reference(value: &leyline_core::Reference) -> ReferenceInfo {
+pub(crate) fn reference(value: &leyline_core::Reference) -> ReferenceInfo {
     ReferenceInfo {
         id: value.id.to_string(),
         name: value.name.clone(),
@@ -192,33 +192,56 @@ fn note(value: leyline_core::SshLoginNote) -> SshLoginNote {
     }
 }
 
+/// Why an access entry could not be found.
+pub(crate) enum AccessLookup {
+    /// See [`SshRefusal::NoResource`].
+    NoResource,
+    /// See [`SshRefusal::NoAccess`].
+    NoAccess,
+}
+
 impl OpenWorkspace {
-    fn ssh_outcome(&self, file: &str, access_id: &str) -> SshTargetOutcome {
-        let refused = |reason| SshTargetOutcome::Refused { reason };
+    /// The resource's id and its access entry `access_id`, after
+    /// inheritance, for the resource in `file`.
+    pub(crate) fn find_access(
+        &self,
+        file: &str,
+        access_id: &str,
+    ) -> Result<(String, leyline_core::ResolvedAccess), AccessLookup> {
         let workspace = self.view.workspace();
         let Some(document) = workspace.document(file) else {
-            return refused(SshRefusal::NoResource);
+            return Err(AccessLookup::NoResource);
         };
         if document.expected != Expected::Object(model::Kind::Resource) {
-            return refused(SshRefusal::NoResource);
+            return Err(AccessLookup::NoResource);
         }
         let Some(id) = document.object_file().and_then(ObjectFile::id) else {
-            return refused(SshRefusal::NoResource);
+            return Err(AccessLookup::NoResource);
         };
         let Ok(resolved) = workspace.resolve_resource(&Id(id.to_owned())) else {
-            return refused(SshRefusal::NoResource);
+            return Err(AccessLookup::NoResource);
         };
         // The id must lead back to this file.
         if resolved.file != file {
-            return refused(SshRefusal::NoResource);
+            return Err(AccessLookup::NoResource);
         }
         let Some(access) = resolved.access.iter().find(|a| a.id == access_id) else {
-            return refused(SshRefusal::NoAccess);
+            return Err(AccessLookup::NoAccess);
         };
-        match leyline_core::ssh_target(access) {
+        Ok((resolved.id.to_string(), access.clone()))
+    }
+
+    fn ssh_outcome(&self, file: &str, access_id: &str) -> SshTargetOutcome {
+        let refused = |reason| SshTargetOutcome::Refused { reason };
+        let (resource_id, access) = match self.find_access(file, access_id) {
+            Ok(found) => found,
+            Err(AccessLookup::NoResource) => return refused(SshRefusal::NoResource),
+            Err(AccessLookup::NoAccess) => return refused(SshRefusal::NoAccess),
+        };
+        match leyline_core::ssh_target(&access) {
             Ok(t) => SshTargetOutcome::Ready {
                 target: SshTarget {
-                    resource_id: resolved.id.to_string(),
+                    resource_id,
                     access_id: access.id.clone(),
                     host: t.host,
                     port: t.port,

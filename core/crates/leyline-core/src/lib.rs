@@ -40,6 +40,7 @@ mod secrets;
 mod source;
 mod ssh;
 mod validate;
+mod web;
 mod workspace;
 mod write;
 mod yaml;
@@ -76,6 +77,7 @@ pub use ssh::{
     ssh_user_is_valid,
 };
 pub use validate::SchemaVersion;
+pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{
     Base, Conflict, ConflictKind, NotANote, NotWritable, NoteChange, Saved, SecretCheck,

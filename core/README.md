@@ -58,6 +58,7 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::find_resource(query)` | the id of the resource with this id, or with a name that only one resource has |
 | `Workspace::resolve_resource(&id)` | a `ResolvedResource`: what each access entry uses, and where each value comes from |
 | `ssh_target(&ResolvedAccess)` | the host, port and suggested login of an `ssh` access entry, or an `SshRefusal`: version 1 refuses an entry with a route or an unknown value, and a host or user that the OpenSSH client could read as an option (provisional until ADR 0008); `ssh_host_is_valid`, `ssh_user_is_valid` check one value |
+| `web_target(&ResolvedAccess)` | the scheme, host, port and path of a `web` access entry's URL, its suggested user name and expected certificate keys, or a `WebRefusal`: version 1 refuses an entry with a route or an unknown route, a URL with a user name or password, a host that is not a plain name or address, port 0, and a loopback host in any form, also written as numbers (provisional until ADR 0008, loopback decided there); `host_is_loopback` checks one host |
 | `check_file(name, bytes, &Limits)` | checks one object file on its own, without references |
 | `ResolvedAccess`, `Resolved<T>`, `Place` | one access entry; each value is `Set` with its `Place`, `NotSet` or `Unknown` |
 | `Report` | `problems`, file counts, `unreadable`, `source`, `errors()`, `warnings()`, `passed()`, `read_only()`, `read_only_reasons()`, `refused()`, `counts_by_file()`, `problems_in_file(path)`, `problems_in_space(folder)` |

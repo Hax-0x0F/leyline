@@ -20,14 +20,19 @@ CLIENT_PACKAGES=(openssh-client-default=10.3_p1-r2 sshpass=1.10-r0 curl=8.23.0-r
 ROUTES_IMAGE=localhost/leyline-lab-routes:1
 ROUTES_BUILD=leyline-lab-routes-build
 ROUTES_GUEST=leyline-lab-routes-guest
+# Routes mode: the namespace owner, and the routers in its namespace.
+ROUTES_NET=leyline-lab-routes-net
+ROUTES_ROUTERS=(leyline-lab-routes-a leyline-lab-routes-b)
 
 ROUTER=192.0.2.1
 CLIENT=192.0.2.2
 LABEL=leyline.lab.id
 SITES="a b"
 # Every container and image that the lab creates, and nothing else. Within a
-# site, the client goes last, because the others use its namespace.
-CONTAINERS=(leyline-lab-build "$ROUTES_BUILD" "$ROUTES_GUEST" leyline-lab-{a,b}-{setup,disks,router,wire,client})
+# site, the client goes last, because the others use its namespace. In routes
+# mode, the namespace owner goes last for the same reason.
+CONTAINERS=(leyline-lab-build "$ROUTES_BUILD" "$ROUTES_GUEST" "${ROUTES_ROUTERS[@]}" "$ROUTES_NET"
+  leyline-lab-{a,b}-{setup,disks,router,wire,client})
 IMAGES=("$QEMU_IMAGE" "$CLIENT_IMAGE" "$ROUTES_IMAGE")
 
 GB=1000000000
@@ -498,6 +503,19 @@ refuse_routers() {
     done
   done
 }
+# Routes mode has its own namespace owner and routers.
+refuse_routes_mode() {
+  local container
+  for container in "$ROUTES_NET" "${ROUTES_ROUTERS[@]}"; do
+    gone "$container" || die "routes mode may still be running, run down first"
+  done
+}
+# The guest and the routers of routes mode keep nothing on disk that matters,
+# so they are removed at once. The namespace owner goes last.
+stop_routes() {
+  local container
+  for container in "$ROUTES_GUEST" "${ROUTES_ROUTERS[@]}" "$ROUTES_NET"; do remove "$container"; done
+}
 
 remove_helpers() {
   local site
@@ -524,6 +542,7 @@ cmd_up() {
   check_host
   init_lab
   say "up: lab ${ID:0:8}, process $$"
+  refuse_routes_mode
   remove_helpers
   fetch_chr
   build_image "$QEMU_IMAGE" "${QEMU_PACKAGES[@]}"
@@ -551,6 +570,7 @@ cmd_status() {
 cmd_down() {
   check_lab
   lock
+  stop_routes
   remove_helpers
   stop_all
   say "the lab is stopped and its disks are kept"
@@ -559,6 +579,7 @@ cmd_down() {
 cmd_reset() {
   check_host
   open_lab
+  refuse_routes_mode
   refuse_guest
   reset_all
 }

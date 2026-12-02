@@ -1,6 +1,7 @@
 #!/bin/sh
 # /init of the guest: routes-build puts it in the guest image, and the guest
-# starts nothing else. It tries what the kernel has to support, answers on the
+# starts nothing else. In routes mode it serves requests from the host (see
+# serve). Otherwise it tries what the kernel has to support, answers on the
 # serial console and turns the guest off. Each answer is one line, "KEY VALUE",
 # between two marker lines. routes.sh decides what passes. If init ends early,
 # the kernel panics and QEMU ends.
@@ -58,6 +59,59 @@ try() {
   fi
 }
 
+# --- Routes mode ---------------------------------------------------------------
+# With leyline.mode=serve, the guest runs requests from the host. They come on
+# a virtio-serial port, never on a network. A request is one line,
+# "REQ ID SECONDS SCRIPT", with the script in base64. The answer is one line,
+# "REP ID EXIT-CODE OUTPUT", with at most 1 MiB of output in base64. The script
+# runs as root in the guest. Its time limit ends it, but not its children.
+handle() {
+  set -f
+  # shellcheck disable=SC2086 # the words of the request are split on purpose
+  set -- $1
+  set +f
+  [ $# -eq 4 ] && [ "$1" = REQ ] || return 0
+  case $2 in '' | *[!0-9a-f]*) return 0 ;; esac
+  case $3 in '' | *[!0-9]*) return 0 ;; esac
+  if echo "$4" | base64 -d >/run/request 2>/dev/null; then
+    timeout "$3" sh /run/request </dev/null >/run/output 2>&1
+    code=$?
+  else
+    echo "the request is not valid base64" >/run/output
+    code=125
+  fi
+  printf 'REP %s %s %s\n' "$2" "$code" "$(head -c 1048576 /run/output | base64 | tr -d '\n')"
+  rm -f /run/request /run/output
+}
+
+serve() {
+  # IPv6 is off and nothing forwards until a later step asks for it.
+  sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 net.ipv4.ip_forward=0
+  modprobe virtio_console 2>/dev/null
+  port=""
+  for _ in $(seq 100); do
+    for dir in /sys/class/virtio-ports/*; do
+      [ "$(cat "$dir/name" 2>/dev/null)" != org.leyline.control ] || port=/dev/${dir##*/}
+    done
+    [ -z "$port" ] || [ ! -c "$port" ] || break
+    sleep 0.1
+  done
+  if [ -z "$port" ] || [ ! -c "$port" ]; then
+    echo "leyline-guest: no control port"
+    poweroff -f
+  fi
+  echo "leyline-guest serving"
+  exec 3<>"$port"
+  # A read returns at once while no host program is connected, so wait. A
+  # write waits until one is connected.
+  while :; do
+    if IFS= read -r line <&3; then handle "$line" >&3; else sleep 0.2; fi
+  done
+}
+
+case " $(cat /proc/cmdline) " in *" leyline.mode=serve "*) serve ;; esac
+
+# --- Check alone ----------------------------------------------------------------
 # The empty line ends anything that the firmware or the kernel left unfinished.
 echo
 echo "leyline-guest begin"

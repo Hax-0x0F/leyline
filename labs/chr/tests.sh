@@ -303,6 +303,7 @@ cmd_test() {
   local site part containers
   check_host
   open_lab
+  refuse_routes_mode
   refuse_guest
   for site in $SITES; do
     for part in client wire router; do

@@ -6,16 +6,20 @@
 # Alpine's linux-virt is the long-term kernel 6.18, built for virtual machines.
 KERNEL_PACKAGE=linux-virt=6.18.66-r0
 GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-minimal=7.0.0-r0 nftables=1.1.6-r1)
+# Only in the image, not in the guest: QEMU, and socat for the control channel.
+IMAGE_PACKAGES=("$QEMU_PACKAGE" socat=1.8.1.3-r0)
+# The guest image's label with its build id.
+BUILD_LABEL=leyline.lab.guest-build
 
-# Runs in the build container, with the build id, guest.sh, the QEMU package
-# and the guest's packages. The guest is the container's own Alpine system as
+# Runs in the build container, with the build id, guest.sh, the image's own
+# packages as one word list, and the guest's packages. The guest is the container's own Alpine system as
 # one initramfs, so it needs no disk and all of its files are in RAM. QEMU is
-# installed afterwards, so it is only in the image. apk checks the signatures
+# installed afterwards, so it is only in the image, like socat. apk checks the signatures
 # of its indexes with the keys in the base image.
 GUEST_BUILD=$(
   cat <<'END'
 set -o pipefail
-build=$1 init=$2 qemu=$3
+build=$1 init=$2 image=$3
 shift 3
 installed() { apk list --installed --repositories-file /dev/null | sort; }
 
@@ -37,7 +41,8 @@ gzip -dc </guest/initramfs | cpio -t | grep -Ex '(\./)?init' >/dev/null
 cd /guest
 rm -r /tmp/root
 
-apk add --no-cache -q "$qemu"
+# shellcheck disable=SC2086 # a list of pins, split on purpose
+apk add --no-cache -q $image
 installed >/tmp/image-packages
 {
   echo "build $build"
@@ -51,7 +56,9 @@ installed >/tmp/image-packages
 for pin in "$@"; do
   grep -F "guest package: ${pin%%=*}-${pin#*=} " record >/dev/null
 done
-grep -F "image only: ${qemu%%=*}-${qemu#*=} " record >/dev/null
+for pin in $image; do
+  grep -F "image only: ${pin%%=*}-${pin#*=} " record >/dev/null
+done
 rm /tmp/guest-packages /tmp/image-packages
 echo "guest build complete"
 END
@@ -59,7 +66,7 @@ END
 
 # Changes with the pins, the build script and guest.sh.
 guest_build_id() {
-  printf '%s\n' "$BASE_IMAGE" "$QEMU_PACKAGE" "${GUEST_PACKAGES[@]}" "$GUEST_BUILD" "$GUEST_INIT" |
+  printf '%s\n' "$BASE_IMAGE" "${IMAGE_PACKAGES[@]}" "${GUEST_PACKAGES[@]}" "$GUEST_BUILD" "$GUEST_INIT" |
     sha256sum | cut -d ' ' -f 1
 }
 
@@ -77,10 +84,11 @@ build_guest() {
   last=$(pod run --name "$ROUTES_BUILD" --label "$LABEL=$ID" --pull=never --restart no --timeout 900 \
     --security-opt no-new-privileges --log-driver none \
     --cpus 1 --memory 1g --memory-swap 1g --pids-limit 128 "$BASE_IMAGE" \
-    sh -euc "$GUEST_BUILD" sh "$(guest_build_id)" "$GUEST_INIT" "$QEMU_PACKAGE" "${GUEST_PACKAGES[@]}" |
+    sh -euc "$GUEST_BUILD" sh "$(guest_build_id)" "$GUEST_INIT" "${IMAGE_PACKAGES[*]}" "${GUEST_PACKAGES[@]}" |
     tail -n 1) || die "the guest build failed, so there is no guest image"
   [ "$last" = "guest build complete" ] || die "the guest build did not finish, so there is no guest image"
-  pod commit -q --change "LABEL $LABEL=$ID" "$ROUTES_BUILD" "$ROUTES_IMAGE" >/dev/null
+  pod commit -q --change "LABEL $LABEL=$ID" --change "LABEL $BUILD_LABEL=$(guest_build_id)" \
+    "$ROUTES_BUILD" "$ROUTES_IMAGE" >/dev/null
   pod rm "$ROUTES_BUILD" >/dev/null
 }
 
@@ -94,6 +102,14 @@ show_guest() {
   say "$record"
   say "image: $(pod image inspect -f '{{.Id}}, {{.Size}} bytes' "$ROUTES_IMAGE")"
   [[ $record == "build $(guest_build_id)"$'\n'* ]] ||
+    die "the guest image has other pins or scripts, run routes-remove and then routes-build"
+}
+
+# The image must exist and have the current pins and scripts. The build id is
+# also a label of the image, so this needs no container.
+current_guest() {
+  pod image exists "$ROUTES_IMAGE" || die "there is no guest image, run routes-build first"
+  [ "$(pod image inspect -f "{{index .Labels \"$BUILD_LABEL\"}}" "$ROUTES_IMAGE")" = "$(guest_build_id)" ] ||
     die "the guest image has other pins or scripts, run routes-remove and then routes-build"
 }
 
@@ -170,6 +186,7 @@ cmd_routes_build() {
   check_host
   init_lab
   refuse_routers
+  refuse_routes_mode
   remove_helpers
   build_guest
   show_guest
@@ -180,6 +197,7 @@ cmd_routes_check() {
   check_host
   open_lab
   refuse_routers
+  refuse_routes_mode
   remove_helpers
   pod image exists "$ROUTES_IMAGE" || die "there is no guest image, run routes-build first"
   guard $((GB / 10))
@@ -220,6 +238,7 @@ cmd_routes_check() {
 # Removes only what routes-build and routes-check create.
 cmd_routes_remove() {
   open_lab
+  refuse_routes_mode
   remove "$ROUTES_BUILD"
   remove "$ROUTES_GUEST"
   remove_image "$ROUTES_IMAGE"

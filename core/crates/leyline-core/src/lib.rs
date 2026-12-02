@@ -25,6 +25,7 @@ mod check;
 mod diagnostic;
 mod layout;
 mod limits;
+mod local;
 mod markdown;
 pub mod model;
 mod query;
@@ -47,6 +48,12 @@ pub use binding::{
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use layout::Expected;
 pub use limits::Limits;
+pub use local::{
+    AccessKey, EmergencyAccount, EmergencyRecord, KdbxDatabase, KeySlot, LOCAL_STATE_FORMAT,
+    Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore, LoginSlot, MAX_LOCAL_STATE,
+    MemoryStore, MethodMapping, OtherWorkspace, StoreError, StoreKey, StoredVersion,
+    VaultwardenAccount, load_local_state, save_local_state,
+};
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
     Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,

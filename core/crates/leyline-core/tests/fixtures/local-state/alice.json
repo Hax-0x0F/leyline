@@ -1,0 +1,186 @@
+{
+  "bindings": [
+    {
+      "access": "ssh",
+      "account": "ops",
+      "address": "192.0.2.11",
+      "credential": {
+        "item": {
+          "field": "password",
+          "item": "33333333-3333-4333-8333-3333333333a1",
+          "provider": "vaultwarden"
+        },
+        "kind": "vault"
+      },
+      "emergency": false,
+      "identity": {
+        "fingerprint": "SHA256:HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH",
+        "kind": "ssh-host-key"
+      },
+      "method": "password",
+      "peer": null,
+      "port": 22,
+      "protocol": "ssh",
+      "purpose": "login",
+      "resource": "11111111-1111-4111-8111-111111111111",
+      "route": null,
+      "slot": null,
+      "workspace": {
+        "id": "5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b01",
+        "location": "/synthetic/workspaces/team",
+        "mode": "git"
+      }
+    }
+  ],
+  "choices": {
+    "11111111-1111-4111-8111-111111111111/ssh": {
+      "mapping": {
+        "fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "method": "key"
+      },
+      "slot": "admin",
+      "user": "alice"
+    }
+  },
+  "default_vaultwarden": "team",
+  "emergency": {
+    "accounts": [
+      {
+        "credential": {
+          "item": {
+            "database": "own",
+            "entry": "44444444-4444-4444-8444-4444444444a1",
+            "field": "Password",
+            "provider": "keepass"
+          },
+          "kind": "vault"
+        },
+        "resource": "11111111-1111-4111-8111-111111111121",
+        "slot": "admin",
+        "user": "alice"
+      }
+    ],
+    "entries": [
+      "11111111-1111-4111-8111-111111111121/break-glass"
+    ],
+    "needs_rechoice": [
+      {
+        "credential": {
+          "item": {
+            "database": "own",
+            "entry": "44444444-4444-4444-8444-4444444444a1",
+            "field": "Password",
+            "provider": "keepass"
+          },
+          "kind": "vault"
+        },
+        "resource": "11111111-1111-4111-8111-111111111121",
+        "user": "root"
+      }
+    ]
+  },
+  "format": "leyline.local/1",
+  "kdbx": {
+    "own": {
+      "key_file": "/synthetic/vaults/own.keyx",
+      "path": "/synthetic/vaults/own.kdbx"
+    }
+  },
+  "key_slots": {
+    "personal-key": {
+      "fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "kind": "key"
+    }
+  },
+  "login_slots": {
+    "admin": {
+      "methods": [
+        {
+          "fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "method": "key"
+        },
+        {
+          "item": {
+            "database": "own",
+            "entry": "44444444-4444-4444-8444-4444444444a1",
+            "field": "Password",
+            "provider": "keepass"
+          },
+          "method": "password"
+        },
+        {
+          "identity": {
+            "ca_fingerprint": "SHA256:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+            "critical_options": [],
+            "extensions": [
+              "permit-pty"
+            ],
+            "key_id": "alice",
+            "principals": [
+              "alice"
+            ]
+          },
+          "method": "certificate"
+        },
+        {
+          "cache": "KCM:1000",
+          "method": "kerberos",
+          "principal": "alice@EXAMPLE.COM"
+        }
+      ],
+      "per_resource": {
+        "11111111-1111-4111-8111-111111111113": "password"
+      },
+      "preferred": "key",
+      "sudo": {
+        "database": "own",
+        "entry": "44444444-4444-4444-8444-4444444444a2",
+        "field": "Password",
+        "provider": "keepass"
+      },
+      "user": "alice"
+    }
+  },
+  "resource_defaults": {
+    "11111111-1111-4111-8111-111111111120": {
+      "mapping": {
+        "fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "method": "key"
+      },
+      "slot": "admin",
+      "user": "alice"
+    }
+  },
+  "secret_slots": {
+    "ops-password": {
+      "field": "password",
+      "item": "33333333-3333-4333-8333-3333333333b1",
+      "provider": "vaultwarden"
+    }
+  },
+  "space_defaults": {
+    "11111111-1111-4111-8111-1111111111b0": {
+      "mapping": {
+        "fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "method": "key"
+      },
+      "slot": "admin",
+      "user": "alice"
+    }
+  },
+  "stopped": [
+    "11111111-1111-4111-8111-111111111116/ssh"
+  ],
+  "vaultwarden": {
+    "team": {
+      "ca_file": "/synthetic/vaults/team-ca.pem",
+      "email": "alice@example.com",
+      "server": "https://vault.example.com"
+    }
+  },
+  "workspace": {
+    "id": "5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b01",
+    "location": "/synthetic/workspaces/team",
+    "mode": "git"
+  }
+}

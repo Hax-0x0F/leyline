@@ -8,8 +8,9 @@ routes. It can also build the Linux guest of
 ([step 1](#guest-for-prototype-3-step-1)), and run it with both routers in
 [routes mode](#routes-mode-prototype-3), with WireGuard tunnels between a test
 computer and three gateways (steps 2 to 4). These steps were run on
-2026-12-02. Traps, NetBird and the rest of prototypes 2 and 3 are not part of
-it yet.
+2026-12-02. [Step 5](#step-5-trap-fake-vault-and-stand-in) adds a trap, a fake
+vault and a stand-in. **It is prepared, not run.** NetBird and the rest of
+prototypes 2 and 3 are not part of the lab yet.
 
 ## Commands
 
@@ -31,9 +32,11 @@ labs/chr/lab.sh routes-check    # boot the guest alone, without a network card
 labs/chr/lab.sh routes-remove   # remove only the guest image
 labs/chr/lab.sh routes-up       # routes mode: start the guest and both routers
 labs/chr/lab.sh routes-test     # its tests; they end with a reset
+labs/chr/lab.sh routes-trap-test  # step 5, NOT RUN YET: trap, fake vault, stand-in; ends with a reset
 labs/chr/lab.sh routes-reset    # start routes mode again from nothing
 labs/chr/lab.sh host-hashes     # only reads; hashes of the host's network state
 labs/chr/faults.sh build|start|refusals   # tests of interruptions and refusals
+labs/chr/p3-tools/build.sh      # on this computer: the guest tools for step 5
 ```
 
 The host needs Bash, Podman, curl, unzip, jq, flock, iproute2 and the usual
@@ -108,7 +111,7 @@ the first one seen on the router's own network. Both are in
 | Alpine 3.24.4 | Docker Official Image `library/alpine`, by digest | 9 MB |
 | `leyline-lab-qemu` | Alpine with QEMU 11.0.5, socat, iproute2 and ethtool | 108 MB |
 | `leyline-lab-client` | Alpine with OpenSSH, sshpass, curl and OpenSSL | 25 MB |
-| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1), QEMU 11.0.5 and socat | 229 MB, measured on 2026-12-02 |
+| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1), QEMU 11.0.5 and socat; from step 5 also the two [guest tools](p3-tools/README.md) | 229 MB, measured on 2026-12-02 before step 5; the tools add 5.4 MB |
 
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
@@ -151,6 +154,8 @@ are only in the image and not in the guest. socat reaches the guest's
 | `curl=8.23.0-r0`, since step 3 | curl | the same; `Q1k3m4nZR17Catv0Y97/QQ0BpafYA=`, 180,007 bytes |
 | `openssl=3.5.10-r0`, since step 3 | Apache-2.0 | the same; `Q1tBD/o3zUrad66V7pR1Xzz/dcS7A=`, 340,446 bytes. It also raises `libcrypto3` and `libssl3` in the guest from 3.5.9 to 3.5.10 |
 | `socat=1.8.1.3-r0`, image only, since step 2 | GPL-2.0-only WITH OpenSSL-Exception | Alpine 3.24 `main`; the pin that the lab's QEMU image already has. Index checksum `Q1/YdIkYrnMAZUP+95dWa1p++WT5Q=`, 218,840 bytes |
+| `leyline-trap`, from step 5, not in an image yet | Leyline's code (GPL-3.0-or-later), with the permissive crates in [DEPENDENCIES.txt](p3-tools/DEPENDENCIES.txt) | [p3-tools](p3-tools/README.md), built where `lab.sh` runs and sent with `routes-build`. SHA-256 `f3461d35ca94ceed61f1a0389a9676298436395dedb5ae3ef72716c4918707c5`, 3,776,328 bytes |
+| `leyline-fake-vault`, from step 5, not in an image yet | the same | the same. SHA-256 `dc9278ed9f4265b39194e407f88ee0e5ffa6d086962e26d1715b2254fa668d1c`, 1,616,920 bytes |
 
 The index checksums are apk's own (`Q1` and a base64 SHA-1), read on
 2026-12-02 from the `main` index described as `v3.24.4-249-gcfb6d670722`.
@@ -355,10 +360,97 @@ stopped lab with a current guest image.
 
 - `faults.sh build`: removes the guest image, then interrupts `routes-build` once with each fault, about 4 s after the build starts, and finally builds the image. **Each build downloads the guest's packages again**, about 80 MB.
 - `faults.sh start`: interrupts `routes-up` with each fault, at once after its first line and at once after the guest's start, then kills the guest's QEMU.
-- `faults.sh refusals`: the refusals between the two modes, with controls. It starts the routers once.
+- `faults.sh refusals`: the refusals between the two modes, with controls. It starts the routers once. From step 5, it also expects `routes-trap-test` to refuse while the routers run, and after the guest's QEMU is killed.
 - The faults are `SIGINT`, `SIGTERM` and `SIGKILL` of the command on the host, sent by `fault-signal` to the oldest process of the user that runs exactly `bash -s -- routes-up` or `routes-build`, and a lost SSH connection, made by killing the local SSH client. `fault-kill-guest` sends `SIGKILL` to the guest's QEMU through `podman kill`.
 - After each fault, it prints `status`, retries `down` for up to 2 minutes while the interrupted command still holds the lock, then checks that no container is left, that the lab's images are as expected with no untagged image, and that the host's network hashes match the ones from its start.
 - Bash runs its signal handler only after the current program ends. A `SIGINT` or `SIGTERM` during the build therefore takes effect when the build container ends, and before the commit. After a lost SSH connection, the command can finish on the host, so that case also accepts a finished guest image.
+
+### Step 5: trap, fake vault and stand-in
+
+**Prepared on 2026-12-02, not run.** Nothing in this section has run on the
+lab's host. The two programs passed their [local tests](p3-tools/README.md#tests)
+on the computer that built them. The person responsible for the host approves
+the [downloads](../../prototypes/03-same-address/README.md#step-5-downloads-to-approve)
+and the run first.
+
+The maintainer decided on 2026-12-02: the SSH and HTTPS traps are one small
+program written for the test, with no new package in the guest, and the fake
+vault is a KDBX file made for each run, with the canaries inserted at run
+time. [p3-tools](p3-tools/README.md) holds both programs, their review for
+places where a value could be logged, and their libraries.
+
+#### How the programs reach the guest
+
+`p3-tools/build.sh` builds them as static Linux x86-64 binaries on the
+computer that runs `lab.sh`. Only `routes-build` sends them, in base64 inside
+the program that `lab.sh` sends over SSH, about 7.2 MB. The host checks each
+one against its SHA-256 in `GUEST_TOOLS` in `routes.sh` before it starts the
+build, and the build container checks them again. They go to `/usr/local/bin`
+in the guest. Their pins are part of the build id, so the image of step 4 is
+reported as old: run `routes-remove` and `routes-build`, which downloads the
+same pinned Alpine packages again. No package, image, capability, device or
+port is added. `routes-check` also shows each program's SHA-256, and that it
+runs on the guest's kernel and ends with its usage error.
+
+#### What `routes-trap-test` does
+
+It needs routes mode running, and starts with `setup_trap`. All of this
+happens in the guest's RAM:
+
+| Part | Where and how |
+|---|---|
+| `trap` namespace | a veth link to `pc`: `eth0` with `192.0.2.1/24` in `trap`, and `lan-t` with `192.0.2.2/24` in `pc`. `lan-t` is down except while a test uses the trap. IPv6 off, no forwarding, no other link or route, and only this namespace lets an ordinary user listen on ports from 22 |
+| Canaries | four values of 24 random bytes each, made in the guest: one for SSH, one for HTTPS, a wrong one and a decoy. They stay in a root shell's memory and pipes. The host never gets them |
+| Fake vault | `/run/p3/vault.kdbx` and its key file, mode 0440 for root and the group `nobody`, with the four values as entries with new UUIDs. The read log `/run/p3/reads` belongs to `nobody`. The host gets only the UUIDs |
+| Trap | `leyline-trap` as `nobody`, with no capabilities and `no_new_privs`, in `trap`, on `192.0.2.1:22` and `:443`. Its output and stderr go to files that only root reads. The host gets its public SSH key, certificate and key pin |
+| Stand-in | a shell script as `nobody` in `pc`. In this order: the route to `192.0.2.1` must use the expected link; the target must show the expected SSH host key or TLS key; only then does it read the entry and send it, from `leyline-fake-vault read` to `sshpass -d 0 ssh` or `curl -K -` through a pipe. `ssh` checks the host key again, and `curl` checks the certificate and the key pin |
+
+The test cases:
+
+1. **Setup:** `trap` has exactly its link, address, route and settings. There is one trap process, as `nobody` with no capabilities, `no_new_privs`, no core file and not dumpable, listening only on the two ports. The vault's files have their modes, the vault lists its four entries without values, and nothing is counted yet.
+2. **Controls of the design**, through `lan-t`: `pc` sees the trap's key and certificate at `192.0.2.1`, not a router's. SSH with the right canary, then a wrong one, records one match and one mismatch; the same for HTTPS. Each login must give exactly its record, apart from the `none` request that every SSH client sends first, and exactly one read of its entry.
+3. **Other logins:** another user with the canary (still a match: the secret was sent), the HTTPS canary over SSH (`other-target`), SSH without a password method and HTTPS without a login (no read, no secret). Then the match controls again.
+4. **The stand-in's own refusals:** a binding that expects `wg-a` while the route uses `lan-t`, one that expects lab-a's SSH host key, and one that expects another TLS key. Each must stop before the read, with nothing recorded by the trap or counted by the vault. Then the match controls again.
+5. **TLS:** a TLS 1.3 handshake works before and after, and TLS 1.2 is refused.
+6. **Odd input** from `pc`: random bytes on both ports, an SSH banner followed by random bytes, and one malformed Basic login. Only that login may be recorded, the trap must still run with nothing on stderr, and the match controls must work afterwards.
+7. **Isolation, checks 2 and 4 for the trap:** with the host's own controls, the trap reaches neither the internet nor the host's LAN address, nor the sites' markers, and the gateways still see their own routers. `pc` reaches the trap before and after.
+8. **Routers:** with `lan-t` down again, `pc` sees lab-a through `wg-a`. A failed login made the way `routes-test` makes one shows up in lab-a's log (control), and neither router logged the stand-in's user.
+9. **Output forms:** every line of the trap's output has one of the forms that its code prints.
+10. **Canary search**, in the guest, as root: a control value is put in a file, in a process's arguments and environment, in the kernel log, and in what the host sends; the search must find it in all four. Then the four values are read again from the vault by UUID and searched, as they are and in base64, in every file under `/run`, `/tmp`, `/root`, `/var` and `/etc`, in the arguments and environments of all processes, in the kernel log, and in everything the host received from the guest during the test together with the end of the guest's console. Nothing may be found. The patterns stay in a directory that only root can read, which the search skips, and are deleted at the end.
+11. **Reset:** `start_routes`, as in `routes-test`. The trap, its namespace and the vault are gone afterwards.
+
+If the command stops early, the trap and the vault stay in the guest's RAM
+until `routes-reset` or `down`.
+
+#### What a pass would not show
+
+- That a future Leyline core makes the same checks in the same order. The stand-in is a script, and its pass is never a pass for Leyline ([what a stand-in can show](../../prototypes/03-same-address/README.md#what-a-stand-in-can-show)). The cases C1 to C5 and C7 belong to step 6.
+- That nothing was sent where the trap [cannot see it](p3-tools/README.md#what-the-trap-cannot-see).
+- That the search found every copy of a value: it covers the places listed, not the guest's memory, the host's memory, the routers or other devices on the LAN.
+- That the read counts are complete if the stand-in misbehaves: the read log belongs to `nobody`, like the stand-in, which could change it. The counts show what the fake vault's reader recorded.
+
+#### Commands for the host, step 5
+
+**These need new consent** from the person responsible for the host, after
+the downloads are approved. Use the same version of these scripts for every
+command. Stop at the first error and run `status`.
+
+| # | Command | Downloads | Creates | Leaves |
+|---|---|---|---|---|
+| 0 | `labs/chr/p3-tools/build.sh`, where `lab.sh` runs; its SHA-256 must match `GUEST_TOOLS` | Rust target and crates, on that computer only | the two binaries there | the binaries |
+| 1 | `labs/chr/lab.sh preflight`, `status`, `host-hashes` | nothing | nothing | nothing |
+| 2 | `labs/chr/lab.sh down` | nothing | nothing | everything stopped |
+| 3 | `labs/chr/lab.sh routes-remove` | nothing | nothing | no guest image |
+| 4 | `labs/chr/lab.sh routes-build` | about 80 MB of the same pinned Alpine packages and indexes | the build container | `localhost/leyline-lab-routes:1` with the two programs |
+| 5 | `labs/chr/lab.sh routes-check` | nothing | the guest container | nothing new |
+| 6 | `labs/chr/lab.sh routes-up`, then `routes-test` | nothing | routes mode | routes mode, reset |
+| 7 | `labs/chr/lab.sh routes-trap-test` | nothing | the trap, the vault and the canaries, in the guest's RAM | routes mode, reset |
+| 8 | `labs/chr/lab.sh down`, `host-hashes`, then `labs/chr/faults.sh refusals` | nothing | routes mode and the routers, each once | the lab stopped |
+| 9 | `labs/chr/lab.sh up`, `test`, `down`, `status`, `host-hashes` | nothing | the default mode | the lab stopped |
+
+- The download size is the estimate of step 1, not a measurement.
+- `routes-trap-test` makes the same internet and LAN control connections from the host as `routes-test`, and reads the guest container's console log.
+- After step 9, `status` should show the three images and no container, and the host's network hashes should match those of step 1.
 
 ## Licence
 
@@ -407,6 +499,14 @@ licences, the manual agrees with the older page on the facts used here, and
 adds the steps for several instances.
 
 ## Results
+
+### Step 5: prepared, not run
+
+No result on the host. The guest tools passed their local tests on
+2026-12-02 ([p3-tools](p3-tools/README.md#results-2026-12-02)). The shell code
+of step 5 passed ShellCheck and a dry run in a local Debian container with
+stand-ins for `ip`, `busybox` and `sshpass`, which is not the guest and
+proves nothing about it.
 
 ### Step 4: WireGuard tunnels
 

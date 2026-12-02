@@ -138,6 +138,7 @@ case ${1:-} in
     check "routes-up succeeds" lab routes-up
     check "the guest's QEMU is stopped by SIGKILL" lab fault-kill-guest
     check "routes-test refuses afterwards" refused routes-test "routes mode is not running"
+    check "routes-trap-test refuses afterwards" refused routes-trap-test "routes mode is not running"
     settle "SIGKILL of QEMU" "$expected"
     ;;
   refusals)
@@ -150,7 +151,7 @@ case ${1:-} in
     check "routes-up says that routes mode is already running (control)" says routes-up "already running"
     check "down succeeds" quiet lab down
     check "up starts the routers (control)" lab up
-    for command in routes-up routes-reset routes-test routes-build routes-check; do
+    for command in routes-up routes-reset routes-test routes-trap-test routes-build routes-check; do
       check "with the routers running, $command refuses" refused "$command" "lab-a may still be there"
     done
     check "down succeeds" quiet lab down

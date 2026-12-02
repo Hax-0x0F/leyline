@@ -13,12 +13,20 @@ GUEST_PACKAGES=("$KERNEL_PACKAGE" wireguard-tools-wg=1.0.20260223-r0 iproute2-mi
 IMAGE_PACKAGES=("$QEMU_PACKAGE" socat=1.8.1.3-r0)
 # The guest image's label with its build id.
 BUILD_LABEL=leyline.lab.guest-build
+# From step 5: the trap and the fake vault, two static programs from
+# p3-tools/. p3-tools/build.sh makes them on the computer that runs lab.sh,
+# which sends them only with routes-build, as TOOL_DATA: one line per program,
+# its name and its bytes in base64. Each is pinned by SHA-256.
+GUEST_TOOLS=(leyline-trap=f3461d35ca94ceed61f1a0389a9676298436395dedb5ae3ef72716c4918707c5
+  leyline-fake-vault=dc9278ed9f4265b39194e407f88ee0e5ffa6d086962e26d1715b2254fa668d1c)
+TOOL_DATA=""
 
 # Runs in the build container, with the build id, guest.sh, the image's own
 # packages as one word list, and the guest's packages. The guest is the container's own Alpine system as
 # one initramfs, so it needs no disk and all of its files are in RAM. QEMU is
 # installed afterwards, so it is only in the image, like socat. apk checks the signatures
-# of its indexes with the keys in the base image.
+# of its indexes with the keys in the base image. The guest tools come on
+# stdin, and their pins in TOOLS.
 GUEST_BUILD=$(
   cat <<'END'
 set -o pipefail
@@ -28,6 +36,15 @@ installed() { apk list --installed --repositories-file /dev/null | sort; }
 
 apk add --no-cache -q "$@"
 installed >/tmp/guest-packages
+mkdir -p /usr/local/bin
+cat >/tmp/tools
+for pin in $TOOLS; do
+  name=${pin%%=*}
+  grep "^$name " /tmp/tools | cut -d ' ' -f 2 | base64 -d >"/usr/local/bin/$name"
+  chmod 755 "/usr/local/bin/$name"
+  [ "$(sha256sum <"/usr/local/bin/$name" | cut -d ' ' -f 1)" = "${pin#*=}" ]
+done
+rm /tmp/tools
 mkdir /guest /tmp/root
 cd /
 cp -a bin etc lib root sbin usr var /tmp/root
@@ -53,6 +70,10 @@ installed >/tmp/image-packages
     [ -s "$file" ]
     echo "file $file: $(($(wc -c <"$file"))) bytes, SHA-256 $(sha256sum <"$file" | cut -d ' ' -f 1)"
   done
+  for pin in $TOOLS; do
+    file=/usr/local/bin/${pin%%=*}
+    echo "tool ${pin%%=*}: $(($(wc -c <"$file"))) bytes, SHA-256 $(sha256sum <"$file" | cut -d ' ' -f 1)"
+  done
   sed 's/^/guest package: /' /tmp/guest-packages
   grep -vxFf /tmp/guest-packages /tmp/image-packages | sed 's/^/image only: /'
 } >record
@@ -69,8 +90,18 @@ END
 
 # Changes with the pins, the build script and guest.sh.
 guest_build_id() {
-  printf '%s\n' "$BASE_IMAGE" "${IMAGE_PACKAGES[@]}" "${GUEST_PACKAGES[@]}" "$GUEST_BUILD" "$GUEST_INIT" |
+  printf '%s\n' "$BASE_IMAGE" "${IMAGE_PACKAGES[@]}" "${GUEST_PACKAGES[@]}" "${GUEST_TOOLS[@]}" "$GUEST_BUILD" "$GUEST_INIT" |
     sha256sum | cut -d ' ' -f 1
+}
+
+# TOOL_DATA holds exactly the pinned guest tools.
+tools_match() {
+  local pin line
+  [ -n "$TOOL_DATA" ] && [ "$(wc -l <<<"$TOOL_DATA")" -eq "${#GUEST_TOOLS[@]}" ] || return 1
+  for pin in "${GUEST_TOOLS[@]}"; do
+    line=$(grep "^${pin%%=*} " <<<"$TOOL_DATA") || return 1
+    [ "$(cut -d ' ' -f 2 <<<"$line" | base64 -d | sha256sum | cut -d ' ' -f 1)" = "${pin#*=}" ] || return 1
+  done
 }
 
 # Like build_image. The image gets its name only in the commit, after the whole
@@ -81,11 +112,13 @@ build_guest() {
     say "the guest image already exists and is kept"
     return 0
   fi
+  tools_match || die "the guest tools are missing or differ from GUEST_TOOLS in routes.sh: run labs/chr/p3-tools/build.sh where lab.sh runs, and compare the SHA-256 it prints"
   guard $((2 * GB))
   pull_base
   say "building $ROUTES_IMAGE"
-  last=$(pod run --name "$ROUTES_BUILD" --label "$LABEL=$ID" --pull=never --restart no --timeout 900 \
-    --security-opt no-new-privileges --log-driver none \
+  # The tools go to the build on stdin, never through the lab's own stdin.
+  last=$(printf '%s\n' "$TOOL_DATA" | pod_in run -i --name "$ROUTES_BUILD" --label "$LABEL=$ID" --pull=never --restart no --timeout 900 \
+    --security-opt no-new-privileges --log-driver none --env "TOOLS=${GUEST_TOOLS[*]}" \
     --cpus 1 --memory 1g --memory-swap 1g --pids-limit 128 "$BASE_IMAGE" \
     sh -euc "$GUEST_BUILD" sh "$(guest_build_id)" "$GUEST_INIT" "${IMAGE_PACKAGES[*]}" "${GUEST_PACKAGES[@]}" |
     tail -n 1) || die "the guest build failed, so there is no guest image"
@@ -131,6 +164,7 @@ only_known_lines() { # ANSWER
   awk '
     /^package [^ ]+ [^ ]+$/ { next }
     /^(build|kernel|memory-kb|disk-mounts|links-before|wireguard|tun|netns|nftables|links-after) [^ ]/ { next }
+    /^tool [^ ]+ [0-9a-f]+ [0-9]+$/ { next }
     { unknown = 1 }
     END { exit unknown }' <<<"$1"
 }
@@ -146,6 +180,13 @@ has_value() { # ANSWER KEY VALUE
 has_package() { # ANSWER NAME=VERSION
   awk -v name="${2%%=*}" -v version="${2#*=}" '
     $1 == "package" && $2 == name { count++; same = ($3 "" == version "") }
+    END { exit !(count == 1 && same) }' <<<"$1"
+}
+# has_tool ANSWER NAME SHA-256: one line for it, with the pinned hash, and the
+# program ran and ended with its usage error (2).
+has_tool() {
+  awk -v name="$2" -v hash="$3" '
+    $1 == "tool" && $2 == name { count++; same = ($3 == hash && $4 == "2") }
     END { exit !(count == 1 && same) }' <<<"$1"
 }
 memory_fits() { # ANSWER: total and available memory, and at most 768 MiB
@@ -172,6 +213,9 @@ check_guest() {
   check "the running kernel is $version" has_value "$answer" kernel "$version"
   for pin in "${GUEST_PACKAGES[@]}"; do
     check "the guest has $pin" has_package "$answer" "$pin"
+  done
+  for pin in "${GUEST_TOOLS[@]}"; do
+    check "the guest has ${pin%%=*} with its pinned SHA-256, and it runs" has_tool "$answer" "${pin%%=*}" "${pin#*=}"
   done
   check "the guest has at most 768 MiB of memory" memory_fits "$answer"
   check "the guest has no file system on a disk" has_value "$answer" disk-mounts 0

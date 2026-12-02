@@ -788,7 +788,7 @@ test_routes_isolation() {
   stop_lan_listener
   routes_controls after
   result "NOT TESTED" "other devices on the LAN, because the lab never contacts them"
-  result "NOT TESTED" "the trap, which step 5 adds"
+  result "NOT TESTED" "the trap, which routes-trap-test checks (step 5)"
 }
 
 # A file in the guest's RAM must be gone after a reset.

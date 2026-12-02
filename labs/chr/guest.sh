@@ -126,6 +126,14 @@ echo "build $(cat /build-id)"
 echo "kernel $(uname -r)"
 # From the package database in the guest. There are no repositories to ask.
 apk list --installed --manifest --repositories-file /dev/null | sed 's/^/package /'
+# The tools of step 5, from p3-tools/: their hash, and their exit code without
+# arguments, which is their usage error (2) if they run on this kernel.
+for tool in /usr/local/bin/leyline-*; do
+  [ -f "$tool" ] || continue
+  "$tool" </dev/null >/dev/null 2>&1
+  code=$?
+  echo "tool ${tool##*/} $(sha256sum <"$tool" | cut -d ' ' -f 1) $code"
+done
 echo "memory-kb $(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { print t, a }' /proc/meminfo)"
 echo "disk-mounts $(grep -c '^/dev/' /proc/mounts)"
 echo "links-before $(links)"

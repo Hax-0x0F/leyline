@@ -1,0 +1,45 @@
+{
+  "alice": {
+    "slots": {
+      "admin": {
+        "user": "alice",
+        "preferred": "key",
+        "methods": {
+          "key": {"key": "SHA256:alice-key"},
+          "password": {"secret": {"provider": "keepass", "database": "own",
+                                  "entry": "44444444-4444-4444-8444-4444444444a1"}}
+        },
+        "per_resource": {"srv-space": {"preferred": "password"}}
+      },
+      "personal-key": {"key": "SHA256:alice-key"}
+    },
+    "space_defaults": {"bare": {"user": "alice", "method": "key", "key": "SHA256:alice-key"}},
+    "agent": ["SHA256:alice-key", "SHA256:alice-old-key"],
+    "vaults": {
+      "keepass:own": {"keepass:own:44444444-4444-4444-8444-4444444444a1:Password": {"username": "alice"}}
+    }
+  },
+  "bob": {
+    "slots": {
+      "admin": {
+        "user": "bob",
+        "preferred": "password",
+        "methods": {
+          "password": {"secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333b1"}}
+        }
+      },
+      "personal-key": {"key": "SHA256:bob-key"}
+    },
+    "space_defaults": {},
+    "agent": ["SHA256:bob-key"],
+    "vaults": {
+      "vaultwarden": {"vaultwarden:33333333-3333-4333-8333-3333333333b1:password": {"username": "bob"}}
+    }
+  },
+  "shared_items": {
+    "vaultwarden:33333333-3333-4333-8333-3333333333a1:password": {"username": "ops"},
+    "vaultwarden:33333333-3333-4333-8333-3333333333a2:password": {"username": "service"},
+    "vaultwarden:33333333-3333-4333-8333-3333333333a3:password": {"username": "backup"},
+    "vaultwarden:33333333-3333-4333-8333-3333333333a4:password": {"username": "root"}
+  }
+}

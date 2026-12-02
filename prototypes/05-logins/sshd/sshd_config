@@ -1,0 +1,14 @@
+# The server allows many attempts, so that only the client limits them.
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+LogLevel VERBOSE
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+MaxAuthTries 30
+AuthorizedKeysFile .ssh/authorized_keys
+PermitEmptyPasswords no
+AllowAgentForwarding no
+AllowTcpForwarding no
+X11Forwarding no

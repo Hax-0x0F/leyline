@@ -1,0 +1,95 @@
+{
+  "id": "5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b01",
+  "spaces": [
+    {"id": "lab", "defaults": {"ssh": {"login": {"account": "personal", "slot": "admin"}}}},
+    {"id": "bare", "defaults": {}}
+  ],
+  "locations": [
+    {
+      "id": "rack-a",
+      "space": "lab",
+      "defaults": {
+        "ssh": {
+          "login": {
+            "account": "shared",
+            "user": "ops",
+            "secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333a1"}
+          }
+        }
+      }
+    }
+  ],
+  "resources": [
+    {
+      "id": "srv-inherit", "space": "lab", "location": "rack-a", "address": "192.0.2.11",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-11"}}]
+    },
+    {
+      "id": "srv-personal", "space": "lab", "address": "192.0.2.12",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-12"},
+                  "login": {"account": "personal", "slot": "admin", "method": "key"}}]
+    },
+    {
+      "id": "srv-space", "space": "lab", "address": "192.0.2.13",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-13"}}]
+    },
+    {
+      "id": "srv-deploy", "space": "lab", "location": "rack-a", "address": "192.0.2.14",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-14"},
+                  "login": {"account": "shared", "user": "deploy",
+                            "key": {"provider": "local", "slot": "personal-key"}}}]
+    },
+    {
+      "id": "srv-service", "space": "lab", "address": "192.0.2.15",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-15"},
+                  "login": {"account": "shared", "user": "service",
+                            "key": {"provider": "local", "slot": "personal-key"},
+                            "secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333a2"}}}]
+    },
+    {
+      "id": "srv-pw", "space": "lab", "address": "192.0.2.16",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-16"},
+                  "login": {"account": "personal", "slot": "admin", "method": "password"}}]
+    },
+    {
+      "id": "srv-useronly", "space": "lab", "address": "192.0.2.17",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-17"},
+                  "login": {"account": "shared", "user": "operator"}}]
+    },
+    {
+      "id": "srv-itemuser", "space": "lab", "address": "192.0.2.18",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-18"},
+                  "login": {"account": "shared",
+                            "secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333a3"}}}]
+    },
+    {
+      "id": "srv-mismatch", "space": "lab", "address": "192.0.2.19",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-19"},
+                  "login": {"account": "shared", "user": "ops",
+                            "secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333a3"}}}]
+    },
+    {
+      "id": "srv-bare", "space": "bare", "address": "198.51.100.20",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-20"}}]
+    },
+    {
+      "id": "srv-emerg", "space": "lab", "address": "192.0.2.21",
+      "access": [
+        {"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-21"},
+         "login": {"account": "personal", "slot": "admin"}},
+        {"id": "break-glass", "protocol": "ssh", "emergency": true, "identity": {"ssh": "SHA256:host-21"},
+         "login": {"account": "shared", "user": "root",
+                   "secret": {"provider": "vaultwarden", "item": "33333333-3333-4333-8333-3333333333a4"}}}
+      ]
+    },
+    {
+      "id": "srv-kerberos", "space": "lab", "address": "192.0.2.22",
+      "access": [{"id": "ssh", "protocol": "ssh", "identity": {"ssh": "SHA256:host-22"},
+                  "login": {"account": "personal", "slot": "admin", "method": "kerberos"}}]
+    },
+    {
+      "id": "srv-web", "space": "lab", "location": "rack-a", "address": "192.0.2.23",
+      "access": [{"id": "panel", "protocol": "web"}]
+    }
+  ]
+}

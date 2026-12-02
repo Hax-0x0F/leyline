@@ -1,0 +1,57 @@
+M1 PASS: personal account, key: the first use asks for a binding before anything is read or sent
+M2 PASS: alice: one attempt as alice with her one key, and no password read
+M3 PASS: bob: shared data names `key`, his slot has none: nothing is sent and the picker opens
+M4 PASS: alice: shared account with a shared password, inherited from the location: one password attempt as `ops`, read only after the binding
+M5 PASS: bob: shared account with a shared password, inherited from the location: one password attempt as `ops`, read only after the binding
+M6 PASS: alice: shared account `deploy` with a personal key: only alice's own key
+M7 PASS: bob: shared account `deploy` with a personal key: only bob's own key
+M8 PASS: the access entry's login replaces the location's as a whole: the location's shared password is not added for sudo
+M9 PASS: shared login with a key and a password: the key is used, the password is kept for sudo and not read
+M10 PASS: the space's personal login, with alice's preferred method changed for this one resource
+M11 PASS: no suggestion: alice's local default for the space, after one click for this target
+M12 PASS: no suggestion and no local default: the picker, nothing sent
+M13 PASS: alice's own choice replaces the inherited shared login as a whole: no `ops` and no shared password
+M14 PASS: PROPOSED: a shared login with only a user name is never completed with the person's own key or password; the picker opens with the user name filled in
+M15 PASS: shared login without a user name: the vault item's own user name
+M16 PASS: PROPOSED: the item's user name differs from the shared login's: stop, never combine them
+M17 PASS: the remembered choice's vault is locked: offer to unlock; the suggestion is not used instead
+M18 PASS: a missing item: nothing sent, the picker opens
+M19 PASS: an item in the recycle bin is reported as deleted and never used
+M20 PASS: the chosen key is not in the agent: the picker; the slot's password is not tried
+M21 PASS: Kerberos named in shared data: off until its tests pass, nothing else is tried
+M22 PASS: a rejected key: one attempt, no password, no other key or account; auto sends nothing more
+M23 PASS: a rejected password: one attempt, the key in the agent is not offered
+M24 PASS: picker, this time only: nothing is remembered
+M25 PASS: picker, remembered: runs without asking for this access entry only
+M26 PASS: a remembered choice asks again when its binding changes (address)
+M27 PASS: manual entry: the typed password works for its connection, is not saved, and is asked again after a disconnect
+M28 PASS: manual entry: a lock clears the typed password
+M29 NOT TESTED: the idle timeout, and clearing the password from memory: needs the core
+K1 PASS: each of 13 bound fields, changed alone, asks again before the secret is read (workspace, mode, location, resource, access, protocol, address, port, route, peer, identity, account, secret reference)
+K6 PASS: control: with that one field left out of the binding, each change goes through without a question, so K1 tests every field
+K2 PASS: a changed method (password to key) asks again
+K3 PASS: a local slot mapped to another key asks again before the key is used
+K4 PASS: the account's password for sudo has its own binding: purpose is part of it
+K5 PASS: shared data that carries a binding or an approval is refused: pulled data never renews one
+E1 PASS: auto never uses emergency access
+E2 PASS: reconnecting, background reads, connectors, delegations and read grants never use it
+E3 PASS: a plan whose screen does not show the emergency account cannot use it
+E4 PASS: the picker: a person confirms on a screen that shows the target, the account and the emergency mark
+E5 PASS: after one confirmed use, nothing is remembered for auto
+E6 PASS: a plan whose screen shows the emergency account can confirm it
+E7 PASS: the mark removed in shared data: the limits stay
+E8 PASS: after the person confirms the removal, auto still waits until the login is chosen again
+E9 PASS: chosen again: it is an ordinary login
+E10 PASS: the same login moved to another entry: the limits stay, by account
+E11 PASS: the entry's id changed and the mark removed: the limits stay, by account
+E12 NOTE: a typed password for the same account through another entry is not recognised (a known limit in ADR 0004)
+W1 PASS: a web entry does not inherit the location's SSH login
+R0 NOTE: server: openssh-keygen-10.3_p1-r2, openssh-server-10.3_p1-r2, openssh-server-common-10.3_p1-r2; client: OpenSSH_10.5p1, LibreSSL 3.3.6
+R1 PASS: alice's key login, three keys in the agent: the server sees exactly one key, hers, accepted
+R2 PASS: bob as `deploy` with his own key: only his key is offered, although alice's is in the same agent
+R3 PASS: bob as `ops` with the shared password: one password attempt, no key offered
+R4 PASS: a rejected key: the server sees one failed key, no password, no other key or account; then nothing more is sent
+R5 PASS: a rejected password: one failed password, asked once, no key offered
+R6 PASS: `ssh -v` shows no use of the user's ~/.ssh, and every run names the test's own files
+R7 PASS: control: without Leyline's options, a rejected login offers every key in the agent and asks for the password again, and the server log shows each attempt
+R8 NOT TESTED: Linux, other OpenSSH builds, a key in KeePassXC's agent, and a hardware key

@@ -42,6 +42,7 @@ terms:
   - {id: leyline-help, en: Leyline help, pl: null, status: undecided, candidates: [Pomoc Leyline, Pomoc]}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
+  - {id: redirection, en: Redirection, pl: null, status: undecided, candidates: [Przekierowanie, Udostępnianie urządzeń]}
   - {id: space-web-store, en: Space web store, pl: Wspólne dane witryn przestrzeni, status: decided}
   - {id: sign-out-of-space, en: Sign out of space, pl: Wyloguj z przestrzeni, status: decided}
   - {id: system-browser, en: System browser, pl: Domyślna przeglądarka, status: decided}

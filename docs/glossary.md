@@ -208,6 +208,13 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a session. A session can be closed while others stay open in tabs.
 - **ADR:** [0001](adr/0001-rust-core-native-ui.md#clarifications-2026-12-02), [0020](adr/0020-main-window.md#layout)
 
+### Redirection
+
+- **PL:** undecided. Candidates: *Przekierowanie*, the usual word in RDP clients, and *Udostępnianie urządzeń*, which says what the user shares.
+- **Is:** what an RDP session shares between this computer and the remote one: the clipboard, drives, printers, smart cards, audio and other devices. It is off before Claude controls the session.
+- **Is not:** a route, or the server redirecting a connection to another host.
+- **ADR:** [0012](adr/0012-shared-views.md#using-a-web-panel-or-console); facts in [RDP clients](rdp-clients.md#4-claudes-viewing-and-control)
+
 ### Space web store
 
 - **PL:** Wspólne dane witryn przestrzeni (decided). It says what is stored, and does not mix with *Logowanie*, the term for a login.

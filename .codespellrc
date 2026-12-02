@@ -1,2 +1,5 @@
 [codespell]
-skip = .git,handoff,target,build,dist,*.lock
+# *.xcstrings: string catalogues also hold Polish text, which an English
+# dictionary reads as typos. Their English text is the key in the Swift
+# sources, which are still checked.
+skip = .git,handoff,target,build,dist,*.lock,*.xcstrings

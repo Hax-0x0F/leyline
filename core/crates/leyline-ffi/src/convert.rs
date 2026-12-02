@@ -98,17 +98,11 @@ pub(crate) fn problem(diagnostic: &core::Diagnostic) -> Problem {
     }
 }
 
-impl ProblemCounts {
-    pub(crate) fn add(&mut self, severity: core::Severity) {
-        match severity {
-            core::Severity::Error => self.errors = self.errors.saturating_add(1),
-            core::Severity::Warning => self.warnings = self.warnings.saturating_add(1),
-        }
-    }
-
-    pub(crate) fn merge(&mut self, other: ProblemCounts) {
-        self.errors = self.errors.saturating_add(other.errors);
-        self.warnings = self.warnings.saturating_add(other.warnings);
+/// Problem counts as the shell shows them.
+pub(crate) fn counts(counts: core::ProblemCounts) -> ProblemCounts {
+    ProblemCounts {
+        errors: count(counts.errors),
+        warnings: count(counts.warnings),
     }
 }
 

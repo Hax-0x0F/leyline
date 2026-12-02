@@ -23,7 +23,7 @@ which *device* answers.
 
   Prototype 4 checks whether WebKitGTK and Qt WebEngine also bypass the proxy for loopback, and what replaces the content rule in Qt WebEngine.
 - **SSH:** OpenSSH, in the terminal chosen [below](#terminal). Host key checks are strict, the configuration is controlled, and only the chosen login method is tried, with its one key, certificate or ticket ([ADR 0004](0004-secrets.md)). Agent forwarding and Kerberos delegation are off.
-- **RDP:** FreeRDP and IronRDP are compared in a helper process. If neither passes, RDP opens in an external program.
+- **RDP:** FreeRDP and IronRDP are compared in a helper process. If neither passes, RDP opens in an external program. The facts are in [RDP clients](../rdp-clients.md).
 - **RouterOS:** WebFig in a web tab is the default, over HTTPS with a verified certificate. Plain HTTP follows the warning rule in [ADR 0004](0004-secrets.md). Leyline never enables a service on a router by itself.
 - **WinBox:** an installed copy opens in its own window, after the route and peer checks. Leyline never bundles or copies it. Leyline passes no password, and says that **the router's identity is not confirmed**. An optional SSH tunnel that **ends on the router itself**, with a checked host key, may be added after a prototype. A tunnel through a jump host only fixes the route. Embedding WinBox on Linux is an optional experiment.
 - WinBox's terms restrict reverse engineering and redistribution. Ask MikroTik before automating or embedding it, and do not inspect its binary.

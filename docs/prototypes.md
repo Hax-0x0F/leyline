@@ -240,9 +240,41 @@ Compare FreeRDP and IronRDP for login, gateway, display scaling, clipboard and
 reconnection. Crash the helper. From RDP and connector helpers, try to read
 other secrets, files and sockets and to reach other hosts. Use Seatbelt on
 macOS, where `sandbox-exec` is marked deprecated, and bubblewrap with seccomp
-on Linux. **Pass:** the needed features work, the app survives, and nothing
-outside the helper's scope is reachable. **Fallback:** an external RDP
-program. A connector that cannot be isolated is off.
+on Linux.
+
+The facts behind these tests, and a recommendation, are in
+[RDP clients](rdp-clients.md). Run every case with FreeRDP, and with IronRDP
+where its released crates support the feature. Record the version, build
+options and H.264 decoder of each library, the shell, and the server. Use
+Windows on KVM ([testing](testing.md)), and gnome-remote-desktop or FreeRDP's
+shadow server as a second server on Linux. The helper decodes into its own
+buffer, and each shell draws it: an `IOSurface` on macOS, shared memory with a
+`GdkMemoryTexture` in GTK 4, and a `QImage` in Qt 6.
+
+- **Login and connection:** NLA with NTLM, the server's certificate checked against the confirmed identity ([ADR 0008](adr/0008-sessions-and-routes.md#first-connection)), RD Gateway over HTTP, WebSocket and RPC, a wrong password and a locked account. Count the attempts on the server and on the gateway: one login, never a retry with the password. Kerberos follows when the roadmap reaches it.
+- **Clipboard (requirement 1):** text with Polish and other non-ASCII characters, HTML and an image, both ways. Files both ways: one file, a folder with subfolders, 1,000 small files, one file over 4 GB, and names with non-ASCII characters. Cancel a copy, and drop the connection during one. Check what reaches the other side byte for byte, and that nothing is left in temporary or FUSE folders afterwards.
+- **Picture (requirement 2):** scroll a long document, drag a window, and play a video at 1920 × 1080 and on a HiDPI display, with AVC444, AVC420, progressive, RemoteFX and no GFX, with hardware decoding on and off. Record frames per second, the time from input to picture, and the helper's CPU and memory. Change the window size and scaling: dynamic resolution must follow without a new connection.
+- **Very poor links (requirement 3):** a network emulator in the lab (`tc` with `netem` and a rate limit on the KVM host's bridge) applies these profiles in both directions:
+
+  | Profile | Rate | Round trip | Jitter | Loss |
+  |---|---|---|---|---|
+  | Poor | 1 Mbit/s | 150 ms | 20 ms | 1% |
+  | Very poor | 256 kbit/s | 400 ms | 50 ms | 3% |
+  | Minimum | 64 kbit/s | 800 ms | 100 ms | 5% |
+  | Outage | none for 30 s, then Very poor | | | |
+
+  Connect with the default settings and with the minimum profile (the lowest codec, colour depth and cache, every performance flag off, `modem`). Record the time to a usable desktop, the time until changed text can be read, the bytes per minute when idle and when scrolling, and the delay of a click. Record which settings change only with a new connection. After the outage, the session must come back with its ARC cookie and no second password attempt, or report that it cannot.
+- **Redirection off before Claude's control (requirement 4):** start with the clipboard and a shared drive on, and copy a file both ways. Turn redirection off in the running session, then check: the server sees an empty clipboard and cannot paste local text, images or files; the local clipboard gets nothing from the server; the drive disappears from the server; a file open on the drive and a copy in progress at that moment both stop. Ask for clipboard data from the server side after the switch (for example with PowerShell's `Get-Clipboard`). Printers, smart cards, serial ports, USB and audio input are never opened in a session that Claude may control. Check that only a person can turn redirection back on, and only after control ends. If the switch does not work without reconnecting, record it: the user then opens a new connection without redirection ([ADR 0012](adr/0012-shared-views.md#using-a-web-panel-or-console)).
+- **Frames and input for Claude:** read frames from the helper's buffer while the tab is visible, in the background and in a hidden window. Send clicks and keys from the helper while the user also types, and check that the user's input wins. The control tests themselves are in [prototype 10](#10-views-consoles-and-waking-up-gates-adr-0012).
+- **Helper:** crash the helper during a file copy, during H.264 decoding and while Claude controls the tab. The app survives, the tab shows that the session ended, and control stops.
+
+**Pass:** one library meets requirements 1 to 4 on every shell in its phase,
+with numbers on the very poor profiles that the maintainer accepts before the
+test. The app survives, and nothing outside the helper's scope is reachable.
+**Fallback:** an external RDP program, for a person only: Claude neither sees
+nor controls it. If only the redirection switch fails, Claude's control needs
+a new connection without redirection. A connector that cannot be isolated is
+off.
 
 ## 7. Linux packages
 

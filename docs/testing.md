@@ -81,9 +81,9 @@ Security tests need a separate account or machine without real secrets.
 
 ## A separate macOS account for prototype 1
 
-The full macOS tests run in a separate account on a Mac. **It is not created
-yet, and each run of tests and use of the subscription needs the user's
-consent.**
+The full macOS tests run in a separate account on a Mac. **It exists, and
+Claude Code is signed in there. Each run of tests and use of the subscription
+needs the user's consent.**
 
 - It is a standard account without administrator rights. It has no real data, keys, vaults or Apple Account, and **does not use shared dotfiles**. Otherwise, a test of its settings could change other accounts.
 - It is still the same system. Before any test, check which files, services, sockets and network connections of other accounts it can reach. Stop if it can reach anything real. Never test or change managed settings there.

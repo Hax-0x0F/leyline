@@ -39,7 +39,19 @@ follow the [glossary](../glossary.md).
 ### Tabs and the tree
 
 - **The tree follows the active tab.** It highlights the resource of the active tab.
-- Selecting a resource in the tree goes to its open tab, or opens one.
+- Selecting a resource in the tree goes to its open tab, if it has one. Otherwise it only shows its details ([Opening a resource](#opening-a-resource)).
+
+### Opening a resource
+
+Decided by the user on 2026-12-02. This applies in the tree and wherever a
+resource is listed.
+
+- **A single click only selects a resource and shows its details.** Opening an [access entry](../glossary.md#access-entry) starts a connection, so a single click never does it.
+- **Double-click or Return** on a resource with one access entry opens it.
+- With **several access entries**, for example a hypervisor with a web panel and SSH, a small menu lists them, such as "SSH" and "Web", each with its protocol icon. The one that the user opened last for this resource is preselected, so Return opens it, and the arrow keys choose another. **"Last used" is local state on this computer, never workspace data.**
+- The context menu and the command palette (for example "pve ssh") always offer each access entry directly.
+- A team's default access entry in shared data is not part of this. It may be added later, and would then skip the menu.
+- **Check in each shell:** a single click, and selection with the arrow keys, never start a connection; Return in the menu opens the preselected entry; the menu works with the keyboard and the screen reader; and "last used" is never written to the workspace.
 - Only the tab group with focus shows the accent colour. Selected tabs in other groups are neutral.
 - Tab selection is subtle, as the platform draws it, never a loud fill.
 - Tab titles are short: the resource name and a protocol icon. The context (space › location) is in the window title and the tree.
@@ -134,7 +146,7 @@ Sources: the [KDE HIG](https://develop.kde.org/hig), pages read on
 
 These are not decided here.
 
-1. Does a single click on a space open its overview, or Return or a double click? The same choice matters for a resource, because opening one starts a connection.
+1. Does a single click on a space open its overview, or Return or a double click? For a resource, this is decided in [Opening a resource](#opening-a-resource).
 2. Which two values does the status strip show when there is no warning?
 3. Is the access entries section ("Accesses" in the mock-up) expanded by default in Info?
 4. Does the command palette use its own glass on macOS, or a plain panel window?

@@ -14,6 +14,7 @@ and searches it, with a `leyline` command. There is no app yet.
 - Roadmap and open decisions: [docs/roadmap.md](docs/roadmap.md)
 - Decisions: [docs/adr/](docs/adr/)
 - Feature matrix: [docs/features.md](docs/features.md)
+- Glossary, with the EN and PL terms: [docs/glossary.md](docs/glossary.md)
 - Data model and schema v0: [docs/data-model.md](docs/data-model.md)
 - Threat model: [docs/threat-model.md](docs/threat-model.md)
 - Prototypes and their pass criteria: [docs/prototypes.md](docs/prototypes.md)

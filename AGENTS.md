@@ -16,8 +16,9 @@ one of them needs a reason, and nothing may depend on one organisation's
 setup. Everything except the Claude features works without Claude.
 
 **Start every session at [docs/roadmap.md](docs/roadmap.md).** Decisions are
-in [docs/adr/](docs/adr/). An ADR with status `proposed` is not a decision:
-do not build on it as if it were accepted, and only a maintainer accepts it.
+in [docs/adr/](docs/adr/), and the terms in [docs/glossary.md](docs/glossary.md).
+An ADR with status `proposed` is not a decision: do not build on it as if it
+were accepted, and only a maintainer accepts it.
 
 ## Scope test
 
@@ -76,6 +77,15 @@ updates it when the state changes. Check live state before acting on it.
 - Task worktrees do not have this folder, and task agents do not read it. They get what they need in their brief.
 - No passwords, keys or tokens, not even here. Design decisions belong in the ADRs, not in the notes.
 
+## Glossary
+
+[docs/glossary.md](docs/glossary.md) names each idea once, in EN and PL.
+
+- Use its terms in docs, code and interface text. Add a new term there, and in `docs/glossary.yml`, before you use it.
+- A conversation with Claude is a **thread** (PL *wątek*). Interface text never calls it a task, ticket, job or work, in EN or PL. A task exists only in a task tracker.
+- A term marked `undecided` waits for a maintainer. Do not choose it yourself: use the EN term and report it.
+- `scripts/check_glossary.py` checks every interface string file against the forbidden words. Fix the text instead of adding an exception.
+
 ## Language
 
 Everything in the repo is in English. User-facing strings are localised
@@ -94,8 +104,8 @@ Everything in the repo is in English. User-facing strings are localised
 ```text
 handoff/         private local notes, ignored by Git
 .claude/skills/  project skills for Claude Code (docs/agent-kit.md)
-docs/            roadmap, ADRs, feature matrix, data model, threat model,
-                 prototypes, test environments
+docs/            roadmap, ADRs, glossary, feature matrix, data model, threat
+                 model, prototypes, test environments
 schema/v0/       draft JSON Schema with valid and invalid examples
 scripts/         entry points, run locally and by CI
 labs/            disposable test labs (chr/: two RouterOS CHR routers)

@@ -10,6 +10,15 @@ Status as of 2026-12-02:
 - **Core:** the [Rust core](../core/README.md), with a `leyline` command, reads, checks and searches folder and `.leyline` workspaces. It writes notes in folder workspaces, with version and secrets checks, the Trash, drafts and reported conflict copies, but not during a git operation or over conflict markers. Secret references, bindings, `leyline-sealed` and local state in the keychain are merged. Logins from vaults, routes, other writes and phase 2's git conflict test are not.
 - **Shells:** the [macOS shell](../platform/macos/README.md) opens a workspace folder through the core, with UniFFI, to browse, search and edit notes; it makes no connections. No GNOME or KDE shell yet.
 
+**Current focus** (decided on 2026-12-02): a macOS app that is useful for
+manual work and connects to devices, in this order: SSH with a login from a
+vault, web panels ([prototype 4](prototypes.md#4-web-panels), WebKit on macOS
+first), then RDP. A prototype goes only as far as the decision it gates needs;
+prototype 3 stops at R12 until routes are built. The GNOME shell and the
+Linux engines follow the first useful macOS app. Tests of the two promises in
+[AGENTS.md](../AGENTS.md#two-promises), such as prototype 1 and the review of
+secrets, keep their full depth.
+
 | Phase | Result | Done when |
 |---|---|---|
 | **0. Foundation** | ADRs, schema v0, threat model, feature matrix | the ADRs and the MVP scope are reviewed, and each ADR is accepted or lists what it waits for |

@@ -19,55 +19,55 @@ terms:
   - {id: workspace, en: Workspace, pl: Obszar roboczy, status: in-use}
   - {id: space, en: Space, pl: Przestrzeń, status: in-use}
   - {id: location, en: Location, pl: Lokalizacja, status: in-use}
-  - {id: network, en: Network, pl: null, status: undecided, candidates: [Sieć]}
-  - {id: saved-local-network, en: Saved local network, pl: null, status: undecided, candidates: [Zapisana sieć lokalna]}
+  - {id: network, en: Network, pl: Sieć, status: decided}
+  - {id: saved-local-network, en: Saved local network, pl: Zapisana sieć lokalna, status: decided}
   - {id: route, en: Route, pl: Trasa, status: in-use}
   - {id: peer, en: Peer, pl: Peer, status: in-use}
-  - {id: jump-host, en: Jump host, pl: null, status: undecided, candidates: [Host pośredniczący, Jump host]}
+  - {id: jump-host, en: Jump host, pl: Jump host, status: decided}
   - {id: resource, en: Resource, pl: Zasób, status: in-use}
-  - {id: access-entry, en: Access entry, pl: null, status: undecided, candidates: [Dostęp, Wpis dostępu]}
-  - {id: login, en: Login, pl: null, status: undecided, candidates: [Dane logowania, Login]}
+  - {id: access-entry, en: Access entry, pl: Dostęp, status: decided}
+  - {id: login, en: Login, pl: Logowanie, status: decided}
   - {id: account, en: Account, pl: Konto, status: in-use}
-  - {id: picker, en: Picker, pl: null, status: undecided, candidates: [Wybór logowania, Wybierz logowanie…]}
-  - {id: binding, en: Binding, pl: null, status: undecided, candidates: [Powiązanie, Przypisanie sekretu]}
+  - {id: picker, en: Picker, pl: "Wybierz logowanie…", status: decided}
+  - {id: binding, en: Binding, pl: Powiązanie, status: decided}
   - {id: emergency-access, en: Emergency access, pl: Dostęp awaryjny, status: in-use}
   - {id: vault, en: Vault, pl: Sejf, status: in-use}
-  - {id: secret-reference, en: Secret reference, pl: null, status: undecided, candidates: [Odwołanie do sekretu]}
+  - {id: secret-reference, en: Secret reference, pl: Odwołanie do sekretu, status: decided}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
   - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
-  - {id: fact-and-intended-state, en: Fact and intended state, pl: null, status: undecided, candidates: [Fakty / Stan zamierzony, Stan faktyczny / Stan docelowy]}
+  - {id: fact-and-intended-state, en: Fact and intended state, pl: "Fakty, Stan zamierzony", status: decided}
   - {id: event-and-history, en: Event and history, pl: "Zdarzenie, Historia", status: in-use}
   - {id: warning, en: Warning, pl: Ostrzeżenie, status: in-use}
   - {id: note, en: Note, pl: Notatka, status: in-use}
-  - {id: front-page, en: Front page, pl: null, status: undecided, candidates: [Strona główna, Strona startowa]}
+  - {id: front-page, en: Front page, pl: Strona startowa, status: decided}
   - {id: overview, en: Overview, pl: Przegląd, status: in-use}
   - {id: procedure, en: Procedure, pl: Procedura, status: in-use}
   - {id: insert, en: Insert, pl: Wstaw, status: in-use}
-  - {id: insert-account-password, en: Insert account password, pl: null, status: undecided, candidates: [Wstaw hasło konta]}
-  - {id: manual-work, en: Manual work, pl: null, status: undecided, candidates: [Praca ręczna, Bez Claude'a]}
+  - {id: insert-account-password, en: Insert account password, pl: Wstaw hasło konta, status: decided}
+  - {id: manual-work, en: Manual work, pl: Praca ręczna, status: decided}
   - {id: thread, en: Thread, pl: Wątek, status: decided}
   - {id: scope, en: Scope, pl: Zakres, status: in-use}
-  - {id: grant, en: Grant, pl: null, status: undecided, candidates: [Uprawnienie, Zgoda na dostęp]}
+  - {id: grant, en: Grant, pl: Zgoda na dostęp, status: decided}
   - {id: ask-claude-for-help, en: Ask Claude for help, pl: Poproś Claude'a o pomoc, status: in-use}
-  - {id: stages-of-ssh-help, en: Stages of SSH help, pl: null, status: undecided, candidates: [Etapy pomocy przy SSH]}
-  - {id: view-on-request, en: View on request, pl: null, status: undecided, candidates: [Podgląd na żądanie]}
+  - {id: stages-of-ssh-help, en: Stages of SSH help, pl: Etapy pomocy przy SSH, status: decided}
+  - {id: view-on-request, en: View on request, pl: Podgląd na żądanie, status: decided}
   - {id: ssh-diagnosis, en: SSH diagnosis, pl: Diagnoza SSH, status: in-use}
   - {id: plan, en: Plan, pl: Plan, status: in-use}
-  - {id: approval, en: Approval, pl: null, status: undecided, candidates: [Zatwierdzenie, Zgoda]}
-  - {id: take-over-and-fix, en: Take over and fix, pl: null, status: undecided, candidates: [Przejmij i napraw]}
-  - {id: delegation, en: Delegation and delegated work, pl: null, status: undecided, candidates: [Delegowanie, Pełnomocnictwo]}
+  - {id: approval, en: Approval, pl: Zatwierdzenie, status: decided}
+  - {id: take-over-and-fix, en: Take over and fix, pl: Przejmij i napraw, status: decided}
+  - {id: delegation, en: Delegation and delegated work, pl: Delegowanie, status: decided}
   - {id: keep-working-without-me, en: Keep working without me, pl: Pracuj beze mnie, status: decided}
-  - {id: suggested-command, en: Suggested command, pl: null, status: undecided, candidates: [Proponowane polecenie]}
-  - {id: change-set, en: Change set, pl: null, status: undecided, candidates: [Zestaw zmian, Propozycja zmian]}
-  - {id: watch, en: Watch, pl: null, status: undecided, candidates: [Obserwacja, Czuwanie]}
-  - {id: task-tracker, en: Task tracker, pl: null, status: undecided, candidates: [Tracker zadań, Tracker]}
-  - {id: tracker-task, en: Task (in a task tracker), pl: null, status: undecided, candidates: [Zadanie w trackerze]}
-  - {id: task-draft, en: Task draft, pl: null, status: undecided, candidates: [Szkic dla trackera]}
-  - {id: publishing, en: Publishing, pl: null, status: undecided, candidates: [Publikowanie]}
-  - {id: work-summary, en: Work summary, pl: null, status: undecided, candidates: [Podsumowanie pracy, Podsumowanie czasu]}
+  - {id: suggested-command, en: Suggested command, pl: Proponowane polecenie, status: decided}
+  - {id: change-set, en: Change set, pl: Zestaw zmian, status: decided}
+  - {id: watch, en: Watch, pl: Obserwacja, status: decided}
+  - {id: task-tracker, en: Task tracker, pl: Tracker zadań, status: decided}
+  - {id: tracker-task, en: Task (in a task tracker), pl: Zadanie w trackerze, status: decided}
+  - {id: task-draft, en: Task draft, pl: Szkic dla trackera, status: decided}
+  - {id: publishing, en: Publishing, pl: Publikowanie, status: decided}
+  - {id: work-summary, en: Work summary, pl: Podsumowanie pracy, status: decided}
   - {id: gateway, en: Gateway, pl: null, status: not-shown}
   - {id: executor, en: Executor, pl: null, status: not-shown}
 

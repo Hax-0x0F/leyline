@@ -151,6 +151,18 @@ class AllowedTest(unittest.TestCase):
         }
         self.assertEqual(problems({"Localizable.xcstrings": catalogue(allowed)}), [])
 
+    def test_decided_terms_pass(self):
+        decided = {
+            "tracker": ("Task tracker", "Tracker zadań"),
+            "task": ("Task (in a task tracker)", "Zadanie w trackerze"),
+            "manual": ("Manual work", "Praca ręczna"),
+            "summary": ("Work summary", "Podsumowanie pracy"),
+            "keep": ("Keep working without me", "Pracuj beze mnie"),
+            "delegation": ("Delegated work", "Delegowanie"),
+            "draft": ("Task draft for your tracker", "Szkic dla trackera"),
+        }
+        self.assertEqual(problems({"Localizable.xcstrings": catalogue(decided)}), [])
+
     def test_an_exception_for_one_key(self):
         yml = YML.replace(
             "exceptions: []",

@@ -387,6 +387,63 @@ fn runaway_kdf_settings_are_refused_before_deriving() {
     );
 }
 
+/// The fixture's KDBX 4 header with a second `KdfParameters` field (AES-KDF,
+/// 2^40 rounds) before its end field, and the header's SHA-256 written
+/// again: anyone who can write the file can do this without the password,
+/// since the hash is not keyed (review S1).
+fn with_second_kdf_field() -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let data = fs::read(fixture("v4-argon2id.kdbx")).expect("read");
+    // Walk the fields after the 12-byte preamble to the end field (id 0).
+    let mut at = 12;
+    let end_field = loop {
+        let id = data[at];
+        let size = u32::from_le_bytes(data[at + 1..at + 5].try_into().expect("len")) as usize;
+        if id == 0 {
+            break at;
+        }
+        at += 5 + size;
+    };
+    let end_size = u32::from_le_bytes(data[end_field + 1..end_field + 5].try_into().expect("len"));
+    let header_end = end_field + 5 + end_size as usize;
+    // The variant dictionary: version 1.0, `$UUID` = AES-KDF (KDBX 4), the
+    // seed `S` and the rounds `R`.
+    let aes_kdf_4: [u8; 16] = [
+        0x7c, 0x02, 0xbb, 0x82, 0x79, 0xa7, 0x4a, 0xc0, 0x92, 0x7d, 0x11, 0x4a, 0x00, 0x64, 0x82,
+        0x38,
+    ];
+    let mut dict = vec![0x00, 0x01];
+    for (kind, key, value) in [
+        (0x42u8, b"$UUID".as_slice(), aes_kdf_4.as_slice()),
+        (0x42, b"S".as_slice(), &[7u8; 32]),
+        (0x05, b"R".as_slice(), &(1u64 << 40).to_le_bytes()),
+    ] {
+        dict.push(kind);
+        dict.extend(u32::try_from(key.len()).expect("short").to_le_bytes());
+        dict.extend(key);
+        dict.extend(u32::try_from(value.len()).expect("short").to_le_bytes());
+        dict.extend(value);
+    }
+    dict.push(0);
+    let mut out = data[..end_field].to_vec();
+    out.push(11);
+    out.extend(u32::try_from(dict.len()).expect("short").to_le_bytes());
+    out.extend(dict);
+    out.extend(&data[end_field..header_end]);
+    let hash = Sha256::digest(&out);
+    out.extend(hash.as_slice());
+    out.extend(&data[header_end + 32..]);
+    out
+}
+
+#[test]
+fn a_second_kdf_field_is_refused_before_deriving() {
+    let (_dir, path) = copy_with(&with_second_kdf_field());
+    let start = Instant::now();
+    assert_eq!(open_path(&path).err(), Some(VaultError::NotKdbx));
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
+
 #[test]
 fn an_error_from_a_damaged_file_holds_no_value() {
     // S4: every error is a fixed variant; its texts name no value.

@@ -92,11 +92,10 @@ fn other_files_are_not_kdbx() {
     kdb1.extend(SIG2_KDB1.to_le_bytes());
     kdb1.extend([0; 8]);
     assert_eq!(check(&kdb1, &limits), Err(VaultError::Unsupported));
-    // Every truncation up to the end of the KDF field is refused, never
-    // read past. (The check stops after that field; the end field and the
-    // rest are keepass-rs's to check.)
+    // Every truncation, up to the end field, is refused and never read
+    // past.
     let full = argon2(64 << 20, 10, 4);
-    for end in 0..full.len() - 9 {
+    for end in 0..full.len() {
         assert!(check(&full[..end], &limits).is_err(), "{end}");
     }
 }
@@ -107,5 +106,76 @@ fn an_unknown_kdf_is_unsupported() {
     assert_eq!(
         check(&data, &KdfLimits::default()),
         Err(VaultError::Unsupported)
+    );
+}
+
+/// Inserts a copy of the field `id` of a KDBX 4 header `data` before its
+/// end field, with `value`.
+fn with_extra_field(data: &[u8], id: u8, value: &[u8]) -> Vec<u8> {
+    let end = data.len() - 9;
+    let mut out = data[..end].to_vec();
+    out.push(id);
+    out.extend(u32::try_from(value.len()).expect("short").to_le_bytes());
+    out.extend(value);
+    out.extend(&data[end..]);
+    out
+}
+
+/// The dictionary inside field 11 of a header made by `kdbx4`.
+fn dictionary(data: &[u8]) -> Vec<u8> {
+    let size = u32::from_le_bytes(data[13..17].try_into().expect("4 bytes"));
+    data[17..17 + size as usize].to_vec()
+}
+
+#[test]
+fn a_second_kdf_field_is_refused_whatever_comes_first() {
+    // keepass-rs uses the last field 11. A harmless first one must not
+    // hide a runaway second one (review S1).
+    let limits = KdfLimits::default();
+    let harmless = argon2(64 << 20, 10, 4);
+    let runaway = dictionary(&kdbx4(&[(b"R", &(1u64 << 40).to_le_bytes())], AES_KDF_4));
+    let data = with_extra_field(&harmless, 11, &runaway);
+    assert_eq!(check(&data, &limits), Err(VaultError::NotKdbx));
+    // The same with two harmless fields: any repeat is refused.
+    let twice = with_extra_field(&harmless, 11, &dictionary(&harmless));
+    assert_eq!(check(&twice, &limits), Err(VaultError::NotKdbx));
+    // And any other repeated field.
+    let cipher = with_extra_field(&with_extra_field(&harmless, 2, &[1; 16]), 2, &[2; 16]);
+    assert_eq!(check(&cipher, &limits), Err(VaultError::NotKdbx));
+}
+
+#[test]
+fn a_repeated_dictionary_key_is_refused() {
+    let limits = KdfLimits::default();
+    let data = kdbx4(
+        &[
+            (b"M", &(64u64 << 20).to_le_bytes()),
+            (b"I", &10u64.to_le_bytes()),
+            (b"P", &4u32.to_le_bytes()),
+            (b"M", &(64u64 << 30).to_le_bytes()),
+        ],
+        ARGON2ID,
+    );
+    assert_eq!(check(&data, &limits), Err(VaultError::NotKdbx));
+}
+
+#[test]
+fn a_repeated_kdbx3_rounds_field_is_refused() {
+    let limits = KdfLimits::default();
+    let mut data = kdbx3(6_000_000);
+    let end = data.len() - 7;
+    let mut extra = vec![6];
+    extra.extend(8u16.to_le_bytes());
+    extra.extend(u64::MAX.to_le_bytes());
+    data.splice(end..end, extra);
+    assert_eq!(check(&data, &limits), Err(VaultError::NotKdbx));
+}
+
+#[test]
+fn a_header_without_its_end_field_is_refused() {
+    let full = argon2(64 << 20, 10, 4);
+    assert_eq!(
+        check(&full[..full.len() - 9], &KdfLimits::default()),
+        Err(VaultError::NotKdbx)
     );
 }

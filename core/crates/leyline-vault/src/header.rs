@@ -5,6 +5,13 @@
 //! KDF settings (KDBX 3.1 `TransformRounds`; KDBX 4 `KdfParameters`). The
 //! header is not authenticated yet at this point; that is fine, since this
 //! only refuses, and keepass-rs checks the header's hash or HMAC itself.
+//!
+//! **The settings checked must be the ones keepass-rs uses.** keepass-rs
+//! reads every header field up to the end field and keeps the last copy of
+//! a repeated one, and the header's hash is not keyed, so anyone who can
+//! write the file can add a second KDF field after a harmless one. A header
+//! that repeats any field, or a KDF dictionary that repeats any key, is
+//! therefore refused, and the whole header is read up to its end field.
 
 use crate::error::VaultError;
 
@@ -156,11 +163,13 @@ fn read(data: &[u8]) -> Result<Header, VaultError> {
 
 /// KDBX 3.1: fields with a 2-byte size; AES-KDF only, rounds in field 6.
 fn kdbx3(r: &mut Reader<'_>) -> Result<Kdf, VaultError> {
+    let mut seen = [false; 256];
     let mut rounds = None;
     loop {
         let id = r.u8()?;
         let size = usize::from(r.u16()?);
         let value = r.take(size)?;
+        once(&mut seen, id)?;
         match id {
             0 => break,
             6 => {
@@ -175,19 +184,34 @@ fn kdbx3(r: &mut Reader<'_>) -> Result<Kdf, VaultError> {
         .ok_or(VaultError::NotKdbx)
 }
 
-/// KDBX 4: fields with a 4-byte size; the KDF in field 11, a variant
-/// dictionary.
+/// KDBX 4: fields with a 4-byte size up to the end field; the KDF in field
+/// 11, a variant dictionary.
 fn kdbx4(r: &mut Reader<'_>) -> Result<Kdf, VaultError> {
+    let mut seen = [false; 256];
+    let mut kdf = None;
     loop {
         let id = r.u8()?;
         let size = usize::try_from(r.u32()?).map_err(|_| VaultError::NotKdbx)?;
         let value = r.take(size)?;
+        once(&mut seen, id)?;
         match id {
-            0 => return Err(VaultError::NotKdbx),
-            11 => return kdf_parameters(value),
+            0 => break,
+            11 => kdf = Some(kdf_parameters(value)?),
             _ => {}
         }
     }
+    kdf.ok_or(VaultError::NotKdbx)
+}
+
+/// Refuses a header field that came before: keepass-rs would use the last
+/// copy, and the check must see the one it uses.
+fn once(seen: &mut [bool; 256], id: u8) -> Result<(), VaultError> {
+    let slot = &mut seen[usize::from(id)];
+    if *slot {
+        return Err(VaultError::NotKdbx);
+    }
+    *slot = true;
+    Ok(())
 }
 
 fn kdf_parameters(data: &[u8]) -> Result<Kdf, VaultError> {
@@ -198,6 +222,7 @@ fn kdf_parameters(data: &[u8]) -> Result<Kdf, VaultError> {
     }
     let (mut kind, mut rounds, mut memory, mut iterations, mut lanes) =
         (None, None, None, None, None);
+    let mut keys: Vec<&[u8]> = Vec::new();
     loop {
         let kind_byte = r.u8()?;
         if kind_byte == 0 {
@@ -207,6 +232,11 @@ fn kdf_parameters(data: &[u8]) -> Result<Kdf, VaultError> {
         let key = r.take(key_len)?;
         let value_len = usize::try_from(r.u32()?).map_err(|_| VaultError::NotKdbx)?;
         let value = r.take(value_len)?;
+        // A repeated key may be read differently by keepass-rs.
+        if keys.contains(&key) {
+            return Err(VaultError::NotKdbx);
+        }
+        keys.push(key);
         let number = || -> Option<u64> {
             match value.len() {
                 4 => Some(u64::from(u32::from_le_bytes(value.try_into().ok()?))),

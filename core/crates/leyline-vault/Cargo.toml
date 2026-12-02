@@ -26,6 +26,8 @@ keepass = { version = "=0.18.5", default-features = false, features = ["save_kdb
 tempfile = "3.27.0"
 # The Argon2 version for the fixtures' KDF settings (already in the tree).
 rust-argon2 = "3.0.0"
+# The header hash of a patched fixture (already in the tree).
+sha2 = { version = "0.11.3", default-features = false }
 
 [lints]
 workspace = true

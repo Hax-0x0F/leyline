@@ -277,8 +277,6 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// How long the editor waits after a change before it keeps a draft.
     static var draftInterval: Duration = .seconds(2)
     private var draftTask: Task<Void, Never>?
-    /// Bumped each time the draft is discarded, so an older save is dropped.
-    private static var draftGeneration = 0
 
     private let bar = NSStackView()
     private let placeLabel = NSTextField(wrappingLabelWithString: "")
@@ -443,7 +441,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         trashButton.isHidden = editing || !document.editable
         trashButton.isEnabled = !saving
         var warnings: [String] = []
-        if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt)) }
+        if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
+        if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
         if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
         if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
         warningLabel.stringValue = warnings.joined(separator: "\n")
@@ -544,7 +543,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         guard editing, let editor, let drafts = workspace?.drafts else { return }
         let text = editor.string
         let note = path
-        let generation = Self.draftGeneration
+        let generation = DraftGeneration.current
         if text == original, recoveredAt == nil {
             await DraftWrites.shared.remove(drafts, note: note, generation: generation)
             DebugBridge.log("draft removed path=\(note.debugDescription) same as saved")
@@ -562,8 +561,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         draftTask?.cancel()
         draftTask = nil
         recoveredAt = nil
-        Self.draftGeneration += 2
-        let generation = Self.draftGeneration
+        let generation = DraftGeneration.nextRemoval()
         let note = path
         guard let drafts = workspace?.drafts else { return Task {} }
         return Task {
@@ -574,21 +572,28 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// Shows a draft that was kept before a crash or quit in the editor, not
     /// saved: the person saves it or cancels. It is based on the version it
-    /// was kept from, so a note that changed since is a conflict at Save.
-    func recover(_ draft: NoteDraft) {
-        guard !editing, document.editable, isViewLoaded else { return }
-        guard draft.text != document.markdown || draft.baseVersion != document.version else {
+    /// was kept from, so a note that changed since is a conflict at Save. A
+    /// draft without a version was kept after its note was removed: it is
+    /// saved as a new note, so the note that is at its path now gives the
+    /// usual conflict and is never replaced without a choice. Returns
+    /// whether the draft is shown.
+    @discardableResult
+    func recover(_ draft: NoteDraft) -> Bool {
+        guard !editing, document.editable, isViewLoaded else { return false }
+        // The note on disk has this text already: nothing would be lost.
+        guard draft.text != document.markdown else {
             discardDraft()
-            return
+            return false
         }
         beginEditing()
-        guard let editor else { return }
+        guard let editor else { return false }
         editor.string = draft.text
-        base = draft.baseVersion ?? document.version
+        base = draft.baseVersion
         recoveredAt = draft.saved
         updateBar()
         onStateChange?()
-        DebugBridge.log("draft recovered path=\(path.debugDescription)")
+        DebugBridge.log("draft recovered path=\(path.debugDescription) base=\(draft.baseVersion ?? "-")")
+        return true
     }
 
     /// The tab is closing: an editor that is open drops its draft, as the
@@ -666,7 +671,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
                 let alert = NSAlert()
                 alert.messageText = LNf("Discard your changes to “%@”?", noteTitle)
                 alert.informativeText = LN("The note stays as it was saved.")
-                alert.addButton(withTitle: LN("Keep Editing"))
+                // Keep Editing is the cancel button: Escape chooses it.
+                let keep = alert.addButton(withTitle: LN("Keep Editing"))
+                keep.keyEquivalent = "\u{1b}"
                 let discard = alert.addButton(withTitle: LN("Discard Changes"))
                 discard.hasDestructiveAction = true
                 guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return }
@@ -893,7 +900,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         alert.messageText = text.title
         alert.informativeText = text.info
         alert.addButton(withTitle: text.primary)
-        alert.addButton(withTitle: LN("Keep Editing"))
+        // Keep Editing is the cancel button: Escape chooses it.
+        let keep = alert.addButton(withTitle: LN("Keep Editing"))
+        keep.keyEquivalent = "\u{1b}"
         let reload = alert.addButton(withTitle: text.destructive)
         reload.hasDestructiveAction = true
         switch Alerts.index(await Alerts.run(alert, in: view.window)) {

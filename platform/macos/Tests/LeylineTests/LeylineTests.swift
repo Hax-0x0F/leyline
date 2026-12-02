@@ -400,9 +400,9 @@ extension NoteEditingTests {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    private func waitForDraft(_ drafts: NoteDrafts, _ test: (NoteDraft?) -> Bool) async -> Bool {
+    private func waitForDraft(_ drafts: NoteDrafts, note: String = Self.note, _ test: (NoteDraft?) -> Bool) async -> Bool {
         for _ in 0..<200 {
-            if test(drafts.load(note: Self.note)) { return true }
+            if test(drafts.load(note: note)) { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
         return false
@@ -526,6 +526,161 @@ extension NoteEditingTests {
         Alerts.answer = { _ in 1 } // Keep Editing.
         #expect(await tab.save() == .notSaved)
         #expect(try !String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8).contains("Mine."))
+    }
+
+    /// A draft without a base version was kept after its note was removed.
+    /// If a note is at its path again, Save is the usual conflict: the note
+    /// is never replaced without a choice.
+    @Test func aRecoveredDraftWithoutABaseDoesNotReplaceTheNote() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        try drafts.save(note: Self.note, baseVersion: nil, text: "# Backups\n\nMine, after the note was removed.\n")
+        #expect(tab.recover(try #require(drafts.list().first)))
+        #expect(tab.baseVersion == nil)
+        #expect(tab.debugWarning == NoteText.recovered(try #require(tab.recoveredAt), withoutBase: true))
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.messageText)
+            return 1 // Keep Editing.
+        }
+        #expect(await tab.save() == .notSaved)
+        #expect(shown.count == 1)
+        let onDisk = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+        #expect(!onDisk.contains("Mine"))
+        #expect(tab.editing)
+    }
+
+    /// A draft of a note that is gone, saved as a new note at the same
+    /// path: drafts of that note are kept again afterwards.
+    @Test func draftsAreKeptAfterAnOrphanDraftIsSavedAsANewNote() async throws {
+        let (dir, workspace, _) = try await openNote()
+        let main = MainWindowController()
+        defer {
+            main.close()
+            closeNote(dir, workspace)
+        }
+        let drafts = try #require(workspace.drafts)
+        let gone = "spaces/lab/notes/gone.md"
+        try drafts.save(note: gone, baseVersion: "sha256:" + String(repeating: "1", count: 64), text: "# Gone\n\nRecovered.\n")
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.messageText)
+            return 0 // Save as New Note.
+        }
+        await main.recoverDrafts(workspace)
+        #expect(shown.count == 1)
+        #expect(try String(contentsOf: dir.appendingPathComponent(gone), encoding: .utf8) == "# Gone\n\nRecovered.\n")
+        #expect(drafts.load(note: gone) == nil)
+        let tab = try #require(main.selectedDocument)
+        #expect(tab.path == gone)
+        DocumentTabController.draftInterval = .milliseconds(20)
+        tab.beginEditing()
+        tab.debugSetText("# Gone\n\nEdited after the recovery.\n", append: false)
+        #expect(await waitForDraft(drafts, note: gone) { $0?.text == "# Gone\n\nEdited after the recovery.\n" })
+        Alerts.answer = { _ in 1 } // Discard Changes.
+        tab.cancelEditing(nil)
+        // Wait for the question, so no alert is left to show after the test.
+        for _ in 0..<200 where tab.editing { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(!tab.editing)
+        #expect(await waitForDraft(drafts, note: gone) { $0 == nil })
+    }
+
+    /// Discarding a draft of a note that is gone does not block the drafts
+    /// of a new note at the same path.
+    @Test func draftsAreKeptAfterAnOrphanDraftIsDiscarded() async throws {
+        let (dir, workspace, _) = try await openNote()
+        let main = MainWindowController()
+        defer {
+            main.close()
+            closeNote(dir, workspace)
+        }
+        let drafts = try #require(workspace.drafts)
+        let gone = "spaces/lab/notes/gone.md"
+        try drafts.save(note: gone, baseVersion: nil, text: "Old.\n")
+        Alerts.answer = { _ in 2 } // Discard.
+        await main.recoverDrafts(workspace)
+        #expect(drafts.load(note: gone) == nil)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(gone).path))
+        #expect(await DraftWrites.shared.save(drafts, note: gone, base: nil, text: "New.\n", generation: DraftGeneration.current + 1))
+        #expect(drafts.load(note: gone)?.text == "New.\n")
+    }
+
+    /// A draft of a note in a workspace that cannot be written waits, and
+    /// the person is told; it is not removed.
+    @Test func draftsThatCannotOpenAreReported() async throws {
+        let (dir, workspace, _) = try await openNote()
+        let main = MainWindowController()
+        defer {
+            main.close()
+            closeNote(dir, workspace)
+        }
+        let drafts = try #require(workspace.drafts)
+        try drafts.save(note: Self.note, baseVersion: nil, text: "Waiting.\n")
+        // A newer schema makes the workspace read-only.
+        let file = dir.appendingPathComponent("leyline.yml")
+        let yml = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "leyline/v0", with: "leyline/v9")
+        try Data(yml.utf8).write(to: file)
+        _ = await WorkspaceStore.shared.reload(workspace.id)
+        try #require(workspace.writing.refusal != nil)
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.messageText + " " + alert.informativeText)
+            return 0
+        }
+        await main.recoverDrafts(workspace)
+        #expect(shown.count == 1)
+        #expect(shown.first?.contains("backups.md") == true)
+        #expect(drafts.load(note: Self.note)?.text == "Waiting.\n")
+    }
+
+    /// The version moved to the Trash is the one the person saw when they
+    /// confirmed: a newer version read while the alert was open is not
+    /// moved, and the alert says that nothing was moved.
+    @Test func theTrashTakesTheVersionThePersonSaw() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.informativeText)
+            if shown.count == 1 {
+                // Another program changes the note while the confirmation is
+                // open, and the workspace is read again.
+                try? Data("# Backups\n\nTheir change.\n".utf8).write(to: dir.appendingPathComponent(Self.note))
+                if let core = try? openWorkspace(path: dir.path, limits: defaultLimits()) {
+                    WorkspaceStore.shared.replace(workspace.id, with: ReadWorkspace(core))
+                    tab.workspaceReplaced()
+                }
+            }
+            return 0
+        }
+        #expect(!(await tab.trash()))
+        #expect(try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8) == "# Backups\n\nTheir change.\n")
+        #expect(shown.count == 2)
+        #expect(shown.last == LN("Another person or program changed this note after you opened it. Nothing was moved to the Trash. Look at the note as it is now before you move it again."))
+    }
+
+    /// Keep Editing answers Escape in the alerts where it is the cancel
+    /// button.
+    @Test func keepEditingAnswersEscape() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("Changed.\n", append: false)
+        var keys: [String: String] = [:]
+        Alerts.answer = { alert in
+            for button in alert.buttons { keys[button.title] = button.keyEquivalent }
+            return alert.buttons.firstIndex { $0.title == LN("Keep Editing") } ?? 0
+        }
+        tab.cancelEditing(nil)
+        for _ in 0..<200 where keys.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(keys[LN("Keep Editing")] == "\u{1b}")
+        keys = [:]
+        tab.writer = { _, _, _, _, _ in
+            .failed(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false))
+        }
+        #expect(await tab.save() == .notSaved)
+        #expect(keys[LN("Keep Editing")] == "\u{1b}")
     }
 
     /// A git operation in progress refuses the move to the Trash; the note

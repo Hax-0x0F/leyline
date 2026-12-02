@@ -137,32 +137,62 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     /// Drafts of this workspace's notes that were kept before a crash or
     /// quit open in their notes, in the editor and not saved (ADR 0018). A
-    /// draft of a note that is gone asks what to do with its text.
+    /// draft of a note that is gone asks what to do with its text. Drafts
+    /// that cannot be opened now (a workspace or note that cannot be
+    /// edited) stay, and the person is told that they wait.
     func recoverDrafts(_ workspace: LoadedWorkspace) async {
         guard let drafts = workspace.drafts else { return }
         let found = await DraftWrites.shared.list(drafts)
         DebugBridge.log("drafts found count=\(found.count)")
+        var waiting: [NoteDraft] = []
         for draft in found {
             guard WorkspaceStore.shared.workspace(workspace.id) != nil else { return }
-            if workspace.core.document(path: draft.note) != nil {
-                guard show(.document(workspace: workspace.id, path: draft.note)) else { continue }
+            guard workspace.writing.refusal == nil else {
+                waiting.append(draft)
+                continue
+            }
+            if let document = workspace.core.document(path: draft.note) {
+                guard document.editable else {
+                    waiting.append(draft)
+                    continue
+                }
+                guard show(.document(workspace: workspace.id, path: draft.note)) else {
+                    waiting.append(draft)
+                    continue
+                }
                 selectedDocument?.recover(draft)
             } else {
-                await recoverOrphan(draft, in: workspace)
+                await recoverOrphan(draft, in: workspace, drafts: drafts)
             }
         }
+        if !waiting.isEmpty { await tellDraftsWait(waiting, in: workspace) }
+    }
+
+    /// Says that drafts of this workspace are kept but cannot be opened now.
+    private func tellDraftsWait(_ waiting: [NoteDraft], in workspace: LoadedWorkspace) async {
+        DebugBridge.log("drafts waiting count=\(waiting.count)")
+        let names = waiting.prefix(8).map { draft in
+            "“" + D(draft.note.split(separator: "/").last.map(String.init) ?? draft.note) + "”"
+        }
+        let alert = NSAlert()
+        alert.messageText = LNf("Drafts in “%@” are waiting", workspace.name)
+        alert.informativeText = LNf("Drafts of these notes were kept, but the notes cannot be edited now: %@. The drafts stay on this computer and open when the notes can be edited again.", names.joined(separator: ", "))
+            + (workspace.writing.refusal.map { "\n\n" + NoteText.refusal($0) } ?? "")
+        alert.addButton(withTitle: LN("OK"))
+        _ = await Alerts.run(alert, in: window)
     }
 
     /// A draft of a note that is no longer in the workspace: save its text as
     /// a new note in the same folder, keep the draft, or discard it.
-    private func recoverOrphan(_ draft: NoteDraft, in workspace: LoadedWorkspace) async {
-        guard let drafts = workspace.drafts, workspace.writing.refusal == nil else { return }
+    private func recoverOrphan(_ draft: NoteDraft, in workspace: LoadedWorkspace, drafts: NoteDrafts) async {
         let name = D(draft.note.split(separator: "/").last.map(String.init) ?? draft.note)
         let alert = NSAlert()
         alert.messageText = LNf("Unsaved text of “%@” was recovered", name)
         alert.informativeText = LN("The note is no longer in the workspace. You can save the text as a new note in the same folder, or discard it.")
         alert.addButton(withTitle: LN("Save as New Note"))
-        alert.addButton(withTitle: LN("Keep for Later"))
+        // Keep for Later changes nothing: it is the cancel button.
+        let later = alert.addButton(withTitle: LN("Keep for Later"))
+        later.keyEquivalent = "\u{1b}"
         let discard = alert.addButton(withTitle: LN("Discard"))
         discard.hasDestructiveAction = true
         switch Alerts.index(await Alerts.run(alert, in: window)) {
@@ -176,19 +206,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             while true {
                 switch await NoteWrites.shared.save(workspace.core, path: path, text: draft.text, base: nil, accept: accept) {
                 case let .saved(path, _, read):
-                    await DraftWrites.shared.remove(drafts, note: draft.note, generation: Int.max)
+                    // A removal with the next generation: drafts kept after
+                    // it, of this path too, are kept as usual.
+                    await DraftWrites.shared.remove(drafts, note: draft.note, generation: DraftGeneration.nextRemoval())
                     WorkspaceStore.shared.replace(workspace.id, with: read)
                     show(.document(workspace: workspace.id, path: path))
                     DebugBridge.log("draft saved as new note path=\(path.debugDescription)")
                     return
-                case .failed(.SuspectedSecrets):
+                case let .failed(.SuspectedSecrets(found)):
                     let ask = NSAlert()
                     ask.alertStyle = .warning
                     ask.messageText = LN("This note may contain a secret")
-                    ask.informativeText = LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.")
+                    ask.informativeText = NoteText.secrets(found) + "\n\n"
+                        + LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. If this is a false alarm, save anyway. Otherwise choose Cancel: the draft is kept on this computer, and nothing is saved in the workspace.")
                     ask.addButton(withTitle: LN("Cancel"))
                     let anyway = ask.addButton(withTitle: LN("Save Anyway"))
                     anyway.hasDestructiveAction = true
+                    anyway.keyEquivalent = ""
                     guard Alerts.index(await Alerts.run(ask, in: window)) == 1 else { return }
                     accept = true
                 case let .failed(error):
@@ -197,7 +231,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 }
             }
         case 2:
-            await DraftWrites.shared.remove(drafts, note: draft.note, generation: Int.max)
+            await DraftWrites.shared.remove(drafts, note: draft.note, generation: DraftGeneration.nextRemoval())
             DebugBridge.log("draft discarded path=\(draft.note.debugDescription)")
         default:
             break

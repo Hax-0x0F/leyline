@@ -421,6 +421,7 @@ to the workspace: only Save writes a note.
 - `WorkspaceDrafts::save(note, base, text)` keeps one file per note, named by the SHA-256 of its path, as JSON with the note's path, the version that editing started from, the time and the text. It writes a private temporary file (`0600`), syncs it and renames it over the older draft. `load`, `list` and `remove` read and remove them; `remove` also removes the workspace's folder when it is empty.
 - Drafts are read as untrusted local files: never through a link, only regular files with one link, at most 24 MiB of JSON for at most 4 MiB of text (`MAX_DRAFT_TEXT`), in the format `leyline.draft/1`, and only when the note's path matches the file name.
 - A draft can hold text that the check for secrets would have stopped. It stays on this computer, readable only by the user, until Save or Cancel removes it.
+- **A moved or renamed workspace folder:** the drafts folder of a workspace is named after the workspace folder's path, so after the folder is moved or renamed, drafts kept before are not found there. They are not lost: they stay in the drafts folder, readable only by the user, until they are removed by hand. A shell cannot show them, because the name of their folder does not say which workspace they belong to.
 
 ### Conflict copies
 

@@ -50,13 +50,33 @@ enum DraftPlace {
 
 // MARK: - Writing drafts off the main thread
 
+/// The generation of draft removals in this session. It only grows, so a
+/// removal never blocks the drafts that are asked for after it: a request
+/// carries the generation at the time it was made, plus one, and a removal
+/// takes the next generation.
+@MainActor
+enum DraftGeneration {
+    private(set) static var current = 0
+
+    /// A generation for a removal: every request made before it is older,
+    /// every request made after it is newer.
+    static func nextRemoval() -> Int {
+        current += 2
+        return current
+    }
+}
+
 /// Keeps and removes drafts one at a time, off the main thread. A draft that
 /// was removed (after Save, Cancel or Don't Save) is never written again by
-/// a save that was asked for earlier: each request carries a generation.
+/// a save that was asked for earlier: each request carries a generation
+/// from `DraftGeneration`.
 actor DraftWrites {
     static let shared = DraftWrites()
 
-    /// The generation of the last removal, by drafts object and note.
+    /// The generation of the last removal, by drafts object and note. The
+    /// object's identity is only a key: a drafts object that is gone, whose
+    /// address is used again, finds an older generation here, which blocks
+    /// nothing newer.
     private var removed: [String: Int] = [:]
 
     private func key(_ drafts: NoteDrafts, _ note: String) -> String {
@@ -154,13 +174,17 @@ extension NoteText {
         return LNf("A sync tool made a conflict copy of this note: %@. Compare them, keep what you need in this note, then remove the copy. Leyline never merges or deletes it.", names.joined(separator: ", "))
     }
 
-    /// The line above a note with recovered text.
-    static func recovered(_ saved: UInt64) -> String {
+    /// The line above a note with recovered text. A draft without a base
+    /// version was kept after its note was removed.
+    static func recovered(_ saved: UInt64, withoutBase: Bool = false) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(saved))
         let formatter = DateFormatter()
         formatter.locale = L10n.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        if withoutBase {
+            return LNf("A draft from %@ was recovered: text that was not saved after this note was removed. A note with this name is here now, so Save asks before it replaces anything. Cancel discards the draft.", formatter.string(from: date))
+        }
         return LNf("A draft from %@ was recovered: text of this note that was not saved. Save it, or Cancel to discard it.", formatter.string(from: date))
     }
 

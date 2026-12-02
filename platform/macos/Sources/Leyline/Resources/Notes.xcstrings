@@ -81,6 +81,22 @@
         }
       }
     },
+    "A draft from %@ was recovered: text that was not saved after this note was removed. A note with this name is here now, so Save asks before it replaces anything. Cancel discards the draft.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A draft from %@ was recovered: text that was not saved after this note was removed. A note with this name is here now, so Save asks before it replaces anything. Cancel discards the draft."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odzyskano szkic z %@: tekst, który nie został zapisany po usunięciu tej notatki. Teraz jest tu notatka o tej nazwie, więc przed zastąpieniem czegokolwiek pojawi się pytanie. Anuluj odrzuca szkic."
+          }
+        }
+      }
+    },
     "A file is where a folder of the note should be.": {
       "localizations": {
         "en": {
@@ -609,6 +625,38 @@
         }
       }
     },
+    "Drafts in “%@” are waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts in “%@” are waiting"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szkice w obszarze roboczym „%@” czekają"
+          }
+        }
+      }
+    },
+    "Drafts of these notes were kept, but the notes cannot be edited now: %@. The drafts stay on this computer and open when the notes can be edited again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts of these notes were kept, but the notes cannot be edited now: %@. The drafts stay on this computer and open when the notes can be edited again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szkice tych notatek zostały zachowane, ale teraz nie można edytować notatek: %@. Szkice zostają na tym komputerze i otworzą się, gdy notatki znów będzie można edytować."
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "en": {
@@ -925,6 +973,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie znaleziono nazwy dla notatki."
+          }
+        }
+      }
+    },
+    "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. If this is a false alarm, save anyway. Otherwise choose Cancel: the draft is kept on this computer, and nothing is saved in the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. If this is a false alarm, save anyway. Otherwise choose Cancel: the draft is kept on this computer, and nothing is saved in the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki nie służą do sekretów: każdy, kto ma dostęp do obszaru roboczego, może je czytać, a zapisany sekret może zostać w kopiach i historii. Jeśli to fałszywy alarm, zapisz mimo to. W przeciwnym razie wybierz Anuluj: szkic zostanie na tym komputerze, a w obszarze roboczym nic nie zostanie zapisane."
           }
         }
       }
@@ -1629,6 +1693,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tytuł:"
+          }
+        }
+      }
+    },
+    "Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niezapisany tekst tej notatki nie jest przechowywany jako szkic na tym komputerze, więc nie da się go odzyskać po awarii. Zapisz go, gdy tylko możesz."
           }
         }
       }

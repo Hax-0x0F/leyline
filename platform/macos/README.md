@@ -119,7 +119,11 @@ reading tab. The core does the writing and decides what is allowed
   Changes**. If the note was removed: **Save Again**, **Keep Editing** or
   **Discard My Changes**. If a file with the note's name, or a note with a
   similar name, appeared: **Save My Text as a Copy**, **Keep Editing** or
-  **Discard My Changes**, with its own text for each. Nothing is
+  **Discard My Changes**, with its own text for each. Escape chooses
+  **Keep Editing**, here and when Cancel asks to discard changes, where
+  no button is the default. A title that reads as a sync tool's conflict
+  copy gets a `-` in its file name (`conflicted-copy`), so the note is
+  read as a note. Nothing is
   overwritten, and the person's text is never dropped without a choice. In
   one rare race the text is saved after all and the other version is kept
   in a file: the alert says that the text was saved and names the file.
@@ -150,9 +154,19 @@ reading tab. The core does the writing and decides what is allowed
   workspace again opens each note with a draft in the editor, with the text
   not saved and a line that says when it was kept; Save writes it (based on
   the version it was kept from, so a note that changed since is a conflict),
-  Cancel discards it. A draft of a note that is gone asks: **Save as New
-  Note**, **Keep for Later** or **Discard**. A Debug build takes
-  `--drafts <folder>` instead.
+  Cancel discards it. A draft that has no version to start from (it was
+  kept after its note was removed) is saved as a new note, so a note that
+  is at its path again gives the usual conflict, and the line says so. A
+  draft of a note that is gone asks: **Save as New Note**, **Keep for
+  Later** (Escape) or **Discard**; if the text looks like it holds a secret,
+  the alert lists the lines and kinds, and Cancel keeps the draft. After
+  either choice, drafts of a note at that path are kept as usual. Drafts
+  of notes that cannot be edited now (a workspace that opens read-only, a
+  protected note) stay on disk, and one alert names them. If drafts cannot
+  be kept at all (the drafts folder cannot be opened), the editor says so
+  under its bar. Drafts of a workspace whose folder was moved or renamed
+  are not found ([core: Drafts](../../core/README.md#drafts)). A Debug
+  build takes `--drafts <folder>` instead.
 - **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
   first, then moves the note to the macOS Trash, from where the Finder can
   put it back. It works while the note is not being edited, so ⌘⌫ never

@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use leyline_core::model::{LoginMethod, Protocol};
 use leyline_core::{
-    AttemptResult, Caller, CertificateIdentity, ConnectionId, KeySlot, Level, LocalState,
-    LoginChooser, LoginOrigin, MetadataText, MethodsOn, Next, PersonAction, PersonStep, Picked,
-    PickerReason, Purpose, RefState, RefusedReason, Resolved, TYPED_PASSWORD_IDLE, Target,
-    TargetIdentity, UsableLogin, VaultError, VaultId,
+    AttemptResult, AutoLockIdle, Caller, CertificateIdentity, ConnectionId, KeySlot, Level,
+    LocalState, LoginChooser, LoginOrigin, MetadataText, MethodsOn, Next, PersonAction, PersonStep,
+    Picked, PickerReason, Purpose, RefState, RefusedReason, Resolved, Target, TargetIdentity,
+    UsableLogin, VaultError, VaultId,
 };
 use leyline_sealed::Sealed;
 use support::{
@@ -730,7 +730,7 @@ fn idle_timeout_clears_typed_password() {
         panic!("expected a ready attempt, got {next:?}");
     };
     let (permit, ticket) = w.chooser.issue(attempt);
-    let late = start + TYPED_PASSWORD_IDLE + Duration::from_secs(1);
+    let late = start + AutoLockIdle::default().duration() + Duration::from_secs(1);
     assert!(w.chooser.typed_delivery(permit, &ticket, late).is_none());
     assert_eq!(w.chooser.outstanding(), 0, "the permit is withdrawn");
 
@@ -743,6 +743,86 @@ fn idle_timeout_clears_typed_password() {
     w.chooser.expire(late);
     let next = w.next_to(&resource, "ssh", &target, caller, Purpose::Login, c);
     assert!(matches!(next, Next::TypePassword { .. }));
+}
+
+#[test]
+fn typed_passwords_use_the_automatic_lock_time() {
+    // Review S6: the same 1 to 240 minute setting as the vaults, not a
+    // fixed 15 minutes.
+    let mut w = World::bob();
+    let resource = w.resource("srv-useronly");
+    let target = target_of(&resource);
+    let c = ConnectionId(4);
+    let caller = pick(UsableLogin::typed("operator"), false);
+    let start = Instant::now();
+    w.chooser
+        .set_typed_idle(AutoLockIdle::from_minutes(5).expect("5"));
+    w.chooser.type_password(
+        c,
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        start,
+    );
+    w.chooser.expire(start + Duration::from_secs(299));
+    assert_eq!(w.chooser.typed_passwords().len(), 1);
+    w.chooser.expire(start + Duration::from_mins(5));
+    assert!(w.chooser.typed_passwords().is_empty());
+    let next = w.next_to(&resource, "ssh", &target, caller, Purpose::Login, c);
+    assert!(matches!(next, Next::TypePassword { .. }));
+    // A longer setting keeps it longer.
+    w.chooser
+        .set_typed_idle(AutoLockIdle::from_minutes(240).expect("240"));
+    w.chooser.type_password(
+        c,
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        start,
+    );
+    w.chooser.expire(start + Duration::from_mins(200));
+    assert_eq!(w.chooser.typed_passwords().len(), 1);
+}
+
+#[test]
+fn a_typed_password_expires_after_its_last_use_not_its_typing() {
+    let mut w = World::bob();
+    let resource = w.resource("srv-useronly");
+    let target = target_of(&resource);
+    let c = ConnectionId(5);
+    let caller = pick(UsableLogin::typed("operator"), false);
+    w.chooser
+        .set_typed_idle(AutoLockIdle::from_minutes(5).expect("5"));
+    let now = Instant::now();
+    let typed_at = now.checked_sub(Duration::from_mins(4)).expect("uptime");
+    w.chooser.type_password(
+        c,
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        typed_at,
+    );
+    // Used now: a connect that finds it.
+    let next = w.next_to(&resource, "ssh", &target, caller, Purpose::Login, c);
+    assert!(matches!(next, Next::Ready(_)), "{next:?}");
+    // Six minutes after typing, but two after its use: kept.
+    w.chooser.expire(now + Duration::from_mins(2));
+    assert_eq!(w.chooser.typed_passwords().len(), 1);
+    w.chooser.expire(now + Duration::from_mins(6));
+    assert!(w.chooser.typed_passwords().is_empty());
+}
+
+#[test]
+fn a_handle_clears_typed_passwords_from_another_thread() {
+    let mut w = World::bob();
+    w.chooser.type_password(
+        ConnectionId(6),
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        Instant::now(),
+    );
+    let handle = w.chooser.typed_passwords();
+    std::thread::spawn(move || handle.clear())
+        .join()
+        .expect("join");
+    assert!(w.chooser.typed_passwords().is_empty());
 }
 
 #[test]

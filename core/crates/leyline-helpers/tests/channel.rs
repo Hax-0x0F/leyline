@@ -7,13 +7,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use leyline_helpers::{ChannelError, HelperChannel};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId};
 use leyline_vault_protocol::{
     ItemState, KIND_META, KIND_VALUE, Op, Outcome, ProtocolError, Request, Response, VaultRef,
     read_frame, read_message, write_message,
 };
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const TARGET: TargetId = TargetId::from_digest([0x44; 32]);
 
@@ -305,7 +305,10 @@ fn a_stopper_ends_a_request_in_progress_at_once() {
     thread::sleep(Duration::from_millis(200));
     stopper.stop();
     let (result, took, mut ch) = waiter.join().expect("join");
-    assert_eq!(result, Err(ChannelError::Unavailable(ProtocolError::Closed)));
+    assert_eq!(
+        result,
+        Err(ChannelError::Unavailable(ProtocolError::Closed))
+    );
     assert!(took < Duration::from_secs(2), "{took:?}");
     assert!(stopper.is_stopped());
     assert!(ch.is_broken());
@@ -327,6 +330,9 @@ fn a_stopper_kills_a_real_helper_process() {
     let start = Instant::now();
     stopper.stop();
     let result = waiter.join().expect("join");
-    assert!(matches!(result, Err(ChannelError::Unavailable(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(ChannelError::Unavailable(_))),
+        "{result:?}"
+    );
     assert!(start.elapsed() < Duration::from_secs(2));
 }

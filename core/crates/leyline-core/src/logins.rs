@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 #[cfg(feature = "vault")]
 use std::fmt;
+#[cfg(feature = "vault")]
 use std::time::Duration;
 #[cfg(feature = "vault")]
 use std::time::Instant;
@@ -486,7 +487,7 @@ pub struct LoginChooser {
     #[cfg(feature = "vault")]
     issuer: leyline_sealed::PermitIssuer,
     #[cfg(feature = "vault")]
-    typed: TypedPasswords,
+    typed: std::sync::Arc<std::sync::Mutex<TypedPasswords>>,
 }
 
 impl LoginChooser {
@@ -498,7 +499,7 @@ impl LoginChooser {
             #[cfg(feature = "vault")]
             issuer: leyline_sealed::PermitIssuer::new(),
             #[cfg(feature = "vault")]
-            typed: TypedPasswords::default(),
+            typed: std::sync::Arc::default(),
         }
     }
 
@@ -813,9 +814,11 @@ impl LoginChooser {
         })
     }
 
+    /// Whether a password was typed for `user` on `connection`. Asking
+    /// counts as using it, so its idle time starts again.
     #[cfg(feature = "vault")]
     fn has_typed(&self, connection: ConnectionId, user: &str) -> bool {
-        self.typed.has(connection, user)
+        typed_lock(&self.typed).touch(connection, user, Instant::now())
     }
 
     #[cfg(not(feature = "vault"))]
@@ -1073,11 +1076,22 @@ fn typed_target(
 }
 
 /// Passwords that people typed, in memory only, each for one connection and
-/// account. Cleared on disconnect, on lock and after the idle time.
+/// account. Cleared on disconnect, on lock, and after the automatic lock
+/// time (the same 1 to 240 minute setting as the vaults) without use.
 #[cfg(feature = "vault")]
-#[derive(Default)]
 pub struct TypedPasswords {
     entries: BTreeMap<ConnectionId, Typed>,
+    idle: Duration,
+}
+
+#[cfg(feature = "vault")]
+impl Default for TypedPasswords {
+    fn default() -> Self {
+        TypedPasswords {
+            entries: BTreeMap::new(),
+            idle: crate::vault::AutoLockIdle::default().duration(),
+        }
+    }
 }
 
 #[cfg(feature = "vault")]
@@ -1092,24 +1106,90 @@ impl fmt::Debug for TypedPasswords {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TypedPasswords")
             .field("connections", &self.entries.keys().collect::<Vec<_>>())
+            .field("idle", &self.idle)
             .finish_non_exhaustive()
     }
 }
 
-/// How long a typed password is kept without use.
-pub const TYPED_PASSWORD_IDLE: Duration = Duration::from_mins(15);
-
 #[cfg(feature = "vault")]
 impl TypedPasswords {
-    fn has(&self, connection: ConnectionId, user: &str) -> bool {
+    /// Whether `user`'s password for `connection` is here, and if so, marks
+    /// it used at `now`. An expired one is cleared first.
+    fn touch(&mut self, connection: ConnectionId, user: &str, now: Instant) -> bool {
+        self.expire(now);
+        match self.entries.get_mut(&connection) {
+            Some(t) if t.user == user => {
+                t.last_use = t.last_use.max(now);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn expire(&mut self, now: Instant) {
+        let idle = self.idle;
         self.entries
-            .get(&connection)
-            .is_some_and(|t| t.user == user)
+            .retain(|_, t| now.saturating_duration_since(t.last_use) < idle);
+    }
+}
+
+#[cfg(feature = "vault")]
+fn typed_lock(
+    typed: &std::sync::Mutex<TypedPasswords>,
+) -> std::sync::MutexGuard<'_, TypedPasswords> {
+    // Every change is a single insert, remove or clear.
+    typed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// A handle to a chooser's typed passwords, so they can be cleared from
+/// another thread while the chooser is busy: a lock never waits for a
+/// login being chosen. Its lock is only held for a moment.
+#[cfg(feature = "vault")]
+#[derive(Clone, Debug)]
+pub struct TypedPasswordsHandle(std::sync::Arc<std::sync::Mutex<TypedPasswords>>);
+
+#[cfg(feature = "vault")]
+impl TypedPasswordsHandle {
+    /// Clears every typed password, when Leyline locks.
+    pub fn clear(&self) {
+        typed_lock(&self.0).entries.clear();
+    }
+
+    /// Clears typed passwords not used for the automatic lock time.
+    pub fn expire(&self, now: Instant) {
+        typed_lock(&self.0).expire(now);
+    }
+
+    /// Changes the automatic lock time; it counts from each password's
+    /// last use.
+    pub fn set_idle(&self, idle: crate::vault::AutoLockIdle) {
+        typed_lock(&self.0).idle = idle.duration();
+    }
+
+    /// How many connections have a typed password.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        typed_lock(&self.0).entries.len()
+    }
+
+    /// Whether no connection has a typed password.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
 #[cfg(feature = "vault")]
 impl LoginChooser {
+    /// A handle to the typed passwords, for clearing them from another
+    /// thread.
+    #[must_use]
+    pub fn typed_passwords(&self) -> TypedPasswordsHandle {
+        TypedPasswordsHandle(std::sync::Arc::clone(&self.typed))
+    }
+
     /// Keeps a password that a person typed for `user` on `connection`.
     pub fn type_password(
         &mut self,
@@ -1118,7 +1198,7 @@ impl LoginChooser {
         value: leyline_sealed::Sealed,
         now: Instant,
     ) {
-        self.typed.entries.insert(
+        typed_lock(&self.typed).entries.insert(
             connection,
             Typed {
                 user: user.to_owned(),
@@ -1130,19 +1210,23 @@ impl LoginChooser {
 
     /// Clears the typed password of a connection that ended.
     pub fn disconnect(&mut self, connection: ConnectionId) {
-        self.typed.entries.remove(&connection);
+        typed_lock(&self.typed).entries.remove(&connection);
     }
 
     /// Clears every typed password, when Leyline locks.
     pub fn lock_all(&mut self) {
-        self.typed.entries.clear();
+        self.typed_passwords().clear();
     }
 
-    /// Clears typed passwords not used for [`TYPED_PASSWORD_IDLE`].
+    /// Clears typed passwords not used for the automatic lock time.
     pub fn expire(&mut self, now: Instant) {
-        self.typed
-            .entries
-            .retain(|_, t| now.saturating_duration_since(t.last_use) < TYPED_PASSWORD_IDLE);
+        self.typed_passwords().expire(now);
+    }
+
+    /// Changes the automatic lock time of typed passwords: the same setting
+    /// as the vaults' (decided on 2026-12-02).
+    pub fn set_typed_idle(&mut self, idle: crate::vault::AutoLockIdle) {
+        self.typed_passwords().set_idle(idle);
     }
 
     /// Turns a ready attempt into a single-use permit for its exact target
@@ -1201,17 +1285,20 @@ impl LoginChooser {
         ticket: &AttemptTicket,
         now: Instant,
     ) -> Option<leyline_sealed::Delivery> {
-        self.expire(now);
+        let mut typed = typed_lock(&self.typed);
+        typed.expire(now);
         let ok = permit.id() == ticket.permit
             && ticket.attempt.login.mapping.is_none()
-            && self
-                .typed
-                .has(ticket.attempt.connection, &ticket.attempt.login.user);
+            && typed
+                .entries
+                .get(&ticket.attempt.connection)
+                .is_some_and(|t| t.user == ticket.attempt.login.user);
         if !ok {
+            drop(typed);
             self.issuer.withdraw(permit);
             return None;
         }
-        let typed = self.typed.entries.remove(&ticket.attempt.connection)?;
+        let typed = typed.entries.remove(&ticket.attempt.connection)?;
         Some(leyline_sealed::Delivery::seal(permit, typed.value))
     }
 

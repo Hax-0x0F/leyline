@@ -270,3 +270,49 @@ fn the_automatic_lock_time_is_one_to_240_minutes() {
         Err(LoginsError::AutoLockOutOfRange)
     );
 }
+
+/// A vault helper that reads nothing and never answers, for a minute.
+fn silent_helper(dir: &std::path::Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("silent-helper");
+    std::fs::write(&path, "#!/bin/sh\nexec /bin/sleep 60\n").expect("write");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn locking_never_waits_for_an_unlock_in_progress() {
+    // Review S2: the screen locks while a slow unlock runs. The lock must
+    // win at once, and the unlock must not install its helper afterwards.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut helper_paths = paths();
+    helper_paths.vault_helper = silent_helper(dir.path());
+    let logins = open_logins(
+        workspace(),
+        LOCATION.to_owned(),
+        keychain(),
+        helper_paths,
+        15,
+    )
+    .expect("logins");
+    let unlocking = Arc::clone(&logins);
+    let unlock = std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        let result = unlocking.unlock_kdbx("own".to_owned(), b"synthetic".to_vec());
+        (result, start.elapsed())
+    });
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let start = std::time::Instant::now();
+    logins.lock_all(LockEvent::ScreenLocked);
+    let _ = logins.tick();
+    logins.set_auto_lock_minutes(5).expect("5");
+    assert!(
+        start.elapsed() < std::time::Duration::from_millis(500),
+        "{:?}",
+        start.elapsed()
+    );
+    let (result, took) = unlock.join().expect("join");
+    assert_eq!(result, Err(UnlockFailure::Cancelled));
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    assert!(logins.vault_statuses().iter().all(|v| !v.unlocked));
+}

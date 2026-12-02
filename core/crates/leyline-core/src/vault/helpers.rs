@@ -9,19 +9,30 @@
 //! `leyline_helpers::start_vault_helper` and hands its channel to an unlock
 //! function here.
 //!
+//! **Locking wins, at once.** [`VaultHelpers`] can be shared between
+//! threads. Its map of open helpers is behind a lock that is only held for
+//! a moment, never across a request, and each helper's channel has its own
+//! lock. Locking takes the helpers out of the map and stops them with their
+//! [`Stopper`], so a search, read or unlock in progress ends at once, and an
+//! unlock in progress never installs its helper afterwards. A value read
+//! after the vault was locked is dropped. So `lock`, `lock_all` and
+//! `expire` never wait for a helper, and the shell may call them on its main
+//! thread.
+//!
 //! **Quick unlock** (Touch ID, a fingerprint) is not designed yet. Its seam
 //! is the `password` delivery of [`VaultHelpers::unlock_kdbx`] and
 //! [`VaultHelpers::unlock_vaultwarden`]: today the shell seals what the
 //! person types; quick unlock would seal a password it gets from the
 //! system keychain, and nothing here would change.
 
-use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
-use leyline_helpers::{ChannelError, HelperChannel};
+use leyline_helpers::{ChannelError, HelperChannel, Stopper};
 use leyline_sealed::{Delivery, Permit};
 use leyline_vault_protocol::{ItemState, Op, Outcome, Summary, VaultRef};
 
@@ -82,7 +93,9 @@ impl AutoLockIdle {
         self.0
     }
 
-    fn duration(self) -> Duration {
+    /// The setting as a duration.
+    #[must_use]
+    pub fn duration(self) -> Duration {
         Duration::from_mins(u64::from(self.0))
     }
 }
@@ -105,6 +118,9 @@ pub enum UnlockError {
     Refused(String),
     /// The helper broke the protocol, ended or did not answer in time.
     Unavailable,
+    /// The vaults were locked while unlocking; the helper was stopped and
+    /// nothing is unlocked.
+    Cancelled,
 }
 
 impl fmt::Display for UnlockError {
@@ -116,6 +132,7 @@ impl fmt::Display for UnlockError {
             }
             UnlockError::Refused(code) => write!(f, "the vault refused to unlock ({code})"),
             UnlockError::Unavailable => f.write_str("the vault helper is unavailable"),
+            UnlockError::Cancelled => f.write_str("the vaults were locked while unlocking"),
         }
     }
 }
@@ -160,21 +177,68 @@ pub struct BwPaths<'a> {
     pub root: &'a Path,
 }
 
+/// How long `bw lock` may take when a vault locks. The vault is locked for
+/// Leyline at once; this only bounds how long the helper may still run.
+const BW_LOCK_DEADLINE: Duration = Duration::from_secs(10);
+
+/// One unlocked vault's helper.
+struct Slot {
+    channel: Arc<Mutex<HelperChannel>>,
+    stopper: Stopper,
+}
+
+/// What changes under the short lock.
+struct Inner {
+    open: BTreeMap<VaultId, Slot>,
+    /// Unlocks in progress, by ticket: a lock stops them and removes them,
+    /// so they never install their helper.
+    unlocking: BTreeMap<u64, (VaultId, Stopper)>,
+    next_ticket: u64,
+    idle: AutoLockIdle,
+    last_read: Option<Instant>,
+}
+
 /// Every vault this computer knows, and the helpers of those unlocked.
+/// Shared between threads; see the module's notes on locking.
 pub struct VaultHelpers {
     known: BTreeSet<VaultId>,
-    open: RefCell<BTreeMap<VaultId, HelperChannel>>,
-    idle: std::cell::Cell<AutoLockIdle>,
-    last_read: Cell<Option<Instant>>,
+    inner: Mutex<Inner>,
 }
 
 impl fmt::Debug for VaultHelpers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VaultHelpers")
             .field("known", &self.known)
-            .field("unlocked", &self.open.borrow().keys().collect::<Vec<_>>())
+            .field("unlocked", &self.unlocked())
             .finish_non_exhaustive()
     }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Every change under these locks is a single insert or remove, so a
+    // poisoned lock still holds consistent state.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ends a helper that was taken out of the map. A `bw` helper that is not
+/// busy runs `bw lock` first, on its own thread, within a short deadline;
+/// anything else is stopped at once.
+fn retire(vault: &VaultId, slot: Slot) {
+    let idle = matches!(vault, VaultId::Vaultwarden(_))
+        && slot.channel.try_lock().is_ok_and(|mut channel| {
+            channel.set_deadline(BW_LOCK_DEADLINE);
+            true
+        });
+    if idle {
+        thread::spawn(move || {
+            if let Ok(mut channel) = slot.channel.try_lock() {
+                let _ = channel.request(Op::BwLock, None);
+            }
+            slot.stopper.stop();
+        });
+        return;
+    }
+    slot.stopper.stop();
 }
 
 /// The reference a helper understands.
@@ -210,26 +274,75 @@ impl VaultHelpers {
     pub fn new(known: BTreeSet<VaultId>, idle: AutoLockIdle) -> VaultHelpers {
         VaultHelpers {
             known,
-            open: RefCell::new(BTreeMap::new()),
-            idle: std::cell::Cell::new(idle),
-            last_read: Cell::new(None),
+            inner: Mutex::new(Inner {
+                open: BTreeMap::new(),
+                unlocking: BTreeMap::new(),
+                next_ticket: 1,
+                idle,
+                last_read: None,
+            }),
         }
     }
 
     /// Whether `vault` is unlocked.
     #[must_use]
     pub fn status(&self, vault: &VaultId) -> VaultStatus {
-        if self.open.borrow().contains_key(vault) {
+        if locked(&self.inner).open.contains_key(vault) {
             VaultStatus::Unlocked
         } else {
             VaultStatus::Locked
         }
     }
 
+    /// Records an unlock in progress, so a lock can stop it.
+    fn begin(&self, vault: &VaultId, channel: &HelperChannel) -> u64 {
+        let mut inner = locked(&self.inner);
+        let ticket = inner.next_ticket;
+        inner.next_ticket += 1;
+        inner
+            .unlocking
+            .insert(ticket, (vault.clone(), channel.stopper()));
+        ticket
+    }
+
+    /// Ends an unlock in progress: installs the helper if nothing locked
+    /// the vaults meanwhile, and otherwise stops it.
+    fn finish(
+        &self,
+        ticket: u64,
+        vault: &VaultId,
+        channel: HelperChannel,
+        result: Result<(), UnlockError>,
+        now: Instant,
+    ) -> Result<(), UnlockError> {
+        let mut inner = locked(&self.inner);
+        if inner.unlocking.remove(&ticket).is_none() {
+            drop(inner);
+            channel.stopper().stop();
+            return Err(UnlockError::Cancelled);
+        }
+        if let Err(e) = result {
+            drop(inner);
+            channel.stopper().stop();
+            return Err(e);
+        }
+        let slot = Slot {
+            stopper: channel.stopper(),
+            channel: Arc::new(Mutex::new(channel)),
+        };
+        let replaced = inner.open.insert(vault.clone(), slot);
+        inner.last_read = Some(now);
+        drop(inner);
+        if let Some(old) = replaced {
+            retire(vault, old);
+        }
+        Ok(())
+    }
+
     /// Opens the KDBX database `alias` in the helper on `channel`, with the
     /// password from `password`, a delivery for the channel's value target.
     /// The helper keeps the database; the core keeps nothing of the
-    /// password.
+    /// password. A lock meanwhile stops the helper at once.
     ///
     /// # Errors
     ///
@@ -242,104 +355,133 @@ impl VaultHelpers {
         password: Delivery,
         now: Instant,
     ) -> Result<(), UnlockError> {
+        let vault = VaultId::Kdbx(alias.to_owned());
+        let ticket = self.begin(&vault, &channel);
         let op = Op::KdbxOpen {
             path: database.path.clone(),
             key_file: database.key_file.clone(),
         };
-        expect_done(channel.request(op, Some(password)))?;
-        self.opened(VaultId::Kdbx(alias.to_owned()), channel, now);
-        Ok(())
+        let result = expect_done(channel.request(op, Some(password)));
+        self.finish(ticket, &vault, channel, result, now)
     }
 
     /// Unlocks the Vaultwarden `account` with the helper on `channel`: sets
     /// up `bw` (which refuses a program that other users can change), logs
     /// in or unlocks with the master password from `password`, and syncs
-    /// once. The helper keeps the session key.
+    /// once. The helper keeps the session key. A lock meanwhile stops the
+    /// helper at once.
     ///
     /// # Errors
     ///
     /// See [`UnlockError`]; the helper is stopped.
     pub fn unlock_vaultwarden(
         &self,
-        vault: VaultId,
+        vault: &VaultId,
         account: &VaultwardenAccount,
         bw: &BwPaths<'_>,
         mut channel: HelperChannel,
         password: Delivery,
         now: Instant,
     ) -> Result<(), UnlockError> {
-        let start = Op::BwStart {
-            program: bw.program.to_string_lossy().into_owned(),
-            root: bw.root.to_string_lossy().into_owned(),
-            ca_file: account.ca_file.clone(),
-        };
-        expect_done(channel.request(start, None))?;
-        let status = channel.request(Op::BwStatus, None);
-        let logged_in = match status {
-            Ok(reply) => {
-                !matches!(&reply.outcome, Outcome::Status { status } if status == "unauthenticated")
-            }
-            Err(_) => return Err(UnlockError::Unavailable),
-        };
-        if logged_in {
-            expect_done(channel.request(Op::BwUnlock, Some(password)))?;
-        } else {
-            let server = Op::BwServer {
-                url: account.server.clone(),
-            };
-            expect_done(channel.request(server, None))?;
-            let login = Op::BwLogin {
-                email: account.email.clone(),
-            };
-            expect_done(channel.request(login, Some(password)))?;
-        }
-        // An offline sync leaves the last copy; it does not stop unlocking.
-        let _ = channel.request(Op::BwSync, None);
-        self.opened(vault, channel, now);
-        Ok(())
+        let ticket = self.begin(vault, &channel);
+        let result = unlock_bw(account, bw, &mut channel, password);
+        self.finish(ticket, vault, channel, result, now)
     }
 
-    fn opened(&self, vault: VaultId, channel: HelperChannel, now: Instant) {
-        self.open.borrow_mut().insert(vault, channel);
-        self.last_read.set(Some(now));
-    }
-
-    /// Locks one vault: its helper ends.
+    /// Locks one vault: its helper ends, and an unlock of it in progress is
+    /// stopped. Never waits for a helper.
     pub fn lock(&self, vault: &VaultId) {
-        if let Some(mut channel) = self.open.borrow_mut().remove(vault) {
-            if matches!(vault, VaultId::Vaultwarden(_)) {
-                let _ = channel.request(Op::BwLock, None);
-            }
-            drop(channel);
+        let mut inner = locked(&self.inner);
+        let slot = inner.open.remove(vault);
+        let stopped: Vec<u64> = inner
+            .unlocking
+            .iter()
+            .filter(|(_, (v, _))| v == vault)
+            .map(|(ticket, _)| *ticket)
+            .collect();
+        let unlocking: Vec<Stopper> = stopped
+            .iter()
+            .filter_map(|t| inner.unlocking.remove(t).map(|(_, s)| s))
+            .collect();
+        drop(inner);
+        for stopper in unlocking {
+            stopper.stop();
+        }
+        if let Some(slot) = slot {
+            retire(vault, slot);
         }
     }
 
-    /// Locks every vault: when a person asks, the screen locks, the person
-    /// logs out or the computer sleeps (decided on 2026-12-02).
+    /// Locks every vault and stops every unlock in progress: when a person
+    /// asks, the screen locks, the person logs out or the computer sleeps
+    /// (decided on 2026-12-02). Never waits for a helper.
     pub fn lock_all(&self) {
-        let ids: Vec<VaultId> = self.open.borrow().keys().cloned().collect();
-        for id in ids {
-            self.lock(&id);
+        let mut inner = locked(&self.inner);
+        let open = std::mem::take(&mut inner.open);
+        let unlocking = std::mem::take(&mut inner.unlocking);
+        inner.last_read = None;
+        drop(inner);
+        for (_, stopper) in unlocking.into_values() {
+            stopper.stop();
         }
-        self.last_read.set(None);
+        for (vault, slot) in open {
+            retire(&vault, slot);
+        }
     }
 
     /// Changes the idle time; it counts from the last vault read.
     pub fn set_idle(&self, idle: AutoLockIdle) {
-        self.idle.set(idle);
+        locked(&self.inner).idle = idle;
     }
 
-    /// Locks every vault if none was read for the idle time. Returns
-    /// whether it locked.
+    /// The idle time.
+    #[must_use]
+    pub fn idle(&self) -> AutoLockIdle {
+        locked(&self.inner).idle
+    }
+
+    /// Locks every vault if none was read for the idle time, and locks a
+    /// vault whose helper sent something nobody asked for or ended. Returns
+    /// whether a vault locked. Never waits for a helper: one that is busy
+    /// is checked next time.
     pub fn expire(&self, now: Instant) -> bool {
-        let idle = self
+        let inner = locked(&self.inner);
+        let idle = inner
             .last_read
-            .get()
-            .is_some_and(|last| now.saturating_duration_since(last) >= self.idle.get().duration());
+            .is_some_and(|last| now.saturating_duration_since(last) >= inner.idle.duration());
         if idle {
+            drop(inner);
             self.lock_all();
+            return true;
         }
-        idle
+        let quiet: Vec<(VaultId, Arc<Mutex<HelperChannel>>)> = inner
+            .open
+            .iter()
+            .map(|(v, slot)| (v.clone(), Arc::clone(&slot.channel)))
+            .collect();
+        drop(inner);
+        let mut any = false;
+        for (vault, channel) in quiet {
+            let broken = channel.try_lock().is_ok_and(|mut c| !c.check_idle());
+            if broken {
+                self.drop_if_same(&vault, &channel);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Removes and stops `vault`'s helper if it is still `channel`'s.
+    fn drop_if_same(&self, vault: &VaultId, channel: &Arc<Mutex<HelperChannel>>) {
+        let mut inner = locked(&self.inner);
+        let same = inner
+            .open
+            .get(vault)
+            .is_some_and(|slot| Arc::ptr_eq(&slot.channel, channel));
+        if same && let Some(slot) = inner.open.remove(vault) {
+            drop(inner);
+            slot.stopper.stop();
+        }
     }
 
     /// Entries of `vault` whose metadata contains `query`; never a value.
@@ -360,7 +502,7 @@ impl VaultHelpers {
                 limit,
             },
         )?;
-        match reply {
+        match reply.outcome {
             Outcome::Items { items } => Ok(items
                 .into_iter()
                 .map(|s: Summary| PickerItem {
@@ -381,22 +523,89 @@ impl VaultHelpers {
     /// The unlocked vaults.
     #[must_use]
     pub fn unlocked(&self) -> Vec<VaultId> {
-        self.open.borrow().keys().cloned().collect()
+        locked(&self.inner).open.keys().cloned().collect()
     }
 
-    /// Sends one request that takes no value to `vault`'s helper. A broken
-    /// channel locks that vault.
-    fn ask(&self, vault: &VaultId, op: Op) -> Result<Outcome, VaultError> {
-        let mut open = self.open.borrow_mut();
-        let Some(channel) = open.get_mut(vault) else {
+    /// Sends one request that takes no value to `vault`'s helper, holding
+    /// only that helper's lock. A broken channel locks that vault. If the
+    /// vault was locked meanwhile, the answer, and any value in it, is
+    /// dropped.
+    fn ask(&self, vault: &VaultId, op: Op) -> Result<leyline_helpers::Reply, VaultError> {
+        let (channel, stopper) = {
+            let inner = locked(&self.inner);
+            let Some(slot) = inner.open.get(vault) else {
+                return Err(VaultError::Locked);
+            };
+            (Arc::clone(&slot.channel), slot.stopper.clone())
+        };
+        let reply = locked(&channel).request(op, None);
+        if stopper.is_stopped() {
             return Err(VaultError::Locked);
-        };
-        let Ok(reply) = channel.request(op, None) else {
-            open.remove(vault);
-            return Err(VaultError::Unavailable);
-        };
-        Ok(reply.outcome)
+        }
+        reply.map_err(|_| {
+            self.drop_if_same(vault, &channel);
+            VaultError::Unavailable
+        })
     }
+
+    /// Reads a value with `permit`; see [`Vault::read`].
+    fn read_value(&self, permit: Permit, item: &VaultItem) -> Result<Delivery, VaultError> {
+        let vault = VaultId::of(item);
+        let Some(reference) = vault_ref(item) else {
+            return Err(VaultError::Missing);
+        };
+        let reply = self.ask(&vault, Op::Read { reference })?;
+        match (reply.outcome, reply.value) {
+            (Outcome::Value, Some(value)) => {
+                locked(&self.inner).last_read = Some(Instant::now());
+                Ok(Delivery::seal(permit, value))
+            }
+            (Outcome::Error { code }, _) => Err(vault_error(&code)),
+            _ => Err(VaultError::Unavailable),
+        }
+    }
+}
+
+/// The steps of unlocking `bw`, on a channel not yet installed.
+fn unlock_bw(
+    account: &VaultwardenAccount,
+    bw: &BwPaths<'_>,
+    channel: &mut HelperChannel,
+    password: Delivery,
+) -> Result<(), UnlockError> {
+    let start = Op::BwStart {
+        program: bw.program.to_string_lossy().into_owned(),
+        root: bw.root.to_string_lossy().into_owned(),
+        ca_file: account.ca_file.clone(),
+    };
+    if let Err(e) = expect_done(channel.request(start, None)) {
+        let _ = password.cancel();
+        return Err(e);
+    }
+    let Ok(status) = channel.request(Op::BwStatus, None) else {
+        let _ = password.cancel();
+        return Err(UnlockError::Unavailable);
+    };
+    let logged_in =
+        !matches!(&status.outcome, Outcome::Status { status } if status == "unauthenticated");
+    if logged_in {
+        expect_done(channel.request(Op::BwUnlock, Some(password)))?;
+    } else {
+        let server = Op::BwServer {
+            url: account.server.clone(),
+        };
+        if let Err(e) = expect_done(channel.request(server, None)) {
+            let _ = password.cancel();
+            return Err(e);
+        }
+        let login = Op::BwLogin {
+            email: account.email.clone(),
+        };
+        expect_done(channel.request(login, Some(password)))?;
+    }
+    // An offline sync leaves the last copy; it does not stop unlocking.
+    let _ = channel.request(Op::BwSync, None);
+    Ok(())
 }
 
 fn expect_done(reply: Result<leyline_helpers::Reply, ChannelError>) -> Result<(), UnlockError> {
@@ -423,7 +632,7 @@ impl VaultView for VaultHelpers {
         let Some(reference) = vault_ref(item) else {
             return RefState::NotMapped;
         };
-        match self.ask(&vault, Op::State { reference }) {
+        match self.ask(&vault, Op::State { reference }).map(|r| r.outcome) {
             Ok(Outcome::State { state }) => match state {
                 ItemState::Ok { user } => RefState::Ok { user },
                 ItemState::Missing | ItemState::FieldMissing | ItemState::FieldRefused => {
@@ -441,23 +650,6 @@ impl VaultView for VaultHelpers {
 
 impl Vault for VaultHelpers {
     fn read(&mut self, permit: Permit, item: &VaultItem) -> Result<Delivery, VaultError> {
-        let vault = VaultId::of(item);
-        let reference = vault_ref(item).ok_or(VaultError::Missing)?;
-        let mut open = self.open.borrow_mut();
-        let Some(channel) = open.get_mut(&vault) else {
-            return Err(VaultError::Locked);
-        };
-        let Ok(reply) = channel.request(Op::Read { reference }, None) else {
-            open.remove(&vault);
-            return Err(VaultError::Unavailable);
-        };
-        match (reply.outcome, reply.value) {
-            (Outcome::Value, Some(value)) => {
-                self.last_read.set(Some(Instant::now()));
-                Ok(Delivery::seal(permit, value))
-            }
-            (Outcome::Error { code }, _) => Err(vault_error(&code)),
-            _ => Err(VaultError::Unavailable),
-        }
+        self.read_value(permit, item)
     }
 }

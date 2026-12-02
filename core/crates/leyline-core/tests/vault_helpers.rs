@@ -377,3 +377,148 @@ fn the_idle_time_is_a_setting_of_one_to_240_minutes() {
     vaults.lock_all();
     assert_eq!(vaults.status(&own()), VaultStatus::Locked);
 }
+
+/// A KDBX helper that accepts any password if `open` is true and then
+/// never answers again, or never answers the open at all. It keeps its end
+/// open for a minute.
+fn hanging_helper(open: bool) -> HelperChannel {
+    let (ours, mut theirs) = UnixStream::pair().expect("pair");
+    thread::spawn(move || {
+        if open {
+            let request: Request = read_message(&mut theirs).expect("open");
+            let _ = read_frame(&mut theirs);
+            write_message(
+                &mut theirs,
+                &Response {
+                    id: request.id,
+                    reference: None,
+                    outcome: Outcome::Done,
+                },
+            )
+            .expect("done");
+        }
+        thread::sleep(Duration::from_mins(1));
+        drop(theirs);
+    });
+    let reader = ours.try_clone().expect("clone");
+    HelperChannel::over(reader, ours, CHANNEL, Duration::from_mins(2))
+}
+
+#[test]
+fn locking_does_not_wait_for_a_search_in_progress() {
+    // Review S2: a lock on screen lock or sleep must win at once, also while
+    // a slow helper is asked something.
+    let mut issuer = PermitIssuer::new();
+    let vaults = std::sync::Arc::new(helpers());
+    vaults
+        .unlock_kdbx(
+            "own",
+            &database(),
+            hanging_helper(true),
+            password(&mut issuer, b"m"),
+            Instant::now(),
+        )
+        .expect("unlock");
+    let searching = std::sync::Arc::clone(&vaults);
+    let search = thread::spawn(move || {
+        let start = Instant::now();
+        (searching.search(&own(), "router", 10), start.elapsed())
+    });
+    thread::sleep(Duration::from_millis(200));
+    let start = Instant::now();
+    vaults.lock_all();
+    assert!(start.elapsed() < Duration::from_millis(500));
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+    let (result, took) = search.join().expect("join");
+    assert_eq!(result.err(), Some(VaultError::Locked));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+}
+
+#[test]
+fn locking_stops_an_unlock_in_progress_and_it_installs_nothing() {
+    let mut issuer = PermitIssuer::new();
+    let vaults = std::sync::Arc::new(helpers());
+    let unlocking = std::sync::Arc::clone(&vaults);
+    let delivery = password(&mut issuer, b"m");
+    let unlock = thread::spawn(move || {
+        let start = Instant::now();
+        let result = unlocking.unlock_kdbx(
+            "own",
+            &database(),
+            hanging_helper(false),
+            delivery,
+            Instant::now(),
+        );
+        (result, start.elapsed())
+    });
+    thread::sleep(Duration::from_millis(200));
+    let start = Instant::now();
+    vaults.lock_all();
+    assert!(start.elapsed() < Duration::from_millis(500));
+    let (result, took) = unlock.join().expect("join");
+    assert_eq!(result, Err(UnlockError::Cancelled));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+    // Locking one vault also stops its unlock.
+    let unlocking = std::sync::Arc::clone(&vaults);
+    let delivery = password(&mut issuer, b"m");
+    let unlock = thread::spawn(move || {
+        unlocking.unlock_kdbx(
+            "own",
+            &database(),
+            hanging_helper(false),
+            delivery,
+            Instant::now(),
+        )
+    });
+    thread::sleep(Duration::from_millis(200));
+    vaults.lock(&own());
+    assert_eq!(unlock.join().expect("join"), Err(UnlockError::Cancelled));
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+}
+
+#[test]
+fn a_helper_that_writes_unasked_locks_its_vault_on_the_next_tick() {
+    // Review S4: a flooding helper is treated as broken between requests.
+    let mut issuer = PermitIssuer::new();
+    let vaults = helpers();
+    let (ours, mut theirs) = UnixStream::pair().expect("pair");
+    thread::spawn(move || {
+        let request: Request = read_message(&mut theirs).expect("open");
+        let _ = read_frame(&mut theirs);
+        write_message(
+            &mut theirs,
+            &Response {
+                id: request.id,
+                reference: None,
+                outcome: Outcome::Done,
+            },
+        )
+        .expect("done");
+        while write_message(
+            &mut theirs,
+            &Response {
+                id: 99,
+                reference: None,
+                outcome: Outcome::Done,
+            },
+        )
+        .is_ok()
+        {}
+    });
+    let reader = ours.try_clone().expect("clone");
+    let channel = HelperChannel::over(reader, ours, CHANNEL, Duration::from_secs(5));
+    let now = Instant::now();
+    vaults
+        .unlock_kdbx(
+            "own",
+            &database(),
+            channel,
+            password(&mut issuer, b"m"),
+            now,
+        )
+        .expect("unlock");
+    thread::sleep(Duration::from_millis(100));
+    assert!(vaults.expire(now));
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+}

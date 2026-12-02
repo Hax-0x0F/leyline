@@ -68,10 +68,10 @@ pub use local::{
 pub use logins::{
     ApprovedPlan, AttemptResult, Caller, ConnectionId, EmergencyScreen, LoginChooser, LoginOrigin,
     MethodsOn, Next, PersonAction, PersonStep, Picked, PickerReason, ReadyAttempt, RefusedReason,
-    Request, TYPED_PASSWORD_IDLE, Target, UsableLogin,
+    Request, Target, UsableLogin,
 };
 #[cfg(feature = "vault")]
-pub use logins::{AttemptTicket, TypedPasswords};
+pub use logins::{AttemptTicket, TypedPasswords, TypedPasswordsHandle};
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
     Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,

@@ -120,8 +120,8 @@ vault helper and the `bw` program. Every vault starts locked.
 | `cancel_attempt(token)` | drops a `Ready` attempt; connecting with it comes with sessions |
 | `picker_search(query, limit)` | metadata of unlocked vaults; emergency accounts listed apart |
 | `unlock_kdbx(alias, password)`, `unlock_vaultwarden(password)` | starts the vault's helper and unlocks it; the helper keeps the open database or session key, the core keeps nothing of the password |
-| `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep (always, with no setting), and after the idle time without a vault read; locking ends the helpers and clears typed passwords |
-| `set_auto_lock_minutes(minutes)` | the idle time, a local app setting of 1 to 240 minutes (15 by default); other values are refused, also by `open_logins` |
+| `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep (always, with no setting), and after the idle time without a vault read; locking ends the helpers at once, also during an unlock or a search, and clears typed passwords; `tick` also clears typed passwords not used for the idle time and locks a vault whose helper sent something nobody asked for |
+| `set_auto_lock_minutes(minutes)` | the idle time of vaults and typed passwords, a local app setting of 1 to 240 minutes (15 by default); other values are refused, also by `open_logins` |
 | `vault_statuses()` | which vaults are mapped and unlocked |
 | `pending_emergency_changes()`, `confirm_emergency_change(change)` | emergency marks that shared data dropped, waiting for a person |
 | `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
@@ -129,7 +129,8 @@ vault helper and the `bw` program. Every vault starts locked.
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
 - **No value comes back:** no call returns a secret, its length or whether it has control characters. Untrusted names come as `ShownText`, cut and flagged.
 - **Tokens** belong to one `Logins`; a token of an earlier load, or one already used, is refused.
-- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The shell calls them off its main thread.
+- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The other calls wait for those, so the shell calls everything off its main thread except the three below.
+- **Main thread allowed:** `lock_all`, `tick` and `set_auto_lock_minutes` never wait for a helper or another call. Locking stops each helper at once; an unlock in progress then fails as `Cancelled` and unlocks nothing.
 - **Quick unlock** (Touch ID, a fingerprint) is not designed. Its seam is the password of `unlock_kdbx` and `unlock_vaultwarden`: quick unlock would supply it from the keychain instead of the person typing it.
 
 Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is

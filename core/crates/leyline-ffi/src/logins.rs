@@ -11,7 +11,16 @@
 //! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`
 //! and `picker_search` read the keychain or ask a vault helper, which can
 //! take seconds (Argon2, `bw`). The shell calls them off its main thread
-//! (S11). The others only read memory.
+//! (S11). Every other call except those below waits for `Logins`' own
+//! lock, which those calls hold, so it is worker-only too.
+//!
+//! **Main thread allowed:** `lock_all`, `tick` and `set_auto_lock_minutes`
+//! never wait for a helper or for another call: the vaults and the typed
+//! passwords have their own locks, held only for a moment. Locking stops
+//! each helper at once, also in the middle of an unlock or a search, and
+//! an unlock in progress then fails as `Cancelled` and unlocks nothing.
+//! (`bw lock` still runs, on its own thread, for a `bw` helper that was not
+//! busy.)
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -24,8 +33,8 @@ use leyline_core::{
     AccessKey, AgentView, Binding, Caller, ConnectionId, Credential, EmergencyMemory,
     LocalStateStore, LoginChooser, LoginOrigin, MetadataText, MethodMapping, MethodsOn, Next,
     Opened, PersonAction, Picked, PickerReason, Purpose, ReadyAttempt, RefusedReason, Request,
-    StoreError, StoreKey, Target, TargetIdentity, UnlockError, UsableLogin, VaultHelpers, VaultId,
-    VaultItem, VaultStatus, WorkspaceMode, WorkspacePlace,
+    StoreError, StoreKey, Target, TargetIdentity, TypedPasswordsHandle, UnlockError, UsableLogin,
+    VaultHelpers, VaultId, VaultItem, VaultStatus, WorkspaceMode, WorkspacePlace,
 };
 use leyline_helpers::start_vault_helper;
 use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId};
@@ -171,6 +180,8 @@ pub enum UnlockFailure {
         /// The code.
         code: String,
     },
+    /// The vaults were locked while unlocking; nothing is unlocked.
+    Cancelled,
 }
 
 impl std::fmt::Display for UnlockFailure {
@@ -410,7 +421,7 @@ struct State {
     store: Keychain,
     opened: Opened,
     chooser: LoginChooser,
-    vaults: VaultHelpers,
+    vaults: Arc<VaultHelpers>,
     paths: HelperPaths,
     issuer: PermitIssuer,
     pending: BTreeMap<u64, Pending>,
@@ -421,6 +432,11 @@ struct State {
 #[derive(uniffi::Object)]
 pub struct Logins {
     state: Mutex<State>,
+    /// The same as `state.vaults`, reachable without `state`'s lock, so
+    /// locking never waits for a login being chosen.
+    vaults: Arc<VaultHelpers>,
+    /// The chooser's typed passwords, for the same reason.
+    typed: TypedPasswordsHandle,
 }
 
 /// Opens logins for `workspace`, opened at `location` (as the shell names
@@ -468,19 +484,24 @@ pub fn open_logins(
     if opened.local.default_vaultwarden.is_some() {
         known.insert(VaultId::Vaultwarden(None));
     }
-    let vaults = VaultHelpers::new(known, idle);
+    let vaults = Arc::new(VaultHelpers::new(known, idle));
+    let mut chooser = LoginChooser::new(MethodsOn::default());
+    chooser.set_typed_idle(idle);
+    let typed = chooser.typed_passwords();
     Ok(Arc::new(Logins {
         state: Mutex::new(State {
             workspace,
             store,
             opened,
-            chooser: LoginChooser::new(MethodsOn::default()),
-            vaults,
+            chooser,
+            vaults: Arc::clone(&vaults),
             paths,
             issuer: PermitIssuer::new(),
             pending: BTreeMap::new(),
             next_token: 1,
         }),
+        vaults,
+        typed,
     }))
 }
 
@@ -600,7 +621,7 @@ impl State {
         };
         let next = self
             .chooser
-            .next(&self.opened.local, &request, &self.vaults, &agent);
+            .next(&self.opened.local, &request, &*self.vaults, &agent);
         match next {
             Next::Confirm {
                 binding, account, ..
@@ -660,11 +681,6 @@ impl State {
         self.opened.version = version;
         Ok(())
     }
-
-    fn lock_all(&mut self) {
-        self.vaults.lock_all();
-        self.chooser.lock_all();
-    }
 }
 
 fn ask(
@@ -698,69 +714,74 @@ impl Logins {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn unlock_with(&self, vault: &VaultId, password: Vec<u8>) -> Result<(), UnlockFailure> {
-        let mut state = self.lock();
-        // What the vault needs, checked before any helper starts.
-        let plan = match vault {
-            VaultId::Kdbx(alias) => {
-                let database = state
-                    .opened
-                    .local
-                    .kdbx
-                    .get(alias)
-                    .cloned()
-                    .ok_or(UnlockFailure::NotMapped)?;
-                Plan::Kdbx(alias.clone(), database)
-            }
-            VaultId::Vaultwarden(_) => {
-                let local = &state.opened.local;
-                let account = local
-                    .default_vaultwarden
-                    .as_ref()
-                    .and_then(|alias| local.vaultwarden.get(alias))
-                    .cloned()
-                    .ok_or(UnlockFailure::NotMapped)?;
-                let bw = state
-                    .paths
-                    .bw_program
-                    .clone()
-                    .ok_or(UnlockFailure::NoBwProgram)?;
-                Plan::Vaultwarden(account, PathBuf::from(bw))
-            }
+    /// Unlocks `vault` with `password`, sealed by the caller as its first
+    /// step, so no early return leaves the typed bytes in a plain buffer
+    /// (review S3). `state`'s lock is held only while the plan is made, never
+    /// while the helper works, so a lock is never delayed by an unlock.
+    fn unlock_with(&self, vault: &VaultId, password: Sealed) -> Result<(), UnlockFailure> {
+        let (plan, program, bw_root, permit) = {
+            let mut state = self.lock();
+            // What the vault needs, checked before any helper starts.
+            let plan = match vault {
+                VaultId::Kdbx(alias) => {
+                    let database = state
+                        .opened
+                        .local
+                        .kdbx
+                        .get(alias)
+                        .cloned()
+                        .ok_or(UnlockFailure::NotMapped)?;
+                    Plan::Kdbx(alias.clone(), database)
+                }
+                VaultId::Vaultwarden(_) => {
+                    let local = &state.opened.local;
+                    let account = local
+                        .default_vaultwarden
+                        .as_ref()
+                        .and_then(|alias| local.vaultwarden.get(alias))
+                        .cloned()
+                        .ok_or(UnlockFailure::NotMapped)?;
+                    let bw = state
+                        .paths
+                        .bw_program
+                        .clone()
+                        .ok_or(UnlockFailure::NoBwProgram)?;
+                    Plan::Vaultwarden(account, PathBuf::from(bw))
+                }
+            };
+            let program = PathBuf::from(&state.paths.vault_helper);
+            let bw_root = PathBuf::from(&state.paths.bw_data);
+            (plan, program, bw_root, state.issuer.issue(HELPER_CHANNEL))
         };
-        state.vaults.lock(vault);
-        let program = PathBuf::from(&state.paths.vault_helper);
-        let channel = start_vault_helper(&program, HELPER_CHANNEL, HELPER_DEADLINE)
-            .map_err(|_| UnlockFailure::Unavailable)?;
-        let password = Delivery::seal(
-            state.issuer.issue(HELPER_CHANNEL),
-            Sealed::from_vec(password),
-        );
+        let password = Delivery::seal(permit, password);
+        self.vaults.lock(vault);
+        let Ok(channel) = start_vault_helper(&program, HELPER_CHANNEL, HELPER_DEADLINE) else {
+            let _ = password.cancel();
+            return Err(UnlockFailure::Unavailable);
+        };
         let now = Instant::now();
         let result = match plan {
-            Plan::Kdbx(alias, database) => state
+            Plan::Kdbx(alias, database) => self
                 .vaults
                 .unlock_kdbx(&alias, &database, channel, password, now),
-            Plan::Vaultwarden(account, bw) => {
-                let root = PathBuf::from(&state.paths.bw_data);
-                state.vaults.unlock_vaultwarden(
-                    vault.clone(),
-                    &account,
-                    &leyline_core::BwPaths {
-                        program: &bw,
-                        root: &root,
-                    },
-                    channel,
-                    password,
-                    now,
-                )
-            }
+            Plan::Vaultwarden(account, bw) => self.vaults.unlock_vaultwarden(
+                vault,
+                &account,
+                &leyline_core::BwPaths {
+                    program: &bw,
+                    root: &bw_root,
+                },
+                channel,
+                password,
+                now,
+            ),
         };
         result.map_err(|e| match e {
             UnlockError::WrongPassword => UnlockFailure::WrongPassword,
             UnlockError::ProgramUnsafe => UnlockFailure::ProgramUnsafe,
             UnlockError::Refused(code) => UnlockFailure::Refused { code },
             UnlockError::Unavailable => UnlockFailure::Unavailable,
+            UnlockError::Cancelled => UnlockFailure::Cancelled,
         })
     }
 }
@@ -893,13 +914,11 @@ impl Logins {
         user: String,
         password: Vec<u8>,
     ) -> LoginStep {
+        let password = Sealed::from_vec(password);
         let mut state = self.lock();
-        state.chooser.type_password(
-            ConnectionId(connection),
-            &user,
-            Sealed::from_vec(password),
-            Instant::now(),
-        );
+        state
+            .chooser
+            .type_password(ConnectionId(connection), &user, password, Instant::now());
         let action = PersonAction::Pick(Box::new(Picked {
             login: UsableLogin::typed(&user),
             remember: false,
@@ -956,9 +975,11 @@ impl Logins {
     /// Searches the unlocked vaults' metadata; emergency accounts are listed
     /// apart. Never a value. Worker-only.
     pub fn picker_search(&self, query: String, limit: u32) -> PickerResults {
-        let state = self.lock();
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        let emergency_items: BTreeSet<VaultItem> = state
+        // Only the emergency accounts are read under `state`'s lock; the
+        // search itself holds only each helper's own lock.
+        let emergency_items: BTreeSet<VaultItem> = self
+            .lock()
             .opened
             .local
             .emergency
@@ -973,8 +994,8 @@ impl Logins {
             entries: Vec::new(),
             emergency: Vec::new(),
         };
-        for vault in state.vaults.unlocked() {
-            let Ok(items) = state.vaults.search(&vault, &query, limit) else {
+        for vault in self.vaults.unlocked() {
+            let Ok(items) = self.vaults.search(&vault, &query, limit) else {
                 continue;
             };
             for item in items {
@@ -1020,6 +1041,7 @@ impl Logins {
     ///
     /// See [`UnlockFailure`].
     pub fn unlock_kdbx(&self, alias: String, password: Vec<u8>) -> Result<(), UnlockFailure> {
+        let password = Sealed::from_vec(password);
         self.unlock_with(&VaultId::Kdbx(alias), password)
     }
 
@@ -1031,20 +1053,25 @@ impl Logins {
     ///
     /// See [`UnlockFailure`].
     pub fn unlock_vaultwarden(&self, password: Vec<u8>) -> Result<(), UnlockFailure> {
+        let password = Sealed::from_vec(password);
         self.unlock_with(&VaultId::Vaultwarden(None), password)
     }
 
     /// Locks every vault and clears typed passwords: a person's lock, the
     /// screen lock, a logout or sleep. These always lock; no setting turns
-    /// them off (decided on 2026-12-02). Open sessions continue.
+    /// them off (decided on 2026-12-02). Open sessions continue. Never
+    /// waits for a helper or another call: an unlock or search in progress
+    /// is stopped. Main thread allowed.
     pub fn lock_all(&self, event: LockEvent) {
         let _ = event;
-        self.lock().lock_all();
+        self.vaults.lock_all();
+        self.typed.clear();
     }
 
     /// The app setting changed: vaults lock after `minutes` (1 to 240)
-    /// without a vault read. A local setting, never shared data; screen
-    /// lock, logout and sleep always lock.
+    /// without a vault read, and a typed password is cleared after as long
+    /// without use. A local setting, never shared data; screen lock, logout
+    /// and sleep always lock. Main thread allowed.
     ///
     /// # Errors
     ///
@@ -1052,37 +1079,42 @@ impl Logins {
     pub fn set_auto_lock_minutes(&self, minutes: u32) -> Result<(), LoginsError> {
         let idle = leyline_core::AutoLockIdle::from_minutes(minutes)
             .map_err(|_| LoginsError::AutoLockOutOfRange)?;
-        self.lock().vaults.set_idle(idle);
+        self.vaults.set_idle(idle);
+        self.typed.set_idle(idle);
         Ok(())
     }
 
     /// The shell calls this about once a minute: vaults lock after the idle
-    /// time without a vault read, and idle typed passwords are cleared.
-    /// Returns whether the vaults locked.
+    /// time without a vault read, a helper that sent something nobody asked
+    /// for locks its vault, and typed passwords not used for the idle time
+    /// are cleared. Returns whether a vault locked. Main thread allowed.
     pub fn tick(&self) -> bool {
-        let mut state = self.lock();
         let now = Instant::now();
-        state.chooser.expire(now);
-        state.vaults.expire(now)
+        self.typed.expire(now);
+        self.vaults.expire(now)
     }
 
-    /// Every vault this computer maps, and whether it is unlocked.
+    /// Every vault this computer maps, and whether it is unlocked. Waits
+    /// for `state`'s lock; worker-only.
     pub fn vault_statuses(&self) -> Vec<VaultInfo> {
-        let state = self.lock();
-        let mut ids: Vec<VaultId> = state
-            .opened
-            .local
-            .kdbx
-            .keys()
-            .map(|a| VaultId::Kdbx(a.clone()))
-            .collect();
-        if state.opened.local.default_vaultwarden.is_some() {
-            ids.push(VaultId::Vaultwarden(None));
-        }
+        let ids: Vec<VaultId> = {
+            let state = self.lock();
+            let mut ids: Vec<VaultId> = state
+                .opened
+                .local
+                .kdbx
+                .keys()
+                .map(|a| VaultId::Kdbx(a.clone()))
+                .collect();
+            if state.opened.local.default_vaultwarden.is_some() {
+                ids.push(VaultId::Vaultwarden(None));
+            }
+            ids
+        };
         ids.iter()
             .map(|id| VaultInfo {
                 vault: vault_name(id),
-                unlocked: state.vaults.status(id) == VaultStatus::Unlocked,
+                unlocked: self.vaults.status(id) == VaultStatus::Unlocked,
             })
             .collect()
     }

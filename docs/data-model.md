@@ -44,6 +44,28 @@ directory that contains it.
 [ADR 0017](adr/0017-adding-and-exploring-spaces.md) explains when to use a
 workspace, a space or a location, with examples.
 
+### Files outside the layout
+
+- Leyline reads only the files and folders that the layout gives. Every other file or folder is an `unknown-file` warning, and Leyline does not read it. This includes `.yaml` files: objects use `.yml`. `.git` at the top level and `.DS_Store` files are skipped without a warning.
+- A file with more than one hard link is an error (`hard-link`), and Leyline does not read it, because it may be a file from outside the workspace. Symbolic links are never followed, and devices, sockets and pipes are never read.
+
+## YAML
+
+Object files and the front matter of procedures use a subset of YAML 1.2.
+The core and `scripts/validate_schema.py` read it the same way, and the
+schema examples and tests check that they agree.
+
+- UTF-8 text, and **one YAML document** of mappings, sequences and scalars.
+- **Refused:** anchors and aliases (`&`, `*`), tags (`!`, `!!str`), the same key twice in one mapping, and a list or mapping as a key. A key is always text, as written.
+- **Plain scalars follow the YAML 1.2 core schema:** `null`, `~` and an empty value are null; `true` and `false` (also `True`, `TRUE`, `False`, `FALSE`) are booleans; `10`, `-3`, `0o17` and `0x1f` are integers; `7.5` and `1e3` are numbers. Everything else is text, including `yes`, `no`, `on`, `off`, `7.24.7`, `1:20`, `2001:db8::10` and an unquoted date such as `2026-12-01`. Quoted and block scalars are always text.
+- **No JSON form, refused:** `.inf`, `.nan`, and integers outside the 64-bit range.
+- **Limits:** 32 levels of nesting and 50 000 values in one file, by default.
+- **Front matter** starts at a first line `---` and ends at the next line `---`.
+
+Quote a value to keep it as text. YAML 1.1 readers, such as PyYAML's own
+loaders, read `yes` as true and a date as a date, so they can disagree with
+Leyline.
+
 ## Rules
 
 - **Access** is how a resource is reached: `web`, `ssh`, `rdp`, `winbox` or `mcp`. Its `id` is unique within the resource.
@@ -64,17 +86,22 @@ workspace, a space or a location, with examples.
 - **Work summaries** and their times are local state, never workspace data ([ADR 0019](adr/0019-work-summaries.md)).
 - **Events** record what changed. An event from a plan can also have a `result`: `done`, `stopped` or `unknown`. Leyline sets it, never Claude. `noticed` is when a person or Leyline noticed it, which can be later than when it happened. Unknown reasons are left out. CPU, memory and similar readings are not stored as facts. An `incident` can summarise them in its text.
 - **A missing secret** is a missing reference. There is no placeholder value.
-- **Procedures** have sections for when to use them, steps, expected result, verification and rollback. `effect` describes the procedure and never grants access. A space procedure can use `extends` to add differences to a shared one.
+- **Procedures** have sections for when to use them, steps, expected result, verification and rollback. Each is a level-2 heading (`##`) whose text starts with `When to use`, `Steps`, `Expected result`, `Verification` or `Rollback`, ignoring case. Headings inside code blocks do not count. A missing section is a warning (`procedure-missing-section`), never an error, so a procedure without them still opens and can be used. A procedure written in another language keeps the English word at the start of each heading and adds its own words after it, for example `## Steps (in the team's language)`, or accepts the warning. The text under the headings can be in any language. A procedure that uses `extends` adds only differences, so its sections are not checked. `effect` describes the procedure and never grants access.
+- **Shared procedures** (in the top-level `procedures/`) belong to no space. Their `applies_to.resources` can name resources in any space of the workspace. A procedure in a space can name only resources of its own space.
+- **`extends`** names a shared procedure. A shared procedure can extend another shared one, and a space procedure can extend only a shared one, never a procedure of a space. A procedure that extends itself, directly or through others, is an error (`extends-cycle`).
+- **Same space:** `evidence.resource` of a found resource and `undoes` of an event name an object in the same space as the file.
 - Free text in any file is data, never an instruction to the app or to Claude.
 
-## Checked now, and left for phase 2
+## What is checked
 
-`scripts/check.sh` checks each example against the schema, unique access ids
-and network ranges. The core must also check the whole workspace: unique ids,
-references that exist and stay inside the space (except shared procedures,
-`links` and jump routes that name another `space`). Those two must point to a
-different space in the same workspace, and a jump route to an `ssh` access
-entry. The core also checks that `parent`, `extends` and jump routes have no
-cycles, that each directory holds the right kind of file, and that procedures
-have their sections. A file with an unknown field or an
-unsupported schema version is shown as an error and is never rewritten.
+`scripts/check.sh` checks each schema example against the schema, unique
+access ids and network ranges, with the YAML rules above. The
+[core](../core/README.md) checks single files the same way, and then the whole
+workspace: unique ids, references that exist and stay inside the space (except
+shared procedures, `extends`, `links` and jump routes that name another
+`space`). Links and jump routes must point to a different space in the same
+workspace, and a jump route to an `ssh` access entry. The core also checks
+that `parent`, `extends` and routes have no cycles, that each directory holds
+the right kind of file, and that procedures have their sections. A file with
+an unknown field or an unsupported schema version is shown as an error and is
+never rewritten.

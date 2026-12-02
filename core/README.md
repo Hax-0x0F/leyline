@@ -131,7 +131,7 @@ A workspace can come from anyone with write access to it, so reading it:
 | YAML nesting | 32 levels |
 | YAML values in one file | 50 000 |
 | `.leyline` file, before it is unpacked | 256 MiB |
-| unpacked size of one entry for each compressed byte, for entries over 1 MiB | 100 |
+| unpacked size of one entry for each compressed byte, for entries over 1 MiB; it applies only when the file size limit is raised above 1 MiB, and with the defaults the size limits bound a ZIP bomb | 100 |
 
 ### `.leyline` files
 
@@ -149,7 +149,7 @@ are true. The checks:
 - **only files and folders.** Symbolic links, reparse points, devices, pipes and sockets are refused, even though nothing is ever extracted. A Unix file type in the upper half of the external attributes is checked whatever host wrote the entry, as other readers use it, and it must agree with the name: a folder ends with `/`, a file does not. Unix extra fields that carry a mode or a link target (`0x756e`, `0x000d`) are refused;
 - **safe names.** UTF-8, marked as UTF-8 unless it is plain ASCII. No absolute paths, drive letters, `.` or `..` parts, empty parts, backslashes or control characters, and no Info-ZIP Unicode path field, which could give a second name;
 - **unique names.** No name twice, no names that differ only in case or Unicode form (NFC and NFD), also in a folder part, and no name that is both a file and a folder. A folder workspace uses the same rule for `file-name-collision`;
-- **limits.** The file size, the entry count (the same limit as files and folders), the path length, the unpacked size of each entry (the file size limit) and of all of them, and the compression ratio of each entry that unpacks to more than 1 MiB. Smaller entries are bounded by the size limits, and a short note with a long repeated line can compress more than 100 times, so the ratio never applies with the default file size limit. The recorded sizes are checked before anything is inflated, and never trusted: each entry is inflated into a buffer one byte larger than its recorded size, and its real size and CRC-32 must match. Deflate data must end exactly at the end of the entry. A deflate entry with no bytes, size 0 and checksum 0 is empty.
+- **limits.** The file size, the entry count (the same limit as files and folders), the path length, the unpacked size of each entry (the file size limit) and of all of them, and the compression ratio of each entry that unpacks to more than 1 MiB. Smaller entries are bounded by the size limits, and a short note with a long repeated line can compress more than 100 times, so the ratio never applies with the default file size limit. The recorded sizes are checked before anything is inflated, and never trusted: each entry is inflated into a buffer one byte larger than its recorded size, and its real size and CRC-32 must match. Deflate data must end exactly at the end of the entry. A deflate entry with no bytes at all, not even an empty deflate stream, is refused, as Info-ZIP does.
 
 ZIP64 is read, because a large workspace can have more than 65 535 files.
 Names are kept in a tree by part, so checking them costs time in proportion
@@ -161,8 +161,9 @@ One thing differs: saving rewrites the whole archive, so **a file that is
 not read makes the workspace read-only**. That is a file outside the layout,
 including `.git`, `.DS_Store` and `__MACOSX`, which a folder skips or only
 warns about ([data model](../docs/data-model.md#files-outside-the-layout)),
-and files left unread by `too-deep`, `too-many-files` or
-`workspace-too-large`. A nested
+any other file that the walk skips, such as one left unread by `too-deep`,
+`too-many-files` or `workspace-too-large`, and a file whose content cannot be
+decoded or parsed. A nested
 archive is just an unknown file, and is never unpacked.
 
 The core reads `.leyline` files but cannot save them yet: saving waits for
@@ -273,7 +274,7 @@ Fields with no value are `null`.
 
 - `target` is `workspace` or `file`. `workspace` is `null` for a file, or if `leyline.yml` could not be read.
 - `source` is `folder` or `archive` (a `.leyline` file), or `null` for a file.
-- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it was refused, or if it holds a file that was not read or whose content could not be decoded or parsed (`unknown-file`, `too-deep`, `too-many-files`, `workspace-too-large`, `read-failed`, or a file with `not-utf8` or YAML errors), because saving rewrites the whole archive and would lose it.
+- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it was refused, or if it holds a file that was not read or whose content could not be decoded or parsed (any problem from the walk that skips a file, such as `unknown-file`, `too-deep` or `read-failed`, or a file with `not-utf8` or YAML errors), because saving rewrites the whole archive and would lose it.
 - `read_only_reasons` lists why, each once: `refused`, `newer-schema` and `not-read`.
 - `refused` is true if a `.leyline` file was refused as a whole. Then `problems` has its one `archive-*` problem, and nothing else was read.
 - `file` is relative to the workspace, with `/` between parts, or `null` for the workspace as a whole. For a single file it is the path as given.

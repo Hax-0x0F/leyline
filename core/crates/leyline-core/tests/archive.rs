@@ -1081,16 +1081,24 @@ fn read_only_reasons_come_from_the_core() {
 }
 
 #[test]
-fn an_empty_deflate_entry_with_no_bytes_is_empty() {
+fn a_deflate_entry_with_no_bytes_is_refused() {
+    // Info-ZIP calls it invalid, and a streaming reader stops listing at it,
+    // so other readers would not see the same files. Writers store empty
+    // files and folders, or write an empty deflate stream (`03 00`).
     let mut empty = Item::file("spaces/lab/notes/empty.md", b"");
     empty.raw = Some(Vec::new());
-    let report = open(with(empty)).check();
-    assert!(!report.refused(), "{:#?}", report.problems);
+    assert_eq!(refusal(with(empty)), Code::ArchiveDamaged);
     let mut folder = Item::folder("spaces/lab/notes/drafts/");
     folder.method = 8;
     folder.raw = Some(Vec::new());
-    assert!(!open(with(folder)).check().refused());
-    // Zero bytes that claim content are still damaged.
+    assert_eq!(refusal(with(folder)), Code::ArchiveDamaged);
+    // An empty deflate stream is fine.
+    assert!(
+        !open(with(Item::file("spaces/lab/notes/empty.md", b"")))
+            .check()
+            .refused()
+    );
+    // Zero bytes that claim content are damaged too.
     let mut claims = Item::file("spaces/lab/notes/claims.md", b"x");
     claims.raw = Some(Vec::new());
     assert_eq!(refusal(with(claims)), Code::ArchiveDamaged);
@@ -1136,11 +1144,15 @@ fn a_very_deep_name_does_not_overflow_the_stack() {
         max_path_length: 70_000,
         ..Limits::default()
     };
-    let workspace = Workspace::read_archive(with(Item::stored(&name, b"")), &limits);
-    let report = workspace.check();
+    let bytes = with(Item::stored(&name, b""));
+    let report = Workspace::read_archive(bytes.clone(), &limits).check();
     assert!(!report.refused(), "{:#?}", report.problems.first());
-    // Dropping the tree here must not recurse once per folder.
-    drop(workspace);
+    // The source holds the name tree; dropping it must not recurse once per
+    // folder.
+    let source = ArchiveSource::from_bytes(bytes, &limits).expect("valid archive");
+    // `leyline.yml`, `spaces` and `a`.
+    assert_eq!(source.list("").expect("root").len(), 3);
+    drop(source);
 }
 
 /// A folder in memory: the base workspace, plus files.

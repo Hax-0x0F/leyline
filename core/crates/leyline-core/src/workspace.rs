@@ -211,17 +211,7 @@ impl Report {
         // Saving rewrites the whole archive from what was read, so a file
         // that was not read, or whose content could not be decoded, would be
         // lost. A folder keeps such files as they are.
-        let not_read = |c: Code| {
-            matches!(
-                c,
-                Code::UnknownFile
-                    | Code::TooDeep
-                    | Code::TooManyFiles
-                    | Code::WorkspaceTooLarge
-                    | Code::ReadFailed
-            )
-        };
-        if archive && (self.unreadable > 0 || any(&not_read)) {
+        if archive && (self.unreadable > 0 || any(&Code::skips_file)) {
             reasons.push(ReadOnly::NotRead);
         }
         reasons
@@ -585,6 +575,8 @@ fn procedure_sections(path: &str, file: &ObjectFile) -> Option<Diagnostic> {
 pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
     let mut problems = Vec::new();
     let mut objects = 0;
+    // Unreadable unless it is parsed below: a file that is too large or not
+    // UTF-8 is never parsed.
     let mut unreadable = 1;
     if bytes.len() as u64 > limits.max_file_size {
         problems.push(

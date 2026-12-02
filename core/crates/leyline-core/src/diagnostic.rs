@@ -210,6 +210,25 @@ codes! {
 }
 
 impl Code {
+    /// Whether the walk reports this code for a file or folder that it then
+    /// does not read. In a `.leyline` file, saving would lose such a file.
+    pub(crate) fn skips_file(self) -> bool {
+        matches!(
+            self,
+            Code::UnknownFile
+                | Code::LinkNotFollowed
+                | Code::HardLink
+                | Code::SpecialFile
+                | Code::FileTooLarge
+                | Code::TooManyFiles
+                | Code::WorkspaceTooLarge
+                | Code::TooDeep
+                | Code::PathTooLong
+                | Code::FileNameNotUtf8
+                | Code::ReadFailed
+        )
+    }
+
     /// Whether this code means that a `.leyline` file was refused as a whole,
     /// so nothing in it was read.
     #[must_use]

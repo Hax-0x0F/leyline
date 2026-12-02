@@ -1224,9 +1224,10 @@ fn check_descriptor(
 fn inflate(bytes: &[u8], stored: &Stored) -> Result<Vec<u8>, Refusal> {
     let input = slice(bytes, stored.data, stored.compressed).ok_or_else(truncated)?;
     let size = to_usize(stored.size).ok_or_else(truncated)?;
-    // Some writers write no bytes at all for an empty deflate entry.
-    let empty = stored.compressed == 0 && stored.size == 0 && stored.crc == 0;
-    let out = if stored.deflate && !empty {
+    // A deflate entry needs a deflate stream, even an empty one (`03 00`).
+    // With no bytes, Info-ZIP calls it invalid, and a streaming reader stops
+    // listing at it, so it is refused as damaged.
+    let out = if stored.deflate {
         // One byte more than recorded, so that more data is noticed.
         let mut out = vec![0; size + 1];
         let mut decompressor = Box::<DecompressorOxide>::default();

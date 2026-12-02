@@ -390,6 +390,36 @@ fn leaves_workspace(rel_dir: &str, target: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::leaves_workspace;
+    use crate::diagnostic::Code;
+
+    /// Every code that the walk reports either skips a file, and so makes a
+    /// `.leyline` file read-only, or is listed here as one that does not.
+    #[test]
+    fn every_walk_code_that_skips_a_file_is_known() {
+        const READS_ON: [Code; 3] = [
+            Code::WorkspaceFileMissing,
+            Code::SpaceFileMissing,
+            // Both names are still read; only a copy could lose one.
+            Code::FileNameCollision,
+        ];
+        let source = include_str!("reader.rs");
+        let source = &source[..source.find("#[cfg(test)]").expect("tests")];
+        let mut found = 0;
+        for code in Code::ALL {
+            let variant = format!("{code:?}");
+            if !source.contains(&format!("Code::{variant},"))
+                && !source.contains(&format!("Code::{variant}\n"))
+            {
+                continue;
+            }
+            found += 1;
+            assert!(
+                code.skips_file() != READS_ON.contains(code),
+                "{code}: say whether the walk skips the file (Code::skips_file)"
+            );
+        }
+        assert!(found >= 14, "only {found} codes found in the walk");
+    }
 
     #[test]
     fn link_targets() {

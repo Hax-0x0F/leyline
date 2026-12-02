@@ -203,4 +203,9 @@ Any process that can reach herdr's socket can type into its panes and read
 them. Unlocked vaults, real secrets, privileged sessions and approvals stay
 **outside herdr**. Prototypes that start Claude Code under test also run
 outside it, except the test that checks whether a session can reach the herdr
-socket. That test uses a separate, throwaway herdr server.
+socket, and prototype 1's tests over SSH, which the coordinator may drive
+through a script with its own pseudo-terminal
+([testing](docs/testing.md#a-separate-macos-account-for-prototype-1)). The
+herdr socket test uses a separate, throwaway herdr server. The test account's
+SSH key is then readable by the coordinator's process, so the account must hold
+nothing real.

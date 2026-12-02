@@ -1,7 +1,7 @@
 # 0008: Sessions, identity and routes
 
 - Status: proposed
-- Date: 2026-12-01
+- Date: 2026-12-01, updated 2026-12-02
 
 ## Context
 
@@ -16,13 +16,30 @@ which *device* answers.
 
 - **Identity:** a resource is identified by its UUID, never by its address.
 - **Web:** WKWebView on macOS, WebKitGTK in the GNOME shell and Qt WebEngine in the KDE shell ([ADR 0010](0010-qt-shell-for-kde.md)), with a separate persistent store, certificate trust and route per resource. Private CAs and pinned self-signed certificates are supported per resource and port. TLS checks are never turned off globally. Cases that cannot be isolated use a separate browser with the right route, or are refused.
-- **SSH:** OpenSSH, with SwiftTerm on macOS, VTE in the GNOME shell and a terminal chosen by prototype 9 in the KDE shell. Host key checks are strict, the configuration is controlled, and only the chosen login method is tried, with its one key, certificate or ticket ([ADR 0004](0004-secrets.md)). Agent forwarding and Kerberos delegation are off.
+- **SSH:** OpenSSH, in the terminal chosen [below](#terminal). Host key checks are strict, the configuration is controlled, and only the chosen login method is tried, with its one key, certificate or ticket ([ADR 0004](0004-secrets.md)). Agent forwarding and Kerberos delegation are off.
 - **RDP:** FreeRDP and IronRDP are compared in a helper process. If neither passes, RDP opens in an external program.
 - **RouterOS:** WebFig in a web tab is the default, over HTTPS with a verified certificate. Plain HTTP follows the warning rule in [ADR 0004](0004-secrets.md). Leyline never enables a service on a router by itself.
 - **WinBox:** an installed copy opens in its own window, after the route and peer checks. Leyline never bundles or copies it. Leyline passes no password, and says that **the router's identity is not confirmed**. An optional SSH tunnel that **ends on the router itself**, with a checked host key, may be added after a prototype. A tunnel through a jump host only fixes the route. Embedding WinBox on Linux is an optional experiment.
 - WinBox's terms restrict reverse engineering and redistribution. Ask MikroTik before automating or embedding it, and do not inspect its binary.
 - Escape sequences cannot write to the clipboard or open links without consent.
 - What Claude can see and control in sessions is in [ADR 0012](0012-shared-views.md).
+
+### Terminal
+
+**libghostty is the first candidate on every platform, for now. It is not a
+decision.** [Prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008)
+tests it first: against SwiftTerm on macOS, and in the GNOME and KDE shells
+where it can be embedded. The first candidate that passes on a platform is used
+there. **The fallbacks stay:** SwiftTerm on macOS, VTE in the GNOME shell, and
+the Konsole KPart or QTermWidget in the KDE shell ([ADR 0010](0010-qt-shell-for-kde.md)).
+
+Checked on 2026-12-02 in the [Ghostty repository](https://github.com/ghostty-org/ghostty)
+at tag `vt-1.0.2` and in [Libghostty 1.0](https://mitchellh.com/writing/libghostty-1-0):
+
+- **libghostty-vt** 1.0.0 was released on 2026-11-06, and 1.0.2 is current. It parses escape sequences and keeps the terminal's state, and offers helpers for keys, mouse, paste, selection, search and a render state. It is MIT licensed, with only permissive dependencies. Its documentation calls the C ABI stable across 1.x, but the repository's README at the same tag still says that "the API signatures are still in flux". The prototype checks which holds.
+- It does not draw, read the keyboard or open a PTY, and there is no official AppKit, GTK or Qt widget. The API with which the Ghostty app embeds a full terminal is internal, and its header says it is "not designed for external use".
+- **Where only libghostty-vt can be used, the shell must draw the terminal itself,** with fonts, input methods, selection, scrolling, accessibility and the PTY. SwiftTerm and VTE already do this. It is a large amount of new code in each shell to write, test and maintain, and the prototype measures it before anything is chosen.
+- Building it needs Zig 0.17 ([ADR 0007](0007-platforms-and-packaging.md)).
 
 ### First connection
 

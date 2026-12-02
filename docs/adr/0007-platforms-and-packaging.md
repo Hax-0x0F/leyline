@@ -44,8 +44,9 @@ or Claude Code's sandbox work from a Flatpak.
 - **A package must support every feature in its phase,** or it fails. Leyline never weakens Claude Code's sandbox or another safeguard to make a package pass.
 - **If a Flatpak can run host commands, it is only a way to install the app, not a security boundary.** Its permissions are kept to what the tests need, and the app says this clearly. Leyline's own rules apply in every package.
 - How a package is distributed and updated is decided after prototype 7. No store is assumed.
-- Do not assume which libraries an image includes. Each candidate that is tested runs on clean GNOME and KDE images, including WebKitGTK, VTE, libadwaita, `bubblewrap`, `socat`, the seccomp filter and SELinux in enforcing mode. The app never asks users to weaken SELinux.
+- Do not assume which libraries an image includes. Each candidate that is tested runs on clean GNOME and KDE images, including WebKitGTK, the terminal library, libadwaita, `bubblewrap`, `socat`, the seccomp filter and SELinux in enforcing mode. The app never asks users to weaken SELinux.
 - **macOS:** no App Sandbox, Hardened Runtime on, and a **stable signing identity**, because an ad hoc identity can make the Keychain ask again after updates. Development builds start by testing a self-signed certificate. Builds for other people's Macs use Developer ID with notarization.
+- **libghostty-vt**, if prototype 16 chooses it ([ADR 0008](0008-sessions-and-routes.md#terminal)): each release needs one exact Zig minor version, 0.17 for 1.0. Fedora does not package libghostty-vt, and ships Zig 0.16.0 in Fedora 43 and Rawhide (checked 2026-12-02). Leyline would therefore build it from the signed source and dependency tarballs, offline, with a pinned Zig, and bundle it on every platform. Its security updates then become ours.
 - Releases are published with checksums. The app does not update itself in the MVP.
 - The application ID is the placeholder `dev.leyline.spike`, defined once per platform when the shells are created.
 

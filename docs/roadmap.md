@@ -29,7 +29,7 @@ affect the core are still done before the code that depends on them.
 The manual MVP is phase 3 and the Claude MVP is phase 5. Phase 4 cannot start
 before prototypes 1 and 11 pass, and no real connector is used before its
 readiness level allows it. Proposed changes from readings need prototype 13, and a person approves each one. Views need prototype 10, and automatic waking falls
-back to notifications if that part fails. Scanning and finding devices need prototype 14, and jump hosts need prototype 15. If one fails, the rest of the phase does not wait for it. **Learned HTTPS logins are different: phase 3 waits until they pass their tests in prototype 4** ([ADR 0004](adr/0004-secrets.md)). Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels,
+back to notifications if that part fails. Scanning and finding devices need prototype 14, and jump hosts need prototype 15. SSH terminals need prototype 16 on each shell, where libghostty is tested first and each shell keeps its fallback. If one fails, the rest of the phase does not wait for it. **Learned HTTPS logins are different: phase 3 waits until they pass their tests in prototype 4** ([ADR 0004](adr/0004-secrets.md)). Saving vault items also needs prototype 8, and phase 5 cannot start before prototype 2 passes. Control of web panels,
 consoles and RDP also needs the control tests in prototype 10. If only the RDP
 tests fail, RDP is only for viewing. Viewing a chosen terminal needs its own tests
 in prototype 10. Insert has its own tests in phase 4.
@@ -48,7 +48,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **ADRs 0004 to 0012 and 0019** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Kerberos** for RDP and web panels, after SSH.
-- **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
+- **Terminal for each shell:** libghostty is the first candidate, for now, and SwiftTerm, VTE and the Konsole KPart or QTermWidget are the fallbacks. Prototype 16 decides ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)). Each must be compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
 - **Scanner:** its licence, and the permissions that it needs on each system ([ADR 0017](adr/0017-adding-and-exploring-spaces.md)).
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
 - **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md)). They must not delay phase 3.

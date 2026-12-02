@@ -225,7 +225,7 @@ Bazzite KDE systems:
 
 - Compare Widgets with Kirigami for a large tree, tabs, split views, keyboard use, accessibility, fractional scaling, and light and dark themes.
 - Compare the ways to connect to Rust: events from core workers, cancellation, errors, crashes and memory ownership, build time, and the licence and maturity of each.
-- Try the terminal candidates: escape sequences, clipboard and link consent, resizing, large output, input methods, and the licence.
+- **Terminal:** run [prototype 16](#16-terminal-gates-the-terminal-in-adr-0008) in the Qt shell, with libghostty first, through Kwi's component or Leyline's own drawing, then the Konsole KPart or QTermWidget.
 - **Web:** run prototype 4 in Qt WebEngine, with two profiles on different proxies at once. If that is not possible, run it with a helper process for each route.
 - **Secret Service:** test GNOME Keyring, KWallet and KeePassXC as providers, one at a time, including locked and missing ones. Use only throwaway collections in a test account.
 - Run both Linux shells and the CLI at once. Test the per-user locks, and stop a process while it holds one.
@@ -360,3 +360,38 @@ the target's password, and it is used only after the required choice.
 **Pass for each other protocol:** the same, and no other local user or program
 can use the tunnel. Any limit that the system sets is recorded. **Fallback:**
 that protocol is not available through a jump host.
+
+## 16. Terminal (gates the terminal in ADR 0008)
+
+Each shell tests its candidates in order, and **the first one that passes is
+used there** ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)):
+
+| Shell | First | Then |
+|---|---|---|
+| macOS | libghostty-vt with Leyline's own drawing, compared with SwiftTerm | SwiftTerm |
+| GNOME | libghostty-vt with Leyline's own drawing | VTE |
+| KDE | libghostty through Kwi's component or Leyline's own drawing ([prototype 9](#9-qt-shell-for-kde-gates-adr-0010)) | the Konsole KPart or QTermWidget |
+
+Use disposable SSH servers ([testing.md](testing.md)), synthetic secrets and
+synthetic output. Third-party packages only show what is possible. Kwi is tested in
+the KDE shell as a way to embed libghostty, and using it would need its own
+decision in ADR 0010. For libghostty-vt with Leyline's own drawing, record what the shell
+has to write and maintain: drawing, fonts, input methods, selection,
+scrolling, accessibility and the PTY.
+
+- **API:** a released version, with a stated promise of stability for every call that Leyline uses. Internal or undocumented APIs fail, such as the one with which the Ghostty app embeds a full terminal. Record the version, and check that a newer minor version still works.
+- **Licence:** compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)), including every bundled dependency. Use the project's own licence manifest where there is one, and check its notices.
+- **Build and packaging:** build offline from signed sources with a pinned toolchain, such as the exact Zig version for libghostty-vt. Build the RPM and the candidates of prototype 7, and the signed macOS app with Hardened Runtime ([ADR 0007](adr/0007-platforms-and-packaging.md)). Record build time, size and who ships security updates.
+- **Speed:** print hundreds of megabytes of synthetic logs, very long lines and fast full-screen updates, with a long scrollback. Measure the time, frame rate, CPU and memory, compare them with the fallback, and check that the main thread never waits ([ADR 0001](adr/0001-rust-core-native-ui.md)).
+- **Input methods:** Polish and other layouts, dead keys, compose, and Chinese and Japanese input methods with candidate windows. No key or shortcut may be lost or sent twice.
+- **Accessibility:** VoiceOver on macOS, and Orca over AT-SPI on GNOME and KDE. The screen, new output, the cursor and the selection must be readable, and every action must work from the keyboard.
+- **Resizing and scaling:** resize during output, check reflow, and use fractional scaling on Wayland, two displays with different scaling, and light and dark themes.
+- **Escape sequences:** send every clipboard sequence the candidate knows (such as OSC 52), hyperlinks (OSC 8), title changes, queries that make the terminal reply, and broken and fuzzed input. Nothing may write to the clipboard or open a link without the user's consent in Leyline's UI ([ADR 0008](adr/0008-sessions-and-routes.md)), and a request to read the clipboard sends nothing without the same consent. Record every reply that the terminal sends to the server.
+- **Insert:** put exactly one line in the terminal **without Enter** ([ADR 0006](adr/0006-gateway-and-plans.md#inserting-a-suggested-command)), with bracketed paste on and off. Send **Insert account password** to the active session only, without Enter, and check on the server that `sudo` gets exactly the password, with no paste markers or other bytes ([ADR 0004](adr/0004-secrets.md)).
+- **Claude's view of one terminal:** read the text on the screen and the text that appears later, as text, with wide characters, combining marks and wrapped lines. Older history must be readable only through a separate call that Leyline makes after its own consent ([ADR 0012](adr/0012-shared-views.md)).
+- **Pausing:** pause the view, and check that nothing shown or typed while it is paused reaches it, also before the password shortcut. Record what reaches it after resuming.
+- **No network or files of its own:** the terminal must reach no network, file, other process or shared memory by itself. In libghostty-vt, loading Kitty images from a file, a temporary file or shared memory is off by default, and must stay off or be left out of the build. Send sequences that ask for these, run the shell under `fs_usage` on macOS and `strace` on Linux, and record every file and network access by the terminal.
+
+**Pass:** a candidate meets all of these on that shell. **Fail:** the next
+candidate is tested. A failure on one shell does not change the others. SSH
+terminals in phase 3 wait for a pass on their shell.

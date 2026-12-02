@@ -1,7 +1,7 @@
 # 0010: A third shell: Qt for KDE
 
 - Status: proposed
-- Date: 2026-12-01
+- Date: 2026-12-01, updated 2026-12-02
 - Amends: [0001](0001-rust-core-native-ui.md)
 
 ## Context
@@ -45,7 +45,7 @@ session belongs to the shell that started it.
 
 - **UI toolkit:** Qt Widgets with KDE Frameworks, or Kirigami with QML. Widgets is the first candidate, because the app is a dense desktop tool with a tree, tabs and split views.
 - **Connection to Rust:** a small C++ shell over a narrow adapter, CXX-Qt, or Qt Bridge for Rust. A beta bridge needs a fallback. Generated bindings must not shape the core's API.
-- **Terminal:** the Konsole KPart, QTermWidget or another maintained component. GPL components limit the open licence decision, so decide both together.
+- **Terminal:** **libghostty first** ([ADR 0008](0008-sessions-and-routes.md#terminal)), then the Konsole KPart or QTermWidget. libghostty can be embedded through [Kwi](https://invent.kde.org/utilities/kwi), a KDE terminal on libghostty-vt with a QML module and a KPart, or with Leyline's own drawing on libghostty-vt. Kwi is young (0.1.0, tagged 2026-11-20) and its libraries are under LGPL-2.1-only OR LGPL-3.0-only (checked 2026-12-02), so it is a way to test, not a chosen dependency. The licence of each candidate must be compatible with GPL-3.0-or-later ([ADR 0014](0014-licence.md)).
 - **Web:** Qt WebEngine with a separate profile per resource. If a profile cannot have its own proxy, each route uses a **separate helper process**. Certificate errors, client certificates and pinned certificates need tests.
 - **RDP:** the same helper as in the GNOME shell, with a Qt view.
 - **Secrets:** the Secret Service D-Bus API, tested with GNOME Keyring, KWallet and KeePassXC as the provider. Leyline does not use a desktop-specific API unless a test shows it is needed, and reports a missing or locked provider clearly.

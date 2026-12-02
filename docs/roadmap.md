@@ -14,7 +14,9 @@ so writing to KeePassXC databases stays off. KeeShare is not tested yet. The
 first slice of phase 2 is merged: the [Rust core](../core/README.md) reads and
 checks a workspace folder and searches it, with a `leyline` command. It never
 writes, and git and `.leyline` workspaces, secrets and routes are still to
-come. There is no app or shell yet.
+come. A read-only [macOS shell](../platform/macos/README.md) opens a
+workspace folder through the core, with UniFFI, and lets you browse it; it
+makes no connections and writes nothing. There is no GNOME or KDE shell yet.
 
 | Phase | Result | Done when |
 |---|---|---|

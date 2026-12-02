@@ -14,10 +14,11 @@
 
 mod convert;
 mod notes;
-
-pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
+pub mod ssh;
 pub mod types;
 mod view;
+
+pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
 
 use std::path::Path;
 use std::sync::Arc;

@@ -34,6 +34,8 @@ program or reads a secret.
 | `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
 | `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
 | `suggest_note_path(folder, title)` | a free path for a new note in `spaces/<space>/notes` or a folder below it |
+| `ssh_target(file, access_id)` | what the shell needs to open an SSH access entry (`SshTargetOutcome`): host, port and suggested login after inheritance, or why version 1 refuses it (`SshRefusal`, such as a route) |
+| `ssh_user_is_valid(user)` | whether a user name that a person typed can be given to the OpenSSH client |
 
 - **Files identify objects,** locations too. An id can be missing or shared by
   two files in a broken workspace, but a path is unique.

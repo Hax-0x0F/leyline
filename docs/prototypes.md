@@ -364,11 +364,13 @@ that protocol is not available through a jump host.
 ## 16. Terminal (gates the terminal in ADR 0008)
 
 Each shell tests its candidates in order, and **the first one that passes is
-used there** ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)):
+used there** ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)). On macOS,
+the user chose libghostty-vt on 2026-12-02, before the manual tests
+([below](#decision-on-macos-2026-12-02)):
 
 | Shell | First | Then |
 |---|---|---|
-| macOS | libghostty-vt with Leyline's own drawing, compared with SwiftTerm | SwiftTerm |
+| macOS | **Chosen:** libghostty-vt with Leyline's own drawing | none: SwiftTerm is no longer a candidate |
 | GNOME | libghostty-vt with Leyline's own drawing | VTE |
 | KDE | libghostty through Kwi's component or Leyline's own drawing ([prototype 9](#9-qt-shell-for-kde-gates-adr-0010)) | the Konsole KPart or QTermWidget |
 
@@ -394,7 +396,8 @@ scrolling, accessibility and the PTY.
 
 **Pass:** a candidate meets all of these on that shell. **Fail:** the next
 candidate is tested. A failure on one shell does not change the others. SSH
-terminals in phase 3 wait for a pass on their shell.
+terminals in phase 3 wait for a pass on their shell, or, as on macOS, for the
+user's decision.
 
 ### Results on macOS (2026-12-02)
 
@@ -417,3 +420,14 @@ tested.
   - its default Option-as-Meta sends Escape and "a" for "ą" on Polish Pro.
 - **For either candidate,** Leyline's code writes Insert and the password to the PTY, keeps consent for the clipboard and links, and keeps the view and its pause. Neither library's paste helper may be used, because both add bracketed paste markers.
 - **Build:** libghostty-vt builds offline from signed tarballs in 103 s. Zig fails when the build path goes through a symlink. With Hardened Runtime, an ad hoc-signed dylib is refused, so the test app links libghostty-vt statically.
+
+### Decision on macOS (2026-12-02)
+
+**The user chose libghostty-vt with Leyline's own drawing as the terminal of
+the macOS shell** ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)).
+SwiftTerm is no longer a candidate on macOS, for the reasons in the results
+above and because its API changes in 2.0. This is a decision, not a pass:
+
+- **The manual tests in [MANUAL.md](../prototypes/16-terminal/MANUAL.md) are NOT TESTED, accepted by the user on 2026-12-02:** a real IME with candidate windows, dead keys on real layouts, VoiceOver, two displays with different scaling, and `fs_usage`. A failure found in them later is fixed in Leyline's own code.
+- Blockers 2 and 3 above stay open: no newer minor version was tested, and the README still calls the API "in flux".
+- Leyline owns the drawing, cursor, selection, scrolling, IME, accessibility and the PTY.

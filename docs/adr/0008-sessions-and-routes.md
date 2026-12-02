@@ -27,20 +27,53 @@ which *device* answers.
 
 ### Terminal
 
-**libghostty is the first candidate on every platform, for now. It is not a
-decision.** [Prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008)
-tests it first: against SwiftTerm on macOS, and in the GNOME and KDE shells
-where it can be embedded. The first candidate that passes on a platform is used
-there. **The fallbacks stay:** SwiftTerm on macOS, VTE in the GNOME shell, and
-the Konsole KPart or QTermWidget in the KDE shell ([ADR 0010](0010-qt-shell-for-kde.md)).
+**macOS: libghostty-vt with Leyline's own drawing** (decided on 2026-12-02).
+The rest of this ADR stays proposed. [Prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008)
+compared it with SwiftTerm. libghostty-vt passed every automated test, and
+SwiftTerm is no longer a candidate on macOS: as shipped, its view is not an
+accessibility element, it parses on the main thread, and its API changes in
+2.0.
+
+**The manual tests were NOT TESTED.** The user accepted libghostty-vt without
+running the tests that need a person or root: a real input method with
+candidate windows, dead keys, VoiceOver, two displays with different scaling,
+and `fs_usage` ([MANUAL.md](../../prototypes/16-terminal/MANUAL.md)). A failure
+found in them later is fixed in Leyline's own code, not by changing the
+library. Two other points also stay open: no newer minor version existed to
+test against, and the README at the pinned tag still calls the API "in flux",
+although its stability page promises a stable C ABI across 1.x.
+
+**What Leyline owns on macOS.** libghostty-vt only parses escape sequences and
+keeps the terminal's state. Leyline writes, tests and maintains the rest:
+drawing (fonts, attributes, colours and a renderer fast enough for large
+windows), the cursor, selection, scrolling, input methods, accessibility and
+the PTY. The prototype's minimal view is about 490 lines, or about 800 with
+the PTY and the C wrapper, and the gaps that a view for real use must close are
+listed in [its README](../../prototypes/16-terminal/README.md#what-drawing-it-yourself-needs).
+Leyline also feeds the parser off the main thread and in small pieces, sets the
+scrollback limit, keeps Kitty graphics media off, and never uses the library's
+paste helper for Insert or the account password.
+
+**Version:** libghostty-vt **1.0.2**, from the PGP-signed tag `vt-1.0.2`
+(commit `573c4a21e02311ae87844af26b6a7a179f82858e`) and the minisign-signed
+release tarballs. It needs **Zig 0.17.x** (`minimum_zig_version = "0.17.0"`),
+and the prototype built it with Zig 0.17.1, offline, from those tarballs
+([ADR 0007](0007-platforms-and-packaging.md)). With Hardened Runtime, the
+prototype linked it statically, because an ad hoc-signed dylib was refused.
+
+**GNOME and KDE: not decided.** libghostty stays the first candidate, with
+Leyline's own drawing in each shell, and prototype 16 tests it there. In the
+KDE shell, Kwi is also tested as a way to embed it ([ADR 0010](0010-qt-shell-for-kde.md)). **The
+fallbacks stay:** VTE in the GNOME shell, and the Konsole KPart or QTermWidget
+in the KDE shell ([ADR 0010](0010-qt-shell-for-kde.md)). The first candidate
+that passes on a shell is used there.
 
 Checked on 2026-12-02 in the [Ghostty repository](https://github.com/ghostty-org/ghostty)
 at tag `vt-1.0.2` and in [Libghostty 1.0](https://mitchellh.com/writing/libghostty-1-0):
 
-- **libghostty-vt** 1.0.0 was released on 2026-11-06, and 1.0.2 is current. It parses escape sequences and keeps the terminal's state, and offers helpers for keys, mouse, paste, selection, search and a render state. It is MIT licensed, with only permissive dependencies. Its documentation calls the C ABI stable across 1.x, but the repository's README at the same tag still says that "the API signatures are still in flux". The prototype checks which holds.
-- It does not draw, read the keyboard or open a PTY, and there is no official AppKit, GTK or Qt widget. The API with which the Ghostty app embeds a full terminal is internal, and its header says it is "not designed for external use".
-- **Where only libghostty-vt can be used, the shell must draw the terminal itself,** with fonts, input methods, selection, scrolling, accessibility and the PTY. SwiftTerm and VTE already do this. It is a large amount of new code in each shell to write, test and maintain, and the prototype measures it before anything is chosen.
-- Building it needs Zig 0.17 ([ADR 0007](0007-platforms-and-packaging.md)).
+- **libghostty-vt** 1.0.0 was released on 2026-11-06, and 1.0.2 is current. It parses escape sequences and keeps the terminal's state, and offers helpers for keys, mouse, paste, selection, search and a render state. It is MIT licensed, with only permissive dependencies.
+- It does not draw, read the keyboard or open a PTY, and there is no official AppKit, GTK or Qt widget. The API with which the Ghostty app embeds a full terminal is internal, and its header says it is "not designed for external use". Leyline does not use it.
+- **Own drawing is a large amount of new code in each shell** to write, test and maintain. VTE already does this work in the GNOME shell, and the prototype measures the cost there before anything is chosen.
 
 ### First connection
 

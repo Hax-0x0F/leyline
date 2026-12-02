@@ -53,6 +53,8 @@ terms:
   - {id: warning, en: Warning, pl: Ostrzeżenie, status: in-use}
   - {id: note, en: Note, pl: Notatka, status: in-use}
   - {id: front-page, en: Front page, pl: Strona startowa, status: decided}
+  - {id: conflict, en: Conflict, pl: Konflikt, status: in-use}
+  - {id: check-for-secrets, en: Check for secrets, pl: Sprawdzenie sekretów, status: in-use}
   - {id: overview, en: Overview, pl: Przegląd, status: in-use}
   - {id: procedure, en: Procedure, pl: Procedura, status: in-use}
   - {id: insert, en: Insert, pl: Wstaw, status: in-use}
@@ -82,6 +84,7 @@ terms:
   - {id: gateway, en: Gateway, pl: null, status: not-shown}
   - {id: navigation-tool, en: Navigation tool, pl: null, status: not-shown}
   - {id: executor, en: Executor, pl: null, status: not-shown}
+  - {id: file-version, en: File version, pl: null, status: not-shown}
 
 forbidden:
   - id: task-en

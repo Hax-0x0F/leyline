@@ -285,6 +285,20 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a field, a schema object or a wiki.
 - **ADR:** [0018](adr/0018-notes.md#clarifications-2026-12-02)
 
+### Conflict
+
+- **PL:** Konflikt (in use)
+- **Is:** a save that Leyline refuses because the file on disk is no longer the one that the change was based on: it changed, was removed, or a file appeared at the path. Nothing is overwritten, and the person's text is kept.
+- **Is not:** a git merge conflict, which git reports and Leyline helps to resolve.
+- **ADR:** [0003](adr/0003-workspace-data.md), [0015](adr/0015-single-file-workspace.md#conflicts)
+
+### Check for secrets
+
+- **PL:** Sprawdzenie sekretów (in use)
+- **Is:** the look for text that seems to be a password, key or token before a note is saved. Nothing is saved until the person removes it or chooses to save anyway.
+- **Is not:** a guarantee. It is best effort, and a saved secret must still be changed.
+- **ADR:** [0018](adr/0018-notes.md#a-simple-notepad)
+
 ### Overview
 
 - **PL:** Przegląd (in use)
@@ -493,6 +507,13 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is:** the part of the core that runs approved typed steps after rechecking them.
 - **Is not:** Claude.
 - **ADR:** [0006](adr/0006-gateway-and-plans.md#plans)
+
+### File version
+
+- **PL:** not shown
+- **Is:** the SHA-256 of a file's bytes as Leyline read them. A save names the version it was based on, so that a file that changed since then is a conflict.
+- **Is not:** a git commit, or a version of the schema.
+- **ADR:** [0003](adr/0003-workspace-data.md), [core](../core/README.md#writing-notes)
 
 ## Words the interface does not use
 

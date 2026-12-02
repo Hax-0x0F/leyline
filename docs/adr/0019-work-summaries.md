@@ -1,7 +1,8 @@
 # 0019: Work summaries
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
+- Accepted: 2026-12-02
 
 ## Context
 
@@ -68,8 +69,11 @@ spent outside Leyline has to be added by hand.
 
 ## What acceptance waits for
 
+Accepted on 2026-12-02. What it decides is the local version: the summary that
+Leyline prepares from its own data, which the person copies. What stays open or
+off:
+
 - **Prototypes that gate acceptance:** none.
 - **Parts that stay off until their own tests pass:** sending a summary or time entry to a tracker. The first version only has **Copy**. Sending needs a change to this ADR, after the connector's support, terms and permissions are checked and it is clear how the connector keeps the time of a person and of Claude apart.
-- **Questions for a maintainer:** is the local version useful enough to add sending to a tracker? The roadmap lists this as open. It is asked after the local version has been used, and it must not delay phase 3.
+- **Still open:** whether the local version is useful enough to add sending to a tracker. The roadmap lists this as open. It is asked after the local version has been used, and it must not delay phase 3. Accepting this ADR does not answer it.
 - **Other ADRs:** it mentions [ADR 0011](0011-connector-hub.md) (proposed) for linking a task and for the simple list of the user's own tasks. Without a tracker, summaries still work.
-- **Ready now?** Yes. Nothing else is needed; it waits for a maintainer's decision.

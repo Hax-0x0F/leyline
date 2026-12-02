@@ -3,7 +3,7 @@
 **Start every session here.** This file gives the order of work. Decisions
 live in [adr/](adr/).
 
-Status as of 2026-12-02: **phase 0.** ADRs 0001-0004 and 0013-0018 are
+Status as of 2026-12-02: **phase 0.** ADRs 0001-0004 and 0013-0021 are
 accepted, and the others are proposals. The parts of 0015, 0016 and 0017 that
 wait for prototypes 12, 13 and 14 stay off until those pass. The [CHR lab](../labs/chr/README.md) and the
 [test kit for prototype 1](../prototypes/01-claude-session/README.md) are
@@ -53,15 +53,15 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0005 to 0012 and 0019 to 0021** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0005 to 0012** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Google sign-in on web resources:** the embedded view, the system browser with a profile per space, or another mechanism that a test shows to work. Prototype 4 decides, for each shell and service ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)). Working around Google's detection is ruled out.
-- **Google Workspace administration:** a read-only Admin SDK connector after the MVP, then narrow approved writes, with no domain-wide delegation ([ADR 0021](adr/0021-google-sign-in-and-workspace.md#part-2-google-workspace-administration-after-the-mvp)). It needs a test organisation.
+- **Google Workspace administration:** not accepted with ADR 0021 and needs its own decision. A read-only Admin SDK connector after the MVP, then narrow approved writes, with no domain-wide delegation ([ADR 0021](adr/0021-google-sign-in-and-workspace.md#part-2-google-workspace-administration-after-the-mvp)). It needs a test organisation.
 - **Kerberos** for RDP and web panels, after SSH.
 - **Terminal for the GNOME and KDE shells:** libghostty is the first candidate, with Leyline's own drawing, and VTE and the Konsole KPart or QTermWidget are the fallbacks. Prototype 16 decides ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)). Each must be compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)). macOS is settled: libghostty-vt with Leyline's own drawing, chosen on 2026-12-02 before its manual tests were run.
 - **Scanner:** its licence, and the permissions that it needs on each system ([ADR 0017](adr/0017-adding-and-exploring-spaces.md)).
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
-- **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md)). They must not delay phase 3.
+- **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md), accepted without sending). They must not delay phase 3.
 - **Task tracker connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.
 - **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It is not created yet. An everyday account can only run the safe subset.
@@ -69,7 +69,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Web search service:** its terms, privacy and cost ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
-- **macOS:** minimum version ([ADR 0020](adr/0020-main-window.md) proposes macOS 26), and a stable signing identity.
+- **macOS:** a stable signing identity. The minimum version is macOS 26 ([ADR 0020](adr/0020-main-window.md), accepted on 2026-12-02).
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Repository host:** Gitea for now, and GitLab later.
 - **Local OCR on GNOME and KDE:** an equivalent of macOS Vision, such as Tesseract, PaddleOCR or ocrs, or a note that OCR is macOS-only ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)).

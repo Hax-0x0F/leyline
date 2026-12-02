@@ -1,7 +1,8 @@
 # 0021: Google sign-in and Google Workspace
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
+- Accepted: 2026-12-02
 - Related: [0004](0004-secrets.md), [0006](0006-gateway-and-plans.md), [0008](0008-sessions-and-routes.md), [0011](0011-connector-hub.md), [0012](0012-shared-views.md)
 
 ## Context
@@ -164,10 +165,14 @@ because Google's sign-in is blocked in embedded views. Claude cannot see it.
 
 ## What acceptance waits for
 
+Accepted on 2026-12-02. This accepts Part 1 as far as it decides: the space web
+store, what is ruled out, and the direction of Part 2. **Part 2, Google
+Workspace administration, is not accepted by this decision: it still needs its
+own separate decision.** What stays open or off:
+
 - **Prototypes that gate acceptance:** none. This ADR decides none of the candidate approaches for Google sign-in. [Prototype 4](../prototypes.md#4-web-panels) decides, for each shell and service, whether the embedded view works (a), the system browser is used (b) or another mechanism works (c). On macOS with WKWebView, tests 1 to 4, 6 and 7 have a recorded result, but test 1 did not reach the Admin console or a Google Identity Services page. Test 2 passed by inspection only, and detecting the block is not tested. Test 9 did not reach a pop-up, and tests 5, 8, 10 and 11 are not tested. WebKitGTK and Qt WebEngine are not tested.
 - **Parts that stay off until their own tests pass:**
   - Google sign-in on web resources: phase 3 needs at least one approach that works for the services in the pilot, on the macOS and GNOME shells. If none does, those services stay outside Leyline and the rest of phase 3 does not wait.
   - Part 2, Google Workspace administration: nothing is built in the MVP. A separate decision starts it, it needs a test organisation, and a test must show how ASWebAuthenticationSession ends when the code arrives at a loopback address.
-- **Questions for a maintainer:** Google Workspace administration is an open decision in the roadmap: does it start after the MVP, as a read-only Admin SDK connector and then narrow approved writes, with no domain-wide delegation? A separate decision starts it. It is not needed for acceptance.
+- **Still open:** Google Workspace administration is an open decision in the roadmap: does it start after the MVP, as a read-only Admin SDK connector and then narrow approved writes, with no domain-wide delegation? A separate decision starts it. Which approach each service uses for Google sign-in is left to prototype 4, as the ADR says.
 - **Other ADRs:** it relies on [ADR 0008](0008-sessions-and-routes.md) (proposed), which holds the space web store option and the route and identity checks, and on [ADR 0011](0011-connector-hub.md) (proposed), which lists Google Workspace administration as a planned exception. It points to [ADR 0012](0012-shared-views.md) (proposed) for pausing Claude's view and [ADR 0006](0006-gateway-and-plans.md) (proposed) for approved writes.
-- **Ready now?** Yes, for what it decides: the space web store, what is ruled out, and the direction of Part 2. Nothing else is needed; it waits for a maintainer's decision. Which approach each service uses is left to prototype 4, as the ADR says.

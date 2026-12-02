@@ -10,7 +10,9 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-leyline-core = { path = "crates/leyline-core" }
+# Without `vault` unless a member asks for it: a crate that serves Claude
+# must never reach a secret value (docs/adr/0004, scripts/check_boundaries.py).
+leyline-core = { path = "crates/leyline-core", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

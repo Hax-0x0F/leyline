@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. The core; a crate that
+# serves Claude uses it without `vault`.
+serves-claude = false
+
 [features]
 # `vault`: everything that can reach a secret value (permits, deliveries,
 # typed passwords, reading a vault). On by default for the app; a crate that

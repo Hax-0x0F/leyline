@@ -641,8 +641,15 @@ leaves only once, to the target it was approved for
 behind feature `vault` ([Logins](#logins)), and
 [`leyline-vault`](crates/leyline-vault/README.md) seals values read from KDBX
 databases and from `bw` with it. `scripts/check_boundaries.py` fails if a
-crate that serves Claude (`leyline-gateway…`, `leyline-hub…`) depends on any
-of these crates or turns on `leyline-core`'s `vault` feature. It is a crate of its own, not a module of
+crate that serves Claude depends on any of these crates or turns on
+`leyline-core`'s `vault` feature. Every workspace crate says whether it
+serves Claude (`[package.metadata.leyline] serves-claude`); a crate that does
+not say fails the check, and so does a workspace where no crate serves
+Claude. The `leyline` CLI serves Claude, because Claude can run it through
+Bash, so it uses `leyline-core` without `vault` (decided on 2026-12-02). The
+workspace's `leyline-core` dependency has no default features; the FFI asks
+for `vault`. A build of the whole workspace unifies features, so a release
+of the CLI or another crate that serves Claude is built with `-p` alone. It is a crate of its own, not a module of
 `leyline-core`, so that vault helpers can use it without linking the
 workspace code, and so that a crate that serves Claude can be refused any
 path to a secret by its dependencies alone.

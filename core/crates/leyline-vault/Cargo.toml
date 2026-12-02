@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. It reads secret
+# values, in the vault helper.
+serves-claude = false
+
 [dependencies]
 # One exact version: its known risks are in core/DEPENDENCIES.md (decided on
 # 2026-12-02, O12). No default features; the ones that save, dump values,

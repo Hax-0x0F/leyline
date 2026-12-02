@@ -7,14 +7,24 @@
 Secret values live in `leyline-sealed`, and are read by `leyline-vault`, the
 vault helper and its channel (`leyline-vault-protocol`, `leyline-helpers`,
 `leyline-vault-helper`), and by `leyline-core` with its `vault` feature.
-A crate that serves Claude, whose name starts with `leyline-gateway` or
-`leyline-hub`, must depend on none of them, directly or not, and must not
-turn on `leyline-core/vault`.
+A crate that serves Claude must depend on none of them, directly or not,
+and must not turn on `leyline-core/vault`.
 
-Each such crate is checked on its own, with `cargo tree -p <crate>`, so
-features that other workspace members turn on cannot hide a use, and is
-built alone with `cargo check -p <crate>`. Until such crates exist, the
-check says so and passes.
+**Every workspace crate says whether it serves Claude**, in its manifest:
+
+    [package.metadata.leyline]
+    serves-claude = true   # or false
+
+A crate without it, or with another value, fails the check, so a new crate
+cannot be missed by its name. The `leyline` CLI serves Claude, because
+Claude can run it through Bash (decided on 2026-12-02). **The check fails if
+no crate serves Claude**, so it can never pass by checking nothing.
+
+Each crate that serves Claude is checked on its own, with
+`cargo tree -p <crate>`, so features that other workspace members turn on
+cannot hide a use, and is built alone with `cargo check -p <crate>`. A
+build of the whole workspace unifies features, so a release of such a
+crate is built with `-p <crate>` alone.
 """
 
 import json
@@ -23,7 +33,6 @@ import sys
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parent.parent / "core"
-SERVES_CLAUDE = ("leyline-gateway", "leyline-hub")
 FORBIDDEN = {
     "leyline-sealed",
     "leyline-vault",
@@ -33,8 +42,21 @@ FORBIDDEN = {
 }
 
 
-def serves_claude(name: str) -> bool:
-    return name.startswith(SERVES_CLAUDE)
+def declared(packages: list[dict]) -> tuple[list[str], list[str]]:
+    """The crates that serve Claude, and problems: a crate that does not say
+    whether it does, or says it with anything but `true` or `false`."""
+    serving, problems = [], []
+    for package in packages:
+        name = package["name"]
+        value = ((package.get("metadata") or {}).get("leyline") or {}).get("serves-claude")
+        if value is True:
+            serving.append(name)
+        elif value is not False:
+            problems.append(
+                f"{name} does not say whether it serves Claude: add `[package.metadata.leyline]` "
+                "with `serves-claude = true` or `false` to its Cargo.toml"
+            )
+    return sorted(serving), sorted(problems)
 
 
 def violations(crate: str, tree: str) -> list[str]:
@@ -51,27 +73,42 @@ def violations(crate: str, tree: str) -> list[str]:
     return sorted(set(found))
 
 
+class CargoFailed(Exception):
+    """A cargo command failed; the check cannot pass."""
+
+
 def cargo(*args: str) -> str:
-    result = subprocess.run(["cargo", *args], cwd=CORE, check=True, capture_output=True, text=True)
+    result = subprocess.run(["cargo", *args], cwd=CORE, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise CargoFailed(f"`cargo {' '.join(args)}` failed:\n{result.stderr.strip()}")
     return result.stdout
 
 
 def main() -> int:
     metadata = json.loads(cargo("metadata", "--locked", "--format-version", "1", "--no-deps"))
-    crates = sorted(p["name"] for p in metadata["packages"] if serves_claude(p["name"]))
-    if not crates:
-        print("boundaries: no crate that serves Claude exists yet; nothing to check")
-        return 0
-    problems = []
+    members = set(metadata["workspace_members"])
+    packages = [p for p in metadata["packages"] if p["id"] in members]
+    crates, problems = declared(packages)
+    if not crates and not problems:
+        problems.append("no crate says that it serves Claude, so nothing would be checked")
     for crate in crates:
         tree = cargo("tree", "--locked", "-p", crate, "-e", "normal,build", "--prefix", "none", "-f", "{p}|{f}")
+        if not tree.strip():
+            problems.append(f"cargo tree gave nothing for {crate}")
         problems += violations(crate, tree)
         cargo("check", "--locked", "-p", crate)
     for problem in problems:
         print(f"boundaries: {problem}", file=sys.stderr)
-    print(f"boundaries: {len(crates)} crate(s) that serve Claude checked, {len(problems)} problem(s)")
+    print(
+        f"boundaries: {len(packages)} crate(s), {len(crates)} that serve Claude checked "
+        f"({', '.join(crates) or 'none'}), {len(problems)} problem(s)"
+    )
     return 1 if problems else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except CargoFailed as error:
+        print(f"boundaries: {error}", file=sys.stderr)
+        sys.exit(1)

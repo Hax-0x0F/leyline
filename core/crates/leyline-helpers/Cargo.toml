@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. It starts the vault
+# helpers and talks to them.
+serves-claude = false
+
 [dependencies]
 leyline-sealed = { path = "../leyline-sealed" }
 leyline-vault-protocol = { path = "../leyline-vault-protocol" }

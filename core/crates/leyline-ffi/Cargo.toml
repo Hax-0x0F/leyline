@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. The FFI of the native
+# app, which a person uses.
+serves-claude = false
+
 [lib]
 # `lib` for the Rust tests, `staticlib` for the Swift package to link.
 crate-type = ["lib", "staticlib"]
@@ -22,7 +28,8 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [dependencies]
-leyline-core.workspace = true
+# The FFI of the native app chooses logins and unlocks vaults: `vault`.
+leyline-core = { workspace = true, features = ["vault"] }
 leyline-helpers = { path = "../leyline-helpers" }
 leyline-sealed = { path = "../leyline-sealed" }
 leyline-vault-protocol = { path = "../leyline-vault-protocol" }

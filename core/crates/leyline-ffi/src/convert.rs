@@ -407,6 +407,7 @@ fn secret_kind(kind: core::SecretKind) -> SecretKind {
         core::SecretKind::PrivateKey => SecretKind::PrivateKey,
         core::SecretKind::Assignment => SecretKind::Assignment,
         core::SecretKind::UrlCredentials => SecretKind::UrlCredentials,
+        core::SecretKind::PasswordHash => SecretKind::PasswordHash,
         _ => SecretKind::Token,
     }
 }
@@ -435,6 +436,7 @@ impl From<core::WriteError> for NoteWriteError {
                 current_version: conflict.current.map(|v| v.to_string()),
                 other_name: conflict.other_name,
                 kept_file: conflict.kept,
+                written: conflict.written,
             },
             core::WriteError::SuspectedSecrets(found) => NoteWriteError::SuspectedSecrets {
                 found: found
@@ -451,6 +453,8 @@ impl From<core::WriteError> for NoteWriteError {
                     core::Unsafe::Link => UnsafeKind::Link,
                     core::Unsafe::HardLink => UnsafeKind::HardLink,
                     core::Unsafe::NotAFolder => UnsafeKind::NotAFolder,
+                    core::Unsafe::ReadOnlyFile => UnsafeKind::ReadOnlyFile,
+                    core::Unsafe::Locked => UnsafeKind::Locked,
                     _ => UnsafeKind::SpecialFile,
                 },
             },

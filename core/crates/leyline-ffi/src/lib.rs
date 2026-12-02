@@ -64,9 +64,11 @@ pub fn open_workspace(
 pub struct OpenWorkspace {
     view: view::View,
     /// The folder that the workspace was read from, kept open so that a
-    /// write goes to that folder even if it is renamed. `None` for a
-    /// workspace read some other way, which cannot be written.
-    folder: Option<FolderSource>,
+    /// write goes to that folder even if it is renamed. A workspace read
+    /// again after a write shares the same handle, so making it can never
+    /// fail. `None` for a workspace read some other way, which cannot be
+    /// written.
+    folder: Option<Arc<FolderSource>>,
     limits: Limits,
 }
 
@@ -91,6 +93,15 @@ impl OpenWorkspace {
         folder: FolderSource,
         limits: Limits,
     ) -> Self {
+        Self::with_shared_folder(path, workspace, Arc::new(folder), limits)
+    }
+
+    fn with_shared_folder(
+        path: String,
+        workspace: leyline_core::Workspace,
+        folder: Arc<FolderSource>,
+        limits: Limits,
+    ) -> Self {
         let editable = workspace.writable(&folder).is_ok();
         OpenWorkspace {
             view: view::View::new(path, workspace, editable),
@@ -110,27 +121,26 @@ impl OpenWorkspace {
             .map(|reason| convert::refusal(&reason))
     }
 
-    fn writing_folder(&self) -> Result<&FolderSource, NoteWriteError> {
+    fn writing_folder(&self) -> Result<&Arc<FolderSource>, NoteWriteError> {
         self.folder.as_ref().ok_or(NoteWriteError::NotWritable {
             refusal: WriteRefusal::NotFromFolder,
         })
     }
 
-    /// The same workspace, read again from its folder after a write.
+    /// The same workspace, read again from its folder after a write. It
+    /// shares the folder's handle, so it cannot fail after the write did
+    /// not.
     fn reread(
         &self,
-        folder: &FolderSource,
+        folder: &Arc<FolderSource>,
         workspace: leyline_core::Workspace,
-    ) -> Result<Arc<OpenWorkspace>, NoteWriteError> {
-        let folder = folder.try_clone().map_err(|e| NoteWriteError::Other {
-            message: e.to_string(),
-        })?;
-        Ok(Arc::new(OpenWorkspace::with_folder(
+    ) -> Arc<OpenWorkspace> {
+        Arc::new(OpenWorkspace::with_shared_folder(
             self.view.path().to_owned(),
             workspace,
-            folder,
+            Arc::clone(folder),
             self.limits.clone(),
-        )))
+        ))
     }
 }
 
@@ -260,8 +270,8 @@ impl OpenWorkspace {
             .save_note(folder, &change, &self.limits)?;
         Ok(SavedNote {
             version: saved.version.to_string(),
-            workspace: self.reread(folder, saved.workspace)?,
-            path,
+            workspace: self.reread(folder, saved.workspace),
+            path: saved.path,
         })
     }
 
@@ -282,7 +292,7 @@ impl OpenWorkspace {
             .view
             .workspace()
             .delete_note(folder, &path, base, &self.limits)?;
-        self.reread(folder, workspace)
+        Ok(self.reread(folder, workspace))
     }
 
     /// A free path for a new note called `title` in the notes folder
@@ -293,5 +303,53 @@ impl OpenWorkspace {
         self.view
             .workspace()
             .suggest_note_path(&folder, &title, &self.limits)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A workspace read again after a save shares the folder's handle, so
+    /// making it cannot fail (for example when no file descriptors are
+    /// left) after the note was written.
+    #[test]
+    fn a_saved_workspace_shares_the_folder() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        std::fs::write(
+            root.join("leyline.yml"),
+            "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-000000000001\nname: W\n",
+        )
+        .expect("write");
+        std::fs::create_dir_all(root.join("spaces/lab/notes")).expect("mkdir");
+        std::fs::write(
+            root.join("spaces/lab/space.yml"),
+            "schema: leyline/v0\nkind: space\nid: eeeeeeee-0000-4000-8000-000000000002\nname: Lab\n",
+        )
+        .expect("write");
+        let open = open_workspace(root.display().to_string(), default_limits()).expect("open");
+        let saved = open
+            .save_note(
+                "spaces/lab/notes/a.md".to_owned(),
+                "# A\n".to_owned(),
+                None,
+                false,
+            )
+            .expect("save");
+        let (Some(before), Some(after)) = (&open.folder, &saved.workspace.folder) else {
+            panic!("both workspaces keep the folder");
+        };
+        assert!(Arc::ptr_eq(before, after));
+        let again = saved
+            .workspace
+            .delete_note("spaces/lab/notes/a.md".to_owned(), saved.version.clone())
+            .expect("delete");
+        assert!(
+            again
+                .folder
+                .as_ref()
+                .is_some_and(|f| Arc::ptr_eq(f, before))
+        );
     }
 }

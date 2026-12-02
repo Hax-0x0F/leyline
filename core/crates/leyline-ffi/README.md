@@ -66,8 +66,12 @@ program or reads a secret.
   calls them off its main thread, one at a time. Their errors
   (`NoteWriteError`) say why nothing was written: a conflict with the version
   on disk, suspected secrets (the line and kind, never the text), a path
-  that is not a note, a link or special file, a full disk, or a workspace
-  that cannot be written. A version that is not one of the `version` fields
+  that is not a note, a link or special file, a read-only or locked note, a
+  full disk, or a workspace that cannot be written. One conflict is the
+  exception: with `written`, a race left the person's text in place and
+  kept the other version in `kept_file`.
+- A workspace read again after a write shares the folder's handle with the
+  one it replaces, so making it cannot fail once the note is written. A version that is not one of the `version` fields
   is `BadVersion`.
 
 ## Building the Swift bindings

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use leyline_ffi::types::{
     ConflictKind, DocumentKind, NotANoteReason, NoteWriteError, ReadOnlyReason, SecretKind,
-    WriteRefusal,
+    UnsafeKind, WriteRefusal,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 use tempfile::TempDir;
@@ -103,6 +103,7 @@ fn a_save_returns_the_workspace_read_again() {
             current_version: Some(saved.version),
             other_name: None,
             kept_file: None,
+            written: false,
         }
     );
 }
@@ -266,4 +267,35 @@ fn a_renamed_folder_is_still_written() {
     fs::rename(&moved, dir.path()).unwrap();
     saved.unwrap();
     assert_eq!(result.unwrap(), "moved\n");
+}
+
+#[test]
+fn a_read_only_note_is_refused_with_its_own_reason() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, workspace) = example_copy();
+    let full = dir.path().join(NOTE);
+    fs::set_permissions(&full, fs::Permissions::from_mode(0o444)).unwrap();
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    let error = workspace
+        .save_note(NOTE.to_owned(), "x".to_owned(), Some(note.version), false)
+        .unwrap_err();
+    fs::set_permissions(&full, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(
+        error,
+        NoteWriteError::Unsafe {
+            kind: UnsafeKind::ReadOnlyFile
+        }
+    );
+    let error = workspace
+        .save_note(
+            "spaces/lab/notes/hash.md".to_owned(),
+            format!("root:{}6{}salt{}EXAMPLEHASH\n", "$", "$", "$"),
+            None,
+            false,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        &error,
+        NoteWriteError::SuspectedSecrets { found } if found[0].kind == SecretKind::PasswordHash
+    ));
 }

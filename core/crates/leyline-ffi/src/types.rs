@@ -1093,6 +1093,10 @@ pub enum UnsafeKind {
     SpecialFile,
     /// A file where a folder should be.
     NotAFolder,
+    /// A note without write permission, such as one made read-only.
+    ReadOnlyFile,
+    /// A locked note (immutable or append-only).
+    Locked,
 }
 
 /// What a suspected secret looks like (`leyline_core::SecretKind`).
@@ -1106,6 +1110,8 @@ pub enum SecretKind {
     UrlCredentials,
     /// A token in a well-known form.
     Token,
+    /// A password hash, or a Cisco "type 7" password.
+    PasswordHash,
 }
 
 /// One line that looks like it holds a secret. It never carries the text.
@@ -1117,7 +1123,8 @@ pub struct SuspectedSecret {
     pub kind: SecretKind,
 }
 
-/// Why a note was not written. In every case the file on disk is as it was.
+/// Why a note was not written. The file on disk is then as it was, except
+/// in a `Conflict` with `written`, where the person's text is in place.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum NoteWriteError {
     /// Nothing can be written in this workspace.
@@ -1131,17 +1138,21 @@ pub enum NoteWriteError {
         reason: NotANoteReason,
     },
     /// The file on disk is not what the change was based on. Nothing was
-    /// overwritten.
+    /// overwritten, unless `written` is true.
     Conflict {
         /// What happened.
         kind: ConflictKind,
-        /// The version on disk now, if a file could be read.
+        /// The version at the note's path now, if a file could be read. With
+        /// `written`, the version of the text that was saved.
         current_version: Option<String>,
         /// For `SimilarName`, the other name in the folder.
         other_name: Option<String>,
         /// A file kept after a race, relative to the workspace, that holds
         /// another program's text. `None` in every ordinary conflict.
         kept_file: Option<String>,
+        /// Whether the text was saved after all: another program changed
+        /// the note at the same moment, and its version is in `kept_file`.
+        written: bool,
     },
     /// The text looks like it holds secrets. Nothing was saved. Save again
     /// with `accept_suspected_secrets` only after the person chose to.

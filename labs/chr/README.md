@@ -373,11 +373,14 @@ on the computer that built them. The person responsible for the host approves
 the [downloads](../../prototypes/03-same-address/README.md#step-5-downloads-to-approve)
 and the run first.
 
-The maintainer decided on 2026-12-02: the SSH and HTTPS traps are one small
-program written for the test, with no new package in the guest, and the fake
-vault is a KDBX file made for each run, with the canaries inserted at run
-time. [p3-tools](p3-tools/README.md) holds both programs, their review for
-places where a value could be logged, and their libraries.
+The maintainer decided on 2026-12-02
+([decided before step 5](../../prototypes/03-same-address/README.md#build-order)):
+the SSH trap and the HTTPS trap are one small program written for the test,
+`leyline-trap`, with no new package in the guest, and the fake vault is a
+KDBX file made for each run, with the canaries inserted at run time. A second
+program, `leyline-fake-vault`, makes that file and is the stand-in's reader.
+[p3-tools](p3-tools/README.md) holds both programs, the review of where a
+value could be logged, and their libraries.
 
 #### How the programs reach the guest
 

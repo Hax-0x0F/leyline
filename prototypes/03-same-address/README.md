@@ -524,7 +524,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/README.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
 | 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
 | 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
-| 5 | Add the traps, fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Prepared on 2026-12-02, not run** ([lab](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
+| 5 | Add the trap (one program for SSH and HTTPS), fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Prepared on 2026-12-02, not run** ([lab](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
 | 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results | **new consent:** run on the host, including the long idle tests |
 | 7 | Run the NetBird server alone, without a network card | setup and restart work offline; its memory, disk use and outside requests are recorded; the decisions on D5 to D7 can be made | **new consent:** NetBird downloads, licence review, and up to 2.5 GiB on the host with the routers stopped |
 | 8 | Add NetBird clients and routing peers | the isolation checks pass, and R11 can tell the peers apart; otherwise use the smaller test | **new consent:** the 4.5 GiB profile and a host with 7 GiB available |
@@ -551,10 +551,16 @@ it.**
 
 ### Step 5: downloads to approve
 
-**Step 5 is prepared, not run** (2026-12-02). This is everything that it
-would bring to the lab's host, for a person to approve before the run. Each
-item is listed with what was checked on 2026-12-02. Approving it is not
-consent to run anything: the [commands](../../labs/chr/README.md#commands-for-the-host-step-5) need that separately.
+**Step 5 is prepared, not run** (2026-12-02). It follows the decisions
+above: the trap is one program for SSH and HTTPS, `leyline-trap`, and a
+second program, `leyline-fake-vault`, makes the KDBX file and is the
+stand-in's reader. Neither adds a package to the guest. The review of the
+trap's code is in [p3-tools](../../labs/chr/p3-tools/README.md#where-a-value-could-be-logged).
+This is everything that step 5 would bring to the lab's host, for a person to
+approve before the run, as row 5 of the build order requires. Each item is
+listed with what was checked on 2026-12-02. The
+[commands](../../labs/chr/README.md#commands-for-the-host-step-5) fall under
+the consent of 2026-12-02 named above.
 
 **New for the host:** two programs written for the test, which the computer
 that runs `lab.sh` builds and sends over the existing SSH connection with
@@ -593,7 +599,7 @@ download them again.
 1. The two programs, after comparing the SHA-256 that `build.sh` prints with items 1 and 2, and their crates and licences for local use in the lab's guest. Points to review: `ring` has had no release since 2025-03-11, `russh` depends on a release candidate of `ssh-key`, and the [review of where a value could be logged](../../labs/chr/p3-tools/README.md#where-a-value-could-be-logged).
 2. Downloading items 3 and 4 again, in `routes-remove` and `routes-build`.
 3. Items 5 to 7, on the computer that builds the programs, if it does not have them yet.
-4. Running the [commands for the host](../../labs/chr/README.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
+4. That the consent of 2026-12-02 still covers the [commands for the host](../../labs/chr/README.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
 
 ## Problems found in other documents
 

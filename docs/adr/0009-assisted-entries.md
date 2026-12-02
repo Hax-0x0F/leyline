@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
-- Note: changes to facts that Leyline reads are also reviewed. [ADR 0016](0016-current-state-and-history.md) (proposed) has no exception.
+- Note: changes to facts that Leyline reads are also reviewed. [ADR 0016](0016-current-state-and-history.md) (accepted) has no exception.
 
 ## Context
 

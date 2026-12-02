@@ -3,8 +3,9 @@
 **Start every session here.** This file gives the order of work. Decisions
 live in [adr/](adr/).
 
-Status as of 2026-12-01: **phase 0.** ADRs 0001-0003, 0013 and
-0014 are accepted and the others are proposals. The [CHR lab](../labs/chr/README.md) and the
+Status as of 2026-12-02: **phase 0.** ADRs 0001-0003 and 0013-0018 are
+accepted, and the others are proposals. The parts of 0015, 0016 and 0017 that
+wait for prototypes 12, 13 and 14 stay off until those pass. The [CHR lab](../labs/chr/README.md) and the
 [test kit for prototype 1](../prototypes/01-claude-session/README.md) are
 merged. **No prototype has passed**, and the kit has not been used in a Claude
 Code session. The first [KDBX tests](../prototypes/05-kdbx/README.md) for
@@ -43,7 +44,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0012 and 0015 to 0019** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0012 and 0019** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Kerberos** for RDP and web panels, after SSH.
 - **Terminal for the KDE shell**, compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).

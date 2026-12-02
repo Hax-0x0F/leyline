@@ -1,7 +1,8 @@
 # 0016: Current state, changes and history
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
+- Note: proposed changes to facts from readings stay off until prototype 13 passes. Its rules for delegated work depend on [ADR 0006](0006-gateway-and-plans.md) (proposed).
 
 ## Context
 

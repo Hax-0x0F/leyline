@@ -1,7 +1,8 @@
 # 0015: A single file as a working format
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
+- Note: opening and saving `.leyline` files stays off until prototype 12 passes. Git and folder workspaces do not wait for it.
 - Amends: [0003](0003-workspace-data.md)
 
 ## Context

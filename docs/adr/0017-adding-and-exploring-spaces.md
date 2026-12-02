@@ -1,7 +1,8 @@
 # 0017: Adding and exploring a space
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
+- Note: scanning stays off until prototype 14 passes.
 
 ## Context
 
@@ -124,9 +125,9 @@ for the network agrees, whether data may be sent to Claude, and which devices
 are the right ones. Leyline can
 show what is known, but cannot check these.
 
-Scanning stays off until prototype 14 passes. Adding a space and devices by
-hand does not depend on it. This ADR can be accepted when prototype 14 has
-tested scanning, found devices and the search for secrets.
+Scanning stays off until prototype 14 has tested scanning, found devices and
+the search for secrets. Adding a space and devices by hand does not depend on
+it.
 
 ## Rejected alternatives
 

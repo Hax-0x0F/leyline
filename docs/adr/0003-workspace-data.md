@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Note: [ADR 0013](0013-repository-boundaries.md) sets the limits between the application, workspaces and connectors. [ADR 0008](0008-sessions-and-routes.md) (proposed) adds expected fingerprints and peers to workspace data. They never grant trust. [ADR 0015](0015-single-file-workspace.md) (proposed) makes a single file a working format, not just an export.
+- Note: [ADR 0013](0013-repository-boundaries.md) sets the limits between the application, workspaces and connectors. [ADR 0008](0008-sessions-and-routes.md) (proposed) adds expected fingerprints and peers to workspace data. They never grant trust. [ADR 0015](0015-single-file-workspace.md) (accepted) makes a single file a working format, not just an export.
 
 ## Context
 

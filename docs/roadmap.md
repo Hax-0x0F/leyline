@@ -63,3 +63,10 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Repository host:** Gitea for now, and GitLab later.
 - **Windows connector (MCP):** only an idea for later, to use RDP less. It is not designed, and is separate from PowerShell over WinRM ([ADR 0011](adr/0011-connector-hub.md)).
+
+## Ideas for later
+
+Not planned, not a priority and not part of the MVP. Each needs its own
+decision before any work starts.
+
+- **Companion app for iPadOS and iOS:** a remote control for work that runs on the user's Mac. It would answer Claude's questions and approve its plans and destructive steps while the user is away from the computer, and show notes, procedures and history. Sessions, SSH, vaults and Claude Code stay on the Mac. Approving from a second device is a new attack surface. It needs its own ADR on pairing devices, on binding an approval to a device, and on whether promise 1 in [AGENTS.md](../AGENTS.md#two-promises) covers a paired device. Approval screens built from the core's typed model ([ADR 0001](adr/0001-rust-core-native-ui.md)) keep this possible.

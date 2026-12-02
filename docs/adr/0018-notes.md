@@ -35,7 +35,7 @@ fields Leyline is missing.
 
 ## Clarifications (2026-12-02)
 
-- **A space's front page:** the note `notes/README.md` in a space, if it exists, is that space's front page. The space's overview shows it first, followed by its notes, procedures, warnings, recent history and running work with Claude. A location's overview is the same view narrowed to that location.
+- **A space's front page:** the note `notes/README.md` in a space, if it exists, is that space's front page. The space's overview shows it first, followed by its notes, procedures, warnings, recent history and running threads with Claude. A location's overview is the same view narrowed to that location.
 - It is a plain Markdown note, with no schema and no new field. Links to external documentation or a ticket system are ordinary links in it. This does not make Leyline a wiki: the check for secrets before saving applies, and its text is data, never instructions.
 
 ## Consequences

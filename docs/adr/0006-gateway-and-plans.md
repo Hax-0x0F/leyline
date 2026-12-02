@@ -5,22 +5,23 @@
 
 ## Context
 
-People should be able to hand Claude a larger piece of work without approving
+People should be able to hand Claude a larger part of the work without approving
 every click. They can see what it does and can stop it. Some MCP servers also
 return a confirm token after a dry run. It binds a write to its arguments, but
 **the model can redeem it, so it is not human consent.**
 
 ## Decision
 
-### Work
+### Threads
 
-**Manual work comes first. It needs no task and no Claude.** A piece of work
-with Claude is a conversation with a goal, a scope and its grants. It can
-start from a resource, a request or a task read through a connector
-([ADR 0011](0011-connector-hub.md)). Leyline has no task list of its own.
-Incoming text can suggest work, but cannot start it or grant anything.
+**Manual work comes first. It needs no task and no Claude.** A **thread** is a
+conversation with Claude about one matter, with a goal, a scope and its
+grants. It can start from a resource, a request or a task read through a
+connector ([ADR 0011](0011-connector-hub.md)). A thread is not a task: Leyline
+has no task list of its own ([glossary](../glossary.md#thread)).
+Incoming text can suggest a thread, but cannot start one or grant anything.
 
-Several pieces of work can run at once, and the app shows which are running,
+Several threads can run at once, and the app shows which are running,
 waiting or finished. **Only one at a time can change a given resource.** This
 cannot detect every dependency between resources. No resource class has extra
 protection: every planned or delegated change follows the same rules.
@@ -36,7 +37,7 @@ The user chooses the stage:
 | 3. Approved plan | proposes steps, and the executor runs the steps that the user approved ([Plans](#plans)) |
 | 4. Delegated work | solves a problem on its own, within limits that the user approved at the start ([Delegated work](#delegated-work)) |
 
-- These are steps for one piece of work, not separate work modes or a task queue. The user can start at any stage, and go back or stop at any time. No stage needs an earlier one.
+- These are steps within one thread, not separate work modes or a task queue. The user can start at any stage, and go back or stop at any time. No stage needs an earlier one.
 - **Claude never moves to a higher stage or widens its scope by itself.** It can only suggest it in the conversation.
 - Going back ends the access of the higher stage. A step that is already running may finish.
 - **Claude never types in the user's terminal, at any stage.** Only the user can insert a command that Claude suggests ([below](#inserting-a-suggested-command)).
@@ -61,7 +62,7 @@ does Claude see that one terminal ([ADR 0012](0012-shared-views.md)).
 - **This is the user's check.** Leyline cannot find secrets on the screen reliably, and the question does not make sharing safe.
 
 Other resources are added separately. The scope is always visible, and the user can withdraw it at any
-time. Like every grant, it ends with the work, **after 8 hours at most**. The
+time. Like every grant, it ends with the thread, **after 8 hours at most**. The
 click never approves a change, emergency access or an unconfirmed identity.
 
 To change something, Claude proposes **Take over and fix**. One screen shows
@@ -90,7 +91,7 @@ Enter.** Leyline never reads a command from the conversation's display.
 
 ### Working without the user
 
-There are no work modes. In any conversation, the user can choose **Keep
+There are no work modes. In any thread, the user can choose **Keep
 working without me**, for 2 hours by default and 8 at most. It never extends a
 grant or a plan, **never approves a change and never starts a delegation**. The
 user can end it at any time. Delegated work does not need it: its own approval
@@ -99,7 +100,7 @@ These rules apply to both:
 
 - Claude can open tabs for resources in its grant or delegation, if no choice or confirmation is needed. **A person always opens a new RDP connection**, because it can disconnect someone else. Claude never chooses an account, confirms an identity or logs in to a web panel. The user can log in to the panels before leaving.
 - **Changes still need an approved plan or a delegation.** The user can approve one before leaving. Destructive steps of a plan, and destructive actions that are recognised in delegated work, always wait for the user.
-- When Claude needs a person, the question or plan **waits in the same conversation**, with a notification. There is no separate task board. Claude can continue with other parts of the same work, but can be wrong about what is independent. Two pieces of work still cannot change the same resource at the same time.
+- When Claude needs a person, the question or plan **waits in the same thread**, with a notification. There is no separate task board. Claude can continue with other parts of the same thread, but can be wrong about what is independent. Two threads still cannot change the same resource at the same time.
 - **No answer is never approval.** After an answer, Leyline checks the state again. If something has changed or the approval has expired, a new one is needed.
 - At its time limit, no new step, action, read or connection starts under it. A step that is already running may finish. The computer, Leyline and the session must stay on. Limits on the subscription are in [ADR 0005](0005-claude-code-sessions.md).
 
@@ -124,8 +125,8 @@ Every device call names one resource. A plan or a delegation covers one space.
 
 ### Reads
 
-- A read grant names resources and tools. It ends with the work, **after 8 hours at most**, and can be revoked at any time. **SSH diagnosis is included only for the resources for which the user chose it**, for example with **Ask Claude for help**.
-- The user chooses the resources at the start, and Leyline suggests those related to the work. If Claude needs another one, it asks with a short reason, and **the user adds it with one click in the native UI**, which shows whether diagnosis is included. Other work goes on in the meantime. Claude cannot add one itself.
+- A read grant names resources and tools. It ends with the thread, **after 8 hours at most**, and can be revoked at any time. **SSH diagnosis is included only for the resources for which the user chose it**, for example with **Ask Claude for help**.
+- The user chooses the resources at the start, and Leyline suggests those related to the thread. If Claude needs another one, it asks with a short reason, and **the user adds it with one click in the native UI**, which shows whether diagnosis is included. Other work goes on in the meantime. Claude cannot add one itself.
 - Exploring a new space has its own grant, for chosen data, starting points and scan limits ([ADR 0017](0017-adding-and-exploring-spaces.md)). It gives no access to the devices that are found.
 - A grant for a resource behind a jump host lets its connections pass through that host, after the user's confirmation ([ADR 0008](0008-sessions-and-routes.md)). It allows no commands on the jump host.
 - **Reviewed reads** are typed tools that build a fixed command from validated arguments, for example the state of a service. They are limited in time and output. Leyline includes a catalogue. Users can add reads **locally** after reviewing the template and its arguments, and testing it. Claude can suggest one. Workspace data can never add or change one.
@@ -146,7 +147,7 @@ convenience here, not a boundary. These controls reduce the risk:
 - Leyline refuses commands in which it recognises a change to shell startup files, `BASH_ENV` or the `sudo` configuration, or a new definition of `sudo`. **This is best effort:** a command can hide such a change, and a harmless command can be refused.
 - A command that is meant to change something belongs in a plan or in delegated work. **So does every command that uses `sudo`**, even one that only reads or needs no password. In delegated work, the user must also have allowed passwordless `sudo`. Claude can put several such reads in one short plan, so the user sees every exact command and approves them together.
 - Leyline never uses a password for `sudo` in diagnosis, and refuses commands in which it recognises `sudo`, `su` or `doas`. **This is best effort:** a script can still run them, for example with `NOPASSWD`. Only the server can prevent that, for example with a separate account without `sudo` rights.
-- A read grant never selects emergency access. If a person chooses it for this work, they confirm each new connection ([ADR 0004](0004-secrets.md)).
+- A read grant never selects emergency access. If a person chooses it for this thread, they confirm each new connection ([ADR 0004](0004-secrets.md)).
 - A model without a tested equivalent of the classifier does not get this tool.
 
 ### Plans
@@ -196,7 +197,7 @@ Claude's control of tabs stops. An action that is already running may finish.
 
 - Claude can make changes within the limits **without approval of each plan**. Every action is **shown live, with the target and the full command or call, or the tab and the click or key, and logged before it runs** under the [audit](#audit) rules. Stop and take-over are always available. Stop cannot undo an action, may not end a command that already runs on the host, and can leave a change half done.
 - Before each connection and action, the core checks it against the delegation, and makes the route, peer, identity, account and binding checks that apply to it today. If a check fails, the action does not run. A required VPN peer that cannot be confirmed blocks it ([ADR 0008](0008-sessions-and-routes.md)). After one rejected login, that access stops until the user decides. Another login needs a new approval.
-- **Only one piece of work can change a resource at a time.** A delegation holds each of its resources until it ends, for every shell and the CLI. Other pieces of work can still read them. This does not stop people or other programs from changing them.
+- **Only one thread can change a resource at a time.** A delegation holds each of its resources until it ends, for every shell and the CLI. Other threads can still read them. This does not stop people or other programs from changing them.
 - If the outcome of a write is uncertain, Leyline reconnects once and Claude reads the state ([below](#when-the-outcome-of-a-write-is-uncertain)). **Leyline never retries a write automatically.**
 - Leyline refuses commands in which it recognises a change to shell startup files, `BASH_ENV` or the `sudo` configuration, or a new definition of `sudo`, as in diagnosis. **This is best effort.**
 - Limits on the subscription apply: at 95%, delegated work stops safely, as work without the user does ([ADR 0005](0005-claude-code-sessions.md)).

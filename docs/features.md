@@ -51,7 +51,7 @@ or documentation. Nothing here comes from decompiling.
 | | Readable diff, conflict handling | Check | Phase 2 |
 | | Server product | Not researched | Non-goal |
 | Knowledge | Simple Markdown notepad, with search and links to resources | Check | Phase 3 |
-| | Space overview, opened from the tree: the front page (`notes/README.md`), notes, procedures, warnings, recent history and running work with Claude; a location's overview is narrowed to it | Not researched | Phase 3; work with Claude appears from phase 4 |
+| | Space overview, opened from the tree: the front page (`notes/README.md`), notes, procedures, warnings, recent history and running threads with Claude; a location's overview is narrowed to it | Not researched | Phase 3; threads with Claude appear from phase 4 |
 | | Turn text from a note into an existing field | Not researched | Phase 3 |
 | | Local ideas for new fields, never sent automatically | Not researched | Phase 3 |
 | | Wiki, or synchronising notes with other applications | Not researched | Out of scope |
@@ -85,7 +85,7 @@ or documentation. Nothing here comes from decompiling.
 | | See the open web panel, console and RDP tabs in scope, without sending every frame | Not found | Phase 4, if prototype 10 passes |
 | | Suggest a tab to open | Not found | Phase 4 |
 | | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
-| | Several pieces of work, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
+| | Several threads, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |
 | | Control RDP in an approved plan | Not found | Phase 5, if its own tests in prototype 10 pass |
 | | Control web panels, consoles and RDP in delegated work | Not found | After delegated work, each method after its own tests in prototype 10 |

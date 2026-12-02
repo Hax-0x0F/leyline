@@ -63,7 +63,7 @@ A vault, a VPN and a task tracker are all optional.
 The manual version comes first, with RouterOS as its only device source. Other
 sources are added later, and also work without Claude. For Claude, one grant
 covers the chosen data, starting points and scan limits. It ends with the
-work, **after 8 hours at most**, and can be revoked at any time. It gives no
+thread, **after 8 hours at most**, and can be revoked at any time. It gives no
 access to the devices that are found.
 
 ### Scans

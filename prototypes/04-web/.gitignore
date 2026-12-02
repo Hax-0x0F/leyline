@@ -1,0 +1,4 @@
+# SwiftPM build output and the app bundles that run.sh assembles.
+.build/
+.swiftpm/
+Package.resolved

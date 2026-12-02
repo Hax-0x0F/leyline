@@ -21,13 +21,17 @@ uvx --quiet codespell@2.4.3
 step "Neutrality, boundaries and links"
 uv run --quiet scripts/test_check_repo.py
 uv run --quiet scripts/check_repo.py
+step "Optional HIG download"
+uv run --quiet scripts/test_fetch_apple_hig.py
 step "Schema examples"
 uv run --quiet scripts/validate_schema.py
 
 # The secret scan needs a separate program. CI always runs it.
 step "Secrets"
 if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks dir . --no-banner --redact
+  # The folder scan also reads Git-ignored files. Its config skips only the
+  # downloaded HIG copy; the history scan uses the default rules.
+  gitleaks dir . --no-banner --redact --config scripts/gitleaks-dir.toml
   gitleaks git . --no-banner --redact --log-opts=HEAD
 elif [ "${CI:-}" = true ]; then
   echo "gitleaks is required in CI" >&2

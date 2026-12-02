@@ -1,0 +1,10 @@
+# Used only by `gitleaks dir` in scripts/check.sh. That scan also reads files
+# that Git ignores, so it skips the optional copy that
+# scripts/fetch_apple_hig.py downloads. That copy is third-party data, not
+# part of the repo, and check_skills.py fails if any of it is tracked.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Optional downloaded HIG copy, ignored by Git"
+paths = ['''^\.claude/skills/leyline-apple-hig/''']

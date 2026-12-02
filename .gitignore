@@ -31,3 +31,6 @@ __pycache__/
 *.key
 *.log
 .claude/settings.local.json
+
+# --- Optional local copy from scripts/fetch_apple_hig.py (docs/agent-kit.md) ---
+/.claude/skills/leyline-apple-hig/

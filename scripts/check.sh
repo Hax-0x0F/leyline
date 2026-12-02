@@ -1,6 +1,7 @@
 #!/bin/sh
 # Every check that must pass before a task is finished. CI runs this file.
-# Needs uv and Node.js. The linters are pinned here and nowhere else.
+# Needs uv, Node.js and Rust (rustup). The linters are pinned here and nowhere
+# else; the Rust version is pinned in core/rust-toolchain.toml.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -30,6 +31,34 @@ uv run --quiet scripts/check_skills.py
 uv run --quiet scripts/test_fetch_apple_hig.py
 step "Schema examples"
 uv run --quiet scripts/validate_schema.py
+
+step "Rust"
+# rustup reads core/rust-toolchain.toml in core/. Other installs must match it.
+want="$(sed -n 's/^channel = "\(.*\)"$/\1/p' core/rust-toolchain.toml)"
+have="$(cd core && rustc --version | cut -d ' ' -f 2)"
+if [ "$have" != "$want" ]; then
+  echo "Rust $want is needed (core/rust-toolchain.toml), but rustc is $have." >&2
+  echo "With rustup installed, the right version is chosen in core/ by itself." >&2
+  exit 1
+fi
+(
+  cd core
+  cargo fmt --all --check
+  cargo clippy --locked --workspace --all-targets -- -D warnings
+  cargo test --locked --workspace
+)
+
+# Licences of Rust dependencies must be compatible with GPL-3.0-or-later
+# (ADR 0014). cargo-deny is a separate program. CI always runs it.
+step "Rust dependency licences"
+if command -v cargo-deny >/dev/null 2>&1; then
+  (cd core && cargo-deny --locked check licenses bans sources)
+elif [ "${CI:-}" = true ]; then
+  echo "cargo-deny is required in CI" >&2
+  exit 1
+else
+  echo "SKIPPED: cargo-deny is not installed"
+fi
 
 # The secret scan needs a separate program. CI always runs it.
 step "Secrets"

@@ -141,6 +141,27 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a secret. A missing secret is a missing reference, never a placeholder value.
 - **ADR:** [0004](adr/0004-secrets.md#references)
 
+### Vault alias
+
+- **PL:** undecided. Candidates: *Alias sejfu*, which keeps the technical word, and *Nazwa sejfu*, which reads more plainly.
+- **Is:** a short name in shared data for a KeePassXC database or a Vaultwarden vault. Each person maps it locally to a file, or to a server and an account.
+- **Is not:** a path, a server address or a secret. Shared data never holds those.
+- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
+### Automatic lock
+
+- **PL:** undecided. Candidates: *Automatyczna blokada* and *Blokowanie automatyczne*.
+- **Is:** Leyline locking its vaults by itself: after a time without a vault read, when the screen locks or the person logs out, and when the computer sleeps. Open sessions continue.
+- **Is not:** closing sessions, or locking the vault's own application.
+- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
+### Quick unlock
+
+- **PL:** undecided. Candidates: *Szybkie odblokowanie*, and *Odblokowanie odciskiem palca*, which names the method.
+- **Is:** unlocking Leyline's vaults with Touch ID on macOS or a fingerprint on Linux, with a key kept in the system keychain behind biometrics. A direction that is not designed yet.
+- **Is not:** a way to skip a vault's password the first time, or a way for Claude to unlock anything.
+- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
 ### Connector
 
 - **PL:** Konektor (in use)

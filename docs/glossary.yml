@@ -33,6 +33,9 @@ terms:
   - {id: emergency-access, en: Emergency access, pl: Dostęp awaryjny, status: in-use}
   - {id: vault, en: Vault, pl: Sejf, status: in-use}
   - {id: secret-reference, en: Secret reference, pl: Odwołanie do sekretu, status: decided}
+  - {id: vault-alias, en: Vault alias, pl: null, status: undecided, candidates: [Alias sejfu, Nazwa sejfu]}
+  - {id: automatic-lock, en: Automatic lock, pl: null, status: undecided, candidates: [Automatyczna blokada, Blokowanie automatyczne]}
+  - {id: quick-unlock, en: Quick unlock, pl: null, status: undecided, candidates: [Szybkie odblokowanie, Odblokowanie odciskiem palca]}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
   - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
   - {id: tab-group, en: Tab group, pl: Grupa kart, status: decided}

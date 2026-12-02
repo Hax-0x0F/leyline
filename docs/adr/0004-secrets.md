@@ -245,6 +245,27 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 - A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent, as described in [Web logins](#web-logins). A route or peer check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.
 
+## Decided on 2026-12-02; not built yet
+
+The maintainer decided these while the core's secrets were planned. Nothing
+here is built yet.
+
+- **Vaultwarden references** can name an optional vault alias, which each person maps locally to a server and an account, so a team can use more than one server or account.
+- **Fields:** only a password and protected or hidden fields are read as secrets. Notes, TOTP codes and plain visible fields are refused. A user name is only compared, never sent as a secret.
+- **A self-signed Vaultwarden server:** each person chooses a CA file locally for each vault. It is given only to `bw`, through `NODE_EXTRA_CA_CERTS`. This answers the open question in [Vaultwarden](#vaultwarden).
+- **The `bw` program** is a path in Leyline's settings, with the Homebrew path suggested. Leyline keeps no hash of it, so updates need no action. Refusing a file that other users can write, and showing the `bw` version in the settings, are proposed and wait for confirmation.
+- **One helper process for each vault.** The KDBX helper ends after each read: it opens the database for one request and exits. keepass-rs is used at one exact version, and its known risks are documented. Where the KDBX key is kept between reads, and whether the picker may keep entry names, user names and ids (never values) while the vault is unlocked, are still open.
+- **Locking:** vaults lock after 15 minutes without a vault read (a setting), when the screen locks or the person logs out, and when the computer sleeps. Open sessions continue.
+- **Quick unlock is a direction, not a design:** unlocking with Touch ID on macOS and with a fingerprint (fprintd) on Linux, with a key kept in the Keychain or Secret Service behind biometrics. It needs its own design and tests, and support on Linux must be checked first.
+- **After a rejected login, the stop is kept on this computer.** After a restart, nothing tries again by itself: not a reconnect, a background read, a connector or Claude. A person's click is a new attempt, and clears the stop.
+- **Emergency access with a personal login:** Leyline remembers both the slot name and the vault item it pointed to. If either matches, the limits stay. An emergency account is recognised for its resource only, as [Emergency access](#emergency-access) says.
+- **Local state,** such as choices, bindings and emergency marks, is stored in the platform's keychain: the Keychain on macOS, and Secret Service or KWallet on Linux. It is never a plain file. It holds no secret values.
+- **A login that is inherited from a level that cannot be read** stops auto, and the picker opens.
+- **Confirming a binding and the first use on a target** are one screen and one click.
+- **User names are compared exactly,** with case, for example between a shared login and a vault item.
+- **A typed password** is passed from the shell to the core at once, and the shell clears what it can. The core holds it in memory only. This is best effort, and the [threat model](../threat-model.md) says so.
+- **For development:** tests use small synthetic KDBX files committed with obviously fake passwords and how to make them again. `zlib-rs`, which keepass-rs needs, is allowed as a single crate exception under the Zlib licence, with the reason next to it.
+
 ## Consequences
 
 A shared account does not show in the device's log who used it. Personal keys

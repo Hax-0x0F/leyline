@@ -6,13 +6,25 @@
 //! of the wrong kind, a frame nobody asked for, a helper that ends mid-frame
 //! or stops answering) breaks the channel: the helper is stopped, and every
 //! later request is [`ChannelError::Unavailable`], never a missing item.
+//!
+//! **Bounded:** the reader thread holds at most one unread frame, and then
+//! waits, so a helper that writes frames nobody asked for cannot grow the
+//! app's memory; the next request or [`HelperChannel::check_idle`] finds
+//! the frame and breaks the channel.
+//!
+//! **Stopping never waits for a request:** a [`Stopper`] kills the helper
+//! from any thread while a request is in progress, and that request then
+//! ends as [`ChannelError::Unavailable`]. Locking uses it, so a slow unlock
+//! or search never delays a lock.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -67,11 +79,65 @@ impl fmt::Debug for Reply {
     }
 }
 
+type FrameResult = Result<Frame, ProtocolError>;
+
+/// The helper process, shared by its channel and its [`Stopper`]s.
+#[derive(Default)]
+struct Process {
+    child: Mutex<Option<Child>>,
+    stopped: AtomicBool,
+}
+
+impl Process {
+    fn kill(&self) {
+        let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(child) = child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Stops one helper from any thread, without waiting for a request in
+/// progress. Cheap to clone.
+#[derive(Clone)]
+pub struct Stopper {
+    process: Arc<Process>,
+    wake: SyncSender<FrameResult>,
+}
+
+impl fmt::Debug for Stopper {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Stopper")
+            .field("stopped", &self.is_stopped())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Stopper {
+    /// Kills the helper. A request in progress ends as
+    /// [`ChannelError::Unavailable`], and so does every later one.
+    pub fn stop(&self) {
+        self.process.stopped.store(true, Ordering::SeqCst);
+        self.process.kill();
+        // Wake a request waiting for a frame. If a frame is already
+        // waiting, the request takes it and then sees the stop.
+        let _ = self.wake.try_send(Err(ProtocolError::Closed));
+    }
+
+    /// Whether [`Stopper::stop`] was called.
+    #[must_use]
+    pub fn is_stopped(&self) -> bool {
+        self.process.stopped.load(Ordering::SeqCst)
+    }
+}
+
 /// A channel to one helper.
 pub struct HelperChannel {
-    child: Option<Child>,
+    process: Arc<Process>,
+    wake: SyncSender<FrameResult>,
     writer: Box<dyn Write + Send>,
-    frames: Receiver<Result<Frame, ProtocolError>>,
+    frames: Receiver<FrameResult>,
     next_id: u64,
     value_target: TargetId,
     deadline: Duration,
@@ -113,8 +179,12 @@ pub fn start_vault_helper(
         let _ = child.wait();
         return Err(ChannelError::Unavailable(ProtocolError::Closed));
     };
-    let mut channel = HelperChannel::over(stdout, stdin, value_target, deadline);
-    channel.child = Some(child);
+    let channel = HelperChannel::over(stdout, stdin, value_target, deadline);
+    *channel
+        .process
+        .child
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(child);
     Ok(channel)
 }
 
@@ -133,7 +203,9 @@ impl HelperChannel {
         value_target: TargetId,
         deadline: Duration,
     ) -> HelperChannel {
-        let (send, frames) = mpsc::channel();
+        // One unread frame at most; then the reader thread waits.
+        let (send, frames) = mpsc::sync_channel(1);
+        let wake = send.clone();
         let mut reader = reader;
         thread::spawn(move || {
             loop {
@@ -145,7 +217,8 @@ impl HelperChannel {
             }
         });
         HelperChannel {
-            child: None,
+            process: Arc::new(Process::default()),
+            wake,
             writer: Box::new(writer),
             frames,
             next_id: 1,
@@ -155,23 +228,62 @@ impl HelperChannel {
         }
     }
 
-    /// Whether the channel was broken.
+    /// Whether the channel was broken or stopped.
     #[must_use]
     pub fn is_broken(&self) -> bool {
-        self.broken.is_some()
+        self.broken.is_some() || self.process.stopped.load(Ordering::SeqCst)
+    }
+
+    /// A handle that stops this helper from another thread.
+    #[must_use]
+    pub fn stopper(&self) -> Stopper {
+        Stopper {
+            process: Arc::clone(&self.process),
+            wake: self.wake.clone(),
+        }
+    }
+
+    /// Changes the deadline of later requests.
+    pub fn set_deadline(&mut self, deadline: Duration) {
+        self.deadline = deadline;
+    }
+
+    /// Between requests: breaks the channel if the helper sent a frame
+    /// nobody asked for, or ended. Returns whether the channel is still
+    /// usable.
+    pub fn check_idle(&mut self) -> bool {
+        if self.is_broken() {
+            return false;
+        }
+        match self.frames.try_recv() {
+            Err(TryRecvError::Empty) => true,
+            Ok(Ok(_)) => {
+                self.fail(ProtocolError::Unexpected);
+                false
+            }
+            Ok(Err(e)) => {
+                self.fail(e);
+                false
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.fail(ProtocolError::Closed);
+                false
+            }
+        }
     }
 
     fn fail(&mut self, error: ProtocolError) -> ChannelError {
         self.broken.get_or_insert(error);
-        if let Some(child) = &mut self.child {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.process.kill();
         ChannelError::Unavailable(error)
     }
 
     fn next_frame(&mut self) -> Result<Frame, ChannelError> {
-        match self.frames.recv_timeout(self.deadline) {
+        let frame = self.frames.recv_timeout(self.deadline);
+        if self.process.stopped.load(Ordering::SeqCst) {
+            return Err(self.fail(ProtocolError::Closed));
+        }
+        match frame {
             Ok(Ok(frame)) => Ok(frame),
             Ok(Err(e)) => Err(self.fail(e)),
             Err(RecvTimeoutError::Timeout) => {
@@ -188,6 +300,9 @@ impl HelperChannel {
     ///
     /// See [`ChannelError`].
     pub fn request(&mut self, op: Op, value: Option<Delivery>) -> Result<Reply, ChannelError> {
+        if self.broken.is_none() && self.process.stopped.load(Ordering::SeqCst) {
+            self.fail(ProtocolError::Closed);
+        }
         if let Some(e) = self.broken {
             if let Some(d) = value {
                 let _ = d.cancel();
@@ -269,7 +384,13 @@ impl HelperChannel {
     pub fn expect_end(&mut self) -> Result<(), ChannelError> {
         match self.frames.recv_timeout(self.deadline) {
             Ok(Err(ProtocolError::Closed)) | Err(RecvTimeoutError::Disconnected) => {
-                if let Some(child) = &mut self.child {
+                if let Some(child) = self
+                    .process
+                    .child
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_mut()
+                {
                     let _ = child.wait();
                 }
                 self.broken = Some(ProtocolError::Closed);
@@ -286,9 +407,6 @@ impl HelperChannel {
 
 impl Drop for HelperChannel {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.child {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.process.kill();
     }
 }

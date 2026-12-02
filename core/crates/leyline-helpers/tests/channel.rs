@@ -7,6 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use leyline_helpers::{ChannelError, HelperChannel};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId};
 use leyline_vault_protocol::{
     ItemState, KIND_META, KIND_VALUE, Op, Outcome, ProtocolError, Request, Response, VaultRef,
@@ -252,4 +254,79 @@ fn the_helper_environment_holds_nothing_of_the_parent() {
         leyline_helpers::helper_env(),
         vec![("PATH".into(), "/usr/bin:/bin".into())]
     );
+}
+
+#[test]
+fn a_flooding_helper_cannot_grow_memory_and_breaks_the_channel() {
+    // Review S4: between requests nobody reads; the reader must wait after
+    // one unread frame instead of buffering every frame the helper writes.
+    let written = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&written);
+    let mut ch = channel(Duration::from_secs(5), move |mut s| {
+        let frame = raw(KIND_META, &vec![b'x'; 512 * 1024]);
+        for _ in 0..64 {
+            if s.write_all(&frame).is_err() {
+                return;
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    thread::sleep(Duration::from_millis(500));
+    let held = written.load(Ordering::SeqCst);
+    assert!(held <= 4, "{held} frames of 512 KiB were taken in");
+    // Found while idle: the channel breaks, so the vault locks.
+    assert!(!ch.check_idle());
+    assert_unavailable(ch.request(read_op(), None), ProtocolError::Unexpected);
+}
+
+#[test]
+fn check_idle_keeps_a_quiet_channel() {
+    let mut ch = channel(Duration::from_secs(5), |s| {
+        thread::sleep(Duration::from_millis(300));
+        drop(s);
+    });
+    assert!(ch.check_idle());
+}
+
+#[test]
+fn a_stopper_ends_a_request_in_progress_at_once() {
+    // Review S2: locking must not wait for a slow request. The helper never
+    // answers; the deadline is long.
+    let mut ch = channel(Duration::from_secs(60), |s| {
+        thread::sleep(Duration::from_secs(5));
+        drop(s);
+    });
+    let stopper = ch.stopper();
+    let waiter = thread::spawn(move || {
+        let start = Instant::now();
+        let result = ch.request(read_op(), None);
+        (result.map(|_| ()), start.elapsed(), ch)
+    });
+    thread::sleep(Duration::from_millis(200));
+    stopper.stop();
+    let (result, took, mut ch) = waiter.join().expect("join");
+    assert_eq!(result, Err(ChannelError::Unavailable(ProtocolError::Closed)));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert!(stopper.is_stopped());
+    assert!(ch.is_broken());
+    assert_unavailable(ch.request(read_op(), None), ProtocolError::Closed);
+}
+
+#[test]
+fn a_stopper_kills_a_real_helper_process() {
+    let mut ch = leyline_helpers::start_vault_helper(
+        // Reads its input and writes nothing until it ends.
+        std::path::Path::new("/usr/bin/tail"),
+        TARGET,
+        Duration::from_secs(60),
+    )
+    .expect("start");
+    let stopper = ch.stopper();
+    let waiter = thread::spawn(move || ch.request(Op::BwStatus, None).map(|_| ()));
+    thread::sleep(Duration::from_millis(200));
+    let start = Instant::now();
+    stopper.stop();
+    let result = waiter.join().expect("join");
+    assert!(matches!(result, Err(ChannelError::Unavailable(_))), "{result:?}");
+    assert!(start.elapsed() < Duration::from_secs(2));
 }

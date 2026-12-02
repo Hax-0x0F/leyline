@@ -7,3 +7,7 @@ rules:
     check-keys: false
   comments:
     min-spaces-from-content: 1
+# The optional copy from scripts/fetch_apple_hig.py is third-party data that
+# Git ignores (docs/agent-kit.md).
+ignore: |
+  /.claude/skills/leyline-apple-hig/

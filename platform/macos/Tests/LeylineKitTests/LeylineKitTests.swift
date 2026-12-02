@@ -187,11 +187,15 @@ func openExample() throws -> OpenWorkspace {
     @Test func paletteMatchesEveryWord() throws {
         let workspace = try openExample()
         let query = "check vpn"
-        #expect(PaletteRanking.searchTerm(query) == "check")
+        #expect(PaletteRanking.searchTerm(query) == "check vpn")
         let items = PaletteRanking.rank(workspace.search(query: PaletteRanking.searchTerm(query), limit: 500).hits, query: query)
         #expect(items.first?.target == .document(path: "procedures/check-vpn-tunnel.md"))
-        #expect(items.allSatisfy { TreeFilter.fold(($0.hit.name ?? "") + $0.hit.text).contains("vpn") })
-        #expect(PaletteRanking.searchTerm("router01") == "router01")
+        #expect(PaletteRanking.searchTerm("  router01 ") == "router01")
+        // Too many different words are told apart from no match.
+        let many = (0...Int(maxSearchWords())).map { "w\($0)" }.joined(separator: " ")
+        let refused = workspace.search(query: PaletteRanking.searchTerm(many), limit: 10)
+        #expect(refused.tooManyWords && refused.hits.isEmpty)
+        #expect(!workspace.search(query: "check vpn", limit: 10).tooManyWords)
     }
 
     @Test func palettePrefersAPrefixOverText() throws {
@@ -279,7 +283,7 @@ func openExample() throws -> OpenWorkspace {
 
 @Suite struct PolishSearchTests {
     @Test func aWordWithDiacriticsIsSentAsTyped() throws {
-        #expect(PaletteRanking.searchTerm("zażółć jaźń") == "zażółć")
+        #expect(PaletteRanking.searchTerm("zażółć jaźń") == "zażółć jaźń")
         #expect(PaletteRanking.searchTerm("  router01  ") == "router01")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-pl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

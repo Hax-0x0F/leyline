@@ -14,6 +14,7 @@ program or reads a secret.
 | Call | Returns |
 |---|---|
 | `default_limits()` | the core's limits for untrusted workspaces |
+| `max_search_words()` | how many different words a search query may have |
 | `open_workspace(path, limits)` | an `OpenWorkspace`, read and checked once; fails only if the folder cannot be opened |
 | `info()` | the folder, and the id and name from `leyline.yml` |
 | `report()` | every problem of the check, with totals |
@@ -50,8 +51,8 @@ program or reads a secret.
   its resources.
 - **Search** is the core's: every word of the query must be found in the
   same file ([core search](../../README.md#search)). A query with more than
-  the core's 32 different words finds nothing; `SearchOutcome` has no field
-  for that reason yet, because adding one changes the Swift bindings.
+  the core's different words (`max_search_words()`, 32) finds nothing, and
+  `SearchOutcome.too_many_words` says so.
 - **Inherited values** are the core's `Resolved<T>`, mapped to one enum per
   field (`ResolvedHost`, `ResolvedPort`, `ResolvedRoute`, `ResolvedLogin`),
   because UniFFI does not export generic types.

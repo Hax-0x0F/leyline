@@ -15,6 +15,29 @@ fn fixture(name: &str) -> Workspace {
     Workspace::open(&path, &Limits::default()).expect("open fixture")
 }
 
+/// A workspace in a temporary folder with one space and the given files.
+fn temp_workspace(files: &[(&str, &str)]) -> (tempfile::TempDir, Workspace) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut all = vec![
+        (
+            "leyline.yml",
+            "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-0000000000a1\nname: T\n",
+        ),
+        (
+            "spaces/s/space.yml",
+            "schema: leyline/v0\nkind: space\nid: eeeeeeee-0000-4000-8000-0000000000a2\nname: S\n",
+        ),
+    ];
+    all.extend_from_slice(files);
+    for (path, text) in all {
+        let file = dir.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).expect("folder");
+        std::fs::write(file, text).expect("write");
+    }
+    let workspace = Workspace::open(dir.path(), &Limits::default()).expect("open");
+    (dir, workspace)
+}
+
 fn paths<'a>(documents: impl IntoIterator<Item = &'a leyline_core::Document>) -> Vec<&'a str> {
     documents.into_iter().map(|d| d.path.as_str()).collect()
 }
@@ -544,6 +567,18 @@ fn a_query_has_at_most_32_different_words() {
     let at_limit = workspace.search(&words(32), 200);
     assert!(!at_limit.too_many_words);
     assert_eq!(at_limit.matches.len(), 0);
+    // A note that has all 32 words is found: the limit searches every one.
+    let (_dir, temp) = temp_workspace(&[(
+        "spaces/s/notes/words.md",
+        &format!(
+            "# Words\n\n{}\n",
+            words(32).split(' ').rev().collect::<Vec<_>>().join(" ")
+        ),
+    )]);
+    let found = temp.search(&words(32), 200);
+    assert!(!found.too_many_words);
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].file, "spaces/s/notes/words.md");
     // 33 different words: nothing is searched, and the results say why.
     let over = workspace.search(&words(33), 200);
     assert!(over.too_many_words);
@@ -569,4 +604,32 @@ fn several_words_respect_the_result_limit() {
     assert_eq!(one.matches.len(), 1);
     assert!(one.truncated);
     assert_eq!(one.matches[0], all.matches[0]);
+}
+
+#[test]
+fn lines_are_counted_the_same_for_cr_only_files() {
+    let (_dir, workspace) = temp_workspace(&[
+        ("spaces/s/notes/cr.md", "# Mac\r\r## Second\rfind-me here\r"),
+        (
+            "spaces/s/notes/lf.md",
+            "# Unix\n\n## Second\nfind-me here\n",
+        ),
+    ]);
+    let results = workspace.search("find-me", 10);
+    let line = |file: &str| {
+        results
+            .matches
+            .iter()
+            .find(|m| m.file == file)
+            .and_then(|m| m.line)
+    };
+    assert_eq!(line("spaces/s/notes/cr.md"), Some(4));
+    assert_eq!(line("spaces/s/notes/lf.md"), Some(4));
+    assert_eq!(
+        workspace
+            .document("spaces/s/notes/cr.md")
+            .expect("note")
+            .title(),
+        "Mac"
+    );
 }

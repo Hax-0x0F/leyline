@@ -35,6 +35,14 @@ pub fn default_limits() -> WorkspaceLimits {
     WorkspaceLimits::from(&leyline_core::Limits::default())
 }
 
+/// How many different words a search query may have; a longer one finds
+/// nothing and sets `SearchOutcome::too_many_words`.
+#[uniffi::export]
+#[must_use]
+pub fn max_search_words() -> u32 {
+    u32::try_from(leyline_core::MAX_WORDS).unwrap_or(u32::MAX)
+}
+
 /// Reads the workspace folder at `path` within `limits`, and checks it.
 ///
 /// A workspace with problems still opens: the problems are in

@@ -1010,6 +1010,9 @@ pub struct SearchOutcome {
     pub hits: Vec<SearchHit>,
     /// Whether more matches were found than the limit allowed.
     pub truncated: bool,
+    /// Whether the query had more different words than the core searches
+    /// (`max_search_words()`), so nothing was searched.
+    pub too_many_words: bool,
 }
 
 // ---------------------------------------------------------------------------

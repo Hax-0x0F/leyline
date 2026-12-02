@@ -3413,6 +3413,22 @@
         }
       }
     },
+    "Too many words: use at most %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many words: use at most %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za dużo słów: użyj najwyżej %lld"
+          }
+        }
+      }
+    },
     "Type a name, address, id or words from a note.": {
       "localizations": {
         "en": {

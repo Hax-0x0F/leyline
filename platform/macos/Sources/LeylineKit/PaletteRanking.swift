@@ -54,27 +54,15 @@ public enum PaletteRanking {
         TreeFilter.fold(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
     }
 
-    /// What to ask the core for. Its search finds one piece of text, so for a
-    /// query of several words it gets the longest word, and `rank` keeps the
-    /// matches that have every word. The word is sent as typed, not folded:
-    /// the core ignores case but not diacritics, so `zazolc` would not find
-    /// "Zażółć".
+    /// What to ask the core for: the whole query, as typed. The core finds
+    /// the files that have every word, ignoring case but not diacritics, so
+    /// `zazolc` would not find "Zażółć". More than `maxSearchWords()`
+    /// different words find nothing (`SearchOutcome.tooManyWords`).
     public static func searchTerm(_ query: String) -> String {
-        let typed = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard typed.count > 1 else { return query.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return typed.max { $0.count < $1.count } ?? query
-    }
-
-    /// Whether a match has every word of the query, in its name or the text
-    /// that matched.
-    static func hasEveryWord(_ hit: SearchHit, _ words: [String]) -> Bool {
-        let text = TreeFilter.fold([hit.name ?? "", hit.text].joined(separator: " "))
-        return words.allSatisfy { text.contains($0) }
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public static func rank(_ hits: [SearchHit], query: String) -> [PaletteItem] {
-        let all = words(query)
-        let hits = all.count > 1 ? hits.filter { hasEveryWord($0, all) } : hits
         var best: [OpenTarget: PaletteItem] = [:]
         var order: [OpenTarget] = []
         for hit in hits {

@@ -40,7 +40,7 @@ pub(crate) fn front_matter(text: &str) -> Option<Split<'_>> {
 pub(crate) fn headings(text: &str) -> Vec<String> {
     let mut fence: Option<&str> = None;
     let mut out = Vec::new();
-    for line in text.lines() {
+    for line in markdown_lines(text) {
         let trimmed = line.trim_start();
         for marker in ["```", "~~~"] {
             if trimmed.starts_with(marker) {
@@ -104,7 +104,7 @@ fn heading_text(rest: &str) -> &str {
 
 /// The lines of a text, ended by `\n`, `\r\n` or a bare `\r`, as `CommonMark`
 /// reads them.
-fn markdown_lines(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn markdown_lines(text: &str) -> impl Iterator<Item = &str> {
     text.split('\n')
         .flat_map(|line| line.strip_suffix('\r').unwrap_or(line).split('\r'))
 }
@@ -204,5 +204,10 @@ mod tests {
     fn finds_headings_outside_code() {
         let text = "## Steps\n```\n## Not a heading\n```\n## Rollback ##\n### Deeper\n";
         assert_eq!(headings(text), vec!["Steps", "Rollback"]);
+        // A file with bare CR line ends has the same headings.
+        assert_eq!(
+            headings("# T\r\r## Steps\rtext\r## Rollback\r"),
+            vec!["Steps", "Rollback"]
+        );
     }
 }

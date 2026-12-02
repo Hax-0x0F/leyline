@@ -155,6 +155,7 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
             guard !Task.isCancelled, current == self.generation else { return }
             var all: [Row] = []
             var truncated = false
+            let tooMany = found.contains { $0.1.tooManyWords }
             for (id, outcome) in found {
                 guard let w = WorkspaceStore.shared.workspace(id) else { continue }
                 truncated = truncated || outcome.truncated
@@ -165,7 +166,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
             }.map(\.element)
             self.table.reloadData()
             if !self.rows.isEmpty { self.table.selectRowIndexes([0], byExtendingSelection: false) }
-            var text = self.rows.isEmpty ? L("Nothing found.") : Lf("%lld results", self.rows.count)
+            var text = tooMany ? Lf("Too many words: use at most %lld", Int(maxSearchWords()))
+                : self.rows.isEmpty ? L("Nothing found.") : Lf("%lld results", self.rows.count)
             if truncated { text += " " + L("Only the first matches are shown; type more to narrow them.") }
             self.status.stringValue = text
             DebugBridge.log("palette query=\(query.debugDescription) results=\(self.rows.count)")

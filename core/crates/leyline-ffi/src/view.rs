@@ -706,6 +706,7 @@ impl View {
             query: query.to_owned(),
             hits,
             truncated: results.truncated,
+            too_many_words: results.too_many_words,
         }
     }
 }

@@ -161,7 +161,7 @@ fn lines<'a>(
     file: Option<&'a ObjectFile>,
     candidates: &mut Vec<Candidate<'a>>,
 ) {
-    for (offset, line) in text.lines().enumerate() {
+    for (offset, line) in crate::markdown::markdown_lines(text).enumerate() {
         let number = first_line.saturating_add(u32::try_from(offset).unwrap_or(u32::MAX));
         candidates.push(Candidate {
             place: Place::Line(number, file),

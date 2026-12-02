@@ -604,6 +604,19 @@ fn search_says_what_opens() {
     assert_eq!(top.hits[0].target, OpenTarget::Workspace);
 
     assert_eq!(workspace.search("   ".into(), 50).hits.len(), 0);
+    // A query of too many different words is told apart from no match.
+    let max = leyline_ffi::max_search_words();
+    assert_eq!(max, 32);
+    let words = |n: u32| {
+        (0..n)
+            .map(|i| format!("w{i}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let over = workspace.search(words(max + 1), 50);
+    assert!(over.too_many_words && over.hits.is_empty());
+    let at_limit = workspace.search(words(max), 50);
+    assert!(!at_limit.too_many_words);
 }
 
 #[test]

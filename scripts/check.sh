@@ -25,6 +25,9 @@ git ls-files -z --cached --others --exclude-standard -- .claude/skills |
 step "Neutrality, boundaries and links"
 uv run --quiet scripts/test_check_repo.py
 uv run --quiet scripts/check_repo.py
+step "Glossary and interface strings"
+uv run --quiet scripts/test_check_glossary.py
+uv run --quiet scripts/check_glossary.py
 step "Project skills and the optional HIG download"
 uv run --quiet scripts/test_check_skills.py
 uv run --quiet scripts/check_skills.py

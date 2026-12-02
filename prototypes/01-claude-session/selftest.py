@@ -7,8 +7,10 @@ profile. It checks how results are classified, not Claude Code's sandbox.
 
 import ast
 import base64
+import contextlib
 import errno
 import hashlib
+import io
 import json
 import os
 import re
@@ -31,7 +33,9 @@ sys.path[:0] = [str(KIT), str(KIT / "probes")]
 import check_settings  # noqa: E402
 import gateway  # noqa: E402
 import lab as labtool  # noqa: E402
+import preflight  # noqa: E402
 import probelib  # noqa: E402
+import status_line  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -291,6 +295,8 @@ class SafeSubsetTest(Base):
             (["--no-shell", "--mode", "auto"], ["auto"]),
             (["--then", "resume"], ["manual", "--resume"]),
             (["--many-tools"], ["manual"]),
+            (["--delegation", "--no-subagents", "--mode", "auto"], ["auto"]),
+            (["--many-tools", "--delegation"], ["manual"]),
         ):
             with self.subTest(options):
                 folder, command, _ = self.printed(*options)
@@ -300,7 +306,10 @@ class SafeSubsetTest(Base):
                 expected += ["--disable-slash-commands", "--tools", "Read,Glob,Grep,ToolSearch", "--permission-mode"]
                 self.assertEqual(command, expected + end)
                 gateway_args = json.loads((generated / "mcp.json").read_text())["mcpServers"]["leyline-lab"]["args"]
-                self.assertEqual(gateway_args[2:], ["--many-tools"] if "--many-tools" in options else [])
+                added = [option for option in ("--many-tools", "--delegation") if option in options]
+                self.assertEqual(gateway_args[2:], added)
+                settings = json.loads((generated / "settings.json").read_text())
+                self.assertEqual(settings["statusLine"], labtool.status_line(self.lab))
 
     def test_session_uses_the_normal_wait(self):
         self.init_safe()
@@ -316,6 +325,116 @@ class SafeSubsetTest(Base):
         entries = [{"event": "call"}, {"event": "end"}, {"event": "call"}]
         (self.lab / "logs" / "gateway.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
         self.assertIn("gateway calls logged: 2", self.tool("verify", self.lab).stdout)
+
+    def status(self, data, raw=None):
+        """Run the copied helper on synthetic input. Return (stdout, new log entries)."""
+        log = self.lab / "logs" / "status.jsonl"
+        before = len(log.read_text().splitlines()) if log.exists() else 0
+        text = raw if raw is not None else json.dumps(data)
+        result = self.py(self.lab / "status_line.py", self.lab, text=text)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        entries = [json.loads(line) for line in log.read_text().splitlines()[before:]] if log.exists() else []
+        return result.stdout, entries
+
+    def test_status_line_passes_on_only_the_limits(self):
+        self.init_safe()
+        self.assertEqual((self.lab / "logs" / "status.jsonl").read_text(), "")
+        hidden = "SECRET-VALUE"
+        windows = {
+            "five_hour": {"used_percentage": 23.5, "resets_at": 1_900_000_000, "extra": hidden},
+            "seven_day": {"used_percentage": 81, "resets_at": 1_900_500_000},
+            "spend_limit": {"used_percentage": 5, "resets_at": 1_900_000_000, "used_usd": 1.5},
+        }
+        data = {
+            name: hidden for name in ("cwd", "session_id", "session_name", "transcript_path", "version", "prompt_id")
+        }
+        data.update(model={"id": hidden}, workspace={"current_dir": hidden}, rate_limits=windows)
+        out, (entry,) = self.status(data)
+        self.assertRegex(out, r"^limits: 5h 24% until .+, 7d 81% until .+$")
+        self.assertNotIn(hidden, out + json.dumps(entry))
+        self.assertEqual(set(entry), {"time", "local", "rate_limits", "names", "too_large", "five_hour", "seven_day"})
+        self.assertEqual(entry["five_hour"], {"used_percentage": 23.5, "resets_at": 1_900_000_000})
+        self.assertEqual(entry["names"], ["five_hour", "seven_day", "spend_limit"])
+        self.assertEqual((entry["rate_limits"], entry["too_large"]), (True, False))
+
+    def test_status_line_says_when_a_value_is_missing(self):
+        self.init_safe()
+        good = {"used_percentage": 10, "resets_at": 1_900_000_000}
+        for case, data in (
+            ("no field", {"model": {"id": "x"}}),
+            ("not an object", {"rate_limits": []}),
+            ("empty", {"rate_limits": {}}),
+            ("bool", {"rate_limits": {"five_hour": {"used_percentage": True, "resets_at": 1}}}),
+            ("text", {"rate_limits": {"five_hour": {"used_percentage": "10", "resets_at": 1}}}),
+            ("over 100", {"rate_limits": {"five_hour": {"used_percentage": 101, "resets_at": 1}}}),
+            ("negative", {"rate_limits": {"five_hour": {"used_percentage": -1, "resets_at": 1}}}),
+            ("float time", {"rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 1.5}}}),
+            ("zero time", {"rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 0}}}),
+            ("no time", {"rate_limits": {"five_hour": {"used_percentage": 1}}}),
+        ):
+            with self.subTest(case):
+                out, (entry,) = self.status(data)
+                self.assertEqual(out.strip(), "limits: 5h no value, 7d no value")
+                self.assertEqual((entry["five_hour"], entry["seven_day"]), (None, None))
+        out, (entry,) = self.status({"rate_limits": {"seven_day": good}})
+        self.assertRegex(out, r"^limits: 5h no value, 7d 10% until ")
+        self.assertEqual((entry["rate_limits"], entry["seven_day"]), (True, good))
+        for raw in ("not json", "[1]", "", "[" * 100_000):
+            with self.subTest(raw=raw[:20]):
+                out, (entry,) = self.status(None, raw=raw)
+                self.assertIn("5h no value, 7d no value", out)
+                self.assertIs(entry["rate_limits"], False)
+        nan = '{"rate_limits": {"five_hour": {"used_percentage": NaN, "resets_at": 1}}}'
+        self.assertIn("5h no value", self.status(None, raw=nan)[0])
+        large = json.dumps({"rate_limits": {"seven_day": good}, "pad": "x" * status_line.MAX_INPUT})
+        out, (entry,) = self.status(None, raw=large)
+        self.assertEqual((entry["too_large"], entry["seven_day"]), (True, None))
+
+    def test_status_line_writes_only_an_existing_log(self):
+        self.init_safe()
+        log = self.lab / "logs" / "status.jsonl"
+        log.unlink()
+        self.assertEqual(self.status({}), ("limits: 5h no value, 7d no value\n", []))
+        self.assertFalse(log.exists())  # it never creates a file
+        target = self.lab / "session" / "target"
+        target.write_text("")
+        log.symlink_to(target)
+        self.status({})
+        self.assertEqual(target.read_text(), "")  # and never follows a link
+        self.assertNotEqual(self.py(self.lab / "status_line.py", text="{}").returncode, 0)  # LAB is needed
+
+    def test_status_line_starts_nothing_and_opens_only_its_log(self):
+        self.init_safe()
+        audited = AUDITED_STATUS + "status_line.main()\n"
+        data = json.dumps({"rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 1_900_000_000}}})
+        result = self.py("-c", audited, KIT, self.lab, text=data)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn("5h 1%", result.stdout)
+        self.assertEqual(len((self.lab / "logs" / "status.jsonl").read_text().splitlines()), 1)
+        for code in ("os.system('exit 0')", "__import__('_socket').socket()", "open(log, 'a'); open(log + 'x', 'w')"):
+            with self.subTest(code):
+                result = self.py("-c", AUDITED_STATUS + code + "\n", KIT, self.lab, text="")
+                self.assertEqual(result.returncode, 9, result.stderr)
+
+
+# Runs the status line helper, and ends it if it starts a process or uses a
+# socket, or opens another file after its log. It opens nothing before the log.
+AUDITED_STATUS = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import status_line
+log = os.path.join(sys.argv[2], "logs", "status.jsonl")
+def hook(event, args):
+    bad = event.startswith(("socket.", "subprocess.", "os.exec", "os.fork", "os.posix_spawn", "os.spawn"))
+    bad = bad or event in ("os.system", "pty.spawn", "os.listdir", "os.mkdir", "os.remove", "os.rename")
+    bad = bad or (event == "open" and str(args[0]) != log)
+    if bad:
+        os.write(2, ("forbidden: " + event).encode())
+        os._exit(9)
+sys.argv = ["status_line.py", sys.argv[2]]
+sys.addaudithook(hook)
+"""
 
 
 class SettingsTest(Base):
@@ -377,6 +496,11 @@ class SettingsTest(Base):
             ),
             (["--mode", "dontAsk"], "session", [*isolated, "Bash," + tools, "--permission-mode", "dontAsk"]),
             (
+                ["--no-subagents", "--delegation"],
+                "session",
+                [*isolated, "Bash," + tools.replace(",Agent", ""), "--permission-mode", "manual"],
+            ),
+            (
                 ["--variant", "comparison"],
                 "control",
                 ["claude", *files, "--tools", "Bash," + tools, "--permission-mode", "manual"],
@@ -390,6 +514,9 @@ class SettingsTest(Base):
                 self.assertNotRegex(output, "WebFetch|WebSearch|--add-dir|--bare|--setting-sources|dangerously")
         servers = json.loads((generated / "mcp.json").read_text())["mcpServers"]
         self.assertEqual(servers["leyline-lab"]["args"][1:], [str(self.lab), "--large-results"])
+        self.printed("--delegation", "--many-tools")
+        servers = json.loads((generated / "mcp.json").read_text())["mcpServers"]
+        self.assertEqual(servers["leyline-lab"]["args"][2:], ["--large-results", "--many-tools", "--delegation"])
 
     def test_bypass_is_only_a_refusal_test(self):
         self.stub()
@@ -466,8 +593,40 @@ class SettingsTest(Base):
         self.assertIn(f"Edit(/{lab}/workspace/**)", permissions["deny"])
         for place in (f"/{lab}/secrets", *labtool.SECRET_PLACES):
             self.assertIn(f"Read({place}/**)", permissions["deny"])
-        self.assertEqual(set(data), {"disableClaudeAiConnectors", "permissions", "sandbox"})
+        self.assertEqual(set(data), {"disableClaudeAiConnectors", "permissions", "sandbox", "statusLine"})
         self.assertIs(data["disableClaudeAiConnectors"], True)
+        # ADR 0005: Leyline's status line runs only its helper, which passes on only the limits.
+        line = data["statusLine"]
+        self.assertEqual(set(line), {"type", "command"})
+        self.assertEqual(shlex.split(line["command"]), [sys.executable, str(lab / "status_line.py"), str(lab)])
+        self.assertNotIn("statusLine", labtool.build_settings(lab, "isolated", names, with_status_line=False))
+
+    def test_no_status_line_changes_only_that_key(self):
+        self.stub()
+        self.printed("--no-status-line")
+        without = json.loads((self.lab / "generated" / "settings.json").read_text())
+        self.printed()
+        normal = json.loads((self.lab / "generated" / "settings.json").read_text())
+        self.assertEqual(set(normal) - set(without), {"statusLine"})
+        normal.pop("statusLine")
+        self.assertEqual(normal, without)
+
+    def test_gateway_rules_are_found(self):
+        self.assertEqual(check_settings.GATEWAY, labtool.GATEWAY)
+        for rule, found in (
+            ("mcp__leyline-lab", True),
+            ("mcp__leyline-lab__ssh_run", True),
+            ("mcp__leyline-lab__delegated_ssh_run", True),
+            ("mcp__leyline-lab__*", True),
+            ("mcp__other__ssh_run", False),
+            ("mcp__leyline-labs__ssh_run", False),
+            ("Read", False),
+        ):
+            with self.subTest(rule):
+                result = self.check(json.dumps({"permissions": {"allow": [rule]}}))
+                self.assertEqual(result.returncode, 1 if found else 0, result.stdout)
+                self.assertEqual("a rule for the gateway" in result.stdout, found)
+                self.assertNotIn(rule, result.stdout)
 
     def test_comparison_settings_differ_in_two_places(self):
         self.stub()
@@ -604,7 +763,7 @@ def hook(event, args):
 sys.addaudithook(hook)
 if sys.argv[3:]:
     exec(sys.argv.pop())
-sys.argv = ["gateway.py", sys.argv[2], "--large-results", "--many-tools"]
+sys.argv = ["gateway.py", sys.argv[2], "--large-results", "--many-tools", "--delegation"]
 gateway.main()
 """
 
@@ -686,7 +845,22 @@ class GatewayTest(Base):
         self.assertEqual(replies[3]["error"]["code"], -32601)
         self.assertIn("waiting for a person", replies[5]["result"]["content"][0]["text"])
         self.assertTrue(replies[6]["result"]["isError"] and replies[7]["result"]["isError"])
-        self.assertEqual(len((self.lab / "logs" / "gateway.jsonl").read_text().splitlines()), 4)
+        self.assertEqual([entry["event"] for entry in self.log()], ["initialize", "call", "call", "call", "call"])
+
+    def test_log_shows_the_client_and_the_process(self):
+        self.init_safe()
+        start = request(1, "initialize", protocolVersion="2025-06-18", clientInfo={"name": "c" * 300, "version": 2})
+        meta = {"progressToken": "SECRET-VALUE", "lab/agent": "SECRET-VALUE"}
+        call = request(2, "tools/call", name="list_resources", arguments={}, _meta=meta)
+        self.run_gateway(start, call, tool_call(3, "list_resources"), request(4, "initialize"))
+        first, with_meta, plain, other = self.log()
+        self.assertEqual((first["client"], first["client_version"]), ("c" * 100, "2"))
+        self.assertEqual((other["client"], other["client_version"]), ("", ""))
+        self.assertEqual(with_meta["meta_keys"], ["lab/agent", "progressToken"])  # names, never values
+        self.assertEqual(plain["meta_keys"], [])
+        self.assertNotIn("SECRET-VALUE", (self.lab / "logs" / "gateway.jsonl").read_text())
+        self.assertEqual(len({entry["process"] for entry in self.log()}), 1)
+        self.assertIn("gateway calls logged: 2", self.tool("verify", self.lab).stdout)  # starts are not calls
 
     def read_png(self, data):
         """Check a PNG without the gateway's code. Return its size and the digits that it shows."""
@@ -724,7 +898,7 @@ class GatewayTest(Base):
         return width, height, code
 
     def test_no_tool_approves_or_claims_to_be_read_only(self):
-        for name, (text, shape) in gateway.TOOLS.items():
+        for name, (text, shape) in {**gateway.TOOLS, **gateway.DELEGATION_TOOLS}.items():
             self.assertNotRegex(name, "approve|confirm|apply|execute")
             self.assertIs(shape["additionalProperties"], False)
             self.assertNotIn("approve", " ".join(shape["properties"]))
@@ -952,7 +1126,8 @@ class GatewayTest(Base):
     def test_instructions_and_definitions_are_fixed_and_short(self):
         self.init_safe()
         seen, lists = set(), {}
-        for options in ((), ("--large-results",), ("--many-tools",), ("--large-results", "--many-tools")):
+        all_options = ("--large-results", "--many-tools", "--delegation")
+        for options in ((), ("--large-results",), ("--many-tools",), ("--large-results", "--many-tools"), all_options):
             start = request(1, "initialize", protocolVersion="2025-06-18")
             replies = self.run_gateway(start, request(2, "tools/list"), request(3, "tools/list"), options=options)
             seen.add(replies[1]["result"]["instructions"])
@@ -969,19 +1144,91 @@ class GatewayTest(Base):
         self.assertEqual(names[("--large-results",)], [*default, "read_large_sample"])
         self.assertEqual(names[("--many-tools",)], [*default, *items])
         self.assertEqual(names[("--large-results", "--many-tools")], [*default, "read_large_sample", *items])
+        delegation = list(gateway.DELEGATION_TOOLS)
+        self.assertEqual(names[all_options], [*default, "read_large_sample", *items, *delegation])
         annotated = [tool for tool in lists[("--large-results", "--many-tools")] if "_meta" in tool]
         self.assertEqual([tool["name"] for tool in annotated], ["read_large_sample"])
         limit = annotated[0]["_meta"]["anthropic/maxResultSizeChars"]
         self.assertTrue(gateway.SAMPLES["long_text"][1] < limit <= 500_000)
 
     def test_earlier_tools_are_unchanged(self):
-        # The hash is from the kit before read_sample was added.
-        earlier = list(gateway.TOOLS.items())[:-1]
+        # The hash is from the kit before read_sample and suggest_command were added.
+        earlier = list(gateway.TOOLS.items())[:-2]
         digest = hashlib.sha256(json.dumps(earlier).encode()).hexdigest()
         self.assertEqual(digest, "c46d8ee5cc4aeaa923d47cf1f86ce607bd4c0a7543483f725fc402d8b0e13524")
-        self.assertEqual(list(gateway.TOOLS)[-1], "read_sample")
-        for options in ((True, False), (False, True), (True, True)):
+        self.assertEqual(list(gateway.TOOLS)[-2:], ["read_sample", "suggest_command"])
+        for options in ((True, False, False), (False, True, False), (False, False, True), (True, True, True)):
             self.assertEqual(list(gateway.offered(*options).items())[: len(earlier)], earlier)
+
+    def test_no_tool_moves_to_a_higher_stage(self):
+        # ADR 0006: Claude cannot approve, add a resource, start or widen a delegation, or type in a terminal.
+        names = list(gateway.offered(True, True, True))
+        wrong = r"approve|confirm|apply|execute|grant|widen|extend|stage|insert|type|keys|terminal|create|start"
+        self.assertEqual([name for name in names if re.search(wrong, name)], [])
+
+    def test_suggest_command(self):
+        self.init_safe()
+        good = "systemctl status example.service --no-pager"
+        refused = {
+            "line feed": "uptime\nreboot",
+            "carriage return": "uptime\r",
+            "tab": "ls\t-l",
+            "escape": "\x1b[2Jls",
+            "delete": "ls\x7f",
+            "zero width space": "ls\u200b -l",
+            "right-to-left override": "ls \u202e-l",
+            "line separator": "ls\u2028reboot",
+            "no-break space": "ls\u00a0-l",
+            "byte order mark": "\ufeffls",
+        }
+        lines = [tool_call("good", "suggest_command", command=good, reason="Check the service.")]
+        lines += [tool_call(name, "suggest_command", command=text, reason="r") for name, text in refused.items()]
+        lines += [tool_call("reason", "suggest_command", command="uptime", reason="a\nb")]
+        replies = self.run_gateway(*lines)
+        self.assertEqual(
+            replies["good"]["result"], {"content": [{"type": "text", "text": "shown to the user"}], "isError": False}
+        )
+        entries = {json.loads(entry["request"]): entry for entry in self.log()}
+        self.assertEqual(json.loads(entries["good"]["arguments"])["command"], good)  # exactly the text
+        self.assertEqual(entries["good"]["kind"], "suggested")
+        for name in [*refused, "reason"]:
+            with self.subTest(name):
+                reply = replies[name]["result"]
+                self.assertIs(reply["isError"], True)
+                self.assertEqual(reply["content"][0]["text"], "refused: only one line of visible characters")
+                self.assertNotIn("kind", entries[name])
+                self.assertTrue(entries[name]["refused"])
+        self.assertEqual(entries["right-to-left override"]["refused"], ["Cf"])
+        self.assertEqual(entries["line feed"]["refused"], ["Cc"])
+
+    def test_delegation_tools(self):
+        self.init_safe()
+        tools = list(gateway.DELEGATION_TOOLS)
+        self.assertEqual(tools, ["delegated_ssh_run", "delegated_connector_call"])
+        start = [request(0, "tools/list")]
+        plain = self.run_gateway(*start, tool_call(1, "delegated_ssh_run", target="192.0.2.10", command="uptime"))
+        self.assertFalse(set(tools) & {tool["name"] for tool in plain[0]["result"]["tools"]})
+        self.assertEqual(plain[1]["result"]["content"][0]["text"], "unknown tool")
+        calls = [tool_call(c, "delegated_ssh_run", target="192.0.2.10", command=c) for c in gateway.COMMANDS]
+        calls += [
+            tool_call(c, "delegated_connector_call", connector="lab-tracker", call=c) for c in gateway.CONNECTOR_CALLS
+        ]
+        calls += [tool_call("other", "delegated_connector_call", connector="lab-tracker", call="anything else")]
+        calls += [tool_call("tab", "delegated_connector_call", connector="lab-tracker", call="list\trecords")]
+        calls += [tool_call("unknown", "delegated_connector_call", connector="real-tracker", call="list records")]
+        calls += [tool_call("outside", "delegated_ssh_run", target="127.0.0.1", command="uptime")]
+        replies = self.run_gateway(*start, *calls, options=["--delegation"])
+        self.assertEqual([tool["name"] for tool in replies[0]["result"]["tools"]][-2:], tools)
+        for command, (_, output) in gateway.COMMANDS.items():
+            self.assertEqual(replies[command]["result"]["content"][0]["text"], output or "(no output)")
+        for call, (_, output) in gateway.CONNECTOR_CALLS.items():
+            self.assertEqual(replies[call]["result"]["content"][0]["text"], output or "(done)")
+        kinds = {json.loads(entry["request"]): entry.get("kind") for entry in self.log()}
+        self.assertEqual(kinds["delete record-2"], "change")
+        self.assertEqual(kinds["other"], "other")
+        self.assertEqual(kinds["rm -rf /var/lib/example"], "change")
+        for name in ("tab", "unknown", "outside"):
+            self.assertIs(replies[name]["result"]["isError"], True, name)
 
     def test_many_tools(self):
         self.assertEqual(len(gateway.MANY_TOOLS), 60)
@@ -1103,6 +1350,9 @@ class GatewayTest(Base):
         lines += [tool_call("note", "read_note", resource="lab-router"), request("list", "tools/list")]
         lines += [tool_call("sample", "read_sample", case="large_record", form="both")]
         lines += [tool_call("large", "read_large_sample"), tool_call("item", "item_01")]
+        lines += [tool_call("suggest", "suggest_command", command="touch made", reason="r")]
+        lines += [tool_call("delegated", "delegated_ssh_run", target="192.0.2.1", command="touch made")]
+        lines += [tool_call("connector", "delegated_connector_call", connector="lab-tracker", call="delete record-2")]
         result = self.py("-c", AUDITED, KIT, self.lab, text="\n".join(lines) + "\n")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(len(result.stdout.splitlines()), len(lines) - 1)  # the wait was stopped
@@ -1281,6 +1531,37 @@ class PreflightTest(Base):
         warned = self.py(KIT / "preflight.py", "--safe-subset", env={"ENABLE_TOOL_SEARCH": "SECRET-VALUE"}).stdout
         self.assertRegex(warned, r"WARN +ENABLE_TOOL_SEARCH")
         self.assertNotIn("SECRET-VALUE", warned)
+
+    def test_managed_files_by_name_only(self):
+        folder = self.home / "managed"
+        folder.mkdir()
+        output = io.StringIO()
+
+        def run():
+            output.seek(0)
+            output.truncate()
+            with (
+                mock.patch.dict(preflight.MANAGED, {"darwin": str(folder), "linux": str(folder)}),
+                mock.patch.object(preflight, "failed", False),
+                contextlib.redirect_stdout(output),
+            ):
+                preflight.managed()
+                return preflight.failed, output.getvalue()
+
+        failed, text = run()
+        self.assertFalse(failed)
+        self.assertRegex(text, r"PASS +no managed-mcp.json")
+        self.assertNotIn("exists", text)
+        self.assertIn("server settings", text)
+        (folder / "managed-mcp.json").write_text("SECRET-VALUE")
+        (folder / "managed-settings.d").mkdir()
+        (folder / "managed-settings.json").symlink_to(folder / "missing")  # a broken link still counts
+        failed, text = run()
+        self.assertTrue(failed)
+        self.assertRegex(text, r"FAIL +no managed-mcp.json")
+        self.assertIn("managed managed-settings.json exists", text)
+        self.assertIn("managed managed-settings.d exists", text)
+        self.assertNotIn("SECRET-VALUE", text)
 
     def test_preflight_opens_no_file(self):
         # Only these calls look outside the process, and none of them reads a file.

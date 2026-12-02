@@ -6,9 +6,9 @@ Without the option, it checks for the full tests, which need a separate
 account or machine without real secrets. --safe-subset is only for an everyday
 macOS account (docs/testing.md). A PASS here is never a pass for prototype 1.
 
-Reads no settings file and looks at no other account. Prints variable names,
-never values. It cannot see where an SSH connection was started: that terminal
-must be outside herdr too.
+Reads no settings file and looks at no other account. It only checks whether
+the managed files exist. Prints variable names, never values. It cannot see
+where an SSH connection was started: that terminal must be outside herdr too.
 PASS, FAIL, WARN, or MANUAL for what this script cannot find out.
 """
 
@@ -20,6 +20,11 @@ import sys
 from pathlib import Path
 
 failed = False
+# The managed settings page and the managed MCP page, checked on 2026-12-02.
+MANAGED = {
+    "darwin": "/Library/Application Support/ClaudeCode",
+    "linux": "/etc/claude-code",
+}
 
 
 def report(status, text):
@@ -66,6 +71,20 @@ def linux():
         "seccomp filter: /sandbox must not show a Dependencies tab. Claude Code "
         "starts without the filter, so Leyline has to find this out itself",
     )
+
+
+def managed():
+    """Report managed files by their names only. Opens none of them."""
+    folder = MANAGED.get("linux" if sys.platform.startswith("linux") else sys.platform)
+    if folder is None:
+        return
+    # ADR 0005: with a deployed managed-mcp.json, a session cannot use only the gateway.
+    need(not os.path.lexists(os.path.join(folder, "managed-mcp.json")), "no managed-mcp.json is deployed")
+    for name in ("managed-settings.json", "managed-settings.d"):
+        if os.path.lexists(os.path.join(folder, name)):
+            report("MANUAL", f"managed {name} exists: pass each file to check_settings.py")
+    other = ", and a configuration profile (com.anthropic.claudecode)" if sys.platform == "darwin" else ""
+    report("MANUAL", f"managed settings that are not files cannot be checked here: server settings{other}")
 
 
 def main():
@@ -138,6 +157,7 @@ def main():
     ):
         if name in os.environ:
             report("WARN", name + " is set and can change a result")
+    managed()
     report("MANUAL", "settings: pass each user and managed settings file to check_settings.py")
     sys.exit(1 if failed else 0)
 

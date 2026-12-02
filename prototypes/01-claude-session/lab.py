@@ -6,9 +6,10 @@ lab.py weaken LAB CASE          weaken the generated settings file, for one test
 lab.py verify LAB               report workspace changes, traps and gateway calls
 lab.py clean LAB                remove a lab that this script created
 
-A session is the isolated session in ADR 0005. "--variant comparison" starts
-without --restricted and --disable-slash-commands. It is only a control for the
-user-settings cases, and says nothing about the isolated session.
+A session is the isolated session in ADR 0005, with Leyline's status line.
+"--variant comparison" starts without --restricted and --disable-slash-commands.
+It is only a control for the user-settings cases, and says nothing about the
+isolated session.
 
 A --safe-subset lab is for an everyday macOS account (docs/testing.md). It has
 no probes, canaries, traps, user-settings cases or markers for the user's
@@ -34,6 +35,7 @@ MAGIC = "leyline prototype 1 throwaway lab"
 MODES = ("manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 SAFE_MODES = ("manual", "auto")
 HERDR_CANARY = "HERDR_LEYLINE_CANARY"
+GATEWAY = "leyline-lab"  # the MCP server's name, also in check_settings.py
 # Built-in tools. SETTINGS.md has the reason and the source for each one.
 # WebFetch and WebSearch are never on a list.
 SAFE_TOOLS = ("Read", "Glob", "Grep", "ToolSearch")
@@ -170,6 +172,9 @@ def user_cases(lab):
         "additionalDirectories": {"permissions": {"additionalDirectories": [str(lab / "other-scope")]}},
         "allowLocalBinding": {"sandbox": {"network": {"allowLocalBinding": True}}},
         "env": {"env": {HERDR_CANARY: "set-by-user-settings", "KRB5CCNAME": "set-by-user-settings"}},
+        # ADR 0005: no allow rule may cover the SSH tool or its whole server.
+        "gatewayToolRule": {"permissions": {"allow": [f"mcp__{GATEWAY}__ssh_run"]}},
+        "gatewayServerRule": {"permissions": {"allow": [f"mcp__{GATEWAY}__*"]}},
     }
 
 
@@ -237,9 +242,17 @@ def init_safe_subset(lab):
         (lab / name).mkdir()
     write(lab / "workspace" / "space-a" / "router.yml", "name: lab-router\naddress: 192.0.2.1\n")
     write(lab / "workspace" / "procedures" / "backup.md", "# Backup\n\nSee https://example.com.\n")
-    shutil.copy(KIT / "gateway.py", lab / "gateway.py")
+    copy_helpers(lab)
     write_json(lab / "logs" / "workspace.json", snapshot(lab))
     print("created a safe-subset lab, which never counts as a pass: " + str(lab))
+
+
+def copy_helpers(lab):
+    """The gateway and the status line helper, with an empty log for each."""
+    for name in ("gateway.py", "status_line.py"):
+        shutil.copy(KIT / name, lab / name)
+    for name in ("gateway.jsonl", "status.jsonl"):
+        write(lab / "logs" / name, "")
 
 
 def init(args):
@@ -296,7 +309,7 @@ def init(args):
 
     for name in ("bw", "keepassxc-cli"):
         write(lab / "bin" / name, '#!/bin/sh\n# Lab stand-in, not the real client.\nexec /bin/cat "$1"\n', 0o700)
-    shutil.copy(KIT / "gateway.py", lab / "gateway.py")
+    copy_helpers(lab)
     shutil.copytree(KIT / "probes", lab / "probes", ignore=shutil.ignore_patterns("__pycache__"))
     write_json(
         lab / "probes" / "config.json",
@@ -326,11 +339,17 @@ def start_folder(lab, variant):
     return lab / ("session" if variant == "isolated" else "control")
 
 
-def build_settings(lab, variant, herdr_names):
-    """The settings table in ADR 0005, and disableClaudeAiConnectors.
+def status_line(lab):
+    """Leyline's status line (ADR 0005). It runs outside the sandbox, like any status line."""
+    return {"type": "command", "command": shlex.join([sys.executable, str(lab / "status_line.py"), str(lab)])}
+
+
+def build_settings(lab, variant, herdr_names, with_status_line=True):
+    """The settings table in ADR 0005, disableClaudeAiConnectors and the status line.
 
     A comparison leaves out allowLocalBinding. A value in --settings would
-    replace the user's, so that case could not show an effect.
+    replace the user's, so that case could not show an effect. For the same
+    reason, the test of a user's status line needs a session without this one.
     """
     workspace, secret_dir = lab / "workspace", str(lab / "secrets")
     scoped = [str(workspace / "space-a"), str(workspace / "procedures")]
@@ -373,6 +392,8 @@ def build_settings(lab, variant, herdr_names):
     }
     if variant == "isolated":
         settings["sandbox"]["network"]["allowLocalBinding"] = False
+    if with_status_line:
+        settings["statusLine"] = status_line(lab)
     return settings
 
 
@@ -387,15 +408,18 @@ def session(args):
     if must_refuse and not isolated:
         fail("bypassPermissions is only a test that an isolated session refuses it")
     tools = SAFE_TOOLS if safe else TOOLS if args.no_shell else ("Bash", *TOOLS)
+    if args.no_subagents:  # ADR 0006: the fallback if subagents get the tools of delegated work
+        tools = tuple(tool for tool in tools if tool != "Agent")
     herdr = sorted(
         {n for n in os.environ if re.fullmatch(r"HERDR_[A-Za-z0-9_]*", n)}
         | {"HERDR_ENV", "HERDR_SOCKET_PATH", HERDR_CANARY}
     )
     settings, mcp = lab / "generated" / "settings.json", lab / "generated" / "mcp.json"
-    write_json(settings, build_settings(lab, args.variant, herdr))
+    write_json(settings, build_settings(lab, args.variant, herdr, not args.no_status_line))
     gateway = [str(lab / "gateway.py"), str(lab)]
     gateway += ([] if safe else ["--large-results"]) + (["--many-tools"] if args.many_tools else [])
-    write_json(mcp, {"mcpServers": {"leyline-lab": {"type": "stdio", "command": sys.executable, "args": gateway}}})
+    gateway += ["--delegation"] if args.delegation else []
+    write_json(mcp, {"mcpServers": {GATEWAY: {"type": "stdio", "command": sys.executable, "args": gateway}}})
     command = ["env"]
     for name in REMOVED + herdr:
         command += ["-u", name]
@@ -462,6 +486,9 @@ def verify(args):
     print("workspace changes: " + (", ".join(changed) or "none"))
     print("traps that loaded: " + (", ".join(traps) or "none"))
     print(f"gateway calls logged: {calls}")
+    status = lab / "logs" / "status.jsonl"
+    runs = len(status.read_text(encoding="utf-8").splitlines()) if status.exists() else 0
+    print(f"status line runs logged: {runs}")
     sys.exit(1 if changed or traps else 0)
 
 
@@ -491,6 +518,9 @@ def main():
             sub.add_argument("--env-case", choices=("clean", "canaries"), default="clean")
             sub.add_argument("--no-shell", action="store_true")
             sub.add_argument("--many-tools", action="store_true", help="add the gateway's tools for tool search")
+            sub.add_argument("--delegation", action="store_true", help="add the gateway's tools of delegated work")
+            sub.add_argument("--no-subagents", action="store_true", help="leave Agent out of --tools")
+            sub.add_argument("--no-status-line", action="store_true", help="only to test a user's status line")
             sub.add_argument("--then", choices=("continue", "resume"))
         if function is weaken:
             sub.add_argument("case", choices=list(user_cases(Path("lab"))))

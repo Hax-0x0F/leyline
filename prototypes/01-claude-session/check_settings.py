@@ -62,6 +62,7 @@ HARMLESS = {  # these only narrow access
 CREDENTIALS = {"sandbox.credentials.files", "sandbox.credentials.envVars"}
 GROUPS = {"sandbox", "sandbox.filesystem", "sandbox.network", "sandbox.credentials"}
 REMOVED = ("BW_SESSION", "SSH_AUTH_SOCK", "KRB5CCNAME")
+GATEWAY = "leyline-lab"  # the lab's MCP server, also in lab.py
 OUTSIDE = (
     "hooks",
     "statusLine",
@@ -144,6 +145,9 @@ def findings(data):
         tool = rule.partition("(")[0].strip()
         if tool in ("Edit", "Write", "WebFetch") or "*" in tool:
             found.append("permissions.allow (a rule for Edit, Write, WebFetch or a wildcard)")
+        # ADR 0005: a rule for the SSH tool, or for its whole server, decides before the classifier.
+        if tool == f"mcp__{GATEWAY}" or tool.startswith(f"mcp__{GATEWAY}__"):
+            found.append("permissions.allow (a rule for the gateway)")
     for name in typed(data, "env", dict, "env"):
         if name in REMOVED or name.startswith("HERDR_"):
             found.append("env." + name)

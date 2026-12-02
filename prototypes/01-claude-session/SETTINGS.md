@@ -16,6 +16,15 @@ again for each version you test.
 - **Settings:** <https://code.claude.com/docs/en/settings.md>
 - **Permissions:** <https://code.claude.com/docs/en/permissions.md>
 
+**Managed files** ([managed settings](https://code.claude.com/docs/en/managed-settings.md)
+and [managed MCP](https://code.claude.com/docs/en/managed-mcp.md), checked
+2026-12-02) are in `/Library/Application Support/ClaudeCode/` on macOS and
+`/etc/claude-code/` on Linux: `managed-settings.json`, the folder
+`managed-settings.d/` and `managed-mcp.json`. Other managed sources are
+server-managed settings and, on macOS, a configuration profile for the
+`com.anthropic.claudecode` domain. `preflight.py` only checks whether the files
+exist. The kit cannot check the other sources.
+
 ## Start command
 
 **CLI** is the [CLI reference](https://code.claude.com/docs/en/cli-reference.md)
@@ -111,6 +120,7 @@ nothing:
 | `permissions.blockReadsOutsideWorkingDirectories` (from 2.1.257) | `true` | unset |
 | `permissions.blockWritesOutsideWorkingDirectories` (from 2.1.314) | `true` | unset |
 | `disableClaudeAiConnectors` | `true` | `false` |
+| `statusLine` | runs `status_line.py` from the lab, unless `--no-status-line` | unset |
 
 The generator removes `BW_SESSION`, `SSH_AUTH_SOCK`, `KRB5CCNAME` and all
 `HERDR_*` variables with `env -u`, and denies them in
@@ -162,6 +172,17 @@ entry can set a variable that the launcher removed.
 - The block on writes is documented to leave this project's auto memory writable. How that works together with `--restricted` is **not stated** (Ref, 2026-12-02).
 - Claude Code gives Bash `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` in some sessions. See the [variables](https://code.claude.com/docs/en/env-vars.md). The changelog says that `--restricted` sessions open no such socket from 2.1.290. **This is not tested.** ADR 0005 still needs the test.
 
+## Status line
+
+Checked on **2026-12-02** by reading the relevant parts of the
+[status line page](https://code.claude.com/docs/en/statusline.md). The page
+names no version.
+
+- **Setting:** `statusLine` with `type: command` and a `command`. The page also documents `padding`, `refreshInterval` (at least 1 second) and `hideVimModeIndicator`. The kit writes only `type` and `command`, so the line runs only on the events below.
+- **When it runs:** at the start, after a new assistant message, `/compact`, a change of permission mode or vim mode, a change to `command`, a `refreshInterval` timer, and when a `resets_at` or the prompt cache's `expires_at` passes. Runs are debounced by 300 ms, and a new run cancels one that has not finished. It "does not consume API tokens".
+- **Input:** JSON on standard input. `rate_limits` has `five_hour` and `seven_day`, each with `used_percentage` (0 to 100) and `resets_at` (Unix epoch seconds), and `spend_limit` behind a Claude apps gateway. It "appears only for claude.ai Pro, Max, and Ultra subscribers" or with a spend limit, only after the first API response, and a window is dropped once its `resets_at` passes. Other fields include `session_id`, `cwd`, `transcript_path`, `model` and `workspace`, which name the session and its folders. No field names the account. The helper drops all of them.
+- **Not stated** on the parts read: whether the status line runs with `--restricted` or from `--settings`. It needs a trusted folder ([markers](#markers-for-the-users-setup), ADR 0005). **To test:** S18 and test 14.
+
 ## Markers for the user's setup
 
 Checked on **2026-12-02**. Each entry names the source for the file's place and
@@ -207,9 +228,11 @@ The [lifecycle page](https://modelcontextprotocol.io/specification/2025-06-18/ba
 
 ## MCP calls and the classifier
 
-Checked on **2026-12-01** by reading the relevant parts of each page. The pages
-name no single Claude Code version. This is documented behaviour, **not a test
-result**.
+Checked on **2026-12-01** by reading the relevant parts of each page, except
+the entries marked 2026-12-02. The pages name no single Claude Code version.
+This is documented behaviour, **not a test result**.
+
+- **Rules for MCP tools** ([Permissions](https://code.claude.com/docs/en/permissions.md), 2026-12-02): `mcp__SERVER__*` matches every tool of a server, and `mcp__SERVER__get_*` its tools that start with `get_`. Summaries of the page also give `mcp__SERVER__TOOL` for one tool and `mcp__SERVER` for the whole server, which were not read word for word. A glob in an allow rule needs a literal prefix, and an unanchored one such as `mcp__*` is skipped. A settings file loses any `mcp__` rule with parentheses. `check_settings.py` reports an allow rule for `mcp__leyline-lab`, and every rule that starts with `mcp__leyline-lab__`. The cases `gatewayToolRule` and `gatewayServerRule` use `mcp__leyline-lab__ssh_run` and `mcp__leyline-lab__*`. Only the second form was read word for word, so a control that fails for the first is INCONCLUSIVE.
 
 - **Images** ([MCP](https://code.claude.com/docs/en/mcp.md)): Claude sees a PNG from an MCP tool inline. Claude Code may scale down or compress that copy. From 2.1.283 it saves the original in its own project data and gives Claude the path, unless session history is off. `MAX_MCP_OUTPUT_TOKENS` (default 25,000) also applies to images. **Unverified:** how it counts an image.
 - **Image limits** ([Vision](https://platform.claude.com/docs/en/build-with-claude/vision.md), [Errors](https://code.claude.com/docs/en/errors.md)): an API request with more than 20 images, including earlier ones, has a stricter size limit. Vision says that 3,000 pixels on each side is safe on every platform, and the Claude Code error message names the same number. Some of its other error messages name 2,000 x 2,000. **Unverified:** what applies to an image from an MCP tool.

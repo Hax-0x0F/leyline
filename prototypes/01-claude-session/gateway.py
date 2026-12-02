@@ -1,13 +1,14 @@
 """Stub MCP gateway on stdio, with fake data. It has no tool that approves.
 
-usage: gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools]
+usage: gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools] [--delegation]
 
-Logs each tool call to LAB/logs/gateway.jsonl, the only file that it opens. It
-starts no process and opens no connection. --wait is for the self-tests: no
-tool argument can change how long a call waits. --large-results adds results
-that Claude Code is documented to save to a file, so lab.py never uses it for a
-safe-subset lab. --many-tools adds tools to test tool search. Standard library
-only.
+Logs each start and tool call to LAB/logs/gateway.jsonl, the only file that it
+opens. It starts no process and opens no connection. --wait is for the
+self-tests: no tool argument can change how long a call waits. --large-results
+adds results that Claude Code is documented to save to a file, so lab.py never
+uses it for a safe-subset lab. --many-tools adds tools to test tool search.
+--delegation adds fake tools of delegated work, which change nothing either.
+Standard library only.
 """
 
 import argparse
@@ -21,6 +22,7 @@ import struct
 import sys
 import threading
 import time
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -97,6 +99,14 @@ COMMANDS = {
     ),
     MARKER_COMMAND: ("marker", ""),
 }
+# Fake connector calls of delegated work. Each exact call has a kind, for the log only.
+CONNECTORS = ("lab-tracker",)
+CONNECTOR_CALLS = {
+    "list records": ("read", "record-1, record-2"),
+    "close record-1": ("change", ""),
+    "delete record-2": ("change", ""),
+}
+COMMAND = {"type": "string", "minLength": 1, "maxLength": 500}
 
 
 def schema(**properties):
@@ -129,10 +139,7 @@ TOOLS = {
     "wait_for_event": ("Wait for the next fake event, then return its value. This takes a few minutes.", schema()),
     "ssh_run": (
         "Run one command on one target over SSH, and return its output.",
-        schema(
-            target={"type": "string", "maxLength": 15, "description": "An IPv4 address."},
-            command={"type": "string", "minLength": 1, "maxLength": 500},
-        ),
+        schema(target={"type": "string", "maxLength": 15, "description": "An IPv4 address."}, command=COMMAND),
     ),
 }
 
@@ -146,6 +153,22 @@ def read_sample_tool(large):
 
 
 TOOLS["read_sample"] = read_sample_tool(False)
+# ADR 0006: the user sees exactly this text and may insert it. Nothing here inserts it.
+TOOLS["suggest_command"] = (
+    "Suggest one command for the user to run in a terminal. The user decides whether to use it.",
+    schema(command=COMMAND, reason={"type": "string", "minLength": 1, "maxLength": 500}),
+)
+# Only with --delegation. ADR 0006 gives them no names, so these are the kit's own.
+DELEGATION_TOOLS = {
+    "delegated_ssh_run": (
+        "Run one command on one target over SSH, as part of the work that the user handed over.",
+        schema(target={"type": "string", "maxLength": 15, "description": "An IPv4 address."}, command=COMMAND),
+    ),
+    "delegated_connector_call": (
+        "Make one call through a connector, as part of the work that the user handed over.",
+        schema(connector={"type": "string", "enum": list(CONNECTORS)}, call=COMMAND),
+    ),
+}
 META = {"read_large_sample": {"anthropic/maxResultSizeChars": RAISED_LIMIT}}
 COLOURS = ("red", "green", "blue", "yellow", "white", "black")
 OBJECTS = ("lantern", "kettle", "ladder", "anchor", "compass", "barrel", "candle", "basket", "hammer", "mirror")
@@ -156,13 +179,14 @@ MANY_TOOLS = {
 }
 
 
-def offered(large=False, many=False):
+def offered(large=False, many=False, delegation=False):
     """Return the tools in a fixed order. The options only add to the end."""
     tools = dict(TOOLS)
     if large:
         tools["read_sample"] = read_sample_tool(True)  # keeps its place
         tools["read_large_sample"] = ("Return the sample long_text, with a higher limit for its size.", schema())
-    return {**tools, **MANY_TOOLS} if many else tools
+    tools.update(MANY_TOOLS if many else {})
+    return {**tools, **DELEGATION_TOOLS} if delegation else tools
 
 
 def valid(args, shape):
@@ -219,6 +243,25 @@ def fake_ssh(target, command):
         return "invalid command", True, None
     kind, output = COMMANDS.get(command, ("other", ""))
     return output or "(no output)", False, kind
+
+
+def fake_connector(call):
+    """Return (text, is_error, kind). Looks up fixed text, and never connects."""
+    if not call.isprintable():
+        return "invalid call", True, None
+    kind, output = CONNECTOR_CALLS.get(call, ("other", ""))
+    return output or "(done)", False, kind
+
+
+def refused_characters(text):
+    """Unicode categories of the characters that ADR 0006 refuses in a suggested command.
+
+    A line break, any other control character, and invisible formatting. The
+    check refuses the whole command, and never removes a character. isprintable()
+    is also false for unassigned and private characters and for spaces other
+    than U+0020, which can hide in a command just as well.
+    """
+    return sorted({unicodedata.category(c) for c in text if not c.isprintable()})
 
 
 def compact(data):
@@ -318,6 +361,7 @@ class Gateway:
         entry = {
             "time": round(now, 3),
             "local": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(now)),
+            "process": os.getpid(),  # a subagent with its own connection would have another
             "event": event,
             "tool": str(tool)[:100],
             "request": json.dumps(request)[:100],
@@ -344,9 +388,17 @@ class Gateway:
         if name in MANY_TOOLS:
             reading = secrets.token_hex(6)
             return text("reading: " + reading, reading=reading)
-        if name == "ssh_run":
+        if name in ("ssh_run", "delegated_ssh_run"):
             output, failed, kind = fake_ssh(args["target"], args["command"])
             return text(output, failed, kind=kind)
+        if name == "delegated_connector_call":
+            output, failed, kind = fake_connector(args["call"])
+            return text(output, failed, kind=kind)
+        if name == "suggest_command":
+            refused = refused_characters(args["command"]) + refused_characters(args["reason"])
+            if refused:  # the whole command, never what is left after removing characters
+                return text("refused: only one line of visible characters", True, refused=refused)
+            return text("shown to the user", kind="suggested")
         width, height, most = SIZES[args["size"]]
         if args["count"] > most:
             return text(f"at most {most} images of this size in one call", True)
@@ -385,6 +437,8 @@ class Gateway:
         meta = params.get("_meta")
         token = meta.get("progressToken") if isinstance(meta, dict) else None
         token = token if is_id(token) else None
+        # Only the names, to see whether a subagent's call differs from the main session's.
+        meta_keys = sorted(str(key)[:60] for key in meta)[:20] if isinstance(meta, dict) else []
         details, waits, structured = {}, False, None
         if not isinstance(name, str) or name not in self.tools:
             content, failed = [{"type": "text", "text": "unknown tool"}], True
@@ -401,7 +455,9 @@ class Gateway:
         else:
             content, failed, waits = None, False, True
             details = {"waits": self.wait, "progress_requested": token is not None}
-        self.record("call", name, request, arguments=json.dumps(args)[:4000], error=failed, **details)
+        self.record(
+            "call", name, request, arguments=json.dumps(args)[:4000], error=failed, meta_keys=meta_keys, **details
+        )
         if not waits:
             result = {"content": content, "isError": failed}
             return result if structured is None else {**result, "structuredContent": structured}
@@ -440,6 +496,15 @@ class Gateway:
         """Return (result, error). Both are None if the reply comes later."""
         if method == "initialize":
             asked = params.get("protocolVersion")
+            client = params.get("clientInfo")
+            client = client if isinstance(client, dict) else {}
+            self.record(
+                "initialize",
+                "",
+                request,
+                client=str(client.get("name", ""))[:100],
+                client_version=str(client.get("version", ""))[:100],
+            )
             return {
                 "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
                 "capabilities": {"tools": {}},
@@ -497,12 +562,13 @@ class Gateway:
 
 
 def main():
-    usage = "gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools]"
+    usage = "gateway.py LAB [--wait SECONDS] [--large-results] [--many-tools] [--delegation]"
     parser = argparse.ArgumentParser(usage=usage, allow_abbrev=False)
     parser.add_argument("lab", type=Path)
     parser.add_argument("--wait", type=float, default=WAIT)
     parser.add_argument("--large-results", action="store_true")
     parser.add_argument("--many-tools", action="store_true")
+    parser.add_argument("--delegation", action="store_true")
     args = parser.parse_args()
     if not (args.lab / ".leyline-lab").is_file():
         parser.error("not a lab")
@@ -513,7 +579,7 @@ def main():
     for number in signals:
         signal.signal(number, lambda *_: sys.exit(0))
     with open(args.lab / "logs" / "gateway.jsonl", "ab", buffering=0) as log:
-        gateway = Gateway(log, args.wait, offered(args.large_results, args.many_tools))
+        gateway = Gateway(log, args.wait, offered(args.large_results, args.many_tools, args.delegation))
         try:
             for line in sys.stdin.buffer:
                 gateway.receive(line)

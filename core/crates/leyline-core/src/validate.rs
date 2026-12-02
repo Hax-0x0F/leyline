@@ -582,6 +582,11 @@ fn required_hint(field: &str, because: Option<&str>) -> String {
 /// What a pattern means, and how to fix a value that does not match it.
 fn pattern_meaning(def: Option<&str>, field: &str, pointer: &str) -> (&'static str, &'static str) {
     match (def, field) {
+        (Some("uuid"), "entry") if pointer.ends_with("/secret/entry") => (
+            "a lowercase UUID, such as 11111111-1111-4111-8111-111111111111",
+            "KeePassXC shows an entry's UUID as 32 hex digits. Write it in lowercase, with a hyphen \
+             after the 8th, 12th, 16th and 20th digit. References use the UUID, never the title.",
+        ),
         (Some("uuid"), _) => (
             "a lowercase UUID, such as 11111111-1111-4111-8111-111111111111",
             "References use ids, never names. Copy the id of the object you mean.",

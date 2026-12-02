@@ -40,6 +40,7 @@ fn valid_examples_pass() {
 /// The code each invalid example must produce. A new example needs a line
 /// here, so its intent is written down.
 const EXPECTED: &[(&str, Code)] = &[
+    ("access-binding.yml", Code::UnknownField),
     ("command-in-access.yml", Code::UnknownField),
     ("database-path.yml", Code::InvalidValue),
     ("discovered-but-verified.yml", Code::FieldNotAllowed),
@@ -67,10 +68,12 @@ const EXPECTED: &[(&str, Code)] = &[
     ("jump-space-by-name.yml", Code::InvalidValue),
     ("jump-with-command.yml", Code::UnknownField),
     ("jump-without-target.yml", Code::MissingField),
+    ("key-agent-without-prefix.yml", Code::InvalidValue),
     ("link-empty-list.yml", Code::InvalidValue),
     ("link-grants-access.yml", Code::FieldNotAllowed),
     ("link-unknown-relation.yml", Code::InvalidValue),
     ("link-without-space.yml", Code::MissingField),
+    ("login-approval.yml", Code::UnknownField),
     ("login-key-as-secret.yml", Code::InvalidValue),
     ("login-key-from-vault.yml", Code::InvalidValue),
     ("login-key-in-rdp-defaults.yml", Code::FieldNotAllowed),
@@ -102,6 +105,8 @@ const EXPECTED: &[(&str, Code)] = &[
     ("route-netbird-peer-name.yml", Code::InvalidValue),
     ("route-private-key.yml", Code::UnknownField),
     ("secret-by-name.yml", Code::InvalidValue),
+    ("secret-field-empty.yml", Code::InvalidValue),
+    ("secret-keepass-uuid-no-dashes.yml", Code::InvalidValue),
     ("secret-outside-login.yml", Code::FieldNotAllowed),
     ("secret-value.yml", Code::UnknownField),
     ("user-outside-login.yml", Code::FieldNotAllowed),

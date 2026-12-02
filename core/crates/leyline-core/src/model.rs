@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The id of an object: a lowercase UUID.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct Id(pub String);
 
@@ -395,25 +395,32 @@ pub struct Access {
 }
 
 /// A suggested account and how to log in to it.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+///
+/// It serializes to the same form as in a workspace file, without the
+/// fields that are not set, so local state can keep a login as it was read.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(tag = "account", rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum Login {
     /// Each person's own account, mapped locally through the slot.
     Personal {
         slot: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         method: Option<LoginMethod>,
     },
     /// One account that several people use.
     Shared {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         user: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         secret: Option<SecretRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<KeyRef>,
     },
 }
 
 /// The one way to log in with SSH.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum LoginMethod {
@@ -437,17 +444,19 @@ impl LoginMethod {
 }
 
 /// Where a password or token is kept. Never the value itself.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(tag = "provider", rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum SecretRef {
     Keepass {
         database: String,
         entry: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<String>,
     },
     Vaultwarden {
         item: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<String>,
     },
     Local {
@@ -455,13 +464,48 @@ pub enum SecretRef {
     },
 }
 
+impl SecretRef {
+    /// The field of a KDBX entry when `field` is not set.
+    pub const KEEPASS_DEFAULT_FIELD: &'static str = "Password";
+    /// The field of a Vaultwarden item when `field` is not set.
+    pub const VAULTWARDEN_DEFAULT_FIELD: &'static str = "password";
+
+    /// The field of the vault item that holds the secret: `field` as
+    /// written, or the provider's default (schema v0). `None` for a `local`
+    /// slot, which each person maps to a whole item.
+    #[must_use]
+    pub fn field(&self) -> Option<&str> {
+        match self {
+            SecretRef::Keepass { field, .. } => {
+                Some(field.as_deref().unwrap_or(Self::KEEPASS_DEFAULT_FIELD))
+            }
+            SecretRef::Vaultwarden { field, .. } => {
+                Some(field.as_deref().unwrap_or(Self::VAULTWARDEN_DEFAULT_FIELD))
+            }
+            SecretRef::Local { .. } => None,
+        }
+    }
+}
+
 /// Which SSH key to use. Never the key itself.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(tag = "provider", rename_all = "kebab-case")]
 #[allow(missing_docs)]
 pub enum KeyRef {
     SshAgent { fingerprint: String },
     Local { slot: String },
+}
+
+impl KeyRef {
+    /// The public key fingerprint of an `ssh-agent` key, the same for
+    /// everyone. `None` for a `local` slot, which each person maps.
+    #[must_use]
+    pub fn fingerprint(&self) -> Option<&str> {
+        match self {
+            KeyRef::SshAgent { fingerprint } => Some(fingerprint),
+            KeyRef::Local { .. } => None,
+        }
+    }
 }
 
 /// Expected identity. It never grants trust.

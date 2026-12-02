@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: resource
+id: bbbbbbbb-0000-4000-8000-000000000028
+name: jump-host
+type: device
+access:
+  - {id: ssh, protocol: ssh, route: bbbbbbbb-0000-4000-8000-000000000041}
+  - {id: winbox, protocol: winbox}

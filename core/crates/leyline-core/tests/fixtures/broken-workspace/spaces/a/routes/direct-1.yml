@@ -1,0 +1,5 @@
+schema: leyline/v0
+kind: route
+id: bbbbbbbb-0000-4000-8000-000000000044
+name: Direct one
+type: direct

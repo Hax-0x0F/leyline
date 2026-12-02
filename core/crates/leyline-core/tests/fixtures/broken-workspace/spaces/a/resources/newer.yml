@@ -1,0 +1,6 @@
+schema: leyline/v1
+kind: resource
+id: bbbbbbbb-0000-4000-8000-00000000002a
+name: newer
+type: device
+colour: blue

@@ -1,0 +1,11 @@
+schema: leyline/v0
+kind: event
+id: aaaaaaaa-0000-4000-8000-000000000025
+resource: aaaaaaaa-0000-4000-8000-000000000020
+noticed: "2026-12-02"
+type: undo
+source: person
+summary: The update was undone
+undoes: aaaaaaaa-0000-4000-8000-000000000024
+changes:
+  - {field: version, from: "7.24.7", to: "7.24.6"}

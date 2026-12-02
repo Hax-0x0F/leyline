@@ -1,0 +1,37 @@
+# cargo-deny settings. scripts/check.sh runs the licence, ban and source
+# checks; every dependency must be compatible with GPL-3.0-or-later
+# (docs/adr/0014-licence.md). Add a licence here only after checking that it
+# is compatible, and record why in core/DEPENDENCIES.md.
+
+[graph]
+# Leyline is built for macOS and Linux (ADR 0007).
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-gnu",
+]
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "Unicode-3.0",
+]
+
+[licenses.private]
+# The workspace's own crates are GPL-3.0-or-later and are never published.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies between the workspace's own unpublished crates.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

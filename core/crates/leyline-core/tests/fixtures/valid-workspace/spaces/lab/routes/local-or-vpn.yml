@@ -1,0 +1,8 @@
+schema: leyline/v0
+kind: route
+id: aaaaaaaa-0000-4000-8000-000000000016
+name: Local network or WireGuard
+type: any
+options:
+  - aaaaaaaa-0000-4000-8000-000000000014
+  - aaaaaaaa-0000-4000-8000-000000000015

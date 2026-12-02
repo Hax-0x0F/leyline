@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000033
+name: web01
+type: service
+address: web01.example.com
+access:
+  - id: ssh
+    protocol: ssh
+    route: aaaaaaaa-0000-4000-8000-000000000032

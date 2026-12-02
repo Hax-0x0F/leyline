@@ -1,0 +1,40 @@
+//! The Leyline core: reads a workspace and checks it.
+//!
+//! This crate has no UI code and starts no programs. It reads files through
+//! a [`Source`], which a platform can replace, and it never writes.
+//!
+//! ```no_run
+//! use std::path::Path;
+//! use leyline_core::{Limits, Workspace};
+//!
+//! let workspace = Workspace::open(Path::new("my-workspace"), &Limits::default())?;
+//! let report = workspace.check();
+//! for problem in &report.problems {
+//!     println!("{}: {} {}", problem.code, problem.message, problem.hint);
+//! }
+//! let found = workspace.search("router", 100);
+//! # Ok::<(), std::io::Error>(())
+//! ```
+
+mod check;
+mod diagnostic;
+mod layout;
+mod limits;
+mod markdown;
+pub mod model;
+mod reader;
+mod schema;
+mod search;
+mod source;
+mod validate;
+mod workspace;
+mod yaml;
+
+pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
+pub use layout::Expected;
+pub use limits::Limits;
+pub use schema::SCHEMA_V0;
+pub use search::{Match, SearchResults};
+pub use source::{Entry, EntryKind, FolderSource, ReadError, Source};
+pub use validate::SchemaVersion;
+pub use workspace::{Body, Content, Document, ObjectFile, Report, Workspace, check_file};

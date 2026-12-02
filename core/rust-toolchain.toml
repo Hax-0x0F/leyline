@@ -1,0 +1,8 @@
+# One exact Rust release for everyone and for CI, so rustfmt and clippy give
+# the same results everywhere. Update it on purpose, in its own commit, and
+# fix what the new clippy finds. rustup reads this file; scripts/check.sh
+# fails if another version is in use.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

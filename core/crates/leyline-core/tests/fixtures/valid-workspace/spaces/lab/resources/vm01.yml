@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000022
+name: vm01
+type: device
+category: vm
+parent: aaaaaaaa-0000-4000-8000-000000000021
+address: 2001:db8::22
+links:
+  - {relation: depends-on, space: aaaaaaaa-0000-4000-8000-000000000030, resource: aaaaaaaa-0000-4000-8000-000000000031}

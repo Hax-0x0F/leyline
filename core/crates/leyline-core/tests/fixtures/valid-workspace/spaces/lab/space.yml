@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: space
+id: aaaaaaaa-0000-4000-8000-000000000010
+name: Lab
+tags: [lab]
+defaults:
+  ssh:
+    login: {account: personal, slot: admin}
+    route: aaaaaaaa-0000-4000-8000-000000000014

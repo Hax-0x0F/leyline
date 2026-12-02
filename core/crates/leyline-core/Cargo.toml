@@ -1,0 +1,22 @@
+[package]
+name = "leyline-core"
+description = "Leyline core: reads and checks workspaces. No UI code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+rustix = { version = "1.1.6", features = ["fs"] }
+saphyr-parser = "0.4.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+unicode-normalization = "0.1.26"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

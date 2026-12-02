@@ -1,0 +1,32 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000020
+name: router01
+type: device
+category: router
+platform: routeros
+version: "7.24.7"
+location: aaaaaaaa-0000-4000-8000-000000000011
+address: 192.0.2.1
+tags: [core, edge]
+facts:
+  interfaces: [ether1, ether2]
+intended:
+  management-vlan: 10
+access:
+  - id: ssh
+    protocol: ssh
+    route: aaaaaaaa-0000-4000-8000-000000000014
+    login:
+      account: shared
+      user: backup
+      key: {provider: ssh-agent, fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+  - id: winbox
+    protocol: winbox
+    login: {account: shared, user: operator}
+  - id: panel
+    label: WebFig
+    protocol: web
+    url: https://router01.example.com/
+    identity:
+      tls_spki: ["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]

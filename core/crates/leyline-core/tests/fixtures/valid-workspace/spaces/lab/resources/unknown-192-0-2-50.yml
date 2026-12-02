@@ -1,0 +1,13 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000026
+name: unknown-192-0-2-50
+type: device
+status: discovered
+address: 192.0.2.50
+macs: ["00:00:5e:00:53:01"]
+evidence:
+  - date: "2026-12-01"
+    source: DHCP leases of router01
+    resource: aaaaaaaa-0000-4000-8000-000000000020
+    finding: 192.0.2.50 leased to 00:00:5e:00:53:01

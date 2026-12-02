@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: resource
+id: bbbbbbbb-0000-4000-8000-000000000021
+name: missing-parent
+type: device
+parent: bbbbbbbb-0000-4000-8000-000000000099

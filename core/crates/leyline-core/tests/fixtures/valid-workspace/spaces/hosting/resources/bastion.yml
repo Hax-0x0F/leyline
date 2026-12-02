@@ -1,0 +1,9 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000031
+name: bastion
+type: device
+address: 198.51.100.10
+access:
+  - id: ssh
+    protocol: ssh

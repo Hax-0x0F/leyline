@@ -1,0 +1,10 @@
+schema: leyline/v0
+kind: resource
+id: bbbbbbbb-0000-4000-8000-000000000027
+name: kerberos-ip
+type: device
+address: 192.0.2.30
+access:
+  - id: ssh
+    protocol: ssh
+    login: {account: personal, slot: admin, method: kerberos}

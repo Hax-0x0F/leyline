@@ -1,0 +1,6 @@
+schema: leyline/v0
+kind: route
+id: aaaaaaaa-0000-4000-8000-000000000032
+name: Through the lab router
+type: jump
+jump: {space: aaaaaaaa-0000-4000-8000-000000000010, resource: aaaaaaaa-0000-4000-8000-000000000020, access: ssh}

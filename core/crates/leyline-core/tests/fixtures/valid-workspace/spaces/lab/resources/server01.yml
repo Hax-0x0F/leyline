@@ -1,0 +1,16 @@
+schema: leyline/v0
+kind: resource
+id: aaaaaaaa-0000-4000-8000-000000000021
+name: server01
+type: device
+category: hypervisor
+address: 192.0.2.20
+access:
+  - id: ssh
+    protocol: ssh
+    route: aaaaaaaa-0000-4000-8000-000000000017
+  - id: ssh-kerberos
+    label: Own account, Kerberos
+    protocol: ssh
+    host: server01.example.com
+    login: {account: personal, slot: admin, method: kerberos}

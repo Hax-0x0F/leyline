@@ -1,0 +1,5 @@
+schema: leyline/v0
+kind: network
+id: bbbbbbbb-0000-4000-8000-000000000029
+name: In the wrong folder
+cidr: 192.0.2.0/24

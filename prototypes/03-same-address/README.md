@@ -530,6 +530,17 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | 10 | Test reading routes and peers on macOS | R1 to R12 have a result for each supported client, or a documented refusal; the Mac's own network is unchanged | **new consent:** D9 and D10, a separate Mac or virtual machine, downloads, licence review, administrator rights **inside the test system only**, and possibly a signing identity and entitlements |
 | 11 | Repeat every `S/C` and `C` case with the real core and shells | the pass conditions of prototype 3 hold on each platform | **new consent:** a new test plan, after the core exists |
 
+**Open before step 5 (2026-12-02).** Steps 1 to 4 ran, and steps 5 and 6 were
+not started. Step 6 needs step 5, and step 5 needs choices that this design
+does not settle:
+
+- **The SSH trap.** It must accept a password login and compare the value with the run's canary in memory, without logging or storing it. No package in the guest does this. Candidates are OpenSSH with PAM and a small `pam_exec` helper, or a small server written for the test. Each needs new packages, and a review of where the value could be logged.
+- **The HTTPS trap.** It needs TLS, which BusyBox's tools lack, and the same rule for the Basic login.
+- **The fake vault and the stand-in:** the format of the fixture that the stand-in reads, where it is kept under ADR 0013, and how reads are counted.
+
+The consent of 2026-12-02 covers these steps, but the choices above are for a
+person to review first.
+
 The stand-in versions of C1 to C5 and C7 belong to step 6 on Linux and step 10
 on macOS. C6 and C8 wait for step 11. If step 1 shows that the guest cannot
 work, return to D1. Design B would then need a separately approved test on the

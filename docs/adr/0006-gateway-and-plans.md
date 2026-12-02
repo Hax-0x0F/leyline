@@ -57,7 +57,7 @@ it, such as passwords, tokens or private data. Only after the user confirms
 does Claude see that one terminal ([ADR 0012](0012-shared-views.md)).
 
 - A terminal is never shared without this confirmation.
-- It covers what is on the screen now and what appears later in that terminal. Older history still needs its own consent. The user can stop sharing at any time, and pausing works as before.
+- It covers what is on the screen now and what appears later in that terminal. **If the terminal's connection drops and comes back, Leyline asks again** before Claude sees it. Older history still needs its own consent. The user can stop sharing at any time, and pausing works as before.
 - **This is the user's check.** Leyline cannot find secrets on the screen reliably, and the question does not make sharing safe.
 
 Other resources are added separately. The scope is always visible, and the user can withdraw it at any
@@ -259,7 +259,7 @@ A change can itself drop the connection, for example a network or SSH change.
 If the connection drops during a write, or the outcome is uncertain for
 another reason, the state is `unknown` until a read shows more:
 
-1. Leyline **reconnects by itself once**, after a short wait, with the same route, peer, identity, account and binding checks and one login attempt. This is a reconnect, never a repeat of the write. It never reconnects by itself through a jump host or with emergency access, because a person confirms each of those connections ([ADR 0008](0008-sessions-and-routes.md), [ADR 0004](0004-secrets.md)).
+1. Leyline **reconnects by itself once**, with the same route, peer, identity, account and binding checks and one login attempt. For **up to 2 minutes**, it tries every few seconds to reach the server, without logging in, and logs in only once the server answers. After 2 minutes without an answer, or after one rejected login, the reconnect has failed. A device restart can take longer than 2 minutes. This is a reconnect, never a repeat of the write. It never reconnects by itself through a jump host or with emergency access, because a person confirms each of those connections ([ADR 0008](0008-sessions-and-routes.md), [ADR 0004](0004-secrets.md)).
 2. The state is then read: by the step's check in a plan, or by Claude in delegated work. If the read shows clearly whether the change took effect, work continues. **Claude never sends the same change again unless the read shows clearly that it did not take effect.** The log records the read and the decision. In delegated work, Claude judges the read and can be wrong. A plan's later steps still stop when something does not go as planned ([Plans](#plans)).
 3. If the reconnect fails, a check fails or the read is not clear, **the state stays `unknown`, and changes to that resource wait for the user.** Other resources go on.
 

@@ -1,7 +1,8 @@
 # 0004: Secrets stay in vaults
 
-- Status: proposed
-- Date: 2026-12-01, updated 2026-12-02
+- Status: accepted
+- Date: 2026-12-01, updated and accepted 2026-12-02
+- Note: the `sudo` shortcut stays off until it passes its own test in a shell's terminal. Kerberos and SSH certificates stay off on each platform until they pass there. The `bw` tests must pass on Linux before a release for Linux.
 
 ## Context
 
@@ -55,6 +56,11 @@ Shared data can suggest a login:
 If shared data names a method that the person's slot does not have, nothing is
 sent and the picker opens. Without one, the slot's preferred method is used.
 
+Decided on 2026-12-02, after [prototype 5](../../prototypes/05-logins/README.md):
+
+- **A shared login with only a user name**, and no secret or key, is never completed with the person's own key or password, because that would combine two logins. Nothing is sent, and the picker opens with the user name filled in.
+- **If the vault item has a user name that differs from the shared login's**, the secret may belong to another account. Nothing is read or sent, and the picker opens.
+
 A suggestion is optional. **Each person's own choice replaces the whole login.**
 That choice stays local, so nobody has to standardise accounts first. Several
 access entries can offer different logins for one resource. Leyline never
@@ -77,6 +83,9 @@ available there.
    offers only its one key, certificate or ticket.** When no method is chosen
    for SSH, that is the login's key. It uses a password only if that is the
    chosen method, or if no method is chosen and the login has no key.
+   **If the first one that exists cannot be used**, for example because its
+   vault is locked or its item is missing, auto stops there and never goes on
+   to the next one (decided on 2026-12-02).
 2. **Picker:** a native search of KeePassXC, Vaultwarden, the keys and certificates in the agent, and the person's Kerberos tickets. Likely matches come first, such as a login used in the same space, but a person always chooses. The choice is for this time only, or is remembered for this access entry. Elsewhere in the space it is only a suggestion, and its first use on each target needs a click.
 3. **Manual:** the person types a user name, and then types a password or chooses a key, certificate or ticket. It needs no vault item and no setup on the server.
 
@@ -191,7 +200,9 @@ systems use `NOPASSWD`, for all commands or only for some. If `sudo` needs a
 password and the login has none, the same choices apply: the picker, limited
 to this account, or typing it.
 
-In a terminal, **Insert account password** is a shortcut that the user presses:
+In a terminal, **Insert account password** is a shortcut that the user presses.
+**It stays off until it passes its own test** in a shell's terminal
+([prototype 5](../prototypes.md#5-secrets-equal-priority-keepassxc-and-bw)):
 
 - It sends the password of this session's account, and only to the active session. It **never adds Enter**: the user presses it after checking the prompt. A password with control characters, such as a line break, is refused, because it could act like Enter.
 - The first use of a password for `sudo` on a target needs its own binding, whichever method was used to log in. A typed password needs the same confirmation, but is not saved.
@@ -217,7 +228,15 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 ### Vaultwarden
 
 - Only a helper process runs `bw`. The session key stays in its memory and reaches only `bw`. The master password is never an argument or a file.
-- Unlocking or locking Leyline must not disturb another `bw` session. A separate `BITWARDENCLI_APPDATA_DIR` is the first candidate, and prototype 5 decides.
+- Unlocking or locking Leyline must not disturb another `bw` session. Decided on 2026-12-02, after [prototype 5](../../prototypes/05-bw/README.md) passed on macOS 27.2.1 with `bw` 2026.11.1 and Vaultwarden 1.37.5:
+  - **A separate `BITWARDENCLI_APPDATA_DIR` and `HOME`** for Leyline's `bw`, and an environment built from nothing, so that the person's own `BW_SESSION` and settings never reach it.
+  - **The master password goes through a pipe** (`--passwordfile /dev/fd/N`), never `--passwordenv`.
+  - **The session key goes only in `BW_SESSION`**, never in `--session`, because other local users can read a process's arguments. A process of the same user can still read the environment.
+  - **Always `--nointeraction`**, with stdin closed, so that a locked vault or an invalid key fails instead of waiting for a password.
+  - **Items are read by id, and Leyline checks that the returned item has that id.**
+  - **Never `bw serve`**, because any local process can reach its port.
+- A copy of the `bw` folder made while it is unlocked, together with the session key, still opens the vault after a lock. The key therefore stays only in the helper's memory.
+- **Open question:** how Leyline trusts a Vaultwarden server with a self-signed certificate. `bw` refuses plain HTTP. In prototype 5 it accepted a throwaway CA through `NODE_EXTRA_CA_CERTS`; other ways were not checked.
 
 ### Binding
 
@@ -233,9 +252,12 @@ can, if the device records which key was used. Leyline's local log does not
 replace the device's log. When someone leaves a team, shared passwords must be
 changed, and that person's keys and accounts removed from the devices.
 
-This ADR can be accepted when prototype 5 has chosen how to read KDBX, shown
-that `bw` is isolated, and tested the choice of logins and the `sudo` shortcut,
-and prototype 4 has tested web logins.
+Accepted on 2026-12-02. Prototype 5 chose how to read KDBX, showed that `bw`
+is isolated on macOS, and tested the choice of logins in a model and against
+an SSH server. Prototype 4 tested web logins. The core must pass the same tests
+of logins when it gets secrets. **The `sudo` shortcut stays off until it passes
+its own test,** which needs a terminal in a shell. The `bw` tests must pass on
+Linux before a release for Linux.
 Kerberos and SSH certificates are tested separately. Until one passes on a
 platform, it stays off there and does not hold back the rest.
 

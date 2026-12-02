@@ -3,14 +3,17 @@
 **Start every session here.** This file gives the order of work. Decisions
 live in [adr/](adr/).
 
-Status as of 2026-12-02: **phase 0.** ADRs 0001-0003 and 0013-0018 are
+Status as of 2026-12-02: **phase 0.** ADRs 0001-0004 and 0013-0018 are
 accepted, and the others are proposals. The parts of 0015, 0016 and 0017 that
 wait for prototypes 12, 13 and 14 stay off until those pass. The [CHR lab](../labs/chr/README.md) and the
 [test kit for prototype 1](../prototypes/01-claude-session/README.md) are
 merged. **No prototype has passed**, and the kit has not been used in a Claude
 Code session. The first [KDBX tests](../prototypes/05-kdbx/README.md) for
-prototypes 5 and 8 are merged and reviewed. No way of adding entries has passed,
-so writing to KeePassXC databases stays off. KeeShare is not tested yet. The
+prototypes 5 and 8 are merged and reviewed. Prototype 5 also tested `bw`
+isolation and the choice of logins on macOS, so
+[ADR 0004](adr/0004-secrets.md) is accepted. Its `sudo` shortcut stays off
+until it passes its own test. No way of adding entries has passed, so writing
+to KeePassXC databases stays off. KeeShare is not tested yet. The
 first slice of phase 2 is merged: the [Rust core](../core/README.md) reads and
 checks a workspace folder and searches it, with a `leyline` command. It never
 writes, and git and `.leyline` workspaces, secrets and routes are still to
@@ -50,7 +53,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0012 and 0019 to 0021** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0005 to 0012 and 0019 to 0021** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Google sign-in on web resources:** the embedded view, the system browser with a profile per space, or another mechanism that a test shows to work. Prototype 4 decides, for each shell and service ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)). Working around Google's detection is ruled out.
 - **Google Workspace administration:** a read-only Admin SDK connector after the MVP, then narrow approved writes, with no domain-wide delegation ([ADR 0021](adr/0021-google-sign-in-and-workspace.md#part-2-google-workspace-administration-after-the-mvp)). It needs a test organisation.

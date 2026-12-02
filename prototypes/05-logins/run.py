@@ -268,7 +268,7 @@ def model_tests(res: Results) -> None:
     res.check(
         "M14",
         o.kind == "picker" and not s.log and o.prefill == {"user": "operator"},
-        "PROPOSED: a shared login with only a user name is never completed with the person's own key or "
+        "decided: a shared login with only a user name is never completed with the person's own key or "
         "password; the picker opens with the user name filled in",
     )
 
@@ -286,7 +286,7 @@ def model_tests(res: Results) -> None:
     res.check(
         "M16",
         o.kind == "picker" and not s.log and w.reads() == 0,
-        "PROPOSED: the item's user name differs from the shared login's: stop, never combine them",
+        "decided: the item's user name differs from the shared login's: stop, never combine them",
         o.reason,
     )
 

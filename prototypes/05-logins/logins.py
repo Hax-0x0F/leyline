@@ -3,8 +3,9 @@
 It is not application code. It turns the rules into something that can be run
 against synthetic workspace data, synthetic local state and fake vaults, so
 that the tests can show where the rules are complete, where they conflict, and
-where the ADR does not say what happens. Rules that the ADR does not state are
-marked PROPOSED and listed in the README.
+where the ADR does not say what happens. Rules that this model found and the
+maintainer then added to ADR 0004 on 2026-12-02 are marked DECIDED. The README
+lists them.
 
 Everything that leaves this model for a server is an `Attempt`. The fake
 vaults count every read of a secret, so a test can show that nothing was read
@@ -274,7 +275,7 @@ class Engine:
                 return Login(origin, user, "key", key=fp, sudo=secret, slot=kref["slot"], slot_target=fp)
             return Login(origin, user, "key", key=kref["fingerprint"], sudo=secret)
         if secret is None:
-            # PROPOSED: a shared login with only a user name has no method.
+            # DECIDED (2026-12-02): a shared login with only a user name has no method.
             # Auto never adds the person's own key or password to it.
             return Outcome("picker", "the shared login has a user name but no secret or key", prefill={"user": user})
         state = self.secret_state(secret)
@@ -286,7 +287,7 @@ class Engine:
                 return Outcome("picker", "no user name in shared data or in the vault item")
             user = item_user
         elif item_user and item_user != user:
-            # PROPOSED: a different user name in the item means that the
+            # DECIDED (2026-12-02): a different user name in the item means that the
             # secret may belong to another account. Stop instead of combining.
             return Outcome("picker", "the vault item's user name differs from the shared login's")
         return Login(origin, user, "password", secret=secret, sudo=secret)

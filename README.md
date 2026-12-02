@@ -8,7 +8,7 @@ lives outside this repository. There is no server.
 **Status:** phase 0 (design) is not finished. The first slice of phase 2 is
 on `main`: the Rust [core](core/README.md) reads and checks a workspace folder
 and searches it, with a `leyline` command. There is no app yet.
-[ADRs](docs/adr/) 0001-0003 and 0013-0018 are accepted; the others are proposals.
+[ADRs](docs/adr/) 0001-0004 and 0013-0018 are accepted; the others are proposals.
 
 - Contributor and agent rules: [AGENTS.md](AGENTS.md)
 - Roadmap and open decisions: [docs/roadmap.md](docs/roadmap.md)

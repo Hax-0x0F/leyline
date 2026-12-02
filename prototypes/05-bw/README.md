@@ -79,7 +79,7 @@ version. Conclusion for ADR 0004: the first candidate passes on macOS.
 
 ### What the lab needs
 
-- **TLS:** `bw` 2026.11.1 refuses a server over plain HTTP ("Insecure URL not allowed"). The script makes a throwaway CA and a certificate for 127.0.0.1, valid for two days, in the temporary folder. It gives the CA to `bw` with `NODE_EXTRA_CA_CERTS` and to Vaultwarden with `ROCKET_TLS`. A Leyline user with a self-signed server would need the same variable. That is a separate decision.
+- **TLS:** `bw` 2026.11.1 refuses a server over plain HTTP ("Insecure URL not allowed"). The script makes a throwaway CA and a certificate for 127.0.0.1, valid for two days, in the temporary folder. It gives the CA to `bw` with `NODE_EXTRA_CA_CERTS` and to Vaultwarden with `ROCKET_TLS`. Other ways to trust a CA were not checked. How Leyline trusts a self-signed server is an open question in ADR 0004.
 - **Registration:** `bw` cannot create an account. [register.mjs](register.mjs) does what the web vault does: PBKDF2-SHA256 with 600,000 iterations, HKDF, a random user key and an RSA key pair. It uses Vaultwarden 1.37's two-step registration, where, without mail, the first step returns the verification token. The password goes in on stdin.
 - **Volatile storage:** the container has no volume (`I_REALLY_WANT_VOLATILE_STORAGE=true`) and is removed at the end, by name and label. The image is kept.
 

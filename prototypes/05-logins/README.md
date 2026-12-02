@@ -59,9 +59,9 @@ LibreSSL 3.3.6. [results.txt](results.txt) has 53 PASS, 2 NOTE and
 | M10 | The space's personal login, with the preferred method changed for one resource | PASS |
 | M11, M12 | No suggestion: the person's local default for the space, after one click; without one, the picker | PASS |
 | M13 | A person's own choice replaces an inherited shared login | PASS: no `ops` and no shared password |
-| M14 | **PROPOSED:** a shared login with only a user name | PASS: the picker, with the user name filled in |
+| M14 | **Decided:** a shared login with only a user name | PASS: the picker, with the user name filled in |
 | M15 | A shared login without a user name | PASS: the vault item's own user name |
-| M16 | **PROPOSED:** the item's user name differs from the shared login's | PASS: stop, never combine |
+| M16 | **Decided:** the item's user name differs from the shared login's | PASS: stop, never combine |
 | M17 | The remembered choice's vault is locked | PASS: offer to unlock; the suggestion is not used instead |
 | M18, M19 | A missing item; an item in the recycle bin | PASS: nothing sent; the deleted one is reported |
 | M20 | The chosen key is not in the agent | PASS: the picker; the slot's password is not tried |
@@ -119,19 +119,20 @@ The server allows 30 attempts (`MaxAuthTries`), so only the client limits
 them. Attempts are counted from the server's `LogLevel VERBOSE` lines
 (`Accepted` or `Failed`, the method, the user and the key's fingerprint).
 
-## What the ADR does not say
+## Rules found while modelling
 
-These came up while turning the rules into code. The model chooses the
-safer reading, and each one needs a maintainer's decision:
+These came up while turning the rules into code. The model chose the safer
+reading. **The maintainer decided the first three on 2026-12-02, and they are
+now in ADR 0004.** The fourth is how the model reads the ADR's existing text:
 
-1. **A shared login with only a user name** (M14): auto could add the person's own key or password, but that combines two logins. The model opens the picker with the user name filled in.
-2. **A vault item whose user name differs from the shared login's** (M16): the model stops, because the secret may belong to another account.
-3. **"The first that exists"** (M17): the model takes it literally. If the remembered choice cannot be used, for example because its vault is locked, auto stops and does not go on to the suggestion.
+1. **A shared login with only a user name** (M14): auto could add the person's own key or password, but that combines two logins. Leyline opens the picker with the user name filled in.
+2. **A vault item whose user name differs from the shared login's** (M16): Leyline stops, because the secret may belong to another account.
+3. **"The first that exists"** (M17): if the remembered choice cannot be used, for example because its vault is locked, auto stops and does not go on to the suggestion.
 4. **Recognising an emergency account by "resource, user name and secret reference or key"** (E10): the model uses exactly these three, so the same account on another resource is not recognised.
 
 ## Not tested
 
-- The `sudo` shortcut: it needs a terminal in a shell, which does not exist yet.
+- The `sudo` shortcut: it needs a terminal in a shell, which does not exist yet. ADR 0004 keeps it off until it passes.
 - Kerberos and SSH certificates: they stay off (M21), as ADR 0004 says.
 - The picker's native search, the order of matches, and every screen: the model only returns what each screen must show.
 - The idle timeout and clearing memory (M29).

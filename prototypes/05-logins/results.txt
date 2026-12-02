@@ -11,9 +11,9 @@ M10 PASS: the space's personal login, with alice's preferred method changed for 
 M11 PASS: no suggestion: alice's local default for the space, after one click for this target
 M12 PASS: no suggestion and no local default: the picker, nothing sent
 M13 PASS: alice's own choice replaces the inherited shared login as a whole: no `ops` and no shared password
-M14 PASS: PROPOSED: a shared login with only a user name is never completed with the person's own key or password; the picker opens with the user name filled in
+M14 PASS: decided: a shared login with only a user name is never completed with the person's own key or password; the picker opens with the user name filled in
 M15 PASS: shared login without a user name: the vault item's own user name
-M16 PASS: PROPOSED: the item's user name differs from the shared login's: stop, never combine them
+M16 PASS: decided: the item's user name differs from the shared login's: stop, never combine them
 M17 PASS: the remembered choice's vault is locked: offer to unlock; the suggestion is not used instead
 M18 PASS: a missing item: nothing sent, the picker opens
 M19 PASS: an item in the recycle bin is reported as deleted and never used

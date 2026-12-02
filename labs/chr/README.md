@@ -9,7 +9,7 @@ routes. It can also build the Linux guest of
 [routes mode](#routes-mode-prototype-3), with WireGuard tunnels between a test
 computer and three gateways (steps 2 to 4). These steps were run on
 2026-12-02. [Step 5](#step-5-trap-fake-vault-and-stand-in) adds a trap, a fake
-vault and a stand-in. **It ran once on 2026-12-02, with one FAIL** ([results](#step-5-trap-fake-vault-and-stand-in-1)). NetBird and the rest of
+vault and a stand-in. **It passed on 2026-12-02, on its second run** ([results](#step-5-trap-fake-vault-and-stand-in-1)). NetBird and the rest of
 prototypes 2 and 3 are not part of the lab yet.
 
 ## Commands
@@ -367,7 +367,7 @@ stopped lab with a current guest image.
 
 ### Step 5: trap, fake vault and stand-in
 
-**Ran once on 2026-12-02, with 83 PASS and 1 FAIL** ([results](#step-5-trap-fake-vault-and-stand-in-1)).
+**Passed on 2026-12-02 on the second run, with 84 PASS and 0 FAIL**; the first run had 1 FAIL ([results](#step-5-trap-fake-vault-and-stand-in-1)).
 The maintainer approved the
 [downloads](../../prototypes/03-same-address/README.md#step-5-downloads-to-approve)
 and the run on that day. The two programs also passed their
@@ -505,7 +505,32 @@ adds the steps for several instances.
 
 ### Step 5: trap, fake vault and stand-in
 
-**Step 5 does not pass yet: one FAIL.** This version adds the trap, the fake
+#### Second run: PASS
+
+The same day, after the first run below. The failing check now prints what it
+saw. A first rerun showed that the only difference was the flag `linkdown` on
+the trap's route: `lan-t` in `pc` is down by design until a test uses the
+trap, so the link has no carrier. **That is the designed state, so the
+expectation was changed, not the setup.** Then these ran in order, each with
+exit code 0: `routes-trap-test`, `down`, `faults.sh refusals`, `up`, `test`,
+`down`, `status` and `host-hashes`. The guest image of the first run was used.
+
+| Test | Result |
+|---|---|
+| The diagnostic rerun of `routes-trap-test`, with the old expectation | FAIL: 83 PASS and 1 FAIL, the same check; it showed `... src 192.0.2.1 linkdown` |
+| `routes-trap-test` | PASS: 84 PASS and 0 FAIL, including the canary search and the reset |
+| `faults.sh refusals`, now also with `routes-trap-test` refusing while the routers run | PASS: 19 PASS and 0 FAIL |
+| Normal lab tests: `up`, `test` and `down` | PASS: 62 PASS, 0 FAIL and 1 NOT TESTED (other devices on the LAN) |
+| After `down`: no container; the three lab images and no untagged image; the host's network hashes match those at the start of the first run | PASS |
+| `routes-trap-test` refusing after the guest's QEMU is killed (`faults.sh start`), interruptions of `routes-trap-test`, other devices on the LAN | NOT TESTED |
+
+- **Memory:** as in the first run: about 269 MB for the guest's container and 167 MB for each router.
+- **Disk:** 689 MB before and after, including images. 35 GB free.
+- **Left on the host:** the stopped lab with its disks and its three images.
+
+#### First run: one FAIL
+
+This version adds the trap, the fake
 vault and the stand-in. It ran once on 2026-12-02, over SSH, on the same host
 and versions as step 2. The lab was stopped at the start. The commands of the
 [table](#commands-for-the-host-step-5) ran in order up to `routes-trap-test`,
@@ -547,7 +572,7 @@ Before the run, `build.sh` gave exactly the pinned SHA-256 of both programs.
 - **Disk:** the lab used 681 MB before and 689 MB after, including images. The host had 35 GB free before and after.
 - **Downloads:** one guest build with the same pinned Alpine packages; not measured. The base image was already on the host.
 - **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1`. No container and no untagged image has the lab's id.
-- **Next:** make the failing check print what it saw, decide the expectation for a link whose peer is down, and run `routes-trap-test` again with new consent, followed by rows 8 and 9.
+- **Next:** done in the second run above.
 
 ### Step 4: WireGuard tunnels
 

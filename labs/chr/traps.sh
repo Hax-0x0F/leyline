@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Step 5 of prototype 3: the trap, the fake vault and the stand-in, in routes
-# mode. RAN ONCE ON 2026-12-02, WITH ONE FAIL (README.md). Uses the functions in
+# mode. PASSED ON 2026-12-02 (README.md). Uses the functions in
 # host.sh, routes.sh, routes-mode.sh and tests.sh. routes-trap-test sets them
 # up in the running guest, tests their controls, searches for the canaries and
 # ends with a reset. The two programs are in p3-tools/, and routes-build puts
@@ -252,7 +252,9 @@ refusal_case() {
 trap_description() {
   echo "links eth0 lo"
   echo "addresses eth0 $ROUTER/24;lo 127.0.0.1/8;"
-  echo "routes 192.0.2.0/24 dev eth0 proto kernel scope link src $ROUTER;"
+  # pc's end, lan-t, is down until a test uses the trap, so the link has no
+  # carrier yet.
+  echo "routes 192.0.2.0/24 dev eth0 proto kernel scope link src $ROUTER linkdown;"
   echo "rules 0: from all lookup local;32766: from all lookup main;32767: from all lookup default;"
   echo "forwarding 0"
   echo "ipv6-off 1"
@@ -290,9 +292,12 @@ expected_ids() {
 }
 
 test_trap_setup() {
-  local process
+  local process seen
+  seen=$(describe trap)
+  keep "$seen"
   check "namespace trap has exactly its link, address, route, rules, no forwarding, IPv6 off and no firewall" \
-    [ "$(describe trap)" = "$(trap_description)" ]
+    [ "$seen" = "$(trap_description)" ]
+  [ "$seen" = "$(trap_description)" ] || say "namespace trap: $(tr '\n' '|' <<<"$seen")"
   process=$(on_guest "$TRAP_PROCESS")
   keep "$process"
   say "trap process: $(tr '\n' ';' <<<"$process")"

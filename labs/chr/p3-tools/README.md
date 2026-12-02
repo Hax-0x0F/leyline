@@ -4,7 +4,7 @@ Two small programs for [step 5](../../../prototypes/03-same-address/README.md#bu
 of prototype 3: the **trap** and the **fake vault**. They are test code for the
 [CHR lab](../README.md#step-5-trap-fake-vault-and-stand-in), not part of
 Leyline. `routes-build` puts them in the guest image, and `routes-trap-test`
-uses them. Tested on the computer that builds them, and run once in the lab
+uses them. Tested on the computer that builds them, and run in the lab
 on 2026-12-02 ([results](../README.md#step-5-trap-fake-vault-and-stand-in-1)).
 
 ```sh

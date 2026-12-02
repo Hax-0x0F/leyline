@@ -555,8 +555,9 @@ no plan can be built outside the core's tests.
 6. A former emergency login that waits to be chosen again opens the picker.
 7. A method that is off on this platform opens the picker; `MethodsOn::default()` is a password and a key. Certificates and Kerberos stay off until their tests pass.
 8. `WinBox` never gets a password, however it was chosen.
+8a. An SSH password, from a vault or typed, is refused (`HostKeyNotConfirmed`) unless the target's identity is a confirmed SSH host key; nothing is read (decided on 2026-12-02). A key, certificate or ticket sends no password, so its own rules apply.
 9. A login that is a remembered emergency account on this resource (same user name, and the same item, key, certificate or ticket, or the same slot) is emergency access on any entry.
-10. A key must be in the agent, else the picker; the login's password is never tried instead. A vault item is checked again; a typed password must be there for this connection and account.
+10. A key must be in the agent, else the picker; the login's password is never tried instead. A vault item is checked again; a typed password must be there for this connection and account. A vault item chosen in the picker, or a remembered choice of one without a slot, is used only with the item's own user name: another name opens the picker (`ItemUserDiffers`), and an item without one too (`NoUserName`), so a person who wants another name uses manual entry (decided on 2026-12-02).
 11. A use that is not bound asks (`Confirm`). A typed password is not bound; a key typed by hand is bound like any key.
 12. Reconnecting never goes through a jump host: added with routes.
 13. Otherwise `Ready`.

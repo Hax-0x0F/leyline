@@ -7,7 +7,8 @@ Claude. Users who cannot allow this should not use the Claude features. The prio
 | Threat | Control | Kind |
 |---|---|---|
 | A pulled change sends a password to another host | Local binding of each secret to its target; any change asks again ([0004](adr/0004-secrets.md)) | Enforced by the core |
-| A shared user name is used with someone's personal password, or Leyline switches to another account | Logins are used as a whole; local choices; no automatic switch ([0004](adr/0004-secrets.md)) | Enforced by the core |
+| An SSH password goes to a host whose identity was not checked | The core refuses an SSH password until the shell reports the host key as confirmed for that connection, address and port ([0004](adr/0004-secrets.md#decided-on-2026-12-02-after-the-review-of-the-cores-secrets)) | Enforced by the core; **the SSH host key check itself is the shell's, which the core cannot verify** |
+| A shared user name is used with someone's personal password, or Leyline switches to another account | Logins are used as a whole; local choices; no automatic switch; a vault item from the picker only with its own user name ([0004](adr/0004-secrets.md)) | Enforced by the core; **manual entry can still combine anything a person types** |
 | Repeated login attempts lock an account | One attempt with one login, then the picker ([0004](adr/0004-secrets.md)) | Enforced for automatic logins; **a person, the server's own rules or another program can still lock it** |
 | A Kerberos ticket is forwarded, or the wrong principal, key or certificate is used | One chosen method and identity; delegation off; the host key check stays ([0004](adr/0004-secrets.md)) | To be proved by prototype 5; until then the method is off |
 | Kerberos traffic for a service ticket goes to a KDC on another network | The system's Kerberos configuration chooses the KDC | **Not covered by the target's route check** |

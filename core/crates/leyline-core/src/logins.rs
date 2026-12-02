@@ -361,6 +361,9 @@ pub enum RefusedReason {
     EmergencyNeverAutomatic,
     /// The program cannot take a password safely (`WinBox`).
     ProgramTakesNoPassword,
+    /// A password goes to an SSH target only after its host key was
+    /// confirmed in the same flow (decided on 2026-12-02).
+    HostKeyNotConfirmed,
     /// The workspace's emergency marks were not remembered for this
     /// workspace and location before choosing.
     NotObserved,
@@ -623,6 +626,15 @@ impl LoginChooser {
             return Next::Refused(RefusedReason::ProgramTakesNoPassword);
         }
 
+        // 8a. An SSH password goes only to a target whose host key was
+        // confirmed in this flow (decided on 2026-12-02). Nothing is read.
+        if access.protocol == Protocol::Ssh
+            && login.method == LoginMethod::Password
+            && !matches!(target.identity, TargetIdentity::SshHostKey { .. })
+        {
+            return Next::Refused(RefusedReason::HostKeyNotConfirmed);
+        }
+
         // 9. Emergency access, by the entry or by the account.
         let emergency = marked || account_marked;
         if emergency {
@@ -659,8 +671,23 @@ impl LoginChooser {
                 }
             }
             Some(MethodMapping::Password { item }) => {
-                if let Err(step) = item_ready(vaults, item) {
-                    return *step;
+                let item_user = match item_ready(vaults, item) {
+                    Ok(user) => user,
+                    Err(step) => return *step,
+                };
+                // A vault item chosen in the picker is used only with its
+                // own user name: never one account's name with another
+                // item's password (decided on 2026-12-02). Manual entry is
+                // for anything else.
+                let chosen_item = login.origin == LoginOrigin::Picker
+                    || (login.origin == LoginOrigin::Remembered && login.slot.is_none());
+                if chosen_item && item_user.as_deref() != Some(login.user.as_str()) {
+                    let reason = if item_user.is_none() {
+                        PickerReason::NoUserName
+                    } else {
+                        PickerReason::ItemUserDiffers
+                    };
+                    return picker(reason, None);
                 }
             }
             Some(MethodMapping::Certificate { .. } | MethodMapping::Kerberos { .. }) => {}

@@ -113,8 +113,9 @@ vault helper and the `bw` program. Every vault starts locked.
 
 | Call | What it does |
 |---|---|
-| `connect`, `try_again` | a person's click: the next `LoginStep` for an access entry, a connection and a `TargetCheck` (address, port, confirmed SSH host key, the agent's keys) |
-| `choose`, `manual_key`, `manual_login` | a picker choice or manual entry; a typed password goes in as bytes, is sealed at once and is for that connection and account only |
+| `connect`, `try_again` | a person's click: the next `LoginStep` for an access entry, a connection and a `TargetCheck` (address, port, the agent's keys) |
+| `host_key_confirmed(connection, address, port, fingerprint)` | the shell read the SSH host key for this connection and it is confirmed (known to this person, or confirmed now on first use); only then can a password go to that address and port in this connection, else `host-key-not-confirmed` (decided on 2026-12-02) |
+| `choose`, `manual_key`, `manual_login` | a picker choice or manual entry; a vault entry is used with its own user name only (decided on 2026-12-02: never another account's name with its password; an entry without one asks for manual entry); a typed password goes in as bytes, is sealed at once and is for that connection and account only |
 | `confirm_binding(token)` | the one click of a `Confirm` step; saves the binding in the keychain |
 | `confirm_emergency_connection(token)` | the emergency screen, for this connection only |
 | `cancel_attempt(token)` | drops a `Ready` attempt; connecting with it comes with sessions |
@@ -138,5 +139,6 @@ Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
 ready, also after loading again; a token used twice or from an earlier load
 is refused; no value in any result; emergency access refused for auto;
 local state carried over after a mode change, without bindings and with its
-limits; locking during an unlock that never ends;
+limits; locking during an unlock that never ends; an SSH password refused
+until a host key is confirmed for that connection, address and port;
 vaults start locked, and unlock failures (no helper, no mapping); the idle time refused outside 1 to 240 minutes.

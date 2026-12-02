@@ -1231,3 +1231,119 @@ fn access_key(w: &World, name: &str, access: &str) -> leyline_core::AccessKey {
         access: access.to_owned(),
     }
 }
+
+// --- Decided on 2026-12-02, after the review of the core's secrets
+
+#[test]
+fn an_ssh_password_needs_a_confirmed_host_key() {
+    // A password reaches an SSH target only after its host key was
+    // confirmed in the same flow. Nothing is read before.
+    let mut w = World::bob();
+    let resource = w.resource("srv-useronly");
+    let mut target = target_of(&resource);
+    target.identity = TargetIdentity::NotVerifiable;
+    let c = ConnectionId(1);
+    w.chooser.type_password(
+        c,
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        Instant::now(),
+    );
+    let refused = |w: &World, login: UsableLogin| {
+        let next = w.next_to(
+            &resource,
+            "ssh",
+            &target,
+            pick(login, false),
+            Purpose::Login,
+            c,
+        );
+        assert!(
+            matches!(next, Next::Refused(RefusedReason::HostKeyNotConfirmed)),
+            "{next:?}"
+        );
+    };
+    refused(&w, UsableLogin::typed("operator"));
+    refused(
+        &w,
+        UsableLogin::picked("ops", password(vw(OPS)), LoginOrigin::Picker),
+    );
+    assert_eq!(w.vault.reads, 0);
+    // With the host key, the same typed password is ready.
+    let next = w.next_to(
+        &resource,
+        "ssh",
+        &target_of(&resource),
+        pick(UsableLogin::typed("operator"), false),
+        Purpose::Login,
+        c,
+    );
+    assert!(matches!(next, Next::Ready(_)), "{next:?}");
+    // A key sends no password: the rule is for passwords.
+    let w = World::alice();
+    let resource = w.resource("srv-personal");
+    let mut target = target_of(&resource);
+    target.identity = TargetIdentity::NotVerifiable;
+    let next = w.next_to(&resource, "ssh", &target, connect(), Purpose::Login, c);
+    assert!(matches!(next, Next::Confirm { .. }), "{next:?}");
+}
+
+#[test]
+fn a_picked_vault_item_is_used_only_with_its_own_user_name() {
+    // The picker never combines one account's user name with another
+    // item's password; manual entry is for that.
+    let mut w = World::bob();
+    let other_name = UsableLogin::picked("root", password(vw(OPS)), LoginOrigin::Picker);
+    let next = w.next("srv-useronly", "ssh", pick(other_name, false));
+    assert!(
+        matches!(
+            next,
+            Next::Picker {
+                reason: PickerReason::ItemUserDiffers,
+                ..
+            }
+        ),
+        "{next:?}"
+    );
+    w.vault.put(vw(BACKUP), None);
+    let no_name = UsableLogin::picked("backup", password(vw(BACKUP)), LoginOrigin::Picker);
+    let next = w.next("srv-useronly", "ssh", pick(no_name, false));
+    assert!(
+        matches!(
+            next,
+            Next::Picker {
+                reason: PickerReason::NoUserName,
+                ..
+            }
+        ),
+        "{next:?}"
+    );
+    let own = UsableLogin::picked("ops", password(vw(OPS)), LoginOrigin::Picker);
+    let next = w.next("srv-useronly", "ssh", pick(own, false));
+    assert!(matches!(next, Next::Confirm { .. }), "{next:?}");
+    // A remembered choice whose item now names another user stops too.
+    let entry = leyline_core::AccessKey {
+        resource: w.workspace.find_resource("srv-useronly").expect("resource"),
+        access: "ssh".to_owned(),
+    };
+    w.local.remember(
+        entry,
+        leyline_core::LocalLogin {
+            user: "root".to_owned(),
+            mapping: password(vw(OPS)),
+            slot: None,
+        },
+    );
+    let next = w.next("srv-useronly", "ssh", connect());
+    assert!(
+        matches!(
+            next,
+            Next::Picker {
+                reason: PickerReason::ItemUserDiffers,
+                ..
+            }
+        ),
+        "{next:?}"
+    );
+    assert_eq!(w.vault.reads, 0);
+}

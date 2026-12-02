@@ -193,16 +193,16 @@ impl std::fmt::Display for UnlockFailure {
 
 impl std::error::Error for UnlockFailure {}
 
-/// What the route and identity checks found for the target.
+/// What the route checks found for the target. Its SSH host key is not
+/// here: the shell reports it with `Logins::host_key_confirmed` for the
+/// same connection, once it is confirmed, so a host key can never be passed
+/// along without that step (decided on 2026-12-02).
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct TargetCheck {
     /// The address the program will connect to.
     pub address: String,
     /// The port it will use.
     pub port: u16,
-    /// The confirmed SSH host key, as `SHA256:…`; `None` when the target has
-    /// no identity that can be verified.
-    pub ssh_host_key: Option<String>,
     /// The fingerprints of the keys in the SSH agent.
     pub agent_keys: Vec<String>,
 }
@@ -358,7 +358,9 @@ pub struct PickerResults {
 /// What a person chose in the picker or typed.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Choice {
-    /// A vault entry.
+    /// A vault entry, with its own user name: the picker never combines
+    /// another user name with its password (decided on 2026-12-02). An
+    /// entry without a user name asks for manual entry.
     VaultEntry {
         /// `kdbx:<alias>` or `vaultwarden`.
         vault: String,
@@ -366,8 +368,6 @@ pub enum Choice {
         id: String,
         /// The field.
         field: String,
-        /// The user name to log in as.
-        user: String,
     },
     /// A key in the agent.
     Key {
@@ -438,6 +438,9 @@ struct State {
     issuer: PermitIssuer,
     pending: BTreeMap<u64, Pending>,
     next_token: u64,
+    /// Host keys confirmed for a connection: its address, port and
+    /// fingerprint.
+    host_keys: BTreeMap<u64, (String, u16, String)>,
 }
 
 /// Logins for one load of a workspace on this computer.
@@ -511,6 +514,7 @@ pub fn open_logins(
             issuer: PermitIssuer::new(),
             pending: BTreeMap::new(),
             next_token: 1,
+            host_keys: BTreeMap::new(),
         }),
         vaults,
         typed,
@@ -556,6 +560,7 @@ fn refused_code(reason: &RefusedReason) -> &'static str {
         RefusedReason::Stopped => "stopped",
         RefusedReason::EmergencyNeverAutomatic => "emergency-never-automatic",
         RefusedReason::ProgramTakesNoPassword => "program-takes-no-password",
+        RefusedReason::HostKeyNotConfirmed => "host-key-not-confirmed",
         RefusedReason::NotObserved => "not-observed",
         RefusedReason::NeedsPerson(_) => "needs-person",
     }
@@ -612,11 +617,17 @@ impl State {
             port: ask.target.port,
             route: None,
             peer: None,
-            identity: match &ask.target.ssh_host_key {
-                Some(fingerprint) => TargetIdentity::SshHostKey {
-                    fingerprint: fingerprint.clone(),
-                },
-                None => TargetIdentity::NotVerifiable,
+            // Only a host key confirmed for this connection, address and
+            // port counts.
+            identity: match self.host_keys.get(&ask.connection) {
+                Some((address, port, fingerprint))
+                    if *address == ask.target.address && *port == ask.target.port =>
+                {
+                    TargetIdentity::SshHostKey {
+                        fingerprint: fingerprint.clone(),
+                    }
+                }
+                _ => TargetIdentity::NotVerifiable,
             },
         };
         let agent = Agent(ask.target.agent_keys.iter().cloned().collect());
@@ -849,13 +860,9 @@ impl Logins {
         choice: Choice,
         remember: bool,
     ) -> LoginStep {
+        let mut state = self.lock();
         let login = match choice {
-            Choice::VaultEntry {
-                vault,
-                id,
-                field,
-                user,
-            } => {
+            Choice::VaultEntry { vault, id, field } => {
                 let reference = if let Some(alias) = vault.strip_prefix("kdbx:") {
                     leyline_core::model::SecretRef::Keepass {
                         database: alias.to_owned(),
@@ -873,6 +880,13 @@ impl Logins {
                         reason: "no-such-access".to_owned(),
                     };
                 };
+                // The entry's own user name. Without one, the core opens
+                // the picker for manual entry; a locked or missing entry
+                // gets its own step from the core.
+                let user = match leyline_core::VaultView::state(&*state.vaults, &item) {
+                    leyline_core::RefState::Ok { user: Some(user) } => user,
+                    _ => String::new(),
+                };
                 UsableLogin::picked(&user, MethodMapping::Password { item }, LoginOrigin::Picker)
             }
             Choice::Key { fingerprint, user } => UsableLogin::picked(
@@ -887,7 +901,25 @@ impl Logins {
             emergency_confirmed: false,
         }));
         let a = ask(resource_file, access, connection, target, action);
-        self.lock().step(&a)
+        state.step(&a)
+    }
+
+    /// The shell read the SSH host key of `address` and `port` for
+    /// `connection`, and it is confirmed: it matches the one this person
+    /// confirmed before, or the person confirmed it now, on first use. Only
+    /// then can a password go to that target in this connection; without
+    /// it, an SSH password login is refused with `host-key-not-confirmed`
+    /// (decided on 2026-12-02). Call it again if the host key changes.
+    pub fn host_key_confirmed(
+        &self,
+        connection: u64,
+        address: String,
+        port: u16,
+        fingerprint: String,
+    ) {
+        self.lock()
+            .host_keys
+            .insert(connection, (address, port, fingerprint));
     }
 
     /// A person typed a user name and a key's fingerprint. Worker-only.

@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use leyline_core::model::{Id, LoginMethod};
 use leyline_core::{LocalState, LoginSlot, MethodMapping, WorkspaceMode, WorkspacePlace};
 use leyline_ffi::logins::{
-    HelperPaths, KeychainError, KeychainStore, LockEvent, LoginStep, LoginsError, TargetCheck,
-    UnlockFailure, open_logins,
+    HelperPaths, KeychainError, KeychainStore, LockEvent, LoginStep, Logins, LoginsError,
+    TargetCheck, UnlockFailure, open_logins,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
@@ -103,18 +103,28 @@ fn target(address: &str) -> TargetCheck {
     TargetCheck {
         address: address.to_owned(),
         port: 22,
-        ssh_host_key: Some("SHA256:host-srv-personal".to_owned()),
         agent_keys: vec![ALICE_KEY.to_owned()],
     }
 }
 
 const PERSONAL: &str = "spaces/lab/resources/srv-personal.yml";
 
+/// The shell confirmed the host key of `address` for `connection`.
+fn host_key(logins: &Logins, connection: u64, address: &str) {
+    logins.host_key_confirmed(
+        connection,
+        address.to_owned(),
+        22,
+        format!("SHA256:host-{address}"),
+    );
+}
+
 #[test]
 fn a_person_confirms_once_then_auto_is_ready() {
     let store = keychain();
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    host_key(&logins, 1, "192.0.2.12");
     let step = logins.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -141,6 +151,7 @@ fn a_person_confirms_once_then_auto_is_ready() {
     assert!(matches!(step, LoginStep::Ready { .. }), "{step:?}");
     // The binding was saved in the keychain, so a new load is ready too.
     let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
+    host_key(&again, 1, "192.0.2.12");
     let step = again.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -155,6 +166,7 @@ fn a_token_from_an_earlier_load_is_refused() {
     let store = keychain();
     let first =
         open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    host_key(&first, 1, "192.0.2.12");
     let LoginStep::Confirm { token, .. } = first.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -174,6 +186,7 @@ fn a_token_from_an_earlier_load_is_refused() {
 fn no_value_ever_comes_back() {
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 7, "192.0.2.17");
     let marker = format!("typed-marker-{}", std::process::id());
     let mut seen = Vec::new();
     seen.push(format!(
@@ -326,6 +339,7 @@ fn a_changed_workspace_mode_carries_local_state_over_without_bindings() {
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
     assert_eq!(logins.carried_over_from(), None);
+    host_key(&logins, 1, "192.0.2.12");
     let LoginStep::Confirm { token, .. } = logins.connect(
         PERSONAL.to_owned(),
         "ssh".to_owned(),
@@ -353,6 +367,7 @@ fn a_changed_workspace_mode_carries_local_state_over_without_bindings() {
         .insert(key.account, text.into_bytes());
     let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
     let from = again.carried_over_from().expect("carried over");
+    host_key(&again, 1, "192.0.2.12");
     assert_eq!(from.location, LOCATION);
     assert_eq!(from.id, "eeeeeeee-0005-4000-8000-000000000001");
     assert!(matches!(
@@ -374,5 +389,42 @@ fn a_changed_workspace_mode_carries_local_state_over_without_bindings() {
         LoginStep::Refused {
             reason: "emergency-never-automatic".to_owned()
         }
+    );
+}
+
+#[test]
+fn an_ssh_password_needs_a_host_key_confirmed_for_this_connection() {
+    // Decided on 2026-12-02: a password reaches an SSH target only after
+    // its host key was confirmed in the same flow.
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    let useronly = "spaces/lab/resources/srv-useronly.yml";
+    let typed = |connection: u64| {
+        logins.manual_login(
+            useronly.to_owned(),
+            "ssh".to_owned(),
+            connection,
+            target("192.0.2.17"),
+            "operator".to_owned(),
+            b"synthetic".to_vec(),
+        )
+    };
+    let refused = LoginStep::Refused {
+        reason: "host-key-not-confirmed".to_owned(),
+    };
+    assert_eq!(typed(3), refused, "no host key at all");
+    // A host key confirmed for another connection, address or port does
+    // not count.
+    host_key(&logins, 4, "192.0.2.17");
+    assert_eq!(typed(3), refused);
+    logins.host_key_confirmed(3, "192.0.2.99".to_owned(), 22, "SHA256:x".to_owned());
+    assert_eq!(typed(3), refused);
+    logins.host_key_confirmed(3, "192.0.2.17".to_owned(), 2222, "SHA256:x".to_owned());
+    assert_eq!(typed(3), refused);
+    host_key(&logins, 3, "192.0.2.17");
+    assert!(
+        matches!(typed(3), LoginStep::Ready { .. }),
+        "{:?}",
+        typed(3)
     );
 }

@@ -50,6 +50,9 @@ fi
   cd core
   cargo fmt --all --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
+  # leyline-core without feature `vault`, as a crate that serves Claude
+  # uses it: it must build and pass on its own (docs/adr/0004-secrets.md).
+  cargo clippy --locked -p leyline-core --no-default-features --all-targets -- -D warnings
   cargo test --locked --workspace
 )
 

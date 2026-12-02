@@ -44,6 +44,20 @@ pub enum VaultError {
     FieldRefused,
     /// The vault was not unlocked.
     Locked,
+    /// More than one item has the id, so none is used.
+    Ambiguous,
+    /// The program's output is not what was expected.
+    BadOutput,
+    /// The program returned another item than the one asked for.
+    WrongItem,
+    /// A delivery named another target than this vault's.
+    WrongTarget,
+    /// The program did not finish in time and was stopped.
+    Timeout,
+    /// The program wrote more than the limit and was stopped.
+    OutputTooLarge,
+    /// The program ended with an error. Its messages are never kept.
+    ProgramFailed,
 }
 
 impl fmt::Display for VaultError {
@@ -69,7 +83,14 @@ impl fmt::Display for VaultError {
             VaultError::EntryDeleted => "the entry is in the recycle bin",
             VaultError::FieldMissing => "the entry has no such field",
             VaultError::FieldRefused => "this field is not read as a secret",
-            VaultError::Locked => "the database is locked",
+            VaultError::Locked => "the vault is locked",
+            VaultError::Ambiguous => "more than one item has this id",
+            VaultError::BadOutput => "the vault program's output was not understood",
+            VaultError::WrongItem => "the vault program returned another item",
+            VaultError::WrongTarget => "the value was not for this vault",
+            VaultError::Timeout => "the vault program did not answer in time",
+            VaultError::OutputTooLarge => "the vault program's output was too large",
+            VaultError::ProgramFailed => "the vault program reported an error",
         };
         f.write_str(text)
     }

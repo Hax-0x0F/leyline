@@ -1,0 +1,29 @@
+#!/bin/sh
+# A fake `bw` for leyline-vault's tests. It records each call (arguments,
+# environment, standard input and the password file) and answers from files
+# that the test writes into $BITWARDENCLI_APPDATA_DIR/fake. It never
+# contacts a server, and holds no real data.
+d="$BITWARDENCLI_APPDATA_DIR/fake"
+mkdir -p "$d"
+n=0
+while [ -d "$d/call-$n" ]; do n=$((n + 1)); done
+c="$d/call-$n"
+mkdir "$c"
+printf '%s\n' "$@" > "$c/args"
+env > "$c/env"
+if [ -t 0 ]; then echo tty > "$c/stdin"; else cat > "$c/stdin"; fi
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--passwordfile" ]; then cat "$a" > "$c/password"; fi
+  prev="$a"
+done
+cmd=""
+for a in "$@"; do
+  case "$a" in --*) ;; *) cmd="$a"; break ;; esac
+done
+[ -f "$d/hang-$cmd" ] && exec sleep 60
+[ -f "$d/big-$cmd" ] && exec yes fake-output
+[ -f "$d/out-$cmd" ] && cat "$d/out-$cmd"
+[ -f "$d/err-$cmd" ] && cat "$d/err-$cmd" >&2
+[ -f "$d/exit-$cmd" ] && exit "$(cat "$d/exit-$cmd")"
+exit 0

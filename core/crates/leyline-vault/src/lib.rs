@@ -6,13 +6,18 @@
 //! [`leyline_sealed::Delivery`] under a permit.
 //!
 //! - [`kdbx`]: KDBX databases through keepass-rs, by entry UUID, read-only.
+//! - [`bw`]: Vaultwarden through its own `bw`, by item id.
 
+pub mod bw;
 pub mod error;
 pub mod header;
 pub mod kdbx;
+mod session;
 mod uuid;
 
+pub use bw::{BwCommand, BwConfig, BwInvocation, BwStatus, BwVault, ItemSummary};
 pub use error::VaultError;
 pub use header::KdfLimits;
 pub use kdbx::{EntryState, EntrySummary, KdbxFile, KdbxUnlock, OpenKdbx};
+pub use session::SessionKey;
 pub use uuid::{KdbxUuid, NotAKdbxUuid};

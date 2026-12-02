@@ -703,8 +703,11 @@ dependencies = [
  "leyline-sealed",
  "rust-argon2",
  "rustix",
+ "serde",
+ "serde_json",
  "tempfile",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

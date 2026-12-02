@@ -5,14 +5,14 @@ set -eu
 
 usage() {
   echo "usage: lab.sh preflight|up|status|test|reset|down|destroy [--yes]" >&2
-  echo "       lab.sh routes-build|routes-check|routes-remove|routes-up|routes-test|routes-trap-test|routes-reset" >&2
+  echo "       lab.sh routes-build|routes-check|routes-remove|routes-up|routes-test|routes-trap-test|routes-cases|routes-idle-cases|routes-reset" >&2
   echo "       lab.sh host-hashes|fault-kill-guest|fault-signal INT|TERM|KILL routes-up|routes-build" >&2
   exit 2
 }
 
 [ $# -ge 1 ] || usage
 case "$1" in
-  preflight | up | status | test | reset | down | routes-build | routes-check | routes-remove | routes-up | routes-test | routes-trap-test | routes-reset | host-hashes | fault-kill-guest) [ $# -eq 1 ] || usage ;;
+  preflight | up | status | test | reset | down | routes-build | routes-check | routes-remove | routes-up | routes-test | routes-trap-test | routes-cases | routes-idle-cases | routes-reset | host-hashes | fault-kill-guest) [ $# -eq 1 ] || usage ;;
   fault-signal)
     [ $# -eq 3 ] || usage
     case "$2" in INT | TERM | KILL) ;; *) usage ;; esac
@@ -28,7 +28,7 @@ tools=$dir/p3-tools/target/guest
 
 # The host gets the program on stdin, so nothing has to be copied to it.
 program() {
-  cat "$dir/host.sh" "$dir/routes.sh" "$dir/routes-mode.sh" "$dir/traps.sh" "$dir/tests.sh"
+  cat "$dir/host.sh" "$dir/routes.sh" "$dir/routes-mode.sh" "$dir/traps.sh" "$dir/tests.sh" "$dir/cases.sh"
   # guest.sh runs in the guest, so the host gets it as text.
   echo "GUEST_INIT=\$(cat <<'END_OF_GUEST'"
   cat "$dir/guest.sh"

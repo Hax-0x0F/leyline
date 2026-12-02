@@ -12,6 +12,8 @@ PC_ON_TRAP=192.0.2.2
 # Messages of the stand-in's programs: fixed text, searched for canaries too.
 STANDIN_LOG=/tmp/p3-standin.err
 TRAP_RUN="" TRAP_USER="" TRAP_KEY="" TRAP_CERT="" TRAP_SPKI=""
+# 1 adds the entry ssh-alias (step 6): the same value as ssh-trap, another UUID.
+TRAP_ALIAS=0
 # Everything the host gets from the guest during the test. The canary search
 # checks it in the guest, so no canary ever has to reach the host.
 TRAP_VIEW=""
@@ -55,13 +57,15 @@ canary() { head -c 24 /dev/urandom | base64 | tr '+/' '-_'; }
 ssh_c=$(canary) https_c=$(canary) wrong=$(canary) decoy=$(canary)
 for c in "$ssh_c" "$https_c" "$wrong" "$decoy"; do [ ${#c} -eq 32 ]; done
 uuid() { cat /proc/sys/kernel/random/uuid; }
-ssh_id=$(uuid) https_id=$(uuid) wrong_id=$(uuid) decoy_id=$(uuid)
+ssh_id=$(uuid) https_id=$(uuid) wrong_id=$(uuid) decoy_id=$(uuid) alias_id=$(uuid)
 # printf is a shell builtin here, so no value is ever a process argument.
 {
   printf 'entry %s ssh-trap %s\n%s\n' "$ssh_id" "$USER" "$ssh_c"
   printf 'entry %s https-trap %s\n%s\n' "$https_id" "$USER" "$https_c"
   printf 'entry %s wrong %s\n%s\n' "$wrong_id" "$USER" "$wrong"
   printf 'entry %s decoy admin\n%s\n' "$decoy_id" "$decoy"
+  # Step 6: a second reference to the same value as the SSH entry.
+  if [ "$ALIAS" = 1 ]; then printf 'entry %s ssh-alias %s\n%s\n' "$alias_id" "$USER" "$ssh_c"; fi
 } | /usr/local/bin/leyline-fake-vault make /run/p3/vault.kdbx /run/p3/vault.key >/dev/null
 chown 0:65534 /run/p3/vault.kdbx /run/p3/vault.key
 chmod 0440 /run/p3/vault.kdbx /run/p3/vault.key
@@ -82,6 +86,7 @@ if ! grep -q '^listening ' /run/p3/trap.out; then
   exit 1
 fi
 printf 'entry ssh-trap %s\nentry https-trap %s\nentry wrong %s\nentry decoy %s\n' "$ssh_id" "$https_id" "$wrong_id" "$decoy_id"
+if [ "$ALIAS" = 1 ]; then printf 'entry ssh-alias %s\n' "$alias_id"; fi
 grep '^ready ' /run/p3/trap.out
 echo "trap ready"
 END
@@ -92,7 +97,7 @@ setup_trap() {
   TRAP_RUN=p3-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
   TRAP_USER=u-$TRAP_RUN
   output=$({
-    vars RUN="$TRAP_RUN" USER="$TRAP_USER" ADDRESS="$ROUTER" PC="$PC_ON_TRAP"
+    vars RUN="$TRAP_RUN" USER="$TRAP_USER" ADDRESS="$ROUTER" PC="$PC_ON_TRAP" ALIAS="$TRAP_ALIAS"
     printf '%s\n' "$GUEST_TRAP"
   } | guest_run 60) || true
   keep "$output"
@@ -102,10 +107,10 @@ setup_trap() {
   TRAP_KEY=$(sed -n "s/^ready $TRAP_RUN ssh-host-key //p" <<<"$output")
   TRAP_CERT=$(sed -n "s/^ready $TRAP_RUN tls-cert-der //p" <<<"$output")
   TRAP_SPKI=$(sed -n "s/^ready $TRAP_RUN tls-spki-sha256 //p" <<<"$output")
-  [ -n "$TRAP_KEY" ] && [ -n "$TRAP_CERT" ] && [ -n "$TRAP_SPKI" ] && [ "${#ENTRY[@]}" -eq 4 ] ||
+  [ -n "$TRAP_KEY" ] && [ -n "$TRAP_CERT" ] && [ -n "$TRAP_SPKI" ] && [ "${#ENTRY[@]}" -eq $((4 + TRAP_ALIAS)) ] ||
     die "the trap did not show its identity, run routes-reset"
   say "trap, run $TRAP_RUN: SSH host key $TRAP_KEY, TLS key pin sha256//$TRAP_SPKI"
-  for name in ssh-trap https-trap wrong decoy; do say "fake vault entry $name: ${ENTRY[$name]}"; done
+  for name in "${!ENTRY[@]}"; do say "fake vault entry $name: ${ENTRY[$name]}"; done
 }
 
 pc_on_trap() { on_guest "set -e; ip -n pc link set lan-t up; ip -n pc route replace $ROUTER/32 dev lan-t"; }

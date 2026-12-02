@@ -3,9 +3,17 @@
 # that lasts. Uses the functions in host.sh.
 
 FAILED=0
+# Step 6 sets GROUP, so that every result line is marked with its kind and
+# counted for it: results of direct checks (T) and of the stand-in stay apart.
+# INCONCLUSIVE is a result of its own, as the design defines it.
+GROUP=""
+INCONCLUSIVE=0
+declare -A TALLY=()
 result() {
-  say "$1: $2"
+  say "${GROUP:+[$GROUP] }$1: $2"
+  if [ -n "$GROUP" ]; then TALLY["$GROUP|$1"]=$((${TALLY["$GROUP|$1"]:-0} + 1)); fi
   [ "$1" != FAIL ] || FAILED=$((FAILED + 1))
+  [ "$1" != INCONCLUSIVE ] || INCONCLUSIVE=$((INCONCLUSIVE + 1))
 }
 check() { # DESCRIPTION COMMAND...: the command must succeed
   local what=$1

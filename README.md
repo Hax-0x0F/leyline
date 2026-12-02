@@ -5,7 +5,9 @@ the knowledge of how to work on them, and opens Claude Code with that context.
 A workspace is a git repository, a folder or a single `.leyline` file, and
 lives outside this repository. There is no server.
 
-**Status:** phase 0, design. There is no application code yet.
+**Status:** phase 0 (design) is not finished. The first slice of phase 2 is
+on `main`: the Rust [core](core/README.md) reads and checks a workspace folder
+and searches it, with a `leyline` command. There is no app yet.
 [ADRs](docs/adr/) 0001-0003 and 0013-0018 are accepted; the others are proposals.
 
 - Contributor and agent rules: [AGENTS.md](AGENTS.md)
@@ -23,14 +25,18 @@ lives outside this repository. There is no server.
 - **Ready at once:** two Claude Code project skills in `.claude/skills/`. `leyline-ui-macos` is for the macOS shell's UI, and `leyline-herdr` is for coordinating task work ([docs/agent-kit.md](docs/agent-kit.md)). If Claude Code asks whether you trust this folder, that decision is always yours.
 - **GNOME and KDE UI:** always follow the official [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
 - **Apple HIG copy:** a local copy of third-party Apple HIG references for the macOS skill. `uv run scripts/fetch_apple_hig.py` asks before downloading. Claude Code runs it with `--yes`, which downloads the pinned copy from GitHub without asking, when `leyline-ui-macos` needs it or a herdr coordinator creates a worktree. Delete the folder to remove it ([docs/agent-kit.md](docs/agent-kit.md#optional-apple-hig-copy)).
-- **Checks:** need uv, Node.js 22 or later, and Git. gitleaks is optional locally and required in CI.
+- **Checks:** need uv, Node.js 22 or later, Rust (rustup) and Git. cargo-deny and gitleaks are optional locally and required in CI.
 
 ## Checks
 
 Requires [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22
-or later, and Git. The script runs pinned versions of every linter, and the
-secret scan if [gitleaks](https://github.com/gitleaks/gitleaks) is installed.
-CI runs the same script.
+or later, [rustup](https://rustup.rs/) and Git. rustup reads
+`core/rust-toolchain.toml` and installs the pinned Rust release by itself. The
+script runs pinned versions of every linter, the licence check of Rust
+dependencies if [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) is
+installed, and the secret scan if
+[gitleaks](https://github.com/gitleaks/gitleaks) is installed. CI runs the
+same script, with tools that `scripts/ci-install.sh` installs.
 
 ```sh
 scripts/check.sh

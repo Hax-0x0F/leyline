@@ -10,8 +10,11 @@ wait for prototypes 12, 13 and 14 stay off until those pass. The [CHR lab](../la
 merged. **No prototype has passed**, and the kit has not been used in a Claude
 Code session. The first [KDBX tests](../prototypes/05-kdbx/README.md) for
 prototypes 5 and 8 are merged and reviewed. No way of adding entries has passed,
-so writing to KeePassXC databases stays off. KeeShare is not tested yet. There
-is no application code.
+so writing to KeePassXC databases stays off. KeeShare is not tested yet. The
+first slice of phase 2 is merged: the [Rust core](../core/README.md) reads and
+checks a workspace folder and searches it, with a `leyline` command. It never
+writes, and git and `.leyline` workspaces, secrets and routes are still to
+come. There is no app or shell yet.
 
 | Phase | Result | Done when |
 |---|---|---|

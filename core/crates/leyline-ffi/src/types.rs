@@ -362,6 +362,10 @@ pub struct ReadingDocument {
     /// Whether this is a note that can be edited: a note or front page, in a
     /// workspace where [`crate::OpenWorkspace::note_writing`] has no refusal.
     pub editable: bool,
+    /// Sync tools' conflict copies of this note, by path, that were found
+    /// when the workspace was read. They are not notes of their own; nothing
+    /// merges or deletes them (ADR 0003).
+    pub conflict_copies: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1059,6 +1063,22 @@ pub struct NoteWriting {
     /// Git may then ignore the workspace's folder, which may also be shared
     /// in another way, so others may see a note at once.
     pub git_repository_above: bool,
+    /// A git operation in progress in that repository, read when this was
+    /// asked. While there is one, notes are not written (ADR 0003).
+    pub git_operation: Option<GitOperationKind>,
+}
+
+/// A git operation in progress (`leyline_core::GitOperation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum GitOperationKind {
+    /// A merge.
+    Merge,
+    /// A rebase (also `git am`).
+    Rebase,
+    /// A cherry-pick.
+    CherryPick,
+    /// A revert.
+    Revert,
 }
 
 /// Why a path cannot be a note (`leyline_core::NotANote`).
@@ -1185,6 +1205,26 @@ pub enum NoteWriteError {
     NoSpace,
     /// The version given is not one that `version` fields have.
     BadVersion,
+    /// A git operation is in progress in the workspace's repository: finish
+    /// or abort it first. Reading works as usual.
+    GitOperation {
+        /// Which.
+        operation: GitOperationKind,
+    },
+    /// In a git working tree, the note holds git conflict markers.
+    ConflictMarkers {
+        /// The line of the first `<<<<<<<`, from 1.
+        line: u32,
+        /// Whether they are in the file on disk, rather than in the text.
+        on_disk: bool,
+    },
+    /// The note was moved to the Trash, but what is there is not the note
+    /// that was checked, or another version, and it could not be put back.
+    /// It stays in the Trash; nothing was deleted.
+    LeftInTrash {
+        /// The version of the file in the Trash, if it could be read.
+        current_version: Option<String>,
+    },
     /// Any other error from the system.
     Other {
         /// What the system said.
@@ -1220,3 +1260,47 @@ impl fmt::Debug for SavedNote {
             .finish_non_exhaustive()
     }
 }
+
+// ---------------------------------------------------------------------------
+// Drafts
+// ---------------------------------------------------------------------------
+
+/// The unsaved text of a note, kept on this computer only
+/// (`leyline_core::Draft`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NoteDraft {
+    /// The note's path in the workspace.
+    pub note: String,
+    /// The version that editing started from, if any.
+    pub base_version: Option<String>,
+    /// When it was kept, in seconds since 1970 (UTC).
+    pub saved: u64,
+    /// The text.
+    pub text: String,
+}
+
+/// Why a draft was not kept (`leyline_core::DraftError`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum DraftFailure {
+    /// The drafts folder is the workspace folder or inside it.
+    InsideWorkspace,
+    /// The text is too large for a draft.
+    TooLarge,
+    /// Not a note path.
+    BadNote,
+    /// The version given is not one that `version` fields have.
+    BadVersion,
+    /// An error from the system.
+    Other {
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for DraftFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for DraftFailure {}

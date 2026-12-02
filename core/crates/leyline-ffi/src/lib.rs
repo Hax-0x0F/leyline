@@ -13,6 +13,9 @@
 //! files in a broken workspace, but a path is unique.
 
 mod convert;
+mod notes;
+
+pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
 pub mod types;
 mod view;
 
@@ -239,6 +242,12 @@ impl OpenWorkspace {
             git_working_tree: self.view.workspace().is_git_working_tree(),
             git_repository_above: self.view.workspace().git_repository()
                 == Some(leyline_core::GitRepository::Above),
+            git_operation: self.folder.as_ref().and_then(|folder| {
+                self.view
+                    .workspace()
+                    .git_operation(folder)
+                    .map(convert::git_operation)
+            }),
         }
     }
 
@@ -283,26 +292,6 @@ impl OpenWorkspace {
             workspace: self.reread(folder, saved.workspace),
             path: saved.path,
         })
-    }
-
-    /// Deletes the note in `path` if it is still `base_version`, and returns
-    /// the workspace read again.
-    ///
-    /// # Errors
-    ///
-    /// See [`NoteWriteError`]. The file on disk is then as it was.
-    pub fn delete_note(
-        &self,
-        path: String,
-        base_version: String,
-    ) -> Result<Arc<OpenWorkspace>, NoteWriteError> {
-        let folder = self.writing_folder()?;
-        let base = Version::parse(&base_version).ok_or(NoteWriteError::BadVersion)?;
-        let workspace = self
-            .view
-            .workspace()
-            .delete_note(folder, &path, base, &self.limits)?;
-        Ok(self.reread(folder, workspace))
     }
 
     /// A free path for a new note called `title` in the notes folder
@@ -351,10 +340,18 @@ mod tests {
             panic!("both workspaces keep the folder");
         };
         assert!(Arc::ptr_eq(before, after));
+        let target = saved
+            .workspace
+            .check_for_trash("spaces/lab/notes/a.md".to_owned(), saved.version.clone())
+            .expect("check");
+        let trash = dir.path().join("Trash");
+        std::fs::create_dir(&trash).expect("trash");
+        let trashed = trash.join("a.md");
+        std::fs::rename(target.location(), &trashed).expect("move");
         let again = saved
             .workspace
-            .delete_note("spaces/lab/notes/a.md".to_owned(), saved.version.clone())
-            .expect("delete");
+            .after_trash(target, trashed.display().to_string())
+            .expect("trashed");
         assert!(
             again
                 .folder

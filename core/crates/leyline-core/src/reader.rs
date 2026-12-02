@@ -222,6 +222,9 @@ impl Walker<'_> {
                     )
                     .in_file(path),
                 ),
+                Action::ConflictCopy(copy) => {
+                    self.report(crate::conflict_copy::diagnostic(path, rel, &copy));
+                }
                 Action::Descend(sub) => self.folder(&path, &sub),
                 Action::Read(place) => self.file(path, place),
             }

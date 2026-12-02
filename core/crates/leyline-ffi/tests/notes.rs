@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use leyline_ffi::types::{
-    ConflictKind, DocumentKind, NotANoteReason, NoteWriteError, ReadOnlyReason, SecretKind,
-    UnsafeKind, WriteRefusal,
+    ConflictKind, DocumentKind, DraftFailure, GitOperationKind, NotANoteReason, NoteWriteError,
+    ReadOnlyReason, SecretKind, UnsafeKind, WriteRefusal,
 };
-use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
+use leyline_ffi::{OpenWorkspace, default_limits, open_drafts, open_workspace};
 use tempfile::TempDir;
 
 const NOTE: &str = "spaces/lab/notes/backups.md";
@@ -229,26 +229,166 @@ fn a_read_only_workspace_has_no_editable_notes() {
     assert!(!memory.document(NOTE.to_owned()).unwrap().editable);
 }
 
+/// What the shell does: moves the file to a Trash folder with a rename.
+fn shell_moves(location: &str, trash: &Path) -> String {
+    fs::create_dir_all(trash).unwrap();
+    let target = trash.join(Path::new(location).file_name().unwrap());
+    fs::rename(location, &target).unwrap();
+    target.display().to_string()
+}
+
 #[test]
-fn deleting_and_git() {
+fn moving_to_the_trash_and_git() {
     let (dir, workspace) = example_copy();
+    let trash = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join(".git")).unwrap();
     let workspace_git = open(dir.path());
     assert!(workspace_git.note_writing().git_working_tree);
+    assert_eq!(workspace_git.note_writing().git_operation, None);
     let version = workspace.document(NOTE.to_owned()).unwrap().version;
-    let after = workspace_git
-        .delete_note(NOTE.to_owned(), version.clone())
+
+    // A merge in progress: nothing moves, and the writing state says why.
+    fs::write(dir.path().join(".git/MERGE_HEAD"), "0123\n").unwrap();
+    assert_eq!(
+        workspace_git.note_writing().git_operation,
+        Some(GitOperationKind::Merge)
+    );
+    assert!(matches!(
+        workspace_git.check_for_trash(NOTE.to_owned(), version.clone()),
+        Err(NoteWriteError::GitOperation {
+            operation: GitOperationKind::Merge
+        })
+    ));
+    assert!(matches!(
+        workspace_git.save_note(
+            NOTE.to_owned(),
+            "x".to_owned(),
+            Some(version.clone()),
+            false
+        ),
+        Err(NoteWriteError::GitOperation { .. })
+    ));
+    fs::remove_file(dir.path().join(".git/MERGE_HEAD")).unwrap();
+
+    let target = workspace_git
+        .check_for_trash(NOTE.to_owned(), version.clone())
         .unwrap();
+    assert_eq!(target.path(), NOTE);
+    let trashed = shell_moves(&target.location(), trash.path());
+    let after = workspace_git.after_trash(target, trashed.clone()).unwrap();
     assert!(after.document(NOTE.to_owned()).is_none());
     assert!(after.note_writing().git_working_tree);
     assert!(!dir.path().join(NOTE).exists());
-    let error = workspace.delete_note(NOTE.to_owned(), version).err();
+    assert!(Path::new(&trashed).exists(), "the note is in the Trash");
+    let error = workspace.check_for_trash(NOTE.to_owned(), version).err();
     assert!(matches!(
         error,
         Some(NoteWriteError::Conflict {
             kind: ConflictKind::Removed,
             ..
         })
+    ));
+}
+
+#[test]
+fn a_change_before_the_move_is_put_back() {
+    let (dir, workspace) = example_copy();
+    let trash = tempfile::tempdir().unwrap();
+    let version = workspace.document(NOTE.to_owned()).unwrap().version;
+    let target = workspace.check_for_trash(NOTE.to_owned(), version).unwrap();
+    fs::write(dir.path().join(NOTE), "# Backups\n\nTheirs.\n").unwrap();
+    let trashed = shell_moves(&target.location(), trash.path());
+    let error = workspace.after_trash(target, trashed).err();
+    assert!(
+        matches!(
+            error,
+            Some(NoteWriteError::Conflict {
+                kind: ConflictKind::Changed,
+                ..
+            })
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join(NOTE)).unwrap(),
+        "# Backups\n\nTheirs.\n"
+    );
+}
+
+#[test]
+fn conflict_markers_and_copies() {
+    let (dir, _workspace) = example_copy();
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    fs::write(
+        dir.path()
+            .join("spaces/lab/notes/backups.sync-conflict-20261202-101530-ABCDEF7.md"),
+        "# Theirs\n",
+    )
+    .unwrap();
+    let workspace = open(dir.path());
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    assert_eq!(
+        note.conflict_copies,
+        vec!["spaces/lab/notes/backups.sync-conflict-20261202-101530-ABCDEF7.md".to_owned()]
+    );
+    assert!(
+        workspace
+            .document(
+                "spaces/lab/notes/backups.sync-conflict-20261202-101530-ABCDEF7.md".to_owned()
+            )
+            .is_none()
+    );
+    let error = workspace
+        .save_note(
+            NOTE.to_owned(),
+            "<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n".to_owned(),
+            Some(note.version),
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(
+        error,
+        NoteWriteError::ConflictMarkers {
+            line: 1,
+            on_disk: false
+        }
+    );
+}
+
+#[test]
+fn drafts_stay_outside_the_workspace() {
+    let (dir, workspace) = example_copy();
+    let local = tempfile::tempdir().unwrap();
+    let folder = open_drafts(local.path().join("Drafts").display().to_string()).unwrap();
+    let drafts = workspace.drafts(Arc::clone(&folder)).unwrap();
+    let version = workspace.document(NOTE.to_owned()).unwrap().version;
+    drafts
+        .save(NOTE.to_owned(), Some(version.clone()), "unsaved".to_owned())
+        .unwrap();
+    let draft = drafts.load(NOTE.to_owned()).unwrap();
+    assert_eq!(draft.base_version, Some(version));
+    assert_eq!(draft.text, "unsaved");
+    // The same workspace opened again, as after a crash, finds it.
+    let again = open(dir.path()).drafts(Arc::clone(&folder)).unwrap();
+    assert_eq!(again.list(), vec![draft]);
+    // Never in the workspace.
+    assert!(
+        !fs::read_to_string(dir.path().join(NOTE))
+            .unwrap()
+            .contains("unsaved")
+    );
+    again.remove(NOTE.to_owned()).unwrap();
+    assert_eq!(drafts.load(NOTE.to_owned()), None);
+    assert!(matches!(
+        drafts.save(NOTE.to_owned(), Some("sha256:x".to_owned()), "x".to_owned()),
+        Err(DraftFailure::BadVersion)
+    ));
+
+    // A drafts folder inside the workspace is refused.
+    let inside = open_drafts(dir.path().join("spaces/.drafts").display().to_string()).unwrap();
+    assert!(matches!(
+        workspace.drafts(inside),
+        Err(DraftFailure::InsideWorkspace)
     ));
 }
 

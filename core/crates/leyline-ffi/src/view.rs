@@ -315,6 +315,12 @@ impl View {
             version: document.version.to_string(),
             editable: self.notes_editable
                 && matches!(kind, DocumentKind::Note | DocumentKind::FrontPage),
+            conflict_copies: self
+                .workspace
+                .conflict_copies(path)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
         })
     }
 

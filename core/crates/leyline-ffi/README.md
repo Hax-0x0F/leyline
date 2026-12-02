@@ -7,8 +7,9 @@ The core's own API stays free of UniFFI
 UniFFI is in [DEPENDENCIES.md](../../DEPENDENCIES.md#uniffi).
 
 It copies what the shell shows into plain data types (`src/types.rs`). The
-only thing it writes is a note, through the core's
-[write API](../../README.md#writing-notes); it never connects, starts a
+only thing it writes in a workspace is a note, through the core's
+[write API](../../README.md#writing-notes), and outside it the drafts of
+notes ([core: Drafts](../../README.md#drafts)); it never connects, starts a
 program or reads a secret.
 
 | Call | Returns |
@@ -22,13 +23,16 @@ program or reads a secret.
 | `overview(space, location_file, event_limit)` | a space's overview, or a location's, named by its file: front page, notes, procedures, problems, newest events |
 | `resource(file)` | a resource's fields, history, procedures, problems, and access entries with inherited values and where each comes from |
 | `resource_file(id)` | the file of the resource with this id, if exactly one file has it |
-| `document(path)` | a note or procedure as Markdown, with a procedure's fields, the file's problems, its `version`, and whether it is `editable` |
+| `document(path)` | a note or procedure as Markdown, with a procedure's fields, the file's problems, its `version`, whether it is `editable`, and its sync tools' `conflict_copies` |
 | `has_document(path)` | whether `path` is a note or procedure, without copying its text |
 | `recent_events(limit)` | the newest events of the workspace |
 | `search(query, limit)` | the core's search, with what each match opens |
-| `note_writing()` | why notes cannot be written (`WriteRefusal`), if they cannot, and whether the folder is a git working tree |
+| `note_writing()` | why notes cannot be written (`WriteRefusal`), if they cannot, whether the folder is a git working tree, and the `git_operation` in progress now, if any |
 | `save_note(path, text, base_version, accept_suspected_secrets)` | writes a note; `base_version` is the document's `version`, or `None` for a new note. Returns `SavedNote`: the new version and the workspace read again |
-| `delete_note(path, base_version)` | deletes a note that is still that version, and returns the workspace read again |
+| `check_for_trash(path, base_version)` | checks a note before the shell moves it to the Trash, and returns a `TrashTarget` with its `location` now ([core: Moving a note to the Trash](../../README.md#moving-a-note-to-the-trash)) |
+| `after_trash(target, trashed_location)` | checks what the shell moved to the Trash, and returns the workspace read again; a note that changed is put back (`Conflict`), another file stays in the Trash (`LeftInTrash`) |
+| `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
+| `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
 | `suggest_note_path(folder, title)` | a free path for a new note in `spaces/<space>/notes` or a folder below it |
 
 - **Files identify objects,** locations too. An id can be missing or shared by
@@ -63,12 +67,14 @@ program or reads a secret.
 - **Writing:** `open_workspace` keeps the folder open, so a write goes to the
   folder that was read even if it is renamed or moved. A workspace made with
   `OpenWorkspace::new`, from a workspace read some other way, cannot be
-  written. `save_note` and `delete_note` read and write files: the shell
-  calls them off its main thread, one at a time. Their errors
+  written. `save_note`, `check_for_trash` and `after_trash` read and write
+  files: the shell calls them off its main thread, one at a time. There is
+  no call that deletes a note for good: the shell moves it to the Trash. Their errors
   (`NoteWriteError`) say why nothing was written: a conflict with the version
   on disk, suspected secrets (the line and kind, never the text), a path
   that is not a note, a link or special file, a read-only or locked note, a
-  full disk, or a workspace that cannot be written. One conflict is the
+  full disk, a git operation in progress, git conflict markers, or a
+  workspace that cannot be written. One conflict is the
   exception: with `written`, a race left the person's text in place and
   kept the other version in `kept_file`.
 - A workspace read again after a write shares the folder's handle with the
@@ -89,5 +95,7 @@ overviews, details, documents, events and search, broken and hostile
 workspaces, and a comparison of every inherited value with the core's.
 `tests/notes.rs` writes notes in copies of the example workspace: editable
 documents, saving and the workspace read again, new notes, conflicts,
-suspected secrets, read-only workspaces, deleting, a git working tree and a
-folder renamed while it is open.
+suspected secrets, read-only workspaces, a git working tree and a folder
+renamed while it is open; moving a note to the Trash, a merge in progress, a
+change before the move that is put back, conflict markers and conflict
+copies, and drafts outside the workspace.

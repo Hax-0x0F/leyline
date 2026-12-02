@@ -5,12 +5,13 @@ use leyline_core::model;
 use leyline_core::{self as core, readable_path};
 
 use crate::types::{
-    AccessDetails, AccessProtocol, CheckReport, CheckSummary, ConflictKind, Effect, EventSource,
-    EventType, ExpectedIdentity, FactValue, KeyReference, Level, LoginMethod, LoginSuggestion,
-    NotANoteReason, NoteWriteError, OpenError, PlanResult, Problem, ProblemCounts, ReadOnlyReason,
-    ReferenceInfo, RelatedPlace, Relation, ResolvedHost, ResolvedLogin, ResolvedPort,
-    ResolvedRoute, ResourceStatus, ResourceType, SecretKind, SecretReference, Severity, SpaceRef,
-    SuspectedSecret, Unresolved, UnsafeKind, ValueSource, WorkspaceLimits, WriteRefusal,
+    AccessDetails, AccessProtocol, CheckReport, CheckSummary, ConflictKind, DraftFailure, Effect,
+    EventSource, EventType, ExpectedIdentity, FactValue, GitOperationKind, KeyReference, Level,
+    LoginMethod, LoginSuggestion, NotANoteReason, NoteDraft, NoteWriteError, OpenError, PlanResult,
+    Problem, ProblemCounts, ReadOnlyReason, ReferenceInfo, RelatedPlace, Relation, ResolvedHost,
+    ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus, ResourceType, SecretKind,
+    SecretReference, Severity, SpaceRef, SuspectedSecret, Unresolved, UnsafeKind, ValueSource,
+    WorkspaceLimits, WriteRefusal,
 };
 
 /// Clamps a count to `u32` for the boundary. Counts this large cannot occur
@@ -461,9 +462,50 @@ impl From<core::WriteError> for NoteWriteError {
             },
             core::WriteError::NotText => NoteWriteError::NotText,
             core::WriteError::NoSpace => NoteWriteError::NoSpace,
+            core::WriteError::GitOperation(operation) => NoteWriteError::GitOperation {
+                operation: git_operation(operation),
+            },
+            core::WriteError::ConflictMarkers { line, on_disk } => {
+                NoteWriteError::ConflictMarkers { line, on_disk }
+            }
+            core::WriteError::LeftInTrash { current } => NoteWriteError::LeftInTrash {
+                current_version: current.map(|v| v.to_string()),
+            },
             other => NoteWriteError::Other {
                 message: other.to_string(),
             },
         }
+    }
+}
+
+pub(crate) fn git_operation(operation: core::GitOperation) -> GitOperationKind {
+    match operation {
+        core::GitOperation::Merge => GitOperationKind::Merge,
+        core::GitOperation::Rebase => GitOperationKind::Rebase,
+        core::GitOperation::CherryPick => GitOperationKind::CherryPick,
+        // `GitOperation` is non-exhaustive; any other is still an operation.
+        _ => GitOperationKind::Revert,
+    }
+}
+
+impl From<core::DraftError> for DraftFailure {
+    fn from(error: core::DraftError) -> Self {
+        match error {
+            core::DraftError::InsideWorkspace => DraftFailure::InsideWorkspace,
+            core::DraftError::TooLarge => DraftFailure::TooLarge,
+            core::DraftError::BadNote => DraftFailure::BadNote,
+            other => DraftFailure::Other {
+                message: other.to_string(),
+            },
+        }
+    }
+}
+
+pub(crate) fn draft(draft: core::Draft) -> NoteDraft {
+    NoteDraft {
+        note: draft.note,
+        base_version: draft.base.map(|v| v.to_string()),
+        saved: draft.saved,
+        text: draft.text,
     }
 }

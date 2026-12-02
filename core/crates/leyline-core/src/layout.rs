@@ -59,6 +59,8 @@ pub(crate) enum Action {
     Ignore,
     TooDeep,
     Unknown(&'static str),
+    /// A sync tool's conflict copy of a note: reported, never read.
+    ConflictCopy(crate::conflict_copy::CopyOf),
 }
 
 const UNKNOWN: &str = "Leyline reads only the files that the workspace layout gives. Move it \
@@ -156,6 +158,9 @@ pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limit
             }
         }
         (DirRole::Notes { space, .. }, false) if has_extension(name, ".md") => {
+            if let Some(copy) = crate::conflict_copy::conflict_copy(name) {
+                return Action::ConflictCopy(copy);
+            }
             Action::Read(Place {
                 space: Some(space.clone()),
                 expected: Expected::Note,

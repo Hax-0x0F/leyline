@@ -22,7 +22,10 @@
 mod archive;
 mod binding;
 mod check;
+mod conflict_copy;
 mod diagnostic;
+mod draft;
+mod git;
 mod layout;
 mod limits;
 mod local;
@@ -46,6 +49,8 @@ pub use binding::{
     Purpose, TargetIdentity, VaultItem, WorkspaceMode, WorkspacePlace,
 };
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
+pub use draft::{Draft, DraftError, Drafts, MAX_DRAFT_TEXT, WorkspaceDrafts};
+pub use git::{GitOperation, conflict_markers};
 pub use layout::Expected;
 pub use limits::Limits;
 pub use local::{
@@ -68,6 +73,6 @@ pub use source::{
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{
-    Base, Conflict, ConflictKind, NotANote, NotWritable, NoteChange, Saved, SecretCheck, Unsafe,
-    Version, WriteError,
+    Base, Conflict, ConflictKind, NotANote, NotWritable, NoteChange, Saved, SecretCheck,
+    TrashCheck, Unsafe, Version, WriteError,
 };

@@ -22,6 +22,7 @@ use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags};
 use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 
+use crate::git::{GitOperation, conflict_markers};
 use crate::layout::{Action, DirRole, Expected, decide};
 use crate::limits::Limits;
 use crate::reader::{collision_key, join};
@@ -307,6 +308,25 @@ pub enum WriteError {
     NotText,
     /// The disk or the user's quota is full.
     NoSpace,
+    /// The workspace is in a git working tree where this operation is in
+    /// progress: finish or abort it first (ADR 0003).
+    GitOperation(GitOperation),
+    /// In a git working tree, the note holds git conflict markers, on disk
+    /// (`on_disk`) or in the new text, starting at `line` (from 1).
+    ConflictMarkers {
+        /// The line of the first `<<<<<<<`.
+        line: u32,
+        /// Whether the markers are in the file on disk, rather than in the
+        /// new text.
+        on_disk: bool,
+    },
+    /// A note was moved to the Trash, but what landed there is not the note
+    /// that was checked, or not its version, and it could not be put back
+    /// in its place. It stays in the Trash; nothing was deleted.
+    LeftInTrash {
+        /// The version of the file in the Trash, if it could be read.
+        current: Option<Version>,
+    },
     /// Any other error from the system.
     Io(io::Error),
 }
@@ -350,6 +370,22 @@ impl fmt::Display for WriteError {
             ),
             WriteError::NotText => f.write_str("not written: the file on disk is not UTF-8 text"),
             WriteError::NoSpace => f.write_str("not written: the disk is full"),
+            WriteError::GitOperation(operation) => write!(
+                f,
+                "not written: a git {operation} is in progress; finish or abort it first"
+            ),
+            WriteError::ConflictMarkers { line, on_disk } => write!(
+                f,
+                "not written: {} git conflict markers from line {line}",
+                if *on_disk {
+                    "the note on disk holds"
+                } else {
+                    "the text holds"
+                }
+            ),
+            WriteError::LeftInTrash { .. } => f.write_str(
+                "not deleted: the file in the Trash changed or is another file; it was left there",
+            ),
             WriteError::Io(error) => write!(f, "not written: {error}"),
         }
     }
@@ -616,6 +652,7 @@ impl Workspace {
         hook: &mut dyn FnMut(Step),
     ) -> Result<Version, WriteError> {
         self.writable(folder).map_err(WriteError::NotWritable)?;
+        let in_git = git_check(folder)?;
         let new = change.base == Base::New;
         let place = self
             .note_path(change.path, limits, new)
@@ -627,6 +664,12 @@ impl Workspace {
                 limit: limits.max_file_size,
             });
         }
+        if in_git && let Some(line) = conflict_markers(change.text) {
+            return Err(WriteError::ConflictMarkers {
+                line,
+                on_disk: false,
+            });
+        }
         if change.secrets == SecretCheck::Look {
             let found = suspected_secrets(change.text);
             if !found.is_empty() {
@@ -634,7 +677,7 @@ impl Workspace {
             }
         }
         let mut dir = Folders::open(folder, &place, new)?;
-        let result = write_in(&dir, place.name, change, limits, hook);
+        let result = write_in(&dir, place.name, change, limits, in_git, hook);
         match result {
             Ok(_) => dir.sync_created(),
             Err(_) => dir.remove_created(),
@@ -651,11 +694,38 @@ impl Workspace {
         hook: &mut dyn FnMut(Step),
     ) -> Result<(), WriteError> {
         self.writable(folder).map_err(WriteError::NotWritable)?;
+        let in_git = git_check(folder)?;
         let place = self
             .note_path(path, limits, false)
             .map_err(WriteError::NotANote)?;
         let dir = Folders::open(folder, &place, false)?;
-        delete_in(&dir, place.name, base, limits, hook)
+        delete_in(&dir, place.name, base, limits, in_git, hook)
+    }
+}
+
+/// Refuses a write while a git operation is in progress, and says whether
+/// the folder is in a git working tree, where conflict markers are refused
+/// too. The git directory is read again for each write.
+pub(crate) fn git_check(folder: &FolderSource) -> Result<bool, WriteError> {
+    let state = crate::git::state(folder);
+    match state.operation {
+        Some(operation) => Err(WriteError::GitOperation(operation)),
+        None => Ok(state.in_tree),
+    }
+}
+
+/// Refuses a note on disk that holds conflict markers, in a git working
+/// tree.
+pub(crate) fn markers_on_disk(bytes: &[u8], in_git: bool) -> Result<(), WriteError> {
+    if !in_git {
+        return Ok(());
+    }
+    match conflict_markers(&String::from_utf8_lossy(bytes)) {
+        Some(line) => Err(WriteError::ConflictMarkers {
+            line,
+            on_disk: true,
+        }),
+        None => Ok(()),
     }
 }
 
@@ -1070,6 +1140,7 @@ fn write_in(
     name: &str,
     change: &NoteChange<'_>,
     limits: &Limits,
+    in_git: bool,
     hook: &mut dyn FnMut(Step),
 ) -> Result<Version, WriteError> {
     let dir = &folders.dir;
@@ -1110,6 +1181,7 @@ fn write_in(
             if std::str::from_utf8(bytes).is_err() {
                 return Err(WriteError::NotText);
             }
+            markers_on_disk(bytes, in_git)?;
             may_replace(dir, name, *mode, *locked)?;
             (
                 bytes.starts_with(BOM),
@@ -1324,10 +1396,18 @@ fn delete_in(
     name: &str,
     base: Version,
     limits: &Limits,
+    in_git: bool,
     hook: &mut dyn FnMut(Step),
 ) -> Result<(), WriteError> {
     let dir = &folders.dir;
     let current = read_current(dir, name, limits.max_file_size)?;
+    if let Current::File {
+        bytes: Some(bytes), ..
+    } = &current
+        && current.version() == Some(base)
+    {
+        markers_on_disk(bytes, in_git)?;
+    }
     match &current {
         Current::Missing => {
             return Err(WriteError::Conflict(Conflict::new(
@@ -1385,6 +1465,9 @@ fn delete_in(
     }
     Err(WriteError::Conflict(conflict))
 }
+
+mod trash;
+pub use trash::TrashCheck;
 
 #[cfg(test)]
 mod tests;

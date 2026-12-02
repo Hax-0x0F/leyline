@@ -68,6 +68,9 @@ codes! {
     UnknownFile = "unknown-file", Warning;
     /// Two names in one directory differ only in case or Unicode form.
     FileNameCollision = "file-name-collision", Warning;
+    /// A sync tool's conflict copy of a note, recognised by its name. It is
+    /// not read as a note; nothing is merged or deleted.
+    ConflictCopy = "conflict-copy", Warning;
     /// A symbolic link. Links are never followed.
     LinkNotFollowed = "link-not-followed", Error;
     /// A file with more than one hard link. It is not read.
@@ -216,6 +219,7 @@ impl Code {
         matches!(
             self,
             Code::UnknownFile
+                | Code::ConflictCopy
                 | Code::LinkNotFollowed
                 | Code::HardLink
                 | Code::SpecialFile

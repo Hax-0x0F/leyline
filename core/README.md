@@ -4,8 +4,10 @@ The Rust core of Leyline ([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)).
 This first slice reads a workspace folder or a `.leyline` file, checks it against
 [schema v0](../schema/v0/leyline.schema.json) and the rules in the
 [data model](../docs/data-model.md), searches it, and resolves the values that
-access entries inherit. **The only thing it writes is a note in a workspace
-folder** ([Writing notes](#writing-notes)).
+access entries inherit. **The only thing it writes in a workspace is a note
+in a workspace folder** ([Writing notes](#writing-notes)); outside workspaces
+it writes only the drafts of notes, in a folder that the shell chooses
+([Drafts](#drafts)).
 
 ## Layout
 
@@ -75,8 +77,13 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::delete_note(&folder, path, version, &Limits)` | deletes a note that is still that version, and returns the workspace read again |
 | `Workspace::suggest_note_path(folder, title, &Limits)` | a free path for a new note in a notes folder, named after its title |
 | `Workspace::is_git_working_tree()` | whether the folder had `.git` at its top level when it was read |
+| `Workspace::git_operation(&folder)`, `GitOperation` | the merge, rebase, cherry-pick or revert in progress now, if any ([Git operations](#git-operations-and-conflict-markers)) |
+| `conflict_markers(text)` | the line where a complete set of git conflict markers starts, if any |
+| `Workspace::check_for_trash(&folder, path, version, &Limits)`, `after_trash(&folder, &check, trashed, &Limits)`, `TrashCheck` | the checks before and after the shell moves a note to the Trash ([Moving a note to the Trash](#moving-a-note-to-the-trash)) |
+| `Workspace::conflict_copies(path)` | the sync tools' conflict copies of a note ([Conflict copies](#conflict-copies)) |
+| `Drafts`, `WorkspaceDrafts`, `Draft`, `DraftError`, `MAX_DRAFT_TEXT` | unsaved text of notes, kept outside the workspace ([Drafts](#drafts)) |
 | `NoteChange`, `Base`, `SecretCheck` | what to write, what it was based on (`New` or `Read(version)`), and whether to look for secrets |
-| `WriteError`, `Conflict`, `ConflictKind`, `NotANote`, `NotWritable`, `Unsafe` | why a write was refused; the file on disk is then as it was |
+| `WriteError`, `Conflict`, `ConflictKind`, `NotANote`, `NotWritable`, `Unsafe` | why a write was refused, including `GitOperation`, `ConflictMarkers` and `LeftInTrash`; the file on disk is then as it was |
 | `suspected_secrets(text)`, `SuspectedSecret`, `SecretKind` | the best-effort look for secrets before a save ([ADR 0018](../docs/adr/0018-notes.md)) |
 
 An `ObjectFile` keeps `raw`, every field as written, including fields and
@@ -344,7 +351,84 @@ name in one step and reads what was moved. Only the version that was read is
 removed. A note that changed in the meantime is put back with a rename that
 does not replace anything; if a new note took its place, the changed one is
 kept under the temporary name, which the `Conflict` gives in `kept`. Folders
-that become empty stay.
+that become empty stay. `delete_note` removes the file for good; the shells
+move a note to the Trash instead ([below](#moving-a-note-to-the-trash)).
+
+### Moving a note to the Trash
+
+Deleting a note in a shell moves it to the system Trash after a confirmation
+([ADR 0018](../docs/adr/0018-notes.md)). The Trash is the platform's: the
+macOS Trash, or the freedesktop trash in GNOME and KDE, each with its own
+record of where a file came from so that it can be put back. The core starts
+no programs and calls no platform API
+([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)), so **the shell moves
+the file, between two checks of the core**:
+
+1. `check_for_trash` checks the note as a delete does: the workspace can be written, no git operation is in progress, the note is still the version that was read, it has no conflict markers in a git working tree, and it is not read-only or locked. It returns a `TrashCheck` with the note's `location` now, found from the folder handle that the workspace was read through (`F_GETPATH` on macOS, `/proc/self/fd` on Linux), so a renamed workspace folder is followed, and the file's device and inode.
+2. The shell moves exactly that file to the Trash with the platform API. On one volume this is a rename, so the same file lands in the Trash; the API gives its new place.
+3. `after_trash` reads what is at that place, never through a link. **Only the same file (device and inode), still the version that was read, counts as deleted.** The same file with other text, changed in place after the check, is put back at the note's path with a rename that replaces nothing, and the result is a `Changed` conflict. A different file, such as one a sync tool put at the path by a rename, or a file that the path given never was, is never moved into the workspace: it stays in the Trash and the result is `LeftInTrash`. So is the changed note when a new file took its path.
+
+Why the check is split: a check inside the core and a move by the shell
+cannot be one step. A change between them is not prevented, but it is always
+found after the move, and then it is either back in its place or in the Trash
+with an error, never lost silently. Doing the move in the core instead, with
+a rename to a folder of its own, would detect the race the same way, but the
+file would then not be in the Trash that people know, and Finder's Put Back
+would not work. A volume without a Trash, such as some network shares, makes
+the shell's move fail, and nothing changes: the shell never deletes for good
+instead.
+
+### Git operations and conflict markers
+
+In a git working tree, every write (save, new note, delete and the check for
+the Trash) is refused with `GitOperation` while a merge, rebase (also
+`git am`), cherry-pick or revert is in progress
+([ADR 0003](../docs/adr/0003-workspace-data.md)). The core reads names in the
+git directory before each write, as git's own prompt does, and never starts
+git or reads its settings: `rebase-merge` or `rebase-apply`, `MERGE_HEAD`,
+`CHERRY_PICK_HEAD` and `REVERT_HEAD`. `.git` is found as for
+`is_git_working_tree`; a `.git` file (`gitdir: <path>`, in a linked worktree
+or a submodule) is followed to the folder it names. A `.git` that cannot be
+read, or names a folder that is missing, shows no operation, as git would
+fail there too. A link named `.git` is not a repository.
+
+A note that holds git conflict markers is refused too (`ConflictMarkers`,
+with the line), whether they are in the new text or in the file on disk.
+Markers are a complete set: a line `<<<<<<<` (alone or with a space and a
+label), a later line `=======`, and a later line `>>>>>>>`, so a setext
+heading's `=======` is not one. Outside git, markers are ordinary text.
+Reading is never affected. The person resolves the conflict with git or
+another editor, then saves in Leyline.
+
+### Drafts
+
+While a note is edited, a shell keeps its unsaved text as a **draft** at
+short intervals, so that it can be recovered after a crash or quit
+([ADR 0018](../docs/adr/0018-notes.md)). A draft is local state
+([ADR 0013](../docs/adr/0013-repository-boundaries.md)) and is never written
+to the workspace: only Save writes a note.
+
+- `Drafts::open(path)` opens the drafts folder that the shell chooses, such as the app's folder in `~/Library/Application Support`, and makes it readable only by the user (`0700`).
+- `Drafts::for_workspace(&folder, path, id)` gives the drafts of one workspace, in a folder named by the SHA-256 of the workspace folder's path and its id. **A drafts folder that is the workspace folder or inside it is refused** (`InsideWorkspace`), compared by device and inode up to the top of the file system, so a draft can never be picked up by git or a sync tool with the workspace.
+- `WorkspaceDrafts::save(note, base, text)` keeps one file per note, named by the SHA-256 of its path, as JSON with the note's path, the version that editing started from, the time and the text. It writes a private temporary file (`0600`), syncs it and renames it over the older draft. `load`, `list` and `remove` read and remove them; `remove` also removes the workspace's folder when it is empty.
+- Drafts are read as untrusted local files: never through a link, only regular files with one link, at most 24 MiB of JSON for at most 4 MiB of text (`MAX_DRAFT_TEXT`), in the format `leyline.draft/1`, and only when the note's path matches the file name.
+- A draft can hold text that the check for secrets would have stopped. It stays on this computer, readable only by the user, until Save or Cancel removes it.
+
+### Conflict copies
+
+A sync tool that finds a file changed on two computers keeps both and gives
+one a new name. In a notes folder, the walk recognises only the patterns that
+[ADR 0003](../docs/adr/0003-workspace-data.md) confirmed:
+
+- **Syncthing:** `<name>.sync-conflict-<YYYYMMDD>-<HHMMSS>-<modifiedBy>.md`, exactly so: eight digits, six digits and letters or digits.
+- **Dropbox:** the words `conflicted copy`, in any case. The note is the name without the parentheses that hold them, as in `backups (Alex's conflicted copy 2026-12-02).md`; without such parentheses the copy belongs to no known note.
+
+A copy is **not read as a note**: it is not a document, is not searched and
+cannot be written. The check reports it as `conflict-copy` (a warning) with
+the note in `related`, and `conflict_copies(path)` lists a note's copies so a
+shell can warn at the note. Nothing is merged or deleted. Other names, such as
+those of OneDrive, Nextcloud or Google Drive, are ordinary notes. Like any
+file that is not read, a copy in a `.leyline` file makes it read-only.
 
 ### What remains
 
@@ -353,11 +437,11 @@ file systems with an exchange, also every change made before the exchange.
 They cannot rule out every loss:
 
 - **The race that remains.** With an exchange, a change that lands between the exchange and the moment the replaced file is read, and the exchange back, is still kept: the core never deletes a file that is not the version it expects, and gives its temporary name in `Conflict::kept` if it cannot put it back. If the exchange back itself fails, for example because the folder became read-only, the new text stays at the path: the conflict then has `written` set, `current` is the new text's version, and the other version is in `kept`. Without an exchange, a change made in the short time between the last check and the rename is overwritten. Tests make such changes at each step (`src/write/tests.rs`).
-- **Another computer.** On a shared or network folder, a change made on another computer may not be visible here yet, and a sync tool can later restore or duplicate an older version. This cannot prevent every race between computers ([ADR 0003](../docs/adr/0003-workspace-data.md)). A sync tool's conflict copy that ends in `.md` is read as an ordinary note: reporting such copies, which ADR 0003 asks for, is not done yet.
+- **Another computer.** On a shared or network folder, a change made on another computer may not be visible here yet, and a sync tool can later restore or duplicate an older version. This cannot prevent every race between computers ([ADR 0003](../docs/adr/0003-workspace-data.md)). A sync tool's conflict copy with a known name is reported at its note ([Conflict copies](#conflict-copies)); one with another name is read as an ordinary note.
 - **Programs that write in place.** A program that keeps the note open and writes into it after the exchange writes into the old file, which the core then deletes or keeps.
 - **What a rename does not keep:** the file's owner (the note becomes the writer's), extended attributes, access control lists and Finder tags, and hard links (which the core refuses anyway).
 - **A crash** between the temporary file and the rename can leave a `.leyline-*.tmp` file. The note itself is either the old or the new version. The check reports the left file as `unknown-file`; it is never removed without a person.
-- **Git:** a write in a git working tree is an ordinary change in the working tree. `is_git_working_tree` looks for `.git` in the workspace folder and in each folder above it, and stops where another file system is mounted, as git does by default; it does not read git's settings, so a folder that git ignores still counts. `git_repository` says whether the `.git` is at the workspace's top level (`AtTop`) or above it (`Above`). In the second case the repository may ignore the workspace's folder, as a repository of settings in a home folder often ignores a synced folder, so a shell does not promise that only a commit and push reach others. The core does not look for a merge or rebase in progress, or for conflict markers in the text.
+- **Git:** a write in a git working tree is an ordinary change in the working tree. `is_git_working_tree` looks for `.git` in the workspace folder and in each folder above it, and stops where another file system is mounted, as git does by default; it does not read git's settings, so a folder that git ignores still counts. `git_repository` says whether the `.git` is at the workspace's top level (`AtTop`) or above it (`Above`). In the second case the repository may ignore the workspace's folder, as a repository of settings in a home folder often ignores a synced folder, so a shell does not promise that only a commit and push reach others. A git operation that starts between the check of the git directory and the rename is not detected.
 
 ## Bindings
 
@@ -589,6 +673,7 @@ added. Errors make `check` fail; warnings do not.
 | `space-file-missing` | error | a space folder has no `space.yml` |
 | `unknown-file` | warning | a file or folder outside the layout; it is not read |
 | `file-name-collision` | warning | names in one folder that differ only in case or Unicode form |
+| `conflict-copy` | warning | a sync tool's conflict copy of a note, recognised by its name; it is not read as a note ([Conflict copies](#conflict-copies)) |
 | `link-not-followed` | error | a symbolic link; it is never followed |
 | `hard-link` | error | a file with more than one hard link; it is not read |
 | `special-file` | error | a device, socket, pipe or other special file |
@@ -671,6 +756,10 @@ read (`Code::refuses_archive`).
 - `tests/local_state.rs`: local state: every part round-trips and matches the committed fixture; an empty state; a newer format is neither read nor overwritten; damaged, truncated, nested, oversized and hand-edited states are refused; a field that could hold a value is refused at every depth; one state per workspace and location; a save never overwrites a change; stops survive a restart; a locked keychain is unreadable, never empty;
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
+- `tests/trash.rs`: the checks before and after a move to the Trash, with a rename standing in for the shell's move: a renamed workspace folder, a change in place after the check (put back), a file replaced by a rename, a file that was never the note, a link in the Trash and a new file at the note's path (left in the Trash), protected notes, links, objects and a merge in progress;
+- `tests/git_state.rs`: each operation in progress refuses save, create and delete, also with the repository above the workspace and in a linked worktree with a relative or absolute `gitdir`; writing works again after it; a broken `.git` file and a link named `.git`; conflict markers in the text and on disk, and as plain text outside git;
+- `tests/drafts.rs`: keeping, loading, listing and removing drafts; permissions; a drafts folder inside the workspace, also through a link; workspaces and notes kept apart; damaged, linked, hard-linked and misnamed draft files; a linked folder of drafts; sizes, paths and Unicode;
+- `tests/conflict_copies.rs`: copies are not notes and not searched, are reported at their note (front pages and missing notes too), nothing is merged or deleted, procedures are not copies, and a copy makes a `.leyline` file read-only;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-sealed`: see [its README](crates/leyline-sealed/README.md#tests);
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;

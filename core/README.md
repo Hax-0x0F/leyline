@@ -619,7 +619,9 @@ leaves only once, to the target it was approved for
 ([ADR 0004](../docs/adr/0004-secrets.md)). The choice of logins uses it
 behind feature `vault` ([Logins](#logins)), and
 [`leyline-vault`](crates/leyline-vault/README.md) seals values read from KDBX
-databases and from `bw` with it. It is a crate of its own, not a module of
+databases and from `bw` with it. `scripts/check_boundaries.py` fails if a
+crate that serves Claude (`leyline-gateway…`, `leyline-hub…`) depends on any
+of these crates or turns on `leyline-core`'s `vault` feature. It is a crate of its own, not a module of
 `leyline-core`, so that vault helpers can use it without linking the
 workspace code, and so that a crate that serves Claude can be refused any
 path to a secret by its dependencies alone.

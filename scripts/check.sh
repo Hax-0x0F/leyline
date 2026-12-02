@@ -33,6 +33,9 @@ step "Project skills and the optional HIG download"
 uv run --quiet scripts/test_check_skills.py
 uv run --quiet scripts/check_skills.py
 uv run --quiet scripts/test_fetch_apple_hig.py
+step "Crates that serve Claude reach no secret"
+uv run --quiet scripts/test_check_boundaries.py
+uv run --quiet scripts/check_boundaries.py
 step "Schema examples"
 uv run --quiet scripts/test_validate_schema.py
 uv run --quiet scripts/validate_schema.py

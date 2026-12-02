@@ -29,25 +29,25 @@ terms:
   - {id: login, en: Login, pl: Logowanie, status: decided}
   - {id: account, en: Account, pl: Konto, status: in-use}
   - {id: picker, en: Picker, pl: "Wybierz logowanie…", status: decided}
-  - {id: slot, en: Slot, pl: null, status: undecided, candidates: [Slot, Miejsce logowania]}
-  - {id: auto, en: Auto, pl: null, status: undecided, candidates: [Automatycznie, Auto]}
-  - {id: manual-entry, en: Manual entry, pl: null, status: undecided, candidates: [Wpisz ręcznie, Logowanie ręczne]}
-  - {id: remembered-choice, en: Remembered choice, pl: null, status: undecided, candidates: [Zapamiętany wybór, Zapamiętane logowanie]}
-  - {id: stopped-entry, en: Stopped entry, pl: null, status: undecided, candidates: [Wstrzymany dostęp, Dostęp zatrzymany po odrzuceniu]}
+  - {id: slot, en: Slot, pl: Miejsce logowania, status: decided}
+  - {id: auto, en: Auto, pl: Automatycznie, status: decided}
+  - {id: manual-entry, en: Manual entry, pl: Wpisz ręcznie, status: decided}
+  - {id: remembered-choice, en: Remembered choice, pl: Zapamiętany wybór, status: decided}
+  - {id: stopped-entry, en: Stopped entry, pl: Wstrzymany dostęp, status: decided}
   - {id: binding, en: Binding, pl: Powiązanie, status: decided}
   - {id: emergency-access, en: Emergency access, pl: Dostęp awaryjny, status: in-use}
   - {id: vault, en: Vault, pl: Sejf, status: in-use}
   - {id: secret-reference, en: Secret reference, pl: Odwołanie do sekretu, status: decided}
-  - {id: vault-alias, en: Vault alias, pl: null, status: undecided, candidates: [Alias sejfu, Nazwa sejfu]}
-  - {id: automatic-lock, en: Automatic lock, pl: null, status: undecided, candidates: [Automatyczna blokada, Blokowanie automatyczne]}
-  - {id: quick-unlock, en: Quick unlock, pl: null, status: undecided, candidates: [Szybkie odblokowanie, Odblokowanie odciskiem palca]}
+  - {id: vault-alias, en: Vault alias, pl: Nazwa sejfu, status: decided}
+  - {id: automatic-lock, en: Automatic lock, pl: Automatyczna blokada, status: decided}
+  - {id: quick-unlock, en: Quick unlock, pl: Szybkie odblokowanie, status: decided}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
   - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
   - {id: tab-group, en: Tab group, pl: Grupa kart, status: decided}
   - {id: right-panel, en: Right panel, pl: Prawy panel, status: in-use}
   - {id: command-palette, en: Command palette, pl: Szybkie otwieranie, status: in-use}
   - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
-  - {id: leyline-help, en: Leyline help, pl: null, status: undecided, candidates: [Pomoc Leyline, Pomoc]}
+  - {id: leyline-help, en: Leyline help, pl: Pomoc Leyline, status: decided}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
   - {id: host-key, en: Host key, pl: Klucz hosta, status: decided}
@@ -90,7 +90,7 @@ terms:
   - {id: task-tracker, en: Task tracker, pl: Tracker zadań, status: decided}
   - {id: tracker-task, en: Task (in a task tracker), pl: Zadanie w trackerze, status: decided}
   - {id: task-draft, en: Task draft, pl: Szkic dla trackera, status: decided}
-  - {id: report-a-problem, en: Report a problem with Leyline, pl: null, status: undecided, candidates: [Zgłoś problem z Leyline, Zgłoś błąd w Leyline]}
+  - {id: report-a-problem, en: Report a problem with Leyline, pl: Zgłoś problem z Leyline, status: decided}
   - {id: publishing, en: Publishing, pl: Publikowanie, status: decided}
   - {id: work-summary, en: Work summary, pl: Podsumowanie pracy, status: decided}
   - {id: gateway, en: Gateway, pl: null, status: not-shown}

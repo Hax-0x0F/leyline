@@ -115,35 +115,35 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Slot
 
-- **PL:** undecided. Candidates: *Slot*, which keeps the technical word, and *Miejsce logowania*, which reads more plainly.
+- **PL:** Miejsce logowania (decided)
 - **Is:** a name in shared data for a personal login or key, such as `admin`. Each person maps it locally to their own user name and methods, or to a key or certificate in the agent.
 - **Is not:** a secret, a vault item or an account. Shared data never says what a slot points to.
 - **ADR:** [0004](adr/0004-secrets.md#references)
 
 ### Auto
 
-- **PL:** undecided. Candidates: *Automatycznie* and *Auto*.
+- **PL:** Automatycznie (decided)
 - **Is:** choosing a login without asking: the remembered choice, else the suggestion in shared data, else for SSH the person's local default. It uses the first that exists, and stops if that one cannot be used.
 - **Is not:** trying another login, method or account after a failure, or emergency access.
 - **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
 
 ### Manual entry
 
-- **PL:** undecided. Candidates: *Wpisz ręcznie* and *Logowanie ręczne*.
+- **PL:** Wpisz ręcznie (decided)
 - **Is:** a person typing a user name, then a password or choosing a key, certificate or ticket, for one connection. A typed password stays in memory only and is never saved.
 - **Is not:** a vault item, or a remembered choice.
 - **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
 
 ### Remembered choice
 
-- **PL:** undecided. Candidates: *Zapamiętany wybór* and *Zapamiętane logowanie*.
+- **PL:** Zapamiętany wybór (decided)
 - **Is:** a login a person chose in the picker and asked to remember for one access entry, kept on this computer. Auto uses it first while its binding is unchanged.
 - **Is not:** shared data, a suggestion for other entries, or emergency access, which is never remembered.
 - **ADR:** [0004](adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
 
 ### Stopped entry
 
-- **PL:** undecided. Candidates: *Wstrzymany dostęp* and *Dostęp zatrzymany po odrzuceniu*.
+- **PL:** Wstrzymany dostęp (decided)
 - **Is:** an access entry after the target rejected a login. Nothing tries it again by itself, also after a restart, until a person connects or tries again.
 - **Is not:** a disabled or deleted entry, or a locked account on the target.
 - **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
@@ -178,21 +178,21 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Vault alias
 
-- **PL:** undecided. Candidates: *Alias sejfu*, which keeps the technical word, and *Nazwa sejfu*, which reads more plainly.
+- **PL:** Nazwa sejfu (decided)
 - **Is:** a short name in shared data for a KeePassXC database or a Vaultwarden vault. Each person maps it locally to a file, or to a server and an account.
 - **Is not:** a path, a server address or a secret. Shared data never holds those.
 - **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
 
 ### Automatic lock
 
-- **PL:** undecided. Candidates: *Automatyczna blokada* and *Blokowanie automatyczne*.
+- **PL:** Automatyczna blokada (decided)
 - **Is:** Leyline locking its vaults by itself: after a time without a vault read, when the screen locks or the person logs out, and when the computer sleeps. Open sessions continue.
 - **Is not:** closing sessions, or locking the vault's own application.
 - **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
 
 ### Quick unlock
 
-- **PL:** undecided. Candidates: *Szybkie odblokowanie*, and *Odblokowanie odciskiem palca*, which names the method.
+- **PL:** Szybkie odblokowanie (decided)
 - **Is:** unlocking Leyline's vaults with Touch ID on macOS or a fingerprint on Linux, with a key kept in the system keychain behind biometrics. A direction that is not designed yet.
 - **Is not:** a way to skip a vault's password the first time, or a way for Claude to unlock anything.
 - **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
@@ -243,7 +243,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Leyline help
 
-- **PL:** undecided. Candidates: *Pomoc Leyline*, which matches the EN term, and *Pomoc*, the usual name of the Help menu.
+- **PL:** Pomoc Leyline (decided)
 - **Is:** the app's own documentation for the installed version, opened from the Help menu without Claude or a network. Claude answers questions about Leyline from it.
 - **Is not:** a note, a procedure or a wiki. It holds no workspace data.
 - **ADR:** [0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself)
@@ -550,7 +550,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Report a problem with Leyline
 
-- **PL:** undecided. Candidates: *Zgłoś problem z Leyline* and *Zgłoś błąd w Leyline*.
+- **PL:** Zgłoś problem z Leyline (decided)
 - **Is:** the command that prepares a task draft about a problem in Leyline itself, for the tracker that the user set locally. Claude can draft it, and a person can write it alone. It never contains workspace data.
 - **Is not:** a crash report or telemetry. Nothing is sent without a person's approval.
 - **ADR:** [0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself), [0011](adr/0011-connector-hub.md)

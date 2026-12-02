@@ -1,6 +1,6 @@
 [package]
 name = "leyline-ffi"
-description = "A thin, read-only UniFFI adapter that exposes the Leyline core to the macOS shell."
+description = "A thin UniFFI adapter that exposes the Leyline core to the macOS shell."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -356,6 +356,12 @@ pub struct ReadingDocument {
     pub procedure: Option<ProcedureInfo>,
     /// Problems that the check found in the file.
     pub problems: Vec<Problem>,
+    /// The version of the file as it was read (`sha256:` and 64 hexadecimal
+    /// digits). A save of this note names it ([`crate::OpenWorkspace::save_note`]).
+    pub version: String,
+    /// Whether this is a note that can be edited: a note or front page, in a
+    /// workspace where [`crate::OpenWorkspace::note_writing`] has no refusal.
+    pub editable: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1004,4 +1010,193 @@ pub struct SearchOutcome {
     pub hits: Vec<SearchHit>,
     /// Whether more matches were found than the limit allowed.
     pub truncated: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Writing notes
+// ---------------------------------------------------------------------------
+
+/// Why a workspace opens read-only (`leyline_core::ReadOnly`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ReadOnlyReason {
+    /// A `.leyline` file was refused as a whole.
+    Refused,
+    /// A file has a schema version or fields that this version does not know.
+    NewerSchema,
+    /// A `.leyline` file holds a file that was not read.
+    NotRead,
+}
+
+/// Why nothing can be written in a workspace (`leyline_core::NotWritable`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum WriteRefusal {
+    /// A `.leyline` file: saving one waits for prototype 12.
+    Archive,
+    /// The workspace opens read-only, for these reasons.
+    ReadOnly {
+        /// Each reason once.
+        reasons: Vec<ReadOnlyReason>,
+    },
+    /// The workspace was not read from a folder that this adapter keeps.
+    NotFromFolder,
+    /// The folder is not the one that the workspace was read from.
+    OtherFolder,
+}
+
+/// Whether notes can be written, and who may get a new note.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NoteWriting {
+    /// Why notes cannot be written, or `None` if they can.
+    pub refusal: Option<WriteRefusal>,
+    /// Whether the folder is a git working tree: a note reaches others after
+    /// a commit and push. In a plain folder they may see it at once
+    /// (ADR 0018).
+    pub git_working_tree: bool,
+}
+
+/// Why a path cannot be a note (`leyline_core::NotANote`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum NotANoteReason {
+    /// Empty, too long, or not a plain relative path.
+    BadPath,
+    /// Not `spaces/<space>/notes/…/<name>.md`.
+    OutsideNotes,
+    /// The space is not one of the workspace's spaces.
+    NoSuchSpace,
+    /// A new name with characters that a new note's name may not have.
+    BadName,
+}
+
+/// What a conflict is (`leyline_core::ConflictKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ConflictKind {
+    /// The file changed on disk since it was read.
+    Changed,
+    /// The file, or its folder, was removed.
+    Removed,
+    /// A new note was asked for, but a file is at the path.
+    Exists,
+    /// A new note was asked for, but the folder has a name that differs only
+    /// in case or Unicode form.
+    SimilarName,
+}
+
+/// A file or folder that a write never goes through
+/// (`leyline_core::Unsafe`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum UnsafeKind {
+    /// A symbolic link.
+    Link,
+    /// A file with more than one hard link.
+    HardLink,
+    /// A device, socket, pipe or other special file.
+    SpecialFile,
+    /// A file where a folder should be.
+    NotAFolder,
+}
+
+/// What a suspected secret looks like (`leyline_core::SecretKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SecretKind {
+    /// The start of a private key.
+    PrivateKey,
+    /// A word such as `password` or `token`, then `:` or `=` and a value.
+    Assignment,
+    /// A user name and password in an address.
+    UrlCredentials,
+    /// A token in a well-known form.
+    Token,
+}
+
+/// One line that looks like it holds a secret. It never carries the text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SuspectedSecret {
+    /// The line, from 1.
+    pub line: u32,
+    /// What it looks like.
+    pub kind: SecretKind,
+}
+
+/// Why a note was not written. In every case the file on disk is as it was.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum NoteWriteError {
+    /// Nothing can be written in this workspace.
+    NotWritable {
+        /// Why.
+        refusal: WriteRefusal,
+    },
+    /// The path cannot be a note.
+    NotANote {
+        /// Why.
+        reason: NotANoteReason,
+    },
+    /// The file on disk is not what the change was based on. Nothing was
+    /// overwritten.
+    Conflict {
+        /// What happened.
+        kind: ConflictKind,
+        /// The version on disk now, if a file could be read.
+        current_version: Option<String>,
+        /// For `SimilarName`, the other name in the folder.
+        other_name: Option<String>,
+        /// A file kept after a race, relative to the workspace, that holds
+        /// another program's text. `None` in every ordinary conflict.
+        kept_file: Option<String>,
+    },
+    /// The text looks like it holds secrets. Nothing was saved. Save again
+    /// with `accept_suspected_secrets` only after the person chose to.
+    SuspectedSecrets {
+        /// Each line and what it looks like.
+        found: Vec<SuspectedSecret>,
+    },
+    /// The text is larger than the file size limit.
+    TooLarge {
+        /// The limit, in bytes.
+        limit: u64,
+    },
+    /// A link or special file is in the way.
+    Unsafe {
+        /// What it is.
+        kind: UnsafeKind,
+    },
+    /// The file on disk is not UTF-8 text.
+    NotText,
+    /// The disk or quota is full.
+    NoSpace,
+    /// The version given is not one that `version` fields have.
+    BadVersion,
+    /// Any other error from the system.
+    Other {
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for NoteWriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for NoteWriteError {}
+
+/// A note that was saved, and the workspace read again after the change.
+#[derive(Clone, uniffi::Record)]
+pub struct SavedNote {
+    /// The path of the note.
+    pub path: String,
+    /// The version that was written. The next save names it.
+    pub version: String,
+    /// The workspace read again, with the new note. The shell uses it in
+    /// place of the one it called.
+    pub workspace: std::sync::Arc<crate::OpenWorkspace>,
+}
+
+impl fmt::Debug for SavedNote {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SavedNote")
+            .field("path", &self.path)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
 }

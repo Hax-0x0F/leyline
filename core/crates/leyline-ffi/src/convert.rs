@@ -5,11 +5,12 @@ use leyline_core::model;
 use leyline_core::{self as core, readable_path};
 
 use crate::types::{
-    AccessDetails, AccessProtocol, CheckReport, CheckSummary, Effect, EventSource, EventType,
-    ExpectedIdentity, FactValue, KeyReference, Level, LoginMethod, LoginSuggestion, OpenError,
-    PlanResult, Problem, ProblemCounts, ReferenceInfo, RelatedPlace, Relation, ResolvedHost,
-    ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus, ResourceType, SecretReference,
-    Severity, SpaceRef, Unresolved, ValueSource, WorkspaceLimits,
+    AccessDetails, AccessProtocol, CheckReport, CheckSummary, ConflictKind, Effect, EventSource,
+    EventType, ExpectedIdentity, FactValue, KeyReference, Level, LoginMethod, LoginSuggestion,
+    NotANoteReason, NoteWriteError, OpenError, PlanResult, Problem, ProblemCounts, ReadOnlyReason,
+    ReferenceInfo, RelatedPlace, Relation, ResolvedHost, ResolvedLogin, ResolvedPort,
+    ResolvedRoute, ResourceStatus, ResourceType, SecretKind, SecretReference, Severity, SpaceRef,
+    SuspectedSecret, Unresolved, UnsafeKind, ValueSource, WorkspaceLimits, WriteRefusal,
 };
 
 /// Clamps a count to `u32` for the boundary. Counts this large cannot occur
@@ -376,5 +377,88 @@ pub(crate) fn access(value: &core::ResolvedAccess) -> AccessDetails {
             tls_spki: i.tls_spki.clone(),
         }),
         complete: value.complete(),
+    }
+}
+
+// --- Writing notes ---------------------------------------------------------
+
+pub(crate) fn refusal(reason: &core::NotWritable) -> WriteRefusal {
+    match reason {
+        core::NotWritable::Archive => WriteRefusal::Archive,
+        core::NotWritable::ReadOnly(reasons) => WriteRefusal::ReadOnly {
+            reasons: reasons
+                .iter()
+                .map(|r| match r {
+                    core::ReadOnly::Refused => ReadOnlyReason::Refused,
+                    core::ReadOnly::NewerSchema => ReadOnlyReason::NewerSchema,
+                    // `ReadOnly` is non-exhaustive; a reason added later is
+                    // still a reason not to write.
+                    _ => ReadOnlyReason::NotRead,
+                })
+                .collect(),
+        },
+        core::NotWritable::OtherFolder => WriteRefusal::OtherFolder,
+        _ => WriteRefusal::NotFromFolder,
+    }
+}
+
+fn secret_kind(kind: core::SecretKind) -> SecretKind {
+    match kind {
+        core::SecretKind::PrivateKey => SecretKind::PrivateKey,
+        core::SecretKind::Assignment => SecretKind::Assignment,
+        core::SecretKind::UrlCredentials => SecretKind::UrlCredentials,
+        _ => SecretKind::Token,
+    }
+}
+
+impl From<core::WriteError> for NoteWriteError {
+    fn from(error: core::WriteError) -> Self {
+        match error {
+            core::WriteError::NotWritable(reason) => NoteWriteError::NotWritable {
+                refusal: refusal(&reason),
+            },
+            core::WriteError::NotANote(reason) => NoteWriteError::NotANote {
+                reason: match reason {
+                    core::NotANote::BadPath => NotANoteReason::BadPath,
+                    core::NotANote::NoSuchSpace => NotANoteReason::NoSuchSpace,
+                    core::NotANote::BadName => NotANoteReason::BadName,
+                    _ => NotANoteReason::OutsideNotes,
+                },
+            },
+            core::WriteError::Conflict(conflict) => NoteWriteError::Conflict {
+                kind: match conflict.kind {
+                    core::ConflictKind::Changed => ConflictKind::Changed,
+                    core::ConflictKind::Removed => ConflictKind::Removed,
+                    core::ConflictKind::Exists => ConflictKind::Exists,
+                    _ => ConflictKind::SimilarName,
+                },
+                current_version: conflict.current.map(|v| v.to_string()),
+                other_name: conflict.other_name,
+                kept_file: conflict.kept,
+            },
+            core::WriteError::SuspectedSecrets(found) => NoteWriteError::SuspectedSecrets {
+                found: found
+                    .into_iter()
+                    .map(|s| SuspectedSecret {
+                        line: s.line,
+                        kind: secret_kind(s.kind),
+                    })
+                    .collect(),
+            },
+            core::WriteError::TooLarge { limit } => NoteWriteError::TooLarge { limit },
+            core::WriteError::Unsafe(kind) => NoteWriteError::Unsafe {
+                kind: match kind {
+                    core::Unsafe::Link => UnsafeKind::Link,
+                    core::Unsafe::HardLink => UnsafeKind::HardLink,
+                    core::Unsafe::NotAFolder => UnsafeKind::NotAFolder,
+                    _ => UnsafeKind::SpecialFile,
+                },
+            },
+            core::WriteError::NotText => NoteWriteError::NotText,
+            core::WriteError::NoSpace => NoteWriteError::NoSpace,
+            other => NoteWriteError::Other {
+                message: other.to_string(),
+            },
+        }
     }
 }

@@ -1,11 +1,13 @@
-//! A thin, read-only adapter that exposes the Leyline core to the macOS shell
-//! through `UniFFI` (ADR 0001).
+//! A thin adapter that exposes the Leyline core to the macOS shell through
+//! `UniFFI` (ADR 0001).
 //!
 //! The core's own API stays free of `UniFFI` (ADR 0010). This crate copies
-//! what the shell shows into plain data types ([`types`]) and never writes,
-//! connects, starts a program or reads a secret. A workspace is read
-//! once, when it is opened, and every call after that reads only memory, so
-//! the shell may call it from any thread.
+//! what the shell shows into plain data types ([`types`]). The only thing it
+//! writes is a note, through the core ([`OpenWorkspace::save_note`]); it never
+//! connects, starts a program or reads a secret. A workspace is read once,
+//! when it is opened, and never changes: a write returns a new one, read
+//! again. Every call that does not write reads only memory, so the shell may
+//! call it from any thread.
 //!
 //! Files identify objects in this API: an id can be missing or shared by two
 //! files in a broken workspace, but a path is unique.
@@ -17,9 +19,11 @@ mod view;
 use std::path::Path;
 use std::sync::Arc;
 
+use leyline_core::{Base, FolderSource, Limits, NoteChange, SecretCheck, Version};
 use types::{
-    CheckReport, EventSummary, OpenError, ReadingDocument, ResourceDetails, SearchOutcome,
-    SpaceOverview, WorkspaceInfo, WorkspaceLimits, WorkspaceTree,
+    CheckReport, EventSummary, NoteWriteError, NoteWriting, OpenError, ReadingDocument,
+    ResourceDetails, SavedNote, SearchOutcome, SpaceOverview, WorkspaceInfo, WorkspaceLimits,
+    WorkspaceTree, WriteRefusal,
 };
 
 uniffi::setup_scaffolding!();
@@ -45,25 +49,88 @@ pub fn open_workspace(
     path: String,
     limits: WorkspaceLimits,
 ) -> Result<Arc<OpenWorkspace>, OpenError> {
-    let core = leyline_core::Workspace::open(Path::new(&path), &(&limits).into())?;
-    Ok(Arc::new(OpenWorkspace::new(path, core)))
+    let limits: Limits = (&limits).into();
+    let folder = FolderSource::open(Path::new(&path))?;
+    let core = leyline_core::Workspace::read(&folder, &limits);
+    Ok(Arc::new(OpenWorkspace::with_folder(
+        path, core, folder, limits,
+    )))
 }
 
 /// A workspace read into memory, with the result of its check. It never
-/// changes after it is opened; to see changes on disk, open it again.
+/// changes after it is opened: a write returns a new one, read again, and to
+/// see other changes on disk, open it again.
 #[derive(uniffi::Object)]
 pub struct OpenWorkspace {
     view: view::View,
+    /// The folder that the workspace was read from, kept open so that a
+    /// write goes to that folder even if it is renamed. `None` for a
+    /// workspace read some other way, which cannot be written.
+    folder: Option<FolderSource>,
+    limits: Limits,
 }
 
 impl OpenWorkspace {
     /// Wraps a workspace that was already read, for example from a source in
-    /// memory in tests.
+    /// memory in tests. It cannot be written.
     #[must_use]
     pub fn new(path: String, workspace: leyline_core::Workspace) -> Self {
         OpenWorkspace {
-            view: view::View::new(path, workspace),
+            view: view::View::new(path, workspace, false),
+            folder: None,
+            limits: Limits::default(),
         }
+    }
+
+    /// Wraps a workspace read from `folder` within `limits`, which notes can
+    /// be written to if the core allows it.
+    #[must_use]
+    pub fn with_folder(
+        path: String,
+        workspace: leyline_core::Workspace,
+        folder: FolderSource,
+        limits: Limits,
+    ) -> Self {
+        let editable = workspace.writable(&folder).is_ok();
+        OpenWorkspace {
+            view: view::View::new(path, workspace, editable),
+            folder: Some(folder),
+            limits,
+        }
+    }
+
+    fn refusal(&self) -> Option<WriteRefusal> {
+        let Some(folder) = &self.folder else {
+            return Some(WriteRefusal::NotFromFolder);
+        };
+        self.view
+            .workspace()
+            .writable(folder)
+            .err()
+            .map(|reason| convert::refusal(&reason))
+    }
+
+    fn writing_folder(&self) -> Result<&FolderSource, NoteWriteError> {
+        self.folder.as_ref().ok_or(NoteWriteError::NotWritable {
+            refusal: WriteRefusal::NotFromFolder,
+        })
+    }
+
+    /// The same workspace, read again from its folder after a write.
+    fn reread(
+        &self,
+        folder: &FolderSource,
+        workspace: leyline_core::Workspace,
+    ) -> Result<Arc<OpenWorkspace>, NoteWriteError> {
+        let folder = folder.try_clone().map_err(|e| NoteWriteError::Other {
+            message: e.to_string(),
+        })?;
+        Ok(Arc::new(OpenWorkspace::with_folder(
+            self.view.path().to_owned(),
+            workspace,
+            folder,
+            self.limits.clone(),
+        )))
     }
 }
 
@@ -143,5 +210,88 @@ impl OpenWorkspace {
     #[must_use]
     pub fn search(&self, query: String, limit: u32) -> SearchOutcome {
         self.view.search(&query, limit as usize)
+    }
+
+    /// Whether notes can be written, and whether the folder is a git working
+    /// tree.
+    #[must_use]
+    pub fn note_writing(&self) -> NoteWriting {
+        NoteWriting {
+            refusal: self.refusal(),
+            git_working_tree: self.view.workspace().is_git_working_tree(),
+        }
+    }
+
+    /// Saves the note in `path` with `text`. `base_version` is the `version`
+    /// of the document that the text was based on, or `None` for a new note.
+    /// The core first looks for secrets, unless `accept_suspected_secrets`
+    /// is true, which the shell passes only after the person chose to save
+    /// anyway. Writing reads and writes files, so the shell calls this off
+    /// its main thread, one write at a time.
+    ///
+    /// # Errors
+    ///
+    /// See [`NoteWriteError`]. The file on disk is then as it was.
+    pub fn save_note(
+        &self,
+        path: String,
+        text: String,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<SavedNote, NoteWriteError> {
+        let folder = self.writing_folder()?;
+        let base = match base_version {
+            None => Base::New,
+            Some(text) => Base::Read(Version::parse(&text).ok_or(NoteWriteError::BadVersion)?),
+        };
+        let change = NoteChange {
+            path: &path,
+            text: &text,
+            base,
+            secrets: if accept_suspected_secrets {
+                SecretCheck::Accepted
+            } else {
+                SecretCheck::Look
+            },
+        };
+        let saved = self
+            .view
+            .workspace()
+            .save_note(folder, &change, &self.limits)?;
+        Ok(SavedNote {
+            version: saved.version.to_string(),
+            workspace: self.reread(folder, saved.workspace)?,
+            path,
+        })
+    }
+
+    /// Deletes the note in `path` if it is still `base_version`, and returns
+    /// the workspace read again.
+    ///
+    /// # Errors
+    ///
+    /// See [`NoteWriteError`]. The file on disk is then as it was.
+    pub fn delete_note(
+        &self,
+        path: String,
+        base_version: String,
+    ) -> Result<Arc<OpenWorkspace>, NoteWriteError> {
+        let folder = self.writing_folder()?;
+        let base = Version::parse(&base_version).ok_or(NoteWriteError::BadVersion)?;
+        let workspace = self
+            .view
+            .workspace()
+            .delete_note(folder, &path, base, &self.limits)?;
+        self.reread(folder, workspace)
+    }
+
+    /// A free path for a new note called `title` in the notes folder
+    /// `folder` (`spaces/<space>/notes` or below), or `None` if `folder` is
+    /// not one.
+    #[must_use]
+    pub fn suggest_note_path(&self, folder: String, title: String) -> Option<String> {
+        self.view
+            .workspace()
+            .suggest_note_path(&folder, &title, &self.limits)
     }
 }

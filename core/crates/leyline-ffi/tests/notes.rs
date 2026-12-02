@@ -1,0 +1,269 @@
+//! Writing notes through the adapter, on copies of the macOS shell's example
+//! workspace made when a test runs. The core's own tests cover every rule;
+//! these check that the adapter passes them on and returns a workspace read
+//! again.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use leyline_ffi::types::{
+    ConflictKind, DocumentKind, NotANoteReason, NoteWriteError, ReadOnlyReason, SecretKind,
+    WriteRefusal,
+};
+use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
+use tempfile::TempDir;
+
+const NOTE: &str = "spaces/lab/notes/backups.md";
+
+fn example_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../platform/macos/fixtures/example-workspace")
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A copy of the example workspace, opened.
+fn example_copy() -> (TempDir, Arc<OpenWorkspace>) {
+    let dir = tempfile::tempdir().unwrap();
+    copy(&example_path(), dir.path());
+    let workspace = open(dir.path());
+    (dir, workspace)
+}
+
+fn open(path: &Path) -> Arc<OpenWorkspace> {
+    open_workspace(path.to_str().unwrap().to_owned(), default_limits()).unwrap()
+}
+
+#[test]
+fn notes_are_editable_and_procedures_are_not() {
+    let (_dir, workspace) = example_copy();
+    let writing = workspace.note_writing();
+    assert_eq!(writing.refusal, None);
+    assert!(!writing.git_working_tree);
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    assert!(note.editable);
+    assert!(note.version.starts_with("sha256:") && note.version.len() == 71);
+    let front = workspace
+        .document("spaces/lab/notes/README.md".to_owned())
+        .unwrap();
+    assert_eq!(front.reference.kind, DocumentKind::FrontPage);
+    assert!(front.editable);
+    let tree = workspace.tree();
+    let procedure = tree.shared_procedures.first().unwrap();
+    let procedure = workspace.document(procedure.path.clone()).unwrap();
+    assert_eq!(procedure.reference.kind, DocumentKind::Procedure);
+    assert!(!procedure.editable);
+}
+
+#[test]
+fn a_save_returns_the_workspace_read_again() {
+    let (dir, workspace) = example_copy();
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    let text = format!("{}\nChecked the tape library.\n", note.markdown);
+    let saved = workspace
+        .save_note(
+            NOTE.to_owned(),
+            text.clone(),
+            Some(note.version.clone()),
+            false,
+        )
+        .unwrap();
+    assert_eq!(saved.path, NOTE);
+    assert_eq!(fs::read_to_string(dir.path().join(NOTE)).unwrap(), text);
+    let again = saved.workspace.document(NOTE.to_owned()).unwrap();
+    assert_eq!(again.markdown, text);
+    assert_eq!(again.version, saved.version);
+    assert!(again.editable);
+    assert_eq!(saved.workspace.search("tape".to_owned(), 10).hits.len(), 1);
+    // The old workspace does not change.
+    assert_eq!(
+        workspace.document(NOTE.to_owned()).unwrap().markdown,
+        note.markdown
+    );
+    // The old version is now a conflict, with the version on disk.
+    let error = workspace
+        .save_note(NOTE.to_owned(), "x".to_owned(), Some(note.version), false)
+        .unwrap_err();
+    assert_eq!(
+        error,
+        NoteWriteError::Conflict {
+            kind: ConflictKind::Changed,
+            current_version: Some(saved.version),
+            other_name: None,
+            kept_file: None,
+        }
+    );
+}
+
+#[test]
+fn a_new_note_in_a_space() {
+    let (dir, workspace) = example_copy();
+    let path = workspace
+        .suggest_note_path("spaces/lab/notes".to_owned(), "Backups".to_owned())
+        .unwrap();
+    assert_eq!(path, "spaces/lab/notes/Backups 2.md");
+    let saved = workspace
+        .save_note(path.clone(), "# Backups\n".to_owned(), None, false)
+        .unwrap();
+    assert!(dir.path().join(&path).is_file());
+    let overview = saved
+        .workspace
+        .overview("lab".to_owned(), None, 10)
+        .unwrap();
+    assert!(overview.notes.iter().any(|n| n.path == path));
+    let error = saved
+        .workspace
+        .save_note(path, "again".to_owned(), None, false)
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        NoteWriteError::Conflict {
+            kind: ConflictKind::Exists,
+            ..
+        }
+    ));
+    assert_eq!(
+        workspace.suggest_note_path("spaces/lab/resources".to_owned(), "x".to_owned()),
+        None
+    );
+}
+
+#[test]
+fn refusals_are_passed_on() {
+    let (dir, workspace) = example_copy();
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    let error = workspace
+        .save_note(
+            NOTE.to_owned(),
+            "token = abcdefgh\n".to_owned(),
+            Some(note.version.clone()),
+            false,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        &error,
+        NoteWriteError::SuspectedSecrets { found } if found.len() == 1 && found[0].line == 1 && found[0].kind == SecretKind::Assignment
+    ));
+    workspace
+        .save_note(
+            NOTE.to_owned(),
+            "token = abcdefgh\n".to_owned(),
+            Some(note.version.clone()),
+            true,
+        )
+        .unwrap();
+    let error = workspace
+        .save_note(
+            "spaces/lab/resources/x.md".to_owned(),
+            "x".to_owned(),
+            None,
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(
+        error,
+        NoteWriteError::NotANote {
+            reason: NotANoteReason::OutsideNotes
+        }
+    );
+    let error = workspace
+        .save_note(
+            NOTE.to_owned(),
+            "x".to_owned(),
+            Some("md5:abc".to_owned()),
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(error, NoteWriteError::BadVersion);
+    assert_eq!(
+        fs::read_to_string(dir.path().join(NOTE)).unwrap(),
+        "token = abcdefgh\n"
+    );
+}
+
+#[test]
+fn a_read_only_workspace_has_no_editable_notes() {
+    let (dir, _) = example_copy();
+    fs::write(
+        dir.path().join("spaces/lab/resources/future.yml"),
+        "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000f1\nname: future\ntype: device\nfuture: 1\n",
+    )
+    .unwrap();
+    let workspace = open(dir.path());
+    assert_eq!(
+        workspace.note_writing().refusal,
+        Some(WriteRefusal::ReadOnly {
+            reasons: vec![ReadOnlyReason::NewerSchema]
+        })
+    );
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    assert!(!note.editable);
+    let error = workspace
+        .save_note(NOTE.to_owned(), "x".to_owned(), Some(note.version), false)
+        .unwrap_err();
+    assert!(matches!(error, NoteWriteError::NotWritable { .. }));
+
+    // A workspace that the adapter did not read from a folder.
+    let memory = OpenWorkspace::new(
+        "memory".to_owned(),
+        leyline_core::Workspace::open(dir.path(), &leyline_core::Limits::default()).unwrap(),
+    );
+    assert_eq!(
+        memory.note_writing().refusal,
+        Some(WriteRefusal::NotFromFolder)
+    );
+    assert!(!memory.document(NOTE.to_owned()).unwrap().editable);
+}
+
+#[test]
+fn deleting_and_git() {
+    let (dir, workspace) = example_copy();
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    let workspace_git = open(dir.path());
+    assert!(workspace_git.note_writing().git_working_tree);
+    let version = workspace.document(NOTE.to_owned()).unwrap().version;
+    let after = workspace_git
+        .delete_note(NOTE.to_owned(), version.clone())
+        .unwrap();
+    assert!(after.document(NOTE.to_owned()).is_none());
+    assert!(after.note_writing().git_working_tree);
+    assert!(!dir.path().join(NOTE).exists());
+    let error = workspace.delete_note(NOTE.to_owned(), version).err();
+    assert!(matches!(
+        error,
+        Some(NoteWriteError::Conflict {
+            kind: ConflictKind::Removed,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_renamed_folder_is_still_written() {
+    let (dir, workspace) = example_copy();
+    let moved = dir.path().with_extension("moved");
+    fs::rename(dir.path(), &moved).unwrap();
+    let note = workspace.document(NOTE.to_owned()).unwrap();
+    let saved = workspace.save_note(
+        NOTE.to_owned(),
+        "moved\n".to_owned(),
+        Some(note.version),
+        false,
+    );
+    let result = fs::read_to_string(moved.join(NOTE));
+    fs::rename(&moved, dir.path()).unwrap();
+    saved.unwrap();
+    assert_eq!(result.unwrap(), "moved\n");
+}

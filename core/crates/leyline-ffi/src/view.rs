@@ -28,6 +28,9 @@ pub(crate) struct View {
     workspace: Workspace,
     report: Report,
     counts: ProblemsByFile,
+    /// Whether notes can be written through the folder that the adapter
+    /// keeps for this workspace.
+    notes_editable: bool,
 }
 
 /// Sorts by name, ignoring case, then by file, so the order is stable.
@@ -43,7 +46,7 @@ fn raw_str<'a>(file: &'a ObjectFile, field: &str) -> Option<&'a str> {
 }
 
 impl View {
-    pub(crate) fn new(path: String, workspace: Workspace) -> Self {
+    pub(crate) fn new(path: String, workspace: Workspace, notes_editable: bool) -> Self {
         let report = workspace.check();
         let counts = report.counts_by_file();
         View {
@@ -51,7 +54,16 @@ impl View {
             workspace,
             report,
             counts,
+            notes_editable,
         }
+    }
+
+    pub(crate) fn workspace(&self) -> &Workspace {
+        &self.workspace
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        &self.path
     }
 
     fn counts(&self, file: &str) -> ProblemCounts {
@@ -275,7 +287,7 @@ impl View {
 
     pub(crate) fn document(&self, path: &str) -> Option<ReadingDocument> {
         let document = self.workspace.document(path)?;
-        Self::document_kind(document)?;
+        let kind = Self::document_kind(document)?;
         let (markdown, first_line, procedure) = match &document.content {
             Content::Note(text) => (text.clone(), 1, None),
             Content::Object(file) => {
@@ -300,6 +312,9 @@ impl View {
                 .problems_in_file(path)
                 .map(convert::problem)
                 .collect(),
+            version: document.version.to_string(),
+            editable: self.notes_editable
+                && matches!(kind, DocumentKind::Note | DocumentKind::FrontPage),
         })
     }
 

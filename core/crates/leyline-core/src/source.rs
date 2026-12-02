@@ -96,6 +96,28 @@ pub trait Source {
     fn kind(&self) -> SourceKind {
         SourceKind::Folder
     }
+
+    /// The folder on this computer that the files come from, if they come
+    /// from one. Only a workspace read from a folder can be written, and
+    /// only through a [`FolderSource`] for the same folder.
+    fn folder_id(&self) -> Option<FolderId> {
+        None
+    }
+
+    /// Whether the top level has a `.git` folder or file, so the folder is
+    /// the working tree of a git repository. A link named `.git` does not
+    /// count.
+    fn git_working_tree(&self) -> bool {
+        false
+    }
+}
+
+/// Identifies a folder on this computer, by its device and inode, while it
+/// exists. It does not change when the folder is renamed or moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FolderId {
+    device: i128,
+    inode: u64,
 }
 
 /// A workspace folder on a local or mounted file system.
@@ -124,7 +146,24 @@ impl FolderSource {
         Ok(FolderSource { root })
     }
 
-    fn folder(&self, folder: &str) -> io::Result<OwnedFd> {
+    /// Another handle to the same folder, for example to keep one for
+    /// writing after a workspace was read.
+    ///
+    /// # Errors
+    ///
+    /// If the system has no file descriptors left.
+    pub fn try_clone(&self) -> io::Result<FolderSource> {
+        Ok(FolderSource {
+            root: rustix::io::dup(&self.root)?,
+        })
+    }
+
+    /// The handle to the top folder.
+    pub(crate) fn root(&self) -> &OwnedFd {
+        &self.root
+    }
+
+    pub(crate) fn folder(&self, folder: &str) -> io::Result<OwnedFd> {
         let mut current = rustix::io::dup(&self.root)?;
         for part in folder.split('/').filter(|p| !p.is_empty()) {
             check_part(part)?;
@@ -139,7 +178,7 @@ impl FolderSource {
     }
 }
 
-fn check_part(part: &str) -> io::Result<()> {
+pub(crate) fn check_part(part: &str) -> io::Result<()> {
     if part == "." || part == ".." || part.contains('\0') {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -154,6 +193,23 @@ fn split(path: &str) -> (&str, &str) {
 }
 
 impl Source for FolderSource {
+    fn folder_id(&self) -> Option<FolderId> {
+        let stat = rustix::fs::fstat(&self.root).ok()?;
+        Some(FolderId {
+            device: i128::from(stat.st_dev),
+            inode: stat.st_ino,
+        })
+    }
+
+    fn git_working_tree(&self) -> bool {
+        rustix::fs::statat(&self.root, ".git", AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+            matches!(
+                FileType::from_raw_mode(stat.st_mode),
+                FileType::Directory | FileType::RegularFile
+            )
+        })
+    }
+
     fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {
         let fd = self.folder(folder)?;
         let mut entries = Vec::new();

@@ -13,8 +13,9 @@ use crate::model::{Id, Kind, Object};
 use crate::query::Lookup;
 use crate::reader::{self, RawFile};
 use crate::resolve::{Index, LookupError, ResolvedResource, Resolver};
-use crate::source::{FolderSource, Source, SourceKind};
+use crate::source::{FolderId, FolderSource, Source, SourceKind};
 use crate::validate::{self, SchemaVersion};
+use crate::write::Version;
 use crate::yaml::{self, Positions};
 
 /// A workspace read from a [`Source`]. Reading never changes anything.
@@ -25,6 +26,8 @@ pub struct Workspace {
     pub(crate) index: Index,
     pub(crate) lookup: Lookup,
     source: SourceKind,
+    pub(crate) folder: Option<FolderId>,
+    git: bool,
 }
 
 /// One file that was read.
@@ -38,6 +41,10 @@ pub struct Document {
     pub expected: Expected,
     /// What was read.
     pub content: Content,
+    /// The version of the bytes that were read. A write names it, so that
+    /// a file that changed since then is never overwritten
+    /// ([`Workspace::save_note`]).
+    pub version: Version,
 }
 
 /// The content of a document.
@@ -300,6 +307,8 @@ impl Workspace {
             index: Index::new(&[]),
             lookup: Lookup::default(),
             source: SourceKind::Archive,
+            folder: None,
+            git: false,
         }
     }
 
@@ -322,6 +331,8 @@ impl Workspace {
             index,
             lookup,
             source: source.kind(),
+            folder: source.folder_id(),
+            git: source.git_working_tree(),
         }
     }
 
@@ -395,10 +406,25 @@ impl Workspace {
         }
     }
 
+    /// Problems found while reading single files, before the checks of the
+    /// whole workspace.
+    pub(crate) fn problems(&self) -> &[Diagnostic] {
+        &self.problems
+    }
+
     /// How the workspace is stored.
     #[must_use]
     pub fn source_kind(&self) -> SourceKind {
         self.source
+    }
+
+    /// Whether the folder was the working tree of a git repository when it
+    /// was read: its top level has `.git`. A new note there reaches other
+    /// people after a commit and push; in a plain folder they may see it at
+    /// once (ADR 0018).
+    #[must_use]
+    pub fn is_git_working_tree(&self) -> bool {
+        self.git
     }
 }
 
@@ -412,6 +438,7 @@ fn decode(bytes: Vec<u8>) -> Result<String, ()> {
 
 fn load(raw: RawFile, limits: &Limits) -> (Document, Vec<Diagnostic>) {
     let RawFile { path, place, bytes } = raw;
+    let version = Version::of(&bytes);
     let mut problems = Vec::new();
     let content = match decode(bytes) {
         Err(()) => {
@@ -432,6 +459,7 @@ fn load(raw: RawFile, limits: &Limits) -> (Document, Vec<Diagnostic>) {
             space: place.space,
             expected: place.expected,
             content,
+            version,
         },
         problems,
     )

@@ -23,6 +23,7 @@ are both compatible with GPL-3.0-or-later.
 | `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | file names that differ only in Unicode form, and search |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | inflating deflate entries of `.leyline` files, without default features; see [ZIP](#zip) |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | the CRC-32 of each entry of a `.leyline` file |
+| `sha2` | 0.11.3 | MIT OR Apache-2.0 | the version of a file that a note's write names (SHA-256), without default features |
 | `uniffi` (FFI only) | 0.33.0 | MPL-2.0 | Swift bindings for the macOS shell (`leyline-ffi`); see [UniFFI](#uniffi) |
 | `clap` (CLI only) | 4.6.10 | MIT OR Apache-2.0 | command line parsing, without colour or suggestions |
 | `tempfile` (tests only) | 3.27.0 | MIT OR Apache-2.0 | hostile workspaces built when a test runs |
@@ -55,6 +56,7 @@ linked into the app.
 | `autocfg` | 1.5.1 | Apache-2.0 OR MIT |
 | `basic-toml` (bindgen) | 0.1.10 | MIT OR Apache-2.0 |
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `block-buffer` | 0.12.1 | MIT OR Apache-2.0 |
 | `bytes` | 1.12.2 | MIT |
 | `camino` | 1.2.6 | MIT OR Apache-2.0 |
 | `cfg-if` | 1.0.5 | MIT OR Apache-2.0 |
@@ -62,6 +64,9 @@ linked into the app.
 | `clap_derive` | 4.6.9 | MIT OR Apache-2.0 |
 | `clap_lex` | 1.1.2 | MIT OR Apache-2.0 |
 | `codespan-reporting` (bindgen) | 0.13.1 | Apache-2.0 |
+| `cpufeatures` | 0.3.1 | MIT OR Apache-2.0 |
+| `crypto-common` | 0.2.2 | MIT OR Apache-2.0 |
+| `digest` | 0.11.3 | MIT OR Apache-2.0 |
 | `equivalent` | 1.0.3 | Apache-2.0 OR MIT |
 | `errno` | 0.3.15 | MIT OR Apache-2.0 |
 | `fastrand` (tests) | 2.5.0 | Apache-2.0 OR MIT |
@@ -71,6 +76,7 @@ linked into the app.
 | `goblin` (bindgen) | 0.8.2 | MIT |
 | `hashbrown` | 0.17.2 | MIT OR Apache-2.0 |
 | `heck` | 0.5.0 | MIT OR Apache-2.0 |
+| `hybrid-array` | 0.4.15 | MIT OR Apache-2.0 |
 | `indexmap` | 2.14.2 | Apache-2.0 OR MIT |
 | `itoa` | 1.0.19 | MIT OR Apache-2.0 |
 | `libc` | 0.2.191 | MIT OR Apache-2.0 |
@@ -108,6 +114,7 @@ linked into the app.
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_writer` | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
+| `typenum` | 1.20.1 | MIT OR Apache-2.0 |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | `unicode-width` (bindgen) | 0.2.3 | MIT OR Apache-2.0 |
 | `uniffi_bindgen` (bindgen) | 0.33.0 | MPL-2.0 |

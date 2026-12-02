@@ -4,7 +4,8 @@ The Rust core of Leyline ([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)).
 This first slice reads a workspace folder or a `.leyline` file, checks it against
 [schema v0](../schema/v0/leyline.schema.json) and the rules in the
 [data model](../docs/data-model.md), searches it, and resolves the values that
-access entries inherit. **It never writes.**
+access entries inherit. **The only thing it writes is a note in a workspace
+folder** ([Writing notes](#writing-notes)).
 
 ## Layout
 
@@ -63,6 +64,16 @@ The API does not depend on UniFFI, GTK or Qt
 | `model::*` | typed objects that follow schema v0: `Resource`, `Access`, `Login`, `Route` and the rest |
 | `Limits` | limits for untrusted input, with defaults |
 | `Source`, `SourceKind`, `FolderSource`, `ArchiveSource` | where files come from: a folder or a `.leyline` file |
+| `FolderId`, `Source::folder_id()`, `FolderSource::try_clone()` | the folder that a workspace was read from, so that a write goes only there |
+| `Document::version`, `Version` | the SHA-256 of the bytes read, as `sha256:<hex>` ([Writing notes](#writing-notes)) |
+| `Workspace::can_write()`, `writable(&folder)` | whether notes can be written, or the `NotWritable` reason |
+| `Workspace::save_note(&folder, &NoteChange, &Limits)` | writes a note and returns `Saved`: its new `version` and the workspace read again |
+| `Workspace::delete_note(&folder, path, version, &Limits)` | deletes a note that is still that version, and returns the workspace read again |
+| `Workspace::suggest_note_path(folder, title, &Limits)` | a free path for a new note in a notes folder, named after its title |
+| `Workspace::is_git_working_tree()` | whether the folder had `.git` at its top level when it was read |
+| `NoteChange`, `Base`, `SecretCheck` | what to write, what it was based on (`New` or `Read(version)`), and whether to look for secrets |
+| `WriteError`, `Conflict`, `ConflictKind`, `NotANote`, `NotWritable`, `Unsafe` | why a write was refused; the file on disk is then as it was |
+| `suspected_secrets(text)`, `SuspectedSecret`, `SecretKind` | the best-effort look for secrets before a save ([ADR 0018](../docs/adr/0018-notes.md)) |
 
 An `ObjectFile` keeps `raw`, every field as written, including fields and
 schema versions that this version does not know, so nothing is lost. Its
@@ -244,6 +255,86 @@ could set until it can be read. `resolve_resource` and `leyline show` report
 Procedure sections are level-2 headings that start with "When to use",
 "Steps", "Expected result", "Verification" and "Rollback". A procedure that
 `extends` another one adds only differences, so it is not checked for them.
+
+## Writing notes
+
+The first write in Leyline: a note in a **folder workspace**, including a
+folder that is a git working tree
+([ADR 0003](../docs/adr/0003-workspace-data.md),
+[ADR 0018](../docs/adr/0018-notes.md)). Nothing else is written: no objects,
+procedures or `.leyline` files, and the core never commits, stages, pulls or
+pushes.
+
+```rust
+let folder = FolderSource::open(path)?;
+let workspace = Workspace::read(&folder, &limits);
+let Some(note) = workspace.document("spaces/lab/notes/backups.md") else { return Ok(()) };
+let saved = workspace.save_note(
+    &folder,
+    &NoteChange {
+        path: &note.path,
+        text: "# Backups\n\nNightly at 03:00.\n",
+        base: Base::Read(note.version),
+        secrets: SecretCheck::Look,
+    },
+    &limits,
+)?;
+// saved.workspace is the workspace read again, with the new text.
+```
+
+### Where a write may go
+
+- **Only notes:** `spaces/<space>/notes/…/<name>.md`, decided by the same layout rules as reading, within the limits on path length and note folders. The space must be one that was read. Anything else is `NotANote`.
+- **A new note's** folders and name below `notes/` must not start with `.` or a space, end with a space, be longer than 255 bytes, or hold a control character, an invisible formatting character (bidirectional controls, zero-width characters and the like) or one of `\ : * ? " < > |`, which other systems refuse. A new note's missing folders under `notes/` are made, and removed again if the write fails; the space folder is never made.
+- **Never through a link.** Every folder from the top folder down is opened with `O_NOFOLLOW` relative to the one above it, as reading does. A link, a file with more than one hard link, a socket, device or pipe, or a file where a folder belongs, is refused (`Unsafe`).
+- **Not every workspace.** A `.leyline` file is refused (`NotWritable::Archive`): saving one waits for prototype 12 ([ADR 0015](../docs/adr/0015-single-file-workspace.md)). So is a workspace that opens read-only for any reason that `Report::read_only_reasons` gives, one read from a source other than a folder, and a `FolderSource` for another folder than the one read (by device and inode, so a renamed folder is still the same).
+- **A file that is not UTF-8** is not replaced (`NotText`), even when its version matches. The new text must fit within the file size limit (`TooLarge`), so that it can be read back.
+
+### Secrets
+
+Before each save the core looks for text that looks like a secret
+(`suspected_secrets`): the start of a private key, a word such as
+`password`, `token`, `secret` or `hasło` followed by `:` or `=` and a value
+of at least four characters, a user name and password in an address, and
+tokens in well-known forms. It refuses the write with `SuspectedSecrets`,
+which gives the line and kind of each place, never the text. The shell shows
+them, and only a person's choice to save anyway sends the write again with
+`SecretCheck::Accepted`; that is never the default
+([ADR 0018](../docs/adr/0018-notes.md)). **This is best effort:** it misses
+other forms, can raise false alarms, and a saved secret can stay in copies
+and history.
+
+### How a note is written
+
+1. **Check.** The file at the path is read as reading does, and its SHA-256 is compared with the version that the change names. `Base::New` needs nothing at the path, and no name in the folder that differs only in case or Unicode form (`SimilarName`). Otherwise the write is a `Conflict`: `Changed` (with the version now on disk, if it can be read), `Removed` (the note or its folder is gone) or `Exists`.
+2. **Write a private temporary file** in the note's own folder, named `.leyline-<pid>-<time>-<n>.tmp`, created with `O_EXCL` and `O_NOFOLLOW`. The data is written and flushed with `F_FULLFSYNC` on macOS (where plain `fsync` stops at the drive's cache) or `fsync` elsewhere. A failed write, such as a full disk (`NoSpace`), removes it.
+3. **Keep what the file had:** its permission bits (not set-id or sticky bits), its group where the system allows it, a UTF-8 byte order mark, and CR LF line breaks if every line break in it was CR LF (the new text's LF and CR LF become CR LF; a bare CR stays). A file with mixed or LF breaks gets the text exactly as given. A new note gets `0666` less the umask.
+4. **Put it in place in one step:**
+   - **A changed note** is *exchanged* with the temporary file (`renameatx_np` with `RENAME_SWAP` on macOS, `renameat2` with `RENAME_EXCHANGE` on Linux). The file that was replaced is then read: if it is not the version that the change was based on, another program changed the note in the meantime, so the two are exchanged back and the write is a `Changed` conflict. A link swapped in is exchanged back too, and refused as `Unsafe`.
+   - **A new note** is renamed with `RENAME_EXCL` on macOS or `RENAME_NOREPLACE` on Linux, which refuses to replace a file that appeared since the check (`Exists`).
+   - **Where the file system has neither** (some network and FUSE file systems), the path is checked once more just before a plain `rename`.
+5. **Sync the folder,** and the folders above any new ones, so that the rename survives a crash. A file system that cannot sync a folder does not fail the write, because the note is already in place.
+6. **Read the workspace again** from the same folder, so documents, search and the check show the new text and any other change on disk. `Saved::workspace` is that workspace; the old one is unchanged.
+
+**Deleting** checks the version too, then renames the note to a temporary
+name in one step and reads what was moved. Only the version that was read is
+removed. A note that changed in the meantime is put back with a rename that
+does not replace anything; if a new note took its place, the changed one is
+kept under the temporary name, which the `Conflict` gives in `kept`. Folders
+that become empty stay.
+
+### What remains
+
+These steps detect every change that is made before the last check, and on
+file systems with an exchange, also every change made before the exchange.
+They cannot rule out every loss:
+
+- **The race that remains.** With an exchange, a change that lands between the exchange and the moment the replaced file is read, and the exchange back, is still kept: the core never deletes a file that is not the version it expects, and gives its temporary name in `Conflict::kept` if it cannot put it back. Without an exchange, a change made in the short time between the last check and the rename is overwritten. Tests make such changes at each step (`src/write/tests.rs`).
+- **Another computer.** On a shared or network folder, a change made on another computer may not be visible here yet, and a sync tool can later restore or duplicate an older version. This cannot prevent every race between computers ([ADR 0003](../docs/adr/0003-workspace-data.md)). A sync tool's conflict copy that ends in `.md` is read as an ordinary note: reporting such copies, which ADR 0003 asks for, is not done yet.
+- **Programs that write in place.** A program that keeps the note open and writes into it after the exchange writes into the old file, which the core then deletes or keeps.
+- **What a rename does not keep:** the file's owner (the note becomes the writer's), extended attributes, access control lists and Finder tags, and hard links (which the core refuses anyway).
+- **A crash** between the temporary file and the rename can leave a `.leyline-*.tmp` file. The note itself is either the old or the new version. The check reports the left file as `unknown-file`; it is never removed without a person.
+- **Git:** a write in a git working tree is an ordinary change in the working tree. The core does not look for a merge or rebase in progress, or for conflict markers in the text.
 
 ## The `leyline` command
 
@@ -495,6 +586,8 @@ read (`Code::refuses_archive`).
 - `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, every reference that does not resolve on `inheritance-broken`, and the
   checks of inherited values behind a location that does not resolve on `inheritance-check`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
+- `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
+- `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, and changes while a note is deleted;
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.

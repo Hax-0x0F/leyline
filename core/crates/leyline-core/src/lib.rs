@@ -1,7 +1,8 @@
 //! The Leyline core: reads a workspace and checks it.
 //!
 //! This crate has no UI code and starts no programs. It reads files through
-//! a [`Source`], which a platform can replace, and it never writes. A
+//! a [`Source`], which a platform can replace. The only thing it writes is a
+//! note in a workspace folder ([`Workspace::save_note`]). A
 //! workspace is a folder ([`FolderSource`]) or a `.leyline` file
 //! ([`ArchiveSource`]), which is read in memory and never extracted.
 //!
@@ -30,9 +31,11 @@ mod reader;
 mod resolve;
 mod schema;
 mod search;
+mod secrets;
 mod source;
 mod validate;
 mod workspace;
+mod write;
 mod yaml;
 
 pub use archive::{ArchiveError, ArchiveSource};
@@ -46,6 +49,11 @@ pub use resolve::{
 };
 pub use schema::SCHEMA_V0;
 pub use search::{MAX_WORDS, Match, SearchResults};
-pub use source::{Entry, EntryKind, FolderSource, ReadError, Source, SourceKind};
+pub use secrets::{MAX_SUSPECTED, SecretKind, SuspectedSecret, suspected_secrets};
+pub use source::{Entry, EntryKind, FolderId, FolderSource, ReadError, Source, SourceKind};
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
+pub use write::{
+    Base, Conflict, ConflictKind, NotANote, NotWritable, NoteChange, Saved, SecretCheck, Unsafe,
+    Version, WriteError,
+};

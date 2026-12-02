@@ -338,6 +338,13 @@ fn show_marks_unknown_values_and_broken_references() {
     );
     assert!(shown["problems"]["errors"].as_u64().is_some_and(|n| n > 0));
 
+    let text = String::from_utf8(run(&["show", path(&workspace), "location-is-route"]).stdout)
+        .expect("UTF-8");
+    assert!(
+        text.contains("  port      unknown, because the location does not resolve: the object with this id is of another kind"),
+        "{text}"
+    );
+
     let routes = json(&run(&["show", "--json", path(&workspace), "route-missing"]));
     assert_eq!(routes["access"][0]["route"]["state"], "set");
     assert_eq!(
@@ -357,7 +364,9 @@ fn show_marks_unknown_values_and_broken_references() {
         "{text}"
     );
     assert!(
-        text.contains("  port      unknown, because the space cannot be read"),
+        text.contains(
+            "  port      unknown, because spaces/c/space.yml cannot be read: the file does not exist"
+        ),
         "{text}"
     );
     assert!(text.contains("Some values are unknown"), "{text}");

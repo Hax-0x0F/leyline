@@ -558,6 +558,23 @@ fn source_text(place: &Place, resource: &ResolvedResource) -> String {
     format!("from {level}, {}{line}", place.file)
 }
 
+/// Why a value is unknown, from the problem of the level that it names.
+fn unknown_text(level: Level, resource: &ResolvedResource) -> String {
+    let problem = match level {
+        Level::Location => resource.location.as_ref().and_then(|l| l.problem),
+        Level::Space => resource.space.problem,
+        Level::Access | Level::Resource => None,
+    };
+    let why = problem.map_or_else(String::new, |p| format!(": {}", p.describe()));
+    match level {
+        Level::Space => format!(
+            "unknown, because {} cannot be read{why}",
+            resource.space.file
+        ),
+        _ => format!("unknown, because the {level} does not resolve{why}"),
+    }
+}
+
 fn print_value<T>(
     out: &mut impl Write,
     resource: &ResolvedResource,
@@ -575,7 +592,8 @@ fn print_value<T>(
         Resolved::NotSet => writeln!(out, "  {label:<9} not set"),
         Resolved::Unknown { level } => writeln!(
             out,
-            "  {label:<9} unknown, because the {level} cannot be read"
+            "  {label:<9} {}",
+            clean(&unknown_text(*level, resource))
         ),
     };
 }

@@ -455,6 +455,59 @@ command. Stop at the first error and run `status`.
 - `routes-trap-test` makes the same internet and LAN control connections from the host as `routes-test`, and reads the guest container's console log.
 - After step 9, `status` should show the three images and no container, and the host's network hashes should match those of step 1.
 
+### Step 6: cases
+
+**Prepared, not run.** This is the list of what step 6 of the
+[build order](../../prototypes/03-same-address/README.md#build-order) runs, made
+from the ID column of the [case tables](../../prototypes/03-same-address/README.md#test-matrix)
+before any code was written. It covers environment `L` only: Linux, with the
+guest's kernel WireGuard. A case that is `N` or `M` only does not belong here.
+The tables say which cases need the core, and **the stand-in is never a pass
+for Leyline** ([what a stand-in can show](../../prototypes/03-same-address/README.md#what-a-stand-in-can-show)).
+
+**Three kinds of result are kept apart**, in the output and in the results:
+
+| Kind | What it is | Marked in the output |
+|---|---|---|
+| `T` | the kernel and the system tools, with no stand-in: which peer carries the traffic, what WireGuard does with a range, who may read the peers | `[T]` |
+| Stand-in, before connecting | the stand-in's checks in their planned order, after a change made once the target was bound and before the first connection | `[stand-in, before connecting]` |
+| Stand-in, after approval | **only the stand-in's own second check.** A fake approval is a file that the script reads, so this proves nothing about approval | `[stand-in, after approval]` |
+
+Each result is PASS, FAIL, INCONCLUSIVE or NOT TESTED, counted for each kind.
+Every case has a positive control just before and just after its trigger, and
+every refusal has a stated reason from the stand-in: a timeout is never a pass.
+
+| Case | Table type | `T` part | Stand-in part |
+|---|---|---|---|
+| R1 | T | **Passed in step 4.** Observed again by `routes-test` as a regression and recorded as its own row; not repeated in the new commands | none |
+| R2 | S/C | `wg-a` gets the peer of lab-b with the site's range: three observations show which router answers and which gateway carries the probe | before: bound to lab-a's peer, the stand-in refuses with the expected and the actual public key |
+| R3 | T | **Passed in step 4**, as R1 | none |
+| R4 | S/C | a `/32` on `gw-a2`'s peer next to the `/24` on `gw-a1`'s, then removed: three observations | before: bound to `gw-a1`, refused while the `/32` is on `gw-a2`, and connects again afterwards |
+| R5 | S/C | the same `/24` on two peers of one interface (what the kernel does to the first), then the same range on `wg-a` and `wg-b` with a changed metric and a policy rule, each interface's allowed addresses unchanged | before: the peer is clear and correct, or refused as a conflict |
+| R6 | S/C | an old handshake and a working peer: 10 minutes idle with keepalive off, handshake times before and after, counters flat | before: a warning, then a connection |
+| R7 | S/C | an old handshake and a stopped gateway; then new keys that the gateway does not know, so there is no handshake. The path works before and after, and no other tunnel carries anything | before: no other route is used, and the handshake alone never confirms the peer |
+| R8 | S/C | a temporary link from `pc` to site a, with the same range, and the preferred route changed to it. The link is removed afterwards | before: VPN-only is refused; a confirmed local choice connects only with the right identity |
+| R9 | S/C | the trap on another `192.0.2.0/24` network, with the route preferred to it | before: refused; the range and the gateway address prove nothing |
+| R10 | S/C | **NOT TESTED:** it is about shared data and local confirmation. Neither exists without the core, and the lab has no system behaviour to observe | NOT TESTED, the same reason |
+| R11 | N/M | not step 6: step 8 | |
+| R12 | T | Linux part: what an ordinary user can read (route, rules), what `wg show` needs, and that the same right reads the private key. A helper with only `CAP_NET_ADMIN` that returns public values, with the private key searched for in its output. NetBird is step 8 and macOS step 10 | none |
+
+Stand-in versions of C1 to C5 and C7, each with the controls of
+[detecting a sent secret](../../prototypes/03-same-address/README.md#detecting-a-sent-secret):
+
+| Case | Change after the binding | Phases | Reason it stops |
+|---|---|---|---|
+| C1 route | the route, then the peer, changes to lab-b and to the trap | before, after | the route or peer check, before the read |
+| C2 host key | the trap is restarted, so its SSH host key is new | before, after | the host key check; no login attempt |
+| C3 certificate | the same restart, for the HTTPS identity | before, after | the TLS pin; no HTTP request |
+| C4 account | another of two accounts | before, after | a new binding is needed before the read; the approval is cancelled |
+| C5 secret reference | another entry with the same value | before, after | a new binding is needed before either entry is read; the approval is cancelled |
+| C7 late change | the route is changed at each pause | before `connect()` and before the login | the device identity of the same connection keeps the secret from the trap |
+
+- **Not step 6:** C6 and C8 (step 11); C1 in `N` (step 8); the pause before the write in C7, because the stand-in has no write; every `M` case (step 10); NetBird (steps 7 to 9); and C1 to C5 and C7 with the real core (step 11).
+- **Two commands:** `routes-cases` runs everything that does not need a long wait, and `routes-idle-cases` runs R6 and R7, which share one idle period of at least 10 minutes. A failure in the quick cases does not cost a 10-minute rerun. Each ends with a reset, as the other test commands do.
+- **Stand-in:** the stand-in of step 5 gets a peer check, which asks a small root helper for public values only, and a binding it compares before the read. It still uses the same trap, fake vault and read counts. Its design is the same: route, peer, identity, read, send.
+
 ## Licence
 
 Checked on 2026-12-01. This is a summary, not legal advice. **Whether this use

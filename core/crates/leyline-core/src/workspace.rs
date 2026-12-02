@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::archive::{ArchiveError, ArchiveSource};
 use crate::diagnostic::{Code, Diagnostic, Position, Severity};
 use crate::layout::Expected;
 use crate::limits::Limits;
@@ -11,7 +12,7 @@ use crate::markdown;
 use crate::model::{Id, Kind, Object};
 use crate::reader::{self, RawFile};
 use crate::resolve::{Index, LookupError, ResolvedResource, Resolver};
-use crate::source::{FolderSource, Source};
+use crate::source::{FolderSource, Source, SourceKind};
 use crate::validate::{self, SchemaVersion};
 use crate::yaml::{self, Positions};
 
@@ -21,6 +22,7 @@ pub struct Workspace {
     documents: Vec<Document>,
     problems: Vec<Diagnostic>,
     index: Index,
+    source: SourceKind,
 }
 
 /// One file that was read.
@@ -125,6 +127,9 @@ pub struct Report {
     pub objects: usize,
     /// Notes among them.
     pub notes: usize,
+    /// How the workspace is stored. It decides whether an unknown file makes
+    /// the workspace read-only.
+    pub source: SourceKind,
 }
 
 impl Report {
@@ -154,12 +159,31 @@ impl Report {
 
     /// Whether an editor would have to open the workspace read-only, because
     /// some file has a schema version or fields that this version does not
-    /// know. Such files are kept as they are and never rewritten.
+    /// know, which are kept as they are and never rewritten. A `.leyline`
+    /// file is also read-only if it was refused, or if it holds a file that
+    /// was not read, such as a file outside the layout, because saving
+    /// rewrites the whole archive and would lose it.
     #[must_use]
     pub fn read_only(&self) -> bool {
-        self.problems
-            .iter()
-            .any(|p| matches!(p.code, Code::UnsupportedSchemaVersion | Code::UnknownField))
+        self.problems.iter().any(|p| {
+            matches!(p.code, Code::UnsupportedSchemaVersion | Code::UnknownField)
+                || p.code.refuses_archive()
+                || (self.source == SourceKind::Archive
+                    && matches!(
+                        p.code,
+                        Code::UnknownFile
+                            | Code::TooDeep
+                            | Code::TooManyFiles
+                            | Code::WorkspaceTooLarge
+                    ))
+        })
+    }
+
+    /// Whether a `.leyline` file was refused as a whole, so nothing in it
+    /// was read ([`Code::refuses_archive`]).
+    #[must_use]
+    pub fn refused(&self) -> bool {
+        self.problems.iter().any(|p| p.code.refuses_archive())
     }
 }
 
@@ -194,6 +218,50 @@ impl Workspace {
         Ok(Workspace::read(&source, limits))
     }
 
+    /// Reads the `.leyline` file at `path` (ADR 0015) in memory, without
+    /// extracting it. The whole archive is checked first. If it is refused,
+    /// the workspace is empty and its report has the reason, with one of
+    /// the `archive-*` codes; [`Report::refused`] and [`Report::read_only`]
+    /// are then true.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be opened or read, or is not a regular file.
+    pub fn open_archive(path: &Path, limits: &Limits) -> std::io::Result<Workspace> {
+        match ArchiveSource::open(path, limits) {
+            Ok(source) => Ok(Workspace::read(&source, limits)),
+            Err(ArchiveError::Io(error)) => Err(error),
+            Err(ArchiveError::Refused(problem)) => Ok(Workspace::refused(*problem)),
+        }
+    }
+
+    /// Reads a `.leyline` file that is already in memory, as
+    /// [`Workspace::open_archive`] does.
+    #[must_use]
+    pub fn read_archive(bytes: Vec<u8>, limits: &Limits) -> Workspace {
+        match ArchiveSource::from_bytes(bytes, limits) {
+            Ok(source) => Workspace::read(&source, limits),
+            Err(ArchiveError::Refused(problem)) => Workspace::refused(*problem),
+            // Checking bytes in memory does no input or output, but if it
+            // ever did, the archive must still count as refused.
+            Err(ArchiveError::Io(error)) => Workspace::refused(Diagnostic::new(
+                Code::ArchiveDamaged,
+                format!("The archive could not be read: {error}."),
+                "Open the file again.",
+            )),
+        }
+    }
+
+    /// An archive that was refused: nothing in it is read.
+    fn refused(problem: Diagnostic) -> Workspace {
+        Workspace {
+            documents: Vec::new(),
+            problems: vec![problem],
+            index: Index::new(&[]),
+            source: SourceKind::Archive,
+        }
+    }
+
     /// Reads a workspace from any source.
     #[must_use]
     pub fn read(source: &dyn Source, limits: &Limits) -> Workspace {
@@ -210,6 +278,7 @@ impl Workspace {
             documents,
             problems,
             index,
+            source: source.kind(),
         }
     }
 
@@ -274,7 +343,14 @@ impl Workspace {
                 .iter()
                 .filter(|d| d.expected == Expected::Note)
                 .count(),
+            source: self.source,
         }
+    }
+
+    /// How the workspace is stored.
+    #[must_use]
+    pub fn source_kind(&self) -> SourceKind {
+        self.source
     }
 }
 
@@ -486,5 +562,6 @@ pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
         files: 1,
         objects,
         notes: 0,
+        source: SourceKind::Folder,
     }
 }

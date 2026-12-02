@@ -166,6 +166,72 @@ codes! {
     KerberosNeedsHostName = "kerberos-needs-host-name", Error;
     /// A procedure is missing one of its sections.
     ProcedureMissingSection = "procedure-missing-section", Warning;
+    /// A `.leyline` file larger than the limit. It is refused as a whole.
+    ArchiveTooLarge = "archive-too-large", Error;
+    /// A `.leyline` file with more entries than the limit. It is refused.
+    ArchiveTooManyEntries = "archive-too-many-entries", Error;
+    /// An entry of a `.leyline` file with a path longer than the limit. The
+    /// file is refused.
+    ArchivePathTooLong = "archive-path-too-long", Error;
+    /// An entry of a `.leyline` file that unpacks to more than the file size
+    /// limit. The file is refused.
+    ArchiveFileTooLarge = "archive-file-too-large", Error;
+    /// The entries of a `.leyline` file unpack to more than the limit. The
+    /// file is refused.
+    ArchiveUnpackedTooLarge = "archive-unpacked-too-large", Error;
+    /// An entry of a `.leyline` file is compressed more than the limit
+    /// allows, as in a ZIP bomb. The file is refused.
+    ArchiveRatioTooHigh = "archive-ratio-too-high", Error;
+    /// An entry name that is absolute, has `..`, `.` or empty parts,
+    /// backslashes or control characters, or a second name. The file is
+    /// refused.
+    ArchiveUnsafePath = "archive-unsafe-path", Error;
+    /// An entry name that is not UTF-8, or not marked as UTF-8. The file is
+    /// refused.
+    ArchiveNameNotUtf8 = "archive-name-not-utf8", Error;
+    /// Two entries with the same name, names that differ only in case or
+    /// Unicode form, or a name that is both a file and a folder. The file is
+    /// refused.
+    ArchiveDuplicateName = "archive-duplicate-name", Error;
+    /// An entry that is a symbolic link. The file is refused.
+    ArchiveLink = "archive-link", Error;
+    /// An entry that is a device, pipe, socket or other special file. The
+    /// file is refused.
+    ArchiveSpecialFile = "archive-special-file", Error;
+    /// An encrypted entry. The file is refused.
+    ArchiveEncrypted = "archive-encrypted", Error;
+    /// A ZIP feature that Leyline does not read, such as a compression
+    /// method other than stored and deflate. The file is refused.
+    ArchiveUnsupported = "archive-unsupported", Error;
+    /// A damaged archive, or one whose parts disagree: truncated, data before,
+    /// between or after the entries, overlapping entries, or headers, sizes or
+    /// checksums that do not match. The file is refused.
+    ArchiveDamaged = "archive-damaged", Error;
+}
+
+impl Code {
+    /// Whether this code means that a `.leyline` file was refused as a whole,
+    /// so nothing in it was read.
+    #[must_use]
+    pub fn refuses_archive(self) -> bool {
+        matches!(
+            self,
+            Code::ArchiveTooLarge
+                | Code::ArchiveTooManyEntries
+                | Code::ArchivePathTooLong
+                | Code::ArchiveFileTooLarge
+                | Code::ArchiveUnpackedTooLarge
+                | Code::ArchiveRatioTooHigh
+                | Code::ArchiveUnsafePath
+                | Code::ArchiveNameNotUtf8
+                | Code::ArchiveDuplicateName
+                | Code::ArchiveLink
+                | Code::ArchiveSpecialFile
+                | Code::ArchiveEncrypted
+                | Code::ArchiveUnsupported
+                | Code::ArchiveDamaged
+        )
+    }
 }
 
 impl fmt::Display for Code {

@@ -11,8 +11,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use leyline_core::model::{Id, KeyRef, Login, LoginMethod, Protocol, SecretRef};
 use leyline_core::{
-    Diagnostic, Level, Limits, Place, Reference, Report, Resolved, ResolvedAccess,
-    ResolvedResource, SearchResults, Unresolved, Workspace, check_file, readable_path,
+    Code, Diagnostic, Level, Limits, Place, Reference, Report, Resolved, ResolvedAccess,
+    ResolvedResource, SearchResults, SourceKind, Unresolved, Workspace, check_file, readable_path,
 };
 use serde_json::{Value, json};
 
@@ -38,12 +38,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check a workspace folder, or one object file on its own.
+    /// Check a workspace folder or .leyline file, or one object file on its
+    /// own.
     ///
     /// Exit code 0: no errors (warnings are allowed). 1: errors were found.
     /// 2: the check could not run.
     Check {
-        /// A workspace folder, or one .yml or .md object file.
+        /// A workspace folder, a .leyline file, or one .yml or .md object
+        /// file.
         path: PathBuf,
         /// Print JSON instead of text.
         #[arg(long)]
@@ -54,7 +56,7 @@ enum Command {
     /// Exit code 0: something was found. 1: nothing was found. 2: the search
     /// could not run.
     Search {
-        /// A workspace folder.
+        /// A workspace folder or .leyline file.
         path: PathBuf,
         /// The text to find. Case does not matter.
         query: String,
@@ -71,7 +73,7 @@ enum Command {
     /// Exit code 0: every value is known. 1: some values are unknown or name
     /// objects that do not resolve. 2: the resource could not be shown.
     Show {
-        /// A workspace folder.
+        /// A workspace folder or .leyline file.
         path: PathBuf,
         /// The resource's id, or a name that only one resource has.
         resource: String,
@@ -114,9 +116,8 @@ fn check(path: &Path, json: bool) -> Result<u8, String> {
     let limits = Limits::default();
     let metadata =
         std::fs::metadata(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-    let (target, report, identity) = if metadata.is_dir() {
-        let workspace = Workspace::open(path, &limits)
-            .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let (target, report, identity) = if metadata.is_dir() || is_leyline_file(path) {
+        let workspace = open_workspace(path, &limits)?;
         let identity = workspace
             .identity()
             .map(|(id, name)| json!({"id": id.as_str(), "name": name}));
@@ -128,7 +129,9 @@ fn check(path: &Path, json: bool) -> Result<u8, String> {
             .and_then(|e| e.to_str())
             .unwrap_or_default();
         if !["yml", "yaml", "md"].contains(&extension) {
-            return Err(format!("{name} is not a folder, a .yml file or a .md file"));
+            return Err(format!(
+                "{name} is not a folder, a .leyline file, a .yml file or a .md file"
+            ));
         }
         let bytes = read_file(path, limits.max_file_size)
             .map_err(|e| format!("cannot read {name}: {e}"))?;
@@ -140,6 +143,42 @@ fn check(path: &Path, json: bool) -> Result<u8, String> {
         print_report(target, &report);
     }
     Ok(if report.passed() { EXIT_OK } else { EXIT_FOUND })
+}
+
+/// Whether the path names a `.leyline` file, by its extension.
+fn is_leyline_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("leyline"))
+}
+
+/// Opens a workspace folder, or a `.leyline` file in memory. A refused
+/// `.leyline` file still opens, with the reason in its report.
+fn open_workspace(path: &Path, limits: &Limits) -> Result<Workspace, String> {
+    let opened = if is_leyline_file(path) && !path.is_dir() {
+        Workspace::open_archive(path, limits)
+    } else {
+        Workspace::open(path, limits)
+    };
+    opened.map_err(|e| format!("cannot open {}: {e}", path.display()))
+}
+
+/// Opens a workspace to search or show. A refused `.leyline` file has
+/// nothing to search, so the command cannot run.
+fn open_readable(path: &Path) -> Result<Workspace, String> {
+    let workspace = open_workspace(path, &Limits::default())?;
+    let report = workspace.check();
+    if report.refused() {
+        let reason = report
+            .problems
+            .iter()
+            .find(|p| p.code.refuses_archive())
+            .map_or_else(String::new, |p| format!("{} ({})", p.message, p.code));
+        return Err(format!(
+            "{} was refused, and nothing in it was read: {reason}",
+            path.display()
+        ));
+    }
+    Ok(workspace)
 }
 
 fn read_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
@@ -154,8 +193,7 @@ fn search(path: &Path, query: &str, json: bool, limit: usize) -> Result<u8, Stri
     if query.trim().is_empty() {
         return Err("the query is empty".to_owned());
     }
-    let workspace = Workspace::open(path, &Limits::default())
-        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let workspace = open_readable(path)?;
     let results = workspace.search(query, limit);
     let report = workspace.check();
     if json {
@@ -171,8 +209,7 @@ fn search(path: &Path, query: &str, json: bool, limit: usize) -> Result<u8, Stri
 }
 
 fn show(path: &Path, query: &str, json: bool) -> Result<u8, String> {
-    let workspace = Workspace::open(path, &Limits::default())
-        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let workspace = open_readable(path)?;
     let resolved = workspace
         .find_resource(query)
         .and_then(|id| workspace.resolve_resource(&id))
@@ -217,8 +254,13 @@ fn check_json(target: &str, report: &Report, workspace: Option<&Value>) -> Value
         "format": "leyline.check/1",
         "target": target,
         "workspace": workspace,
+        "source": (target == "workspace").then_some(match report.source {
+            SourceKind::Folder => "folder",
+            SourceKind::Archive => "archive",
+        }),
         "passed": report.passed(),
         "read_only": report.read_only(),
+        "refused": report.refused(),
         "summary": {
             "files": report.files,
             "objects": report.objects,
@@ -431,12 +473,42 @@ fn print_report(target: &str, report: &Report) {
             plural(report.warnings(), "warning", "warnings")
         );
     }
-    if report.read_only() {
+    if report.refused() {
         let _ = writeln!(
             out,
-            "Some files use a newer schema or unknown fields. They are kept as they are, and an editor \
-             would open this workspace read-only."
+            "The .leyline file was refused as a whole, and nothing in it was read."
         );
+    } else if report.read_only() {
+        let _ = writeln!(out, "{}", read_only_reason(report));
+    }
+}
+
+fn read_only_reason(report: &Report) -> &'static str {
+    let newer = report
+        .problems
+        .iter()
+        .any(|p| matches!(p.code, Code::UnsupportedSchemaVersion | Code::UnknownField));
+    let unknown = report.source == SourceKind::Archive
+        && report.problems.iter().any(|p| {
+            matches!(
+                p.code,
+                Code::UnknownFile | Code::TooDeep | Code::TooManyFiles | Code::WorkspaceTooLarge
+            )
+        });
+    match (newer, unknown) {
+        (true, true) => {
+            "Some files use a newer schema or unknown fields, and the .leyline file holds files \
+             that were not read. They are kept as they are, and an editor would open this \
+             workspace read-only."
+        }
+        (false, true) => {
+            "The .leyline file holds files that were not read, which saving would lose, so an \
+             editor would open this workspace read-only."
+        }
+        _ => {
+            "Some files use a newer schema or unknown fields. They are kept as they are, and an \
+             editor would open this workspace read-only."
+        }
     }
 }
 

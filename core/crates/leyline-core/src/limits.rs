@@ -1,4 +1,4 @@
-//! Limits for reading untrusted workspaces.
+//! Limits for reading untrusted workspaces and `.leyline` files.
 
 /// Limits that keep a hostile or broken workspace from using too much time or
 /// memory. The defaults fit a large shared workspace with many years of
@@ -19,6 +19,11 @@ pub struct Limits {
     pub max_yaml_depth: usize,
     /// Most YAML values in one file.
     pub max_yaml_nodes: usize,
+    /// Largest `.leyline` file, in bytes, before it is unpacked.
+    pub max_archive_size: u64,
+    /// Most bytes that one byte of an entry of a `.leyline` file may unpack
+    /// to. Workspace text compresses far less than a ZIP bomb does.
+    pub max_compression_ratio: u64,
 }
 
 impl Default for Limits {
@@ -31,6 +36,8 @@ impl Default for Limits {
             max_path_length: 1024,
             max_yaml_depth: 32,
             max_yaml_nodes: 50_000,
+            max_archive_size: 256 * 1024 * 1024,
+            max_compression_ratio: 100,
         }
     }
 }

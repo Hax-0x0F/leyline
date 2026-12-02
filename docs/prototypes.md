@@ -366,6 +366,41 @@ remaining risks are documented. **Fallback:** where a safe exchange is not
 possible, saving always creates a copy. If opening fails its tests, files
 cannot be opened.
 
+### Results: opening (2026-12-02)
+
+Reading only, in `leyline-core` (`ArchiveSource`, `Workspace::open_archive`)
+and `leyline check`, `search` and `show`. Rust 1.100.1 on macOS 27.2.1
+(arm64), with `cargo test` in `core/`; the tests are in
+`crates/leyline-core/tests/archive.rs` and `crates/leyline-cli/tests/archive.rs`,
+and build every archive byte by byte. The rules are in
+[core/README.md](../core/README.md#leyline-files).
+
+| Check | Result |
+|---|---|
+| Valid files: every fixture as an archive gives the same documents, problems, search results and resolved values as its folder, stored and deflated, with and without folder entries, data descriptors (with and without signature), ZIP64, DOS attributes and a comment | PASS |
+| Files from other tools, by hand: Info-ZIP Zip 3.0 (with folders, without, from a list, to a pipe, with forced data descriptors), Python 3.15.2 `zipfile` (stored, deflated, forced ZIP64) and `ditto -c -k --norsrc` open without problems. `ditto -c -k` with resource forks adds `__MACOSX` or `._` files, which open read-only or as broken objects | PASS |
+| `..`, `.`, empty parts, absolute paths, drive letters, backslashes, control characters, a second name in an Info-ZIP Unicode path field | PASS: refused (`archive-unsafe-path`) |
+| Symbolic links (Unix and macOS hosts), reparse points, devices, pipes and sockets; also a link made by `zip -y` | PASS: refused (`archive-link`, `archive-special-file`) |
+| Duplicate names, names that differ only in case or Unicode form (NFC and NFD), also in a folder part, and a name that is both a file and a folder | PASS: refused (`archive-duplicate-name`) |
+| Encrypted entries: traditional, strong encryption, AES, and a file made by `zip -P` | PASS: refused (`archive-encrypted`) |
+| Very high compression (ZIP bomb by ratio, also one made by `zip -9`), a size that lies (inflating stops one byte after the recorded size), too many entries, entries and total over the size limits, a long path, a file over the size limit | PASS: refused before or while inflating, with memory bounded by the limits |
+| Overlapping entries (a non-recursive bomb), two entries with one local header, an entry that reaches into the central directory | PASS: refused (`archive-damaged`) |
+| A nested archive | PASS: an unknown file, never unpacked; the workspace opens read-only |
+| Damaged data: every truncation of an archive, every changed byte of a deflate stream, a wrong CRC-32, data after a deflate stream | PASS: refused (`archive-damaged`) |
+| A central directory that disagrees with local headers (name, flags, method, checksum, sizes, data descriptor) or with the end record (entry count, size, ZIP64 values) | PASS: refused (`archive-damaged`) |
+| Data before the archive (with and without offsets that count it), between entries, before the central directory, after the end, and an ambiguous end record | PASS: refused (`archive-damaged`) |
+| Unknown files, also `.git`, `.DS_Store` and `__MACOSX`, and files left unread by the walk's limits | PASS: a warning or error, and the workspace opens read-only |
+| Newer schema versions | PASS: read-only, as in a folder |
+| Many deep names (2 000 names, 500 folders deep): checked in time proportional to their length | PASS |
+| Fuzzing | PASS for 3 000 random changes to a valid archive with a fixed seed: no panic, and a refused archive gives no content. Coverage-guided fuzzing (`cargo fuzz`) NOT TESTED |
+| Opening on Linux | NOT TESTED here; the same tests run in CI |
+| Opening in the macOS shell | NOT TESTED: the shell does not open `.leyline` files, and stays so until prototype 12 passes |
+| Saving, conflicts, three-way comparison, conversion between modes, moved copies and bindings | NOT TESTED |
+
+Opening passes its tests, but prototype 12 does not pass until saving and
+the rest are tested. Until then ADR 0015 keeps opening and saving
+`.leyline` files off in the app.
+
 ## 13. Current state and history (gates proposals from readings in ADR 0016)
 
 Use the CHR lab, a Linux container and synthetic workspaces in all three

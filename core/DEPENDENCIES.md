@@ -21,9 +21,12 @@ are both compatible with GPL-3.0-or-later.
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | `pattern` in schema v0 |
 | `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | reading a folder with `openat` and `O_NOFOLLOW` |
 | `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | file names that differ only in Unicode form, and search |
+| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | inflating deflate entries of `.leyline` files, without default features; see [ZIP](#zip) |
+| `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | the CRC-32 of each entry of a `.leyline` file |
 | `uniffi` (FFI only) | 0.33.0 | MPL-2.0 | Swift bindings for the macOS shell (`leyline-ffi`); see [UniFFI](#uniffi) |
 | `clap` (CLI only) | 4.6.10 | MIT OR Apache-2.0 | command line parsing, without colour or suggestions |
 | `tempfile` (tests only) | 3.27.0 | MIT OR Apache-2.0 | hostile workspaces built when a test runs |
+| `miniz_oxide` (tests only, with default features) | 0.9.1 | MIT OR Zlib OR Apache-2.0 | deflating `.leyline` files that tests build byte by byte |
 
 A JSON Schema library (`jsonschema` 0.64.0, MIT) was considered and not used:
 it would add about 55 crates. Schema v0 uses a small set of keywords, which
@@ -39,6 +42,7 @@ linked into the app.
 
 | Crate | Version | Licence |
 |---|---|---|
+| `adler2` | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | `aho-corasick` | 1.1.5 | Unlicense OR MIT |
 | `anstyle` | 1.0.14 | MIT OR Apache-2.0 |
 | `anyhow` | 1.0.105 | MIT OR Apache-2.0 |
@@ -123,6 +127,27 @@ Unicode-3.0 for every crate, and MPL-2.0 only for the nine UniFFI crates at
 version 0.33.0, as exceptions. It checks every feature. Unicode-3.0 is a permissive
 licence for the Unicode data tables in `unicode-ident` and
 `unicode-normalization`.
+
+## ZIP
+
+A `.leyline` file is a ZIP archive and untrusted input
+([ADR 0015](../docs/adr/0015-single-file-workspace.md)). Checked on
+2026-12-02. `leyline-core` reads it with its own strict ZIP parser
+(`src/archive.rs`) and uses libraries only for DEFLATE and CRC-32:
+
+- **`miniz_oxide` 0.9.1** (MIT OR Zlib OR Apache-2.0) inflates. It is the pure Rust DEFLATE code that `flate2` uses by default, and it is maintained. With default features off it needs only `adler2` 2.0.1 (0BSD OR MIT OR Apache-2.0), which Leyline uses under MIT. The core calls its low-level `decompress` with an output buffer one byte larger than the recorded size, so it can never write more than that.
+- **`crc32fast` 1.5.6** (MIT OR Apache-2.0) computes CRC-32. It needs only `cfg-if`, which is already in the tree. The tests compute CRC-32 with their own code, so the two are checked against each other.
+
+ZIP libraries were considered and not used:
+
+- **`zip` 9.9.0** (MIT), the most used ZIP crate, is a general reader. Without default features it still needs `crc32fast`, `indexmap`, `memchr`, `typed-path`, `zeroize`, `constant_time_eq` and `getrandom`, and DEFLATE adds `flate2`. It accepts what a `.leyline` file must refuse: it finds data prepended to an archive and reads past it (`archive_offset`), and finding overlapping entries is a separate call (`has_overlapping_entries`). The checks of ADR 0015 need the raw headers anyway, so a strict parser would be needed beside it.
+- **`rc-zip` 5.4.1** (Apache-2.0 OR MIT) needs `chrono`, `encoding_rs`, `chardetng`, `oem_cp`, `oval`, `ownable`, `tracing` and `winnow`, and guesses the encoding of names that are not UTF-8, where Leyline refuses them.
+
+The parser reads a small subset of ZIP: stored and deflate entries, ZIP64,
+and data descriptors. It refuses everything else, so its code stays short
+enough to review and test in full. The tests build every archive byte by
+byte. Archives written by Info-ZIP, Python's `zipfile` and macOS `ditto`
+were checked by hand (prototype 12 in [prototypes](../docs/prototypes.md)).
 
 ## UniFFI
 

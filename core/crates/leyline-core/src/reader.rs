@@ -11,7 +11,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::layout::{Action, DirRole, Place, decide};
 use crate::limits::Limits;
-use crate::source::{EntryKind, ReadError, Source};
+use crate::source::{EntryKind, ReadError, Source, SourceKind};
 
 /// A file that was read, before it is parsed.
 pub(crate) struct RawFile {
@@ -26,11 +26,15 @@ pub(crate) struct Walk {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+const ARCHIVE_IGNORED: &str = "A .leyline file holds only the workspace layout. Remove it from \
+                               the folder the file was made from, and make the file again.";
+
 const LINK_HINT: &str = "Replace the link with the file or folder itself, or remove it. \
                          Leyline never follows links in a workspace.";
 
 struct Walker<'a> {
     source: &'a dyn Source,
+    archive: bool,
     limits: &'a Limits,
     files: Vec<RawFile>,
     diagnostics: Vec<Diagnostic>,
@@ -43,6 +47,7 @@ struct Walker<'a> {
 pub(crate) fn walk(source: &dyn Source, limits: &Limits) -> Walk {
     let mut walker = Walker {
         source,
+        archive: source.kind() == SourceKind::Archive,
         limits,
         files: Vec::new(),
         diagnostics: Vec::new(),
@@ -137,9 +142,14 @@ impl Walker<'_> {
                 continue;
             }
             let is_folder = entry.kind == EntryKind::Folder;
-            let action = decide(role, &name, is_folder, self.limits);
+            let mut action = decide(role, &name, is_folder, self.limits);
             if matches!(action, Action::Ignore) {
-                continue;
+                if !self.archive {
+                    continue;
+                }
+                // Saving rewrites the whole archive, so even a file that a
+                // folder may hold silently, such as `.DS_Store`, would be lost.
+                action = Action::Unknown(ARCHIVE_IGNORED);
             }
             match entry.kind {
                 EntryKind::Link { target } => {
@@ -163,10 +173,17 @@ impl Walker<'_> {
                 Action::Ignore => {}
                 Action::Unknown(hint) => {
                     let what = if is_folder { "folder" } else { "file" };
+                    let consequence = if self.archive {
+                        " Saving would lose it, so the workspace opens read-only."
+                    } else {
+                        ""
+                    };
                     self.report(
                         Diagnostic::new(
                             Code::UnknownFile,
-                            format!("This {what} is not part of the workspace layout, so it was not read."),
+                            format!(
+                                "This {what} is not part of the workspace layout, so it was not read.{consequence}"
+                            ),
                             hint,
                         )
                         .in_file(path),

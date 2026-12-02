@@ -3,8 +3,8 @@
 //! The core decides what to read and checks it; a [`Source`] only lists
 //! folders and reads files. [`FolderSource`] reads a folder on disk. A
 //! platform can supply its own source instead, for example a sandboxed app
-//! that gets files through a picker, or a reader for `.leyline` archives.
-//! The core never starts external programs.
+//! that gets files through a picker. [`crate::ArchiveSource`] reads a
+//! `.leyline` file. The core never starts external programs.
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -57,6 +57,19 @@ pub enum ReadError {
     Io(io::Error),
 }
 
+/// How a workspace is stored. It decides what a file outside the layout
+/// means (`docs/data-model.md`, "Files outside the layout").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SourceKind {
+    /// A folder or a git working tree. Saving changes only Leyline's own
+    /// files, so an unknown file is only a warning.
+    #[default]
+    Folder,
+    /// A `.leyline` file. Saving rewrites the whole archive and could lose
+    /// an unknown file, so the workspace opens read-only.
+    Archive,
+}
+
 /// Lists folders and reads files of one workspace.
 ///
 /// Paths are relative to the workspace, with `/` between parts and no `.`
@@ -78,6 +91,11 @@ pub trait Source {
     ///
     /// See [`ReadError`].
     fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>, ReadError>;
+
+    /// How the workspace is stored. A source that is not a folder says so.
+    fn kind(&self) -> SourceKind {
+        SourceKind::Folder
+    }
 }
 
 /// A workspace folder on a local or mounted file system.

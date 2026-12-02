@@ -50,6 +50,8 @@ impl From<&WorkspaceLimits> for core::Limits {
             max_path_length: size(limits.max_path_length.into()),
             max_yaml_depth: size(limits.max_yaml_depth.into()),
             max_yaml_nodes: size(limits.max_yaml_nodes),
+            // The shell does not open `.leyline` files yet (ADR 0015).
+            ..core::Limits::default()
         }
     }
 }

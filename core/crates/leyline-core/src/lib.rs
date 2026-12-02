@@ -1,7 +1,9 @@
 //! The Leyline core: reads a workspace and checks it.
 //!
 //! This crate has no UI code and starts no programs. It reads files through
-//! a [`Source`], which a platform can replace, and it never writes.
+//! a [`Source`], which a platform can replace, and it never writes. A
+//! workspace is a folder ([`FolderSource`]) or a `.leyline` file
+//! ([`ArchiveSource`]), which is read in memory and never extracted.
 //!
 //! ```no_run
 //! use std::path::Path;
@@ -16,6 +18,7 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 
+mod archive;
 mod check;
 mod diagnostic;
 mod layout;
@@ -31,6 +34,7 @@ mod validate;
 mod workspace;
 mod yaml;
 
+pub use archive::{ArchiveError, ArchiveSource};
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use layout::Expected;
 pub use limits::Limits;
@@ -40,6 +44,6 @@ pub use resolve::{
 };
 pub use schema::SCHEMA_V0;
 pub use search::{Match, SearchResults};
-pub use source::{Entry, EntryKind, FolderSource, ReadError, Source};
+pub use source::{Entry, EntryKind, FolderSource, ReadError, Source, SourceKind};
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, Report, Workspace, check_file};

@@ -5,17 +5,20 @@ import LeylineKit
 // Opening a resource (ADR 0020): a single click only selects it and shows
 // its details. Double-click or Return opens its only access entry, or a
 // menu of its entries with the one opened last on this computer preselected.
-// The context menu always lists each entry. Only SSH opens in this version.
+// The context menu always lists each entry. SSH and web entries open in this
+// version.
 
 /// The sidebar's outline, which also opens a row with Return and gives each
 /// row its own context menu.
 final class SidebarOutlineView: NSOutlineView {
-    var onReturn: (() -> Void)?
+    /// Return, with whether Option was down (Open in New Tab).
+    var onReturn: ((Bool) -> Void)?
     var menuForRow: ((Int) -> NSMenu?)?
 
     override func keyDown(with event: NSEvent) {
-        if (event.keyCode == 36 || event.keyCode == 76), event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
-            onReturn?()
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if (event.keyCode == 36 || event.keyCode == 76), mods.isEmpty || mods == .option {
+            onReturn?(mods == .option)
             return
         }
         super.keyDown(with: event)
@@ -38,14 +41,15 @@ extension SidebarViewController {
         return (w, r)
     }
 
+    /// Double-click opens; with Option, in a new tab.
     @objc func openClickedRow() {
         guard let outline = outlineView, let (w, r) = resourceRow(outline.clickedRow) else { return }
-        onOpenResource?(w, r, nil)
+        onOpenResource?(w, r, nil, NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
     }
 
-    func openSelectedRow() {
+    func openSelectedRow(newTab: Bool = false) {
         guard let outline = outlineView, let (w, r) = resourceRow(outline.selectedRow) else { return }
-        onOpenResource?(w, r, nil)
+        onOpenResource?(w, r, nil, newTab)
     }
 
     /// The selected row's view and frame, to show the access menu there.
@@ -54,13 +58,23 @@ extension SidebarViewController {
         return (outline, outline.rect(ofRow: outline.selectedRow))
     }
 
-    /// The resource row's context menu: one item per access entry.
+    /// The resource row's context menu: one item per access entry. With
+    /// Option, a web entry's item opens it in a new tab (Session › Open in
+    /// New Tab is the visible way).
     func accessMenu(row: Int) -> NSMenu? {
         guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return nil }
         let menu = NSMenu()
         for entry in entries {
-            let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id) }
+            let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, false) }
             menu.addItem(item)
+            if entry.protocol == .web {
+                let alternate = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, true) }
+                alternate.title = LWf("%@ in New Tab", alternate.title)
+                alternate.keyEquivalentModifierMask = .option
+                alternate.isAlternate = true
+                alternate.setAccessibilityIdentifier("access.\(entry.id).newTab")
+                menu.addItem(alternate)
+            }
         }
         return menu
     }
@@ -101,7 +115,7 @@ enum SessionOpening {
         let item = ClosureMenuItem(title: name(entry), run: run)
         item.image = NSImage(systemSymbolName: Format.protocolSymbol(entry.protocol), accessibilityDescription: Format.accessProtocol(entry.protocol))
         if entry.emergency { item.title += " — " + LS("Emergency access") }
-        if entry.protocol != .ssh { item.toolTip = LS("Only SSH opens in this version.") }
+        if entry.protocol != .ssh && entry.protocol != .web { item.toolTip = LS("Only SSH and web open in this version.") }
         item.setAccessibilityIdentifier("access.\(entry.id)")
         return item
     }
@@ -111,7 +125,7 @@ enum SessionOpening {
         switch reason {
         case .noResource: LS("The resource’s file has errors or its id is not unique, so its access entries cannot be read.")
         case .noAccess: LS("The resource has no such access entry.")
-        case .notSsh: LS("Only SSH access entries open in this version.")
+        case .notSsh: LS("Only SSH and web access entries open in this version.")
         case .hostNotSet: LS("This access entry has no host, and the resource has no address.")
         case let .hostUnknown(level): LSf("The host cannot be read: a level that could set it cannot be read (%@).", Format.level(level))
         case .hostInvalid: LS("The host is not a plain host name or address.")
@@ -120,6 +134,33 @@ enum SessionOpening {
         case let .routeNeeded(route):
             LSf("This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it.", D(route.name ?? route.id))
         case let .routeUnknown(level): LSf("Whether this access entry needs a route cannot be read: a level that could set it cannot be read (%@). Leyline does not connect.", Format.level(level))
+        }
+    }
+
+    /// Why a web entry cannot be opened, in words.
+    static func refusalText(_ reason: WebRefusal) -> String {
+        switch reason {
+        case .noResource: refusalText(SshRefusal.noResource)
+        case .noAccess: refusalText(SshRefusal.noAccess)
+        case .notWeb: LW("This is not a web access entry.")
+        case .urlNotSet: LW("This web access entry has no URL.")
+        case .urlInvalid: LW("The URL is not one that Leyline opens: it must be http or https, with a plain host name or address, and without a user name or password.")
+        case .loopback: LW("The URL points to this computer (such as 127.0.0.1 or localhost). Web tabs never open addresses on this computer, because another program’s local service could answer there.")
+        case let .routeNeeded(route): refusalText(SshRefusal.routeNeeded(route: route))
+        case let .routeUnknown(level): refusalText(SshRefusal.routeUnknown(level: level))
+        }
+    }
+
+    static func debugName(_ reason: WebRefusal) -> String {
+        switch reason {
+        case .noResource: "no-resource"
+        case .noAccess: "no-access"
+        case .notWeb: "not-web"
+        case .urlNotSet: "url-not-set"
+        case .urlInvalid: "url-invalid"
+        case .loopback: "loopback"
+        case .routeNeeded: "route-needed"
+        case .routeUnknown: "route-unknown"
         }
     }
 
@@ -145,9 +186,15 @@ enum SessionMenu {
     static func make() -> NSMenu {
         let menu = NSMenu(title: LS("Session"))
         menu.add(LS("Open Access"), #selector(MainWindowController.openAccessOfSelection(_:)), "\r", [.command])
+        menu.add(LW("Open in New Tab"), #selector(MainWindowController.openAccessInNewTab(_:)), "\r", [.command, .option])
         menu.separator()
         menu.add(LS("Reconnect…"), #selector(MainWindowController.reconnectSession(_:)), "r", [.command])
         menu.add(LS("Disconnect"), #selector(MainWindowController.disconnectSession(_:)), "d", [.command, .shift])
+        menu.separator()
+        // The web tab's page commands, as in a browser.
+        menu.add(LW("Back"), #selector(MainWindowController.webBack(_:)), "[", [.command])
+        menu.add(LW("Forward"), #selector(MainWindowController.webForward(_:)), "]", [.command])
+        menu.add(LW("Stop Loading"), #selector(MainWindowController.webStop(_:)), ".", [.command])
         return menu
     }
 }
@@ -156,28 +203,33 @@ extension MainWindowController {
     /// The SSH session of the selected tab, if it is one.
     var selectedSession: SSHTabController? { selected?.controller as? SSHTabController }
 
+    /// The web session of the selected tab, if it is one.
+    var selectedWeb: WebTabController? { selected?.controller as? WebTabController }
+
     /// Opens a resource: the entry named, the only one, or a menu.
-    func openResource(_ workspace: LoadedWorkspace, _ node: ResourceNode, access: String?) {
+    func openResource(_ workspace: LoadedWorkspace, _ node: ResourceNode, access: String?, newTab: Bool = false) {
         guard let entries = SessionOpening.entries(workspace, node.file) else {
-            refuse(name: D(node.name), text: SessionOpening.refusalText(.noResource), reason: .noResource)
+            refuse(name: D(node.name), text: SessionOpening.refusalText(SshRefusal.noResource), debug: "no-resource")
             return
         }
         if let access {
-            openAccess(workspace, file: node.file, accessID: access)
+            openAccess(workspace, file: node.file, accessID: access, newTab: newTab)
             return
         }
         let resourceKey = node.id ?? node.file
         let last = SSHLocal.lastUsedAccess(workspace: workspace.url.path, resource: resourceKey)
         switch AccessChoice.choose(entries: entries.map(\.id), lastUsed: last) {
         case .none:
-            refuse(name: D(node.name), text: LS("This resource has no access entries."), reason: .noAccess)
+            refuse(name: D(node.name), text: LS("This resource has no access entries."), debug: "no-access")
         case let .only(id):
-            openAccess(workspace, file: node.file, accessID: id)
+            openAccess(workspace, file: node.file, accessID: id, newTab: newTab)
         case let .menu(ids, preselected):
             let menu = NSMenu()
             var chosen: NSMenuItem?
             for entry in entries where ids.contains(entry.id) {
-                let item = SessionOpening.menuItem(entry) { [weak self] in self?.openAccess(workspace, file: node.file, accessID: entry.id) }
+                let item = SessionOpening.menuItem(entry) { [weak self] in
+                    self?.openAccess(workspace, file: node.file, accessID: entry.id, newTab: newTab)
+                }
                 menu.addItem(item)
                 if entry.id == preselected { chosen = item }
             }
@@ -192,20 +244,29 @@ extension MainWindowController {
         }
     }
 
-    /// Opens an access entry: an SSH session in a new tab, or a refusal in
-    /// words. An entry that already has a tab goes to it.
-    func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String) {
+    /// Opens an access entry: an SSH or web session in a new tab, or a
+    /// refusal in words. An entry that already has a tab goes to it, unless
+    /// `newTab` asks for another tab of a web entry (Open in New Tab), which
+    /// shares the resource's store and logins. SSH entries always go to
+    /// their tab.
+    func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String, newTab: Bool = false) {
         let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
         guard let details = workspace.core.resource(file: file) else { return }
         let resourceName = D(details.name)
-        if let existing = tabs.first(where: { $0.content == content }) {
+        let isWeb = SessionOpening.entries(workspace, file)?.first(where: { $0.id == accessID })?.protocol == .web
+        if let existing = tabs.first(where: { $0.content == content }), !(newTab && isWeb) {
             select(existing)
             if let session = existing.controller as? SSHTabController, !session.state.isRunning { session.connect() }
+            if let web = existing.controller as? WebTabController, web.state.isStopped { web.open() }
+            return
+        }
+        if isWeb {
+            openWeb(workspace, file: file, accessID: accessID, details: details)
             return
         }
         switch workspace.core.sshTarget(file: file, accessId: accessID) {
         case let .refused(reason):
-            refuse(name: resourceName, text: SessionOpening.refusalText(reason), reason: reason)
+            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
             SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
@@ -225,8 +286,40 @@ extension MainWindowController {
         }
     }
 
-    private func refuse(name: String, text: String, reason: SshRefusal) {
-        DebugBridge.log("ssh refused reason=\(SessionOpening.debugName(reason))")
+    private func openWeb(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails) {
+        let resourceName = D(details.name)
+        switch workspace.core.webTarget(file: file, accessId: accessID) {
+        case let .refused(reason):
+            DebugBridge.log("web refused reason=\(SessionOpening.debugName(reason))")
+            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+        case let .ready(target):
+            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
+            let accessName = entry.map(SessionOpening.name) ?? D(accessID)
+            // A tab of this entry where the person already agreed to open
+            // it: a new tab beside it does not ask again.
+            let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
+            let consented = tabs.contains { $0.content == content && ($0.controller as? WebTabController)?.consentGiven == true }
+            let controller = WebTabController(workspace: workspace, file: file, target: target, resourceName: resourceName,
+                                              accessName: accessName, consented: consented)
+            let space = workspace.spaceName(details.spaceFolder)
+            let tab = Tab(content: content, title: resourceName,
+                          subtitle: "\(workspace.name) › \(space) › \(accessName)", symbol: "globe", controller: controller)
+            controller.onStateChange = { [weak self, weak tab, weak controller] in
+                guard let self, let tab, let controller else { return }
+                if tab.symbol != controller.symbol {
+                    tab.symbol = controller.symbol
+                    self.tabChanged()
+                }
+            }
+            addTab(tab)
+            DebugBridge.log("web tab opened access=\(accessID)")
+            controller.open()
+        }
+    }
+
+    private func refuse(name: String, text: String, debug: String) {
+        DebugBridge.log("ssh refused reason=\(debug)")
         let alert = NSAlert()
         alert.messageText = LSf("Leyline cannot open %@", name)
         alert.informativeText = text
@@ -242,7 +335,26 @@ extension MainWindowController {
         openResource(workspace, node, access: nil)
     }
 
-    @objc func reconnectSession(_ sender: Any?) { selectedSession?.connect() }
+    /// Session › Open in New Tab: another tab of the selected web tab's
+    /// entry, or the selected resource's entry in a new tab.
+    @objc func openAccessInNewTab(_ sender: Any?) {
+        if selectedWeb != nil, case let .session(id, file, access)? = selected?.content,
+           let workspace = WorkspaceStore.shared.workspace(id) {
+            openAccess(workspace, file: file, accessID: access, newTab: true)
+            return
+        }
+        guard case let .resource(id, file)? = selected?.content,
+              let workspace = WorkspaceStore.shared.workspace(id), let node = workspace.resourceNode(file) else { return }
+        openResource(workspace, node, access: nil, newTab: true)
+    }
+
+    @objc func reconnectSession(_ sender: Any?) {
+        if let web = selectedWeb { web.reloadPage(sender) } else { selectedSession?.connect() }
+    }
+
+    @objc func webBack(_ sender: Any?) { selectedWeb?.goBack(sender) }
+    @objc func webForward(_ sender: Any?) { selectedWeb?.goForward(sender) }
+    @objc func webStop(_ sender: Any?) { selectedWeb?.stopLoading(sender) }
     @objc func disconnectSession(_ sender: Any?) { selectedSession?.disconnect(sender) }
 
     func validateSessionItem(_ item: NSMenuItem) -> Bool {
@@ -250,8 +362,20 @@ extension MainWindowController {
         case #selector(openAccessOfSelection(_:)):
             if case .resource? = selected?.content { return true }
             return false
+        case #selector(openAccessInNewTab(_:)):
+            if case .resource? = selected?.content { return true }
+            return selectedWeb != nil
         case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
+        case #selector(webBack(_:)): return selectedWeb?.canGoBack ?? false
+        case #selector(webForward(_:)): return selectedWeb?.canGoForward ?? false
+        case #selector(webStop(_:)): return selectedWeb?.isLoading ?? false
         case #selector(reconnectSession(_:)):
+            // ⌘R reloads the page in a web tab, as in a browser.
+            if let web = selectedWeb {
+                item.title = LW("Reload Page")
+                return web.canReload
+            }
+            item.title = LS("Reconnect…")
             guard let session = selectedSession else { return false }
             if case .stopped(_, true) = session.state { return false }
             return !session.state.isRunning && session.state != .checkingHostKey

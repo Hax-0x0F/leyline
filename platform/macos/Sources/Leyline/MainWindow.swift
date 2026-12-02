@@ -58,7 +58,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         tabBar.onClose = { [weak self] tab in self?.requestClose(tab) }
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
-        sidebar.onOpenResource = { [weak self] w, r, access in self?.openResource(w, r, access: access) }
+        sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 200
         sidebarItem.maximumThickness = 420
@@ -453,6 +453,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         (tab.controller as? DocumentTabController)?.closing()
         tabs.remove(at: index)
         (tab.controller as? SSHTabController)?.tabClosed()
+        (tab.controller as? WebTabController)?.tabClosed()
         window?.isDocumentEdited = !unsavedTabs().isEmpty
         if selected === tab {
             selected = nil
@@ -709,7 +710,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument?.editing ?? false
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
-        case #selector(openAccessOfSelection(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)):
+        case #selector(openAccessOfSelection(_:)), #selector(openAccessInNewTab(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)),
+             #selector(webBack(_:)), #selector(webForward(_:)), #selector(webStop(_:)):
             return validateSessionItem(item)
         case #selector(filterSidebar(_:)), #selector(openQuickly(_:)): return !WorkspaceStore.shared.workspaces.isEmpty
         default: return true

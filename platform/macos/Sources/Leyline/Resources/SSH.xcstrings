@@ -641,34 +641,34 @@
         }
       }
     },
-    "Only SSH access entries open in this version.": {
+    "Only SSH and web access entries open in this version.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only SSH access entries open in this version."
+            "value": "Only SSH and web access entries open in this version."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W tej wersji otwierają się tylko dostępy SSH."
+            "value": "W tej wersji otwierają się tylko dostępy SSH i web."
           }
         }
       }
     },
-    "Only SSH opens in this version.": {
+    "Only SSH and web open in this version.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only SSH opens in this version."
+            "value": "Only SSH and web open in this version."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W tej wersji otwiera się tylko SSH."
+            "value": "W tej wersji otwierają się tylko SSH i web."
           }
         }
       }

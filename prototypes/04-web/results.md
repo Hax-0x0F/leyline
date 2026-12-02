@@ -127,6 +127,21 @@ again, so copy them back after a new run.
 | Z1 | cleanup | store | remove(forIdentifier:) removes every store of this app | PASS | before: 15, after: 0; errors: [] |
 | G2i | inspection | Google | By inspection: no user agent, application name or request header is set anywhere in the app | PASS | searched Sources/ for customUserAgent, applicationNameForUserAgent, User-Agent, forHTTPHeaderField: none found |
 
+## Loopback in the macOS shell
+
+Added by hand on 2026-12-02; `run.sh --update` does not write this section,
+so copy it back after a new run. The shell's web tab, not WebProbe, on
+macOS 27.2.1 (26B131), with `platform/macos/scripts/ui-web.sh`: a synthetic
+panel on a container's own address (OrbStack, no published port) and a
+service on 127.0.0.1 and ::1 of this Mac that counts every request.
+
+| Id | Test | Result | What happened |
+|---|---|---|---|
+| R1s, R2s | A loopback document in a web tab: the entry's URL, a frame, and the page moving the tab | PASS | the core refuses a loopback URL; frames to `127.0.0.1` and `localhost` and top-level moves to them were blocked; requests at the loopback service: 0 |
+| R3s | An HTTPS page reaches 127.0.0.1, ::1 or localhost | PASS | fetch (`127.0.0.1`, `127.1`, `2130706433`, `localhost`, `[::1]`, `0.0.0.0`, HTTPS), an image and a WebSocket refused; the page's own origin answered 200; requests at the loopback service: 0 |
+| R4s | A plain HTTP page reaches 127.0.0.1, ::1 or localhost | PASS | the same probes refused; requests at the loopback service: 0 |
+| P1s | ⌘V in a page through the Edit menu | PASS | pasted into a text field of the page |
+
 ## Manual Google test
 
 Run by a person on 2026-12-02, on macOS 27.2.1, with the app from `main`

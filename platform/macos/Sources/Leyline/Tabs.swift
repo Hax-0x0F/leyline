@@ -9,7 +9,8 @@ enum TabContent: Hashable {
     case resource(workspace: UUID, file: String)
     /// A note or procedure, for reading.
     case document(workspace: UUID, path: String)
-    /// An SSH session to a resource's access entry (SSHTab.swift).
+    /// A session to a resource's access entry: SSH (SSHTab.swift) or web
+    /// (WebTab.swift).
     case session(workspace: UUID, file: String, access: String)
 
     var workspace: UUID {

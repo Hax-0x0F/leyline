@@ -1,0 +1,885 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import Security
+import WebKit
+
+/// What a web tab is doing, shown in words.
+enum WebState: Equatable {
+    /// Waiting for the person to open a plain HTTP or emergency entry.
+    case waitingForConsent
+    /// Setting up the tab before the first load.
+    case preparing
+    /// Loading a page.
+    case loading
+    /// A page is shown.
+    case loaded
+    /// Leyline did not load the page, and says why. A `hard` stop (a
+    /// certificate that changed or is not the expected one) has no way
+    /// around it in this version.
+    case stopped(String, hard: Bool)
+
+    var isStopped: Bool {
+        if case .stopped = self { return true }
+        return false
+    }
+
+    var isHardStop: Bool {
+        if case .stopped(_, true) = self { return true }
+        return false
+    }
+}
+
+/// How the shown page's server proved who it is.
+enum WebSecurity: Equatable {
+    case none
+    /// The system trusts its certificate.
+    case system
+    /// A person confirmed its certificate's key on this computer.
+    case confirmed
+    /// Plain HTTP: no identity, nothing encrypted.
+    case plain
+}
+
+/// One web session in a tab, version 1: a WKWebView with the resource's own
+/// store, the content rule against loopback, the system's trust or a
+/// certificate key that the person confirmed, a warning before plain HTTP,
+/// and only the resource's own origin as the top-level page. The person
+/// types every login: nothing is filled in. Provisional where ADR 0008 is
+/// proposed; the README says how.
+@MainActor
+final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelegate {
+    let workspaceDataID: String
+    let file: String
+    let target: WebTarget
+    let resourceName: String
+    let accessName: String
+    let origin: WebOrigin
+    /// The page that the entry names, or `nil` if it cannot be made.
+    let startURL: URL?
+
+    private(set) var state: WebState = .preparing { didSet { stateChanged() } }
+    private(set) var security: WebSecurity = .none { didSet { updateBar() } }
+    /// Called when the state changes, so the tab's symbol can follow.
+    var onStateChange: (() -> Void)?
+
+    private(set) var webView: WKWebView?
+    private let container = NSView()
+    private let backButton = NSButton()
+    private let forwardButton = NSButton()
+    private let reloadButton = NSButton()
+    private let securityIcon = NSImageView()
+    private let addressLabel = NSTextField(labelWithString: "")
+    private let messageBar = NSStackView()
+    private let messageIcon = NSImageView()
+    private let messageLabel = NSTextField(wrappingLabelWithString: "")
+    private let panel = NSStackView()
+    private let panelIcon = NSImageView()
+    private let panelTitle = NSTextField(wrappingLabelWithString: "")
+    private let panelText = NSTextField(wrappingLabelWithString: "")
+    private let panelButton = NSButton(title: "", target: nil, action: nil)
+    private var observations: [NSKeyValueObservation] = []
+
+    /// HTTP logins (Basic, Digest) that the person typed, kept in memory
+    /// per protection space while a tab of this resource is open, and shared
+    /// by its tabs as its store is (ADR 0004). WebKit gets each with
+    /// persistence `.none`, so it keeps none itself (prototype 4, B7).
+    private let httpLogins: WebLogins
+    /// Whether the person agreed to open this entry (plain HTTP or
+    /// emergency access), here or in another open tab of the same entry.
+    private(set) var consentGiven: Bool
+    private var closed = false
+    /// A question about a certificate or a login is open.
+    private var asking = false
+    /// The person is asked to confirm a certificate: WebKit's retries of the
+    /// refused connection do not change what the tab says.
+    private var awaitingCertificate = false
+
+    init(workspace: LoadedWorkspace, file: String, target: WebTarget, resourceName: String, accessName: String,
+         consented: Bool = false) {
+        workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+        self.file = file
+        self.target = target
+        self.resourceName = resourceName
+        self.accessName = accessName
+        let scheme = target.scheme == .https ? "https" : "http"
+        origin = WebOrigin(scheme: scheme, host: target.host, port: target.port.map(Int.init))
+        startURL = Self.url(origin: origin, path: target.path)
+        httpLogins = WebLogins.attach(workspace: workspaceDataID, resource: target.resourceId)
+        consentGiven = consented || !(target.scheme == .http || target.emergency)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// The entry's page from the core's parts. It must have the same origin,
+    /// or it is not used.
+    static func url(origin: WebOrigin, path: String) -> URL? {
+        let text = origin.description + path
+        let url = URL(string: text) ?? URL(string: text, encodingInvalidCharacters: true)
+        guard let url, WebOrigin(url: url) == origin else { return nil }
+        return url
+    }
+
+    /// Whether this tab needs a click before it loads: plain HTTP (ADR 0004,
+    /// prototype 4) or emergency access.
+    var needsConsent: Bool { !consentGiven }
+
+    // MARK: View
+
+    override func loadView() {
+        let root = NSView()
+        func barButton(_ button: NSButton, _ symbol: String, _ label: String, _ id: String, _ action: Selector) {
+            button.bezelStyle = .accessoryBarAction
+            button.isBordered = true
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.imagePosition = .imageOnly
+            button.toolTip = label
+            button.target = self
+            button.action = action
+            button.setAccessibilityLabel(label)
+            button.setAccessibilityIdentifier(id)
+        }
+        barButton(backButton, "chevron.backward", LW("Back"), "web.back", #selector(goBack(_:)))
+        barButton(forwardButton, "chevron.forward", LW("Forward"), "web.forward", #selector(goForward(_:)))
+        barButton(reloadButton, "arrow.clockwise", LW("Reload Page"), "web.reload", #selector(reloadOrStop(_:)))
+        securityIcon.setContentHuggingPriority(.required, for: .horizontal)
+        securityIcon.setAccessibilityElement(true)
+        securityIcon.setAccessibilityRole(.image)
+        securityIcon.setAccessibilityIdentifier("web.security")
+        addressLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        addressLabel.textColor = .secondaryLabelColor
+        addressLabel.lineBreakMode = .byTruncatingMiddle
+        addressLabel.isSelectable = true
+        addressLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // The address takes the rest of the bar, so the buttons stay at its
+        // leading edge.
+        addressLabel.setContentHuggingPriority(.init(1), for: .horizontal)
+        addressLabel.setAccessibilityLabel(LW("Address"))
+        addressLabel.setAccessibilityIdentifier("web.address")
+
+        let bar = NSStackView(views: [backButton, forwardButton, reloadButton, securityIcon, addressLabel])
+        bar.orientation = .horizontal
+        bar.distribution = .fill
+        bar.alignment = .centerY
+        bar.spacing = 6
+        bar.setCustomSpacing(10, after: reloadButton)
+        bar.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 12)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.setHuggingPriority(.defaultHigh, for: .vertical)
+        bar.setAccessibilityElement(true)
+        bar.setAccessibilityRole(.toolbar)
+        bar.setAccessibilityLabel(LW("Page"))
+        bar.setAccessibilityIdentifier("web.bar")
+
+        // A message about something Leyline stopped, such as a page of
+        // another origin or a download; the page stays.
+        messageIcon.image = NSImage(systemSymbolName: "hand.raised.fill", accessibilityDescription: nil)
+        messageIcon.contentTintColor = .systemOrange
+        messageIcon.setContentHuggingPriority(.required, for: .horizontal)
+        messageLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        messageLabel.setAccessibilityIdentifier("web.message")
+        // The message takes the bar's free width; its width comes from the
+        // bar, never from its own text.
+        messageLabel.setContentHuggingPriority(.init(1), for: .horizontal)
+        let dismiss = NSButton()
+        barButton(dismiss, "xmark", LW("Hide Message"), "web.message.hide", #selector(hideMessage(_:)))
+        dismiss.isBordered = false
+        messageBar.setViews([messageIcon, messageLabel, dismiss], in: .leading)
+        messageBar.orientation = .horizontal
+        messageBar.distribution = .fill
+        messageBar.alignment = .centerY
+        messageBar.spacing = 6
+        messageBar.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 8)
+        messageBar.isHidden = true
+        messageBar.setAccessibilityElement(true)
+        messageBar.setAccessibilityRole(.group)
+        messageBar.setAccessibilityLabel(LW("Message"))
+
+        let line = NSBox()
+        line.boxType = .separator
+        let top = NSStackView(views: [bar, messageBar, line])
+        top.orientation = .vertical
+        top.alignment = .width
+        top.spacing = 0
+        top.translatesAutoresizingMaskIntoConstraints = false
+        top.setHuggingPriority(.defaultHigh, for: .vertical)
+
+        // The panel that takes the page's place: the plain HTTP warning, or
+        // why nothing is shown.
+        panelIcon.symbolConfiguration = .init(pointSize: 32, weight: .regular)
+        panelIcon.setAccessibilityElement(false)
+        panelTitle.font = .systemFont(ofSize: NSFont.systemFontSize + 4, weight: .semibold)
+        panelTitle.alignment = .center
+        panelTitle.setAccessibilityIdentifier("web.panel.title")
+        panelText.alignment = .center
+        panelText.textColor = .secondaryLabelColor
+        panelText.setAccessibilityIdentifier("web.panel.text")
+        panelButton.bezelStyle = .push
+        panelButton.target = self
+        panelButton.action = #selector(panelAction(_:))
+        panelButton.setAccessibilityIdentifier("web.panel.button")
+        panel.setViews([panelIcon, panelTitle, panelText, panelButton], in: .center)
+        panel.orientation = .vertical
+        panel.alignment = .centerX
+        panel.spacing = 10
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.setAccessibilityElement(true)
+        panel.setAccessibilityRole(.group)
+        panel.setAccessibilityIdentifier("web.panel")
+
+        container.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(top)
+        root.addSubview(container)
+        root.addSubview(panel)
+        NSLayoutConstraint.activate([
+            top.topAnchor.constraint(equalTo: root.topAnchor),
+            top.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            top.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            container.topAnchor.constraint(equalTo: top.bottomAnchor),
+            container.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            container.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            panel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            panel.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            panel.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24),
+            panel.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24),
+        ])
+        // The panel's text is 440 points wide, or narrower in a narrow
+        // window; its width never depends on the text.
+        for label in [panelTitle, panelText] {
+            let preferred = label.widthAnchor.constraint(equalToConstant: 440)
+            preferred.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                preferred,
+                label.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -48),
+            ])
+        }
+        view = root
+        stateChanged()
+    }
+
+    /// Opens the entry: the warning first, if it needs one, then the page.
+    func open() {
+        guard state == .preparing || state.isStopped, !state.isHardStop else { return }
+        if needsConsent && webView == nil {
+            state = .waitingForConsent
+            return
+        }
+        Task { await load() }
+    }
+
+    private func load() async {
+        guard let startURL else {
+            state = .stopped(LW("Leyline cannot make an address from this access entry’s URL, so it does not open it."), hard: false)
+            return
+        }
+        state = .preparing
+        if webView == nil {
+            let rule: WKContentRuleList
+            do { rule = try await WebLocal.loopbackRule() } catch {
+                // No rule, no page: loopback must never be reachable.
+                state = .stopped(LW("Leyline could not set up its block of addresses on this computer, so it does not open web pages."), hard: true)
+                return
+            }
+            makeWebView(rule: rule)
+        }
+        hideMessage(nil)
+        state = .loading
+        webView?.load(URLRequest(url: startURL))
+    }
+
+    private func makeWebView(rule: WKContentRuleList) {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = WebLocal.store(workspace: workspaceDataID, resource: target.resourceId)
+        configuration.userContentController.add(rule)
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // The user agent is WebKit's own: Leyline never changes it (ADR 0021).
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        web.translatesAutoresizingMaskIntoConstraints = false
+        web.setAccessibilityIdentifier("web.view")
+        container.addSubview(web)
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: container.topAnchor),
+            web.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            web.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        webView = web
+        observations = [
+            web.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.updateBar() } },
+            web.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.updateBar() } },
+            web.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.updateBar() } },
+            web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.urlChanged() } },
+        ]
+        view.window?.makeFirstResponder(web)
+    }
+
+    /// Wrapping labels need the width that they got to know their height.
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // Their widths come from constraints, so this cannot feed back.
+        for label in [panelText, panelTitle, messageLabel] where label.preferredMaxLayoutWidth != label.frame.width && label.frame.width > 0 {
+            label.preferredMaxLayoutWidth = label.frame.width
+            label.invalidateIntrinsicContentSize()
+        }
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        if let webView, !panelShown { view.window?.makeFirstResponder(webView) }
+    }
+
+    /// The symbol for the tab.
+    var symbol: String { state.isHardStop ? "exclamationmark.octagon" : "globe" }
+
+    private var panelShown: Bool { !panel.isHidden }
+
+    private func stateChanged() {
+        guard isViewLoaded else { return }
+        switch state {
+        case .waitingForConsent:
+            let plain = target.scheme == .http
+            showPanel(symbol: "exclamationmark.triangle.fill", tint: .systemOrange,
+                      title: plain ? LW("This panel uses plain HTTP") : LW("This is emergency access"),
+                      text: consentText, button: plain ? LW("Open Anyway") : LW("Open"))
+        case .preparing, .loading, .loaded:
+            hidePanel()
+        case let .stopped(reason, hard):
+            showPanel(symbol: hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", tint: hard ? .systemRed : .systemOrange,
+                      title: hard ? LW("Leyline stopped") : LW("The page is not shown"), text: reason,
+                      button: hard ? nil : LW("Try Again"))
+        }
+        updateBar()
+        onStateChange?()
+        DebugBridge.log("web state \(debugState)")
+    }
+
+    private var consentText: String {
+        var parts: [String] = []
+        if target.emergency {
+            parts.append(LW("This access entry is for emergencies only. Open it only when the usual way does not work."))
+        }
+        if target.scheme == .http {
+            let host = origin.host.contains(":") ? "[\(origin.host)]" : origin.host
+            parts.append(LWf("Anyone on the network between this Mac and %@ can read and change what is sent, including a login that you type. Leyline does not fill in logins here.", D(host)))
+            parts.append(LW("Leyline asks again each time you open this tab."))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private func showPanel(symbol: String, tint: NSColor, title: String, text: String, button: String?) {
+        panelIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        panelIcon.contentTintColor = tint
+        panelTitle.stringValue = title
+        panelText.stringValue = text
+        panelButton.title = button ?? ""
+        panelButton.isHidden = button == nil
+        panelButton.keyEquivalent = state == .waitingForConsent ? "" : "\r"
+        panel.setAccessibilityLabel(title)
+        panel.isHidden = false
+        webView?.isHidden = true
+        if button != nil { view.window?.makeFirstResponder(panelButton) }
+    }
+
+    private func hidePanel() {
+        panel.isHidden = true
+        webView?.isHidden = false
+    }
+
+    @objc private func panelAction(_ sender: Any?) {
+        switch state {
+        case .waitingForConsent:
+            consentGiven = true
+            DebugBridge.log("web consent given")
+            Task { await load() }
+        case .stopped(_, false):
+            Task { await load() }
+        default: break
+        }
+    }
+
+    private func updateBar() {
+        guard isViewLoaded else { return }
+        let web = webView
+        backButton.isEnabled = web?.canGoBack ?? false
+        forwardButton.isEnabled = web?.canGoForward ?? false
+        let loading = web?.isLoading ?? false
+        reloadButton.isEnabled = web != nil && !state.isHardStop && state != .waitingForConsent
+        let reloadLabel = loading ? LW("Stop Loading") : LW("Reload Page")
+        reloadButton.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: reloadLabel)
+        reloadButton.toolTip = reloadLabel
+        reloadButton.setAccessibilityLabel(reloadLabel)
+        let shown = web?.url.map { D($0.absoluteString) } ?? startURL.map { D($0.absoluteString) } ?? D(origin.description)
+        addressLabel.stringValue = shown
+        addressLabel.toolTip = shown
+        let (symbol, tint, label): (String, NSColor, String) = switch security {
+        case .system: ("lock.fill", .secondaryLabelColor, LW("Encrypted. The system trusts the certificate."))
+        case .confirmed: ("lock.badge.checkmark", .secondaryLabelColor, LW("Encrypted. You confirmed the certificate’s key on this computer."))
+        case .plain: ("lock.open.fill", .systemOrange, LW("Not encrypted: plain HTTP."))
+        case .none: ("globe", .tertiaryLabelColor, LW("No page is shown."))
+        }
+        securityIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        securityIcon.contentTintColor = tint
+        securityIcon.toolTip = label
+        securityIcon.setAccessibilityLabel(label)
+    }
+
+    private func urlChanged() {
+        if let url = webView?.url, url.scheme?.lowercased() == "http" { security = .plain }
+        updateBar()
+    }
+
+    // MARK: Messages
+
+    private func showMessage(_ text: String) {
+        messageLabel.stringValue = text
+        messageBar.setAccessibilityLabel(text)
+        messageBar.isHidden = false
+        NSAccessibility.post(element: messageBar, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        DebugBridge.log("web message \(text.debugDescription)")
+    }
+
+    @objc private func hideMessage(_ sender: Any?) {
+        messageBar.isHidden = true
+    }
+
+    // MARK: Commands
+
+    @objc func goBack(_ sender: Any?) { webView?.goBack() }
+    @objc func goForward(_ sender: Any?) { webView?.goForward() }
+
+    @objc func reloadOrStop(_ sender: Any?) {
+        if webView?.isLoading == true { stopLoading(sender) } else { reloadPage(sender) }
+    }
+
+    @objc func reloadPage(_ sender: Any?) {
+        guard !state.isHardStop, state != .waitingForConsent else { return }
+        if state.isStopped || webView?.url == nil {
+            Task { await load() }
+            return
+        }
+        hideMessage(nil)
+        webView?.reload()
+    }
+
+    @objc func stopLoading(_ sender: Any?) { webView?.stopLoading() }
+
+    var canGoBack: Bool { webView?.canGoBack ?? false }
+    var canGoForward: Bool { webView?.canGoForward ?? false }
+    var isLoading: Bool { webView?.isLoading ?? false }
+    var canReload: Bool { !state.isHardStop && state != .waitingForConsent && state != .preparing }
+
+    /// The tab is gone: stop the page and forget the logins typed for it.
+    func tabClosed() {
+        guard !closed else { return }
+        closed = true
+        observations = []
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.uiDelegate = nil
+        webView?.removeFromSuperview()
+        webView = nil
+        httpLogins.detach()
+        DebugBridge.log("web tab closed")
+    }
+
+    // MARK: Navigation
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        if action.shouldPerformDownload {
+            showMessage(LW("Downloads are not available in this version, so Leyline did not download the file."))
+            return (.cancel, preferences)
+        }
+        // Frames may show other origins; the content rule still blocks
+        // loopback in them. Only the top-level page is held to the origin.
+        guard action.targetFrame?.isMainFrame ?? true else { return (.allow, preferences) }
+        // After a hard stop, nothing loads in this tab.
+        if state.isHardStop { return (.cancel, preferences) }
+        let url = action.request.url
+        if let url, WebOriginRule.allows(url, target: origin) { return (.allow, preferences) }
+        refusedNavigation(url)
+        return (.cancel, preferences)
+    }
+
+    private func refusedNavigation(_ url: URL?) {
+        let shown = url.map { D($0.absoluteString) } ?? "?"
+        if let host = url?.host(percentEncoded: false), webHostIsLoopback(host: host) {
+            showMessage(LWf("Leyline blocked %@: web tabs never open addresses on this computer.", shown))
+        } else {
+            showMessage(LWf("This tab shows only %@. Leyline did not open %@.", D(origin.description), shown))
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let attachment = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?
+            .lowercased().hasPrefix("attachment") ?? false
+        if !response.canShowMIMEType || attachment {
+            if response.isForMainFrame {
+                showMessage(LW("Downloads are not available in this version, so Leyline did not download the file."))
+            }
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if state != .loading && !state.isHardStop && !awaitingCertificate { state = .loading }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if !state.isStopped { state = .loaded }
+        if webView.url?.scheme?.lowercased() == "http" { security = .plain }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failed(error)
+    }
+
+    private func failed(_ error: Error) {
+        // Leyline already said why it stopped, or waits for the person.
+        guard !state.isStopped, !awaitingCertificate else { return }
+        let ns = error as NSError
+        DebugBridge.log("web load failed domain=\(ns.domain) code=\(ns.code)")
+        let interrupted = (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled)
+            || (ns.domain == "WebKitErrorDomain" && (ns.code == 102 || ns.code == 104))
+        if interrupted {
+            // Stopped by the person, by Leyline's rule for origins or by the
+            // content rule: the page that was shown stays.
+            let shown = webView?.url.map { $0.absoluteString != "about:blank" } ?? false
+            state = shown ? .loaded : .stopped(LW("Leyline did not open this page."), hard: false)
+            return
+        }
+        state = .stopped(LWf("%@ cannot be reached: %@ Check that the device is on and that the network or VPN to it works, then try again.",
+                             D(origin.description), ns.localizedDescription), hard: false)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        state = .stopped(LW("The page stopped working."), hard: false)
+    }
+
+    // MARK: New windows and the page's own dialogs
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // No new windows: a page of the resource's origin opens in this tab.
+        if let url = action.request.url, WebOriginRule.allows(url, target: origin), url.absoluteString != "about:blank" {
+            webView.load(action.request)
+        } else {
+            refusedNavigation(action.request.url)
+        }
+        return nil
+    }
+
+    private func pageAlert(_ frame: WKFrameInfo, _ text: String) -> NSAlert {
+        let alert = NSAlert()
+        let from = WebOrigin(url: frame.request.url ?? URL(fileURLWithPath: "/")).map { D($0.description) } ?? D(origin.description)
+        alert.messageText = LWf("The page at %@ says:", from)
+        // Page text, made safe and kept short.
+        alert.informativeText = String(D(text).prefix(2000))
+        return alert
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        let alert = pageAlert(frame, message)
+        alert.addButton(withTitle: LW("OK"))
+        _ = await Alerts.run(alert, in: view.window)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        let alert = pageAlert(frame, message)
+        alert.addButton(withTitle: LW("OK"))
+        alert.addButton(withTitle: LW("Cancel"))
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 0
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let alert = pageAlert(frame, prompt)
+        let field = NSTextField(string: defaultText ?? "")
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: LW("OK"))
+        alert.addButton(withTitle: LW("Cancel"))
+        alert.window.initialFirstResponder = field
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 0 ? field.stringValue : nil
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        // A file that the person chooses to upload, such as a firmware image.
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        guard let window = view.window else { return nil }
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+
+    // MARK: Certificates and HTTP logins
+
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        let host = space.host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        // Only the resource's own origins get Leyline's rules. Any other
+        // host or port keeps the system's checks and gets no login.
+        let own = WebOriginRule.allowed(for: origin)
+        switch space.authenticationMethod {
+        case NSURLAuthenticationMethodServerTrust:
+            guard own.contains(WebOrigin(scheme: "https", host: host, port: space.port)), let trust = space.serverTrust else {
+                return (.performDefaultHandling, nil)
+            }
+            return await checkCertificate(trust, host: host, port: space.port)
+        case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
+            let scheme = space.protocol?.lowercased() ?? "http"
+            guard own.contains(WebOrigin(scheme: scheme, host: host, port: space.port)) else { return (.rejectProtectionSpace, nil) }
+            return await httpLogin(challenge)
+        default:
+            // Client certificates, NTLM and Kerberos are not offered in
+            // version 1.
+            return (.rejectProtectionSpace, nil)
+        }
+    }
+
+    private func checkCertificate(_ trust: SecTrust, host: String, port: Int) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let box = TrustBox(trust: trust)
+        // The system's evaluation can use the network: off the main thread.
+        let (trusted, key) = await Task.detached { () -> (Bool, String?) in
+            let trusted = SecTrustEvaluateWithError(box.trust, nil)
+            let leaf = (SecTrustCopyCertificateChain(box.trust) as? [SecCertificate])?.first
+            let key = leaf.flatMap { CertificateKey.spkiHash(certificateDER: SecCertificateCopyData($0) as Data) }
+            return (trusted, key)
+        }.value
+        let alias = CertificateAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId, host: host, port: port)
+        let decision = CertificateDecision.decide(systemTrusted: trusted, offered: key, confirmed: WebLocal.certificates.key(for: alias),
+                                                  expected: target.expectedTlsSpki)
+        DebugBridge.log("web certificate port=\(port) system=\(trusted) decision=\(Self.debugName(decision))")
+        let place = D(WebOrigin(scheme: "https", host: host, port: port).description)
+        switch decision {
+        case .system:
+            security = .system
+            return (.performDefaultHandling, nil)
+        case .confirmed:
+            security = .confirmed
+            return (.useCredential, URLCredential(trust: trust))
+        case let .firstUse(key, matches):
+            // The question waits for the person: this connection is
+            // refused, and the page loads again after a confirmation.
+            if !asking {
+                asking = true
+                awaitingCertificate = true
+                state = .stopped(LWf("Waiting for you to confirm the certificate of %@.", place), hard: false)
+                Task {
+                    defer { asking = false }
+                    let confirmed = await confirmCertificate(key: key, matchesExpected: matches, place: place)
+                    awaitingCertificate = false
+                    if confirmed {
+                        do {
+                            try WebLocal.certificates.confirm(key, for: alias)
+                            DebugBridge.log("web certificate confirmed \(key)")
+                            await load()
+                        } catch {
+                            state = .stopped(LW("Leyline could not save the confirmed key, so it did not open the page."), hard: false)
+                        }
+                    } else {
+                        state = .stopped(LWf("You did not trust the certificate of %@, so Leyline did not open the page.", place), hard: false)
+                    }
+                }
+            }
+            return (.cancelAuthenticationChallenge, nil)
+        case let .notExpected(key, expected, confirmedBefore):
+            let text = confirmedBefore
+                ? LWf("Leyline stopped: the certificate key that you confirmed for %@, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.",
+                      place, key, expected.map(D).joined(separator: ", "))
+                : LWf("Leyline stopped: %@ presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.",
+                      place, key, expected.map(D).joined(separator: ", "))
+            hardStop(title: LW("The certificate is not the expected one"), text: text)
+            return (.cancelAuthenticationChallenge, nil)
+        case let .changed(confirmed, offered):
+            let text = LWf("Leyline stopped: the certificate of %@ changed, and the system does not trust the new one. You confirmed key %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
+                           place, confirmed, offered)
+            hardStop(title: LW("The certificate changed"), text: text)
+            return (.cancelAuthenticationChallenge, nil)
+        case .unreadable:
+            state = .stopped(LWf("Leyline could not read the certificate of %@, so it did not open the page.", place), hard: false)
+            return (.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    private func hardStop(title: String, text: String) {
+        guard !state.isHardStop else { return }
+        webView?.stopLoading()
+        state = .stopped(text, hard: true)
+        Task { await SSHHostKeyAlerts.stop(title: title, text: text, window: view.window) }
+    }
+
+    /// First use of a certificate that the system does not trust: its key,
+    /// and a choice. Cancel is the default.
+    private func confirmCertificate(key: String, matchesExpected: Bool?, place: String) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = LWf("Trust the certificate of %@?", resourceName)
+        var text = [LWf("The system does not trust the certificate of %@. It may be self-signed or from a private CA. Compare the fingerprint of its key with the device itself before you trust it.", place),
+                    key]
+        switch matchesExpected {
+        case true?: text.append(LW("It is one of the keys that the workspace expects. That alone does not prove which device answers."))
+        case false?, nil: text.append(LW("The workspace lists no expected key for this access entry."))
+        }
+        text.append(LW("Leyline keeps the key on this computer, for this access entry only, and stops if the certificate ever changes to one that the system does not trust."))
+        alert.informativeText = text.joined(separator: "\n\n")
+        alert.addButton(withTitle: LW("Cancel"))
+        alert.addButton(withTitle: LW("Trust and Open"))
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 1
+    }
+
+    private static func loginKey(_ space: URLProtectionSpace) -> String {
+        [space.protocol ?? "", space.host.lowercased(), String(space.port), space.realm ?? "", space.authenticationMethod].joined(separator: "\u{0}")
+    }
+
+    private func httpLogin(_ challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let key = Self.loginKey(challenge.protectionSpace)
+        if challenge.previousFailureCount == 0, let known = httpLogins.logins[key] { return (.useCredential, known) }
+        let rejected = challenge.previousFailureCount > 0
+        httpLogins.logins[key] = nil
+        guard !asking else { return (.cancelAuthenticationChallenge, nil) }
+        asking = true
+        defer { asking = false }
+        guard let (user, password) = await WebLoginSheet.ask(space: challenge.protectionSpace, origin: origin, resourceName: resourceName,
+                                                              suggestedUser: target.suggestedUser, rejected: rejected,
+                                                              window: view.window) else {
+            DebugBridge.log("web http login cancelled")
+            return (.cancelAuthenticationChallenge, nil)
+        }
+        let credential = URLCredential(user: user, password: password, persistence: .none)
+        httpLogins.logins[key] = credential
+        DebugBridge.log("web http login given rejected=\(rejected)")
+        return (.useCredential, credential)
+    }
+
+    static func debugName(_ decision: CertificateDecision) -> String {
+        switch decision {
+        case .system: "system"
+        case .confirmed: "confirmed"
+        case .firstUse: "first-use"
+        case .notExpected: "not-expected"
+        case .changed: "changed"
+        case .unreadable: "unreadable"
+        }
+    }
+
+    var debugState: String {
+        let name: String = switch state {
+        case .waitingForConsent: "consent"
+        case .preparing: "preparing"
+        case .loading: "loading"
+        case .loaded: "loaded"
+        case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
+        }
+        let security: String = switch self.security {
+        case .none: "none"
+        case .system: "system"
+        case .confirmed: "confirmed"
+        case .plain: "plain"
+        }
+        return "state=\(name) security=\(security) url=\((webView?.url?.absoluteString ?? "-").debugDescription)"
+    }
+}
+
+/// A server trust, passed to the task that evaluates it.
+private struct TrustBox: @unchecked Sendable {
+    let trust: SecTrust
+}
+
+/// The native form for HTTP authentication (Basic or Digest): ADR 0004's
+/// manual entry. The person types the login; it goes to WebKit with
+/// persistence `.none` and stays in the tab's memory only.
+@MainActor
+enum WebLoginSheet {
+    static func ask(space: URLProtectionSpace, origin: WebOrigin, resourceName: String, suggestedUser: String?,
+                    rejected: Bool, window: NSWindow?) async -> (String, String)? {
+        let alert = NSAlert()
+        let place = D(WebOrigin(scheme: space.protocol ?? origin.scheme, host: space.host, port: space.port).description)
+        alert.messageText = LWf("Log in to %@", resourceName)
+        var text: [String] = []
+        if rejected { text.append(LW("The server rejected the login. Check the user name and password.")) }
+        text.append(LWf("%@ asks for a user name and password.", place))
+        if let realm = space.realm, !realm.isEmpty {
+            text.append(LWf("The server calls this area “%@”. This is the server’s own text.", String(D(realm).prefix(200))))
+        }
+        if !space.receivesCredentialSecurely {
+            alert.alertStyle = .warning
+            text.append(LW("This login is sent without encryption, so anyone on the network can read it."))
+        }
+        text.append(LW("Leyline keeps the login only while this tab is open."))
+        alert.informativeText = text.joined(separator: "\n\n")
+
+        let user = NSTextField(string: suggestedUser.map(D) ?? "")
+        user.placeholderString = LW("User name")
+        user.setAccessibilityLabel(LW("User name"))
+        user.setAccessibilityIdentifier("web.login.user")
+        user.contentType = .username
+        let password = NSSecureTextField(string: "")
+        password.placeholderString = LW("Password")
+        password.setAccessibilityLabel(LW("Password"))
+        password.setAccessibilityIdentifier("web.login.password")
+        password.contentType = .password
+        let stack = NSStackView(views: [user, password])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        stack.frame = NSRect(x: 0, y: 0, width: 260, height: 56)
+        for field in [user, password] { field.widthAnchor.constraint(equalToConstant: 260).isActive = true }
+        alert.accessoryView = stack
+        alert.addButton(withTitle: LW("Log In"))
+        alert.addButton(withTitle: LW("Cancel"))
+        alert.window.initialFirstResponder = user.stringValue.isEmpty ? user : password
+        WebDebugHooks.loginForm = (user, password)
+        defer { WebDebugHooks.loginForm = nil }
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
+        return (user.stringValue, password.stringValue)
+    }
+}
+
+/// What the Debug bridge can reach in the HTTP login form while it is open.
+@MainActor
+enum WebDebugHooks {
+    static var loginForm: (user: NSTextField, password: NSSecureTextField)?
+}
+
+/// The HTTP logins of one resource's open web tabs, in memory only. Tabs of
+/// the same resource share it, as they share the store; it is gone when the
+/// last of them closes.
+@MainActor
+final class WebLogins {
+    private static var open: [String: WebLogins] = [:]
+    private let key: String
+    private var tabs = 0
+    var logins: [String: URLCredential] = [:]
+
+    private init(key: String) { self.key = key }
+
+    static func attach(workspace: String, resource: String) -> WebLogins {
+        let key = workspace + "\u{0}" + resource
+        let shared = open[key] ?? WebLogins(key: key)
+        open[key] = shared
+        shared.tabs += 1
+        return shared
+    }
+
+    /// One tab closed. Called once per tab.
+    func detach() {
+        tabs -= 1
+        guard tabs <= 0 else { return }
+        logins.removeAll()
+        Self.open[key] = nil
+    }
+}

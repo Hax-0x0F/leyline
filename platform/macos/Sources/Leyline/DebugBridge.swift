@@ -163,6 +163,7 @@ enum DebugBridge {
             NSApp.terminate(nil)
         default:
             if SSHDebug.handle(action, info, request: id, main: main) { return }
+            if WebDebug.handle(action, info, request: id, main: main) { return }
             log("error unknown action \(action)", request: id)
         }
     }

@@ -50,7 +50,7 @@ final class SidebarNode: NSObject {
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
     var onSelect: ((TabContent) -> Void)?
     /// Double-click, Return or the context menu on a resource row (ADR 0020).
-    var onOpenResource: ((LoadedWorkspace, ResourceNode, String?) -> Void)?
+    var onOpenResource: ((LoadedWorkspace, ResourceNode, String?, Bool) -> Void)?
     private let filterField = NSSearchField()
     private let outline = SidebarOutlineView()
     private var roots: [SidebarNode] = []
@@ -83,7 +83,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.setAccessibilityIdentifier("sidebar.tree")
         outline.target = self
         outline.doubleAction = #selector(openClickedRow)
-        outline.onReturn = { [weak self] in self?.openSelectedRow() }
+        outline.onReturn = { [weak self] option in self?.openSelectedRow(newTab: option) }
         outline.menuForRow = { [weak self] row in self?.accessMenu(row: row) }
 
         let scroll = NSScrollView()

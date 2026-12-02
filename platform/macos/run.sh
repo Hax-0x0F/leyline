@@ -46,6 +46,13 @@ cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
 cp -R "$bin/Leyline_Leyline.bundle" "$app/Contents/Resources/"
 # The synthetic example workspace, offered when no workspace is open.
 cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Workspace"
+# The text of the system's question about the local network, in English and
+# Polish (Info.plist's own strings are localised here, not in a catalogue).
+mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/pl.lproj"
+printf '"NSLocalNetworkUsageDescription" = "Leyline opens the web panels of devices on your local network.";\n' \
+  >"$app/Contents/Resources/en.lproj/InfoPlist.strings"
+printf '"NSLocalNetworkUsageDescription" = "Leyline otwiera panele WWW urządzeń w Twojej sieci lokalnej.";\n' \
+  >"$app/Contents/Resources/pl.lproj/InfoPlist.strings"
 # Licence notices of the terminal library and what is linked into it.
 cp -R "$here/.build/ghostty-vt/licenses" "$app/Contents/Resources/Licenses"
 
@@ -58,6 +65,10 @@ if [ "$config" = debug ]; then
   <key>LeylineDebugOutput</key><string>$here/.build/ui</string>"
 fi
 
+# NSAllowsArbitraryLoadsInWebContent lets the web tab's own trust rules
+# decide: without it, WebKit refuses a certificate that Leyline accepted and
+# every plain HTTP page (prototype 4, A1 to A3). It applies to web views only;
+# the tab keeps the system's checks for every host without a rule.
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -76,6 +87,8 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+  <key>NSLocalNetworkUsageDescription</key><string>Leyline opens the web panels of devices on your local network.</string>
   $debug_keys
 </dict>
 </plist>

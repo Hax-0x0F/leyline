@@ -2,10 +2,11 @@
 
 The first slices of Leyline's macOS shell. It opens a workspace folder through
 the Rust core, lets you browse it, edit its notes, and open a resource's SSH
-access entry in a terminal tab. **The only thing it writes in a workspace is a
-note,** through the core, and it moves notes to the Trash; outside the
-workspace it keeps drafts of notes and its own SSH known_hosts. It reads no
-vaults and does not call Claude.
+access entry in a terminal tab and its web access entry in a web tab. **The
+only thing it writes in a workspace is a note,** through the core, and it
+moves notes to the Trash; outside the workspace it keeps drafts of notes, its
+own SSH known_hosts, the certificate keys that a person confirmed and each
+resource's website data. It reads no vaults and does not call Claude.
 
 ## Build and run
 
@@ -200,8 +201,8 @@ reading tab. The core does the writing and decides what is allowed
 
 ## SSH tab
 
-Version 1 opens a resource's `ssh` access entry in a terminal tab. Other
-protocols are listed but do not open yet.
+Version 1 opens a resource's `ssh` access entry in a terminal tab. Web entries
+open in a [web tab](#web-tab); other protocols are listed but do not open yet.
 
 - **Opening** follows [ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource):
   a single click or the arrow keys only select. Double-click or Return opens
@@ -291,11 +292,112 @@ menu with several entries driven by the UI loop (NSMenu tracking), closing a
 workspace or quitting with several sessions open (one is tested), and Intel
 Macs.
 
+## Web tab
+
+Version 1 opens a resource's `web` access entry in a tab with WKWebView. The
+person types every login: nothing is filled in. It is built as the SSH tab
+was: provisional where [ADR 0008](../../docs/adr/0008-sessions-and-routes.md)
+is proposed, and no routes.
+
+- **Opening** is the SSH tab's ([ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource)):
+  double-click, Return, the context menu, **Session › Open Access** (⌘↩) and
+  Open Quickly. Opening an entry that has a tab goes to that tab.
+- **Two views of one device:** **Session › Open in New Tab** (⌥⌘↩) opens
+  another tab of the selected web tab's entry, or of the selected resource's.
+  Option with double-click or Return in the sidebar, the Option item in the
+  context menu, and Option-Return in Open Quickly do the same. The tabs share
+  the resource's store, so a sign-in, a confirmed certificate, an HTTP login
+  and the plain HTTP consent are not asked again. An SSH entry always goes to
+  its one tab. Several tab groups side by side are **not built yet**; the
+  tabs are in the one tab bar.
+- **The target** comes from the core (`web_target`): scheme, host, port and
+  path of the entry's URL. Shared data chooses nothing else. The core refuses
+  a URL with a user name or password, a host that is not a plain name or
+  address (an international name must use its `xn--` form), port 0, and a
+  **loopback host** (`127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::`, their IPv4-mapped
+  forms, `localhost` and its subdomains, also written as numbers such as
+  `127.1` or `2130706433`).
+- **Store:** each resource has its own persistent `WKWebsiteDataStore`, by an
+  identifier made from a digest of the workspace and the resource, apart from
+  the default store and from every other resource, also when two resources
+  have the same address. The space web store of [ADR 0021](../../docs/adr/0021-google-sign-in-and-workspace.md)
+  is **not built**: `WebStoreIdentity` is its seam, where a resource that a
+  person confirmed locally for its space's store would get the space's
+  identifier. Nothing clears a store yet (no Sign out of space).
+- **Loopback** ([ADR 0008](../../docs/adr/0008-sessions-and-routes.md#sessions),
+  layer 2): every web tab gets a WebKit content rule
+  (`WebLoopbackRule`) that blocks every load of the same loopback hosts, by
+  any scheme and from the page, a frame, a script, an image, a form or a
+  WebSocket. A tab that cannot compile the rule loads nothing. The page also
+  cannot move the tab to a loopback address: the tab says that it was
+  blocked.
+- **Only the resource's origin:** the top-level page stays at the entry's
+  origin, or the same host over HTTPS on port 443 when the entry is plain
+  HTTP. Any other navigation is stopped and the tab says so; frames may show
+  other origins. A link that opens a new window opens in this tab when it is
+  the resource's origin. Downloads are refused, with a message. The page's
+  alerts, confirmations and prompts are sheets that name its origin, and
+  uploading a chosen file works.
+- **Certificates:** the system's trust comes first, so a certificate that the
+  system trusts for the host is accepted, also after a renewal with a new key.
+  One that it does not trust (a private CA or self-signed) needs the person to
+  confirm the SHA-256 of its key (`sha256/…`, the form of `identity.tls_spki`),
+  for this access entry, host and port only. **A changed key that the system
+  does not trust is a hard stop with no override.** Expected keys in the
+  workspace are compared on every connection, also for a certificate that
+  the system trusts; a match never grants trust by itself. Every other host
+  and port keeps the system's checks. The app has
+  `NSAllowsArbitraryLoadsInWebContent` (prototype 4: without it WebKit
+  refuses a certificate that the tab accepted, and plain HTTP), which
+  applies to web views only. WebKit reuses an open connection, so a changed
+  certificate is seen on the next connection (prototype 4, T2 and T5).
+- **Plain HTTP** and emergency access: the tab shows a warning, and nothing
+  loads until the person clicks **Open Anyway** (or **Open**). It asks again
+  each time the entry opens, except in a new tab beside an open one where the
+  person already agreed. The bar shows an open lock.
+- **HTTP authentication** (Basic, Digest): a native sheet names the server's
+  origin, shows its realm as the server's own text, and warns when the login
+  is sent without encryption. The login goes to WebKit with persistence
+  `.none` and is kept in memory, per protection space, while a tab of the
+  resource is open; it is gone when the last one closes. Only the resource's
+  own origins get it. A rejected login asks again. Client certificates, NTLM
+  and Kerberos are refused.
+- **The bar:** Back, Forward, Reload or Stop, a lock that says how the
+  server's identity was checked, and the address, read-only and selectable.
+  **Session** has Back (⌘[), Forward (⌘]) and Stop Loading (⌘.), and ⌘R is
+  **Reload Page** in a web tab. The standard Edit menu makes ⌘V and the other
+  editing keys work in pages (prototype 4's finding).
+- **Local network:** macOS asks once whether Leyline may reach devices on the
+  local network (`NSLocalNetworkUsageDescription`, in English and Polish).
+  Until it is allowed, a panel cannot be reached. An ad hoc signature changes
+  with each build, so a newly built Debug app can be asked again.
+- Strings are in their own catalogue,
+  [Web.xcstrings](Sources/Leyline/Resources/Web.xcstrings).
+
+### Provisional until ADR 0008 is accepted
+
+Confirmed certificate keys are kept in
+`~/Library/Application Support/<bundle id>/web/certificates`, one line per
+key under a digest of the workspace, resource, access entry, host and port,
+so the file holds no names or addresses (ADR 0004 puts local state in the
+keychain, which is not built yet). An entry with a route, or one whose route
+cannot be known, is refused before any connection. Website data is in
+`~/Library/WebKit/<bundle id>/WebsiteDataStore/<store id>/`.
+
+### Not tested yet
+
+Opening from Open Quickly with Option-Return and from the sidebar with
+Option (the menu command is tested), a certificate that the system trusts
+(the lab has no CA that the system trusts), a private CA whose certificate
+changes but keeps its key, Digest authentication, the page's alerts, uploads,
+a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and
+Intel Macs.
+
 ## What does not work yet
 
-Web, RDP, WinBox and connector sessions, routes, vault reads, editing other objects and
+RDP, WinBox and connector sessions, routes, vault reads, editing other objects and
 procedures, secrets and vaults, Claude, git operations and `.leyline`
-workspaces, the right panel, favourites, several tab groups and dragging
+workspaces, the right panel, favourites, several tab groups (side by side) and dragging
 tabs, the reading layout, and settings. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to
 see other changes on disk.
@@ -312,13 +414,16 @@ Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
                        arguments, host keys and session outcomes
 Sources/LeylineTerminal/ the terminal: libghostty-vt, its AppKit view and the PTY
 Sources/CGhosttyVT/    module map for libghostty-vt's C headers
+Sources/LeylineKit/WebTrust.swift  the web tab's rules: certificate keys,
+                       trust decisions, origins, the loopback rule, stores
 Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
                        SwiftUI for the detail views
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               build-core.sh, build-vt.sh (with minisign_verify.py),
-                       ui.sh, uitool.swift, ui-notes.sh and ui-ssh.sh
+                       ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
+                       ui-web.sh and web_lab.py
 DEPENDENCIES.md        versions and licences of the terminal library
 ```
 
@@ -428,3 +533,46 @@ $S quit
   first. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
+- **The web tab:** `ui.sh ssh-open <file> <access>` opens a web entry too.
+  `web-state`, `web-consent` (the button on the tab's panel), `web-reload`,
+  `web-back`, `web-new-tab` (Session › Open in New Tab), `web-login [user]
+  [password]` (fills the HTTP login form; the password is never logged),
+  `web-paste <text> <element id>` (activates the window, focuses the element
+  and sends ⌘V through the main menu, then puts the pasteboard back) and
+  `web-stores-remove` drive and read it. **`web-js <script>` runs a script in
+  the page, as the page's own script, and writes its result to the bridge's
+  log,** so never open a real panel in the Debug app. Launch flags:
+  `--web-state-dir <folder>` for the confirmed keys and `--web-store-salt
+  <text>` for stores of the run's own. Identifiers: `web.bar`, `web.back`,
+  `web.forward`, `web.reload`, `web.security`, `web.address`, `web.message`,
+  `web.panel`, `web.panel.button`, `web.view`, `web.login.user` and
+  `web.login.password`.
+- **The web loop test,** `scripts/ui-web.sh`, needs panels that are not on
+  loopback, because web tabs block loopback by design. It starts a
+  disposable container (`python:3-alpine`, in a local Docker context,
+  `orbstack` by default) that **publishes no port**: the app reaches it at the
+  container's own address on OrbStack's private network, which only this Mac
+  can reach. [web_lab.py](scripts/web_lab.py) serves a synthetic panel over
+  HTTPS with a self-signed certificate that can be swapped, a second HTTPS
+  port without a rule, and plain HTTP with Basic authentication and a
+  download; every response closes its connection. The only server on this
+  Mac's loopback is one on 127.0.0.1 and ::1 that must never be reached. The
+  certificates and the Basic login are made for the run. It checks: a
+  loopback entry refused; first use of the certificate's key; from an HTTPS
+  page, fetch, short and numeric addresses, localhost, ::1, 0.0.0.0, an image,
+  frames and a WebSocket to loopback all blocked, the page's own origin
+  answering, and a port without a rule refused by the system's checks; the
+  page unable to move the tab to another origin or to loopback; ⌘V through
+  the Edit menu; another resource at the same address with its own store and
+  confirmation; Open in New Tab sharing the store with no question, and
+  opening the entry again going to its tab; an expected key that does not
+  match and a changed certificate, hard stops with no request at the server;
+  plain HTTP, nothing loaded before the click, and loopback blocked from it;
+  Basic authentication, a rejected login asked again, a second tab using the
+  login, only the protected path getting it, and the login gone with the
+  resource's last tab; a download refused; no password in the bridge's log.
+  It needs the Local Network permission for the Debug app (it says so when
+  the app cannot connect), removes the container, its stores and files at the
+  end, also after a failure, and prints `PASS: web tab`. It activates the
+  Debug app's window to paste, and tries again while another app stays in
+  front.

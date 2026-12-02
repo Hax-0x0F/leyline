@@ -206,6 +206,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         case #selector(NSResponder.moveDown(_:)): move(1); return true
         case #selector(NSResponder.moveUp(_:)): move(-1); return true
         case #selector(NSResponder.insertNewline(_:)): openSelected(); return true
+        // Option-Return opens a web entry in a new tab.
+        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): openChosen(newTab: true); return true
         case #selector(NSResponder.cancelOperation(_:)): close(); return true
         default: return false
         }
@@ -219,12 +221,16 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
     }
 
     @objc func openSelected() {
+        openChosen(newTab: NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
+    }
+
+    func openChosen(newTab: Bool) {
         let row = table.selectedRow
         guard row >= 0, row < rows.count else { return }
         let chosen = rows[row]
         close()
         if let entry = chosen.access, case let .resource(file) = chosen.item.target {
-            main?.openAccess(chosen.workspace, file: file, accessID: entry.id)
+            main?.openAccess(chosen.workspace, file: file, accessID: entry.id, newTab: newTab)
         } else {
             main?.open(chosen.item.target, in: chosen.workspace)
         }
@@ -256,7 +262,7 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         if let entry = row.access {
             var parts = [LS("Access entry")]
             if entry.emergency { parts.append(LS("Emergency access")) }
-            if entry.protocol != .ssh { parts.append(LS("Only SSH opens in this version.")) }
+            if entry.protocol != .ssh && entry.protocol != .web { parts.append(LS("Only SSH and web open in this version.")) }
             if let space = hit.space { parts.append(row.workspace.spaceName(space)) }
             if WorkspaceStore.shared.workspaces.count > 1 { parts.append(row.workspace.name) }
             return parts.joined(separator: " · ")

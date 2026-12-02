@@ -1,0 +1,1014 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ asks for a user name and password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asks for a user name and password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ prosi o nazwę użytkownika i hasło."
+          }
+        }
+      }
+    },
+    "%@ cannot be reached: %@ Check that the device is on and that the network or VPN to it works, then try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cannot be reached: %@ Check that the device is on and that the network or VPN to it works, then try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można osiągnąć %1$@: %2$@ Sprawdź, czy urządzenie jest włączone i czy działa sieć lub VPN do niego, a potem spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "%@ in New Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in New Tab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ w nowej karcie"
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres"
+          }
+        }
+      }
+    },
+    "Anyone on the network between this Mac and %@ can read and change what is sent, including a login that you type. Leyline does not fill in logins here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone on the network between this Mac and %@ can read and change what is sent, including a login that you type. Leyline does not fill in logins here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy w sieci między tym Makiem a %@ może odczytać i zmienić to, co jest wysyłane, także wpisany przez Ciebie login. Leyline nie wypełnia tu loginów."
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wstecz"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Downloads are not available in this version, so Leyline did not download the file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads are not available in this version, so Leyline did not download the file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobieranie plików nie jest dostępne w tej wersji, więc Leyline nie pobrał pliku."
+          }
+        }
+      }
+    },
+    "Encrypted. The system trusts the certificate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted. The system trusts the certificate."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane. System ufa certyfikatowi."
+          }
+        }
+      }
+    },
+    "Encrypted. You confirmed the certificate’s key on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted. You confirmed the certificate’s key on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane. Klucz certyfikatu potwierdzono na tym komputerze."
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalej"
+          }
+        }
+      }
+    },
+    "Hide Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Message"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukryj komunikat"
+          }
+        }
+      }
+    },
+    "It is one of the keys that the workspace expects. That alone does not prove which device answers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is one of the keys that the workspace expects. That alone does not prove which device answers."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To jeden z kluczy, których oczekuje obszar roboczy. Samo to nie dowodzi, które urządzenie odpowiada."
+          }
+        }
+      }
+    },
+    "Leyline asks again each time you open this tab.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline asks again each time you open this tab."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapyta ponownie przy każdym otwarciu tej karty."
+          }
+        }
+      }
+    },
+    "Leyline blocked %@: web tabs never open addresses on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline blocked %@: web tabs never open addresses on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zablokował %@: karty nigdy nie otwierają stron z adresów tego komputera."
+          }
+        }
+      }
+    },
+    "Leyline cannot make an address from this access entry’s URL, so it does not open it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot make an address from this access entry’s URL, so it does not open it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może utworzyć adresu z URL tego dostępu, więc go nie otwiera."
+          }
+        }
+      }
+    },
+    "Leyline could not read the certificate of %@, so it did not open the page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not read the certificate of %@, so it did not open the page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie odczytał certyfikatu %@, więc nie otworzył strony."
+          }
+        }
+      }
+    },
+    "Leyline could not save the confirmed key, so it did not open the page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not save the confirmed key, so it did not open the page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zapisał potwierdzonego klucza, więc nie otworzył strony."
+          }
+        }
+      }
+    },
+    "Leyline could not set up its block of addresses on this computer, so it does not open web pages.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not set up its block of addresses on this computer, so it does not open web pages."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie ustawił blokady adresów tego komputera, więc nie otwiera stron."
+          }
+        }
+      }
+    },
+    "Leyline did not open this page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline did not open this page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie otworzył tej strony."
+          }
+        }
+      }
+    },
+    "Leyline keeps the key on this computer, for this access entry only, and stops if the certificate ever changes to one that the system does not trust.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the key on this computer, for this access entry only, and stops if the certificate ever changes to one that the system does not trust."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje klucz na tym komputerze, tylko dla tego dostępu, i zatrzyma się, jeśli certyfikat zmieni się na taki, któremu system nie ufa."
+          }
+        }
+      }
+    },
+    "Leyline keeps the login only while this tab is open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the login only while this tab is open."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje login tylko, dopóki ta karta jest otwarta."
+          }
+        }
+      }
+    },
+    "Leyline stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline się zatrzymał"
+          }
+        }
+      }
+    },
+    "Leyline stopped: %@ presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: %@ presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline się zatrzymał: %1$@ przedstawia certyfikat z kluczem %2$@, którego obszar roboczy nie oczekuje (%3$@). Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the certificate key that you confirmed for %@, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the certificate key that you confirmed for %@, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline się zatrzymał: klucz certyfikatu potwierdzony dla %1$@, %2$@, nie jest jednym z kluczy, których obszar roboczy teraz oczekuje (%3$@). Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the certificate of %@ changed, and the system does not trust the new one. You confirmed key %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the certificate of %@ changed, and the system does not trust the new one. You confirmed key %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline się zatrzymał: certyfikat %1$@ się zmienił, a system nie ufa nowemu. Potwierdzono klucz %2$@; serwer przedstawia teraz %3$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
+    "Log In": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log In"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj"
+          }
+        }
+      }
+    },
+    "Log in to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie do %@"
+          }
+        }
+      }
+    },
+    "Message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komunikat"
+          }
+        }
+      }
+    },
+    "No page is shown.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No page is shown."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie jest wyświetlana żadna strona."
+          }
+        }
+      }
+    },
+    "Not encrypted: plain HTTP.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not encrypted: plain HTTP."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez szyfrowania: zwykły HTTP."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz"
+          }
+        }
+      }
+    },
+    "Open Anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz mimo to"
+          }
+        }
+      }
+    },
+    "Open in New Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in New Tab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz w nowej karcie"
+          }
+        }
+      }
+    },
+    "Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło"
+          }
+        }
+      }
+    },
+    "Reload Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload Page"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odśwież stronę"
+          }
+        }
+      }
+    },
+    "Stop Loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Loading"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymaj wczytywanie"
+          }
+        }
+      }
+    },
+    "The URL is not one that Leyline opens: it must be http or https, with a plain host name or address, and without a user name or password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The URL is not one that Leyline opens: it must be http or https, with a plain host name or address, and without a user name or password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie otwiera tego URL: musi to być http lub https, ze zwykłą nazwą hosta lub adresem, bez nazwy użytkownika i hasła."
+          }
+        }
+      }
+    },
+    "The URL points to this computer (such as 127.0.0.1 or localhost). Web tabs never open addresses on this computer, because another program’s local service could answer there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The URL points to this computer (such as 127.0.0.1 or localhost). Web tabs never open addresses on this computer, because another program’s local service could answer there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL wskazuje na ten komputer (na przykład 127.0.0.1 lub localhost). Karty nigdy nie otwierają stron z adresów tego komputera, bo mogłaby tam odpowiedzieć lokalna usługa innego programu."
+          }
+        }
+      }
+    },
+    "The certificate changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The certificate changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat się zmienił"
+          }
+        }
+      }
+    },
+    "The certificate is not the expected one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The certificate is not the expected one"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat nie jest oczekiwanym"
+          }
+        }
+      }
+    },
+    "The page at %@ says:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page at %@ says:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona %@ informuje:"
+          }
+        }
+      }
+    },
+    "The page is not shown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page is not shown"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona nie jest wyświetlana"
+          }
+        }
+      }
+    },
+    "The page stopped working.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page stopped working."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona przestała działać."
+          }
+        }
+      }
+    },
+    "The server calls this area “%@”. This is the server’s own text.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server calls this area “%@”. This is the server’s own text."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nazywa ten obszar „%@”. To tekst samego serwera."
+          }
+        }
+      }
+    },
+    "The server rejected the login. Check the user name and password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server rejected the login. Check the user name and password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił login. Sprawdź nazwę użytkownika i hasło."
+          }
+        }
+      }
+    },
+    "The system does not trust the certificate of %@. It may be self-signed or from a private CA. Compare the fingerprint of its key with the device itself before you trust it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system does not trust the certificate of %@. It may be self-signed or from a private CA. Compare the fingerprint of its key with the device itself before you trust it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System nie ufa certyfikatowi %@. Może być samopodpisany albo wystawiony przez prywatne CA. Zanim mu zaufasz, porównaj odcisk jego klucza z samym urządzeniem."
+          }
+        }
+      }
+    },
+    "The workspace lists no expected key for this access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace lists no expected key for this access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy nie podaje oczekiwanego klucza dla tego dostępu."
+          }
+        }
+      }
+    },
+    "This access entry is for emergencies only. Open it only when the usual way does not work.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry is for emergencies only. Open it only when the usual way does not work."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp jest tylko na sytuacje awaryjne. Otwórz go tylko wtedy, gdy zwykły sposób nie działa."
+          }
+        }
+      }
+    },
+    "This is emergency access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is emergency access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To jest dostęp awaryjny"
+          }
+        }
+      }
+    },
+    "This is not a web access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a web access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To nie jest dostęp web."
+          }
+        }
+      }
+    },
+    "This login is sent without encryption, so anyone on the network can read it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This login is sent without encryption, so anyone on the network can read it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten login jest wysyłany bez szyfrowania, więc każdy w sieci może go odczytać."
+          }
+        }
+      }
+    },
+    "This panel uses plain HTTP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This panel uses plain HTTP"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten panel używa zwykłego HTTP"
+          }
+        }
+      }
+    },
+    "This tab shows only %@. Leyline did not open %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tab shows only %@. Leyline did not open %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta karta pokazuje tylko %1$@. Leyline nie otworzył %2$@."
+          }
+        }
+      }
+    },
+    "This web access entry has no URL.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This web access entry has no URL."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp web nie ma URL."
+          }
+        }
+      }
+    },
+    "Trust and Open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust and Open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufaj i otwórz"
+          }
+        }
+      }
+    },
+    "Trust the certificate of %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust the certificate of %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufać certyfikatowi %@?"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spróbuj ponownie"
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika"
+          }
+        }
+      }
+    },
+    "Waiting for you to confirm the certificate of %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for you to confirm the certificate of %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czeka na potwierdzenie certyfikatu %@."
+          }
+        }
+      }
+    },
+    "You did not trust the certificate of %@, so Leyline did not open the page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You did not trust the certificate of %@, so Leyline did not open the page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zaufano certyfikatowi %@, więc Leyline nie otworzył strony."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

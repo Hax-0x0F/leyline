@@ -21,6 +21,12 @@
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
+#   ui.sh web-state | web-consent | web-reload | web-back   the selected web tab
+#   ui.sh web-new-tab                Session › Open in New Tab
+#   ui.sh web-js <script>            run a script in the page, as its own script; logs the result
+#   ui.sh web-login [user] [password] fill in the open HTTP login form (the password is not logged)
+#   ui.sh web-paste <text> <id>      focus the element, paste with ⌘V through the Edit menu; the pasteboard is restored
+#   ui.sh web-stores-remove          remove the website data stores that this run used
 #
 # Requests go to a channel derived from this checkout's path, and the app is
 # found by its exact bundle path, so another checkout's app is never touched.
@@ -161,6 +167,17 @@ ssh-resize) request action=ssh-resize "width=${1:?width}" "height=${2:?height}" 
 ssh-disconnect) request action=ssh-disconnect ;;
 ssh-reconnect) request action=ssh-reconnect ;;
 sessions) done_pattern="sessions done" request action=sessions ;;
+web-state) request action=web-state ;;
+web-new-tab) request action=web-new-tab ;;
+web-consent) request action=web-consent ;;
+web-reload) request action=web-reload ;;
+web-back) request action=web-back ;;
+web-js) done_pattern="web js " request action=web-js "value=${1?script}" ;;
+web-login)
+  if [ $# -ge 2 ]; then request action=web-login "user=$1" "password=$2"; elif [ $# -ge 1 ]; then request action=web-login "user=$1"; else request action=web-login; fi
+  ;;
+web-paste) done_pattern="web paste " request action=web-paste "value=${1?text}" "focus=${2:?element id}" ;;
+web-stores-remove) done_pattern="web stores " request action=web-stores-remove ;;
 ax)
   need_app
   case "${1:-}" in
@@ -169,5 +186,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,30p' "$0"; exit 2 ;;
+*) sed -n '2,35p' "$0"; exit 2 ;;
 esac

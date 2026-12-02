@@ -42,8 +42,12 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 | D11 | Wording in the ADRs and prototype 3 | Review the [problems found](#problems-found-in-other-documents) |
 
 **Decided on 2026-12-01:** D1 to D4, the WireGuard limit in D5, and D8, all as
-recommended. D4 depended on step 1, which found the needed features on 2026-12-02. Confirming D4 is for the user. The NetBird limit in D5, D6, D7, D9
-and D10 are still open. For D11, the changes are in the ADRs, which are
+recommended. D4 depended on step 1, which found the needed features on
+2026-12-02. **Decided on 2026-12-02:** D4 is confirmed, with Alpine 3.24 and
+its pinned packaged kernel. The licences in the guest and in its build image,
+as listed in the [build record](../../labs/chr/README.md#current-version), are
+acceptable for this test lab. That covers local use only, not sharing the
+image. The NetBird limit in D5, D6, D7, D9 and D10 are still open. For D11, the changes are in the ADRs, which are
 still proposals. **No decision here is consent to build, download or run
 anything on a host.**
 

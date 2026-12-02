@@ -854,6 +854,23 @@ fn suggested_paths() {
         suggest("spaces/lab/notes/sub", ".").as_deref(),
         Some("spaces/lab/notes/sub/Note.md")
     );
+    // A title that reads as a sync tool's conflict copy still makes a note.
+    assert_eq!(
+        suggest("spaces/lab/notes", "Dropbox Conflicted Copy procedure").as_deref(),
+        Some("spaces/lab/notes/Dropbox Conflicted-Copy procedure.md")
+    );
+    assert_eq!(
+        suggest("spaces/lab/notes", "What to do with a conflicted copy").as_deref(),
+        Some("spaces/lab/notes/What to do with a conflicted-copy.md")
+    );
+    assert_eq!(
+        suggest(
+            "spaces/lab/notes",
+            "x.sync-conflict-20261202-101530-ABCDEF7"
+        )
+        .as_deref(),
+        Some("spaces/lab/notes/x-sync-conflict-20261202-101530-ABCDEF7.md")
+    );
     assert_eq!(suggest("spaces/lab/resources", "x"), None);
     assert_eq!(suggest("spaces/nowhere/notes", "x"), None);
     let long = suggest("spaces/lab/notes", &"ł".repeat(300)).expect("long title");

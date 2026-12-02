@@ -425,6 +425,11 @@ one a new name. In a notes folder, the walk recognises only the patterns that
 - **Syncthing:** `<name>.sync-conflict-<YYYYMMDD>-<HHMMSS>-<modifiedBy>.md`, exactly so: eight digits, six digits and letters or digits.
 - **Dropbox:** the words `conflicted copy`, in any case. The note is the name without the parentheses that hold them, as in `backups (Alex's conflicted copy 2026-12-02).md`; without such parentheses the copy belongs to no known note.
 
+`suggest_note_path` never gives a name with these patterns: a title such as
+"What to do with a conflicted copy" becomes `What to do with a
+conflicted-copy.md`, and `.sync-conflict-` in a title becomes
+`-sync-conflict-`, so the new note is read as a note.
+
 A copy is **not read as a note**: it is not a document, is not searched and
 cannot be written. The check reports it as `conflict-copy` (a warning) with
 the note in `related`, and `conflict_copies(path)` lists a note's copies so a

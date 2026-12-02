@@ -774,8 +774,26 @@ fn invisible(c: char) -> bool {
 }
 
 /// A file name from a title: characters that a new name may not have become
-/// `-`, white space is joined, and leading dots and spaces are removed.
+/// `-`, white space is joined, and leading dots and spaces are removed. A
+/// name that a sync tool's conflict copy would have gets a `-` in place of
+/// the space in `conflicted copy` or the dot before `sync-conflict-`, so the
+/// note is read as a note (ADR 0003).
 fn clean_name(title: &str) -> String {
+    let name = clean_name_of(title);
+    if crate::conflict_copy::conflict_copy(&format!("{name}.md")).is_none() {
+        return name;
+    }
+    // ASCII lower case keeps every byte's place, and the space replaced is
+    // ASCII, so the name stays UTF-8.
+    let lower = name.to_ascii_lowercase();
+    let mut bytes = name.into_bytes();
+    for (at, _) in lower.match_indices("conflicted copy") {
+        bytes[at + "conflicted".len()] = b'-';
+    }
+    String::from_utf8_lossy(&bytes).replace(".sync-conflict-", "-sync-conflict-")
+}
+
+fn clean_name_of(title: &str) -> String {
     let replaced: String = title
         .chars()
         .map(|c| {

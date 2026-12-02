@@ -19,6 +19,7 @@ which tools are available, which secrets they get and what needs approval.
 - **Planned exception, after the MVP: Google Workspace administration.** A read-only connector for the Admin SDK Directory and Reports APIs, then narrow approved writes, because an organisation's Google Workspace is a managed target like a device. It uses one OAuth client in each organisation's own project, a token per space and no domain-wide delegation ([ADR 0021](0021-google-sign-in-and-workspace.md#part-2-google-workspace-administration-after-the-mvp)). The content of mail, Drive and Calendar stays out of scope.
 - **Mail, chat, calendars, and collecting or ranking tasks from many services are out of scope.** Users can do that in other tools, then paste a link or describe the work.
 - Optional work summaries can be copied to a tracker. Sending them, or time entries, is not part of the first version ([ADR 0019](0019-work-summaries.md)).
+- **Leyline's own tracker is one more tracker target.** Reports about problems in Leyline go to the tracker and project that the user set locally for them, for example the tracker of the repository they install from, after approval ([ADR 0006](0006-gateway-and-plans.md#help-with-leyline-itself)). There is no default, and shared data cannot set it.
 - Leyline does not copy or synchronise task lists. It keeps only a link to the task being worked on. Publishing follows [ADR 0006](0006-gateway-and-plans.md).
 
 ### Keeping token use low

@@ -39,6 +39,7 @@ terms:
   - {id: right-panel, en: Right panel, pl: Prawy panel, status: in-use}
   - {id: command-palette, en: Command palette, pl: Szybkie otwieranie, status: in-use}
   - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
+  - {id: leyline-help, en: Leyline help, pl: null, status: undecided, candidates: [Pomoc Leyline, Pomoc]}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
   - {id: space-web-store, en: Space web store, pl: null, status: undecided, candidates: [Wspólne dane witryn przestrzeni, Wspólne logowanie przestrzeni]}
@@ -74,9 +75,11 @@ terms:
   - {id: task-tracker, en: Task tracker, pl: Tracker zadań, status: decided}
   - {id: tracker-task, en: Task (in a task tracker), pl: Zadanie w trackerze, status: decided}
   - {id: task-draft, en: Task draft, pl: Szkic dla trackera, status: decided}
+  - {id: report-a-problem, en: Report a problem with Leyline, pl: null, status: undecided, candidates: [Zgłoś problem z Leyline, Zgłoś błąd w Leyline]}
   - {id: publishing, en: Publishing, pl: Publikowanie, status: decided}
   - {id: work-summary, en: Work summary, pl: Podsumowanie pracy, status: decided}
   - {id: gateway, en: Gateway, pl: null, status: not-shown}
+  - {id: navigation-tool, en: Navigation tool, pl: null, status: not-shown}
   - {id: executor, en: Executor, pl: null, status: not-shown}
 
 forbidden:

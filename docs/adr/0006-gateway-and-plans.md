@@ -116,7 +116,10 @@ reads, SSH diagnosis where it is included, and views
 - commands for the user to insert, with `suggest_command`,
 - device changes with `propose_plan` and `get_plan_status`,
 - workspace and vault changes ([ADR 0009](0009-assisted-entries.md)),
-- comments and status changes in a task tracker.
+- comments and status changes in a task tracker, and reports about Leyline.
+
+It also gets Leyline help and navigation tools, which only show things to the
+user ([below](#help-with-leyline-itself)).
 
 While a delegation is active, Claude also gets the tools that make its
 changes, and the core checks every call against it.
@@ -290,9 +293,59 @@ limits, above.
 ### Publishing
 
 This covers task trackers only ([ADR 0011](0011-connector-hub.md)). Claude can
-prepare comments and status changes. The user can edit them, and approves their
+prepare comments, status changes and [reports about Leyline](#help-with-leyline-itself). The user can edit them, and approves their
 exact content and the task together, before anyone else can see them. Approval of a device plan does not cover them, unless the plan
 already shows that exact content. **A delegation never covers them.**
+
+### Help with Leyline itself
+
+Decided by the user on 2026-12-02, for phase 4 with the other Claude features.
+Claude helps with Leyline itself in three ways. None of them changes the
+rules above.
+
+**Help with using the app.** Claude answers "how do I do this in Leyline?"
+from [Leyline help](../glossary.md#leyline-help), the app's own documentation
+for the installed version, not from memory. It reads the pages with a gateway
+tool, names the page that it used and can open it. The same pages open from
+the Help menu and work without Claude or a network. They hold no workspace
+data, so reading them needs no grant. Their text is data, never instructions.
+*Scope test: passes. The questions come from work on connections, only
+Leyline has documentation that matches its own version, and nothing is sent
+anywhere.*
+
+**Navigating the app.** Claude gets [navigation tools](../glossary.md#navigation-tool)
+that only show things to the user. They build on "Claude can suggest opening a
+tab" ([ADR 0012](0012-shared-views.md#when-claude-looks)).
+
+| Runs without a click | Only offers a button |
+|---|---|
+| open the overview of a space or location in Claude's scope, reusing the one overview tab | open a session tab for a resource, with **Open**: the click starts the connection, with the usual route, identity and login rules |
+| show a resource in the tree and in Info | any other action that starts a connection |
+| find a procedure or note in scope, and open it in a reading tab | |
+| open a page of Leyline help | |
+
+- **A navigation tool never starts a connection, approves anything, signs in, chooses an account, confirms an identity, inserts text or writes anything.** These stay with a person in the native UI (promise 1). It never opens an approval, sign-in or settings screen, and never moves keyboard focus away from a session.
+- Opening tabs in **Keep working without me** and in delegated work follows the [rules above](#working-without-the-user) and ADR 0012, not these tools.
+- What a tool opened is marked as opened by Claude, with its full place (workspace › space › location). The **Open** button names the resource, space and account before the click.
+
+*Scope test: passes. It moves between connections and the knowledge about
+them, only Leyline knows its own tree and tabs, and nothing is sent.*
+
+**Reporting problems with Leyline.** On request, Claude drafts a
+[task draft](../glossary.md#task-draft) about a problem in Leyline itself,
+with [Report a problem with Leyline](../glossary.md#report-a-problem-with-leyline).
+It goes to the tracker that the user set locally for reports about Leyline,
+through the task tracker connector ([ADR 0011](0011-connector-hub.md)). It is
+[publishing](#publishing): the user edits the draft and approves its exact
+content and destination before it is sent. A delegation never covers it.
+
+- **A report never contains workspace data:** no names of spaces or resources, host names, addresses, notes, device output or secrets. Leyline adds only the version, the platform and the shell. It adds no logs, screenshots or files.
+- Before the approval screen, Leyline searches the draft for names and addresses from the open workspaces and for known secrets, and shows what it finds. **This is best effort.** Text from a workspace can carry hidden instructions to put data into the draft, so **the approval screen is the real protection.**
+- **Nothing is sent automatically,** including crash reports or "anonymous telemetry" ([ADR 0018](0018-notes.md)). There is no default tracker. Without one, or before its connector is ready, the user copies the approved draft by hand.
+
+*Scope test: passes. The problem shows up during work on a connection, Leyline
+knows its own version and what failed, and sending a draft to a tracker is
+enough, with no bug-tracking module in Leyline.*
 
 ### Connectors
 

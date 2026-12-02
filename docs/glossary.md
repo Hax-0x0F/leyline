@@ -185,6 +185,13 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a separate window or mode with its own data.
 - **ADR:** [0020](adr/0020-main-window.md#reading)
 
+### Leyline help
+
+- **PL:** undecided. Candidates: *Pomoc Leyline*, which matches the EN term, and *Pomoc*, the usual name of the Help menu.
+- **Is:** the app's own documentation for the installed version, opened from the Help menu without Claude or a network. Claude answers questions about Leyline from it.
+- **Is not:** a note, a procedure or a wiki. It holds no workspace data.
+- **ADR:** [0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself)
+
 ## Working on connections
 
 ### Session
@@ -436,10 +443,17 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a task in Leyline. It exists only until it is sent or copied.
 - **ADR:** [0016](adr/0016-current-state-and-history.md#problems-and-tasks)
 
+### Report a problem with Leyline
+
+- **PL:** undecided. Candidates: *Zgłoś problem z Leyline* and *Zgłoś błąd w Leyline*.
+- **Is:** the command that prepares a task draft about a problem in Leyline itself, for the tracker that the user set locally. Claude can draft it, and a person can write it alone. It never contains workspace data.
+- **Is not:** a crash report or telemetry. Nothing is sent without a person's approval.
+- **ADR:** [0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself), [0011](adr/0011-connector-hub.md)
+
 ### Publishing
 
 - **PL:** Publikowanie (decided)
-- **Is:** sending comments or status changes to a task tracker, after a person approves their exact content.
+- **Is:** sending comments, status changes or reports about Leyline to a task tracker, after a person approves their exact content.
 - **Is not:** something a delegation or a device plan covers by itself.
 - **ADR:** [0006](adr/0006-gateway-and-plans.md#publishing)
 
@@ -458,6 +472,13 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is:** Leyline's MCP server for its Claude Code sessions. It gives Claude reads, views and ways to propose, never to approve.
 - **Is not:** a network gateway.
 - **ADR:** [0006](adr/0006-gateway-and-plans.md#channel), [0011](adr/0011-connector-hub.md)
+
+### Navigation tool
+
+- **PL:** not shown
+- **Is:** a gateway tool that only shows things to the user: an overview, a resource, a procedure, a note or a page of Leyline help. Opening a session is only offered with **Open**.
+- **Is not:** a way to start a connection, approve, sign in, choose an account, insert text or write.
+- **ADR:** [0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself), [0012](adr/0012-shared-views.md#when-claude-looks)
 
 ### Executor
 

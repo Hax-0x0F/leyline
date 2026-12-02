@@ -86,6 +86,11 @@ or documentation. Nothing here comes from decompiling.
 | | Device reads and SSH diagnosis | Not found | Phase 4 |
 | | See the open web panel, console and RDP tabs in scope, without sending every frame | Not found | Phase 4, if prototype 10 passes |
 | | Suggest a tab to open | Not found | Phase 4 |
+| | Leyline help in the Help menu, without Claude or a network | Check | Phase 4, also without Claude |
+| | Answer questions about Leyline from Leyline help, naming the page | Not found | Phase 4 ([ADR 0006](adr/0006-gateway-and-plans.md#help-with-leyline-itself)) |
+| | Navigate the app: open overviews, show resources, find procedures and notes; a connection only after the user's click | Not found | Phase 4 |
+| | Draft a report about a problem in Leyline, without workspace data, approved before sending to a tracker set locally | Not found | Phase 4; copied by hand until publishing through the connector is ready |
+| | Crash reports or usage data sent automatically | Not researched | Never |
 | | Watch a console and resume the work | Not found | Phase 4 if prototype 10 passes, otherwise notifications |
 | | Several threads, and research helpers | Not found | Phase 4 with built-in subagents; separate sessions in phase 6 |
 | | Control a web panel or console in an approved plan | Not found | Phase 5 |

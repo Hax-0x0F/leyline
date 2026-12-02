@@ -1,0 +1,31 @@
+S1 PASS: the test server listens only on 127.0.0.1
+B0 PASS: the other session is unlocked and reads the item, before Leyline starts
+B1 PASS: login with the master password through a pipe (--passwordfile /dev/fd/N) gives a session key on stdout only
+B2 PASS: Leyline reads the item by id with the session key in BW_SESSION, not an argument
+B3 PASS: Leyline's login and read leave the other session's folder unchanged, and it still reads
+B4 PASS: after `bw lock`, Leyline's old session key reads nothing
+B5 PASS: Leyline's lock leaves the other session unlocked, its folder unchanged
+B6 PASS: unlock with a wrong password fails once, prints no key, and stays locked
+B7 PASS: unlock through a pipe gives a new key; the old one stays useless
+B8 PASS: Leyline's failed and successful unlocks leave the other session unchanged
+B9 PASS: `bw get item` with an unknown UUID fails
+B10 PASS: `bw get item <UUID>` where no item has that id but one is *named* that UUID: bw returns nothing
+B11 NOTE: a copy of Leyline's folder made while unlocked, with that session key, still reads the item after Leyline locks: the lock only removes the key from Leyline's own file
+B12 PASS: Leyline's `bw logout` works
+B13 PASS: after Leyline logs out, the other session still syncs and reads
+B14 PASS: Leyline logged in as another account cannot read the other account's item, and the other session is unchanged
+B15 PASS: the other session's running `bw serve` answered every request during all of the above
+C1 PASS: control: with one shared folder, another unlock or a lock ends the first session
+P0 PASS: control: the watcher sees a marker in a process's arguments and in its environment
+P1 PASS: no master password, session key or value in any process's arguments, as `ps -axww` shows them
+P2 PASS: no master password or value in the arguments or environment of this user's processes
+P3 NOTE: BW_SESSION in a bw process's environment is readable by processes of the same user (out of scope)
+F1 PASS: no master password, session key or value, plain or base64, in any file under the test folder
+F2 PASS: bw wrote nothing to HOME or TMPDIR: only to BITWARDENCLI_APPDATA_DIR
+F3 NOTE: files in each BITWARDENCLI_APPDATA_DIR: data.json
+L1 PASS: bw's stderr never contains a master password, session key or value
+L2 PASS: only `get`, `create`, `login --raw` and `unlock --raw` print a secret on stdout
+L3 PASS: the server log has no master password, session key or value
+L4 NOT TESTED: the system log (unified logging) and crash reports: not searched
+L5 NOT TESTED: whether another local user can read a bw process's environment: needs a second account
+L6 NOT TESTED: network connections of bw to hosts other than the test server: not observed

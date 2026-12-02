@@ -956,7 +956,7 @@ fn read_current(dir: &OwnedFd, name: &str, limit: u64) -> Result<Current, WriteE
 
 /// Refuses to replace or delete a note that is read-only or locked. A rename
 /// needs only the folder's write permission, so without this a note made
-/// read-only would be replaced silently. The owner's write bit is checked
+/// read-only would be replaced silently. The file owner's write bit is checked
 /// first, so it counts also for a user who could write anyway, such as
 /// root.
 fn may_replace(dir: &OwnedFd, name: &str, mode: Mode, locked: bool) -> Result<(), WriteError> {

@@ -18,10 +18,15 @@ uvx --quiet ruff@0.17.6 check .
 uvx --quiet ruff@0.17.6 format --check .
 step "Spelling"
 uvx --quiet codespell@2.4.3
+# codespell skips hidden folders, so check the project skills by name.
+git ls-files -z --cached --others --exclude-standard -- .claude/skills |
+  xargs -0 uvx --quiet codespell@2.4.3 --check-hidden
 step "Neutrality, boundaries and links"
 uv run --quiet scripts/test_check_repo.py
 uv run --quiet scripts/check_repo.py
-step "Optional HIG download"
+step "Project skills and the optional HIG download"
+uv run --quiet scripts/test_check_skills.py
+uv run --quiet scripts/check_skills.py
 uv run --quiet scripts/test_fetch_apple_hig.py
 step "Schema examples"
 uv run --quiet scripts/validate_schema.py

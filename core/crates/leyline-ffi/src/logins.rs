@@ -52,8 +52,9 @@ const HELPER_CHANNEL: TargetId = TargetId::from_digest([0x48; 32]);
 const HELPER_DEADLINE: Duration = Duration::from_mins(2);
 
 /// The platform keychain, which the shell implements: the Keychain on
-/// macOS (decided on 2026-12-02, O10). It stores one item per workspace and
-/// location; the core gives the service, account and label.
+/// macOS (decided on 2026-12-02, O10). It stores one item per location, and
+/// one per workspace id naming where it was last opened; the core gives the
+/// service, account and label.
 #[uniffi::export(with_foreign)]
 pub trait KeychainStore: Send + Sync {
     /// The item's bytes, or `None` if there is none.
@@ -304,6 +305,17 @@ pub enum LoginStep {
         /// The attempt.
         token: u64,
     },
+}
+
+/// Where a workspace was, as local state names it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PlaceInfo {
+    /// The workspace id from `leyline.yml`.
+    pub id: String,
+    /// `folder`, `git` or `archive`.
+    pub mode: String,
+    /// Where this computer opened it.
+    pub location: String,
 }
 
 /// A vault's status for the shell.
@@ -1117,6 +1129,25 @@ impl Logins {
                 unlocked: self.vaults.status(id) == VaultStatus::Unlocked,
             })
             .collect()
+    }
+
+    /// Set when this load carried local state over from another place: the
+    /// workspace id or mode changed (for example after a pull), or the
+    /// folder moved. Emergency marks, stops, choices and mappings were
+    /// kept; every binding was dropped, so each use asks a person again.
+    /// The shell says so once.
+    pub fn carried_over_from(&self) -> Option<PlaceInfo> {
+        let state = self.lock();
+        state.opened.carried_from.as_ref().map(|from| PlaceInfo {
+            id: from.id.0.clone(),
+            mode: match from.mode {
+                WorkspaceMode::Folder => "folder",
+                WorkspaceMode::Git => "git",
+                WorkspaceMode::Archive => "archive",
+            }
+            .to_owned(),
+            location: from.location.clone(),
+        })
     }
 
     /// Emergency marks that shared data dropped, waiting for a person.

@@ -368,6 +368,24 @@ impl World {
         self.observed = opened.observed;
     }
 
+    /// Like `reload`, with the workspace at `place`: its id or mode
+    /// changed, or it moved. Returns where the state was carried from.
+    pub fn reload_at(
+        &mut self,
+        workspace: Workspace,
+        place: &WorkspacePlace,
+    ) -> Option<WorkspacePlace> {
+        self.version = save_local_state(&mut self.store, &self.local, self.version).expect("save");
+        self.generation += 1;
+        let opened =
+            open_for_logins(&mut self.store, &workspace, place, self.generation).expect("open");
+        self.workspace = workspace;
+        self.local = opened.local;
+        self.version = opened.version;
+        self.observed = opened.observed;
+        opened.carried_from
+    }
+
     pub fn resource(&self, name: &str) -> ResolvedResource {
         resource(&self.workspace, name)
     }
@@ -396,7 +414,7 @@ impl World {
         purpose: Purpose,
         connection: ConnectionId,
     ) -> Next {
-        let place = place();
+        let place = self.local.workspace.clone();
         let request = Request {
             resource,
             access,

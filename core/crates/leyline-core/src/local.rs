@@ -11,6 +11,17 @@
 //! The core does no keychain I/O itself. It encodes and decodes the state,
 //! and reads and writes the bytes through a [`LocalStateStore`] that the
 //! shell supplies, so the core does not depend on a platform.
+//!
+//! **Where the state is kept never depends on shared data.** The keychain
+//! item is named by the location only, which the person chose on this
+//! computer. The workspace id and mode, which shared data can change, are
+//! inside the state. If they changed, or the folder moved (found through a
+//! second item that names where each workspace id was last opened), the
+//! state is carried over: emergency marks, stops, choices and mappings
+//! stay, and every binding is dropped, because each names the old place.
+//! So nothing is used automatically until a person confirms it again, and
+//! a pull that changes the workspace id can never start from an empty
+//! state (review B1, decided on 2026-12-02).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -393,6 +404,25 @@ impl LocalState {
     /// replaced by an empty one, because an empty one would forget stops,
     /// bindings and emergency marks.
     pub fn decode(bytes: &[u8], expected: &WorkspacePlace) -> Result<LocalState, LocalStateError> {
+        let state = LocalState::decode_stored(bytes)?;
+        if state.workspace != *expected {
+            return Err(LocalStateError::OtherWorkspace);
+        }
+        Ok(state)
+    }
+
+    /// The same state for the workspace at `place`: every binding is
+    /// dropped, since each names the old place; emergency marks, stops,
+    /// choices and mappings stay.
+    #[must_use]
+    pub fn carried_to(mut self, place: &WorkspacePlace) -> LocalState {
+        self.workspace = place.clone();
+        self.bindings.clear();
+        self
+    }
+
+    /// Reads a stored state for whatever place it names.
+    fn decode_stored(bytes: &[u8]) -> Result<LocalState, LocalStateError> {
         if bytes.len() > MAX_LOCAL_STATE {
             return Err(LocalStateError::TooLarge);
         }
@@ -413,9 +443,6 @@ impl LocalState {
             .map_err(|_| LocalStateError::Damaged)?;
         if state.to_stored_value() != value {
             return Err(LocalStateError::Damaged);
-        }
-        if state.workspace != *expected {
-            return Err(LocalStateError::OtherWorkspace);
         }
         if state
             .bindings
@@ -484,46 +511,69 @@ impl std::error::Error for LocalStateError {}
 pub struct StoreKey {
     /// The keychain service: always [`StoreKey::SERVICE`].
     pub service: &'static str,
-    /// The account: a digest of the workspace id, mode and location, so
-    /// each place has its own item and no path is used as a name.
+    /// The account: a digest of the location only, so shared data can
+    /// never move the state to another item, and no path is used as a
+    /// name.
     pub account: String,
     /// A label for people who look at the keychain.
     pub label: String,
+}
+
+fn digest_hex(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(LOCAL_STATE_FORMAT.as_bytes());
+    for part in parts {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
+    let digest: [u8; 32] = hash.finalize().into();
+    digest
+        .iter()
+        .fold(String::with_capacity(64), |mut text, byte| {
+            let _ = write!(text, "{byte:02x}");
+            text
+        })
 }
 
 impl StoreKey {
     /// The keychain service of every local state item.
     pub const SERVICE: &'static str = "Leyline local state";
 
-    /// The key for a workspace as this computer opened it.
+    /// The key for the workspace this computer opened at `place`: by its
+    /// location only. The id and mode are inside the state.
     #[must_use]
     pub fn for_place(place: &WorkspacePlace) -> StoreKey {
-        let mut hash = Sha256::new();
-        hash.update(LOCAL_STATE_FORMAT.as_bytes());
-        for part in [place.id.as_str(), mode_name(place), place.location.as_str()] {
-            hash.update((part.len() as u64).to_be_bytes());
-            hash.update(part.as_bytes());
-        }
-        let digest: [u8; 32] = hash.finalize().into();
-        let account = digest
-            .iter()
-            .fold(String::with_capacity(64), |mut text, byte| {
-                let _ = write!(text, "{byte:02x}");
-                text
-            });
+        StoreKey::for_location(&place.location)
+    }
+
+    /// The key for the state of the workspace opened at `location`.
+    #[must_use]
+    pub fn for_location(location: &str) -> StoreKey {
         StoreKey {
             service: StoreKey::SERVICE,
-            account,
-            label: format!("Leyline: workspace {} at {}", place.id, place.location),
+            account: digest_hex(&["location", location]),
+            label: format!("Leyline: local state for the workspace at {location}"),
         }
     }
-}
 
-fn mode_name(place: &WorkspacePlace) -> &'static str {
-    match place.mode {
-        crate::binding::WorkspaceMode::Folder => "folder",
-        crate::binding::WorkspaceMode::Git => "git",
-        crate::binding::WorkspaceMode::Archive => "archive",
+    /// The key of the item that names where workspace `id` was last
+    /// opened, so a moved folder finds its state.
+    #[must_use]
+    pub fn for_workspace_id(id: &Id) -> StoreKey {
+        StoreKey {
+            service: StoreKey::SERVICE,
+            account: digest_hex(&["workspace id", id.as_str()]),
+            label: format!("Leyline: where workspace {id} was last opened"),
+        }
+    }
+
+    /// The key of a state item named by its account.
+    fn of_account(account: String) -> StoreKey {
+        StoreKey {
+            service: StoreKey::SERVICE,
+            label: String::new(),
+            account,
+        }
     }
 }
 
@@ -587,6 +637,19 @@ pub enum Loaded {
         /// What was stored when it was read.
         version: StoredVersion,
     },
+    /// The stored state belonged to the workspace as it was before: its
+    /// id or mode changed (a pull, or a `.git` folder added or removed), or
+    /// it was opened at another location. The state is carried over with
+    /// [`LocalState::carried_to`]: limits stay and every binding is
+    /// dropped. **Save it before using it**, so the next load finds it here.
+    CarriedOver {
+        /// The carried state, for the place now.
+        state: Box<LocalState>,
+        /// The place it belonged to.
+        from: WorkspacePlace,
+        /// What is stored now under this place's key.
+        version: StoredVersion,
+    },
     /// The stored state could not be used. **Callers must not act as if it
     /// were empty**: nothing may be done automatically, because its stops,
     /// bindings and emergency marks are unknown. It is never overwritten.
@@ -594,23 +657,76 @@ pub enum Loaded {
 }
 
 /// Loads the local state of `place` from `store`.
+///
+/// The item at `place`'s location is used whatever workspace id or mode it
+/// names; if they differ, it is carried over. With no item at the location,
+/// the item where the same workspace id was last opened is carried over (a
+/// moved folder). Only when neither exists is the state new and empty.
 #[must_use]
 pub fn load_local_state(store: &dyn LocalStateStore, place: &WorkspacePlace) -> Loaded {
     let key = StoreKey::for_place(place);
     match store.load(&key) {
         Err(error) => Loaded::Unreadable(LocalStateError::Store(error)),
-        Ok(None) => Loaded::Ready {
-            state: Box::new(LocalState::new(place.clone())),
-            version: StoredVersion::Absent,
-        },
-        Ok(Some(bytes)) => match LocalState::decode(&bytes, place) {
-            Ok(state) => Loaded::Ready {
+        Ok(Some(bytes)) => match LocalState::decode_stored(&bytes) {
+            Ok(state) if state.workspace == *place => Loaded::Ready {
                 state: Box::new(state),
+                version: StoredVersion::of(Some(&bytes)),
+            },
+            Ok(state) => Loaded::CarriedOver {
+                from: state.workspace.clone(),
+                state: Box::new(state.carried_to(place)),
                 version: StoredVersion::of(Some(&bytes)),
             },
             Err(error) => Loaded::Unreadable(error),
         },
+        Ok(None) => match moved_state(store, place, &key) {
+            Ok(Some(state)) => Loaded::CarriedOver {
+                from: state.workspace.clone(),
+                state: Box::new(state.carried_to(place)),
+                version: StoredVersion::Absent,
+            },
+            Ok(None) => Loaded::Ready {
+                state: Box::new(LocalState::new(place.clone())),
+                version: StoredVersion::Absent,
+            },
+            Err(error) => Loaded::Unreadable(error),
+        },
     }
+}
+
+/// The state of the same workspace id at the location where it was last
+/// opened, if that is another one and still holds it.
+///
+/// # Errors
+///
+/// If the items cannot be read or are damaged: then nothing is known, and
+/// the state must not be taken as new.
+fn moved_state(
+    store: &dyn LocalStateStore,
+    place: &WorkspacePlace,
+    key: &StoreKey,
+) -> Result<Option<LocalState>, LocalStateError> {
+    let Some(account) = store
+        .load(&StoreKey::for_workspace_id(&place.id))
+        .map_err(LocalStateError::Store)?
+    else {
+        return Ok(None);
+    };
+    let account = String::from_utf8(account).map_err(|_| LocalStateError::Damaged)?;
+    if account.len() != 64 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(LocalStateError::Damaged);
+    }
+    if account == key.account {
+        return Ok(None);
+    }
+    let Some(bytes) = store
+        .load(&StoreKey::of_account(account))
+        .map_err(LocalStateError::Store)?
+    else {
+        return Ok(None);
+    };
+    let state = LocalState::decode_stored(&bytes)?;
+    Ok((state.workspace.id == place.id).then_some(state))
 }
 
 /// Saves `state` if the stored item is still the `version` it was loaded
@@ -635,6 +751,13 @@ pub fn save_local_state(
     }
     let bytes = state.encode();
     store.save(&key, &bytes).map_err(LocalStateError::Store)?;
+    // Where this workspace id was last opened, so a moved folder finds its
+    // state. If this fails, the state is saved; a later move would then
+    // start without it (the threat model names this limit).
+    let _ = store.save(
+        &StoreKey::for_workspace_id(&state.workspace.id),
+        key.account.as_bytes(),
+    );
     Ok(StoredVersion::of(Some(&bytes)))
 }
 

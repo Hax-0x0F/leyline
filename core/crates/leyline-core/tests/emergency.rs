@@ -56,10 +56,22 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 fn with_emerg(entries: &str) -> Copy {
+    with_emerg_in(entries, None)
+}
+
+/// Like `with_emerg`, and with another workspace id in `leyline.yml` if
+/// `id` is given, as a pull could make it.
+fn with_emerg_in(entries: &str, id: Option<&str>) -> Copy {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/logins");
     copy_tree(&source, dir.path());
     fs::write(dir.path().join(EMERG), format!("{HEAD}{entries}")).expect("write");
+    if let Some(id) = id {
+        let file = dir.path().join("leyline.yml");
+        let text = fs::read_to_string(&file).expect("read");
+        let text = text.replace("eeeeeeee-0005-4000-8000-000000000001", id);
+        fs::write(file, text).expect("write");
+    }
     let workspace = Workspace::open(dir.path(), &Limits::default()).expect("open");
     let report = workspace.check();
     assert!(report.problems.is_empty(), "{:#?}", report.problems);
@@ -359,4 +371,120 @@ fn a_removed_resource_is_a_pending_removal() {
     ));
     assert!(w.local.emergency.accounts.is_empty());
     assert!(!w.local.emergency.needs_rechoice.is_empty());
+}
+
+// --- A changed workspace id, mode or location (review B1)
+
+const NEW_ID: &str = "eeeeeeee-0005-4000-8000-0000000000b1";
+
+fn unmarked_with_id(id: &str) -> Copy {
+    with_emerg_in(
+        &format!("  - id: break-glass\n    protocol: ssh\n{ROOT_LOGIN}"),
+        Some(id),
+    )
+}
+
+#[test]
+fn a_pull_that_changes_the_workspace_id_keeps_the_limits() {
+    // The reviewer's scenario: the mark is remembered, then one pull
+    // removes it and changes the workspace id. The state must not start
+    // empty: the limits, stops and needs-rechoice records stay, and every
+    // binding is dropped, so nothing is used without a person.
+    let mut w = World::alice();
+    let ssh = entry(&w, "ssh");
+    w.local.stop(ssh.clone());
+    assert!(matches!(
+        w.next_confirmed("srv-personal", "ssh", connect()),
+        Next::Ready(_)
+    ));
+    assert!(!w.local.bindings.is_empty());
+    let mut changed = place();
+    changed.id = support::id(NEW_ID);
+    let from = w.reload_at(unmarked_with_id(NEW_ID).workspace, &changed);
+    assert_eq!(from, Some(place()));
+    assert_eq!(w.local.workspace, changed);
+    assert!(
+        w.local
+            .emergency
+            .entries
+            .contains(&entry(&w, "break-glass"))
+    );
+    assert!(w.local.is_stopped(&ssh));
+    assert!(w.local.bindings.is_empty(), "bindings name the old place");
+    assert_never_automatic(&w.next("srv-emerg", "break-glass", connect()));
+    assert_never_automatic(&w.next("srv-emerg", "break-glass", Caller::Reconnect));
+    // A person's connect elsewhere asks again: the binding was dropped.
+    assert!(matches!(
+        w.next("srv-personal", "ssh", connect()),
+        Next::Confirm { .. }
+    ));
+    // Saved at once under the same item: a later load is ready, with the
+    // limits.
+    let stored = w
+        .store
+        .load(&StoreKey::for_place(&changed))
+        .expect("load")
+        .expect("saved");
+    let state = LocalState::decode(&stored, &changed).expect("decode");
+    assert!(state.emergency.entries.contains(&entry(&w, "break-glass")));
+}
+
+#[test]
+fn a_mode_change_keeps_the_limits() {
+    let mut w = World::alice();
+    let mut git = place();
+    git.mode = leyline_core::WorkspaceMode::Git;
+    let from = w.reload_at(unmarked().workspace, &git);
+    assert_eq!(from, Some(place()));
+    assert_never_automatic(&w.next("srv-emerg", "break-glass", connect()));
+}
+
+#[test]
+fn a_moved_folder_keeps_the_limits() {
+    let mut w = World::alice();
+    let mut moved_to = place();
+    moved_to.location = "/synthetic/workspaces/moved".to_owned();
+    let from = w.reload_at(unmarked().workspace, &moved_to);
+    assert_eq!(from, Some(place()));
+    assert_eq!(w.local.workspace, moved_to);
+    assert_never_automatic(&w.next("srv-emerg", "break-glass", connect()));
+    // Opened again where it is now: ready, nothing carried.
+    let again = open_for_logins(&mut w.store, &w.workspace, &moved_to, 9).expect("open");
+    assert_eq!(again.carried_from, None);
+    assert!(
+        again
+            .local
+            .emergency
+            .entries
+            .contains(&entry(&w, "break-glass"))
+    );
+}
+
+#[test]
+fn a_moved_folder_whose_id_also_changed_starts_empty() {
+    // The limit the threat model names: with both the location and the id
+    // changed before it is opened again, nothing ties the two together.
+    let mut w = World::alice();
+    let mut elsewhere = place();
+    elsewhere.location = "/synthetic/workspaces/elsewhere".to_owned();
+    elsewhere.id = support::id(NEW_ID);
+    let from = w.reload_at(unmarked_with_id(NEW_ID).workspace, &elsewhere);
+    assert_eq!(from, None);
+    assert!(w.local.emergency.entries.is_empty());
+}
+
+#[test]
+fn an_unreadable_record_of_a_moved_workspace_is_unknown_never_empty() {
+    let w = World::alice();
+    let mut store = w.store.clone();
+    store.put(
+        &StoreKey::for_workspace_id(&place().id),
+        b"not an item name".to_vec(),
+    );
+    let mut moved_to = place();
+    moved_to.location = "/synthetic/workspaces/moved".to_owned();
+    assert!(matches!(
+        open_for_logins(&mut store, &w.workspace, &moved_to, 2),
+        Err(OpenError::Unreadable(_))
+    ));
 }

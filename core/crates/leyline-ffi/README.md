@@ -124,6 +124,7 @@ vault helper and the `bw` program. Every vault starts locked.
 | `set_auto_lock_minutes(minutes)` | the idle time of vaults and typed passwords, a local app setting of 1 to 240 minutes (15 by default); other values are refused, also by `open_logins` |
 | `vault_statuses()` | which vaults are mapped and unlocked |
 | `pending_emergency_changes()`, `confirm_emergency_change(change)` | emergency marks that shared data dropped, waiting for a person |
+| `carried_over_from()` | the earlier id, mode and location when local state was carried over because the workspace id or mode changed or the folder moved: limits were kept and every binding dropped, so the shell tells the person why each use asks again |
 | `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
 
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
@@ -136,4 +137,6 @@ vault helper and the `bw` program. Every vault starts locked.
 Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
 ready, also after loading again; a token used twice or from an earlier load
 is refused; no value in any result; emergency access refused for auto;
+local state carried over after a mode change, without bindings and with its
+limits; locking during an unlock that never ends;
 vaults start locked, and unlock failures (no helper, no mapping); the idle time refused outside 1 to 240 minutes.

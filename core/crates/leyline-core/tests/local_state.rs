@@ -395,13 +395,37 @@ fn a_state_belongs_to_one_workspace_and_location() {
 }
 
 #[test]
-fn each_place_has_its_own_item() {
-    let places = [
-        place(),
-        WorkspacePlace {
-            location: "/synthetic/workspaces/copy".to_owned(),
-            ..place()
-        },
+fn each_location_has_its_own_item_named_without_shared_data() {
+    let other_location = WorkspacePlace {
+        location: "/synthetic/workspaces/copy".to_owned(),
+        ..place()
+    };
+    let mut store = MemoryStore::new();
+    for p in [place(), other_location.clone()] {
+        let key = StoreKey::for_place(&p);
+        assert_eq!(key.service, StoreKey::SERVICE);
+        assert_eq!(key.account.len(), 64);
+        assert!(key.account.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(key.label.contains(&p.location));
+        // No path is used as the item's name.
+        assert!(!key.account.contains('/'));
+        let mut state = LocalState::new(p.clone());
+        state.stop(entry("11111111-1111-4111-8111-111111111111", "ssh"));
+        let version = match load_local_state(&store, &p) {
+            Loaded::Ready { version, .. } | Loaded::CarriedOver { version, .. } => version,
+            Loaded::Unreadable(e) => panic!("{e}"),
+        };
+        save_local_state(&mut store, &state, version).expect("saved");
+    }
+    // Two state items, and one item naming where the id was last opened.
+    assert_eq!(store.len(), 3);
+    assert_ne!(
+        StoreKey::for_place(&place()),
+        StoreKey::for_place(&other_location)
+    );
+    // Shared data cannot move the state to another item: the id and mode
+    // do not name it (review B1).
+    for changed in [
         WorkspacePlace {
             mode: WorkspaceMode::Folder,
             ..place()
@@ -410,32 +434,81 @@ fn each_place_has_its_own_item() {
             id: id("5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b02"),
             ..place()
         },
-    ];
+    ] {
+        assert_eq!(StoreKey::for_place(&changed), StoreKey::for_place(&place()));
+    }
+    assert_ne!(
+        StoreKey::for_workspace_id(&place().id).account,
+        StoreKey::for_place(&place()).account
+    );
+}
+
+#[test]
+fn a_changed_id_or_mode_carries_the_state_over_without_bindings() {
     let mut store = MemoryStore::new();
-    for p in &places {
-        let key = StoreKey::for_place(p);
-        assert_eq!(key.service, StoreKey::SERVICE);
-        assert_eq!(key.account.len(), 64);
-        assert!(key.account.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert!(key.label.contains(p.id.as_str()));
-        // No path is used as the item's name.
-        assert!(!key.account.contains('/'));
-        let mut state = LocalState::new(p.clone());
-        state.stop(entry("11111111-1111-4111-8111-111111111111", "ssh"));
-        save_local_state(&mut store, &state, StoredVersion::Absent).expect("saved");
+    save_local_state(&mut store, &alice(), StoredVersion::Absent).expect("saved");
+    for changed in [
+        WorkspacePlace {
+            mode: WorkspaceMode::Folder,
+            ..place()
+        },
+        WorkspacePlace {
+            id: id("5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b02"),
+            ..place()
+        },
+    ] {
+        let Loaded::CarriedOver {
+            state,
+            from,
+            version,
+        } = load_local_state(&store, &changed)
+        else {
+            panic!("carried over");
+        };
+        assert_eq!(from, place());
+        assert_eq!(state.workspace, changed);
+        assert!(state.bindings.is_empty());
+        let before = alice();
+        assert_eq!(state.emergency, before.emergency);
+        assert_eq!(state.stopped, before.stopped);
+        assert_eq!(state.login_slots, before.login_slots);
+        assert_eq!(state.choices, before.choices);
+        assert_ne!(version, StoredVersion::Absent);
     }
-    assert_eq!(store.len(), places.len());
-    // A copy with the same workspace id starts with its own, empty state.
-    let mut fresh = MemoryStore::new();
-    save_local_state(&mut fresh, &alice(), StoredVersion::Absent).expect("saved");
-    match load_local_state(&fresh, &places[1]) {
-        Loaded::Ready { state, version } => {
-            assert_eq!(version, StoredVersion::Absent);
-            assert!(state.bindings.is_empty());
-            assert!(state.choices.is_empty());
+}
+
+#[test]
+fn a_moved_location_finds_the_state_of_its_workspace_id() {
+    let mut store = MemoryStore::new();
+    save_local_state(&mut store, &alice(), StoredVersion::Absent).expect("saved");
+    let moved = WorkspacePlace {
+        location: "/synthetic/workspaces/moved".to_owned(),
+        ..place()
+    };
+    let Loaded::CarriedOver {
+        state,
+        from,
+        version,
+    } = load_local_state(&store, &moved)
+    else {
+        panic!("carried over");
+    };
+    assert_eq!(from, place());
+    assert_eq!(version, StoredVersion::Absent);
+    assert_eq!(state.workspace, moved);
+    assert_eq!(state.emergency, alice().emergency);
+    // Another workspace id at a new location starts empty.
+    let other = WorkspacePlace {
+        id: id("5e0c1d2a-7b3f-4c1e-9a55-0d2e4f6a8b02"),
+        ..moved
+    };
+    assert!(matches!(
+        load_local_state(&store, &other),
+        Loaded::Ready {
+            version: StoredVersion::Absent,
+            ..
         }
-        Loaded::Unreadable(error) => panic!("{error}"),
-    }
+    ));
 }
 
 #[test]

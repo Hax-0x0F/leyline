@@ -266,6 +266,14 @@ here is built yet.
 - **A typed password** is passed from the shell to the core at once, and the shell clears what it can. The core holds it in memory only. This is best effort, and the [threat model](../threat-model.md) says so.
 - **For development:** tests use small synthetic KDBX files committed with obviously fake passwords and how to make them again. `zlib-rs`, which keepass-rs needs, is allowed as a single crate exception under the Zlib licence, with the reason next to it.
 
+## Decided on 2026-12-02, after the review of the core's secrets
+
+The coordinator decided these while fixing the findings of an independent
+review of the core's secrets. They are built. The maintainer may revisit
+them.
+
+- **Local state is found by its location, never by shared data.** The keychain item is named by where this computer opened the workspace, which the person chose. The workspace id and mode, which a pull can change, are kept inside the state. If they changed, or the folder moved (a second item names where each workspace id was last opened), the state is carried over: emergency marks, stops, choices and mappings stay, and **every binding is dropped**, because each names the old place. Nothing is then used without a person confirming it again, and the shell says why. Without this, a pull that changed the workspace id started from an empty state and lost the emergency limits that [Emergency access](#emergency-access) promises. Treating a changed identity as unreadable until a person confirms was also possible; carrying over was chosen because it keeps every limit without blocking work, and dropping the bindings already makes a person confirm each use. **A limit remains:** if the folder moves and the id changes before Leyline opens it again, nothing ties the two together, and the workspace starts empty, as on a computer that never saw the mark.
+
 ## Consequences
 
 A shared account does not show in the device's log who used it. Personal keys

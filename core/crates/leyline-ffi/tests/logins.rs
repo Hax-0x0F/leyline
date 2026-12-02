@@ -316,3 +316,63 @@ fn locking_never_waits_for_an_unlock_in_progress() {
     assert!(took < std::time::Duration::from_secs(5), "{took:?}");
     assert!(logins.vault_statuses().iter().all(|v| !v.unlocked));
 }
+
+#[test]
+fn a_changed_workspace_mode_carries_local_state_over_without_bindings() {
+    // Review B1: local state is found by location, never by what shared
+    // data can change. A changed id or mode keeps the limits and drops the
+    // bindings, and the shell is told.
+    let store = keychain();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    assert_eq!(logins.carried_over_from(), None);
+    let LoginStep::Confirm { token, .. } = logins.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    ) else {
+        panic!("expected a confirmation");
+    };
+    logins.confirm_binding(token).expect("confirm");
+    // The stored state now names the other mode, as if `.git` had been
+    // added or removed since.
+    let key = leyline_core::StoreKey::for_location(LOCATION);
+    let bytes = store.0.lock().expect("lock").get(&key.account).cloned();
+    let mut text = String::from_utf8(bytes.expect("stored")).expect("utf8");
+    let (found, other) = if text.contains("\"mode\":\"git\"") {
+        ("\"mode\":\"git\"", "\"mode\":\"folder\"")
+    } else {
+        ("\"mode\":\"folder\"", "\"mode\":\"git\"")
+    };
+    text = text.replace(found, other);
+    store
+        .0
+        .lock()
+        .expect("lock")
+        .insert(key.account, text.into_bytes());
+    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
+    let from = again.carried_over_from().expect("carried over");
+    assert_eq!(from.location, LOCATION);
+    assert_eq!(from.id, "eeeeeeee-0005-4000-8000-000000000001");
+    assert!(matches!(
+        again.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            1,
+            target("192.0.2.12"),
+        ),
+        LoginStep::Confirm { .. }
+    ));
+    assert_eq!(
+        again.connect(
+            "spaces/lab/resources/srv-emerg.yml".to_owned(),
+            "break-glass".to_owned(),
+            1,
+            target("192.0.2.21"),
+        ),
+        LoginStep::Refused {
+            reason: "emergency-never-automatic".to_owned()
+        }
+    );
+}

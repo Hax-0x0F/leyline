@@ -105,6 +105,10 @@ pub struct Opened {
     pub version: StoredVersion,
     /// The proof the choice of logins needs.
     pub observed: Observed,
+    /// The place the state was carried over from, when the workspace's id
+    /// or mode changed or it moved: every binding was dropped, and the
+    /// shell tells the person why each use asks again.
+    pub carried_from: Option<WorkspacePlace>,
 }
 
 /// Loads the local state of `place`, adds the emergency marks of
@@ -121,8 +125,17 @@ pub fn open_for_logins(
     place: &WorkspacePlace,
     generation: u64,
 ) -> Result<Opened, OpenError> {
-    let (mut local, version) = match load_local_state(store, place) {
-        Loaded::Ready { state, version } => (*state, version),
+    let (mut local, version, carried_from) = match load_local_state(store, place) {
+        Loaded::Ready { state, version } => (*state, version, None),
+        // Saved at once, so the limits it carries are kept here from now on.
+        Loaded::CarriedOver {
+            state,
+            from,
+            version,
+        } => {
+            let version = save_local_state(store, &state, version).map_err(OpenError::NotSaved)?;
+            (*state, version, Some(from))
+        }
         Loaded::Unreadable(e) => return Err(OpenError::Unreadable(e)),
     };
     let (observed, version) =
@@ -131,6 +144,7 @@ pub fn open_for_logins(
         local,
         version,
         observed,
+        carried_from,
     })
 }
 

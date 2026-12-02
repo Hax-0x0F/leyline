@@ -1,7 +1,8 @@
 # Prototype 3: design for two devices with the same address
 
-A design for [prototype 3](../../docs/prototypes.md). **Nothing here has been
-built or run.** "Expected" never means "observed". Facts come from the
+A design for [prototype 3](../../docs/prototypes.md). **Only step 1 of the
+[build order](#build-order) has been built and run**, on 2026-12-02
+([results](../../labs/chr/README.md#current-version)). Nothing else here has. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
 
@@ -31,7 +32,7 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 | D1 | Gateway design | **Guest (A).** It does not depend on what SELinux allows containers to do, and it can also run NetBird |
 | D2 | Where the code goes | **A mode of `labs/chr`**, with one lock, marker and cleanup. A separate kit conflicts with the lab's ownership checks ([safety](#safety-and-cleanup)) |
 | D3 | Weaker boundary between the sites in this mode | **Accept, with the new checks.** The default mode keeps its two namespaces |
-| D4 | Guest system | **Alpine 3.24 with its packaged kernel, pinned**, if step 1 finds the needed features. The lab already uses Alpine. Whether it has a suitable long-term kernel is unverified |
+| D4 | Guest system | **Alpine 3.24 with its packaged kernel, pinned**, if step 1 finds the needed features. The lab already uses Alpine. Step 1 found the long-term kernel 6.18.66 with WireGuard, TUN, namespaces and nftables on 2026-12-02 ([results](../../labs/chr/README.md#current-version)) |
 | D5 | Memory | **At most 3 GiB for WireGuard.** For NetBird, at most 4.5 GiB and at least 7 GiB available, after measuring |
 | D6 | NetBird | **Server probe first, then decide.** Running offline and its memory use are unverified |
 | D7 | NetBird version | **Pin 0.84.1 by digest, or a newer release chosen at build time.** No long-term channel was found, and 0.84.1 came out on the day of this check |
@@ -41,7 +42,7 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 | D11 | Wording in the ADRs and prototype 3 | Review the [problems found](#problems-found-in-other-documents) |
 
 **Decided on 2026-12-01:** D1 to D4, the WireGuard limit in D5, and D8, all as
-recommended. D4 still depends on step 1. The NetBird limit in D5, D6, D7, D9
+recommended. D4 depended on step 1, which found the needed features on 2026-12-02. Confirming D4 is for the user. The NetBird limit in D5, D6, D7, D9
 and D10 are still open. For D11, the changes are in the ADRs, which are
 still proposals. **No decision here is consent to build, download or run
 anything on a host.**
@@ -508,7 +509,7 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | Step | Work | Passes when | Needs |
 |---|---|---|---|
 | 0 | Decide D1 to D4, the WireGuard limits in D5, and D8 | the decisions are recorded, including any proposal they rely on | review only |
-| 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
+| 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables. **Passed on 2026-12-02** ([results](../../labs/chr/README.md#current-version)) | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
 | 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
 | 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass | **new consent:** router restarts and the internet and LAN-address tests on the host |
 | 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer | **new consent:** run on the host. No new download or host right |
@@ -558,7 +559,7 @@ how that version is built. It is not a stable interface or a test result.
 | Linux manual pages: [`ip-route(8)`](https://man7.org/linux/man-pages/man8/ip-route.8.html), [`ip-rule(8)`](https://man7.org/linux/man-pages/man8/ip-rule.8.html), [`rtnetlink(7)`](https://man7.org/linux/man-pages/man7/rtnetlink.7.html), [`socket(7)`](https://man7.org/linux/man-pages/man7/socket.7.html) | current pages; only selected passages of `ip-route`, `ip-rule` and `socket` were read (`route get`, rule selectors, `SO_BINDTODEVICE`). `rtnetlink(7)` was only downloaded. Permissions need a test on the chosen version |
 | Podman: [`run`](https://docs.podman.io/en/latest/markdown/podman-run.1.html), [`rm`](https://docs.podman.io/en/latest/markdown/podman-rm.1.html) | `latest`, not matched to the lab's Podman 6.2.0. Namespace sharing and dependent containers |
 | SELinux: [container policy source](https://github.com/containers/container-selinux) | module 2.251.0 on `main`. The policy on the lab's host was not read |
-| Alpine packages: [`wireguard-tools-wg`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/wireguard-tools-wg), [`iproute2-minimal`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/iproute2-minimal) | Alpine 3.24: 1.0.20260223-r0 (GPL-2.0-only) and 7.0.0-r0 (GPL-2.0-or-later). The kernel package and other guest packages were not checked |
+| Alpine packages: [`wireguard-tools-wg`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/wireguard-tools-wg), [`iproute2-minimal`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/iproute2-minimal) | Alpine 3.24: 1.0.20260223-r0 (GPL-2.0-only) and 7.0.0-r0 (GPL-2.0-or-later). The kernel package and other guest packages were not checked here. The build record of 2026-12-02 lists them all with their licences ([results](../../labs/chr/README.md#current-version)) |
 | NetBird self-hosting: [quickstart](https://docs.netbird.io/selfhosted/selfhosted-quickstart), [setup API](https://docs.netbird.io/selfhosted/automated-setup), [GeoLite](https://docs.netbird.io/selfhosted/geo-support), [example configuration](https://github.com/netbirdio/netbird/blob/v0.84.1/combined/config.yaml.example) | the configuration is 0.84.1. Server parts, needs and downloads |
 | NetBird client: [CLI](https://docs.netbird.io/get-started/cli), [environment variables](https://docs.netbird.io/client/environment-variables), [gRPC socket](https://docs.netbird.io/client/grpc-socket), [profile ownership](https://docs.netbird.io/client/profile-ownership) | current pages. Commands, netstack, forced relay and permissions |
 | NetBird routing: [routing peers](https://docs.netbird.io/manage/networks/how-routing-peers-work), [Networks](https://docs.netbird.io/manage/networks), [Network Routes](https://docs.netbird.io/manage/network-routes), [overlapping routes](https://docs.netbird.io/manage/network-routes/overlapping-routes) | current pages; the described choice applies from 0.82.0. Choice, forwarding and selection |

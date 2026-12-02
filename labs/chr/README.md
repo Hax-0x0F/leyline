@@ -5,7 +5,7 @@ Two RouterOS CHR virtual machines, `lab-a` and `lab-b`, that both use
 rootless Podman on an x86-64 Linux host. The lab is for tests of identity and
 routes. It can also build the Linux guest of
 [prototype 3](../../prototypes/03-same-address/README.md) and check it alone
-([step 1](#guest-for-prototype-3-step-1), **NOT TESTED**). Tunnels, NetBird and
+([step 1](#guest-for-prototype-3-step-1), first run on 2026-12-02). Tunnels, NetBird and
 the rest of prototypes 2 and 3 are not part of it.
 
 ## Commands
@@ -100,7 +100,7 @@ the first one seen on the router's own network. Both are in
 | Alpine 3.24.4 | Docker Official Image `library/alpine`, by digest | 9 MB |
 | `leyline-lab-qemu` | Alpine with QEMU 11.0.5, socat, iproute2 and ethtool | 108 MB |
 | `leyline-lab-client` | Alpine with OpenSSH, sshpass, curl and OpenSSL | 25 MB |
-| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1) and QEMU 11.0.5 | not built yet; estimate 220 MB |
+| `leyline-lab-routes`, only after `routes-build` | Alpine with the [guest](#guest-for-prototype-3-step-1) and QEMU 11.0.5 | 213 MB, measured on 2026-12-02 |
 
 - MikroTik publishes a SHA-256 next to the image, at the same address plus `.sha256`. The download matched it. The hash and the image come from the same server over HTTPS, so this does not protect against a compromised MikroTik server. No signature was checked.
 - The archive must have the pinned size and hash and hold only `chr-7.24.7.img`, at most 256 MiB. The image stays in `~/leyline-lab` and never becomes part of a container image.
@@ -110,7 +110,7 @@ the first one seen on the router's own network. Both are in
 
 ## Guest for prototype 3 (step 1)
 
-**NOT TESTED: the image has never been built, and the guest has never run.**
+**Built and checked once, on 2026-12-02** ([results](#current-version)).
 This is only step 1 of the
 [build order](../../prototypes/03-same-address/README.md#build-order): a
 pinned Linux guest, checked alone. `up`, `test` and `reset` never build or
@@ -146,8 +146,8 @@ The kernel package also needs an initramfs generator. Alpine should choose
 the same 6.18.66 source package, and kernel.org lists 6.18.66 as `longterm`.
 `linux-virt` is the smaller one, for virtual machines. Its configuration has
 WireGuard, TUN and nftables as modules, and the serial console and initramfs
-support built in. This is not proof that they work: `routes-check` has to show
-that.
+support built in. On 2026-12-02, `routes-check` showed that the running kernel
+can create and remove each of them.
 
 ### What the check does
 
@@ -194,13 +194,14 @@ remove the new containers. Stop at the first error and run `status`.
 | 1 | `labs/chr/lab.sh preflight` | nothing | nothing | nothing |
 | 2 | `labs/chr/lab.sh status` | nothing | nothing | nothing |
 | 3 | `labs/chr/lab.sh down` | nothing | nothing | the routers stopped, their disks kept |
-| 4 | `labs/chr/lab.sh routes-build` | about 80 MB of Alpine packages and indexes; also the 9 MB base image if it is missing | the build container, then a short container that prints the record | `localhost/leyline-lab-routes:1` (estimate: 220 MB), and any base image it pulled |
+| 4 | `labs/chr/lab.sh routes-build` | about 80 MB of Alpine packages and indexes; also the 9 MB base image if it is missing | the build container, then a short container that prints the record | `localhost/leyline-lab-routes:1` (213 MB), and any base image it pulled |
 | 5 | `labs/chr/lab.sh routes-check` | nothing | the guest container | nothing new |
 | 6 | `labs/chr/lab.sh status` | nothing | nothing | nothing |
 
 - If there is no lab yet, skip steps 2 and 3. Step 4 then also creates `~/leyline-lab`, with its marker and empty directories.
 - Step 3 stops running routers. Run it only if that is acceptable. It also removes leftover helper containers.
-- The sizes are estimates from the package index, not measurements.
+- The download sizes are estimates from the package index, not measurements. The image size was measured.
+- Besides the record, `routes-build` prints a block count from `cpio` and a note from the QEMU package about the `qemu` and `kvm` groups. Both are normal, and the lab changes no group.
 - After step 6, `status` should show the guest image and no containers.
 - Optional: `labs/chr/lab.sh routes-remove` removes the guest image and any leftover guest containers. It keeps the routers, the other images and the base image. `up` starts the routers again.
 
@@ -254,7 +255,7 @@ pages describe the current release, which can differ from the pinned one:
 | Linux: [initramfs](https://www.kernel.org/doc/Documentation/filesystems/ramfs-rootfs-initramfs.rst), [parameters](https://www.kernel.org/doc/Documentation/admin-guide/kernel-parameters.txt), [TUN](https://www.kernel.org/doc/Documentation/networking/tuntap.rst) | newer than 6.18. `/init` in RAM, `panic` and `loglevel` |
 | QEMU: [options](https://www.qemu.org/docs/master/system/invocation.html) | `master`. `-nic none`, `-kernel`, `-initrd`, `-serial` and `-no-reboot` |
 | Podman: [`run`](https://docs.podman.io/en/v6.2.0/markdown/podman-run.1.html), [`commit`](https://docs.podman.io/en/v6.2.0/markdown/podman-commit.1.html) | 6.2.0. `--timeout`, the limits and `--network none` |
-| [`wg(8)`](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8), [`nft(8)`](https://www.netfilter.org/projects/nftables/manpage.html), [`ip-netns(8)`](https://man7.org/linux/man-pages/man8/ip-netns.8.html) | only the commands used here. No page was found for `ip tuntap`, so its use is unverified |
+| [`wg(8)`](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8), [`nft(8)`](https://www.netfilter.org/projects/nftables/manpage.html), [`ip-netns(8)`](https://man7.org/linux/man-pages/man8/ip-netns.8.html) | only the commands used here. No page was found for `ip tuntap`. Its use worked in the guest on 2026-12-02 |
 
 Differences found in the MikroTik manual:
 
@@ -273,23 +274,54 @@ adds the steps for several instances.
 
 ### Current version
 
-This version adds the guest. **Nothing in it has run on a host, so everything
-is NOT TESTED.** The results below are for earlier versions and do not count
-for it. Stub programs were used to test the shell logic on another computer.
-That says nothing about Podman, Alpine, QEMU or the guest.
+This version adds the guest. It ran on 2026-12-02 over SSH, on Bazzite 45
+(x86-64, kernel 7.3.5, SELinux enforcing) with rootless Podman 6.2.0, QEMU
+11.0.5 and RouterOS 7.24.7. The lab already existed. It was stopped and had its
+disks and its two images, but no guest image. The pinned Alpine image was
+already on the host, so no base image was pulled. Stub programs were used
+earlier to test the shell logic on another computer.
+
+These commands ran in this order, and each exited with 0: `preflight`,
+`status`, `routes-build`, `routes-check`, `status`, `routes-build`, `up`,
+`test`, `down`, `status`, `preflight`, and `routes-build` twice more. `down` was not run
+at the start, because `status` showed no containers.
 
 | Test | Result |
 |---|---|
-| `routes-build`: downloads, signatures, pins, record, size, limits and the image | NOT TESTED |
-| `routes-check`: KVM, boot, every check in the guest, time limits and cleanup | NOT TESTED |
+| `routes-build` without a guest image: downloads, `apk` with its signature checks, every pin found in the record, the record and the image printed, the name given only after the build | PASS: 12 s |
+| `routes-build` with the image: says that it is kept, prints the same record, image id and size, and downloads nothing | PASS |
+| `routes-build` with a bad signature, a missing pin or a version that Alpine has removed | NOT TESTED |
+| `routes-check`: all 18 checks, from the clean stop and the complete answer to the removed container | PASS: 18 PASS and 0 FAIL, in about 4 s |
+| `routes-check` failing: the report with the end of the console, a guest that does not stop, and the 60 s and 90 s limits | NOT TESTED |
+| `status` after the guest steps shows the guest image and no containers | PASS |
+| With the guest image: `up`, `test`, `down`, `status` and `preflight`. `test`, including its metadata search, had 62 PASS, 0 FAIL and 1 NOT TESTED (other devices on the LAN) | PASS |
+| After `down`: no container has the lab's id, and the only images with it are the three named lab images | PASS |
+| No QEMU process after `down` | NOT TESTED: not checked separately |
+| `lab.sh`, which now also sends `routes.sh` and `guest.sh` | PASS, in every command above |
 | `routes-remove`, and reporting an image with old pins or scripts | NOT TESTED |
 | Interrupting `routes-build` or `routes-check`, also during the commit | NOT TESTED |
 | Refusing the guest next to the routers, and the routers next to the guest | NOT TESTED |
-| An existing lab without the guest image: every command, with its changed lists, helper removal, size and space checks, `status`, `destroy` and the metadata search in `test` | NOT TESTED |
-| The same commands with the guest image or its containers | NOT TESTED |
+| An existing lab without the guest image: `preflight` and `status` | PASS |
+| An existing lab without the guest image: every other command | NOT TESTED |
 | Every refusal: an extra tag, untagged and intermediate images, extra containers, networks, name clashes, the marker, unknown files, the lock, disk and RAM | NOT TESTED |
-| `lab.sh`, which now also sends `routes.sh` and `guest.sh` | NOT TESTED |
+| Running directly on the Linux host, without SSH | NOT TESTED |
 | Anything else | NOT TESTED |
+
+The guest's record:
+
+| Item | Value |
+|---|---|
+| Build id | `e43103f0d06a71055e5a47266f8d2100d1d21d681599317b55b6f354081e5628` |
+| `vmlinuz` | 12,669,952 bytes, SHA-256 `04e2d225fdda3a038485197df63e668c2d44adcd1cb596eece1d305ed4f1ec30` |
+| `initramfs` | 37,183,534 bytes, SHA-256 `c4718d750576bff54d3795b2300dcfaca9573ab7916943b4e4d9e441ade49168` |
+| Image | `0bc1dbe39fc2`, 212,965,125 bytes |
+| Running kernel | `6.18.66-0-virt` |
+
+- **Packages:** the record has 42 guest packages and 43 that are only in the image, each with its licence. Alpine chose `mkinitfs` for the kernel, as expected. The guest's `apk-tools` is 3.0.9, from the base image, not 3.0.11 from the index. Licences other than GPL-2.0 and permissive ones include GPL-3.0-or-later (`readline` and parts of `libelf` in the guest, `gdbm` and parts of `libdw` in the image only), BSD-4-Clause (`libsasl`, image only) and a bare `GPL` (`vde2-libs`, image only). Whether that matters is a decision for the user.
+- **Memory:** the guest saw 736,924 KiB in total and 549,896 KiB available. During `test`, `podman stats` showed 167 and 169 MB for the routers, and at most 1.3 MB for each client or wire.
+- **Disk:** the lab used 452 MB before and 665 MB after, including images. The host had 35 GB free before and after.
+- **Time:** `up` took 24 s and `test` 2 min 13 s. A router answered SSH and HTTPS 6 to 15 s after it started.
+- **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1`. No container has the lab's id, and no untagged image has it.
 
 ### Before the guest was added
 

@@ -35,7 +35,7 @@ enum SSHLoginForm {
     }
 
     /// Notes about what shared data suggests, in words.
-    static func notes(target: SshTarget, agentKeys: [SSHPublicKey], agentAvailable: Bool) -> [String] {
+    static func notes(target: SshTarget, agentKeys: [SSHPublicKey], agentAvailable: Bool, agentUsable: Bool = true) -> [String] {
         var notes: [String] = []
         switch target.login {
         case .none: break
@@ -53,7 +53,11 @@ enum SSHLoginForm {
         if let fingerprint = target.suggestedAgentKey, !agentKeys.contains(where: { $0.fingerprint == fingerprint }) {
             notes.append(LSf("The suggested key %@ is not in your SSH agent.", D(fingerprint)))
         }
-        if !agentAvailable { notes.append(LS("No SSH agent is available, so only a password can be used.")) }
+        if !agentAvailable {
+            notes.append(LS("No SSH agent is available, so only a password can be used."))
+        } else if !agentUsable {
+            notes.append(LS("The path of your SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely, so its keys cannot be used. Only a password can be used."))
+        }
         return notes
     }
 
@@ -61,7 +65,10 @@ enum SSHLoginForm {
     static func ask(target: SshTarget, resourceName: String, accessName: String, previous: SSHLoginChoice?,
                     window: NSWindow?) async -> SSHLoginChoice? {
         let socket = SSHLocal.agentSocket
-        let keys = if let socket { await SSHLocal.agentKeys(socket: socket) } else { [SSHPublicKey]() }
+        // An agent that OpenSSH cannot be given is refused here, before any
+        // host key is read or confirmed, and its keys are not offered.
+        let usable = socket.map(SSHCommand.agentSocketIsUsable) ?? true
+        let keys = if let socket, usable { await SSHLocal.agentKeys(socket: socket) } else { [SSHPublicKey]() }
         let methods = methods(agentKeys: keys)
 
         let user = NSTextField(string: previous?.user ?? target.suggestedUser.map(D) ?? "")
@@ -90,7 +97,7 @@ enum SSHLoginForm {
             alert.alertStyle = .critical
             info.insert(LS("Emergency access. Use it only in an emergency. Your rules may require changing the password after use."), at: 0)
         }
-        info += notes(target: target, agentKeys: keys, agentAvailable: socket != nil)
+        info += notes(target: target, agentKeys: keys, agentAvailable: socket != nil, agentUsable: usable)
         alert.informativeText = info.joined(separator: "\n\n")
         alert.accessoryView = grid
         alert.addButton(withTitle: LS("Connect"))
@@ -119,13 +126,16 @@ enum SSHLoginForm {
 enum SSHHostKeyAlerts {
     /// First use: the fingerprint, and a choice. Cancel is the default, so
     /// the key is trusted only by a deliberate click.
-    static func confirmFirstUse(key: SSHPublicKey, matchesExpected: Bool?, resourceName: String, target: String,
-                                window: NSWindow?) async -> Bool {
+    static func confirmFirstUse(key: SSHPublicKey, matchesExpected: Bool?, addressChanged: Bool, resourceName: String,
+                                target: String, window: NSWindow?) async -> Bool {
         let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = LSf("Trust the host key of %@?", resourceName)
-        var text = [LSf("This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.", target),
-                    "\(key.type)\n\(key.fingerprint)"]
+        alert.alertStyle = addressChanged ? .critical : .warning
+        // A changed host or port is not a first connection: say what changed.
+        alert.messageText = addressChanged ? LSf("The address of %@ changed", resourceName) : LSf("Trust the host key of %@?", resourceName)
+        let intro = addressChanged
+            ? LSf("You confirmed a host key for this access entry at another address. The workspace now points it to %@. Trust this key only if you know why the address changed, and compare the fingerprint with the device itself.", target)
+            : LSf("This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.", target)
+        var text = [intro, "\(key.type)\n\(key.fingerprint)"]
         switch matchesExpected {
         case true?: text.append(LS("It is one of the fingerprints that the workspace expects. That alone does not prove which device answers."))
         case false?, nil: text.append(LS("The workspace lists no expected fingerprint for this access entry."))

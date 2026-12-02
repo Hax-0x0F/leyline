@@ -40,19 +40,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// quit.
     private var reviewedForQuit = false
 
-    /// Asks about notes with unsaved changes before quitting. Closing the
-    /// window quits too, so it asks then as well. The quit is cancelled
-    /// while the sheets ask, and started again after the answers:
-    /// `.terminateLater` would run a modal loop in which the sheets never
-    /// appear.
+    /// Asks about notes with unsaved changes and running SSH sessions
+    /// before quitting. Closing the window quits too, so it asks then as
+    /// well. The quit is cancelled while the sheets ask, and started again
+    /// after the answers: `.terminateLater` would run a modal loop in which
+    /// the sheets never appear.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let main, !reviewedForQuit, !main.unsavedTabs().isEmpty else { return .terminateNow }
+        guard let main, !reviewedForQuit,
+              !main.unsavedTabs().isEmpty || !main.runningSessions().isEmpty else { return .terminateNow }
         Task {
-            guard await main.reviewUnsaved() else { return }
+            guard await main.reviewBeforeClosing() else { return }
             reviewedForQuit = true
             NSApp.terminate(nil)
         }
         return .terminateCancel
+    }
+
+    /// The sessions end with the app: hang up, and remove their folders.
+    func applicationWillTerminate(_ notification: Notification) {
+        for tab in main?.tabs ?? [] { (tab.controller as? SSHTabController)?.quitting() }
     }
 
     // MARK: Opening workspaces

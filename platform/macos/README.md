@@ -243,6 +243,12 @@ protocols are listed but do not open yet.
   the key's fingerprint and the outcome; never the content or a secret. The
   core has no local log yet, so they are kept in memory for this run
   (`SessionLog`, the seam for the core's log).
+- **Ending sessions:** closing a tab, closing its workspace, closing the
+  window and quitting ask first while a session runs. A closed tab's OpenSSH
+  gets a hang-up, and is killed if it has not ended after 3 s; it is reaped,
+  its pseudo-terminal closed, its connection folder in `$TMPDIR` removed and
+  its record ended, also after the tab is gone. On quit the folders are
+  removed at once.
 
 ### Provisional until ADR 0008 is accepted
 
@@ -259,8 +265,20 @@ are the safe behaviour of version 1, not its rules. They are marked
   fingerprint in a confirmation; OpenSSH then runs with
   `StrictHostKeyChecking=yes` and only that key. **A changed key is a hard
   stop with no override** in this version, and nothing is sent. If the
-  workspace lists expected fingerprints and the key is not one of them, it
-  stops too; a match never grants trust by itself.
+  workspace lists expected fingerprints, they are checked on **every**
+  connection: a key that is not one of them is a hard stop, also when a
+  person confirmed it earlier (the team may have added the real key since). A
+  match never grants trust by itself.
+- **No answer is not a changed key:** when the device does not answer or
+  offers no key (it is off, the VPN is down, the scan times out after 10 s),
+  the tab says that it cannot be reached and **Reconnect…** works again.
+- **A changed address is not a first connection:** the store also notes a
+  digest of the access entry alone. When its host or port changed since a key
+  was confirmed, the question says that the address changed, as a critical
+  alert, instead of asking as for a new entry.
+- **SSH agent:** an agent whose socket path contains a space, a quote, `%` or
+  `~` cannot be passed to OpenSSH safely, so the login form says so and offers
+  only a password, before any host key is read.
 - **Routes:** an access entry with a route, or a route that cannot be known,
   is refused with "routes are not available yet" before any connection. Route
   selection and route checks wait for ADR 0008.
@@ -269,8 +287,9 @@ are the safe behaviour of version 1, not its rules. They are marked
 
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
-menu with several entries driven by the UI loop (NSMenu tracking), quitting
-with open sessions, and Intel Macs.
+menu with several entries driven by the UI loop (NSMenu tracking), closing a
+workspace or quitting with several sessions open (one is tested), and Intel
+Macs.
 
 ## What does not work yet
 
@@ -397,8 +416,15 @@ $S quit
   one attempt on the server; Polish and wide text and a resize that the
   server sees; disconnect and reconnect; a wrong password that stops after
   one attempt; an agent key, where only the chosen one of two keys reaches the
-  server; an expected fingerprint that does not match; a changed host key, a
-  hard stop with no attempt; the session records, and no password in the
-  bridge's log; and Open Quickly opening the access entry. It removes the
+  server; a paused server after the key was confirmed, which says it cannot
+  be reached and connects again once it answers; closing a connected tab,
+  which leaves no OpenSSH process, connection folder or open record; an
+  expected fingerprint that does not match; a changed host key, a hard stop
+  with no attempt; the session records, and no password in the bridge's log;
+  Open Quickly opening the access entry; then, after relaunching with a
+  changed workspace, a changed port asked as a changed address, an expected
+  fingerprint added after a confirmation, a hard stop; and closing the
+  workspace, closing the window and quitting with a session open, which ask
+  first. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.

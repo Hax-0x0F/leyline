@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można osiągnąć %@: Leyline nie odczytał klucza hosta, więc nie połączył się. Sprawdź, czy urządzenie jest włączone i czy działa sieć lub VPN do niego, a potem połącz ponownie."
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "localizations": {
         "en": {
@@ -113,6 +129,38 @@
         }
       }
     },
+    "Closing the workspace ends the SSH session, and any command still running in it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing the workspace ends the SSH session, and any command still running in it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknięcie obszaru roboczego kończy sesję SSH i każde polecenie, które jeszcze w niej działa."
+          }
+        }
+      }
+    },
+    "Closing the workspace ends these SSH sessions, and any command still running in them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing the workspace ends these SSH sessions, and any command still running in them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknięcie obszaru roboczego kończy te sesje SSH i każde polecenie, które jeszcze w nich działa."
+          }
+        }
+      }
+    },
     "Connect": {
       "localizations": {
         "en": {
@@ -205,6 +253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rozłącz"
+          }
+        }
+      }
+    },
+    "Disconnect all SSH sessions (%lld)?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect all SSH sessions (%lld)?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozłączyć wszystkie sesje SSH (%lld)?"
           }
         }
       }
@@ -353,22 +417,6 @@
         }
       }
     },
-    "Leyline could not read a host key from this address, so it did not connect. Check that the device is reachable and runs SSH.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline could not read a host key from this address, so it did not connect. Check that the device is reachable and runs SSH."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline nie odczytał klucza hosta spod tego adresu, więc nie połączył się. Sprawdź, czy urządzenie jest osiągalne i działa na nim SSH."
-          }
-        }
-      }
-    },
     "Leyline could not save the confirmed host key, so it did not connect.": {
       "localizations": {
         "en": {
@@ -445,6 +493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zatrzymał się: klucz hosta się zmienił. Potwierdzono %1$@; urządzenie podaje teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the host key that you confirmed earlier, %@, is not one that the workspace expects now (%@). The key you confirmed may belong to another device that answered at this address. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the host key that you confirmed earlier, %@, is not one that the workspace expects now (%@). The key you confirmed may belong to another device that answered at this address. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz hosta potwierdzony wcześniej, %1$@, nie jest jednym z tych, których obszar roboczy teraz oczekuje (%2$@). Potwierdzony klucz może należeć do innego urządzenia, które odpowiedziało pod tym adresem. Nic nie zostało wysłane."
           }
         }
       }
@@ -689,6 +753,38 @@
         }
       }
     },
+    "Quitting Leyline ends the SSH session, and any command still running in it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitting Leyline ends the SSH session, and any command still running in it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończenie Leyline kończy sesję SSH i każde polecenie, które jeszcze w niej działa."
+          }
+        }
+      }
+    },
+    "Quitting Leyline ends these SSH sessions, and any command still running in them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitting Leyline ends these SSH sessions, and any command still running in them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończenie Leyline kończy te sesje SSH i każde polecenie, które jeszcze w nich działa."
+          }
+        }
+      }
+    },
     "Reconnect…": {
       "localizations": {
         "en": {
@@ -733,6 +829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Terminal, %@"
+          }
+        }
+      }
+    },
+    "The address of %@ changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address of %@ changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres zasobu %@ się zmienił"
           }
         }
       }
@@ -845,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucz hosta nie jest oczekiwany"
+          }
+        }
+      }
+    },
+    "The path of your SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely, so its keys cannot be used. Only a password can be used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path of your SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely, so its keys cannot be used. Only a password can be used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka gniazda Twojego agenta SSH zawiera spację, cudzysłów, % lub ~, których Leyline nie może bezpiecznie przekazać do OpenSSH, więc jego kluczy nie można użyć. Można użyć tylko hasła."
           }
         }
       }
@@ -1201,18 +1329,18 @@
         }
       }
     },
-    "no key of that type": {
+    "You confirmed a host key for this access entry at another address. The workspace now points it to %@. Trust this key only if you know why the address changed, and compare the fingerprint with the device itself.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "no key of that type"
+            "value": "You confirmed a host key for this access entry at another address. The workspace now points it to %@. Trust this key only if you know why the address changed, and compare the fingerprint with the device itself."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "brak klucza tego typu"
+            "value": "Klucz hosta tego dostępu potwierdzono pod innym adresem. Obszar roboczy kieruje go teraz na %@. Zaufaj temu kluczowi tylko wtedy, gdy wiesz, dlaczego adres się zmienił, i porównaj odcisk klucza z samym urządzeniem."
           }
         }
       }

@@ -49,6 +49,15 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         #expect(!joined.contains("IdentityAgent=none"))
     }
 
+    /// S4: an agent socket that OpenSSH cannot be given safely is known
+    /// before the login form offers its keys.
+    @Test func agentSocketWithASpaceIsNotUsable() {
+        #expect(SSHCommand.agentSocketIsUsable("/tmp/agent.sock"))
+        #expect(!SSHCommand.agentSocketIsUsable("/var/x/Library/Group Containers/T.agent/agent.sock"))
+        #expect(!SSHCommand.agentSocketIsUsable("~/agent.sock"))
+        #expect(!SSHCommand.agentSocketIsUsable("relative.sock"))
+    }
+
     @Test func unsafeValuesAreRefused() {
         var i = input()
         i.host = "-oProxyCommand=x"
@@ -146,14 +155,64 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
 
     @Test func decisions() {
         let a = key(6), b = key(7)
-        #expect(HostKeyDecision.decide(confirmed: nil, offered: [], expected: []) == .noKey)
-        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: []) == .firstUse(a, matchesExpected: nil))
-        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a, b], expected: [b.fingerprint]) == .firstUse(b, matchesExpected: true))
-        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: [b.fingerprint]) == .notExpected(a, expected: [b.fingerprint]))
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [], expected: []) == .unreachable)
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: []) == .firstUse(a, matchesExpected: nil, addressChanged: false))
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a, b], expected: [b.fingerprint]) == .firstUse(b, matchesExpected: true, addressChanged: false))
+        #expect(HostKeyDecision.decide(confirmed: nil, offered: [a], expected: [b.fingerprint]) == .notExpected(a, expected: [b.fingerprint], confirmedBefore: false))
         #expect(HostKeyDecision.decide(confirmed: a, offered: [b, a], expected: []) == .known(a))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [b, a], expected: [a.fingerprint]) == .known(a))
         // A confirmed key always wins over shared data: an expected value never grants trust.
         #expect(HostKeyDecision.decide(confirmed: a, offered: [b], expected: [b.fingerprint]) == .changed(confirmed: a, offered: b))
-        #expect(HostKeyDecision.decide(confirmed: a, offered: [], expected: []) == .changed(confirmed: a, offered: nil))
+    }
+
+    /// B1: no answer (device off, no VPN, keyscan timeout) is not a changed key.
+    @Test func noAnswerAfterConfirmationIsNotAChange() {
+        let a = key(6)
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [], expected: []) == .unreachable)
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [], expected: [a.fingerprint]) == .unreachable)
+    }
+
+    /// A changed key names the offered key of the confirmed type, if any.
+    @Test func changedNamesTheKeyOfTheSameType() {
+        let a = key(6), b = key(7), rsa = key(8, type: "ssh-rsa")
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [rsa], expected: []) == .changed(confirmed: a, offered: rsa))
+        #expect(HostKeyDecision.decide(confirmed: rsa, offered: [a, key(9, type: "ssh-rsa")], expected: [])
+            == .changed(confirmed: rsa, offered: key(9, type: "ssh-rsa")))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [rsa, b], expected: []) == .changed(confirmed: a, offered: b))
+    }
+
+    /// B2: expected fingerprints are checked on every connection, also
+    /// after a person confirmed a key.
+    @Test func expectedValuesAreCheckedAfterConfirmation() {
+        let a = key(6), b = key(7)
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [a], expected: [b.fingerprint])
+            == .notExpected(a, expected: [b.fingerprint], confirmedBefore: true))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [a, b], expected: [b.fingerprint])
+            == .notExpected(a, expected: [b.fingerprint], confirmedBefore: true))
+        #expect(HostKeyDecision.decide(confirmed: a, offered: [a], expected: [b.fingerprint, a.fingerprint]) == .known(a))
+    }
+
+    /// S3: a host or port changed in shared data is asked as a change.
+    @Test func changedAddressIsNotAFirstConnection() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-kh-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = KnownHostsStore(file: dir.appendingPathComponent("ssh/known_hosts"))
+        let entry = HostKeyAlias.entry(workspace: "w", resource: "r", access: "ssh")
+        let old = HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "192.0.2.1", port: 22)
+        let new = HostKeyAlias.make(workspace: "w", resource: "r", access: "ssh", host: "198.51.100.7", port: 22)
+        let other = HostKeyAlias.entry(workspace: "w", resource: "r2", access: "ssh")
+        #expect(!store.hasKey(forEntry: entry, otherThan: new))
+        try store.confirm(key(11), for: old, entry: entry)
+        #expect(store.hasKey(forEntry: entry, otherThan: new))
+        #expect(!store.hasKey(forEntry: entry, otherThan: old))
+        #expect(!store.hasKey(forEntry: other, otherThan: new))
+        let changed = store.hasKey(forEntry: entry, otherThan: new)
+        #expect(HostKeyDecision.decide(confirmed: store.key(for: new), offered: [key(12)], expected: [], addressChanged: changed)
+            == .firstUse(key(12), matchesExpected: nil, addressChanged: true))
+        // The file holds digests only, and OpenSSH reads the line as before.
+        let text = try String(contentsOf: store.file, encoding: .utf8)
+        #expect(!text.contains("192.0.2.1"))
+        #expect(text.hasPrefix(KnownHostsStore.line(alias: old, key: key(11)) + " entry-"))
     }
 
     @Test func aliasIsPerAccessAndAddress() {

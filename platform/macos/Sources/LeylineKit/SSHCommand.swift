@@ -75,6 +75,11 @@ public enum SSHCommand {
         path.hasPrefix("/") && !path.contains { $0.isWhitespace || $0.isNewline || "\"'%~,\\".contains($0) }
     }
 
+    /// Whether the agent's socket can be passed to OpenSSH (`IdentityAgent`).
+    /// A path with a space, a quote, `%` or `~` cannot, so the login form
+    /// says so and offers no agent keys, before any host key is read.
+    public static func agentSocketIsUsable(_ path: String) -> Bool { safePath(path) }
+
     /// The same rule as the core's `ssh_host_is_valid`, checked again here
     /// because these arguments go straight to a program.
     static func safeHost(_ host: String) -> Bool {

@@ -63,24 +63,30 @@ public final class PTYProcess: @unchecked Sendable {
         master = fd
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        source.setEventHandler { [weak self] in
-            guard let self else { return }
+        // The handlers hold the process strongly, so it lives until the
+        // child has ended and was reaped, also when its owner (a closed tab)
+        // is gone: no zombie and no open PTY. Dispatch releases both
+        // handlers once the cancel handler has run, which ends the cycle.
+        source.setEventHandler { [self] in
             var buffer = [UInt8](repeating: 0, count: 32 * 1024)
-            let n = read(self.master, &buffer, buffer.count)
+            let n = read(master, &buffer, buffer.count)
             if n > 0 {
                 onData(Array(buffer[0..<n]))
             } else if n == 0 || (errno != EAGAIN && errno != EINTR) {
-                self.source.cancel()
+                source.cancel()
             }
         }
-        source.setCancelHandler { [weak self] in
-            guard let self else { return }
+        source.setCancelHandler { [self] in
+            // Wait without reaping, so the pid cannot be reused while
+            // `send(signal:)` may still send to it; then reap under the lock.
+            var info = siginfo_t()
+            while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) < 0 && errno == EINTR {}
             var status: Int32 = 0
-            while waitpid(self.pid, &status, 0) < 0 && errno == EINTR {}
-            close(self.master)
-            self.stateLock.lock()
-            self.exitStatus = status
-            self.stateLock.unlock()
+            stateLock.lock()
+            while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+            exitStatus = status
+            stateLock.unlock()
+            close(master)
             onExit(status)
         }
         source.resume()
@@ -120,12 +126,56 @@ public final class PTYProcess: @unchecked Sendable {
     /// Hangs up, as closing a terminal does. The child's exit then arrives
     /// through `onExit`.
     public func hangUp() {
-        guard !hasExited else { return }
-        kill(pid, SIGHUP)
+        send(signal: SIGHUP)
+    }
+
+    /// Ends the child: hangs up, then kills it if it has not ended after
+    /// `grace`. The process stays alive until the child is reaped, so the
+    /// caller can drop it at once.
+    public func terminate(grace: DispatchTimeInterval = .seconds(3)) {
+        send(signal: SIGHUP)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + grace) { [self] in
+            send(signal: SIGKILL)
+        }
+    }
+
+    /// Sends a signal while the child is not reaped yet, never after, so a
+    /// reused pid is never signalled.
+    private func send(signal number: Int32) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard exitStatus == nil else { return }
+        kill(pid, number)
     }
 
     /// The exit code of a child that ended normally, or `nil`.
     public static func exitCode(_ status: Int32) -> Int32? {
         (status & 0x7f) == 0 ? (status >> 8) & 0xff : nil
     }
+}
+
+/// The process of one terminal, behind a lock: the terminal's replies to
+/// queries arrive on the PTY queue while the main thread starts and ends
+/// processes, so the reference is never read and written unsynchronised.
+public final class PTYProcessSlot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: PTYProcess?
+
+    public init() {}
+
+    public var process: PTYProcess? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return current
+        }
+        set {
+            lock.lock()
+            current = newValue
+            lock.unlock()
+        }
+    }
+
+    /// Writes to the current process, if any.
+    public func write(_ bytes: [UInt8]) { process?.write(bytes) }
 }

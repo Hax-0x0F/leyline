@@ -9,12 +9,22 @@
 #   3. Polish and wide text, and a resize that the server sees;
 #   4. disconnect and reconnect, which asks again but not for the host key;
 #   5. a wrong password: one failed attempt, then nothing more;
+#  5b. a paused server after the key was confirmed: "cannot be reached", not
+#      a changed key, and the tab connects again once it answers;
+#  5c. closing a connected tab: no OpenSSH left (not even a zombie), its
+#      connection folder removed and its record ended;
 #   6. a key from a synthetic agent that holds two keys: only the chosen one
 #      reaches the server;
 #   7. an expected fingerprint in the workspace that does not match: a stop;
 #   8. a changed host key: a hard stop, and no attempt on the server;
 #   9. the session records, and that no password reached the bridge's log;
-#  10. Open Quickly lists the access entry above its resource and opens it.
+#  10. Open Quickly lists the access entry above its resource and opens it;
+#  11. with a session open, closing the workspace and closing the window ask
+#      and can be cancelled, and quitting asks, then removes the folder;
+#  12. after a relaunch with the entry's port changed: a changed address, not
+#      a first connection;
+#  13. after a relaunch with an expected fingerprint added to an entry whose
+#      key was confirmed: a hard stop, and no login.
 #
 # The server is the image of prototype 5 (leyline-p5-sshd:local), built from
 # prototypes/05-logins/sshd if it is missing, in a Docker context that must
@@ -89,7 +99,7 @@ wait_screen() {
 
 wait_state() {
   i=0
-  while [ $i -lt 75 ]; do
+  while [ $i -lt "$((${2:-15} * 5))" ]; do
     if "$ui" ssh-state | grep -q -- "state=$1 "; then return 0; fi
     sleep 0.2
     i=$((i + 1))
@@ -108,12 +118,19 @@ case "$endpoint" in unix://*) ;; *) fail "Docker context $context must be a loca
 if ! dk image inspect "$image" >/dev/null 2>&1; then
   dk build -q -t "$image" "$repo/prototypes/05-logins/sshd" >/dev/null
 fi
-dk run -d --rm --name "$name" --label "$label" -p 127.0.0.1::22 "$image" >/dev/null
+dk run -d --rm --name "$name" --label "$label" -p 127.0.0.1::22 -p 127.0.0.1::2222 "$image" >/dev/null
 port="$(dk port "$name" 22/tcp | head -n 1 | sed 's/.*://')"
-[ -n "$port" ] || fail "no port for the server"
+port2="$(dk port "$name" 2222/tcp | head -n 1 | sed 's/.*://')"
+[ -n "$port" ] && [ -n "$port2" ] || fail "no port for the server"
 i=0
 until dk logs "$name" 2>&1 | grep -q "Server listening"; do
   i=$((i + 1)); [ $i -lt 50 ] || fail "sshd did not start"; sleep 0.2
+done
+# A second port of the same server, for an entry whose port changes (12).
+dk exec "$name" sh -c 'echo "Port 2222" >>/etc/ssh/sshd_config && kill -HUP 1'
+i=0
+until /usr/bin/ssh-keyscan -T 3 -t ed25519 -p "$port2" 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; do
+  i=$((i + 1)); [ $i -lt 30 ] || fail "sshd did not listen on the second port"; sleep 0.3
 done
 
 # Synthetic keys and passwords, made now.
@@ -158,7 +175,7 @@ name: Test VPN
 type: external
 profile: test-vpn
 EOF
-resource() { # file id name extra-access-lines
+resource() { # file id name extra-access-lines [port]
   cat >"$ws/spaces/bench/resources/$1.yml" <<EOF
 schema: leyline/v0
 kind: resource
@@ -169,7 +186,7 @@ address: 127.0.0.1
 access:
   - id: ssh
     protocol: ssh
-    port: $port
+    port: ${5:-$port}
 $4
 EOF
 }
@@ -178,10 +195,31 @@ resource keybox eeeeeeee-0000-4000-8000-0000000000c2 keybox "    login: {account
 resource expectbox eeeeeeee-0000-4000-8000-0000000000c3 expectbox "    identity:
       ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]"
 resource routed eeeeeeee-0000-4000-8000-0000000000c4 routed "    route: eeeeeeee-0000-4000-8000-0000000000b2"
+resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox ""
+
+app_pid() { "$here/.build/ui/uitool" pid "$here/.build/Leyline Debug.app" 2>/dev/null; }
+# The app's own temporary folder, which holds each connection's folder.
+app_tmp="$(getconf DARWIN_USER_TEMP_DIR)"
+# OpenSSH processes of the app, zombies included.
+app_ssh() { ps -A -o ppid=,pid=,stat=,comm= | awk -v p="$1" '$1 == p && $4 ~ /ssh$/'; }
+# The folder of the newest connection after the line count given.
+new_folder() { tail -n +"$(($1 + 1))" "$log" | sed -n 's/.*ssh started folder=\(leyline-ssh-[0-9a-f-]*\).*/\1/p' | tail -n 1; }
+
+launch() {
+  "$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" >/dev/null
+}
+
+# Quits with no session open, waits until the app is gone, and starts it.
+relaunch() {
+  "$ui" quit >/dev/null 2>&1 || true
+  i=0
+  while app_pid >/dev/null; do i=$((i + 1)); [ $i -lt 50 ] || fail "the app did not quit"; sleep 0.2; done
+  launch
+}
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" >/dev/null
+launch
 
 echo "== 1. a route is refused"
 n=$(lines)
@@ -267,6 +305,44 @@ sleep 3
 server_auth "$s" | grep -q "Failed password for alice" || fail "no failed password on the server"
 "$ui" snapshot ssh-rejected >/dev/null
 
+echo "== 5b. a server that does not answer is not a changed key"
+n=$(lines)
+dk pause "$name" >/dev/null
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" alert-press 0 >/dev/null
+wait_state stopped 30
+"$ui" ssh-state | grep -q "cannot be reached" || fail "the stop does not say the host cannot be reached: $("$ui" ssh-state)"
+tail -n +"$((n + 1))" "$log" | grep -q "The host key changed" && fail "no answer was shown as a changed host key"
+"$ui" snapshot ssh-unreachable >/dev/null
+dk unpause "$name" >/dev/null
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" alert-press 0 >/dev/null
+wait_screen "password:"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+[ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "the tab did not connect again"
+
+echo "== 5c. closing a connected tab ends everything"
+pid="$(app_pid)" || fail "no app"
+folder="$(new_folder "$n")"
+[ -n "$folder" ] && [ -d "$app_tmp/$folder" ] || fail "no connection folder ($folder)"
+[ -n "$(app_ssh "$pid")" ] || fail "no OpenSSH process of the app"
+n=$(lines)
+"$ui" close-tab >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from box?\""
+"$ui" alert | grep -q "Closing the tab ends the SSH session" || fail "the question does not say what closing does"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "ssh ended folder=$folder"
+sleep 1
+[ -z "$(app_ssh "$pid")" ] || fail "OpenSSH is left after the tab closed: $(app_ssh "$pid")"
+[ ! -e "$app_tmp/$folder" ] || fail "the connection folder is left after the tab closed"
+"$ui" sessions | grep "^session" | grep -q "end=-" && fail "a closed tab's session has no end"
+
 echo "== 6. a key from the agent"
 n=$(lines)
 s=$(server_lines)
@@ -313,6 +389,7 @@ n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/box.yml ssh >/dev/null
 wait_log "$n" "alert shown title=\"Log in to box\""
+"$ui" ssh-login alice 0 >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The host key changed\""
 "$ui" alert | grep -qF "$host_fp" || fail "the stop does not name the confirmed key"
@@ -325,7 +402,7 @@ sleep 1
 
 echo "== 9. session records and the log"
 records="$("$ui" sessions)"
-echo "$records" | grep -q "sessions count=4" || fail "expected 4 session records: $records"
+echo "$records" | grep -q "sessions count=5" || fail "expected 5 session records: $records"
 echo "$records" | grep -q "result=rejected" || fail "no rejected record"
 echo "$records" | grep -q "method=agent-key key=$alice_fp" || fail "no agent key record"
 echo "$records" | grep "^session" | grep -q "end=-" && fail "a session has no end"
@@ -339,6 +416,75 @@ n=$(lines)
 "$ui" palette-open >/dev/null
 wait_log "$n" "alert shown title=\"Log in to keybox\""
 "$ui" alert-press 1 >/dev/null
-"$ui" sessions | grep -q "sessions count=4" || fail "cancelling the login made a session record"
+"$ui" sessions | grep -q "sessions count=5" || fail "cancelling the login made a session record"
+
+echo "== 11. closing the workspace, the window and the app with a session open"
+n=$(lines)
+"$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to movebox\""
+"$ui" ssh-login alice 0 >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of movebox?\""
+"$ui" alert-press 1 >/dev/null
+wait_screen "password:"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+folder="$(new_folder "$n")"
+[ -n "$folder" ] && [ -d "$app_tmp/$folder" ] || fail "no connection folder ($folder)"
+n=$(lines)
+"$ui" close-workspace >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from movebox?\""
+"$ui" alert | grep -q "Closing the workspace ends the SSH session" || fail "closing the workspace does not say it ends the session"
+"$ui" alert-press 1 >/dev/null
+sleep 1
+"$ui" ssh-state | grep -q "state=connected " || fail "the session ended after Cancel"
+n=$(lines)
+"$ui" window-close >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from movebox?\""
+"$ui" alert | grep -q "Quitting Leyline ends the SSH session" || fail "closing the window does not say it ends the session"
+"$ui" alert-press 1 >/dev/null
+sleep 1
+"$ui" ssh-state | grep -q "state=connected " || fail "the session ended after Cancel"
+n=$(lines)
+"$ui" quit >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from movebox?\""
+"$ui" alert-press 0 >/dev/null
+i=0
+while app_pid >/dev/null; do i=$((i + 1)); [ $i -lt 50 ] || fail "the app did not quit after Disconnect"; sleep 0.2; done
+[ ! -e "$app_tmp/$folder" ] || fail "the connection folder is left after quitting"
+
+echo "== 12. a changed port is a changed address"
+resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox "" "$port2"
+launch
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to movebox\""
+"$ui" ssh-login alice 0 >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"The address of movebox changed\""
+"$ui" alert | grep -qF "127.0.0.1:$port2" || fail "the question does not name the new address"
+"$ui" snapshot ssh-address-changed >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_state idle
+[ -z "$(server_auth "$s")" ] || fail "a login reached the server"
+
+echo "== 13. an expected fingerprint added after a confirmation"
+resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox "    identity:
+      ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]"
+relaunch
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Log in to movebox\""
+"$ui" ssh-login alice 0 >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"The host key is not the expected one\""
+"$ui" alert | grep -q "confirmed earlier" || fail "the stop does not say the key was confirmed earlier"
+"$ui" alert-press 0 >/dev/null
+wait_state stopped-hard
+sleep 1
+[ -z "$(server_auth "$s")" ] || fail "a login reached the server although the workspace expects another key"
 
 echo "PASS: SSH tab"

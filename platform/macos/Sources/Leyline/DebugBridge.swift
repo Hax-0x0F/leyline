@@ -155,6 +155,9 @@ enum DebugBridge {
         case "window-close":
             main.window?.performClose(nil)
             log("window close asked", request: id)
+        case "close-workspace":
+            main.closeWorkspace(nil)
+            log("close workspace asked", request: id)
         case "quit":
             log("quitting", request: id)
             NSApp.terminate(nil)

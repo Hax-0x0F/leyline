@@ -485,6 +485,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
+    /// Session tabs with a running SSH session, of one workspace or of all.
+    func runningSessions(in workspace: UUID? = nil) -> [SSHTabController] {
+        tabs.compactMap { tab in
+            guard let session = tab.controller as? SSHTabController, session.state.isRunning,
+                  workspace == nil || tab.content.workspace == workspace else { return nil }
+            return session
+        }
+    }
+
+    /// Asks before closing a workspace or quitting: first about unsaved
+    /// notes, then once about the running SSH sessions, as closing one tab
+    /// does. Returns whether to go on.
+    func reviewBeforeClosing(in workspace: UUID? = nil) async -> Bool {
+        guard await reviewUnsaved(in: workspace) else { return false }
+        let sessions = runningSessions(in: workspace)
+        guard !sessions.isEmpty else { return true }
+        if sessions.count == 1, let tab = tabs.first(where: { $0.controller === sessions[0] }) { select(tab) }
+        return await SSHTabController.confirmEnding(sessions, reason: workspace == nil ? .quit : .workspace, window: window)
+    }
+
     /// Closes a tab after asking what to do with unsaved changes.
     func requestClose(_ tab: Tab) {
         Task {
@@ -665,7 +685,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func closeWorkspace(_ sender: Any?) {
         guard let w = currentWorkspace else { return }
         Task {
-            guard await reviewUnsaved(in: w.id) else { return }
+            guard await reviewBeforeClosing(in: w.id) else { return }
             CheckReportWindows.shared.close(w.id)
             WorkspaceStore.shared.close(w.id)
         }

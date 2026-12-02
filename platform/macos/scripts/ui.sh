@@ -10,7 +10,7 @@
 #   ui.sh filter <text>              filter the sidebar
 #   ui.sh appearance light|dark|system
 #   ui.sh state | reading | close-tab | quit
-#   ui.sh new-note | edit | editor | save | cancel-edit | window-close
+#   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
 #   ui.sh trash | drafts             move the note to the Trash; list drafts
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
 #   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
@@ -146,6 +146,7 @@ alert) request action=alert ;;
 alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
 alert-field) request action=alert-field "value=${1?text}" ;;
 window-close) request action=window-close ;;
+close-workspace) request action=close-workspace ;;
 quit) request action=quit ;;
 sidebar-open) request action=sidebar-open "id_value=${1:?object id}" ;;
 ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access id}" ;;

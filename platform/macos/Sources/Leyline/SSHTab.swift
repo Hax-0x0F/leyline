@@ -63,7 +63,13 @@ final class SSHTabController: NSViewController {
     private let actionButton = NSButton(title: "", target: nil, action: nil)
     private let disconnectButton = NSButton(title: "", target: nil, action: nil)
 
-    private var process: PTYProcess?
+    /// The running OpenSSH, behind a lock: the terminal's replies to
+    /// queries reach it from the PTY queue.
+    private let slot = PTYProcessSlot()
+    private var process: PTYProcess? {
+        get { slot.process }
+        set { slot.process = newValue }
+    }
     private var folder: URL?
     private var logFile: URL?
     private var record: SessionRecord?
@@ -99,10 +105,12 @@ final class SSHTabController: NSViewController {
         terminal.translatesAutoresizingMaskIntoConstraints = false
         terminal.setAccessibilityLabel(LSf("Terminal, %@", resourceName))
         terminal.setAccessibilityIdentifier("ssh.terminal")
-        terminal.onResize = { [weak self] cols, rows in
-            self?.process?.resize(cols: UInt16(cols), rows: UInt16(rows))
+        terminal.onResize = { [slot] cols, rows in
+            slot.process?.resize(cols: UInt16(cols), rows: UInt16(rows))
         }
-        terminal.output = { [weak self] bytes in self?.process?.write(bytes) }
+        // Called on the main thread for typed text and on the PTY queue for
+        // replies to terminal queries: only the locked slot is touched.
+        terminal.output = { [slot] bytes in slot.write(bytes) }
 
         statusIcon.setContentHuggingPriority(.required, for: .horizontal)
         statusIcon.setAccessibilityElement(false)
@@ -251,37 +259,46 @@ final class SSHTabController: NSViewController {
         state = .checkingHostKey
         let alias = HostKeyAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
                                       host: target.host, port: target.port)
+        let entry = HostKeyAlias.entry(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId)
         let offered = await SSHLocal.scanHostKeys(host: target.host, port: target.port)
         let confirmed = SSHLocal.knownHosts.key(for: alias)
-        switch HostKeyDecision.decide(confirmed: confirmed, offered: offered, expected: target.expectedHostKeys) {
+        let addressChanged = confirmed == nil && SSHLocal.knownHosts.hasKey(forEntry: entry, otherThan: alias)
+        switch HostKeyDecision.decide(confirmed: confirmed, offered: offered, expected: target.expectedHostKeys,
+                                      addressChanged: addressChanged) {
         case let .known(key):
             start(choice, alias: alias, key: key)
-        case let .firstUse(key, matches):
-            guard await SSHHostKeyAlerts.confirmFirstUse(key: key, matchesExpected: matches, resourceName: resourceName,
-                                                         target: targetText, window: view.window) else {
+        case let .firstUse(key, matches, addressChanged):
+            guard await SSHHostKeyAlerts.confirmFirstUse(key: key, matchesExpected: matches, addressChanged: addressChanged,
+                                                         resourceName: resourceName, target: targetText, window: view.window) else {
                 state = .idle
                 return
             }
             do {
-                try SSHLocal.knownHosts.confirm(key, for: alias)
+                try SSHLocal.knownHosts.confirm(key, for: alias, entry: entry)
             } catch {
                 state = .stopped(LS("Leyline could not save the confirmed host key, so it did not connect."), hard: false)
                 return
             }
             DebugBridge.log("ssh host key confirmed \(key.fingerprint)")
             start(choice, alias: alias, key: key)
-        case let .notExpected(key, expected):
-            let text = LSf("Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent.",
-                           key.fingerprint, expected.map(D).joined(separator: ", "))
+        case let .notExpected(key, expected, confirmedBefore):
+            let text = confirmedBefore
+                ? LSf("Leyline stopped: the host key that you confirmed earlier, %@, is not one that the workspace expects now (%@). The key you confirmed may belong to another device that answered at this address. Nothing was sent.",
+                      key.fingerprint, expected.map(D).joined(separator: ", "))
+                : LSf("Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent.",
+                      key.fingerprint, expected.map(D).joined(separator: ", "))
             state = .stopped(text, hard: true)
             await SSHHostKeyAlerts.stop(title: LS("The host key is not the expected one"), text: text, window: view.window)
         case let .changed(confirmedKey, offeredKey):
             let text = LSf("Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
-                           confirmedKey.fingerprint, offeredKey?.fingerprint ?? LS("no key of that type"))
+                           confirmedKey.fingerprint, offeredKey.fingerprint)
             state = .stopped(text, hard: true)
             await SSHHostKeyAlerts.stop(title: LS("The host key changed"), text: text, window: view.window)
-        case .noKey:
-            state = .stopped(LS("Leyline could not read a host key from this address, so it did not connect. Check that the device is reachable and runs SSH."), hard: false)
+        case .unreachable:
+            // No answer is not a changed key: a soft stop, and Reconnect
+            // works once the device answers again.
+            state = .stopped(LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
+                                 targetText), hard: false)
         }
     }
 
@@ -329,6 +346,10 @@ final class SSHTabController: NSViewController {
         terminal.receive(Array("\u{1b}[2J\u{1b}[H".utf8))
         let size = terminal.gridSize
         let view = terminal!
+        let rec = SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
+                                accessID: target.accessId, account: choice.user,
+                                method: fingerprint == nil ? .password : .agentKey, keyFingerprint: fingerprint,
+                                emergency: target.emergency)
         do {
             let p = try PTYProcess(
                 program: SSHCommand.program, arguments: arguments,
@@ -336,7 +357,12 @@ final class SSHTabController: NSViewController {
                 cols: UInt16(size.cols), rows: UInt16(size.rows), queue: ptyQueue,
                 onData: { bytes in view.receive(bytes) },
                 onExit: { [weak self] status in
-                    Task { @MainActor in self?.processEnded(status: status) }
+                    // The folder and the record are ended here, not by the
+                    // tab, so they are also ended when the tab is gone.
+                    Task { @MainActor in
+                        let outcome = Self.finish(status: status, folder: folder, log: log, record: rec.id)
+                        self?.processEnded(outcome)
+                    }
                 })
             process = p
         } catch {
@@ -346,12 +372,9 @@ final class SSHTabController: NSViewController {
         }
         self.folder = folder
         logFile = log
-        let rec = SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
-                                accessID: target.accessId, account: choice.user,
-                                method: fingerprint == nil ? .password : .agentKey, keyFingerprint: fingerprint,
-                                emergency: target.emergency)
         record = rec
         SSHLocal.sessionLog.started(rec)
+        DebugBridge.log("ssh started folder=\(folder.lastPathComponent)")
         state = .connecting
         self.view.window?.makeFirstResponder(terminal)
         pollTask = Task { [weak self] in
@@ -367,18 +390,23 @@ final class SSHTabController: NSViewController {
         }
     }
 
-    private func processEnded(status: Int32) {
+    /// After OpenSSH ended: reads the outcome, removes the connection's
+    /// folder and ends the session record. Needs no tab.
+    static func finish(status: Int32, folder: URL, log: URL, record: UUID) -> SSHOutcome {
+        let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        let outcome = SSHOutcome.read(log: text, exitCode: PTYProcess.exitCode(status)) ?? .other(code: nil)
+        try? FileManager.default.removeItem(at: folder)
+        SSHLocal.sessionLog.ended(record, at: Date(), result: resultName(outcome))
+        DebugBridge.log("ssh ended folder=\(folder.lastPathComponent) result=\(resultName(outcome))")
+        return outcome
+    }
+
+    private func processEnded(_ outcome: SSHOutcome) {
         pollTask?.cancel()
         pollTask = nil
-        let text = logFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-        let outcome = SSHOutcome.read(log: text, exitCode: PTYProcess.exitCode(status)) ?? .other(code: nil)
         process = nil
-        if let folder { cleanUp(folder) }
         folder = nil
         logFile = nil
-        if let record {
-            SSHLocal.sessionLog.ended(record.id, at: Date(), result: Self.resultName(outcome))
-        }
         record = nil
         terminal.acceptsInput = false
         state = .ended(outcome)
@@ -406,18 +434,56 @@ final class SSHTabController: NSViewController {
     /// Before the tab closes: asks while a session is open, and ends it.
     func mayClose() async -> Bool {
         guard state.isRunning else { return true }
-        let alert = NSAlert()
-        alert.messageText = LSf("Disconnect from %@?", resourceName)
-        alert.informativeText = LS("Closing the tab ends the SSH session.")
-        alert.addButton(withTitle: LS("Disconnect"))
-        alert.addButton(withTitle: LS("Cancel"))
-        guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }
-        return true
+        return await Self.confirmEnding([self], reason: .tab, window: view.window)
     }
 
-    /// The tab is gone: end the session if it still runs.
+    /// What ends the sessions, for the question.
+    enum Ending {
+        case tab, workspace, quit
+    }
+
+    /// Asks before running sessions end: one question for all of them.
+    static func confirmEnding(_ sessions: [SSHTabController], reason: Ending, window: NSWindow?) async -> Bool {
+        guard let first = sessions.first else { return true }
+        let alert = NSAlert()
+        if sessions.count == 1 {
+            alert.messageText = LSf("Disconnect from %@?", first.resourceName)
+            alert.informativeText = switch reason {
+            case .tab: LS("Closing the tab ends the SSH session.")
+            case .workspace: LS("Closing the workspace ends the SSH session, and any command still running in it.")
+            case .quit: LS("Quitting Leyline ends the SSH session, and any command still running in it.")
+            }
+        } else {
+            alert.messageText = LSf("Disconnect all SSH sessions (%lld)?", Int64(sessions.count))
+            alert.informativeText = reason == .quit
+                ? LS("Quitting Leyline ends these SSH sessions, and any command still running in them.")
+                : LS("Closing the workspace ends these SSH sessions, and any command still running in them.")
+        }
+        alert.addButton(withTitle: LS("Disconnect"))
+        alert.addButton(withTitle: LS("Cancel"))
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// The tab is gone: end the session if it still runs. The process
+    /// outlives the tab until OpenSSH has ended (killed if it does not end
+    /// on the hang-up), and `finish` then removes the connection's folder
+    /// and ends the record.
     func tabClosed() {
-        process?.hangUp()
+        pollTask?.cancel()
+        pollTask = nil
+        process?.terminate()
+    }
+
+    /// The app quits now and cannot wait for OpenSSH: hang up, and remove
+    /// the connection's folder and end the record at once.
+    func quitting() {
+        pollTask?.cancel()
+        guard let process else { return }
+        process.hangUp()
+        if let folder { cleanUp(folder) }
+        if let record { SSHLocal.sessionLog.ended(record.id, at: Date(), result: "quit") }
+        folder = nil
+        record = nil
     }
 
     var debugState: String {

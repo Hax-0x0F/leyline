@@ -165,6 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.add(LN("Save"), #selector(MainWindowController.saveNote(_:)), "s")
         file.add(LN("Cancel Editing"), #selector(MainWindowController.cancelNoteEditing(_:)))
         file.separator()
+        // ⌘⌫, as in the Finder. Only while not editing, so that it never
+        // takes ⌘⌫ from the editor: a disabled item lets the key through.
+        file.add(LN("Move to Trash"), #selector(MainWindowController.moveNoteToTrash(_:)), "\u{8}")
+        file.separator()
         file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
         file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
         file.add(L("Close Workspace"), #selector(MainWindowController.closeWorkspace(_:)))

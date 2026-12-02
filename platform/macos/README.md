@@ -2,8 +2,9 @@
 
 The first slice of Leyline's macOS shell. It opens a workspace folder through
 the Rust core, lets you browse it, and edit its notes. **The only thing it
-writes is a note,** through the core: it makes no connections, uses no
-secrets and does not call Claude.
+writes in a workspace is a note,** through the core, and it moves notes to
+the Trash; outside the workspace it keeps drafts of notes. It makes no
+connections, uses no secrets and does not call Claude.
 
 ## Build and run
 
@@ -139,10 +140,40 @@ reading tab. The core does the writing and decides what is allowed
 - Explicit saving is used, rather than the autosave that the HIG prefers,
   because a note must pass the check for secrets and reach others only after
   the person chooses (ADR 0018).
+- **Drafts:** while a note is edited, its unsaved text is kept as a draft
+  about two seconds after a change, off the main thread, in
+  `~/Library/Application Support/<bundle id>/Drafts`: on this computer
+  only, readable only by the user, left out of backups, and never in the
+  workspace, which the core enforces
+  ([core: Drafts](../../core/README.md#drafts)). Save, Cancel, Don't Save and
+  Move to Trash remove it. After a crash or a forced quit, opening the
+  workspace again opens each note with a draft in the editor, with the text
+  not saved and a line that says when it was kept; Save writes it (based on
+  the version it was kept from, so a note that changed since is a conflict),
+  Cancel discards it. A draft of a note that is gone asks: **Save as New
+  Note**, **Keep for Later** or **Discard**. A Debug build takes
+  `--drafts <folder>` instead.
+- **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
+  first, then moves the note to the macOS Trash, from where the Finder can
+  put it back. It works while the note is not being edited, so ⌘⌫ never
+  leaves the editor. The core checks the note before the move and the same
+  file after it ([core: Moving a note to the Trash](../../core/README.md#moving-a-note-to-the-trash)):
+  a note that changed since it was read is not moved; one that changed during
+  the move has its text put back, and the alert says so; if another file was
+  moved, the alert says to look in the Trash. Nothing is ever deleted for
+  good.
+- **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
+  Dropbox) has a warning under its bar that names the copy. The copy is not
+  listed as a note; the check report lists it. Nothing is merged or deleted.
+- **Git operations:** while a merge, rebase, cherry-pick or revert is in
+  progress in the workspace's repository, the bar warns, and Save, New Note
+  and Move to Trash are refused with a message that names the operation. A
+  note with conflict markers, on disk or in the text, is not saved either.
+  Reading works as usual.
 
 ## What does not work yet
 
-Connections and sessions, deleting notes, editing other objects and
+Connections and sessions, editing other objects and
 procedures, secrets and vaults, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups and dragging
 tabs, the reading layout, and settings. Their menu items are not shown. A
@@ -223,17 +254,21 @@ $S quit
   `sidebar.filter`, `tabs.bar`, `tab.<n>`, `toolbar.check`, `palette.field`,
   `palette.results`, `report.list`, `overview`, `resource.details`,
   `resource.access.<id>`, `reading.document`, `note.place`, `note.edit`,
-  `note.save`, `note.cancel`, `note.editor`, `newNote.space`, `newNote.title`,
+  `note.save`, `note.cancel`, `note.editor`, `note.trash`, `note.warning`, `newNote.space`, `newNote.title`,
   `welcome.open` and `welcome.example`.
 - **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
-  `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit` and
-  `window-close` drive the editor. `ui.sh alert` reads the open alert,
+  `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit`,
+  `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert,
   `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
   fills its text field.
 - **The notes loop test,** `scripts/ui-notes.sh`, copies the example
   workspace to `.build/ui/notes-test`, launches the app in English, and
   checks the files on disk while it edits and saves a note, makes a conflict
-  and saves a copy, refuses a suspected secret, creates a note, and closes a
-  tab and the window with unsaved changes. It stops an earlier Debug app of
+  and saves a copy, refuses a suspected secret, creates a note, closes a tab
+  with unsaved changes, moves a note to the Trash, refuses to move a note
+  that changed on disk, kills the app while a draft is kept and checks that
+  it is recovered and written only by Save, and closes the window with
+  unsaved changes. Its drafts go to `.build/ui/notes-test/drafts`. macOS
+  protects the Trash, so the note that the test moves there may stay in it. It stops an earlier Debug app of
   this checkout first. It prints `PASS: editing notes` when every step
   passed.

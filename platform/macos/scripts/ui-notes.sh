@@ -8,7 +8,12 @@
 #   3. text that looks like a secret waits for a choice, and is not saved;
 #   4. a new note is saved at once and opens for editing;
 #   5. closing a tab with unsaved changes asks, and Don't Save drops them;
-#   6. closing the window with unsaved changes asks; Cancel keeps the app
+#   6. Move to Trash asks, then moves the note to the system Trash;
+#   7. a note that changed on disk since it was read is not moved;
+#   8. unsaved text is kept as a draft outside the workspace, survives the
+#      app being killed, opens again in the editor, and is saved only by
+#      Save, which removes the draft;
+#   9. closing the window with unsaved changes asks; Cancel keeps the app
 #      running, and Don't Save quits.
 #
 # Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
@@ -18,6 +23,7 @@ here="$(cd "$(dirname "$0")/.." && pwd -P)"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
 ws="$here/.build/ui/notes-test/workspace"
+drafts="$here/.build/ui/notes-test/drafts"
 note="spaces/lab/notes/backups.md"
 
 fail() {
@@ -44,20 +50,26 @@ lines() { wc -l <"$log" | tr -d ' '; }
 contains() { grep -qF -- "$2" "$ws/$1" || fail "$1 does not contain '$2'"; }
 lacks() { if grep -qF -- "$2" "$ws/$1"; then fail "$1 contains '$2'"; fi; }
 
+# Stops this checkout's Debug app, found by its exact bundle path, with the
+# signal given (TERM by default, KILL to stand in for a crash).
+stop_app() {
+  tool="$here/.build/ui/uitool"
+  if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app")"; then
+    kill "-${1:-TERM}" "$pid"
+    sleep 1
+  fi
+}
+
 # A Debug app left from an earlier run may be waiting for an answer about
-# unsaved changes, so Quit alone may not end it. Only this checkout's app is
-# stopped: it is found by its exact bundle path.
+# unsaved changes, so Quit alone may not end it.
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-tool="$here/.build/ui/uitool"
-if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app")"; then
-  kill "$pid"
-  sleep 1
-fi
+stop_app
 rm -rf "$here/.build/ui/notes-test"
 mkdir -p "$ws"
 cp -R "$here/fixtures/example-workspace/." "$ws/"
-"$ui" launch -AppleLanguages "(en)" --open "$ws" --document "$note"
+# Drafts go to a folder of the test, next to the workspace, never into it.
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --open "$ws" --document "$note"
 
 echo "== 1. edit and save"
 "$ui" edit
@@ -125,7 +137,67 @@ sleep 0.5
 "$ui" state | grep -q "UI test note" && fail "the tab did not close"
 lacks "spaces/lab/notes/UI test note.md" "Unsaved line."
 
-echo "== 6. closing the window with unsaved changes"
+echo "== 6. move a note to the Trash"
+new="spaces/lab/notes/UI test note.md"
+"$ui" open document "$new"
+n=$(lines)
+"$ui" trash
+wait_log "$n" "alert shown title=.Move .UI test note. to the Trash?"
+"$ui" snapshot notes-trash >/dev/null
+"$ui" alert-press 0
+wait_log "$n" "note trashed path=\"$new\""
+[ ! -e "$ws/$new" ] || fail "the note is still in the workspace"
+trashed="$(tail -n +"$((n + 1))" "$log" | sed -n 's/.*note trashed .* to="\(.*\)"$/\1/p' | tail -n 1)"
+case "$trashed" in
+"$HOME/.Trash/UI test note"*.md) ;;
+*) fail "the note went somewhere other than the Trash: $trashed" ;;
+esac
+# macOS protects the Trash, so its content may not be readable here; where
+# it is, check the file and remove this test's own note.
+if [ -r "$trashed" ]; then
+  grep -qF "# UI test note" "$trashed" || fail "the Trash holds another file"
+  rm -f "$trashed"
+else
+  echo "(the test's note stays in the Trash: $trashed)"
+fi
+sleep 0.5
+"$ui" state | grep -q "UI test note" && fail "the tab of the trashed note is still open"
+
+echo "== 7. a note changed on disk is not moved to the Trash"
+"$ui" open document "$note"
+printf '\nChanged before the move.\n' >>"$ws/$note"
+n=$(lines)
+"$ui" trash
+wait_log "$n" "alert shown title=\"Move"
+"$ui" alert-press 0
+wait_log "$n" "note not trashed path=\"$note\""
+wait_log "$n" "alert shown title=.*changed on disk"
+"$ui" alert-press 0
+contains "$note" "Changed before the move."
+
+echo "== 8. a draft survives a crash, and only Save writes it"
+"$ui" open document "$note"
+"$ui" edit
+"$ui" editor-append "Draft line."
+n=$(lines)
+wait_log "$n" "draft kept path=\"$note\""
+lacks "$note" "Draft line."
+grep -rqF "Draft line." "$ws" && fail "a draft is in the workspace"
+grep -rqF "Draft line." "$drafts" || fail "no draft in the drafts folder"
+stop_app KILL
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --open "$ws"
+wait_log 0 "draft recovered path=\"$note\""
+"$ui" editor | grep -q "editing=true dirty=true recovered=true" || fail "the draft is not in the editor"
+"$ui" snapshot notes-draft >/dev/null
+lacks "$note" "Draft line."
+n=$(lines)
+"$ui" save
+wait_log "$n" "note saved path=\"$note\""
+wait_log "$n" "draft discarded path=\"$note\""
+contains "$note" "Draft line."
+if grep -rqF "Draft line." "$drafts"; then fail "the draft was not removed after Save"; fi
+
+echo "== 9. closing the window with unsaved changes"
 "$ui" open document "$note"
 "$ui" edit
 "$ui" editor-append "Unsaved at quit."
@@ -142,5 +214,6 @@ wait_log "$n" "alert shown title=.*save the changes"
 sleep 2
 if "$ui" state >/dev/null 2>&1; then fail "the app did not quit after Don't Save"; fi
 lacks "$note" "Unsaved at quit."
+if grep -rqF "Unsaved at quit." "$drafts"; then fail "Don't Save left a draft"; fi
 
 echo "PASS: editing notes"

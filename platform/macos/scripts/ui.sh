@@ -11,6 +11,7 @@
 #   ui.sh appearance light|dark|system
 #   ui.sh state | reading | close-tab | quit
 #   ui.sh new-note | edit | editor | save | cancel-edit | window-close
+#   ui.sh trash | drafts             move the note to the Trash; list drafts
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
 #   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
 #   ui.sh ax tree [depth] | ax press <identifier>
@@ -132,6 +133,8 @@ editor) request action=editor ;;
 editor-set) request action=editor-set "value=${1?text}" ;;
 editor-append) request action=editor-append "value=${1?text}" ;;
 save) request action=save ;;
+trash) request action=trash ;;
+drafts) request action=drafts ;;
 cancel-edit) request action=cancel-edit ;;
 alert) request action=alert ;;
 alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
@@ -146,5 +149,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,25p' "$0"; exit 2 ;;
+*) sed -n '2,26p' "$0"; exit 2 ;;
 esac

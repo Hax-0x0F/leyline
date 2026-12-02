@@ -49,7 +49,7 @@ import Testing
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/x.md", space: "a", kind: .note, title: "x"),
             markdown: markdown, firstLine: 1, procedure: nil, problems: [],
-            version: "sha256:0", editable: false
+            version: "sha256:0", editable: false, conflictCopies: []
         )
         let text = MarkdownText.document(document, maxBlocks: 100).text.string
         for bad in ["\u{202E}", "\u{2066}"] { #expect(!text.contains(bad)) }
@@ -82,7 +82,7 @@ import Testing
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/wide.md", space: "a", kind: .note, title: "wide"),
             markdown: markdown, firstLine: 1, procedure: nil, problems: [],
-            version: "sha256:0", editable: false
+            version: "sha256:0", editable: false, conflictCopies: []
         )
         let start = Date()
         let built = MarkdownText.document(document, maxBlocks: ReadingViewController.maxBlocks)
@@ -110,7 +110,7 @@ import Testing
         let document = ReadingDocument(
             reference: DocumentRef(path: "spaces/a/notes/big.md", space: "a", kind: .note, title: "big"),
             markdown: markdown, firstLine: 1, procedure: nil, problems: [],
-            version: "sha256:0", editable: false
+            version: "sha256:0", editable: false, conflictCopies: []
         )
         let start = Date()
         let built = MarkdownText.document(document, maxBlocks: ReadingViewController.maxBlocks)
@@ -133,10 +133,10 @@ import Testing
 @MainActor @Suite struct NoteTextTests {
     /// The editor always says who gets a saved note (ADR 0018).
     @Test func audienceFollowsTheKindOfFolder() {
-        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false))
-        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
+        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false, gitOperation: nil))
+        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
         #expect(git != folder)
-        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
+        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
         #expect(place.contains("spaces/lab/notes/a.md"))
         #expect(place.contains(folder))
     }
@@ -144,9 +144,9 @@ import Testing
     /// With the repository above the workspace, git may ignore the folder:
     /// the editor never says that only a commit and push reach others.
     @Test func aRepositoryAboveSaysBoth() {
-        let above = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: true))
-        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false))
-        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
+        let above = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: true, gitOperation: nil))
+        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false, gitOperation: nil))
+        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
         #expect(above != git)
         #expect(above != folder)
         #expect(above.count > git.count && above.count > folder.count)
@@ -229,6 +229,7 @@ import Testing
     static let note = "spaces/lab/notes/backups.md"
 
     private func open() async throws -> (URL, LoadedWorkspace, DocumentTabController) {
+        NoteEditingTests.useTestDrafts()
         let example = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("fixtures/example-workspace")
@@ -359,5 +360,209 @@ import Testing
         // names its subject, the note.
         #expect(texts.contains { $0.hasPrefix("Notatka jest w repozytorium git powyżej tego folderu:") })
         #expect(!texts.contains { $0.hasPrefix("Jest w repozytorium") })
+    }
+}
+
+/// Moving notes to the Trash, drafts, conflict copies and git operations
+/// (ADR 0018 and ADR 0003, decided on 2026-12-02).
+/// In the same serialized suite as the editing tests: both answer alerts
+/// through `Alerts.answer`, which is shared.
+extension NoteEditingTests {
+
+    /// Drafts of the tests go to a temporary folder, never to the app's
+    /// folder in the Library.
+    static func useTestDrafts() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-drafts")
+        setenv("LEYLINE_TEST_DRAFTS", folder.path, 0)
+    }
+
+    private func openNote(git: Bool = false) async throws -> (URL, LoadedWorkspace, DocumentTabController) {
+        Self.useTestDrafts()
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        if git { try FileManager.default.createDirectory(at: dir.appendingPathComponent(".git"), withIntermediateDirectories: false) }
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir),
+              let document = workspace.core.document(path: Self.note)
+        else { throw CocoaError(.fileReadUnknown) }
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        return (dir, workspace, tab)
+    }
+
+    private func closeNote(_ dir: URL, _ workspace: LoadedWorkspace) {
+        Alerts.answer = nil
+        DocumentTabController.draftInterval = .seconds(2)
+        if let drafts = workspace.drafts { for draft in drafts.list() { try? drafts.remove(note: draft.note) } }
+        WorkspaceStore.shared.close(workspace.id)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func waitForDraft(_ drafts: NoteDrafts, _ test: (NoteDraft?) -> Bool) async -> Bool {
+        for _ in 0..<200 {
+            if test(drafts.load(note: Self.note)) { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    @Test func wordsForCopiesNameTheFilesSafely() {
+        let text = NoteText.conflictCopies([
+            "spaces/lab/notes/backups.sync-conflict-20261202-101530-ABCDEF7.md",
+            "spaces/lab/notes/backups (A\u{202E}lex's conflicted copy 2026-12-02).md",
+        ])
+        #expect(text.contains("“backups.sync-conflict-20261202-101530-ABCDEF7.md”"))
+        #expect(!text.contains("spaces/lab"))
+        #expect(!text.contains("\u{202E}"))
+    }
+
+    @Test func everyNewRefusalHasText() {
+        let operations: [GitOperationKind] = [.merge, .rebase, .cherryPick, .revert]
+        let texts = Set(operations.map(NoteText.gitOperation))
+        #expect(texts.count == 4)
+        #expect(NoteText.gitOperation(.cherryPick).contains("cherry-pick"))
+        for error in [NoteWriteError.GitOperation(operation: .rebase), .ConflictMarkers(line: 3, onDisk: true),
+                      .ConflictMarkers(line: 3, onDisk: false), .LeftInTrash(currentVersion: nil)] {
+            #expect(!NoteText.reason(error).isEmpty)
+        }
+        #expect(NoteText.reason(.ConflictMarkers(line: 3, onDisk: true)) != NoteText.reason(.ConflictMarkers(line: 3, onDisk: false)))
+        let changed = NoteText.trashFailure(.Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false), title: "Backups")
+        let left = NoteText.trashFailure(.LeftInTrash(currentVersion: nil), title: "Backups")
+        #expect(changed.title.contains("Backups") && left.title.contains("Backups"))
+        #expect(changed.info != left.info)
+    }
+
+    /// Typing keeps a draft outside the workspace; Save removes it.
+    @Test func aDraftIsKeptWhileEditingAndRemovedBySave() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        DocumentTabController.draftInterval = .milliseconds(20)
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nNot saved yet.\n", append: false)
+        #expect(await waitForDraft(drafts) { $0?.text == "# Backups\n\nNot saved yet.\n" })
+        #expect(drafts.load(note: Self.note)?.baseVersion == tab.document.version)
+        // The workspace never has it.
+        let onDisk = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+        #expect(!onDisk.contains("Not saved yet."))
+        #expect(await tab.save() == .saved)
+        #expect(await waitForDraft(drafts) { $0 == nil })
+    }
+
+    /// Cancel and Don't Save remove the draft too.
+    @Test func cancelAndDontSaveRemoveTheDraft() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        DocumentTabController.draftInterval = .milliseconds(20)
+        tab.beginEditing()
+        tab.debugSetText("Draft one.\n", append: false)
+        #expect(await waitForDraft(drafts) { $0 != nil })
+        Alerts.answer = { _ in 1 } // Discard Changes.
+        tab.cancelEditing(nil)
+        #expect(await waitForDraft(drafts) { $0 == nil })
+        tab.beginEditing()
+        tab.debugSetText("Draft two.\n", append: false)
+        #expect(await waitForDraft(drafts) { $0 != nil })
+        Alerts.answer = { _ in 2 } // Don't Save.
+        #expect(await tab.mayClose())
+        #expect(drafts.load(note: Self.note) == nil)
+    }
+
+    /// A draft that was asked for before it was discarded is never written
+    /// after the removal.
+    @Test func aLateDraftSaveIsDropped() async throws {
+        let (dir, workspace, _) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        await DraftWrites.shared.remove(drafts, note: Self.note, generation: 10)
+        #expect(!(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "late", generation: 9)))
+        #expect(drafts.load(note: Self.note) == nil)
+        #expect(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "new", generation: 11))
+        #expect(drafts.load(note: Self.note)?.text == "new")
+    }
+
+    /// A recovered draft opens in the editor, not saved, based on the
+    /// version it was kept from.
+    @Test func aRecoveredDraftIsShownAndNotSaved() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        try drafts.save(note: Self.note, baseVersion: tab.document.version, text: "# Backups\n\nRecovered.\n")
+        let draft = try #require(drafts.list().first)
+        tab.recover(draft)
+        #expect(tab.editing)
+        #expect(tab.isDirty)
+        #expect(tab.recoveredAt == draft.saved)
+        #expect(tab.editor?.string == "# Backups\n\nRecovered.\n")
+        #expect(tab.baseVersion == draft.baseVersion)
+        let onDisk = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+        #expect(!onDisk.contains("Recovered."))
+        #expect(await tab.save() == .saved)
+        #expect(try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8).contains("Recovered."))
+        #expect(await waitForDraft(drafts) { $0 == nil })
+    }
+
+    /// A draft of a note that changed on disk since is a conflict at Save:
+    /// nothing is overwritten.
+    @Test func aRecoveredDraftOfAChangedNoteIsAConflict() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        let drafts = try #require(workspace.drafts)
+        try drafts.save(note: Self.note, baseVersion: "sha256:" + String(repeating: "0", count: 64), text: "Mine.\n")
+        tab.recover(try #require(drafts.list().first))
+        Alerts.answer = { _ in 1 } // Keep Editing.
+        #expect(await tab.save() == .notSaved)
+        #expect(try !String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8).contains("Mine."))
+    }
+
+    /// A git operation in progress refuses the move to the Trash; the note
+    /// stays, and the bar warns about it.
+    @Test func aMergeInProgressKeepsTheNote() async throws {
+        let (dir, workspace, tab) = try await openNote(git: true)
+        defer { closeNote(dir, workspace) }
+        try Data("0123\n".utf8).write(to: dir.appendingPathComponent(".git/MERGE_HEAD"))
+        _ = await WorkspaceStore.shared.reload(workspace.id)
+        #expect(workspace.writing.gitOperation == .merge)
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.messageText + " " + alert.informativeText)
+            return 0
+        }
+        #expect(!(await tab.trash()))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(Self.note).path))
+        #expect(shown.count == 2)
+        #expect(shown.last?.contains("merge") == true)
+    }
+
+    /// Cancel in the confirmation moves nothing.
+    @Test func cancellingTheConfirmationMovesNothing() async throws {
+        let (dir, workspace, tab) = try await openNote()
+        defer { closeNote(dir, workspace) }
+        Alerts.answer = { _ in 1 }
+        #expect(!(await tab.trash()))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(Self.note).path))
+    }
+
+    /// A note with a conflict copy says so at the note.
+    @Test func aConflictCopyIsShownAtTheNote() async throws {
+        Self.useTestDrafts()
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        let copy = "spaces/lab/notes/backups (Alex's conflicted copy 2026-12-02).md"
+        try Data("# Theirs\n".utf8).write(to: dir.appendingPathComponent(copy))
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        defer { closeNote(dir, workspace) }
+        let document = try #require(workspace.core.document(path: Self.note))
+        #expect(document.conflictCopies == [copy])
+        #expect(workspace.core.document(path: copy) == nil)
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        #expect(tab.debugWarning.contains("conflicted copy"))
     }
 }

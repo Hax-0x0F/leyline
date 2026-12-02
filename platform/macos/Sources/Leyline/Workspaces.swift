@@ -13,13 +13,18 @@ final class LoadedWorkspace {
     private(set) var report: CheckReport
     /// Whether notes can be written, and who gets a new note.
     private(set) var writing: NoteWriting
+    /// The drafts of this workspace's notes, on this computer only, or `nil`
+    /// if they cannot be kept. It stays the same object when the workspace
+    /// is read again.
+    private(set) var drafts: NoteDrafts?
 
-    init(url: URL, core: OpenWorkspace, tree: WorkspaceTree, report: CheckReport) {
+    init(url: URL, read: ReadWorkspace) {
         self.url = url
-        self.core = core
-        self.tree = tree
-        self.report = report
-        self.writing = core.noteWriting()
+        self.core = read.core
+        self.tree = read.tree
+        self.report = read.report
+        self.writing = read.writing
+        self.drafts = read.drafts
     }
 
     fileprivate func replace(with read: ReadWorkspace) {
@@ -27,6 +32,7 @@ final class LoadedWorkspace {
         tree = read.tree
         report = read.report
         writing = read.writing
+        if drafts == nil { drafts = read.drafts }
     }
 
     /// The name from `leyline.yml`, or the folder's name.
@@ -54,12 +60,14 @@ struct ReadWorkspace: Sendable {
     let tree: WorkspaceTree
     let report: CheckReport
     let writing: NoteWriting
+    let drafts: NoteDrafts?
 
     nonisolated init(_ core: OpenWorkspace) {
         self.core = core
         tree = core.tree()
         report = core.report()
         writing = core.noteWriting()
+        drafts = DraftPlace.drafts(for: core)
     }
 }
 
@@ -118,10 +126,10 @@ final class WorkspaceStore {
     func open(_ url: URL) async -> Result<LoadedWorkspace, OpenFailure> {
         if let existing = workspace(at: url) { return .success(existing) }
         let path = url.standardizedFileURL.path
-        let loaded = await Task.detached(priority: .userInitiated) { () -> Result<(OpenWorkspace, WorkspaceTree, CheckReport), OpenFailure> in
+        let loaded = await Task.detached(priority: .userInitiated) { () -> Result<ReadWorkspace, OpenFailure> in
             do {
                 let core = try openWorkspace(path: path, limits: defaultLimits())
-                return .success((core, core.tree(), core.report()))
+                return .success(ReadWorkspace(core))
             } catch let error as OpenError {
                 return .failure(OpenFailure(url: url, message: Self.describe(error)))
             } catch {
@@ -129,10 +137,10 @@ final class WorkspaceStore {
             }
         }.value
         switch loaded {
-        case let .success((core, tree, report)):
+        case let .success(read):
             // Another open of the same folder may have finished meanwhile.
             if let existing = workspace(at: url) { return .success(existing) }
-            let workspace = LoadedWorkspace(url: url.standardizedFileURL, core: core, tree: tree, report: report)
+            let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read)
             workspaces.append(workspace)
             remember(url)
             saveOpen()

@@ -1,0 +1,178 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+// MARK: - Where drafts are kept
+
+/// The folder of drafts: local state on this computer, outside every
+/// workspace (ADR 0013, ADR 0018). It is the app's folder in
+/// `~/Library/Application Support`, which neither git nor a sync tool of a
+/// workspace picks up, and it is left out of backups. The core refuses it
+/// if it is inside the workspace. A Debug build takes `--drafts <folder>`,
+/// so a test keeps its drafts apart.
+enum DraftPlace {
+    static let folder: DraftFolder? = {
+        guard let url = location else { return nil }
+        do {
+            let folder = try openDrafts(path: url.path)
+            var excluded = url
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? excluded.setResourceValues(values)
+            return folder
+        } catch {
+            return nil
+        }
+    }()
+
+    static var location: URL? {
+        #if DEBUG
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--drafts"), i + 1 < args.count {
+            return URL(fileURLWithPath: args[i + 1], isDirectory: true)
+        }
+        // The Swift tests keep their drafts in a folder of their own.
+        if let folder = ProcessInfo.processInfo.environment["LEYLINE_TEST_DRAFTS"] {
+            return URL(fileURLWithPath: folder, isDirectory: true)
+        }
+        #endif
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let name = Bundle.main.bundleIdentifier ?? "Leyline"
+        return support.appendingPathComponent(name, isDirectory: true).appendingPathComponent("Drafts", isDirectory: true)
+    }
+
+    /// The drafts of a workspace, or `nil` if drafts cannot be kept for it.
+    nonisolated static func drafts(for core: OpenWorkspace) -> NoteDrafts? {
+        guard let folder else { return nil }
+        return try? core.drafts(drafts: folder)
+    }
+}
+
+// MARK: - Writing drafts off the main thread
+
+/// Keeps and removes drafts one at a time, off the main thread. A draft that
+/// was removed (after Save, Cancel or Don't Save) is never written again by
+/// a save that was asked for earlier: each request carries a generation.
+actor DraftWrites {
+    static let shared = DraftWrites()
+
+    /// The generation of the last removal, by drafts object and note.
+    private var removed: [String: Int] = [:]
+
+    private func key(_ drafts: NoteDrafts, _ note: String) -> String {
+        "\(ObjectIdentifier(drafts).hashValue)\u{0}\(note)"
+    }
+
+    /// Keeps `text` as the draft of `note`, unless a removal with a newer
+    /// generation came first. Returns whether it was kept.
+    func save(_ drafts: NoteDrafts, note: String, base: String?, text: String, generation: Int) -> Bool {
+        if let last = removed[key(drafts, note)], last >= generation { return false }
+        do {
+            try drafts.save(note: note, baseVersion: base, text: text)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func remove(_ drafts: NoteDrafts, note: String, generation: Int) {
+        removed[key(drafts, note)] = max(removed[key(drafts, note)] ?? 0, generation)
+        try? drafts.remove(note: note)
+    }
+
+    func list(_ drafts: NoteDrafts) -> [NoteDraft] { drafts.list() }
+}
+
+// MARK: - Moving a note to the Trash
+
+/// What a move to the Trash gave.
+enum NoteTrashResult: Sendable {
+    /// The note is in the Trash, at `landed`.
+    case trashed(read: ReadWorkspace, landed: String)
+    /// The core refused, or found a change after the move.
+    case failed(NoteWriteError)
+    /// The system could not move the file to the Trash; nothing changed.
+    case notMoved(String)
+}
+
+extension NoteWrites {
+    /// Moves a note to the Trash between the core's two checks (core
+    /// README, "Moving a note to the Trash"): the core checks the note, the
+    /// system moves exactly the file the core named, and the core checks
+    /// what landed in the Trash. A note that changed in between is put back
+    /// or left in the Trash, and the result says so.
+    func trash(_ core: OpenWorkspace, path: String, version: String) -> NoteTrashResult {
+        do {
+            let target = try core.checkForTrash(path: path, baseVersion: version)
+            var landed: NSURL?
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: target.location()), resultingItemURL: &landed)
+            } catch {
+                return .notMoved(error.localizedDescription)
+            }
+            guard let landed = landed as URL? else {
+                return .failed(.Other(message: "The system did not say where the note was moved."))
+            }
+            let after = try core.afterTrash(target: target)
+            return .trashed(read: ReadWorkspace(after), landed: landed.path)
+        } catch let error as NoteWriteError {
+            return .failed(error)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription))
+        }
+    }
+}
+
+// MARK: - Words
+
+extension NoteText {
+    /// A git operation in progress, in words. The operation's name is git's
+    /// own command, which is not translated.
+    static func gitOperation(_ operation: GitOperationKind) -> String {
+        let name = switch operation {
+        case .merge: "merge"
+        case .rebase: "rebase"
+        case .cherryPick: "cherry-pick"
+        case .revert: "revert"
+        }
+        return LNf("A git %@ is in progress in this workspace’s repository. Notes are not saved until it is finished or aborted with git.", name)
+    }
+
+    /// The warning at a note with conflict copies: the copies' file names.
+    static func conflictCopies(_ copies: [String]) -> String {
+        let names = copies.map { (copy: String) -> String in
+            let name = copy.split(separator: "/").last.map(String.init) ?? copy
+            return "“" + SafeText.line(name) + "”"
+        }
+        return LNf("A sync tool made a conflict copy of this note: %@. Compare them, keep what you need in this note, then remove the copy. Leyline never merges or deletes it.", names.joined(separator: ", "))
+    }
+
+    /// The line above a note with recovered text.
+    static func recovered(_ saved: UInt64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(saved))
+        let formatter = DateFormatter()
+        formatter.locale = L10n.locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return LNf("A draft from %@ was recovered: text of this note that was not saved. Save it, or Cancel to discard it.", formatter.string(from: date))
+    }
+
+    /// Why a move to the Trash did not happen, or what happened instead.
+    static func trashFailure(_ error: NoteWriteError, title noteTitle: String) -> (title: String, info: String) {
+        switch error {
+        case .Conflict(.changed, _, _, _, _, _):
+            return (LNf("“%@” changed on disk", noteTitle),
+                    LN("Another person or program changed this note while it was being moved to the Trash. It was put back in its place, with their change. Nothing was deleted."))
+        case .Conflict(.removed, _, _, _, _, _):
+            return (LNf("“%@” was removed on disk", noteTitle),
+                    LN("Another person or program removed or moved this note. Nothing was moved to the Trash."))
+        case .Conflict:
+            return (LNf("“%@” changed on disk", noteTitle), LN("Nothing was moved to the Trash."))
+        case .LeftInTrash:
+            return (LNf("Check the Trash for “%@”", noteTitle),
+                    LN("The file that was moved to the Trash is not the version of the note you saw: another person or program changed or replaced it at the same moment, and it could not be put back. It was left in the Trash, so nothing was deleted. Compare it with the workspace and put it back from the Trash in the Finder if you need it."))
+        default:
+            return (LN("The note was not moved to the Trash"), reason(error))
+        }
+    }
+}

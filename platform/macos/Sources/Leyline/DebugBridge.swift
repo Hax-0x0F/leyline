@@ -116,6 +116,15 @@ enum DebugBridge {
         case "new-note":
             main.newNote(nil)
             log("new note asked", request: id)
+        case "trash":
+            main.moveNoteToTrash(nil)
+            log("trash asked", request: id)
+        case "drafts":
+            guard let drafts = main.currentWorkspace?.drafts else { return log("drafts none", request: id) }
+            Task {
+                let found = await DraftWrites.shared.list(drafts)
+                log("drafts count=\(found.count) notes=\(found.map(\.note))", request: id)
+            }
         case "edit", "editor-set", "editor-append", "save", "cancel-edit", "editor":
             guard let document = main.selectedDocument else { return log("error the selected tab is not a document", request: id) }
             switch action {

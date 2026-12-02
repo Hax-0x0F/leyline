@@ -65,6 +65,22 @@
         }
       }
     },
+    "A draft from %@ was recovered: text of this note that was not saved. Save it, or Cancel to discard it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A draft from %@ was recovered: text of this note that was not saved. Save it, or Cancel to discard it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odzyskano szkic z %@: tekst tej notatki, który nie został zapisany. Zapisz go albo anuluj, aby go odrzucić."
+          }
+        }
+      }
+    },
     "A file is where a folder of the note should be.": {
       "localizations": {
         "en": {
@@ -177,6 +193,22 @@
         }
       }
     },
+    "A git %@ is in progress in this workspace’s repository. Notes are not saved until it is finished or aborted with git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A git %@ is in progress in this workspace’s repository. Notes are not saved until it is finished or aborted with git."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W repozytorium tego obszaru roboczego trwa operacja git %@. Notatki nie są zapisywane, dopóki nie zostanie zakończona lub przerwana w gicie."
+          }
+        }
+      }
+    },
     "A note with a similar name, “%@”, is in the folder": {
       "localizations": {
         "en": {
@@ -209,6 +241,22 @@
         }
       }
     },
+    "A sync tool made a conflict copy of this note: %@. Compare them, keep what you need in this note, then remove the copy. Leyline never merges or deletes it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sync tool made a conflict copy of this note: %@. Compare them, keep what you need in this note, then remove the copy. Leyline never merges or deletes it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Narzędzie do synchronizacji utworzyło kopię konfliktu tej notatki: %@. Porównaj je, zachowaj w tej notatce to, czego potrzebujesz, a potem usuń kopię. Leyline nigdy jej nie scala ani nie usuwa."
+          }
+        }
+      }
+    },
     "Another person or program changed this note after you started editing. Nothing was saved and nothing was overwritten. Your text is still in the editor.": {
       "localizations": {
         "en": {
@@ -221,6 +269,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inna osoba lub program zmienił tę notatkę po rozpoczęciu edycji. Nic nie zapisano ani nie nadpisano. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
+    "Another person or program changed this note while it was being moved to the Trash. It was put back in its place, with their change. Nothing was deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed this note while it was being moved to the Trash. It was put back in its place, with their change. Nothing was deleted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił tę notatkę, gdy była przenoszona do Kosza. Notatka wróciła na swoje miejsce, z tą zmianą. Nic nie zostało usunięte."
+          }
+        }
+      }
+    },
+    "Another person or program removed or moved this note. Nothing was moved to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program removed or moved this note. Nothing was moved to the Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program usunął albo przeniósł tę notatkę. Nic nie zostało przeniesione do Kosza."
           }
         }
       }
@@ -273,6 +353,22 @@
         }
       }
     },
+    "Anyone with access to this folder may see that it was deleted at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with access to this folder may see that it was deleted at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma dostęp do tego folderu, może od razu zobaczyć, że została usunięta."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -305,6 +401,22 @@
         }
       }
     },
+    "Check the Trash for “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the Trash for “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź notatkę „%@” w Koszu"
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "en": {
@@ -317,6 +429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Utwórz"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć"
           }
         }
       }
@@ -545,6 +673,22 @@
         }
       }
     },
+    "Keep for Later": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep for Later"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachowaj na później"
+          }
+        }
+      }
+    },
     "Leyline could not tell which version of the note you edited. Reload it and edit again.": {
       "localizations": {
         "en": {
@@ -589,6 +733,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tekst Markdown notatki %@"
+          }
+        }
+      }
+    },
+    "Move this note to the Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move this note to the Trash"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś tę notatkę do Kosza"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś do Kosza"
+          }
+        }
+      }
+    },
+    "Move “%@” to the Trash?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” to the Trash?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieść notatkę „%@” do Kosza?"
           }
         }
       }
@@ -705,6 +897,22 @@
         }
       }
     },
+    "Nothing was moved to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was moved to the Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nie zostało przeniesione do Kosza."
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "en": {
@@ -749,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inne osoby dostaną ją po commicie i wypchnięciu (push)."
+          }
+        }
+      }
+    },
+    "Others see that it was deleted after a commit and push.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others see that it was deleted after a commit and push."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne osoby zobaczą, że została usunięta, po commicie i wypchnięciu (push)."
           }
         }
       }
@@ -849,6 +1073,22 @@
         }
       }
     },
+    "Save as New Note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as New Note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz jako nową notatkę"
+          }
+        }
+      }
+    },
     "Saved in %@, %@. %@": {
       "localizations": {
         "en": {
@@ -945,6 +1185,22 @@
         }
       }
     },
+    "The file that was moved to the Trash is not the version of the note you saw: another person or program changed or replaced it at the same moment, and it could not be put back. It was left in the Trash, so nothing was deleted. Compare it with the workspace and put it back from the Trash in the Finder if you need it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file that was moved to the Trash is not the version of the note you saw: another person or program changed or replaced it at the same moment, and it could not be put back. It was left in the Trash, so nothing was deleted. Compare it with the workspace and put it back from the Trash in the Finder if you need it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik przeniesiony do Kosza nie jest wersją notatki, którą widzisz: inna osoba lub program zmienił lub zastąpił go w tej samej chwili i nie dało się go odłożyć z powrotem. Został w Koszu, więc nic nie zostało usunięte. Porównaj go z obszarem roboczym i w razie potrzeby odłóż go z Kosza w Finderze."
+          }
+        }
+      }
+    },
     "The folder already has a note named “%@”, which differs only in case or accents. Choose another title.": {
       "localizations": {
         "en": {
@@ -1009,6 +1265,22 @@
         }
       }
     },
+    "The note is no longer in the workspace. You can save the text as a new note in the same folder, or discard it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is no longer in the workspace. You can save the text as a new note in the same folder, or discard it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej notatki nie ma już w obszarze roboczym. Możesz zapisać tekst jako nową notatkę w tym samym folderze albo go odrzucić."
+          }
+        }
+      }
+    },
     "The note is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod.": {
       "localizations": {
         "en": {
@@ -1041,6 +1313,22 @@
         }
       }
     },
+    "The note on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka na dysku ma znaczniki konfliktu gita od wiersza %lld. Najpierw rozwiąż konflikt w gicie lub w innym edytorze."
+          }
+        }
+      }
+    },
     "The note stays as it was saved.": {
       "localizations": {
         "en": {
@@ -1057,6 +1345,22 @@
         }
       }
     },
+    "The note was left in the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was left in the Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka została w Koszu."
+          }
+        }
+      }
+    },
     "The note was not created": {
       "localizations": {
         "en": {
@@ -1069,6 +1373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie utworzono notatki"
+          }
+        }
+      }
+    },
+    "The note was not moved to the Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was not moved to the Trash"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka nie została przeniesiona do Kosza"
           }
         }
       }
@@ -1101,6 +1421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przestrzeni tej notatki nie ma już w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "The text has git conflict markers from line %lld. Remove them before you save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text has git conflict markers from line %lld. Remove them before you save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst ma znaczniki konfliktu gita od wiersza %lld. Usuń je przed zapisaniem."
           }
         }
       }
@@ -1217,6 +1553,22 @@
         }
       }
     },
+    "Unsaved text of “%@” was recovered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved text of “%@” was recovered"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odzyskano niezapisany tekst notatki „%@”"
+          }
+        }
+      }
+    },
     "Untitled": {
       "localizations": {
         "en": {
@@ -1229,6 +1581,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bez tytułu"
+          }
+        }
+      }
+    },
+    "Warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warning"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostrzeżenie"
+          }
+        }
+      }
+    },
+    "You can put it back from the Trash in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put it back from the Trash in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Możesz ją odłożyć z Kosza w Finderze."
           }
         }
       }
@@ -1389,6 +1773,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "oraz jeszcze %lld"
+          }
+        }
+      }
+    },
+    "macOS could not move it to the Trash. Nothing was deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS could not move it to the Trash. Nothing was deleted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nie mógł przenieść jej do Kosza. Nic nie zostało usunięte."
           }
         }
       }

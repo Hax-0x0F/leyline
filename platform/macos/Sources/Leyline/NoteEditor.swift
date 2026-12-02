@@ -70,7 +70,13 @@ enum NoteText {
 
     /// Title and text for an error that is not a conflict or a secret.
     static func failure(_ error: NoteWriteError) -> (title: String, info: String) {
-        let title = LN("The note was not saved")
+        let info = reason(error)
+        return (LN("The note was not saved"), info + (info.isEmpty ? "" : "\n\n") + LN("Your text is still in the editor."))
+    }
+
+    /// Why a write was refused, for an error that is not a conflict or a
+    /// secret.
+    static func reason(_ error: NoteWriteError) -> String {
         let info: String
         switch error {
         case let .NotWritable(refusal): info = Self.refusal(refusal)
@@ -94,9 +100,15 @@ enum NoteText {
         case let .TooLarge(limit): info = LNf("The note is larger than %lld KiB.", Int64(limit / 1024))
         case .BadVersion: info = LN("Leyline could not tell which version of the note you edited. Reload it and edit again.")
         case let .Other(message): info = SafeText.line(message)
+        case let .GitOperation(operation): info = gitOperation(operation)
+        case let .ConflictMarkers(line, onDisk):
+            info = onDisk
+                ? LNf("The note on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.", Int64(line))
+                : LNf("The text has git conflict markers from line %lld. Remove them before you save.", Int64(line))
+        case .LeftInTrash: info = LN("The note was left in the Trash.")
         case .Conflict, .SuspectedSecrets: info = ""
         }
-        return (title, info + (info.isEmpty ? "" : "\n\n") + LN("Your text is still in the editor."))
+        return info
     }
 
     /// What a conflict alert says, and its buttons.
@@ -258,12 +270,24 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     var onStateChange: (() -> Void)?
     /// Called when the note is gone and the tab should close.
     var onGone: (() -> Void)?
+    /// When the text in the editor was recovered from a draft, as the
+    /// draft's time; `nil` otherwise.
+    private(set) var recoveredAt: UInt64?
+    /// How long the editor waits after a change before it keeps a draft.
+    static var draftInterval: Duration = .seconds(2)
+    private var draftTask: Task<Void, Never>?
+    /// Bumped each time the draft is discarded, so an older save is dropped.
+    private static var draftGeneration = 0
 
     private let bar = NSStackView()
     private let placeLabel = NSTextField(wrappingLabelWithString: "")
     private let editButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
+    private let trashButton = NSButton(title: "", target: nil, action: nil)
+    /// Warnings at the note: conflict copies, a git operation in progress.
+    private let warningRow = NSStackView()
+    private let warningLabel = NSTextField(wrappingLabelWithString: "")
     private let content = NSView()
     private var reading: ReadingViewController?
     private var editorScroll: NSScrollView?
@@ -321,23 +345,59 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         editButton.toolTip = LN("Edit this note as Markdown text")
+        trashButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        trashButton.imagePosition = .imageOnly
+        trashButton.bezelStyle = .push
+        trashButton.controlSize = .small
+        trashButton.target = self
+        trashButton.action = #selector(moveToTrash(_:))
+        trashButton.toolTip = LN("Move this note to the Trash")
+        trashButton.setAccessibilityLabel(LN("Move to Trash"))
+        trashButton.setAccessibilityIdentifier("note.trash")
+        trashButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.addArrangedSubview(placeLabel)
         bar.addArrangedSubview(NSView())
+        bar.addArrangedSubview(trashButton)
         bar.addArrangedSubview(editButton)
         bar.addArrangedSubview(cancelButton)
         bar.addArrangedSubview(saveButton)
+        let warningIcon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
+        warningIcon.contentTintColor = .systemYellow
+        warningIcon.setContentHuggingPriority(.required, for: .horizontal)
+        warningIcon.setAccessibilityElement(false)
+        warningLabel.font = .preferredFont(forTextStyle: .subheadline)
+        warningLabel.isSelectable = true
+        warningLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        warningLabel.setAccessibilityIdentifier("note.warning")
+        warningRow.orientation = .horizontal
+        warningRow.alignment = .firstBaseline
+        warningRow.spacing = 6
+        warningRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        warningRow.addArrangedSubview(warningIcon)
+        warningRow.addArrangedSubview(warningLabel)
+        warningRow.isHidden = true
+        let top = NSStackView(views: [bar, warningRow])
+        top.orientation = .vertical
+        top.alignment = .leading
+        top.spacing = 0
+        top.detachesHiddenViews = true
+        top.translatesAutoresizingMaskIntoConstraints = false
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        warningRow.translatesAutoresizingMaskIntoConstraints = false
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(bar)
+        root.addSubview(top)
         root.addSubview(line)
         root.addSubview(content)
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: root.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            top.topAnchor.constraint(equalTo: root.topAnchor),
+            top.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            top.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.widthAnchor.constraint(equalTo: top.widthAnchor),
+            warningRow.widthAnchor.constraint(equalTo: top.widthAnchor),
+            line.topAnchor.constraint(equalTo: top.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             content.topAnchor.constraint(equalTo: line.bottomAnchor),
@@ -379,6 +439,15 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         let workspace = workspace
         bar.isHidden = !isNote
         editButton.isHidden = editing || !document.editable
+        trashButton.isHidden = editing || !document.editable
+        trashButton.isEnabled = !saving
+        var warnings: [String] = []
+        if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt)) }
+        if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
+        if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
+        warningLabel.stringValue = warnings.joined(separator: "\n")
+        warningLabel.setAccessibilityLabel(LN("Warning") + ": " + warningLabel.stringValue)
+        warningRow.isHidden = warnings.isEmpty
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
         saveButton.keyEquivalent = editing ? "s" : ""
@@ -450,7 +519,138 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         DebugBridge.log("note editing path=\(path.debugDescription)")
     }
 
-    func textDidChange(_ notification: Notification) { onStateChange?() }
+    func textDidChange(_ notification: Notification) {
+        onStateChange?()
+        scheduleDraft()
+    }
+
+    // MARK: Drafts
+
+    /// Keeps the editor's text as a draft after a short while, at most once
+    /// per interval, off the main thread (ADR 0018). Text that is the same
+    /// as the saved note removes the draft instead.
+    private func scheduleDraft() {
+        guard draftTask == nil, editing else { return }
+        draftTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.draftInterval)
+            guard !Task.isCancelled else { return }
+            await self?.keepDraft()
+        }
+    }
+
+    private func keepDraft() async {
+        draftTask = nil
+        guard editing, let editor, let drafts = workspace?.drafts else { return }
+        let text = editor.string
+        let note = path
+        let generation = Self.draftGeneration
+        if text == original, recoveredAt == nil {
+            await DraftWrites.shared.remove(drafts, note: note, generation: generation)
+            DebugBridge.log("draft removed path=\(note.debugDescription) same as saved")
+            return
+        }
+        if await DraftWrites.shared.save(drafts, note: note, base: base, text: text, generation: generation + 1) {
+            DebugBridge.log("draft kept path=\(note.debugDescription)")
+        }
+    }
+
+    /// Removes the note's draft: after Save, Cancel, Don't Save or a move to
+    /// the Trash. A draft save that was asked for earlier is dropped.
+    @discardableResult
+    func discardDraft() -> Task<Void, Never> {
+        draftTask?.cancel()
+        draftTask = nil
+        recoveredAt = nil
+        Self.draftGeneration += 2
+        let generation = Self.draftGeneration
+        let note = path
+        guard let drafts = workspace?.drafts else { return Task {} }
+        return Task {
+            await DraftWrites.shared.remove(drafts, note: note, generation: generation)
+            DebugBridge.log("draft discarded path=\(note.debugDescription)")
+        }
+    }
+
+    /// Shows a draft that was kept before a crash or quit in the editor, not
+    /// saved: the person saves it or cancels. It is based on the version it
+    /// was kept from, so a note that changed since is a conflict at Save.
+    func recover(_ draft: NoteDraft) {
+        guard !editing, document.editable, isViewLoaded else { return }
+        guard draft.text != document.markdown || draft.baseVersion != document.version else {
+            discardDraft()
+            return
+        }
+        beginEditing()
+        guard let editor else { return }
+        editor.string = draft.text
+        base = draft.baseVersion ?? document.version
+        recoveredAt = draft.saved
+        updateBar()
+        onStateChange?()
+        DebugBridge.log("draft recovered path=\(path.debugDescription)")
+    }
+
+    /// The tab is closing: an editor that is open drops its draft, as the
+    /// person already answered about unsaved changes.
+    func closing() {
+        if editing { discardDraft() }
+    }
+
+    // MARK: Moving to the Trash
+
+    @objc func moveToTrash(_ sender: Any?) { Task { await trash() } }
+
+    /// Whether the note can be moved to the Trash now: an editable note that
+    /// is not being edited or saved.
+    var canMoveToTrash: Bool { isNote && document.editable && !editing && !saving }
+
+    /// Asks, then moves the note to the Trash (ADR 0018). The core checks the
+    /// version before and after the move, so a note that changed in the
+    /// meantime is not deleted.
+    @discardableResult
+    func trash() async -> Bool {
+        guard canMoveToTrash, let workspace else { return false }
+        let alert = NSAlert()
+        alert.messageText = LNf("Move “%@” to the Trash?", noteTitle)
+        alert.informativeText = LN("You can put it back from the Trash in the Finder.") + " "
+            + (workspace.writing.gitWorkingTree
+                ? LN("Others see that it was deleted after a commit and push.")
+                : LN("Anyone with access to this folder may see that it was deleted at once."))
+        let move = alert.addButton(withTitle: LN("Move to Trash"))
+        move.hasDestructiveAction = true
+        let cancel = alert.addButton(withTitle: LN("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }
+        saving = true
+        updateBar()
+        defer {
+            saving = false
+            updateBar()
+        }
+        let version = document.version
+        switch await NoteWrites.shared.trash(workspace.core, path: path, version: version) {
+        case let .trashed(read, landed):
+            discardDraft()
+            DebugBridge.log("note trashed path=\(path.debugDescription) to=\(landed.debugDescription)")
+            WorkspaceStore.shared.replace(workspaceID, with: read)
+            return true
+        case let .failed(error):
+            DebugBridge.log("note not trashed path=\(path.debugDescription) error=\(error)")
+            let text = NoteText.trashFailure(error, title: noteTitle)
+            await tell(NoteText.Conflict(title: text.title, info: text.info, primary: "", destructive: ""))
+            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
+            if case .LeftInTrash = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
+            return false
+        case let .notMoved(message):
+            DebugBridge.log("note not trashed path=\(path.debugDescription) system refused")
+            await tell(NoteText.Conflict(
+                title: LN("The note was not moved to the Trash"),
+                info: LN("macOS could not move it to the Trash. Nothing was deleted.") + "\n\n" + SafeText.line(message),
+                primary: "", destructive: ""
+            ))
+            return false
+        }
+    }
 
     /// Ends editing without saving. Asks first if there are changes.
     @objc func cancelEditing(_ sender: Any?) {
@@ -473,6 +673,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// Leaves edit mode and shows the document as the workspace has it.
     private func endEditing() {
         editing = false
+        discardDraft()
         base = nil
         original = ""
         if let latest = workspace?.core.document(path: path) { document = latest }
@@ -611,13 +812,16 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         if current != text {
             original = text
             base = version
+            recoveredAt = nil
             WorkspaceStore.shared.replace(workspaceID, with: read)
+            scheduleDraft()
             onStateChange?()
             DebugBridge.log("note saved path=\(path.debugDescription) version=\(version) newer text stays in the editor")
             return
         }
         original = text
         editing = false
+        discardDraft()
         base = nil
         // Every tab of the workspace, this one too, shows the workspace read
         // again.
@@ -745,7 +949,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         discard.keyEquivalentModifierMask = [.command]
         switch Alerts.index(await Alerts.run(alert, in: view.window)) {
         case 0: return await save() != .notSaved
-        case 2: return true
+        case 2:
+            await discardDraft().value
+            return true
         default: return false
         }
     }
@@ -763,7 +969,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         }
     }
 
+    /// The warning above the note, as shown.
+    var debugWarning: String { warningRow.isHidden ? "" : warningLabel.stringValue }
+
     var debugState: String {
-        "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) version=\(document.version)"
+        "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) recovered=\(recoveredAt != nil) copies=\(document.conflictCopies.count) version=\(document.version)"
     }
 }

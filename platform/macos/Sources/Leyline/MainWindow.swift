@@ -132,6 +132,76 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             CheckReportWindows.shared.show(workspace, main: self)
         }
         window?.makeKeyAndOrderFront(nil)
+        Task { await recoverDrafts(workspace) }
+    }
+
+    /// Drafts of this workspace's notes that were kept before a crash or
+    /// quit open in their notes, in the editor and not saved (ADR 0018). A
+    /// draft of a note that is gone asks what to do with its text.
+    func recoverDrafts(_ workspace: LoadedWorkspace) async {
+        guard let drafts = workspace.drafts else { return }
+        let found = await DraftWrites.shared.list(drafts)
+        DebugBridge.log("drafts found count=\(found.count)")
+        for draft in found {
+            guard WorkspaceStore.shared.workspace(workspace.id) != nil else { return }
+            if workspace.core.document(path: draft.note) != nil {
+                guard show(.document(workspace: workspace.id, path: draft.note)) else { continue }
+                selectedDocument?.recover(draft)
+            } else {
+                await recoverOrphan(draft, in: workspace)
+            }
+        }
+    }
+
+    /// A draft of a note that is no longer in the workspace: save its text as
+    /// a new note in the same folder, keep the draft, or discard it.
+    private func recoverOrphan(_ draft: NoteDraft, in workspace: LoadedWorkspace) async {
+        guard let drafts = workspace.drafts, workspace.writing.refusal == nil else { return }
+        let name = D(draft.note.split(separator: "/").last.map(String.init) ?? draft.note)
+        let alert = NSAlert()
+        alert.messageText = LNf("Unsaved text of “%@” was recovered", name)
+        alert.informativeText = LN("The note is no longer in the workspace. You can save the text as a new note in the same folder, or discard it.")
+        alert.addButton(withTitle: LN("Save as New Note"))
+        alert.addButton(withTitle: LN("Keep for Later"))
+        let discard = alert.addButton(withTitle: LN("Discard"))
+        discard.hasDestructiveAction = true
+        switch Alerts.index(await Alerts.run(alert, in: window)) {
+        case 0:
+            let title = String(name.dropLast(name.hasSuffix(".md") ? 3 : 0))
+            guard let path = workspace.core.suggestNotePath(folder: NoteText.folder(of: draft.note), title: title) else {
+                await failCreate(.Other(message: LN("No name for the note was found.")))
+                return
+            }
+            var accept = false
+            while true {
+                switch await NoteWrites.shared.save(workspace.core, path: path, text: draft.text, base: nil, accept: accept) {
+                case let .saved(path, _, read):
+                    await DraftWrites.shared.remove(drafts, note: draft.note, generation: Int.max)
+                    WorkspaceStore.shared.replace(workspace.id, with: read)
+                    show(.document(workspace: workspace.id, path: path))
+                    DebugBridge.log("draft saved as new note path=\(path.debugDescription)")
+                    return
+                case .failed(.SuspectedSecrets):
+                    let ask = NSAlert()
+                    ask.alertStyle = .warning
+                    ask.messageText = LN("This note may contain a secret")
+                    ask.informativeText = LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.")
+                    ask.addButton(withTitle: LN("Cancel"))
+                    let anyway = ask.addButton(withTitle: LN("Save Anyway"))
+                    anyway.hasDestructiveAction = true
+                    guard Alerts.index(await Alerts.run(ask, in: window)) == 1 else { return }
+                    accept = true
+                case let .failed(error):
+                    await failCreate(error)
+                    return
+                }
+            }
+        case 2:
+            await DraftWrites.shared.remove(drafts, note: draft.note, generation: Int.max)
+            DebugBridge.log("draft discarded path=\(draft.note.debugDescription)")
+        default:
+            break
+        }
     }
 
     /// The tab area of a workspace without spaces.
@@ -330,6 +400,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func close(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        (tab.controller as? DocumentTabController)?.closing()
         tabs.remove(at: index)
         window?.isDocumentEdited = !unsavedTabs().isEmpty
         if selected === tab {
@@ -391,7 +462,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             discard.hasDestructiveAction = true
             switch Alerts.index(await Alerts.run(alert, in: window)) {
             case 0: break
-            case 2: return true
+            case 2:
+                // The changes are discarded, so are their drafts.
+                for tab in unsaved {
+                    await (tab.controller as? DocumentTabController)?.discardDraft().value
+                }
+                return true
             default: return false
             }
         }
@@ -410,6 +486,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func editNote(_ sender: Any?) { selectedDocument?.beginEditing() }
     @objc func saveNote(_ sender: Any?) { selectedDocument?.saveNote(sender) }
     @objc func cancelNoteEditing(_ sender: Any?) { selectedDocument?.cancelEditing(sender) }
+    @objc func moveNoteToTrash(_ sender: Any?) { selectedDocument?.moveToTrash(sender) }
     @objc func newNote(_ sender: Any?) { Task { await createNote() } }
 
     /// The space that a new note goes to by default: the active tab's, or
@@ -550,6 +627,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return currentWorkspace.map { $0.writing.refusal == nil && !$0.tree.spaces.isEmpty } ?? false
         case #selector(editNote(_:)):
             return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
+        case #selector(moveNoteToTrash(_:)):
+            return selectedDocument?.canMoveToTrash ?? false
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
             return selectedDocument?.editing ?? false
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1

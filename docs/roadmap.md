@@ -48,7 +48,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 ## Open decisions
 
 - **KeePassXC writes:** adding entries to a database edited by hand is required. Prototype 8 decides how ([ADR 0009](adr/0009-assisted-entries.md)).
-- **ADRs 0004 to 0012 and 0019** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
+- **ADRs 0004 to 0012, 0019 and 0020** are proposals. Phase 0 ends when each is accepted or lists what it waits for. ADR 0005 also waits for decisions on its open findings.
 - **SSH host certificates:** whether a user can trust a CA for them ([ADR 0008](adr/0008-sessions-and-routes.md)). User certificates are in [ADR 0004](adr/0004-secrets.md).
 - **Kerberos** for RDP and web panels, after SSH.
 - **Terminal for each shell:** libghostty is the first candidate, for now, and SwiftTerm, VTE and the Konsole KPart or QTermWidget are the fallbacks. Prototype 16 decides ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)). Each must be compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)).
@@ -62,7 +62,7 @@ the KDE shell to have the same features as the macOS and GNOME shells ([ADR 0010
 - **Web search service:** its terms, privacy and cost ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
-- **macOS:** minimum version, and a stable signing identity.
+- **macOS:** minimum version ([ADR 0020](adr/0020-main-window.md) proposes macOS 26), and a stable signing identity.
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Repository host:** Gitea for now, and GitLab later.
 - **Windows connector (MCP):** only an idea for later, to use RDP less. It is not designed, and is separate from PowerShell over WinRM ([ADR 0011](adr/0011-connector-hub.md)).

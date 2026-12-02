@@ -27,7 +27,7 @@ for each profile. Check these again in prototype 9.
 | GNOME | GNOME | gtk4-rs, libadwaita |
 | KDE | Plasma | Qt 6 and KDE Frameworks |
 
-- Each shell follows its own platform's guidelines (Apple, GNOME, KDE). They share behaviour, not a look.
+- Each shell follows its own platform's guidelines (Apple, GNOME, KDE). They share behaviour, not a look. [ADR 0020](0020-main-window.md) describes the main window's behaviour.
 - **The GTK and Qt shells are separate programs.** GTK and Qt are never loaded into one process. Both can be installed, and users can choose either on any desktop.
 - **Anything that decides what is safe lives in the core:** validation, bindings, route checks, plans, change sets and approvals. Each shell draws the approval screen from the same typed model, which lists every field that must be shown. A shell that does not support a field or a model version cannot approve.
 - The core also owns actions, search, inheritance and session state. Shells draw, handle platform integration and embed sessions.

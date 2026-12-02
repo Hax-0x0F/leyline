@@ -34,6 +34,11 @@ terms:
   - {id: vault, en: Vault, pl: Sejf, status: in-use}
   - {id: secret-reference, en: Secret reference, pl: Odwołanie do sekretu, status: decided}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
+  - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
+  - {id: tab-group, en: Tab group, pl: null, status: undecided, candidates: [Grupa kart, Panel]}
+  - {id: right-panel, en: Right panel, pl: Prawy panel, status: in-use}
+  - {id: command-palette, en: Command palette, pl: Szybkie otwieranie, status: in-use}
+  - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}

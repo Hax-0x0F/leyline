@@ -16,9 +16,9 @@ or documentation. Nothing here comes from decompiling.
 | | Stable object ids | Seen | Phase 2 |
 | | Inherited settings | Check | Phase 2, always showing where a value comes from |
 | | Tags, favourites, recent items | Check | Phase 3 |
-| | Fuzzy search | Seen | Phase 3, in a command palette |
+| | Fuzzy search | Seen | Phase 3, in a command palette ([ADR 0020](adr/0020-main-window.md)) |
 | | Ad hoc connection | Seen | Phase 3 |
-| | Tabs and split view | Check | Phase 3 |
+| | Tabs and split view | Check | Phase 3, in tab groups ([ADR 0020](adr/0020-main-window.md)) |
 | Connect | Web | Seen | Phase 3, with a separate store per resource |
 | | Terminal (SSH) | Seen | Phase 3 |
 | | RDP | Seen | Phase 3, embedded if prototype 6 passes, otherwise external |

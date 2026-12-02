@@ -299,3 +299,19 @@ fn a_read_only_note_is_refused_with_its_own_reason() {
         NoteWriteError::SuspectedSecrets { found } if found[0].kind == SecretKind::PasswordHash
     ));
 }
+
+#[test]
+fn a_repository_above_the_workspace_is_named_as_such() {
+    let outer = tempfile::tempdir().unwrap();
+    fs::create_dir(outer.path().join(".git")).unwrap();
+    let inside = outer.path().join("shared/workspace");
+    copy(&example_path(), &inside);
+    let writing = open(&inside).note_writing();
+    assert!(writing.git_working_tree);
+    assert!(writing.git_repository_above);
+    let (dir, _) = example_copy();
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    let writing = open(dir.path()).note_writing();
+    assert!(writing.git_working_tree);
+    assert!(!writing.git_repository_above);
+}

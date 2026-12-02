@@ -133,12 +133,23 @@ import Testing
 @MainActor @Suite struct NoteTextTests {
     /// The editor always says who gets a saved note (ADR 0018).
     @Test func audienceFollowsTheKindOfFolder() {
-        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true))
-        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false))
+        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false))
+        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
         #expect(git != folder)
-        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false))
+        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
         #expect(place.contains("spaces/lab/notes/a.md"))
         #expect(place.contains(folder))
+    }
+
+    /// With the repository above the workspace, git may ignore the folder:
+    /// the editor never says that only a commit and push reach others.
+    @Test func aRepositoryAboveSaysBoth() {
+        let above = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: true))
+        let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false))
+        let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false))
+        #expect(above != git)
+        #expect(above != folder)
+        #expect(above.count > git.count && above.count > folder.count)
     }
 
     @Test func secretsListLinesWithoutTheirText() {

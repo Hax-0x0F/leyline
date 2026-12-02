@@ -229,6 +229,8 @@ impl OpenWorkspace {
         NoteWriting {
             refusal: self.refusal(),
             git_working_tree: self.view.workspace().is_git_working_tree(),
+            git_repository_above: self.view.workspace().git_repository()
+                == Some(leyline_core::GitRepository::Above),
         }
     }
 

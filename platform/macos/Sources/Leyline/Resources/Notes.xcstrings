@@ -449,6 +449,22 @@
         }
       }
     },
+    "It is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest w repozytorium git powyżej tego folderu: inne osoby dostaną ją po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć ją od razu."
+          }
+        }
+      }
+    },
     "Its name differs only in case or accents, so Leyline does not save a second one. Nothing was saved. Your text is still in the editor.": {
       "localizations": {
         "en": {

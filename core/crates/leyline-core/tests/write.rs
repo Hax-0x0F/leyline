@@ -10,8 +10,9 @@ use std::path::Path;
 use std::sync::{Arc, Barrier};
 
 use leyline_core::{
-    Base, ConflictKind, Entry, FolderSource, Limits, NotANote, NotWritable, NoteChange, ReadError,
-    ReadOnly, SecretCheck, SecretKind, Source, Unsafe, Version, Workspace, WriteError,
+    Base, ConflictKind, Entry, FolderSource, GitRepository, Limits, NotANote, NotWritable,
+    NoteChange, ReadError, ReadOnly, SecretCheck, SecretKind, Source, Unsafe, Version, Workspace,
+    WriteError,
 };
 use tempfile::TempDir;
 
@@ -809,6 +810,13 @@ fn a_git_working_tree_is_written_like_a_folder() {
     let inside = repo.path().join("infra/workspace");
     put(&inside, "leyline.yml", WORKSPACE.as_bytes());
     assert!(open(&inside).1.is_git_working_tree());
+    assert_eq!(open(&inside).1.git_repository(), Some(GitRepository::Above));
+    let top = workspace_dir();
+    put(top.path(), ".git/HEAD", b"ref: refs/heads/main\n");
+    assert_eq!(
+        open(top.path()).1.git_repository(),
+        Some(GitRepository::AtTop)
+    );
 }
 
 fn workspace_with_git(make: impl Fn(&Path)) -> bool {

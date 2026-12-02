@@ -92,7 +92,9 @@ reading tab. The core does the writing and decides what is allowed
 
 - **Where it is saved:** a bar above the note says where it is saved and who
   gets it: in a git working tree, others after a commit and push; in a plain
-  folder, anyone with access may see it at once (ADR 0018). In a workspace
+  folder, anyone with access may see it at once (ADR 0018). When the
+  repository's `.git` is in a folder above the workspace, git may ignore
+  the folder, so the bar says both. In a workspace
   that cannot be written, such as one with a newer schema, the bar says why,
   and there is no Edit. Procedures have no bar: only notes are edited.
 - **Edit, Save, Cancel:** **Edit** (or File › Edit Note) shows the text in a

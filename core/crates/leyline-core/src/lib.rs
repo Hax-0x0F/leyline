@@ -50,7 +50,9 @@ pub use resolve::{
 pub use schema::SCHEMA_V0;
 pub use search::{MAX_WORDS, Match, SearchResults};
 pub use secrets::{MAX_SUSPECTED, SecretKind, SuspectedSecret, suspected_secrets};
-pub use source::{Entry, EntryKind, FolderId, FolderSource, ReadError, Source, SourceKind};
+pub use source::{
+    Entry, EntryKind, FolderId, FolderSource, GitRepository, ReadError, Source, SourceKind,
+};
 pub use validate::SchemaVersion;
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{

@@ -104,12 +104,23 @@ pub trait Source {
         None
     }
 
-    /// Whether the folder, or a folder above it on the same file system,
-    /// has a `.git` folder or file, so the workspace is in the working tree
-    /// of a git repository. A link named `.git` does not count.
-    fn git_working_tree(&self) -> bool {
-        false
+    /// Where the git repository is whose working tree holds the workspace:
+    /// a `.git` folder or file in the workspace folder, or in a folder above
+    /// it on the same file system. A link named `.git` does not count.
+    fn git_repository(&self) -> Option<GitRepository> {
+        None
     }
+}
+
+/// Where the `.git` of a workspace in a git working tree is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GitRepository {
+    /// At the workspace's own top level: the workspace is the repository.
+    AtTop,
+    /// In a folder above the workspace. The repository may ignore the
+    /// workspace's folder, which may also be shared in another way, so a
+    /// note may reach people without a commit.
+    Above,
 }
 
 /// Identifies a folder on this computer, by its device and inode, while it
@@ -201,7 +212,7 @@ impl Source for FolderSource {
         })
     }
 
-    fn git_working_tree(&self) -> bool {
+    fn git_repository(&self) -> Option<GitRepository> {
         // Like git, look in the folder and then in each folder above it,
         // and stop at the top of the file system or where another file
         // system is mounted.
@@ -213,16 +224,16 @@ impl Source for FolderSource {
                 )
             })
         };
-        let Ok(mut dir) = rustix::io::dup(&self.root) else {
-            return false;
-        };
-        let Ok(mut stat) = rustix::fs::fstat(&dir) else {
-            return false;
-        };
+        let mut dir = rustix::io::dup(&self.root).ok()?;
+        let mut stat = rustix::fs::fstat(&dir).ok()?;
         // The limit only bounds a loop on a broken file system.
-        for _ in 0..4096 {
+        for level in 0..4096 {
             if has_git(&dir) {
-                return true;
+                return Some(if level == 0 {
+                    GitRepository::AtTop
+                } else {
+                    GitRepository::Above
+                });
             }
             let Ok(parent) = rustix::fs::openat(
                 &dir,
@@ -230,19 +241,17 @@ impl Source for FolderSource {
                 OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
                 Mode::empty(),
             ) else {
-                return false;
+                return None;
             };
-            let Ok(above) = rustix::fs::fstat(&parent) else {
-                return false;
-            };
+            let above = rustix::fs::fstat(&parent).ok()?;
             let top = above.st_dev == stat.st_dev && above.st_ino == stat.st_ino;
             if top || above.st_dev != stat.st_dev {
-                return false;
+                return None;
             }
             dir = parent;
             stat = above;
         }
-        false
+        None
     }
 
     fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {

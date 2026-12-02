@@ -1052,6 +1052,10 @@ pub struct NoteWriting {
     /// a commit and push. In a plain folder they may see it at once
     /// (ADR 0018).
     pub git_working_tree: bool,
+    /// Whether that repository's `.git` is in a folder above the workspace.
+    /// Git may then ignore the workspace's folder, which may also be shared
+    /// in another way, so others may see a note at once.
+    pub git_repository_above: bool,
 }
 
 /// Why a path cannot be a note (`leyline_core::NotANote`).

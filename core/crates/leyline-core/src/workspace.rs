@@ -13,7 +13,7 @@ use crate::model::{Id, Kind, Object};
 use crate::query::Lookup;
 use crate::reader::{self, RawFile};
 use crate::resolve::{Index, LookupError, ResolvedResource, Resolver};
-use crate::source::{FolderId, FolderSource, Source, SourceKind};
+use crate::source::{FolderId, FolderSource, GitRepository, Source, SourceKind};
 use crate::validate::{self, SchemaVersion};
 use crate::write::Version;
 use crate::yaml::{self, Positions};
@@ -27,7 +27,7 @@ pub struct Workspace {
     pub(crate) lookup: Lookup,
     source: SourceKind,
     pub(crate) folder: Option<FolderId>,
-    git: bool,
+    git: Option<GitRepository>,
 }
 
 /// One file that was read.
@@ -308,7 +308,7 @@ impl Workspace {
             lookup: Lookup::default(),
             source: SourceKind::Archive,
             folder: None,
-            git: false,
+            git: None,
         }
     }
 
@@ -332,7 +332,7 @@ impl Workspace {
             lookup,
             source: source.kind(),
             folder: source.folder_id(),
-            git: source.git_working_tree(),
+            git: source.git_repository(),
         }
     }
 
@@ -425,6 +425,15 @@ impl Workspace {
     /// once (ADR 0018).
     #[must_use]
     pub fn is_git_working_tree(&self) -> bool {
+        self.git.is_some()
+    }
+
+    /// Where the `.git` of the working tree is, if the workspace is in one.
+    /// When it is above the workspace, git may ignore the workspace's
+    /// folder, so a shell does not promise that only a commit and push
+    /// reach others.
+    #[must_use]
+    pub fn git_repository(&self) -> Option<GitRepository> {
         self.git
     }
 }

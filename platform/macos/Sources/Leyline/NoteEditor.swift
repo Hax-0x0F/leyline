@@ -21,8 +21,13 @@ func LNf(_ key: String, _ args: CVarArg...) -> String {
 enum NoteText {
     /// Who gets a saved note (ADR 0018): in a git working tree after a commit
     /// and push, in a plain folder possibly at once.
+    /// When the repository's `.git` is above the workspace, git may ignore
+    /// the folder, so both are said.
     static func audience(_ writing: NoteWriting) -> String {
-        writing.gitWorkingTree
+        if writing.gitRepositoryAbove {
+            return LN("It is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
+        }
+        return writing.gitWorkingTree
             ? LN("Others get it after a commit and push.")
             : LN("Anyone with access to this folder may see it at once.")
     }

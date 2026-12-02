@@ -16,10 +16,13 @@ the roadmap, the ADRs and the person you work with.
 Apple's Human Interface Guidelines (HIG) are required. Use the first source
 that is available, and say which one you used:
 
-1. **`leyline-apple-hig`**, the optional local copy from
-   `scripts/fetch_apple_hig.py` ([docs/agent-kit.md](../../../docs/agent-kit.md)).
-   It is pinned to one release. Its `SKILL.md` names that release and the date
-   of Apple's pages it was made from.
+1. **`leyline-apple-hig`**, the local copy from `scripts/fetch_apple_hig.py`
+   ([docs/agent-kit.md](../../../docs/agent-kit.md)). If
+   `.claude/skills/leyline-apple-hig/` is missing, run
+   `uv run scripts/fetch_apple_hig.py --yes` from the checkout's top level
+   before UI work, then read its `SKILL.md` and follow it. The copy is pinned
+   to one release, which its `SKILL.md` names with the date of Apple's pages it
+   was made from. If the download fails, say why and use the next source.
 2. **`apple-hig`**, if the person has installed it. Read the release it names
    before you rely on it. If it is older than the pinned one in
    [docs/agent-kit.md](../../../docs/agent-kit.md), or names no release, say so and

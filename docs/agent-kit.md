@@ -19,15 +19,23 @@ GNOME and KDE have no skills. For their UI, the source is always the official
 ## Optional Apple HIG copy
 
 `scripts/fetch_apple_hig.py` downloads Apple HIG references made by a third
-party. It runs only when a person starts it in a terminal, and asks first:
+party. Started by a person in a terminal, it asks first:
 
 ```sh
 uv run scripts/fetch_apple_hig.py
+uv run scripts/fetch_apple_hig.py --yes
+uv run scripts/fetch_apple_hig.py --yes --root <worktree path>
 ```
+
+With `--yes` it does not ask and needs no terminal. Claude Code uses it that
+way: `leyline-ui-macos` runs it when the copy is missing, and a herdr
+coordinator runs it with `--root` for each new task worktree. **This
+downloads third-party data from GitHub without a person confirming it.** The
+protections below do not depend on a person, and nothing downloaded runs.
 
 It writes `.claude/skills/leyline-apple-hig/`, which Git ignores and the
 checks skip. Without it, `leyline-ui-macos` uses an installed `apple-hig`
-skill or Apple's own pages.
+skill or Apple's own pages, and says why.
 
 ### Pinned source
 
@@ -46,7 +54,10 @@ Checked 2026-12-02. Everything at this commit was read before it was pinned.
 - Refuses links, submodules and unsafe paths anywhere in the commit.
 - Keeps `LICENSE`, `NOTICE`, `routing-index.md` and `references/hig/*.md` unchanged (160 files), and checks one SHA-256 digest of them.
 - Leaves out the upstream `SKILL.md`, README, commands, scripts and tests, so nothing in the copy runs. It writes its own `SKILL.md` instead, which names the source, commit and release and lists what was left out.
-- Refuses if the target exists, is a link or is not ignored by Git, and never writes outside it. It refuses without an interactive terminal and in CI.
+- Refuses if the target is a link or is not ignored by Git, and never writes outside it.
+- If the target already holds the pinned copy, with Leyline's `SKILL.md` for the pinned commit and the same digest, it changes nothing and reports "already present". If it holds anything else, it refuses, changes nothing and says how to remove it. A second run is therefore safe in scripts.
+- `--root` accepts only the top level of a worktree of the same repository, with the same common Git directory, and never a link. The default is the checkout that holds the script.
+- Always refuses in CI, so CI never downloads anything. Without `--yes`, it also refuses without an interactive terminal.
 
 ### Update or remove
 

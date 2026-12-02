@@ -22,7 +22,7 @@ lives outside this repository. There is no server.
 - **Rules:** [AGENTS.md](AGENTS.md) for people and agents, then [docs/roadmap.md](docs/roadmap.md).
 - **Ready at once:** two Claude Code project skills in `.claude/skills/`. `leyline-ui-macos` is for the macOS shell's UI, and `leyline-herdr` is for coordinating task work ([docs/agent-kit.md](docs/agent-kit.md)). If Claude Code asks whether you trust this folder, that decision is always yours.
 - **GNOME and KDE UI:** always follow the official [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
-- **Optional:** a local copy of Apple HIG references for the macOS skill. Run `uv run scripts/fetch_apple_hig.py` yourself. It asks before downloading ([docs/agent-kit.md](docs/agent-kit.md#optional-apple-hig-copy)).
+- **Apple HIG copy:** a local copy of third-party Apple HIG references for the macOS skill. `uv run scripts/fetch_apple_hig.py` asks before downloading. Claude Code runs it with `--yes`, which downloads the pinned copy from GitHub without asking, when `leyline-ui-macos` needs it or a herdr coordinator creates a worktree. Delete the folder to remove it ([docs/agent-kit.md](docs/agent-kit.md#optional-apple-hig-copy)).
 - **Checks:** need uv, Node.js 22 or later, and Git. gitleaks is optional locally and required in CI.
 
 ## Checks

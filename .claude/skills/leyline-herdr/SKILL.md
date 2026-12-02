@@ -26,6 +26,7 @@ linked worktree.
 ## Coordinator
 
 - Hand task work to herdr task agents, one worktree per task, **after the user agrees**. Do not do it directly in `main`, and do not use built-in subagents for it.
+- After `herdr worktree create`, run `uv run scripts/fetch_apple_hig.py --yes --root <new worktree path>` from the main checkout. If it fails, report that and go on with the task.
 - Each brief states the goal, what is out of scope, the files the task may change, and how to tell that it is done. Tasks that run at the same time must not change the same files.
 - A finished wait, `idle` or `done` is not proof. Read the report, review the diff, and run `scripts/check.sh` in the worktree.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust prompt for them.

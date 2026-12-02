@@ -167,6 +167,7 @@ merges, pushes or real devices. A worktree needs a commit to start from.
 
 ```sh
 herdr worktree create --cwd "$PWD" --branch docs/example --base main --label ley-example --no-focus
+uv run scripts/fetch_apple_hig.py --yes --root <worktree path from the response>
 herdr agent start ley-example --kind claude --pane <root pane id from the response>
 herdr agent prompt ley-example "<brief>"
 herdr agent wait ley-example --timeout 7200000
@@ -175,6 +176,7 @@ herdr agent read ley-example --source recent-unwrapped --lines 120
 
 - Run the commands from the main checkout. Branches are named as in [Git](#git). Labels and agents are named `ley-<task>`, because herdr names are shared with other projects.
 - Read ids from the JSON responses and never guess them. Use `--no-focus` unless the user asks to switch.
+- The Apple HIG copy ([agent kit](docs/agent-kit.md#optional-apple-hig-copy)) is optional. If its download fails, report that and go on with the task.
 - Pass a model or effort, after `--`, only if the user names one.
 - After `agent prompt`, confirm with `agent get` that the agent started. Then run one `agent wait` per agent in the background. A timeout, or the state `idle` or `done`, does not prove that the task is finished: check its report, branch and checks.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust dialog for them.

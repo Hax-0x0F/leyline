@@ -15,22 +15,29 @@ use regex::Regex;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum SecretKind {
-    /// The start of a private key, such as `-----BEGIN OPENSSH PRIVATE KEY-----`.
+    /// The start of a private key, such as `-----BEGIN OPENSSH PRIVATE KEY-----`,
+    /// or of a `PuTTY` key file.
     PrivateKey,
     /// A word such as `password`, `token` or `secret`, followed by `:` or
-    /// `=` and a value.
+    /// `=` and a value, also after a few words (`hasło do routera: …`); or a
+    /// line of device configuration such as `enable secret …`,
+    /// `snmp-server community …` or `pre-shared-key ascii-text …`.
     Assignment,
     /// A user name and password inside an address, such as
     /// `https://user:password@host`.
     UrlCredentials,
     /// A token in a well-known form, such as a cloud access key id, a
-    /// personal access token of a code host, or a JSON Web Token.
+    /// personal access token of a code host, a JSON Web Token, or a bearer
+    /// token in an `Authorization` header.
     Token,
+    /// A password hash in crypt form (`$1$`, `$5$`, `$6$`, `$2b$`, `$y$` and
+    /// the like), or a Cisco "type 7" password, which can be decoded.
+    PasswordHash,
 }
 
 impl SecretKind {
-    /// The stable text form: `private-key`, `assignment`, `url-credentials`
-    /// or `token`.
+    /// The stable text form: `private-key`, `assignment`, `url-credentials`,
+    /// `token` or `password-hash`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -38,6 +45,7 @@ impl SecretKind {
             SecretKind::Assignment => "assignment",
             SecretKind::UrlCredentials => "url-credentials",
             SecretKind::Token => "token",
+            SecretKind::PasswordHash => "password-hash",
         }
     }
 }
@@ -55,36 +63,76 @@ pub struct SuspectedSecret {
 /// alarms still gives a short answer.
 pub const MAX_SUSPECTED: usize = 50;
 
+/// The patterns, fixed here and never taken from a workspace. Each line of
+/// device configuration that they match is written in lower case, as the
+/// devices write it, so that ordinary sentences, which start with a capital
+/// letter, rarely match.
+const PATTERNS: [(SecretKind, &str); 11] = [
+    (
+        SecretKind::PrivateKey,
+        r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
+    ),
+    (SecretKind::PrivateKey, r"PuTTY-User-Key-File-[0-9]+:"),
+    (
+        SecretKind::Assignment,
+        r"(?i)(?:^|\W)(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*[:=][ \t]*[\x22'`]?[^\s\x22'`]{4,}",
+    ),
+    // A keyword, one to three more words, then `:` and a value on the same
+    // line: `hasło do routera: …`, `password for the NAS: …`.
+    (
+        SecretKind::Assignment,
+        r"(?i)(?:^|\W)(?:password|passwd|passphrase|secret|token|psk|hasło|haslo)(?:[ \t]+[\w-]+){1,3}[ \t]*:[ \t]*[\x22'`]?[^\s\x22'`]{4,}",
+    ),
+    // Device configuration that starts with the keyword: `password 7 …`,
+    // `secret 5 …`, `key-string …`.
+    (
+        SecretKind::Assignment,
+        r"^[ \t]*(?:enable[ \t]+)?(?:secret|password|community|pre-shared-key|key-string|encrypted-password)[ \t]+(?:[0-9][ \t]+)?(?:ascii-text[ \t]+)?[\x22']?[^\s\x22']{4,}",
+    ),
+    // Device configuration with the keyword later in the line:
+    // `username admin privilege 15 password 7 …`, `snmp-server community …`,
+    // `set system login user ops authentication encrypted-password …`.
+    (
+        SecretKind::Assignment,
+        r"^[ \t]*(?:username|snmp-server|set|user|wireless|wifi|crypto|ppp|interface)\b.*[ \t](?:secret|password|community|pre-shared-key|key-string|encrypted-password)[ \t]+(?:[0-9][ \t]+)?(?:ascii-text[ \t]+)?[\x22']?[^\s\x22']{4,}",
+    ),
+    (
+        SecretKind::UrlCredentials,
+        r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
+    ),
+    (
+        SecretKind::Token,
+        r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})",
+    ),
+    (
+        SecretKind::Token,
+        r"(?i)\bbearer[ \t]+[A-Za-z0-9._~+/-]{16,}=*",
+    ),
+    // Crypt hashes: MD5, SHA-256, SHA-512, bcrypt, yescrypt, scrypt.
+    (
+        SecretKind::PasswordHash,
+        r"\$(?:1|2[aby]|5|6|7|y)\$[./A-Za-z0-9$]{4,}",
+    ),
+    // Cisco "type 7": a password that can be decoded.
+    (
+        SecretKind::PasswordHash,
+        r"\bpassword[ \t]+7[ \t]+[0-9A-Fa-f]{8,}\b",
+    ),
+];
+
 struct Patterns {
     list: Vec<(SecretKind, Regex)>,
 }
 
 fn patterns() -> &'static Patterns {
-    static PATTERNS: OnceLock<Patterns> = OnceLock::new();
-    PATTERNS.get_or_init(|| {
-        // Fixed patterns, written here, never from a workspace. A pattern that
-        // does not compile is a bug that every test of this module finds.
-        let list = [
-            (
-                SecretKind::PrivateKey,
-                r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
-            ),
-            (
-                SecretKind::Assignment,
-                r"(?i)(?:^|\W)(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*[:=][ \t]*[\x22'`]?[^\s\x22'`]{4,}",
-            ),
-            (
-                SecretKind::UrlCredentials,
-                r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
-            ),
-            (
-                SecretKind::Token,
-                r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(kind, pattern)| Regex::new(pattern).ok().map(|regex| (kind, regex)))
-        .collect();
+    static COMPILED: OnceLock<Patterns> = OnceLock::new();
+    COMPILED.get_or_init(|| {
+        // A pattern that does not compile is a bug that every test of this
+        // module finds (`every_pattern_compiles`).
+        let list = PATTERNS
+            .iter()
+            .filter_map(|(kind, pattern)| Regex::new(pattern).ok().map(|regex| (*kind, regex)))
+            .collect();
         Patterns { list }
     })
 }
@@ -97,8 +145,12 @@ pub fn suspected_secrets(text: &str) -> Vec<SuspectedSecret> {
     let mut found = Vec::new();
     for (index, line) in lines(text).enumerate() {
         let number = u32::try_from(index.saturating_add(1)).unwrap_or(u32::MAX);
+        let first = found.len();
         for (kind, regex) in &patterns.list {
-            if regex.is_match(line) {
+            let reported = found[first..]
+                .iter()
+                .any(|f: &SuspectedSecret| f.kind == *kind);
+            if !reported && regex.is_match(line) {
                 found.push(SuspectedSecret {
                     line: number,
                     kind: *kind,
@@ -145,7 +197,7 @@ mod tests {
 
     #[test]
     fn every_pattern_compiles() {
-        assert_eq!(patterns().list.len(), 4);
+        assert_eq!(patterns().list.len(), PATTERNS.len());
     }
 
     #[test]
@@ -193,6 +245,98 @@ mod tests {
             ),
             vec![(1, SecretKind::Token)]
         );
+    }
+
+    /// Forms from device configuration and other places where secrets are
+    /// pasted. Every value is made up, and put together when the test runs
+    /// so that the repository's own secret scan does not find it.
+    #[test]
+    fn finds_device_configuration_and_other_forms() {
+        let fake = "EXAMPLE-not-a-secret";
+        let cases: Vec<(String, Vec<SecretKind>)> = vec![
+            (
+                format!(
+                    "enable secret 5 {}1{}abcd{}{}",
+                    "$", "$", "$", "EXAMPLEEXAMPLE"
+                ),
+                vec![SecretKind::Assignment, SecretKind::PasswordHash],
+            ),
+            (
+                format!("username admin privilege 15 password 7 {}", "0822455D0A16"),
+                vec![SecretKind::Assignment, SecretKind::PasswordHash],
+            ),
+            (
+                format!("snmp-server community {fake} RO"),
+                vec![SecretKind::Assignment],
+            ),
+            (
+                format!(
+                    "set system login user ops authentication encrypted-password \"{}6{}example{}abcdefgh\"",
+                    "$", "$", "$"
+                ),
+                vec![SecretKind::Assignment, SecretKind::PasswordHash],
+            ),
+            (
+                format!("  pre-shared-key ascii-text \"{fake}\""),
+                vec![SecretKind::Assignment],
+            ),
+            (format!("key-string {fake}"), vec![SecretKind::Assignment]),
+            (
+                format!("hasło do routera: {fake}"),
+                vec![SecretKind::Assignment],
+            ),
+            (
+                format!("Password for the NAS: {fake}"),
+                vec![SecretKind::Assignment],
+            ),
+            (
+                format!("{}-User-Key-File-3: ssh-ed25519", "PuTTY"),
+                vec![SecretKind::PrivateKey],
+            ),
+            (
+                format!(
+                    "Authorization: {} {}",
+                    "Bearer", "abcdefghijklmnopqrstuvwxyz012345"
+                ),
+                vec![SecretKind::Token],
+            ),
+            (
+                format!(
+                    "root:{}y{}j9T{}example{}hash:19000:0:99999:7:::",
+                    "$", "$", "$", "$"
+                ),
+                vec![SecretKind::PasswordHash],
+            ),
+        ];
+        for (line, expected) in cases {
+            let found: Vec<SecretKind> = suspected_secrets(&line)
+                .into_iter()
+                .map(|s| s.kind)
+                .collect();
+            assert_eq!(found, expected, "{line}");
+        }
+    }
+
+    /// Ordinary sentences about passwords, secrets and tokens are not
+    /// secrets.
+    #[test]
+    fn ordinary_sentences_are_not_secrets() {
+        for line in [
+            "Set the password in the vault, then test the login.",
+            "Password protected archives are copied as they are.",
+            "The secret service of the switch is turned off.",
+            "Rotate the token every month and write down when.",
+            "The community edition of the firmware has no support.",
+            "set up the router first, then the switch",
+            "Password reset: ask IT.",
+            "The bearer of this note owns the rack.",
+            "Prices are in $ and €, about 5 $ each.",
+            "Hasło zmienia się co miesiąc, w sejfie.",
+            "user guide: see the vendor site",
+            "The key-string is stored in the vault, not here.",
+        ] {
+            assert_eq!(suspected_secrets(line), Vec::new(), "{line}");
+        }
     }
 
     #[test]

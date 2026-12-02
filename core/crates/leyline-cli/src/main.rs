@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use leyline_core::model::{Id, KeyRef, Login, LoginMethod, Protocol, SecretRef};
 use leyline_core::{
-    Code, Diagnostic, Level, Limits, Place, Reference, Report, Resolved, ResolvedAccess,
+    Diagnostic, Level, Limits, Place, ReadOnly, Reference, Report, Resolved, ResolvedAccess,
     ResolvedResource, SearchResults, SourceKind, Unresolved, Workspace, check_file, readable_path,
 };
 use serde_json::{Value, json};
@@ -261,6 +261,11 @@ fn check_json(target: &str, report: &Report, workspace: Option<&Value>) -> Value
         "passed": report.passed(),
         "read_only": report.read_only(),
         "refused": report.refused(),
+        "read_only_reasons": report
+            .read_only_reasons()
+            .into_iter()
+            .map(ReadOnly::as_str)
+            .collect::<Vec<_>>(),
         "summary": {
             "files": report.files,
             "objects": report.objects,
@@ -473,42 +478,25 @@ fn print_report(target: &str, report: &Report) {
             plural(report.warnings(), "warning", "warnings")
         );
     }
-    if report.refused() {
-        let _ = writeln!(
-            out,
-            "The .leyline file was refused as a whole, and nothing in it was read."
-        );
-    } else if report.read_only() {
-        let _ = writeln!(out, "{}", read_only_reason(report));
+    for reason in report.read_only_reasons() {
+        let _ = writeln!(out, "{}", read_only_text(reason));
     }
 }
 
-fn read_only_reason(report: &Report) -> &'static str {
-    let newer = report
-        .problems
-        .iter()
-        .any(|p| matches!(p.code, Code::UnsupportedSchemaVersion | Code::UnknownField));
-    let unknown = report.source == SourceKind::Archive
-        && report.problems.iter().any(|p| {
-            matches!(
-                p.code,
-                Code::UnknownFile | Code::TooDeep | Code::TooManyFiles | Code::WorkspaceTooLarge
-            )
-        });
-    match (newer, unknown) {
-        (true, true) => {
-            "Some files use a newer schema or unknown fields, and the .leyline file holds files \
-             that were not read. They are kept as they are, and an editor would open this \
-             workspace read-only."
+fn read_only_text(reason: ReadOnly) -> &'static str {
+    match reason {
+        ReadOnly::Refused => {
+            "The .leyline file was refused as a whole, and nothing in it was read."
         }
-        (false, true) => {
-            "The .leyline file holds files that were not read, which saving would lose, so an \
-             editor would open this workspace read-only."
-        }
-        _ => {
+        ReadOnly::NewerSchema => {
             "Some files use a newer schema or unknown fields. They are kept as they are, and an \
              editor would open this workspace read-only."
         }
+        ReadOnly::NotRead => {
+            "The .leyline file holds files that were not read, which saving would lose, so an \
+             editor would open this workspace read-only."
+        }
+        _ => "An editor would open this workspace read-only.",
     }
 }
 

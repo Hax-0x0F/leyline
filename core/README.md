@@ -46,7 +46,8 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::resolve_resource(&id)` | a `ResolvedResource`: what each access entry uses, and where each value comes from |
 | `check_file(name, bytes, &Limits)` | checks one object file on its own, without references |
 | `ResolvedAccess`, `Resolved<T>`, `Place` | one access entry; each value is `Set` with its `Place`, `NotSet` or `Unknown` |
-| `Report` | `problems`, file counts, `source`, `errors()`, `warnings()`, `passed()`, `read_only()`, `refused()` |
+| `Report` | `problems`, file counts, `unreadable`, `source`, `errors()`, `warnings()`, `passed()`, `read_only()`, `read_only_reasons()`, `refused()` |
+| `ReadOnly` | why a workspace would open read-only: `Refused`, `NewerSchema` or `NotRead`, with `as_str()` |
 | `Diagnostic` | `code`, `file`, `line`, `column`, `pointer`, `message`, `hint`, `related` |
 | `Code` | the stable problem codes below, with `as_str()` and `severity()` |
 | `model::*` | typed objects that follow schema v0: `Resource`, `Access`, `Login`, `Route` and the rest |
@@ -130,7 +131,7 @@ A workspace can come from anyone with write access to it, so reading it:
 | YAML nesting | 32 levels |
 | YAML values in one file | 50 000 |
 | `.leyline` file, before it is unpacked | 256 MiB |
-| unpacked size of one entry for each compressed byte | 100 |
+| unpacked size of one entry for each compressed byte, for entries over 1 MiB | 100 |
 
 ### `.leyline` files
 
@@ -142,17 +143,18 @@ is refused as a whole: the workspace is empty, its report has one problem
 with an `archive-*` code, and `Report::refused()` and `Report::read_only()`
 are true. The checks:
 
-- **one end record, at the very end.** An archive comment is allowed, but not two possible end records. No data before the first entry, between entries, between the last entry and the central directory, or after the end;
-- **parts that agree.** The central directory has exactly the entries that the end record counts, and each entry's local header has the same name, flags, method, checksum and sizes. With a data descriptor, a value in the local header may be zero, and the descriptor must match. Entries do not overlap, and none reaches into the central directory;
+- **one end record, at the very end, and no archive comment.** Leyline writes none, and a comment could hide a second central directory that readers which take the last end record would use. No data before the first entry, between entries, between the last entry and the central directory, or after the end;
+- **parts that agree.** The central directory has exactly the entries that the end record counts, and each entry's local header has the same name, flags, method, checksum and sizes. With a data descriptor, a value in the local header may be zero, and the descriptor must match; but a stored entry must give its real compressed size, because stored data has no end of its own and a streaming reader would scan it for a descriptor. Entries do not overlap, and none reaches into the central directory;
 - **stored and deflate only.** No encryption (traditional, strong or AES), no archive split across files, and no unknown general purpose flags;
-- **only files and folders.** Symbolic links, reparse points, devices, pipes and sockets are refused, even though nothing is ever extracted;
+- **only files and folders.** Symbolic links, reparse points, devices, pipes and sockets are refused, even though nothing is ever extracted. A Unix file type in the upper half of the external attributes is checked whatever host wrote the entry, as other readers use it, and it must agree with the name: a folder ends with `/`, a file does not. Unix extra fields that carry a mode or a link target (`0x756e`, `0x000d`) are refused;
 - **safe names.** UTF-8, marked as UTF-8 unless it is plain ASCII. No absolute paths, drive letters, `.` or `..` parts, empty parts, backslashes or control characters, and no Info-ZIP Unicode path field, which could give a second name;
-- **unique names.** No name twice, no names that differ only in case or Unicode form (NFC and NFD), also in a folder part, and no name that is both a file and a folder;
-- **limits.** The file size, the entry count (the same limit as files and folders), the path length, the unpacked size of each entry (the file size limit) and of all of them, and the compression ratio of each entry. The recorded sizes are checked before anything is inflated, and never trusted: each entry is inflated into a buffer one byte larger than its recorded size, and its real size and CRC-32 must match. Deflate data must end exactly at the end of the entry.
+- **unique names.** No name twice, no names that differ only in case or Unicode form (NFC and NFD), also in a folder part, and no name that is both a file and a folder. A folder workspace uses the same rule for `file-name-collision`;
+- **limits.** The file size, the entry count (the same limit as files and folders), the path length, the unpacked size of each entry (the file size limit) and of all of them, and the compression ratio of each entry that unpacks to more than 1 MiB. Smaller entries are bounded by the size limits, and a short note with a long repeated line can compress more than 100 times, so the ratio never applies with the default file size limit. The recorded sizes are checked before anything is inflated, and never trusted: each entry is inflated into a buffer one byte larger than its recorded size, and its real size and CRC-32 must match. Deflate data must end exactly at the end of the entry. A deflate entry with no bytes, size 0 and checksum 0 is empty.
 
 ZIP64 is read, because a large workspace can have more than 65 535 files.
 Names are kept in a tree by part, so checking them costs time in proportion
-to their length, however deep a path is.
+to their length, however deep a path is. The path length limit bounds the
+depth, and the tree is dropped without recursion.
 
 An archive that passes is read through the same walk and checks as a folder.
 One thing differs: saving rewrites the whole archive, so **a file that is
@@ -250,6 +252,7 @@ Fields with no value are `null`.
   "passed": false,
   "read_only": false,
   "refused": false,
+  "read_only_reasons": [],
   "summary": {"files": 23, "objects": 21, "notes": 2, "errors": 1, "warnings": 0},
   "problems": [
     {
@@ -270,7 +273,8 @@ Fields with no value are `null`.
 
 - `target` is `workspace` or `file`. `workspace` is `null` for a file, or if `leyline.yml` could not be read.
 - `source` is `folder` or `archive` (a `.leyline` file), or `null` for a file.
-- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it holds a file that was not read, such as a file outside the layout, or if it was refused.
+- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it was refused, or if it holds a file that was not read or whose content could not be decoded or parsed (`unknown-file`, `too-deep`, `too-many-files`, `workspace-too-large`, `read-failed`, or a file with `not-utf8` or YAML errors), because saving rewrites the whole archive and would lose it.
+- `read_only_reasons` lists why, each once: `refused`, `newer-schema` and `not-read`.
 - `refused` is true if a `.leyline` file was refused as a whole. Then `problems` has its one `archive-*` problem, and nothing else was read.
 - `file` is relative to the workspace, with `/` between parts, or `null` for the workspace as a whole. For a single file it is the path as given.
 - `line` and `column` start at 1. `pointer` is a JSON Pointer (RFC 6901) to the field, and `field` is the same path for people.
@@ -425,14 +429,14 @@ added. Errors make `check` fail; warnings do not.
 | `archive-path-too-long` | error | an entry name longer than the limit |
 | `archive-file-too-large` | error | an entry that unpacks to more than the file size limit |
 | `archive-unpacked-too-large` | error | entries that unpack to more than the total size limit |
-| `archive-ratio-too-high` | error | an entry compressed more than the ratio limit allows, as in a ZIP bomb |
+| `archive-ratio-too-high` | error | an entry over 1 MiB compressed more than the ratio limit allows, as in a ZIP bomb |
 | `archive-unsafe-path` | error | an absolute name, a drive letter, `.`, `..` or empty parts, a backslash, a control character, or a second name |
 | `archive-name-not-utf8` | error | an entry name that is not UTF-8, or not marked as UTF-8 |
 | `archive-duplicate-name` | error | a name twice, names that differ only in case or Unicode form, or a file and a folder with one name |
 | `archive-link` | error | a symbolic link or reparse point |
 | `archive-special-file` | error | a device, pipe, socket or other special file |
 | `archive-encrypted` | error | an encrypted entry |
-| `archive-unsupported` | error | a compression method other than stored and deflate, an archive split across files, or unknown flags |
+| `archive-unsupported` | error | a compression method other than stored and deflate, an archive split across files, unknown flags, an archive comment, or a Unix extra field |
 | `archive-damaged` | error | truncated or damaged data, data outside the entries, overlapping entries, or headers, sizes or checksums that disagree |
 
 Each `archive-*` code refuses the whole `.leyline` file, so nothing in it is
@@ -448,7 +452,7 @@ read (`Code::refuses_archive`).
 - `tests/inheritance.rs`: every inheritance rule on the `inheritance` fixture, every reference that does not resolve on `inheritance-broken`, and the
   checks of inherited values behind a location that does not resolve on `inheritance-check`;
 - `tests/hostile.rs`: bad YAML, YAML bombs, huge and binary files, links in and out of the workspace, hard links, sockets, limits and layout problems, all built in a temporary folder when the test runs;
-- `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, and 3 000 random changes to a valid archive;
+- `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 

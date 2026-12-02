@@ -55,6 +55,9 @@ pub struct Item {
     /// The unpacked size in the local header of an entry with a data
     /// descriptor, which is otherwise zero.
     pub local_size: Option<u32>,
+    /// The compressed size in the local header of an entry with a data
+    /// descriptor, which is otherwise zero.
+    pub local_compressed: Option<u32>,
     pub disk: Option<u16>,
     /// Replace the compressed bytes that are written.
     pub raw: Option<Vec<u8>>,
@@ -83,6 +86,7 @@ impl Item {
             local_method: None,
             local_crc: None,
             local_size: None,
+            local_compressed: None,
             disk: None,
             raw: None,
         }
@@ -274,7 +278,7 @@ fn write_local(item: &Item, v: &Values, out: &mut Vec<u8>) {
     if v.descriptor {
         put32(out, item.local_crc.unwrap_or(0));
         let marker = if item.zip64 { u32::MAX } else { 0 };
-        put32(out, marker);
+        put32(out, item.local_compressed.unwrap_or(marker));
         put32(out, item.local_size.unwrap_or(marker));
     } else {
         put32(out, item.local_crc.unwrap_or(v.crc));

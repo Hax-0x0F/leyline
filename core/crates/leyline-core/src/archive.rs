@@ -27,10 +27,9 @@ use std::path::Path;
 use miniz_oxide::inflate::TINFLStatus;
 use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
 use rustix::fs::{Mode, OFlags};
-use unicode_normalization::UnicodeNormalization;
 
 use crate::diagnostic::{Code, Diagnostic};
-use crate::limits::Limits;
+use crate::limits::{Limits, RATIO_FROM_SIZE};
 use crate::source::{Entry, EntryKind, ReadError, Source, SourceKind};
 
 const LOCAL_SIG: u32 = 0x0403_4b50;
@@ -53,6 +52,10 @@ const ZIP64_EXTRA: u16 = 0x0001;
 const STRONG_ENCRYPTION_EXTRA: u16 = 0x0017;
 const AES_EXTRA: u16 = 0x9901;
 const UNICODE_PATH_EXTRA: u16 = 0x7075;
+/// The `ASi` Unix field: a mode and a link target.
+const UNIX_EXTRA: u16 = 0x756e;
+/// PKWARE Unix: a link or hard link target.
+const PKWARE_UNIX_EXTRA: u16 = 0x000d;
 
 const FLAG_ENCRYPTED: u16 = 1;
 const FLAG_DESCRIPTOR: u16 = 1 << 3;
@@ -66,8 +69,6 @@ const METHOD_STORED: u16 = 0;
 const METHOD_DEFLATE: u16 = 8;
 const METHOD_AES: u16 = 99;
 
-const HOST_UNIX: u8 = 3;
-const HOST_OSX: u8 = 19;
 const MODE_TYPE: u32 = 0o170_000;
 const MODE_FILE: u32 = 0o100_000;
 const MODE_FOLDER: u32 = 0o040_000;
@@ -370,6 +371,12 @@ fn find_end(bytes: &[u8]) -> Result<usize, Refusal> {
         }
     }
     match found {
+        Some(at) if at + END_LEN < bytes.len() => Err(refuse(
+            Code::ArchiveUnsupported,
+            None,
+            "The archive has a comment. A Leyline file has none, and a comment can hide a \
+             second directory that other readers would use instead.",
+        )),
         Some(at) => Ok(at),
         None if signatures > 0 => Err(damaged(None, "There is data after the end of the archive.")),
         None => Err(damaged(
@@ -517,7 +524,6 @@ fn read_zip64_end(
 /// One entry of the central directory, with ZIP64 values applied.
 struct Central<'a> {
     name: &'a [u8],
-    version_made: u16,
     flags: u16,
     method: u16,
     crc: u32,
@@ -551,7 +557,6 @@ fn read_directory<'a>(bytes: &'a [u8], end: &End) -> Result<Vec<Central<'a>>, Re
         }
         let field16 = |offset| u16_at(directory, at + offset).ok_or_else(truncated);
         let field32 = |offset| u32_at(directory, at + offset).ok_or_else(truncated);
-        let version_made = field16(4)?;
         let flags = field16(8)?;
         let method = field16(10)?;
         let crc = field32(16)?;
@@ -580,7 +585,6 @@ fn read_directory<'a>(bytes: &'a [u8], end: &End) -> Result<Vec<Central<'a>>, Re
         }
         entries.push(Central {
             name,
-            version_made,
             flags,
             method,
             crc,
@@ -629,6 +633,14 @@ fn extra_fields<'a>(extra: &'a [u8], entry: &str) -> Result<BTreeMap<u16, &'a [u
             Some(entry),
             "The entry has a second name in an Info-ZIP Unicode path field, so readers could \
              see different names.",
+        ));
+    }
+    if fields.contains_key(&UNIX_EXTRA) || fields.contains_key(&PKWARE_UNIX_EXTRA) {
+        return Err(refuse(
+            Code::ArchiveUnsupported,
+            Some(entry),
+            "The entry has a Unix extra field, which can give a file mode or a link target \
+             that other readers would use.",
         ));
     }
     if fields.contains_key(&STRONG_ENCRYPTION_EXTRA) || fields.contains_key(&AES_EXTRA) {
@@ -811,7 +823,6 @@ fn is_drive(part: &str) -> bool {
 /// Decides from the attributes whether the entry is a file or a folder, and
 /// refuses links and special files.
 fn check_shape(entry: &Central<'_>, name: &str, folder_name: bool) -> Result<Shape, Refusal> {
-    let [_, host] = entry.version_made.to_le_bytes();
     let dos = entry.external & 0xFFFF;
     if dos & DOS_REPARSE_POINT != 0 {
         return Err(refuse(
@@ -821,53 +832,44 @@ fn check_shape(entry: &Central<'_>, name: &str, folder_name: bool) -> Result<Sha
         ));
     }
     let mut folder_attribute = dos & DOS_FOLDER != 0;
-    if host == HOST_UNIX || host == HOST_OSX {
-        match (entry.external >> 16) & MODE_TYPE {
-            // No type: some writers leave it out. The name decides.
-            0 => {}
-            MODE_FILE => {
-                if folder_attribute {
-                    return Err(damaged(
-                        Some(name),
-                        "The entry's attributes say it is both a file and a folder.",
-                    ));
-                }
-            }
-            MODE_FOLDER => folder_attribute = true,
-            MODE_LINK => {
-                return Err(refuse(
-                    Code::ArchiveLink,
-                    Some(name),
-                    "The entry is a symbolic link.",
-                ));
-            }
-            _ => {
-                return Err(refuse(
-                    Code::ArchiveSpecialFile,
-                    Some(name),
-                    "The entry is a device, pipe, socket or other special file.",
-                ));
-            }
+    let mut file_attribute = false;
+    // A Unix mode, whatever the host says: other readers use it from any
+    // host. Zero means no mode, and then the name decides.
+    match (entry.external >> 16) & MODE_TYPE {
+        0 => {}
+        MODE_FILE => file_attribute = true,
+        MODE_FOLDER => folder_attribute = true,
+        MODE_LINK => {
+            return Err(refuse(
+                Code::ArchiveLink,
+                Some(name),
+                "The entry is a symbolic link.",
+            ));
+        }
+        _ => {
+            return Err(refuse(
+                Code::ArchiveSpecialFile,
+                Some(name),
+                "The entry is a device, pipe, socket or other special file.",
+            ));
         }
     }
-    match (folder_name, folder_attribute) {
-        (true, _) => Ok(Shape::Folder),
-        (false, false) => Ok(Shape::File),
-        (false, true) => Err(damaged(
+    match (folder_name, folder_attribute, file_attribute) {
+        (_, true, true) => Err(damaged(
+            Some(name),
+            "The entry's attributes say it is both a file and a folder.",
+        )),
+        (true, _, true) => Err(damaged(
+            Some(name),
+            "The entry's attributes say it is a file, but its name ends with `/`.",
+        )),
+        (false, true, _) => Err(damaged(
             Some(name),
             "The entry's attributes say it is a folder, but its name does not end with `/`.",
         )),
+        (true, _, false) => Ok(Shape::Folder),
+        (false, false, _) => Ok(Shape::File),
     }
-}
-
-/// The key under which names collide: case and Unicode form are ignored, as
-/// on the file systems of macOS and Windows.
-fn collision_key(path: &str) -> String {
-    path.nfc()
-        .collect::<String>()
-        .to_lowercase()
-        .nfc()
-        .collect()
 }
 
 /// A name in the archive: a file, or a folder that is listed or implied by
@@ -904,7 +906,7 @@ impl Node {
             let last = parts.peek().is_none();
             let here = if last { shape } else { Shape::Folder };
             let prefix = &path[..start + part.len()];
-            node = match node.children.entry(collision_key(part)) {
+            node = match node.children.entry(crate::reader::collision_key(part)) {
                 MapEntry::Vacant(slot) => slot.insert(Node {
                     spelling: part.to_owned(),
                     shape: here,
@@ -950,7 +952,7 @@ impl Node {
         for part in path.split('/').filter(|p| !p.is_empty()) {
             node = node
                 .children
-                .get(&collision_key(part))
+                .get(&crate::reader::collision_key(part))
                 .filter(|n| n.spelling == part)?;
         }
         Some(node)
@@ -961,7 +963,7 @@ impl Node {
         for part in path.split('/').filter(|p| !p.is_empty()) {
             node = node
                 .children
-                .get_mut(&collision_key(part))
+                .get_mut(&crate::reader::collision_key(part))
                 .filter(|n| n.spelling == part)?;
         }
         Some(node)
@@ -976,6 +978,17 @@ impl Node {
             stack.extend(node.children.values());
         }
         count
+    }
+}
+
+impl Drop for Node {
+    // Iterative, so that a deep tree cannot overflow the stack. A name is at
+    // most 65 535 bytes, so a tree is at most about 32 000 folders deep.
+    fn drop(&mut self) {
+        let mut stack: Vec<Node> = std::mem::take(&mut self.children).into_values().collect();
+        while let Some(mut node) = stack.pop() {
+            stack.extend(std::mem::take(&mut node.children).into_values());
+        }
     }
 }
 
@@ -1027,10 +1040,11 @@ fn check_entry<'a>(
             "A stored entry has different compressed and unpacked sizes.",
         ));
     }
-    if central.size
-        > central
-            .compressed
-            .saturating_mul(limits.max_compression_ratio)
+    if central.size > RATIO_FROM_SIZE
+        && central.size
+            > central
+                .compressed
+                .saturating_mul(limits.max_compression_ratio)
     {
         return Err(refuse(
             Code::ArchiveRatioTooHigh,
@@ -1140,6 +1154,15 @@ fn check_local(
     {
         return Err(disagree("checksum or sizes"));
     }
+    // Stored data has no end of its own, so a streaming reader would scan
+    // it for a descriptor, and could find one planted in the content.
+    if descriptor && !entry.deflate && wide(compressed, 1) != expected.1 {
+        return Err(damaged(
+            Some(name),
+            "A stored entry with a data descriptor does not give its real compressed size in \
+             its local header, so streaming readers cannot find where it ends.",
+        ));
+    }
     let data = start + LOCAL_LEN + name_len + extra_len;
     let data_end = to_usize(central.compressed)
         .and_then(|c| data.checked_add(c))
@@ -1201,7 +1224,9 @@ fn check_descriptor(
 fn inflate(bytes: &[u8], stored: &Stored) -> Result<Vec<u8>, Refusal> {
     let input = slice(bytes, stored.data, stored.compressed).ok_or_else(truncated)?;
     let size = to_usize(stored.size).ok_or_else(truncated)?;
-    let out = if stored.deflate {
+    // Some writers write no bytes at all for an empty deflate entry.
+    let empty = stored.compressed == 0 && stored.size == 0 && stored.crc == 0;
+    let out = if stored.deflate && !empty {
         // One byte more than recorded, so that more data is noticed.
         let mut out = vec![0; size + 1];
         let mut decompressor = Box::<DecompressorOxide>::default();

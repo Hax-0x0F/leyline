@@ -296,7 +296,7 @@ impl Walker<'_> {
     fn collisions<'n>(&mut self, rel: &str, names: impl Iterator<Item = &'n str>) {
         let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for name in names {
-            let key: String = name.nfc().collect::<String>().to_lowercase();
+            let key = collision_key(name);
             groups.entry(key).or_default().push(name.to_owned());
         }
         for group in groups.into_values().filter(|g| g.len() > 1) {
@@ -320,6 +320,17 @@ impl Walker<'_> {
             }
         }
     }
+}
+
+/// The key under which names collide: names that differ only in case or
+/// Unicode form have the same key, as on the file systems of macOS and
+/// Windows. A folder and a `.leyline` file use the same rule.
+pub(crate) fn collision_key(name: &str) -> String {
+    name.nfc()
+        .collect::<String>()
+        .to_lowercase()
+        .nfc()
+        .collect()
 }
 
 fn special(path: String) -> Diagnostic {

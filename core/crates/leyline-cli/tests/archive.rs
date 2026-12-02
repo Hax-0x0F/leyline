@@ -55,6 +55,7 @@ fn check_search_and_show_match_the_folder() {
     assert_eq!(report["source"], "archive");
     assert_eq!(report["refused"], false);
     assert_eq!(report["read_only"], false);
+    assert_eq!(report["read_only_reasons"], serde_json::json!([]));
     assert_eq!(report["workspace"]["name"], "Fixture workspace");
 
     let broken = archive(dir.path(), "broken.leyline", "broken-workspace", vec![]);
@@ -65,6 +66,15 @@ fn check_search_and_show_match_the_folder() {
     ]));
     let from_archive = json(&run(&["check", "--json", path(&broken)]));
     assert_eq!(from_folder["source"], "folder");
+    assert_eq!(
+        from_folder["read_only_reasons"],
+        serde_json::json!(["newer-schema"])
+    );
+    // The archive also holds README.txt, which saving would lose.
+    assert_eq!(
+        from_archive["read_only_reasons"],
+        serde_json::json!(["newer-schema", "not-read"])
+    );
     assert_eq!(from_folder["summary"], from_archive["summary"]);
     let codes = |v: &Value| -> Vec<(Value, Value, Value)> {
         v["problems"]
@@ -103,6 +113,7 @@ fn an_unknown_file_makes_the_archive_read_only() {
     assert!(text.contains("not read, which saving would lose"), "{text}");
     let report = json(&run(&["check", "--json", path(&file)]));
     assert_eq!(report["read_only"], true);
+    assert_eq!(report["read_only_reasons"], serde_json::json!(["not-read"]));
     assert_eq!(report["passed"], true);
 }
 
@@ -124,6 +135,7 @@ fn a_hostile_archive_is_refused() {
     let report = json(&run(&["check", "--json", path(&file)]));
     assert_eq!(report["refused"], true);
     assert_eq!(report["read_only"], true);
+    assert_eq!(report["read_only_reasons"], serde_json::json!(["refused"]));
     assert_eq!(report["workspace"], Value::Null);
     assert_eq!(report["summary"]["files"], 0);
     assert_eq!(report["problems"][0]["code"], "archive-unsafe-path");

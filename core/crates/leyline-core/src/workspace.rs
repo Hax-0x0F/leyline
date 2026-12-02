@@ -116,6 +116,34 @@ impl Document {
     }
 }
 
+/// Why a workspace would open read-only. Files that cause it are kept as
+/// they are and never rewritten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum ReadOnly {
+    /// A `.leyline` file was refused as a whole ([`Code::refuses_archive`]).
+    Refused,
+    /// Some file has a schema version or fields that this version does not
+    /// know.
+    NewerSchema,
+    /// A `.leyline` file holds a file whose content was not read or could
+    /// not be decoded, such as a file outside the layout. Saving rewrites
+    /// the whole archive and would lose it.
+    NotRead,
+}
+
+impl ReadOnly {
+    /// The stable text form: `refused`, `newer-schema` or `not-read`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReadOnly::Refused => "refused",
+            ReadOnly::NewerSchema => "newer-schema",
+            ReadOnly::NotRead => "not-read",
+        }
+    }
+}
+
 /// The result of a check.
 #[derive(Clone, Debug, Default)]
 pub struct Report {
@@ -127,6 +155,9 @@ pub struct Report {
     pub objects: usize,
     /// Notes among them.
     pub notes: usize,
+    /// Files whose content could not be decoded or parsed, so that only the
+    /// problems say what is in them.
+    pub unreadable: usize,
     /// How the workspace is stored. It decides whether an unknown file makes
     /// the workspace read-only.
     pub source: SourceKind,
@@ -157,26 +188,43 @@ impl Report {
         self.errors() == 0
     }
 
-    /// Whether an editor would have to open the workspace read-only, because
-    /// some file has a schema version or fields that this version does not
-    /// know, which are kept as they are and never rewritten. A `.leyline`
-    /// file is also read-only if it was refused, or if it holds a file that
-    /// was not read, such as a file outside the layout, because saving
-    /// rewrites the whole archive and would lose it.
+    /// Whether an editor would have to open the workspace read-only, for
+    /// any of the [`ReadOnly`] reasons.
     #[must_use]
     pub fn read_only(&self) -> bool {
-        self.problems.iter().any(|p| {
-            matches!(p.code, Code::UnsupportedSchemaVersion | Code::UnknownField)
-                || p.code.refuses_archive()
-                || (self.source == SourceKind::Archive
-                    && matches!(
-                        p.code,
-                        Code::UnknownFile
-                            | Code::TooDeep
-                            | Code::TooManyFiles
-                            | Code::WorkspaceTooLarge
-                    ))
-        })
+        !self.read_only_reasons().is_empty()
+    }
+
+    /// Why an editor would have to open the workspace read-only, each reason
+    /// once, in the order of [`ReadOnly`]. Empty if it can be edited.
+    #[must_use]
+    pub fn read_only_reasons(&self) -> Vec<ReadOnly> {
+        let archive = self.source == SourceKind::Archive;
+        let mut reasons = Vec::new();
+        let any = |test: &dyn Fn(Code) -> bool| self.problems.iter().any(|p| test(p.code));
+        if any(&|c| c.refuses_archive()) {
+            reasons.push(ReadOnly::Refused);
+        }
+        if any(&|c| matches!(c, Code::UnsupportedSchemaVersion | Code::UnknownField)) {
+            reasons.push(ReadOnly::NewerSchema);
+        }
+        // Saving rewrites the whole archive from what was read, so a file
+        // that was not read, or whose content could not be decoded, would be
+        // lost. A folder keeps such files as they are.
+        let not_read = |c: Code| {
+            matches!(
+                c,
+                Code::UnknownFile
+                    | Code::TooDeep
+                    | Code::TooManyFiles
+                    | Code::WorkspaceTooLarge
+                    | Code::ReadFailed
+            )
+        };
+        if archive && (self.unreadable > 0 || any(&not_read)) {
+            reasons.push(ReadOnly::NotRead);
+        }
+        reasons
     }
 
     /// Whether a `.leyline` file was refused as a whole, so nothing in it
@@ -342,6 +390,11 @@ impl Workspace {
                 .documents
                 .iter()
                 .filter(|d| d.expected == Expected::Note)
+                .count(),
+            unreadable: self
+                .documents
+                .iter()
+                .filter(|d| matches!(d.content, Content::Unreadable))
                 .count(),
             source: self.source,
         }
@@ -532,6 +585,7 @@ fn procedure_sections(path: &str, file: &ObjectFile) -> Option<Diagnostic> {
 pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
     let mut problems = Vec::new();
     let mut objects = 0;
+    let mut unreadable = 1;
     if bytes.len() as u64 > limits.max_file_size {
         problems.push(
             Diagnostic::new(
@@ -552,7 +606,8 @@ pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("md"));
                 objects = 1;
-                parse_object(name, &text, None, markdown, limits, &mut problems);
+                let content = parse_object(name, &text, None, markdown, limits, &mut problems);
+                unreadable = usize::from(matches!(content, Content::Unreadable));
             }
         }
     }
@@ -562,6 +617,7 @@ pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
         files: 1,
         objects,
         notes: 0,
+        unreadable,
         source: SourceKind::Folder,
     }
 }

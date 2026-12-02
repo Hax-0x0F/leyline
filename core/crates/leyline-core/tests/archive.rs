@@ -9,7 +9,8 @@ use std::path::PathBuf;
 
 use leyline_core::model::Object;
 use leyline_core::{
-    ArchiveError, ArchiveSource, Code, Limits, ReadError, Source, SourceKind, Workspace,
+    ArchiveError, ArchiveSource, Code, Entry, EntryKind, Limits, ReadError, ReadOnly, Source,
+    SourceKind, Workspace,
 };
 use zipkit::{DOS, Descriptor, FOLDER_MODE, Item, OSX, Zip};
 
@@ -203,12 +204,6 @@ fn every_valid_form_of_zip_reads_the_same() {
             }
             Zip::new(items)
         }),
-        ("archive comment", {
-            Zip {
-                comment: b"made by a test".to_vec(),
-                ..Zip::new(items("valid-workspace"))
-            }
-        }),
         ("reversed order", {
             let mut items = items("valid-workspace");
             items.reverse();
@@ -359,25 +354,43 @@ fn a_nested_archive_is_an_unknown_file_and_is_never_unpacked() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_high_compression_ratio_is_refused() {
-    let (code, file, _) = refused(with(Item::file(
-        "spaces/lab/notes/zeros.md",
-        &vec![b'a'; 512 * 1024],
-    )));
-    assert_eq!(code, Code::ArchiveRatioTooHigh);
-    assert_eq!(file.as_deref(), Some("spaces/lab/notes/zeros.md"));
-    // A lower ratio is allowed when the limit says so.
-    let limits = Limits {
-        max_compression_ratio: 10_000,
+fn a_high_compression_ratio_is_refused_above_one_mib() {
+    // With the default file limit of 1 MiB the ratio never applies; a
+    // platform that allows larger files gets it.
+    let large = Limits {
+        max_file_size: 4 * 1024 * 1024,
         ..Limits::default()
     };
-    let workspace = Workspace::read_archive(
+    let bomb = || {
         with(Item::file(
             "spaces/lab/notes/zeros.md",
-            &vec![b'a'; 512 * 1024],
-        )),
-        &limits,
-    );
+            &vec![b'a'; 2 * 1024 * 1024],
+        ))
+    };
+    let (code, file, _) = refused_with(bomb(), &large);
+    assert_eq!(code, Code::ArchiveRatioTooHigh);
+    assert_eq!(file.as_deref(), Some("spaces/lab/notes/zeros.md"));
+    // A higher ratio is allowed when the limit says so.
+    let lenient = Limits {
+        max_compression_ratio: 10_000,
+        ..large
+    };
+    assert!(!Workspace::read_archive(bomb(), &lenient).check().refused());
+}
+
+#[test]
+fn a_small_entry_that_compresses_well_is_allowed() {
+    // A note with a long rule line: 4 006 bytes deflate to about 28.
+    let mut note = b"# x\n\n".to_vec();
+    note.extend(std::iter::repeat_n(b'-', 4000));
+    let workspace = open(with(Item::file("spaces/lab/notes/rule.md", &note)));
+    let report = workspace.check();
+    assert!(!report.refused(), "{:#?}", report.problems);
+    // Half a mebibyte of one letter is within the file limit too.
+    let workspace = open(with(Item::file(
+        "spaces/lab/notes/a.md",
+        &vec![b'a'; 512 * 1024],
+    )));
     assert!(!workspace.check().refused());
 }
 
@@ -938,6 +951,252 @@ fn archive_codes_are_exactly_the_refusals() {
             code.refuses_archive(),
             "{code}"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Findings of the independent review
+// ---------------------------------------------------------------------------
+
+#[test]
+fn any_archive_comment_is_refused() {
+    let zip = Zip {
+        comment: b"made by a test".to_vec(),
+        ..Zip::new(base())
+    };
+    assert_eq!(refusal(zip.build()), Code::ArchiveUnsupported);
+    // A second central directory hidden in the comment, which readers that
+    // take the last end record would read: `leyline.yml` renamed to
+    // `../evil.yml`, and an end record that does not end at the end of the
+    // file.
+    let plain = Zip::new(base()).build();
+    let end = plain.len() - 22;
+    let size = u32::from_le_bytes(plain[end + 12..end + 16].try_into().unwrap()) as usize;
+    let offset = u32::from_le_bytes(plain[end + 16..end + 20].try_into().unwrap()) as usize;
+    let fake_directory: Vec<u8> = {
+        let directory = &plain[offset..offset + size];
+        let at = find_all(directory, b"leyline.yml")[0];
+        let mut copy = directory.to_vec();
+        copy[at..at + 11].copy_from_slice(b"../evil.yml");
+        copy
+    };
+    let mut comment = fake_directory.clone();
+    comment.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    comment.extend_from_slice(&[0, 0, 0, 0, 3, 0, 3, 0]);
+    comment.extend_from_slice(&u32::try_from(size).unwrap().to_le_bytes());
+    comment.extend_from_slice(&u32::try_from(plain.len()).unwrap().to_le_bytes());
+    comment.extend_from_slice(&5u16.to_le_bytes());
+    comment.push(b'!');
+    let zip = Zip {
+        comment,
+        ..Zip::new(base())
+    };
+    let bytes = zip.build();
+    assert_eq!(&bytes[..end], &plain[..end]);
+    assert_eq!(refusal(bytes), Code::ArchiveUnsupported);
+}
+
+#[test]
+fn a_stored_entry_with_a_descriptor_needs_its_real_size() {
+    // A streaming reader cannot find the end of stored data, so it would
+    // scan for a descriptor and could find one planted in the content.
+    let mut planted = b"# Real\n\n".to_vec();
+    planted.extend_from_slice(&0x0807_4b50u32.to_le_bytes());
+    planted.extend_from_slice(&zipkit::crc32(b"# Real\n\n").to_le_bytes());
+    planted.extend_from_slice(&8u32.to_le_bytes());
+    planted.extend_from_slice(&8u32.to_le_bytes());
+    planted.extend_from_slice(
+        &Zip::new(vec![Item::stored("spaces/lab/notes/evil.md", b"# Evil\n")]).build(),
+    );
+    let mut smuggler = Item::stored("spaces/lab/notes/real.md", &planted);
+    smuggler.descriptor = Descriptor::WithSignature;
+    let (code, _, message) = refused(with(smuggler));
+    assert_eq!(code, Code::ArchiveDamaged);
+    assert!(message.contains("stored"), "{message}");
+    // With the real sizes in the local header, as Info-ZIP writes stored
+    // data to a pipe, it is fine.
+    let mut honest = Item::stored("spaces/lab/notes/real.md", b"# Real\n");
+    honest.descriptor = Descriptor::WithSignature;
+    honest.local_compressed = Some(7);
+    honest.local_size = Some(7);
+    assert!(!open(with(honest)).check().refused());
+}
+
+#[test]
+fn a_link_mode_is_refused_whatever_the_host() {
+    for host in [0u16, 2, 5, 10, 16] {
+        let mut link = Item::stored("spaces/lab/notes/link.md", b"../../../../etc/passwd");
+        link.version_made = (host << 8) | 0x14;
+        link.external = 0o120_777 << 16;
+        assert_eq!(refusal(with(link)), Code::ArchiveLink, "host {host}");
+        let mut pipe = Item::stored("spaces/lab/notes/pipe.md", b"");
+        pipe.version_made = (host << 8) | 0x14;
+        pipe.external = 0o010_644 << 16;
+        assert_eq!(refusal(with(pipe)), Code::ArchiveSpecialFile, "host {host}");
+    }
+    // Unix extra fields that carry a mode or a link target.
+    for id in [0x756e_u16, 0x000d] {
+        let mut item = Item::stored("spaces/lab/notes/x.md", b"x");
+        item.external = 0;
+        let [low, high] = id.to_le_bytes();
+        item.central_extra = vec![low, high, 4, 0, 0xff, 0xa1, 0, 0];
+        assert_eq!(refusal(with(item)), Code::ArchiveUnsupported, "{id:#06x}");
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_decoded_makes_an_archive_read_only() {
+    let binary = || Item::stored("spaces/lab/notes/bin.md", &[0xff, 0xfe, 0, 1]);
+    let report = open(with(binary())).check();
+    assert!(report.problems.iter().any(|p| p.code == Code::NotUtf8));
+    assert!(!report.refused());
+    assert!(report.read_only());
+    assert_eq!(report.read_only_reasons(), [ReadOnly::NotRead]);
+    let broken_yaml = Item::file("spaces/lab/resources/bad.yml", b"name: [unclosed\n");
+    let report = open(with(broken_yaml)).check();
+    assert!(report.read_only());
+    // In a folder the same file is kept as it is, so it is not read-only.
+    let memory = Memory::with_extra("spaces/lab/notes", "bin.md", &[0xff, 0xfe, 0, 1]);
+    let report = Workspace::read(&memory, &Limits::default()).check();
+    assert!(report.problems.iter().any(|p| p.code == Code::NotUtf8));
+    assert!(!report.read_only());
+    assert_eq!(report.read_only_reasons(), []);
+}
+
+#[test]
+fn read_only_reasons_come_from_the_core() {
+    let report = open(with(Item::file("README.md", b"x"))).check();
+    assert_eq!(report.read_only_reasons(), [ReadOnly::NotRead]);
+    let report = open(Zip::new(vec![Item::file("../x", b"x")]).build()).check();
+    assert_eq!(report.read_only_reasons(), [ReadOnly::Refused]);
+    let report = open(with(Item::file(
+        "spaces/lab/resources/next.yml",
+        b"schema: leyline/v9\nkind: resource\nid: dddddddd-0000-4000-8000-000000000003\nname: next\n",
+    )))
+    .check();
+    assert_eq!(report.read_only_reasons(), [ReadOnly::NewerSchema]);
+    assert_eq!(ReadOnly::NewerSchema.as_str(), "newer-schema");
+    assert_eq!(ReadOnly::NotRead.as_str(), "not-read");
+    assert_eq!(ReadOnly::Refused.as_str(), "refused");
+}
+
+#[test]
+fn an_empty_deflate_entry_with_no_bytes_is_empty() {
+    let mut empty = Item::file("spaces/lab/notes/empty.md", b"");
+    empty.raw = Some(Vec::new());
+    let report = open(with(empty)).check();
+    assert!(!report.refused(), "{:#?}", report.problems);
+    let mut folder = Item::folder("spaces/lab/notes/drafts/");
+    folder.method = 8;
+    folder.raw = Some(Vec::new());
+    assert!(!open(with(folder)).check().refused());
+    // Zero bytes that claim content are still damaged.
+    let mut claims = Item::file("spaces/lab/notes/claims.md", b"x");
+    claims.raw = Some(Vec::new());
+    assert_eq!(refusal(with(claims)), Code::ArchiveDamaged);
+}
+
+#[test]
+fn names_collide_alike_in_an_archive_and_a_folder() {
+    // `H` with a circumflex and a macron below, and the precomposed
+    // lower-case `h` with a macron below plus a circumflex. They differ only
+    // in case and Unicode form.
+    let upper = "spaces/lab/notes/\u{124}\u{331}.md";
+    let lower = "spaces/lab/notes/\u{1e96}\u{302}.md";
+    let mut items = base();
+    items.push(Item::file(upper, b"a"));
+    items.push(Item::file(lower, b"b"));
+    assert_eq!(refusal(Zip::new(items).build()), Code::ArchiveDuplicateName);
+    let mut memory = Memory::with_extra("spaces/lab/notes", "\u{124}\u{331}.md", b"a");
+    memory.add("spaces/lab/notes", "\u{1e96}\u{302}.md", b"b");
+    let report = Workspace::read(&memory, &Limits::default()).check();
+    let collisions = report
+        .problems
+        .iter()
+        .filter(|p| p.code == Code::FileNameCollision)
+        .count();
+    assert_eq!(collisions, 2, "{:#?}", report.problems);
+}
+
+#[test]
+fn a_file_mode_on_a_folder_name_is_refused() {
+    let mut folder = Item::folder("spaces/lab/resources/");
+    folder.external = 0o100_644 << 16;
+    let (code, _, message) = refused(with(folder));
+    assert_eq!(code, Code::ArchiveDamaged);
+    assert!(message.contains("file"), "{message}");
+}
+
+#[test]
+fn a_very_deep_name_does_not_overflow_the_stack() {
+    // About 30 000 folders deep, the most a 16-bit name length allows.
+    let mut name = "a/".repeat(30_000);
+    name.push_str("x.md");
+    let limits = Limits {
+        max_path_length: 70_000,
+        ..Limits::default()
+    };
+    let workspace = Workspace::read_archive(with(Item::stored(&name, b"")), &limits);
+    let report = workspace.check();
+    assert!(!report.refused(), "{:#?}", report.problems.first());
+    // Dropping the tree here must not recurse once per folder.
+    drop(workspace);
+}
+
+/// A folder in memory: the base workspace, plus files.
+struct Memory {
+    files: std::collections::BTreeMap<String, Vec<u8>>,
+}
+
+impl Memory {
+    fn with_extra(folder: &str, name: &str, data: &[u8]) -> Memory {
+        let mut memory = Memory {
+            files: base()
+                .into_iter()
+                .map(|i| (String::from_utf8(i.name).unwrap(), i.data))
+                .collect(),
+        };
+        memory.add(folder, name, data);
+        memory
+    }
+
+    fn add(&mut self, folder: &str, name: &str, data: &[u8]) {
+        self.files.insert(format!("{folder}/{name}"), data.to_vec());
+    }
+}
+
+impl Source for Memory {
+    fn list(&self, folder: &str) -> std::io::Result<Vec<Entry>> {
+        let prefix = if folder.is_empty() {
+            String::new()
+        } else {
+            format!("{folder}/")
+        };
+        let mut entries: Vec<Entry> = Vec::new();
+        for path in self.files.keys() {
+            let Some(rest) = path.strip_prefix(&prefix) else {
+                continue;
+            };
+            let (name, kind) = match rest.split_once('/') {
+                Some((name, _)) => (name, EntryKind::Folder),
+                None => (rest, EntryKind::File),
+            };
+            if !entries.iter().any(|e| e.name == name) {
+                entries.push(Entry {
+                    name: name.to_owned(),
+                    kind,
+                });
+            }
+        }
+        Ok(entries)
+    }
+
+    fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>, ReadError> {
+        let data = self.files.get(path).ok_or(ReadError::NotRegular)?;
+        if data.len() as u64 > limit {
+            return Err(ReadError::TooLarge);
+        }
+        Ok(data.clone())
     }
 }
 

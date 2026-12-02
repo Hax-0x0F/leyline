@@ -296,13 +296,21 @@ let saved = workspace.save_note(
 Before each save the core looks for text that looks like a secret
 (`suspected_secrets`): the start of a private key, a word such as
 `password`, `token`, `secret` or `hasło` followed by `:` or `=` and a value
-of at least four characters, or by one to three words, `:` and such a value
-(`hasło do routera: …`), lines of device configuration in lower case such
-as `enable secret …`, `username … password 7 …`, `snmp-server community …`,
+of at least four characters, or by one to three words, `:` and one value
+that ends the line and looks like a secret (`hasło do routera: …`), lines
+of device configuration in lower case such as `enable secret …`,
+`username … password 7 …`, `snmp-server community …`,
 `pre-shared-key ascii-text …` and `key-string …`, a user name and password
 in an address, tokens in well-known forms and bearer tokens, password
-hashes in crypt form and Cisco "type 7" passwords, and the start of a
-private key or a `PuTTY` key file. A text over the file size limit is
+hashes in crypt form with their whole structure and Cisco "type 7"
+passwords, and the start of a private key or a `PuTTY` key file. To keep
+false alarms rare in ordinary text, a line of device configuration must
+end after its value (or `RO`, `RW` or `encrypted`), and its value must
+have a type digit before it (`secret 5`, `8` or `9`, `password 0` or `7`)
+or look like a secret: a digit, or at least 8 characters of at least two
+kinds. `Password policy: overview` or `password required for console
+access` raise no alarm; a password written in plain words, such as `The
+Wi-Fi password is …`, is missed. A text over the file size limit is
 refused before the look, which would take long on it. It refuses the write with `SuspectedSecrets`,
 which gives the line and kind of each place, never the text. The shell shows
 them, and only a person's choice to save anyway sends the write again with

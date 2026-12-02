@@ -63,65 +63,126 @@ pub struct SuspectedSecret {
 /// alarms still gives a short answer.
 pub const MAX_SUSPECTED: usize = 50;
 
+/// What a match must also have, beyond the pattern.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Check {
+    /// Nothing more.
+    None,
+    /// The value in the group `v` looks like a secret ([`secret_like`]).
+    Value,
+    /// A type digit in the group `t` (`secret 5`, `password 7`), or a value
+    /// in the group `v` that looks like a secret.
+    TypeOrValue,
+}
+
+/// The value at the end of a line of device configuration, in quotes or
+/// not, then optionally `RO`, `RW` or `encrypted`, and nothing else.
+const CONFIG_VALUE: &str = r#"[ \t]+(?:(?P<t>[0-9])[ \t]+)?(?:ascii-text[ \t]+)?["']?(?P<v>[^\s"']{4,})["']?(?:[ \t]+(?:RO|RW|ro|rw|encrypted))?[ \t]*$"#;
+
 /// The patterns, fixed here and never taken from a workspace. Each line of
 /// device configuration that they match is written in lower case, as the
-/// devices write it, so that ordinary sentences, which start with a capital
-/// letter, rarely match.
-const PATTERNS: [(SecretKind, &str); 11] = [
+/// devices write it, and must end after its value, so that ordinary
+/// sentences rarely match.
+const PATTERNS: [(SecretKind, &str, Check); 12] = [
     (
         SecretKind::PrivateKey,
         r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
+        Check::None,
     ),
-    (SecretKind::PrivateKey, r"PuTTY-User-Key-File-[0-9]+:"),
+    (
+        SecretKind::PrivateKey,
+        r"PuTTY-User-Key-File-[0-9]+:",
+        Check::None,
+    ),
     (
         SecretKind::Assignment,
         r"(?i)(?:^|\W)(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*[:=][ \t]*[\x22'`]?[^\s\x22'`]{4,}",
+        Check::None,
     ),
-    // A keyword, one to three more words, then `:` and a value on the same
-    // line: `hasło do routera: …`, `password for the NAS: …`.
+    // A keyword, one to three more words, then `:` and one value that ends
+    // the line and looks like a secret: `hasło do routera: Xy7-…`, but not
+    // `Password policy: overview` or `Hasło do routera: patrz sejf`.
     (
         SecretKind::Assignment,
-        r"(?i)(?:^|\W)(?:password|passwd|passphrase|secret|token|psk|hasło|haslo)(?:[ \t]+[\w-]+){1,3}[ \t]*:[ \t]*[\x22'`]?[^\s\x22'`]{4,}",
+        r#"(?i)(?:^|\W)(?:password|passwd|passphrase|secret|token|psk|hasło|haslo)(?:[ \t]+[\w-]+){1,3}[ \t]*:[ \t]*["'`]?(?P<v>[^\s"'`]+?)["'`]?[.,;!]?[ \t]*$"#,
+        Check::Value,
     ),
     // Device configuration that starts with the keyword: `password 7 …`,
-    // `secret 5 …`, `key-string …`.
+    // `enable secret 5 …`, `key-string …`.
     (
         SecretKind::Assignment,
-        r"^[ \t]*(?:enable[ \t]+)?(?:secret|password|community|pre-shared-key|key-string|encrypted-password)[ \t]+(?:[0-9][ \t]+)?(?:ascii-text[ \t]+)?[\x22']?[^\s\x22']{4,}",
+        r"^[ \t]*(?:enable[ \t]+)?(?:secret|password|community|pre-shared-key|key-string|encrypted-password)CONFIG",
+        Check::TypeOrValue,
     ),
     // Device configuration with the keyword later in the line:
     // `username admin privilege 15 password 7 …`, `snmp-server community …`,
     // `set system login user ops authentication encrypted-password …`.
     (
         SecretKind::Assignment,
-        r"^[ \t]*(?:username|snmp-server|set|user|wireless|wifi|crypto|ppp|interface)\b.*[ \t](?:secret|password|community|pre-shared-key|key-string|encrypted-password)[ \t]+(?:[0-9][ \t]+)?(?:ascii-text[ \t]+)?[\x22']?[^\s\x22']{4,}",
+        r"^[ \t]*(?:username|snmp-server|set|user|wireless|wifi|crypto|ppp|interface)\b.*[ \t](?:secret|password|community|pre-shared-key|key-string|encrypted-password)CONFIG",
+        Check::TypeOrValue,
     ),
     (
         SecretKind::UrlCredentials,
         r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
+        Check::None,
     ),
     (
         SecretKind::Token,
         r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})",
+        Check::None,
     ),
     (
         SecretKind::Token,
         r"(?i)\bbearer[ \t]+[A-Za-z0-9._~+/-]{16,}=*",
+        Check::None,
     ),
-    // Crypt hashes: MD5, SHA-256, SHA-512, bcrypt, yescrypt, scrypt.
+    // Crypt hashes with their whole structure: MD5, SHA-256 and SHA-512
+    // (`$1$`, `$5$`, `$6$`: salt, then the hash), bcrypt, and yescrypt.
     (
         SecretKind::PasswordHash,
-        r"\$(?:1|2[aby]|5|6|7|y)\$[./A-Za-z0-9$]{4,}",
+        r"\$(?:[156]\$(?:rounds=[0-9]+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{22,}|2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}|y\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+\$[./A-Za-z0-9]{43})",
+        Check::None,
     ),
     // Cisco "type 7": a password that can be decoded.
     (
         SecretKind::PasswordHash,
         r"\bpassword[ \t]+7[ \t]+[0-9A-Fa-f]{8,}\b",
+        Check::None,
+    ),
+    // `secret 8` and `secret 9` hashes, written by Cisco devices.
+    (
+        SecretKind::PasswordHash,
+        r"\bsecret[ \t]+[89][ \t]+\$[89]\$[./A-Za-z0-9]+\$[./A-Za-z0-9]{20,}",
+        Check::None,
     ),
 ];
 
+/// Type digits that say that a value is a password or its hash:
+/// `secret 5`, `secret 8`, `secret 9`, `password 0` and `password 7`.
+fn type_digit(line: &str, digit: &str) -> bool {
+    matches!(digit, "5" | "8" | "9") && line.contains(&format!("secret {digit}"))
+        || matches!(digit, "0" | "7") && line.contains(&format!("password {digit}"))
+}
+
+/// Whether a value looks like a secret rather than a word: it has a digit,
+/// or it has at least 8 characters of at least 2 kinds (lower case, upper
+/// case, digits, other characters).
+fn secret_like(value: &str) -> bool {
+    let value = value.trim_end_matches(['.', ',', ';', '!']);
+    if value.chars().any(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    let kinds = [
+        value.chars().any(char::is_lowercase),
+        value.chars().any(char::is_uppercase),
+        value.chars().any(|c| !c.is_alphanumeric()),
+    ];
+    value.chars().count() >= 8 && kinds.iter().filter(|k| **k).count() >= 2
+}
+
 struct Patterns {
-    list: Vec<(SecretKind, Regex)>,
+    list: Vec<(SecretKind, Regex, Check)>,
 }
 
 fn patterns() -> &'static Patterns {
@@ -131,10 +192,29 @@ fn patterns() -> &'static Patterns {
         // module finds (`every_pattern_compiles`).
         let list = PATTERNS
             .iter()
-            .filter_map(|(kind, pattern)| Regex::new(pattern).ok().map(|regex| (*kind, regex)))
+            .filter_map(|(kind, pattern, check)| {
+                Regex::new(&pattern.replace("CONFIG", CONFIG_VALUE))
+                    .ok()
+                    .map(|regex| (*kind, regex, *check))
+            })
             .collect();
         Patterns { list }
     })
+}
+
+/// Whether `regex` matches `line` with what `check` also asks for.
+fn matches(regex: &Regex, check: Check, line: &str) -> bool {
+    match check {
+        Check::None => regex.is_match(line),
+        Check::Value | Check::TypeOrValue => regex.captures_iter(line).any(|found| {
+            let value = found.name("v").map_or("", |v| v.as_str());
+            let typed = check == Check::TypeOrValue
+                && found
+                    .name("t")
+                    .is_some_and(|t| type_digit(line, t.as_str()));
+            typed || secret_like(value)
+        }),
+    }
 }
 
 /// Places in `text` that look like secrets, by line and then kind, at most
@@ -146,11 +226,11 @@ pub fn suspected_secrets(text: &str) -> Vec<SuspectedSecret> {
     for (index, line) in lines(text).enumerate() {
         let number = u32::try_from(index.saturating_add(1)).unwrap_or(u32::MAX);
         let first = found.len();
-        for (kind, regex) in &patterns.list {
+        for (kind, regex, check) in &patterns.list {
             let reported = found[first..]
                 .iter()
                 .any(|f: &SuspectedSecret| f.kind == *kind);
-            if !reported && regex.is_match(line) {
+            if !reported && matches(regex, *check, line) {
                 found.push(SuspectedSecret {
                     line: number,
                     kind: *kind,
@@ -253,12 +333,20 @@ mod tests {
     #[test]
     fn finds_device_configuration_and_other_forms() {
         let fake = "EXAMPLE-not-a-secret";
+        // Crypt hashes need their whole structure: a salt, then the hash.
+        let dollar = "$";
+        let md5 = format!("{dollar}1{dollar}abcd{dollar}{}", "EXAMPLE".repeat(4));
+        let sha512 = format!(
+            "{dollar}6{dollar}examplesalt{dollar}{}",
+            "EXAMPLE".repeat(13)
+        );
+        let yescrypt = format!(
+            "{dollar}y{dollar}j9T{dollar}examplesalt{dollar}{}",
+            "x".repeat(43)
+        );
         let cases: Vec<(String, Vec<SecretKind>)> = vec![
             (
-                format!(
-                    "enable secret 5 {}1{}abcd{}{}",
-                    "$", "$", "$", "EXAMPLEEXAMPLE"
-                ),
+                format!("enable secret 5 {md5}"),
                 vec![SecretKind::Assignment, SecretKind::PasswordHash],
             ),
             (
@@ -270,10 +358,7 @@ mod tests {
                 vec![SecretKind::Assignment],
             ),
             (
-                format!(
-                    "set system login user ops authentication encrypted-password \"{}6{}example{}abcdefgh\"",
-                    "$", "$", "$"
-                ),
+                format!("set system login user ops authentication encrypted-password \"{sha512}\""),
                 vec![SecretKind::Assignment, SecretKind::PasswordHash],
             ),
             (
@@ -301,10 +386,7 @@ mod tests {
                 vec![SecretKind::Token],
             ),
             (
-                format!(
-                    "root:{}y{}j9T{}example{}hash:19000:0:99999:7:::",
-                    "$", "$", "$", "$"
-                ),
+                format!("root:{yescrypt}:19000:0:99999:7:::"),
                 vec![SecretKind::PasswordHash],
             ),
         ];
@@ -317,11 +399,44 @@ mod tests {
         }
     }
 
+    /// The lines that a review found before these patterns were narrowed:
+    /// every one is still found. Values are made up, put together here.
+    #[test]
+    fn the_reviewed_forms_are_still_found() {
+        let dollar = "$";
+        for line in [
+            format!(
+                "enable secret 5 {dollar}1{dollar}abcd{dollar}{}.",
+                "EXAMPLE".repeat(3)
+            ),
+            format!("username admin privilege 15 password 7 {}", "0822455D0A16"),
+            "snmp-server community ExampleRO RO".to_owned(),
+            format!("/user add name=ops password={}", "Example-Pass-1"),
+            format!(
+                "set system login user ops authentication encrypted-password \"{dollar}6{dollar}example{dollar}abcdefgh\""
+            ),
+            format!("pre-shared-key ascii-text \"{}\"", "Example-Psk-1"),
+            format!("hasło do routera: {}", "Przykład-1"),
+            format!("{}-User-Key-File-3: ssh-ed25519", "PuTTY"),
+            format!(
+                "Authorization: {} {}",
+                "Bearer", "abcdefghijklmnopqrstuvwxyz012345"
+            ),
+        ] {
+            assert!(!suspected_secrets(&line).is_empty(), "{line}");
+        }
+    }
+
     /// Ordinary sentences about passwords, secrets and tokens are not
     /// secrets.
     #[test]
     fn ordinary_sentences_are_not_secrets() {
-        for line in [
+        let dollar = "$";
+        let shell = [
+            format!("cp {dollar}1{dollar}SUFFIX /tmp"),
+            format!("echo \"price {dollar}5{dollar}each\""),
+        ];
+        let lines = [
             "Set the password in the vault, then test the login.",
             "Password protected archives are copied as they are.",
             "The secret service of the switch is turned off.",
@@ -334,8 +449,28 @@ mod tests {
             "Hasło zmienia się co miesiąc, w sejfie.",
             "user guide: see the vendor site",
             "The key-string is stored in the vault, not here.",
-        ] {
-            assert_eq!(suspected_secrets(line), Vec::new(), "{line}");
+            // Found by a review as false alarms of earlier patterns.
+            "Password reset: contact the helpdesk",
+            "Token rotation schedule: monthly",
+            "## Secret management policy: overview",
+            "Password policy for admins: minimum 16 characters",
+            "PSK length requirements: twenty",
+            "Hasło do routera: patrz sejf",
+            "Hasło administratora: zmieniane co kwartał",
+            "Token dostępu: wygasa po roku",
+            "password rotation is done monthly",
+            "password required for console access",
+            "secret santa is on Friday",
+            "community edition firmware works fine",
+            "key-string management via keychain",
+            "user password expires after 90 days",
+            "set the password before deployment",
+            "interface eth0 has no password protection here",
+            "password required",
+            "Secret handling: documented",
+        ];
+        for line in lines.iter().map(|l| (*l).to_owned()).chain(shell) {
+            assert_eq!(suspected_secrets(&line), Vec::new(), "{line}");
         }
     }
 

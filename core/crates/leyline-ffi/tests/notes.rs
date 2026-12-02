@@ -289,7 +289,7 @@ fn a_read_only_note_is_refused_with_its_own_reason() {
     let error = workspace
         .save_note(
             "spaces/lab/notes/hash.md".to_owned(),
-            format!("root:{}6{}salt{}EXAMPLEHASH\n", "$", "$", "$"),
+            format!("root:{}6{}salt{}{}\n", "$", "$", "$", "EXAMPLE".repeat(4)),
             None,
             false,
         )

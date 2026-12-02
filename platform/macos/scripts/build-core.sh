@@ -17,7 +17,9 @@ out="$here/.build/leyline-ffi"
 # The app's deployment target, so the linker does not warn about a newer one.
 export MACOSX_DEPLOYMENT_TARGET=26.0
 
-mkdir -p "$out/lib" "$out/bindings"
+# A fresh clone has no generated files, and Git does not keep an empty
+# folder, so make every folder that this script writes into.
+mkdir -p "$out/lib" "$out/bindings" "$here/Sources/LeylineFFIC" "$here/Sources/LeylineFFI"
 (cd "$core" && cargo build --locked --release -p leyline-ffi)
 cp "$core/target/release/libleyline_ffi.a" "$out/lib/libleyline_ffi.a"
 

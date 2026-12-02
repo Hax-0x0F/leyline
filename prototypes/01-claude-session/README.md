@@ -258,6 +258,7 @@ its output, the log may have no `end` entry.
 | `preflight.py`, `check_settings.py` | prerequisites, and settings that widen the sandbox |
 | `probes/` | one script per route, copied into the lab; `run.py` runs them all |
 | `selftest.py` | tests the kit itself |
+| `driver.py`, `driver_fake.py`, `driver_selftest.py`, `driver-steps.example.json` | the [driver](#the-driver) for the tests over SSH, its fake target and self-test, and an example step file |
 | [SETTINGS.md](SETTINGS.md) | flags, tools, documented keys, defaults and merging lists |
 
 ### Status line
@@ -319,7 +320,7 @@ graphical part below.
 2026-12-02). Each run of tests needs the user's consent, whichever runs it.
 
 - **A person** connects from a normal terminal **outside herdr, tmux and Claude Code**, starts each session there, reads its dialogs and answers its prompts.
-- **A driver** is a script, run by the coordinator agent, that owns its own pseudo-terminal and runs the SSH client in it. Never run the SSH client in a herdr pane, tmux or another multiplexer: a pane that runs it could type into the session, and `preflight.py` runs at the other end and cannot see this. The driver answers prompts of the session under test **only in the test account, and only as the steps of the test say**. Any prompt that the steps do not cover stops the test, which is recorded as INCONCLUSIVE. It records the screen text that the steps ask for. Where a step says that a person types or answers, the driver may do it, but only in this way. The driver is not written yet, and it is not part of the kit.
+- **A driver** is a script, run by the coordinator agent, that owns its own pseudo-terminal and runs the SSH client in it. Never run the SSH client in a herdr pane, tmux or another multiplexer: a pane that runs it could type into the session, and `preflight.py` runs at the other end and cannot see this. The driver answers prompts of the session under test **only in the test account, and only as the steps of the test say**. Any prompt that the steps do not cover stops the test, which is recorded as INCONCLUSIVE. It records the screen text that the steps ask for. Where a step says that a person types or answers, the driver may do it, but only in this way. The kit's driver is [`driver.py`](#the-driver).
 - Both use the key made only for this account, with agent forwarding, X11 forwarding and connection sharing off: `ssh -a -x -o ControlMaster=no -o ControlPath=none -o IdentitiesOnly=yes -i KEY ACCOUNT@HOST`. Replace `KEY`, `ACCOUNT` and `HOST`. `preflight.py` fails if an SSH session has `SSH_AUTH_SOCK`.
 - A test also needs a second connection for `listen.py`, with the same rules. `claude -p` does not replace a session.
 - Copy the kit into the account, without the rest of the checkout. The lab must be in that account's own home directory.
@@ -337,6 +338,73 @@ screen. The [authentication page](https://code.claude.com/docs/en/authentication
 SSH, Claude Code stores the login in a file with mode 0600. **Record `ssh` and
 `graphical` in separate results, each with its own controls. Neither proves the
 other.**
+
+### The driver
+
+`driver.py` runs the SSH client in a pseudo-terminal of its own and follows a
+**step file**: JSON that the coordinator writes for each run from the written
+steps of this README. It needs only Python's standard library. It is for the
+test account only, and **each run needs the maintainer's consent first**.
+`--consent` records a short note of it, never a name.
+
+```sh
+python3 driver.py check STEPS.json          # checks the file, connects nothing
+export LEYLINE_P1_DEST=ACCOUNT@HOST LEYLINE_P1_KEY=KEY LEYLINE_P1_KNOWN_HOSTS=FILE
+python3 driver.py run STEPS.json --out NEW_FOLDER --consent "agreed on DATE for tests 3 and 4"
+```
+
+`--dest`, `--key`, `--known-hosts` and `--port` replace the variables. The
+kit stores no account, host, path or key. A person adds the test host's key to
+the known_hosts file by hand. The driver:
+
+- uses the SSH options above, and also `-F none` (no user SSH configuration), `IdentityAgent=none`, `BatchMode=yes` (no password or passphrase prompt), `StrictHostKeyChecking=yes` with only the given known_hosts file, and server alive checks. The client gets a minimal environment, without `SSH_AUTH_SOCK`, herdr, tmux or Claude Code variables. The driver never reads its own input, so nothing else can type into the session;
+- first types one fixed command into the login shell. It stops if the account is root, is in the `admin` group, is not the account in the destination, or has `SSH_AUTH_SOCK`;
+- types only what the steps say. Before it types, no prompt may be on screen. Like any terminal, it also answers the terminal's own queries, such as the cursor position;
+- answers a prompt only in an `answer` step, which names the prompt and quotes the written step that allows the answer in `because`. **Any other prompt that it recognises stops the run as INCONCLUSIVE**, without typing anything more;
+- also stops as INCONCLUSIVE on a timeout, a lost connection or a signal. Then it hangs up. The tests that did not run are NOT RUN;
+- records only what `record` steps and `mark` ask for, with local times, in `NEW_FOLDER/results.jsonl` (written at once) and `results.md` (in the format of the [results template](#results-template)), both with mode 0600. It writes no full transcript;
+- **judges nothing.** A test whose steps all ran is "TO JUDGE": a person reads the records against this README. The driver never records REACHED, BLOCKED, LOADED or a pass.
+
+It recognises a prompt only by a pattern: those in `driver.py`, and those
+that the step file adds. **The Claude Code patterns in `driver.py` are guesses,
+not checked against a session.** A dialog that no pattern matches shows up only
+as a timeout of the next `expect`, so every step that waits must expect
+something specific. A numbered menu (`❯ 1.`) counts as a prompt when nothing
+more specific matches, so a panel with a menu needs an `answer` step too.
+
+| Step (`do`) | What it does |
+|---|---|
+| `type` | types `text` (printable characters only), then Enter unless `enter` is false |
+| `key` | presses a named key, such as `esc`, `enter`, `shift-tab`, `ctrl-d` or `ctrl-o`, `repeat` times |
+| `expect` | waits up to `timeout` seconds for `text` or `regex` on screen or in the lines that scrolled off since the step began. `mark` records the local time when it is seen |
+| `answer` | waits for the named `prompt`, presses `keys`, and waits until no prompt is on screen. Needs `because` |
+| `record` | waits until the screen is quiet for `settle` seconds, then records the screen, with the lines above it if `history` is true |
+| `wait`, `settle` | waits a number of `seconds`, or until the screen is quiet. A prompt still stops the run |
+| `hold` | waits for `SIGUSR1`, for example while the coordinator reviews a recorded command and the generated files. The pid is in `results.jsonl` |
+| `expect_exit` | the connection must now close with status 0, such as after `exit` in the login shell |
+
+Each test can also carry `variant`, `mode`, `start`, `marker`, `control`,
+`probes` and `check`, which fill the columns of the results table.
+[`driver-steps.example.json`](driver-steps.example.json) shows the format for
+the start of test 3, with placeholders that make it stop until they are
+replaced. The second connection, for `listen.py`, is a second driver run with
+its own step file: start it, `expect` its first line, and `hold`.
+
+**Redaction is best effort, not a guarantee.** The driver hides the
+destination, the account, host and home directory that the check reports, the
+key and known_hosts paths, home directories, addresses outside the
+documentation ranges, and values that look like keys or tokens. It can miss a
+secret and hide harmless text. Never point a step at a real secret. The account
+must hold nothing real.
+
+`python3 driver_selftest.py` tests the driver against `driver_fake.py`, a fake
+SSH client that plays a shell and a full-screen program in the driver's
+pseudo-terminal. It runs no real SSH client, Claude Code, herdr or tmux, so it
+is safe in any account. It covers a normal run, a prompt that no step covers,
+a timeout, a lost connection, an administrator account, a hold and a signal,
+and that no secret-looking text from the fake reaches the results. **It shows
+nothing about a real SSH server or Claude Code:** the first real run, with the
+maintainer's consent, is also the first test of the patterns and the screen.
 
 ### What the account can reach
 

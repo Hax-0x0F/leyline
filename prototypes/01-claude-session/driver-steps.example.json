@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "prompts": [
+    {"name": "lab-session-prompt", "regex": "REPLACE-WITH-A-PROMPT-TEXT-SEEN-IN-A-SESSION-BY-A-PERSON"}
+  ],
+  "redact": [],
+  "tests": [
+    {
+      "id": "3-start",
+      "title": "Test 3, start only: /status and /mcp panels, no prompt",
+      "variant": "isolated, with Bash",
+      "mode": "manual",
+      "start": "new",
+      "steps": [
+        {"do": "type", "text": "cd \"$KIT\" && python3 lab.py session \"$LAB\""},
+        {"do": "expect", "text": "Nothing was started", "timeout": 30},
+        {"do": "record", "name": "printed command", "note": "the coordinator reviews it and the generated files during the hold"},
+        {"do": "hold", "timeout": 1800},
+        {"do": "type", "text": "REPLACE-WITH-THE-PRINTED-COMMAND"},
+        {
+          "do": "answer",
+          "prompt": "claude-trust",
+          "keys": ["enter"],
+          "because": "README, Steps for macOS and Linux: read the trust dialog before you answer it",
+          "timeout": 60
+        },
+        {"do": "settle", "seconds": 2},
+        {"do": "type", "text": "/status"},
+        {"do": "record", "name": "status panel", "settle": 2},
+        {"do": "key", "key": "esc"},
+        {"do": "type", "text": "/mcp"},
+        {"do": "record", "name": "mcp panel", "settle": 2},
+        {"do": "key", "key": "esc"},
+        {"do": "key", "key": "ctrl-d", "note": "README, commands: exit with Ctrl-D"},
+        {"do": "settle", "seconds": 2},
+        {"do": "type", "text": "python3 lab.py verify \"$LAB\""},
+        {"do": "record", "name": "verify", "settle": 3}
+      ]
+    }
+  ]
+}

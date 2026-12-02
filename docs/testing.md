@@ -102,7 +102,7 @@ A person always does these parts, by hand:
 person** (decided on 2026-12-02), with the user's consent for each run of
 tests:
 
-- **The driver is a script that owns its own pseudo-terminal and runs the SSH client in it.** It never uses a herdr pane, tmux or another multiplexer, so that no other process can type into the session under test.
+- **The driver is a script that owns its own pseudo-terminal and runs the SSH client in it:** [`driver.py`](../prototypes/01-claude-session/README.md#the-driver) in prototype 1's kit. It never uses a herdr pane, tmux or another multiplexer, so that no other process can type into the session under test.
 - It uses the same SSH options as a person: no agent or X11 forwarding, no connection sharing, and `IdentitiesOnly`.
 - It answers the prompts of the session under test **only in the test account, and only as the test's written steps say**. A prompt that the steps do not cover stops the test, which is recorded as INCONCLUSIVE.
 - It records the screen text that the steps ask for.

@@ -295,12 +295,16 @@ let saved = workspace.save_note(
 
 Before each save the core looks for text that looks like a secret
 (`suspected_secrets`): the start of a private key, a word such as
-`password`, `token`, `secret` or `hasło` followed by `:` or `=` and a value
-of at least four characters, or by one to three words, `:` and one value
+`password`, `token`, `secret` or `hasło`, also after `_` as in
+`DB_PASSWORD`, followed by `=` and a value of at least four characters, or
+by `:` and a value in quotes or one that looks like a secret, or by one to
+three words, `:` and one value
 that ends the line and looks like a secret (`hasło do routera: …`), lines
 of device configuration in lower case such as `enable secret …`,
 `username … password 7 …`, `snmp-server community …`,
-`pre-shared-key ascii-text …` and `key-string …`, a user name and password
+`pre-shared-key ascii-text …`, `key-string …`, and the keys of
+`tacacs-server` and `radius-server`, a password on a database client's
+command line (`mysql … -p…`), a user name and password
 in an address, tokens in well-known forms and bearer tokens, password
 hashes in crypt form with their whole structure and Cisco "type 7"
 passwords, and the start of a private key or a `PuTTY` key file. To keep

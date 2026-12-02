@@ -224,7 +224,7 @@ fn a_new_note_makes_its_folders() {
 fn a_failed_new_note_removes_the_folders_it_made() {
     let dir = workspace_dir();
     let path = "spaces/lab/notes/new folder/key.md";
-    let result = save(dir.path(), &new(path, "password: correct horse"));
+    let result = save(dir.path(), &new(path, "password: c0rrect-h0rse"));
     assert!(matches!(result, Err(WriteError::SuspectedSecrets(_))));
     // The secret check comes first, so no folder was made.
     assert!(!dir.path().join("spaces/lab/notes/new folder").exists());

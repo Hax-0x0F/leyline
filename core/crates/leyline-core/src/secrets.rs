@@ -70,6 +70,9 @@ enum Check {
     None,
     /// The value in the group `v` looks like a secret ([`secret_like`]).
     Value,
+    /// The value in the group `v` is in quotes (group `q`), or looks like a
+    /// secret.
+    ValueOrQuoted,
     /// A type digit in the group `t` (`secret 5`, `password 7`), or a value
     /// in the group `v` that looks like a secret.
     TypeOrValue,
@@ -83,7 +86,7 @@ const CONFIG_VALUE: &str = r#"[ \t]+(?:(?P<t>[0-9])[ \t]+)?(?:ascii-text[ \t]+)?
 /// device configuration that they match is written in lower case, as the
 /// devices write it, and must end after its value, so that ordinary
 /// sentences rarely match.
-const PATTERNS: [(SecretKind, &str, Check); 12] = [
+const PATTERNS: [(SecretKind, &str, Check); 14] = [
     (
         SecretKind::PrivateKey,
         r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
@@ -94,17 +97,27 @@ const PATTERNS: [(SecretKind, &str, Check); 12] = [
         r"PuTTY-User-Key-File-[0-9]+:",
         Check::None,
     ),
+    // A keyword, `=` and a value: `password=…`, `DB_PASSWORD=…`,
+    // `AWS_SECRET_ACCESS_KEY=…`. A letter or digit may not come right
+    // before the keyword, but `_` may.
     (
         SecretKind::Assignment,
-        r"(?i)(?:^|\W)(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*[:=][ \t]*[\x22'`]?[^\s\x22'`]{4,}",
+        r"(?i)(?:^|[^A-Za-z0-9])(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*=[ \t]*[\x22'`]?[^\s\x22'`]{4,}",
         Check::None,
+    ),
+    // A keyword, `:` and a value in quotes or one that looks like a secret:
+    // `"token": "…"`, `password: Tr0ub…`, but not `Password: contact …`.
+    (
+        SecretKind::Assignment,
+        r"(?i)(?:^|[^A-Za-z0-9])(?:password|passwd|passphrase|pass|pwd|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|secret[_ -]?key|private[_ -]?key|auth[_ -]?token|token|pre[_ -]?shared[_ -]?key|psk|wpa[_ -]?key|community|hasło|haslo)[\x22'`]?[ \t]*:[ \t]*(?P<q>[\x22'`])?(?P<v>[^\s\x22'`]{4,})",
+        Check::ValueOrQuoted,
     ),
     // A keyword, one to three more words, then `:` and one value that ends
     // the line and looks like a secret: `hasło do routera: Xy7-…`, but not
     // `Password policy: overview` or `Hasło do routera: patrz sejf`.
     (
         SecretKind::Assignment,
-        r#"(?i)(?:^|\W)(?:password|passwd|passphrase|secret|token|psk|hasło|haslo)(?:[ \t]+[\w-]+){1,3}[ \t]*:[ \t]*["'`]?(?P<v>[^\s"'`]+?)["'`]?[.,;!]?[ \t]*$"#,
+        r#"(?i)(?:^|[^A-Za-z0-9])(?:password|passwd|passphrase|secret|token|psk|hasło|haslo)(?:[ \t]+[\w-]+){1,3}[ \t]*:[ \t]*["'`]?(?P<v>[^\s"'`]+?)["'`]?[.,;!]?[ \t]*$"#,
         Check::Value,
     ),
     // Device configuration that starts with the keyword: `password 7 …`,
@@ -119,7 +132,7 @@ const PATTERNS: [(SecretKind, &str, Check); 12] = [
     // `set system login user ops authentication encrypted-password …`.
     (
         SecretKind::Assignment,
-        r"^[ \t]*(?:username|snmp-server|set|user|wireless|wifi|crypto|ppp|interface)\b.*[ \t](?:secret|password|community|pre-shared-key|key-string|encrypted-password)CONFIG",
+        r"^[ \t]*(?:username|snmp-server|set|user|wireless|wifi|crypto|ppp|interface|tacacs-server|radius-server)\b.*[ \t](?:secret|password|community|pre-shared-key|key-string|encrypted-password|key)CONFIG",
         Check::TypeOrValue,
     ),
     (
@@ -144,10 +157,17 @@ const PATTERNS: [(SecretKind, &str, Check); 12] = [
         r"\$(?:[156]\$(?:rounds=[0-9]+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{22,}|2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}|y\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+\$[./A-Za-z0-9]{43})",
         Check::None,
     ),
-    // Cisco "type 7": a password that can be decoded.
+    // A password given to a database client on its command line:
+    // `mysql -u root -p…`.
+    (
+        SecretKind::Assignment,
+        r"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b.*[ \t]-p(?P<v>[^\s\x22']{4,})",
+        Check::Value,
+    ),
+    // Cisco "type 7": a password or key that can be decoded.
     (
         SecretKind::PasswordHash,
-        r"\bpassword[ \t]+7[ \t]+[0-9A-Fa-f]{8,}\b",
+        r"\b(?:password|key)[ \t]+7[ \t]+[0-9A-Fa-f]{8,}\b",
         Check::None,
     ),
     // `secret 8` and `secret 9` hashes, written by Cisco devices.
@@ -204,17 +224,18 @@ fn patterns() -> &'static Patterns {
 
 /// Whether `regex` matches `line` with what `check` also asks for.
 fn matches(regex: &Regex, check: Check, line: &str) -> bool {
-    match check {
-        Check::None => regex.is_match(line),
-        Check::Value | Check::TypeOrValue => regex.captures_iter(line).any(|found| {
-            let value = found.name("v").map_or("", |v| v.as_str());
-            let typed = check == Check::TypeOrValue
-                && found
-                    .name("t")
-                    .is_some_and(|t| type_digit(line, t.as_str()));
-            typed || secret_like(value)
-        }),
+    if check == Check::None {
+        return regex.is_match(line);
     }
+    regex.captures_iter(line).any(|found| {
+        let value = found.name("v").map_or("", |v| v.as_str());
+        let typed = check == Check::TypeOrValue
+            && found
+                .name("t")
+                .is_some_and(|t| type_digit(line, t.as_str()));
+        let quoted = check == Check::ValueOrQuoted && found.name("q").is_some();
+        typed || quoted || secret_like(value)
+    })
 }
 
 /// Places in `text` that look like secrets, by line and then kind, at most
@@ -427,6 +448,44 @@ mod tests {
         }
     }
 
+    /// Forms that a second review found missing: a keyword after `_`,
+    /// TACACS+ and RADIUS keys, and a database client's `-p`. Made-up
+    /// values, put together here.
+    #[test]
+    fn keys_after_underscores_servers_and_clients_are_found() {
+        for (line, kind) in [
+            (
+                format!("DB_PASSWORD={}", "Ex4mple-Db"),
+                SecretKind::Assignment,
+            ),
+            (
+                format!(
+                    "export AWS_SECRET_ACCESS_KEY={}",
+                    "EXAMPLEexample0123456789"
+                ),
+                SecretKind::Assignment,
+            ),
+            (
+                format!("tacacs-server key 7 {}", "0822455D0A16"),
+                SecretKind::PasswordHash,
+            ),
+            (
+                format!("radius-server host 192.0.2.10 key {}", "Ex4mple-Radius"),
+                SecretKind::Assignment,
+            ),
+            (
+                format!("mysql -u root -p{} example_db", "Ex4mplePass"),
+                SecretKind::Assignment,
+            ),
+        ] {
+            let found: Vec<SecretKind> = suspected_secrets(&line)
+                .into_iter()
+                .map(|s| s.kind)
+                .collect();
+            assert!(found.contains(&kind), "{line}: {found:?}");
+        }
+    }
+
     /// Ordinary sentences about passwords, secrets and tokens are not
     /// secrets.
     #[test]
@@ -468,6 +527,14 @@ mod tests {
             "interface eth0 has no password protection here",
             "password required",
             "Secret handling: documented",
+            // Found by a second review.
+            "Password: contact the helpdesk",
+            "password: unknown",
+            "Token: see the vault item for the API",
+            "radius-server host 192.0.2.10 auth-port 1812",
+            "tacacs-server host 192.0.2.11",
+            "mysql -p asks for the password",
+            "KEYPASSWORD is the name of the field in the form",
         ];
         for line in lines.iter().map(|l| (*l).to_owned()).chain(shell) {
             assert_eq!(suspected_secrets(&line), Vec::new(), "{line}");
@@ -491,11 +558,9 @@ mod tests {
         assert_eq!(kinds(text), none);
         assert_eq!(kinds("password:\npassword = \n"), none);
         assert_eq!(kinds("passwords are not stored here"), none);
-        // A false alarm that the person can save anyway.
-        assert_eq!(
-            kinds("password: unknown"),
-            vec![(1, SecretKind::Assignment)]
-        );
+        // A word after `:` is not a secret; after `=` it still counts.
+        assert_eq!(kinds("password: unknown"), none);
+        assert_eq!(kinds("password=unknown"), vec![(1, SecretKind::Assignment)]);
     }
 
     #[test]

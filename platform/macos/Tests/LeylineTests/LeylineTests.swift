@@ -355,5 +355,9 @@ import Testing
             #expect(!texts.contains { $0.contains(wrong) }, "\(wrong)")
         }
         #expect(texts.filter { $0.contains("oknie informacji Findera (Pokaż informacje, ⌘I)") }.count == 2)
+        // After "Miejsce zapisu: …", the sentence about the repository
+        // names its subject, the note.
+        #expect(texts.contains { $0.hasPrefix("Notatka jest w repozytorium git powyżej tego folderu:") })
+        #expect(!texts.contains { $0.hasPrefix("Jest w repozytorium") })
     }
 }

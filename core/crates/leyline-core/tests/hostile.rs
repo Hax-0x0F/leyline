@@ -321,3 +321,25 @@ fn a_missing_folder_is_an_error() {
     write(dir.path(), "file.yml", WORKSPACE.as_bytes());
     assert!(Workspace::open(&dir.path().join("file.yml"), &Limits::default()).is_err());
 }
+
+/// macOS writes `._name` next to `name` on FAT, exFAT and some network
+/// shares. Next to an existing file it is skipped; alone it is still read.
+#[test]
+fn apple_double_files_next_to_a_file_are_skipped() {
+    let dir = workspace();
+    write(dir.path(), "spaces/lab/notes/a.md", b"# A\n");
+    write(
+        dir.path(),
+        "spaces/lab/notes/._a.md",
+        b"\x00\x05\x16\x07\xff",
+    );
+    write(
+        dir.path(),
+        "spaces/lab/notes/._b.md",
+        b"\x00\x05\x16\x07\xff",
+    );
+    assert_eq!(
+        codes(dir.path()),
+        one("spaces/lab/notes/._b.md", Code::NotUtf8)
+    );
+}

@@ -85,6 +85,28 @@ impl Walker<'_> {
             }
         };
         entries.sort_by(|a, b| a.name.cmp(&b.name));
+        // macOS writes `._name` next to `name` on file systems without
+        // extended attributes, such as FAT, exFAT and some network shares.
+        // In a folder such a file is skipped like `.DS_Store`. A `.leyline`
+        // file keeps the rule that every file outside the layout makes it
+        // read-only, since saving would lose it.
+        let apple_double: Vec<bool> = entries
+            .iter()
+            .map(|e| {
+                !self.archive
+                    && e.name.strip_prefix("._").is_some_and(|base| {
+                        !base.is_empty()
+                            && entries
+                                .binary_search_by(|other| other.name.as_str().cmp(base))
+                                .is_ok()
+                    })
+            })
+            .collect();
+        let entries: Vec<_> = entries
+            .into_iter()
+            .zip(apple_double)
+            .filter_map(|(e, skip)| (!skip).then_some(e))
+            .collect();
         self.collisions(rel, entries.iter().map(|e| e.name.as_str()));
         let mut seen_required = false;
         for entry in entries {

@@ -1252,7 +1252,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przeciągnij kartę do krawędzi panelu, aby go podzielić, albo poza okno, aby otworzyć ją we własnym oknie."
+            "value": "Przeciągnij kartę do krawędzi grupy kart, aby ją podzielić, albo poza okno, aby otworzyć ją we własnym oknie."
           }
         }
       }
@@ -4148,7 +4148,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Panel sesji"
+            "value": "Grupa kart sesji"
           }
         }
       }
@@ -4388,7 +4388,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pokaż bieżącą kartę w nowym panelu po prawej"
+            "value": "Pokaż bieżącą kartę w nowej grupie kart po prawej"
           }
         }
       }

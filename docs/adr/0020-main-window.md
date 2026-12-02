@@ -156,7 +156,7 @@ These are not decided here.
 8. **KDE:** whether the tab bar stays visible with one tab, as here, or hides as the KDE HIG says.
 9. **macOS:** the HIG advises against "critical information or actions in a bottom bar", because a window can be moved so that it is hidden (*Windows*). The status strip is under the session, so a safety warning in it may also need to be shown elsewhere.
 10. How a tab shows that Claude can see it ([ADR 0012](0012-shared-views.md#when-claude-looks)), now that tab titles are short and safety states must be text.
-11. The PL term for a [tab group](../glossary.md#tab-group).
+11. ~~The PL term for a [tab group](../glossary.md#tab-group).~~ Answered on 2026-12-02: *Grupa kart*, in the [glossary](../glossary.md#tab-group).
 
 ## Consequences
 

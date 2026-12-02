@@ -35,16 +35,16 @@ terms:
   - {id: secret-reference, en: Secret reference, pl: Odwołanie do sekretu, status: decided}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
   - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
-  - {id: tab-group, en: Tab group, pl: null, status: undecided, candidates: [Grupa kart, Panel]}
+  - {id: tab-group, en: Tab group, pl: Grupa kart, status: decided}
   - {id: right-panel, en: Right panel, pl: Prawy panel, status: in-use}
   - {id: command-palette, en: Command palette, pl: Szybkie otwieranie, status: in-use}
   - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
   - {id: leyline-help, en: Leyline help, pl: null, status: undecided, candidates: [Pomoc Leyline, Pomoc]}
   - {id: session, en: Session, pl: Sesja, status: in-use}
   - {id: tab, en: Tab, pl: Karta, status: in-use}
-  - {id: space-web-store, en: Space web store, pl: null, status: undecided, candidates: [Wspólne dane witryn przestrzeni, Wspólne logowanie przestrzeni]}
-  - {id: sign-out-of-space, en: Sign out of space, pl: null, status: undecided, candidates: [Wyloguj przestrzeń, Wyloguj z przestrzeni]}
-  - {id: system-browser, en: System browser, pl: null, status: undecided, candidates: [Przeglądarka systemowa, Domyślna przeglądarka]}
+  - {id: space-web-store, en: Space web store, pl: Wspólne dane witryn przestrzeni, status: decided}
+  - {id: sign-out-of-space, en: Sign out of space, pl: Wyloguj z przestrzeni, status: decided}
+  - {id: system-browser, en: System browser, pl: Domyślna przeglądarka, status: decided}
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
   - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
   - {id: fact-and-intended-state, en: Fact and intended state, pl: "Fakty, Stan zamierzony", status: decided}

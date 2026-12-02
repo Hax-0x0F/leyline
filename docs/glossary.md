@@ -159,7 +159,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Tab group
 
-- **PL:** undecided. Candidates: *Grupa kart*, which matches the EN term, and *Panel*, which the mock-up uses but which is also the word for the right panel and a web panel.
+- **PL:** Grupa kart (decided). It matches the EN term. *Panel* was not chosen, because it is also the word for the right panel and a web panel.
 - **Is:** one part of the session area, with its own tab bar. Dragging a tab to the edge of a group splits the area into another group. The mock-up's EN label is "pane".
 - **Is not:** a window or the right panel.
 - **ADR:** [0020](adr/0020-main-window.md#layout)
@@ -210,21 +210,21 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Space web store
 
-- **PL:** undecided. Candidates: *Wspólne dane witryn przestrzeni*, which says what is stored, and *Wspólne logowanie przestrzeni*, which says what it is for but is close to *Logowanie*, the term for a login.
+- **PL:** Wspólne dane witryn przestrzeni (decided). It says what is stored, and does not mix with *Logowanie*, the term for a login.
 - **Is:** one persistent web store for the resources of one space that use it, so that a sign-in such as Google's is made once for that space. Optional for each resource, and confirmed locally.
 - **Is not:** shared between spaces, a vault, or a login. A resource keeps its own store by default.
 - **ADR:** [0008](adr/0008-sessions-and-routes.md#sessions), [0021](adr/0021-google-sign-in-and-workspace.md#a-sign-in-is-shared-within-one-space-never-across-spaces)
 
 ### Sign out of space
 
-- **PL:** undecided. Candidates: *Wyloguj przestrzeń* and *Wyloguj z przestrzeni*.
+- **PL:** Wyloguj z przestrzeni (decided). *Wyloguj przestrzeń* was not chosen, because the person signs out of the space's sign-ins, and the space is not signed out of anything.
 - **Is:** the one command that closes a space's web tabs that use its space web store, and clears that store.
 - **Is not:** signing out on Google's or a service's servers, where the sessions stay valid until they expire. It does not touch resources with their own store or a system browser.
 - **ADR:** [0021](adr/0021-google-sign-in-and-workspace.md#signing-out-of-a-space)
 
 ### System browser
 
-- **PL:** undecided. Candidates: *Przeglądarka systemowa* and *Domyślna przeglądarka*.
+- **PL:** Domyślna przeglądarka (decided). It is the browser that the person chose as their default. *Przeglądarka systemowa* was not chosen, because it could be read as a browser built into the system.
 - **Is:** the user's default web browser, outside Leyline, in which some resources open, for example when Google blocks its sign-in in an embedded view.
 - **Is not:** a web tab in Leyline. Leyline checks the route only before opening, and Claude cannot see it.
 - **ADR:** [0021](adr/0021-google-sign-in-and-workspace.md#candidate-approaches-decided-by-prototype-4)

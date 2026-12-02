@@ -19,6 +19,12 @@ not once per platform.
 - Complex parsers (RDP) and connectors run in helper processes, never in the process that can read vaults.
 - The CLI uses the same core and cannot approve plans.
 
+## Clarifications (2026-12-02)
+
+- **External programs:** the core's API never assumes that it can start external programs. Starting `ssh`, `bw`, Claude Code and other programs belongs in separate adapters, so the core also works on a platform where those programs cannot run.
+- **macOS shell:** AppKit for windows, split layouts, detached panels, the sidebar outline, session tabs, the views inside sessions, menus, focus and the keyboard. SwiftUI, hosted in AppKit, for forms and panels: approval screens, the help sheet, the Info and Claude panels, the status strip and settings.
+- **Approval screens** are drawn from the core's typed model, so every shell, now or later, shows the same required fields ([ADR 0010](0010-qt-shell-for-kde.md)).
+
 ## Rejected alternatives
 
 - **One cross-platform toolkit or a web view shell:** not native on either system.

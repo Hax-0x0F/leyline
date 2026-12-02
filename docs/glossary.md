@@ -231,16 +231,16 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 
 ### Host key
 
-- **PL:** undecided. Candidates: *Klucz hosta*, the usual translation in SSH documentation, and *Klucz serwera*, which reads more plainly.
+- **PL:** Klucz hosta (decided). It is the usual translation in SSH documentation, chosen on 2026-12-02. *Klucz serwera* was not chosen.
 - **Is:** the public key with which an SSH server identifies itself. Leyline compares it with the key that a person confirmed, or that the workspace expects, before any login is sent.
-- **Is not:** the key that a person logs in with, or a secret. Until the term is decided, Polish interface text uses the EN term.
+- **Is not:** the key that a person logs in with, or a secret.
 - **ADR:** [0008](adr/0008-sessions-and-routes.md) (proposed); the SSH tab's provisional rules are in the [macOS shell's README](../platform/macos/README.md#ssh-tab)
 
 ### Fingerprint
 
-- **PL:** undecided. Candidates: *Odcisk klucza*, which names what it is taken from, and *Skrót klucza*, the hash it is. *Odcisk palca* is not a candidate: it is the biometric of [Quick unlock](#quick-unlock).
+- **PL:** Odcisk klucza (decided). It names what it is taken from, chosen on 2026-12-02. *Skrót klucza* was not chosen, and *Odcisk palca* is the biometric of [Quick unlock](#quick-unlock).
 - **Is:** the short form of a public key that a person compares, such as `SHA256:` followed by 43 characters. Leyline shows it when it asks to trust a host key and records it for a key used to log in.
-- **Is not:** the key, a password, or a finger. Until the term is decided, Polish interface text uses the EN term.
+- **Is not:** the key, a password, or a finger.
 - **ADR:** [0004](adr/0004-secrets.md), [0008](adr/0008-sessions-and-routes.md) (proposed)
 
 ### Redirection

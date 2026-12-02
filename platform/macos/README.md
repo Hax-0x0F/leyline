@@ -264,9 +264,6 @@ are the safe behaviour of version 1, not its rules. They are marked
 - **Routes:** an access entry with a route, or a route that cannot be known,
   is refused with "routes are not available yet" before any connection. Route
   selection and route checks wait for ADR 0008.
-- **Terms:** *Host key* and *Fingerprint* are undecided in Polish
-  ([glossary](../../docs/glossary.md#host-key)), so Polish text uses the EN
-  terms for now.
 
 ### Not tested yet
 

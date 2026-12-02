@@ -12,11 +12,13 @@ publish.workspace = true
 # typed passwords, reading a vault). On by default for the app; a crate that
 # serves Claude depends on leyline-core without it (docs/adr/0004).
 default = ["vault"]
-vault = ["dep:leyline-sealed"]
+vault = ["dep:leyline-sealed", "dep:leyline-helpers", "dep:leyline-vault-protocol"]
 
 [dependencies]
 crc32fast = "1.5.6"
+leyline-helpers = { path = "../leyline-helpers", optional = true }
 leyline-sealed = { path = "../leyline-sealed", optional = true }
+leyline-vault-protocol = { path = "../leyline-vault-protocol", optional = true }
 miniz_oxide = { version = "0.9.1", default-features = false }
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 rustix = { version = "1.1.6", features = ["fs"] }
@@ -30,7 +32,9 @@ unicode-normalization = "0.1.26"
 workspace = true
 
 [dev-dependencies]
+leyline-helpers = { path = "../leyline-helpers" }
 leyline-sealed = { path = "../leyline-sealed" }
+leyline-vault-protocol = { path = "../leyline-vault-protocol" }
 miniz_oxide = "0.9.1"
 tempfile = "3.27.0"
 
@@ -45,4 +49,8 @@ required-features = ["vault"]
 
 [[test]]
 name = "emergency"
+required-features = ["vault"]
+
+[[test]]
+name = "vault_helpers"
 required-features = ["vault"]

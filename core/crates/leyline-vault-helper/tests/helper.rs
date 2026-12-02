@@ -1,5 +1,5 @@
-//! The helper binary through `leyline-helpers`: a KDBX helper that answers
-//! one request and ends, a Vaultwarden helper (with the fake `bw`) whose
+//! The helper binary through `leyline-helpers`: a KDBX helper that keeps
+//! the database open until the channel closes, a Vaultwarden helper (with the fake `bw`) whose
 //! lock drops the session key, and the hardening.
 
 use std::path::PathBuf;
@@ -50,7 +50,7 @@ fn router(field: &str) -> VaultRef {
 }
 
 #[test]
-fn kdbx_helper_reads_one_value_and_ends() {
+fn kdbx_helper_stays_open_while_unlocked() {
     let mut ch = start();
     assert_eq!(
         open_kdbx(&mut ch, "leyline-fixture-not-a-secret"),
@@ -70,7 +70,25 @@ fn kdbx_helper_reads_one_value_and_ends() {
         reply.value.expect("value").len(),
         "fake-password-router".len()
     );
-    ch.expect_end().expect("the helper ends after one request");
+    // Still open: more requests, without the password again.
+    for _ in 0..3 {
+        let state = ch
+            .request(
+                Op::State {
+                    reference: router("Password"),
+                },
+                None,
+            )
+            .expect("state");
+        assert_eq!(
+            state.outcome,
+            Outcome::State {
+                state: ItemState::Ok {
+                    user: Some("ops".to_owned())
+                }
+            }
+        );
+    }
 }
 
 #[test]
@@ -93,12 +111,6 @@ fn kdbx_helper_states_and_searches() {
         Outcome::State {
             state: ItemState::FieldRefused
         }
-    );
-    ch.expect_end().expect("ends");
-    let mut ch = start();
-    assert_eq!(
-        open_kdbx(&mut ch, "leyline-fixture-not-a-secret"),
-        Outcome::Done
     );
     let reply = ch
         .request(

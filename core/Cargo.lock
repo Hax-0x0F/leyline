@@ -666,7 +666,9 @@ name = "leyline-core"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "leyline-helpers",
  "leyline-sealed",
+ "leyline-vault-protocol",
  "miniz_oxide",
  "regex",
  "rustix",
@@ -683,6 +685,9 @@ name = "leyline-ffi"
 version = "0.1.0"
 dependencies = [
  "leyline-core",
+ "leyline-helpers",
+ "leyline-sealed",
+ "leyline-vault-protocol",
  "tempfile",
  "uniffi",
 ]

@@ -12,6 +12,11 @@ use std::fmt;
 use crate::binding::VaultItem;
 use crate::model::SecretRef;
 
+#[cfg(feature = "vault")]
+mod helpers;
+#[cfg(feature = "vault")]
+pub use helpers::{AUTO_LOCK_IDLE, BwPaths, PickerItem, UnlockError, VaultHelpers, VaultStatus};
+
 /// Which vault an item is in: a KDBX database alias, or a Vaultwarden
 /// account (the default one until references name a vault alias).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

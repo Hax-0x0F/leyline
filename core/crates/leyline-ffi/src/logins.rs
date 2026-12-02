@@ -1,0 +1,1144 @@
+//! Choosing logins and unlocking vaults, for the shell (ADR 0004).
+//!
+//! **Every call here is a person's action**: no function takes a caller,
+//! so the shell cannot claim to be a plan, a connector or anything else
+//! (B3.6). **No function returns a secret value**, its length or whether it
+//! has control characters; a password the person types goes in once, as
+//! bytes, and is sealed at once (O18: the shell clears what it can, best
+//! effort).
+//!
+//! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
+//! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`
+//! and `picker_search` read the keychain or ask a vault helper, which can
+//! take seconds (Argon2, `bw`). The shell calls them off its main thread
+//! (S11). The others only read memory.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use leyline_core::model::Id;
+use leyline_core::{
+    AccessKey, AgentView, Binding, Caller, ConnectionId, Credential, EmergencyMemory,
+    LocalStateStore, LoginChooser, LoginOrigin, MetadataText, MethodMapping, MethodsOn, Next,
+    Opened, PersonAction, Picked, PickerReason, Purpose, ReadyAttempt, RefusedReason, Request,
+    StoreError, StoreKey, Target, TargetIdentity, UnlockError, UsableLogin, VaultHelpers, VaultId,
+    VaultItem, VaultStatus, WorkspaceMode, WorkspacePlace,
+};
+use leyline_helpers::start_vault_helper;
+use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId};
+
+use crate::OpenWorkspace;
+
+/// Each load of a workspace for logins has its own generation, so a token
+/// or permit of an earlier one is never used.
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+
+/// The target that unlocking deliveries name: the channel to a helper.
+const HELPER_CHANNEL: TargetId = TargetId::from_digest([0x48; 32]);
+
+/// How long one request to a vault helper may take.
+const HELPER_DEADLINE: Duration = Duration::from_mins(2);
+
+/// The platform keychain, which the shell implements: the Keychain on
+/// macOS (decided on 2026-12-02, O10). It stores one item per workspace and
+/// location; the core gives the service, account and label.
+#[uniffi::export(with_foreign)]
+pub trait KeychainStore: Send + Sync {
+    /// The item's bytes, or `None` if there is none.
+    ///
+    /// # Errors
+    ///
+    /// If the keychain cannot be read, for example while it is locked.
+    fn load(&self, service: String, account: String) -> Result<Option<Vec<u8>>, KeychainError>;
+
+    /// Replaces the item's bytes, or creates it.
+    ///
+    /// # Errors
+    ///
+    /// If the keychain cannot be written.
+    fn save(
+        &self,
+        service: String,
+        account: String,
+        label: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), KeychainError>;
+}
+
+/// The keychain failed.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum KeychainError {
+    /// It could not be read or written; the message is for people.
+    Failed {
+        /// What happened.
+        message: String,
+    },
+}
+
+impl std::fmt::Display for KeychainError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            KeychainError::Failed { message } => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for KeychainError {}
+
+struct Keychain(Arc<dyn KeychainStore>);
+
+impl LocalStateStore for Keychain {
+    fn load(&self, key: &StoreKey) -> Result<Option<Vec<u8>>, StoreError> {
+        self.0
+            .load(key.service.to_owned(), key.account.clone())
+            .map_err(|e| StoreError(e.to_string()))
+    }
+
+    fn save(&mut self, key: &StoreKey, bytes: &[u8]) -> Result<(), StoreError> {
+        self.0
+            .save(
+                key.service.to_owned(),
+                key.account.clone(),
+                key.label.clone(),
+                bytes.to_vec(),
+            )
+            .map_err(|e| StoreError(e.to_string()))
+    }
+}
+
+/// Where the helper programs are, from the app's bundle and settings.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct HelperPaths {
+    /// The `leyline-vault-helper` program.
+    pub vault_helper: String,
+    /// The `bw` program, from the settings (O4); `None` if not set.
+    pub bw_program: Option<String>,
+    /// A private folder for `bw`'s data, one per Vaultwarden account.
+    pub bw_data: String,
+}
+
+/// Why logins could not be opened, or a change not saved.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum LoginsError {
+    /// The workspace has no readable id.
+    NoWorkspaceId,
+    /// Local state cannot be read, or was not saved; nothing is chosen
+    /// automatically.
+    LocalState {
+        /// What happened.
+        message: String,
+    },
+    /// The token is unknown, already used, or from an earlier load.
+    UnknownToken,
+}
+
+impl std::fmt::Display for LoginsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoginsError::NoWorkspaceId => f.write_str("the workspace has no id"),
+            LoginsError::LocalState { message } => write!(f, "local state: {message}"),
+            LoginsError::UnknownToken => f.write_str("the step is no longer valid"),
+        }
+    }
+}
+
+impl std::error::Error for LoginsError {}
+
+/// Why a vault was not unlocked.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum UnlockFailure {
+    /// This computer maps no such vault.
+    NotMapped,
+    /// The `bw` program is not set.
+    NoBwProgram,
+    /// The password or key file is wrong.
+    WrongPassword,
+    /// The `bw` program, or a folder on its path, can be changed by other
+    /// users.
+    ProgramUnsafe,
+    /// The helper could not be started, or stopped answering.
+    Unavailable,
+    /// The vault refused, with this fixed code.
+    Refused {
+        /// The code.
+        code: String,
+    },
+}
+
+impl std::fmt::Display for UnlockFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for UnlockFailure {}
+
+/// What the route and identity checks found for the target.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TargetCheck {
+    /// The address the program will connect to.
+    pub address: String,
+    /// The port it will use.
+    pub port: u16,
+    /// The confirmed SSH host key, as `SHA256:…`; `None` when the target has
+    /// no identity that can be verified.
+    pub ssh_host_key: Option<String>,
+    /// The fingerprints of the keys in the SSH agent.
+    pub agent_keys: Vec<String>,
+}
+
+/// Untrusted text with its flags (S6).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ShownText {
+    /// The text, cut to 256 characters.
+    pub text: String,
+    /// Whether it was cut.
+    pub cut: bool,
+    /// Whether it holds control, invisible or direction-changing characters.
+    pub suspicious: bool,
+}
+
+impl From<MetadataText> for ShownText {
+    fn from(m: MetadataText) -> Self {
+        ShownText {
+            text: m.text,
+            cut: m.cut,
+            suspicious: m.suspicious,
+        }
+    }
+}
+
+fn shown(text: &str) -> ShownText {
+    MetadataText::new(text).into()
+}
+
+/// What a confirmation screen shows of a binding.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BindingSummary {
+    /// The access entry's id.
+    pub access: String,
+    /// Where the connection goes.
+    pub address: String,
+    /// The port.
+    pub port: u16,
+    /// The account.
+    pub account: ShownText,
+    /// The method: `password`, `key`, `certificate` or `kerberos`.
+    pub method: String,
+    /// What it uses: a vault item, a key fingerprint, a certificate or a
+    /// ticket, as text.
+    pub credential: String,
+    /// Whether the target has no identity that can be verified.
+    pub unverified_target: bool,
+    /// Whether it is emergency access.
+    pub emergency: bool,
+}
+
+/// The next step for the shell.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LoginStep {
+    /// One screen and one click confirm the binding and the first use on
+    /// this target; then call `confirm_binding(token)` and connect again.
+    Confirm {
+        /// For `confirm_binding`.
+        token: u64,
+        /// What the screen shows.
+        summary: BindingSummary,
+    },
+    /// A person confirms a connection with emergency access; then call
+    /// `confirm_emergency_connection(token)`.
+    ConfirmEmergency {
+        /// For `confirm_emergency_connection`.
+        token: u64,
+        /// The target's address.
+        target: String,
+        /// The account.
+        account: ShownText,
+        /// The access entry.
+        access: String,
+    },
+    /// The vault must be unlocked first.
+    Unlock {
+        /// `kdbx:<alias>` or `vaultwarden`.
+        vault: String,
+    },
+    /// The picker opens, with why.
+    Picker {
+        /// A stable code, such as `stopped` or `item-user-differs`.
+        reason: String,
+        /// A user name to fill in.
+        prefill_user: Option<String>,
+    },
+    /// The person types the password, then calls `manual_login`.
+    TypePassword {
+        /// The user name.
+        user: String,
+    },
+    /// Nothing is sent, with why: a stable code.
+    Refused {
+        /// The code.
+        reason: String,
+    },
+    /// One attempt is ready. Connecting with it comes with sessions; until
+    /// then `cancel_attempt(token)` drops it.
+    Ready {
+        /// The attempt.
+        token: u64,
+    },
+}
+
+/// A vault's status for the shell.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct VaultInfo {
+    /// `kdbx:<alias>` or `vaultwarden`.
+    pub vault: String,
+    /// Whether it is unlocked.
+    pub unlocked: bool,
+}
+
+/// One picker entry: metadata only.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PickerEntry {
+    /// `kdbx:<alias>` or `vaultwarden`.
+    pub vault: String,
+    /// The entry UUID or item id.
+    pub id: String,
+    /// The title.
+    pub title: ShownText,
+    /// The user name.
+    pub user: Option<ShownText>,
+    /// URLs.
+    pub urls: Vec<String>,
+    /// Whether it is deleted.
+    pub deleted: bool,
+    /// Fields that can be read as secrets.
+    pub secret_fields: Vec<String>,
+}
+
+/// Picker results: emergency logins are listed apart (S12).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PickerResults {
+    /// Ordinary entries.
+    pub entries: Vec<PickerEntry>,
+    /// Entries that are a remembered emergency account.
+    pub emergency: Vec<PickerEntry>,
+}
+
+/// What a person chose in the picker or typed.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Choice {
+    /// A vault entry.
+    VaultEntry {
+        /// `kdbx:<alias>` or `vaultwarden`.
+        vault: String,
+        /// The entry UUID or item id.
+        id: String,
+        /// The field.
+        field: String,
+        /// The user name to log in as.
+        user: String,
+    },
+    /// A key in the agent.
+    Key {
+        /// Its fingerprint.
+        fingerprint: String,
+        /// The user name.
+        user: String,
+    },
+}
+
+/// A change to emergency access that waits for a person.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EmergencyChange {
+    /// The resource id.
+    pub resource: String,
+    /// The access entry.
+    pub access: String,
+}
+
+/// An event that locks every vault (decided on 2026-12-02).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LockEvent {
+    /// A person locked them.
+    Person,
+    /// The screen locked.
+    ScreenLocked,
+    /// The person logged out.
+    LoggedOut,
+    /// The computer is going to sleep.
+    Sleep,
+}
+
+/// A request the shell can repeat: which entry, which connection, which
+/// target, and what the person did.
+#[derive(Clone)]
+struct Ask {
+    resource: String,
+    access: String,
+    connection: u64,
+    target: TargetCheck,
+    action: PersonAction,
+}
+
+enum Pending {
+    Binding(Box<Binding>),
+    Emergency(Ask),
+    Ready(
+        #[expect(dead_code, reason = "sessions (slice 11) connect with the attempt")]
+        Box<ReadyAttempt>,
+    ),
+}
+
+struct Agent(BTreeSet<String>);
+
+impl AgentView for Agent {
+    fn has_key(&self, fingerprint: &str) -> bool {
+        self.0.contains(fingerprint)
+    }
+}
+
+struct State {
+    workspace: Arc<OpenWorkspace>,
+    store: Keychain,
+    opened: Opened,
+    chooser: LoginChooser,
+    vaults: VaultHelpers,
+    paths: HelperPaths,
+    issuer: PermitIssuer,
+    pending: BTreeMap<u64, Pending>,
+    next_token: u64,
+}
+
+/// Logins for one load of a workspace on this computer.
+#[derive(uniffi::Object)]
+pub struct Logins {
+    state: Mutex<State>,
+}
+
+/// Opens logins for `workspace`, opened at `location` (as the shell names
+/// it, for example its folder path): loads local state from the keychain,
+/// remembers the workspace's emergency marks and saves them first. Every
+/// vault starts locked. Worker-only.
+///
+/// # Errors
+///
+/// See [`LoginsError`].
+#[uniffi::export]
+pub fn open_logins(
+    workspace: Arc<OpenWorkspace>,
+    location: String,
+    keychain: Arc<dyn KeychainStore>,
+    paths: HelperPaths,
+) -> Result<Arc<Logins>, LoginsError> {
+    let core = workspace.view.workspace();
+    let id = core.identity().ok_or(LoginsError::NoWorkspaceId)?.0.clone();
+    let mode = if core.source_kind() == leyline_core::SourceKind::Archive {
+        WorkspaceMode::Archive
+    } else if core.is_git_working_tree() {
+        WorkspaceMode::Git
+    } else {
+        WorkspaceMode::Folder
+    };
+    let place = WorkspacePlace { id, mode, location };
+    let mut store = Keychain(keychain);
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+    let opened =
+        leyline_core::open_for_logins(&mut store, core, &place, generation).map_err(|e| {
+            LoginsError::LocalState {
+                message: e.to_string(),
+            }
+        })?;
+    let mut known: BTreeSet<VaultId> = opened
+        .local
+        .kdbx
+        .keys()
+        .map(|alias| VaultId::Kdbx(alias.clone()))
+        .collect();
+    if opened.local.default_vaultwarden.is_some() {
+        known.insert(VaultId::Vaultwarden(None));
+    }
+    let vaults = VaultHelpers::new(known, leyline_core::AUTO_LOCK_IDLE);
+    Ok(Arc::new(Logins {
+        state: Mutex::new(State {
+            workspace,
+            store,
+            opened,
+            chooser: LoginChooser::new(MethodsOn::default()),
+            vaults,
+            paths,
+            issuer: PermitIssuer::new(),
+            pending: BTreeMap::new(),
+            next_token: 1,
+        }),
+    }))
+}
+
+fn vault_name(id: &VaultId) -> String {
+    match id {
+        VaultId::Kdbx(alias) => format!("kdbx:{alias}"),
+        VaultId::Vaultwarden(Some(alias)) => format!("vaultwarden:{alias}"),
+        VaultId::Vaultwarden(None) => "vaultwarden".to_owned(),
+    }
+}
+
+fn picker_code(reason: &PickerReason) -> &'static str {
+    match reason {
+        PickerReason::Stopped => "stopped",
+        PickerReason::NothingToUse => "nothing-to-use",
+        PickerReason::SuggestionUnknown => "suggestion-unknown",
+        PickerReason::SlotNotMapped(_) => "slot-not-mapped",
+        PickerReason::MethodNotInSlot(_) => "method-not-in-slot",
+        PickerReason::SlotHasNoMethod => "slot-has-no-method",
+        PickerReason::UserOnly => "user-only",
+        PickerReason::NoUserName => "no-user-name",
+        PickerReason::ItemUserDiffers => "item-user-differs",
+        PickerReason::ItemMissing => "item-missing",
+        PickerReason::ItemDeleted => "item-deleted",
+        PickerReason::ItemAmbiguous => "item-ambiguous",
+        PickerReason::VaultNotMapped => "vault-not-mapped",
+        PickerReason::VaultUnavailable => "vault-unavailable",
+        PickerReason::ChooseAgain => "choose-again",
+        PickerReason::MethodOff(_) => "method-off",
+        PickerReason::KeyNotInAgent => "key-not-in-agent",
+    }
+}
+
+fn refused_code(reason: &RefusedReason) -> &'static str {
+    match reason {
+        RefusedReason::SudoOff => "sudo-off",
+        RefusedReason::WebNotYet => "web-not-yet",
+        RefusedReason::NoLogin => "no-login",
+        RefusedReason::NoSuchAccess => "no-such-access",
+        RefusedReason::Stopped => "stopped",
+        RefusedReason::EmergencyNeverAutomatic => "emergency-never-automatic",
+        RefusedReason::ProgramTakesNoPassword => "program-takes-no-password",
+        RefusedReason::NotObserved => "not-observed",
+        RefusedReason::NeedsPerson(_) => "needs-person",
+    }
+}
+
+fn credential_text(credential: &Credential) -> String {
+    match credential {
+        Credential::Vault { item } => match item.reference() {
+            leyline_core::model::SecretRef::Keepass {
+                database, entry, ..
+            } => {
+                format!("KeePassXC {database} {}", entry.0)
+            }
+            leyline_core::model::SecretRef::Vaultwarden { item, .. } => {
+                format!("Vaultwarden {}", item.0)
+            }
+            leyline_core::model::SecretRef::Local { slot } => format!("slot {slot}"),
+        },
+        Credential::Key { fingerprint } => format!("key {fingerprint}"),
+        Credential::Certificate(identity) => format!("certificate {}", identity.key_id),
+        Credential::Ticket { principal, .. } => format!("ticket {principal}"),
+    }
+}
+
+fn method_text(method: leyline_core::model::LoginMethod) -> String {
+    format!("{method:?}").to_lowercase()
+}
+
+impl State {
+    fn token(&mut self, pending: Pending) -> u64 {
+        let token = self.next_token;
+        self.next_token += 1;
+        self.pending.insert(token, pending);
+        token
+    }
+
+    fn step(&mut self, ask: &Ask) -> LoginStep {
+        let workspace = Arc::clone(&self.workspace);
+        let core = workspace.view.workspace();
+        let resource = core
+            .documents()
+            .iter()
+            .find(|d| d.path == ask.resource)
+            .and_then(|d| d.object_file())
+            .and_then(|f| f.id())
+            .and_then(|id| core.resolve_resource(&Id(id.to_owned())).ok());
+        let Some(resource) = resource else {
+            return LoginStep::Refused {
+                reason: "no-such-access".to_owned(),
+            };
+        };
+        let target = Target {
+            address: ask.target.address.clone(),
+            port: ask.target.port,
+            route: None,
+            peer: None,
+            identity: match &ask.target.ssh_host_key {
+                Some(fingerprint) => TargetIdentity::SshHostKey {
+                    fingerprint: fingerprint.clone(),
+                },
+                None => TargetIdentity::NotVerifiable,
+            },
+        };
+        let agent = Agent(ask.target.agent_keys.iter().cloned().collect());
+        let place = self.opened.local.workspace.clone();
+        let request = Request {
+            resource: &resource,
+            access: &ask.access,
+            target: &target,
+            place: &place,
+            observed: &self.opened.observed,
+            caller: Caller::Person(ask.action.clone()),
+            purpose: Purpose::Login,
+            connection: ConnectionId(ask.connection),
+        };
+        let next = self
+            .chooser
+            .next(&self.opened.local, &request, &self.vaults, &agent);
+        match next {
+            Next::Confirm {
+                binding, account, ..
+            } => {
+                let summary = BindingSummary {
+                    access: binding.access.clone(),
+                    address: binding.address.clone(),
+                    port: binding.port,
+                    account: account.into(),
+                    method: method_text(binding.method),
+                    credential: credential_text(&binding.credential),
+                    unverified_target: binding.identity == TargetIdentity::NotVerifiable,
+                    emergency: binding.emergency,
+                };
+                let token = self.token(Pending::Binding(Box::new(binding)));
+                LoginStep::Confirm { token, summary }
+            }
+            Next::ConfirmEmergency { screen, .. } => {
+                let token = self.token(Pending::Emergency(ask.clone()));
+                LoginStep::ConfirmEmergency {
+                    token,
+                    target: screen.target,
+                    account: screen.account.into(),
+                    access: screen.access,
+                }
+            }
+            Next::Unlock { vault } => LoginStep::Unlock {
+                vault: vault_name(&vault),
+            },
+            Next::Picker {
+                reason,
+                prefill_user,
+            } => LoginStep::Picker {
+                reason: picker_code(&reason).to_owned(),
+                prefill_user,
+            },
+            Next::TypePassword { user, .. } => LoginStep::TypePassword { user },
+            Next::Refused(reason) => LoginStep::Refused {
+                reason: refused_code(&reason).to_owned(),
+            },
+            Next::Ready(attempt) => {
+                let token = self.token(Pending::Ready(Box::new(attempt)));
+                LoginStep::Ready { token }
+            }
+        }
+    }
+
+    fn save(&mut self) -> Result<(), LoginsError> {
+        let version = leyline_core::save_local_state(
+            &mut self.store,
+            &self.opened.local,
+            self.opened.version,
+        )
+        .map_err(|e| LoginsError::LocalState {
+            message: e.to_string(),
+        })?;
+        self.opened.version = version;
+        Ok(())
+    }
+
+    fn lock_all(&mut self) {
+        self.vaults.lock_all();
+        self.chooser.lock_all();
+    }
+}
+
+fn ask(
+    resource: String,
+    access: String,
+    connection: u64,
+    target: TargetCheck,
+    action: PersonAction,
+) -> Ask {
+    Ask {
+        resource,
+        access,
+        connection,
+        target,
+        action,
+    }
+}
+
+/// What unlocking a vault needs, found before any helper starts.
+enum Plan {
+    Kdbx(String, leyline_core::KdbxDatabase),
+    Vaultwarden(leyline_core::VaultwardenAccount, PathBuf),
+}
+
+impl Logins {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // A poisoned lock still holds consistent state: every change is a
+        // single insert or remove.
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn unlock_with(&self, vault: &VaultId, password: Vec<u8>) -> Result<(), UnlockFailure> {
+        let mut state = self.lock();
+        // What the vault needs, checked before any helper starts.
+        let plan = match vault {
+            VaultId::Kdbx(alias) => {
+                let database = state
+                    .opened
+                    .local
+                    .kdbx
+                    .get(alias)
+                    .cloned()
+                    .ok_or(UnlockFailure::NotMapped)?;
+                Plan::Kdbx(alias.clone(), database)
+            }
+            VaultId::Vaultwarden(_) => {
+                let local = &state.opened.local;
+                let account = local
+                    .default_vaultwarden
+                    .as_ref()
+                    .and_then(|alias| local.vaultwarden.get(alias))
+                    .cloned()
+                    .ok_or(UnlockFailure::NotMapped)?;
+                let bw = state
+                    .paths
+                    .bw_program
+                    .clone()
+                    .ok_or(UnlockFailure::NoBwProgram)?;
+                Plan::Vaultwarden(account, PathBuf::from(bw))
+            }
+        };
+        state.vaults.lock(vault);
+        let program = PathBuf::from(&state.paths.vault_helper);
+        let channel = start_vault_helper(&program, HELPER_CHANNEL, HELPER_DEADLINE)
+            .map_err(|_| UnlockFailure::Unavailable)?;
+        let password = Delivery::seal(
+            state.issuer.issue(HELPER_CHANNEL),
+            Sealed::from_vec(password),
+        );
+        let now = Instant::now();
+        let result = match plan {
+            Plan::Kdbx(alias, database) => state
+                .vaults
+                .unlock_kdbx(&alias, &database, channel, password, now),
+            Plan::Vaultwarden(account, bw) => {
+                let root = PathBuf::from(&state.paths.bw_data);
+                state.vaults.unlock_vaultwarden(
+                    vault.clone(),
+                    &account,
+                    &leyline_core::BwPaths {
+                        program: &bw,
+                        root: &root,
+                    },
+                    channel,
+                    password,
+                    now,
+                )
+            }
+        };
+        result.map_err(|e| match e {
+            UnlockError::WrongPassword => UnlockFailure::WrongPassword,
+            UnlockError::ProgramUnsafe => UnlockFailure::ProgramUnsafe,
+            UnlockError::Refused(code) => UnlockFailure::Refused { code },
+            UnlockError::Unavailable => UnlockFailure::Unavailable,
+        })
+    }
+}
+
+// UniFFI passes owned values across the boundary, so arguments are owned.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+impl Logins {
+    /// A person connects: auto chooses. Worker-only.
+    pub fn connect(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+    ) -> LoginStep {
+        let a = ask(
+            resource_file,
+            access,
+            connection,
+            target,
+            PersonAction::Connect,
+        );
+        self.lock().step(&a)
+    }
+
+    /// A person tries again after a rejected login. Worker-only.
+    pub fn try_again(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+    ) -> LoginStep {
+        let a = ask(
+            resource_file,
+            access,
+            connection,
+            target,
+            PersonAction::TryAgain,
+        );
+        self.lock().step(&a)
+    }
+
+    /// A person chose in the picker, once or remembered for this entry.
+    /// Worker-only.
+    pub fn choose(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+        choice: Choice,
+        remember: bool,
+    ) -> LoginStep {
+        let login = match choice {
+            Choice::VaultEntry {
+                vault,
+                id,
+                field,
+                user,
+            } => {
+                let reference = if let Some(alias) = vault.strip_prefix("kdbx:") {
+                    leyline_core::model::SecretRef::Keepass {
+                        database: alias.to_owned(),
+                        entry: Id(id),
+                        field: Some(field),
+                    }
+                } else {
+                    leyline_core::model::SecretRef::Vaultwarden {
+                        item: Id(id),
+                        field: Some(field),
+                    }
+                };
+                let Ok(item) = VaultItem::new(reference) else {
+                    return LoginStep::Refused {
+                        reason: "no-such-access".to_owned(),
+                    };
+                };
+                UsableLogin::picked(&user, MethodMapping::Password { item }, LoginOrigin::Picker)
+            }
+            Choice::Key { fingerprint, user } => UsableLogin::picked(
+                &user,
+                MethodMapping::Key { fingerprint },
+                LoginOrigin::Picker,
+            ),
+        };
+        let action = PersonAction::Pick(Box::new(Picked {
+            login,
+            remember,
+            emergency_confirmed: false,
+        }));
+        let a = ask(resource_file, access, connection, target, action);
+        self.lock().step(&a)
+    }
+
+    /// A person typed a user name and a key's fingerprint. Worker-only.
+    pub fn manual_key(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+        user: String,
+        fingerprint: String,
+    ) -> LoginStep {
+        let login = UsableLogin::picked(
+            &user,
+            MethodMapping::Key { fingerprint },
+            LoginOrigin::Manual,
+        );
+        let action = PersonAction::Pick(Box::new(Picked {
+            login,
+            remember: false,
+            emergency_confirmed: false,
+        }));
+        let a = ask(resource_file, access, connection, target, action);
+        self.lock().step(&a)
+    }
+
+    /// A person typed a user name and a password for this connection only.
+    /// The bytes are sealed at once and never saved; the shell clears its
+    /// own copy (best effort, O18). Worker-only.
+    pub fn manual_login(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+        user: String,
+        password: Vec<u8>,
+    ) -> LoginStep {
+        let mut state = self.lock();
+        state.chooser.type_password(
+            ConnectionId(connection),
+            &user,
+            Sealed::from_vec(password),
+            Instant::now(),
+        );
+        let action = PersonAction::Pick(Box::new(Picked {
+            login: UsableLogin::typed(&user),
+            remember: false,
+            emergency_confirmed: false,
+        }));
+        let a = ask(resource_file, access, connection, target, action);
+        state.step(&a)
+    }
+
+    /// The person confirmed the binding of a `Confirm` step; it is saved in
+    /// the keychain. Connect again afterwards.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::UnknownToken`], or a failed save.
+    pub fn confirm_binding(&self, token: u64) -> Result<(), LoginsError> {
+        let mut state = self.lock();
+        let Some(Pending::Binding(binding)) = state.pending.remove(&token) else {
+            return Err(LoginsError::UnknownToken);
+        };
+        state
+            .opened
+            .local
+            .confirm_binding(*binding)
+            .map_err(|_| LoginsError::UnknownToken)?;
+        state.save()
+    }
+
+    /// The person confirmed a connection with emergency access, for this
+    /// connection only; nothing is remembered. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::UnknownToken`].
+    pub fn confirm_emergency_connection(&self, token: u64) -> Result<LoginStep, LoginsError> {
+        let mut state = self.lock();
+        let Some(Pending::Emergency(mut a)) = state.pending.remove(&token) else {
+            return Err(LoginsError::UnknownToken);
+        };
+        if let PersonAction::Pick(picked) = &mut a.action {
+            picked.emergency_confirmed = true;
+        }
+        Ok(state.step(&a))
+    }
+
+    /// Drops a ready attempt that will not be used, and its permit.
+    pub fn cancel_attempt(&self, token: u64) {
+        let mut state = self.lock();
+        if let Some(Pending::Ready(_)) = state.pending.get(&token) {
+            state.pending.remove(&token);
+        }
+    }
+
+    /// Searches the unlocked vaults' metadata; emergency accounts are listed
+    /// apart. Never a value. Worker-only.
+    pub fn picker_search(&self, query: String, limit: u32) -> PickerResults {
+        let state = self.lock();
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let emergency_items: BTreeSet<VaultItem> = state
+            .opened
+            .local
+            .emergency
+            .accounts
+            .iter()
+            .filter_map(|a| match &a.credential {
+                Some(Credential::Vault { item }) => Some(item.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut results = PickerResults {
+            entries: Vec::new(),
+            emergency: Vec::new(),
+        };
+        for vault in state.vaults.unlocked() {
+            let Ok(items) = state.vaults.search(&vault, &query, limit) else {
+                continue;
+            };
+            for item in items {
+                let reference = match &vault {
+                    VaultId::Kdbx(alias) => leyline_core::model::SecretRef::Keepass {
+                        database: alias.clone(),
+                        entry: Id(item.id.clone()),
+                        field: None,
+                    },
+                    VaultId::Vaultwarden(_) => leyline_core::model::SecretRef::Vaultwarden {
+                        item: Id(item.id.clone()),
+                        field: None,
+                    },
+                };
+                let is_emergency =
+                    VaultItem::new(reference).is_ok_and(|v| emergency_items.contains(&v));
+                let entry = PickerEntry {
+                    vault: vault_name(&vault),
+                    id: item.id,
+                    title: shown(&item.title),
+                    user: item.user.as_deref().map(shown),
+                    urls: item.urls,
+                    deleted: item.deleted,
+                    secret_fields: item.secret_fields,
+                };
+                if is_emergency {
+                    results.emergency.push(entry);
+                } else {
+                    results.entries.push(entry);
+                }
+            }
+        }
+        results
+    }
+
+    /// Unlocks the KDBX database `alias` with the password the person
+    /// typed. The helper keeps the open database; the core keeps nothing of
+    /// the password (decided on 2026-12-02). Quick unlock would give the
+    /// same call a password from the keychain (not designed yet).
+    /// Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`UnlockFailure`].
+    pub fn unlock_kdbx(&self, alias: String, password: Vec<u8>) -> Result<(), UnlockFailure> {
+        self.unlock_with(&VaultId::Kdbx(alias), password)
+    }
+
+    /// Unlocks the default Vaultwarden account with its master password,
+    /// logging in first if needed. A `bw` that other users can change is
+    /// refused. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`UnlockFailure`].
+    pub fn unlock_vaultwarden(&self, password: Vec<u8>) -> Result<(), UnlockFailure> {
+        self.unlock_with(&VaultId::Vaultwarden(None), password)
+    }
+
+    /// Locks every vault and clears typed passwords: a person's lock, the
+    /// screen lock, a logout or sleep. Open sessions continue.
+    pub fn lock_all(&self, event: LockEvent) {
+        let _ = event;
+        self.lock().lock_all();
+    }
+
+    /// The shell calls this about once a minute: vaults lock after the idle
+    /// time without a vault read, and idle typed passwords are cleared.
+    /// Returns whether the vaults locked.
+    pub fn tick(&self) -> bool {
+        let mut state = self.lock();
+        let now = Instant::now();
+        state.chooser.expire(now);
+        state.vaults.expire(now)
+    }
+
+    /// Every vault this computer maps, and whether it is unlocked.
+    pub fn vault_statuses(&self) -> Vec<VaultInfo> {
+        let state = self.lock();
+        let mut ids: Vec<VaultId> = state
+            .opened
+            .local
+            .kdbx
+            .keys()
+            .map(|a| VaultId::Kdbx(a.clone()))
+            .collect();
+        if state.opened.local.default_vaultwarden.is_some() {
+            ids.push(VaultId::Vaultwarden(None));
+        }
+        ids.iter()
+            .map(|id| VaultInfo {
+                vault: vault_name(id),
+                unlocked: state.vaults.status(id) == VaultStatus::Unlocked,
+            })
+            .collect()
+    }
+
+    /// Emergency marks that shared data dropped, waiting for a person.
+    pub fn pending_emergency_changes(&self) -> Vec<EmergencyChange> {
+        let state = self.lock();
+        let core = state.workspace.view.workspace();
+        EmergencyMemory::pending_removals(core, &state.opened.local)
+            .into_iter()
+            .map(|key| EmergencyChange {
+                resource: key.resource.0,
+                access: key.access,
+            })
+            .collect()
+    }
+
+    /// A person confirmed that an entry is no longer emergency access. Its
+    /// account still waits until a person chooses it again.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::UnknownToken`] if the change is not pending, or a
+    /// failed save.
+    pub fn confirm_emergency_change(&self, change: EmergencyChange) -> Result<(), LoginsError> {
+        let mut state = self.lock();
+        let workspace = Arc::clone(&state.workspace);
+        let key = AccessKey {
+            resource: Id(change.resource),
+            access: change.access,
+        };
+        if !EmergencyMemory::confirm_removed(
+            workspace.view.workspace(),
+            &mut state.opened.local,
+            &key,
+        ) {
+            return Err(LoginsError::UnknownToken);
+        }
+        state.save()
+    }
+}
+
+/// The version of the `bw` program at `program`, for the settings, after
+/// checking that other users cannot change it (decided on 2026-12-02).
+/// Starts a vault helper for the check. Worker-only.
+///
+/// # Errors
+///
+/// [`UnlockFailure::ProgramUnsafe`], [`UnlockFailure::Unavailable`], or a
+/// refusal.
+#[uniffi::export]
+pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String, UnlockFailure> {
+    use leyline_vault_protocol::{Op, Outcome};
+    let mut channel = start_vault_helper(
+        &PathBuf::from(&paths.vault_helper),
+        HELPER_CHANNEL,
+        HELPER_DEADLINE,
+    )
+    .map_err(|_| UnlockFailure::Unavailable)?;
+    let start = Op::BwStart {
+        program,
+        root: paths.bw_data,
+        ca_file: None,
+    };
+    let code = |outcome: Outcome| match outcome {
+        Outcome::Error { code } if code == "ProgramUnsafe" => UnlockFailure::ProgramUnsafe,
+        Outcome::Error { code } => UnlockFailure::Refused { code },
+        _ => UnlockFailure::Unavailable,
+    };
+    match channel.request(start, None) {
+        Ok(reply) if reply.outcome == Outcome::Done => {}
+        Ok(reply) => return Err(code(reply.outcome)),
+        Err(_) => return Err(UnlockFailure::Unavailable),
+    }
+    match channel.request(Op::BwVersion, None) {
+        Ok(reply) => match reply.outcome {
+            Outcome::Version { version } => Ok(version),
+            other => Err(code(other)),
+        },
+        Err(_) => Err(UnlockFailure::Unavailable),
+    }
+}

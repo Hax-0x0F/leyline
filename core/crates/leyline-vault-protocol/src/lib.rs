@@ -103,6 +103,8 @@ pub enum Op {
     BwSync,
     /// `bw status`.
     BwStatus,
+    /// `bw --version`, for the settings.
+    BwVersion,
     /// The helper's own hardening, for tests and diagnostics.
     Hardening,
 }
@@ -198,6 +200,11 @@ pub enum Outcome {
     Status {
         /// `unauthenticated`, `locked` or `unlocked`.
         status: String,
+    },
+    /// `bw --version`.
+    Version {
+        /// The version, at most 64 printable characters.
+        version: String,
     },
     /// The helper's hardening.
     Hardening {

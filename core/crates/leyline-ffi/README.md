@@ -9,8 +9,9 @@ UniFFI is in [DEPENDENCIES.md](../../DEPENDENCIES.md#uniffi).
 It copies what the shell shows into plain data types (`src/types.rs`). The
 only thing it writes in a workspace is a note, through the core's
 [write API](../../README.md#writing-notes), and outside it the drafts of
-notes ([core: Drafts](../../README.md#drafts)); it never connects, starts a
-program or reads a secret.
+notes ([core: Drafts](../../README.md#drafts)). It never connects or returns a
+secret value; [logins](#logins) start vault helpers, which read vaults in
+their own processes.
 
 | Call | Returns |
 |---|---|
@@ -101,3 +102,36 @@ suspected secrets, read-only workspaces, a git working tree and a folder
 renamed while it is open; moving a note to the Trash, a merge in progress, a
 change before the move that is put back, conflict markers and conflict
 copies, and drafts outside the workspace.
+
+## Logins
+
+`open_logins(workspace, location, keychain, paths)` returns `Logins` for one
+load of a workspace ([core: Logins](../../README.md#logins),
+[ADR 0004](../../../docs/adr/0004-secrets.md)). The shell supplies a
+`KeychainStore` (the Keychain on macOS) for local state, and the paths of the
+vault helper and the `bw` program. Every vault starts locked.
+
+| Call | What it does |
+|---|---|
+| `connect`, `try_again` | a person's click: the next `LoginStep` for an access entry, a connection and a `TargetCheck` (address, port, confirmed SSH host key, the agent's keys) |
+| `choose`, `manual_key`, `manual_login` | a picker choice or manual entry; a typed password goes in as bytes, is sealed at once and is for that connection and account only |
+| `confirm_binding(token)` | the one click of a `Confirm` step; saves the binding in the keychain |
+| `confirm_emergency_connection(token)` | the emergency screen, for this connection only |
+| `cancel_attempt(token)` | drops a `Ready` attempt; connecting with it comes with sessions |
+| `picker_search(query, limit)` | metadata of unlocked vaults; emergency accounts listed apart |
+| `unlock_kdbx(alias, password)`, `unlock_vaultwarden(password)` | starts the vault's helper and unlocks it; the helper keeps the open database or session key, the core keeps nothing of the password |
+| `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep, and after 15 minutes without a vault read; locking ends the helpers and clears typed passwords |
+| `vault_statuses()` | which vaults are mapped and unlocked |
+| `pending_emergency_changes()`, `confirm_emergency_change(change)` | emergency marks that shared data dropped, waiting for a person |
+| `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
+
+- **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
+- **No value comes back:** no call returns a secret, its length or whether it has control characters. Untrusted names come as `ShownText`, cut and flagged.
+- **Tokens** belong to one `Logins`; a token of an earlier load, or one already used, is refused.
+- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The shell calls them off its main thread.
+- **Quick unlock** (Touch ID, a fingerprint) is not designed. Its seam is the password of `unlock_kdbx` and `unlock_vaultwarden`: quick unlock would supply it from the keychain instead of the person typing it.
+
+Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
+ready, also after loading again; a token used twice or from an earlier load
+is refused; no value in any result; emergency access refused for auto;
+vaults start locked, and unlock failures (no helper, no mapping).

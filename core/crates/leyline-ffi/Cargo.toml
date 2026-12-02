@@ -23,6 +23,9 @@ required-features = ["bindgen"]
 
 [dependencies]
 leyline-core.workspace = true
+leyline-helpers = { path = "../leyline-helpers" }
+leyline-sealed = { path = "../leyline-sealed" }
+leyline-vault-protocol = { path = "../leyline-vault-protocol" }
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [lints]

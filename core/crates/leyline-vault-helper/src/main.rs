@@ -2,8 +2,12 @@
 //! by `leyline-helpers`, speaking `leyline-vault-protocol` on its standard
 //! input and output. It never links the workspace code.
 //!
-//! - **KDBX:** the first request opens the database (`kdbx-open`, with the password in a value frame); the helper answers one more request and exits (decided on 2026-12-02, O12).
+//! - **KDBX:** the first request opens the database (`kdbx-open`, with the password in a value frame); the helper keeps the opened database and answers until its input ends.
 //! - **Vaultwarden:** the first request sets up `bw` (`bw-start`); the helper keeps the session key while unlocked and answers until its input ends.
+//!
+//! One helper runs for each vault while it is unlocked; locking ends it, and
+//! its memory goes with it (decided on 2026-12-02). It gives metadata, and a
+//! value only through a delivery.
 //!
 //! Hardening: no core files (`RLIMIT_CORE` 0), and on Linux not dumpable,
 //! so other processes cannot attach to it. On macOS the hardened runtime of
@@ -155,11 +159,11 @@ impl Helper<'_> {
             Err(e) => return self.answer(first.id, None, vault_error(e)),
         };
         self.answer(first.id, None, Outcome::Done)?;
-        // One request, then the helper ends (O12).
-        let Ok(request) = read_message::<Request>(input) else {
-            return Ok(());
-        };
-        self.kdbx_request(&db, request)
+        // The database stays open until the input ends: the vault is locked.
+        while let Ok(request) = read_message::<Request>(input) {
+            self.kdbx_request(&db, request)?;
+        }
+        Ok(())
     }
 
     fn kdbx_request(&mut self, db: &OpenKdbx, request: Request) -> io::Result<()> {
@@ -277,6 +281,12 @@ impl Helper<'_> {
             }
             Op::BwSync => {
                 let outcome = done(vault.sync());
+                self.answer(id, None, outcome)
+            }
+            Op::BwVersion => {
+                let outcome = vault
+                    .version()
+                    .map_or_else(vault_error, |version| Outcome::Version { version });
                 self.answer(id, None, outcome)
             }
             Op::BwStatus => {

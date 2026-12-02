@@ -1,0 +1,243 @@
+//! Logins through the FFI, on the core's synthetic `logins` fixture, with
+//! an in-memory keychain. Vault helpers are tested in their own crates.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use leyline_core::model::{Id, LoginMethod};
+use leyline_core::{LocalState, LoginSlot, MethodMapping, WorkspaceMode, WorkspacePlace};
+use leyline_ffi::logins::{
+    HelperPaths, KeychainError, KeychainStore, LockEvent, LoginStep, LoginsError, TargetCheck,
+    UnlockFailure, open_logins,
+};
+use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
+
+const ALICE_KEY: &str = "SHA256:YWxpY2Uta2V5LXN5bnRoZXRpYy0wMDAwMDAwMDAwMDAwMDA";
+
+fn fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../leyline-core/tests/fixtures/logins")
+}
+
+#[derive(Default)]
+struct Memory(Mutex<BTreeMap<String, Vec<u8>>>);
+
+impl KeychainStore for Memory {
+    fn load(&self, _service: String, account: String) -> Result<Option<Vec<u8>>, KeychainError> {
+        Ok(self.0.lock().expect("lock").get(&account).cloned())
+    }
+
+    fn save(
+        &self,
+        _service: String,
+        account: String,
+        _label: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), KeychainError> {
+        self.0.lock().expect("lock").insert(account, bytes);
+        Ok(())
+    }
+}
+
+const LOCATION: &str = "/synthetic/workspaces/logins";
+
+/// alice's local state: slot `admin` with her key, and a KDBX alias.
+fn keychain() -> Arc<Memory> {
+    // The same mode as the FFI finds: the fixture may sit in a git working
+    // tree.
+    let core =
+        leyline_core::Workspace::open(&fixture(), &leyline_core::Limits::default()).expect("open");
+    let mode = if core.is_git_working_tree() {
+        WorkspaceMode::Git
+    } else {
+        WorkspaceMode::Folder
+    };
+    let place = WorkspacePlace {
+        id: Id("eeeeeeee-0005-4000-8000-000000000001".to_owned()),
+        mode,
+        location: LOCATION.to_owned(),
+    };
+    let mut local = LocalState::new(place.clone());
+    local.login_slots.insert(
+        "admin".to_owned(),
+        LoginSlot {
+            user: "alice".to_owned(),
+            methods: vec![MethodMapping::Key {
+                fingerprint: ALICE_KEY.to_owned(),
+            }],
+            preferred: Some(LoginMethod::Key),
+            per_resource: BTreeMap::new(),
+            sudo: None,
+        },
+    );
+    local.kdbx.insert(
+        "own".to_owned(),
+        leyline_core::KdbxDatabase {
+            path: "/synthetic/own.kdbx".to_owned(),
+            key_file: None,
+        },
+    );
+    let memory = Memory::default();
+    let key = leyline_core::StoreKey::for_place(&place);
+    memory
+        .0
+        .lock()
+        .expect("lock")
+        .insert(key.account, local.encode());
+    Arc::new(memory)
+}
+
+fn paths() -> HelperPaths {
+    HelperPaths {
+        vault_helper: "/synthetic/no-such-helper".to_owned(),
+        bw_program: None,
+        bw_data: "/synthetic/bw".to_owned(),
+    }
+}
+
+fn workspace() -> Arc<OpenWorkspace> {
+    open_workspace(fixture().to_string_lossy().into_owned(), default_limits()).expect("open")
+}
+
+fn target(address: &str) -> TargetCheck {
+    TargetCheck {
+        address: address.to_owned(),
+        port: 22,
+        ssh_host_key: Some("SHA256:host-srv-personal".to_owned()),
+        agent_keys: vec![ALICE_KEY.to_owned()],
+    }
+}
+
+const PERSONAL: &str = "spaces/lab/resources/srv-personal.yml";
+
+#[test]
+fn a_person_confirms_once_then_auto_is_ready() {
+    let store = keychain();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths()).expect("logins");
+    let step = logins.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    );
+    let LoginStep::Confirm { token, summary } = step else {
+        panic!("expected a confirmation, got {step:?}");
+    };
+    assert_eq!(summary.account.text, "alice");
+    assert_eq!(summary.method, "key");
+    logins.confirm_binding(token).expect("confirm");
+    // A token is used once.
+    assert_eq!(
+        logins.confirm_binding(token),
+        Err(LoginsError::UnknownToken)
+    );
+    let step = logins.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    );
+    assert!(matches!(step, LoginStep::Ready { .. }), "{step:?}");
+    // The binding was saved in the keychain, so a new load is ready too.
+    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths()).expect("logins");
+    let step = again.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    );
+    assert!(matches!(step, LoginStep::Ready { .. }), "{step:?}");
+}
+
+#[test]
+fn a_token_from_an_earlier_load_is_refused() {
+    let store = keychain();
+    let first =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths()).expect("logins");
+    let LoginStep::Confirm { token, .. } = first.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    ) else {
+        panic!("expected a confirmation");
+    };
+    let second = open_logins(workspace(), LOCATION.to_owned(), store, paths()).expect("logins");
+    assert_eq!(
+        second.confirm_binding(token),
+        Err(LoginsError::UnknownToken)
+    );
+}
+
+#[test]
+fn no_value_ever_comes_back() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+    let marker = format!("typed-marker-{}", std::process::id());
+    let mut seen = Vec::new();
+    seen.push(format!(
+        "{:?}",
+        logins.manual_login(
+            "spaces/lab/resources/srv-useronly.yml".to_owned(),
+            "ssh".to_owned(),
+            7,
+            target("192.0.2.17"),
+            "operator".to_owned(),
+            marker.clone().into_bytes(),
+        )
+    ));
+    seen.push(format!("{:?}", logins.picker_search(marker.clone(), 10)));
+    seen.push(format!("{:?}", logins.vault_statuses()));
+    seen.push(format!("{:?}", logins.pending_emergency_changes()));
+    logins.lock_all(LockEvent::ScreenLocked);
+    seen.push(format!("{:?}", logins.tick()));
+    for text in seen {
+        assert!(!text.contains(&marker), "{text}");
+    }
+}
+
+#[test]
+fn emergency_access_needs_a_person_every_time() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+    let step = logins.connect(
+        "spaces/lab/resources/srv-emerg.yml".to_owned(),
+        "break-glass".to_owned(),
+        1,
+        target("192.0.2.21"),
+    );
+    assert_eq!(
+        step,
+        LoginStep::Refused {
+            reason: "emergency-never-automatic".to_owned()
+        }
+    );
+}
+
+#[test]
+fn vaults_start_locked_and_report_unlock_failures() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths()).expect("logins");
+    let statuses = logins.vault_statuses();
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].vault, "kdbx:own");
+    assert!(!statuses[0].unlocked);
+    assert_eq!(
+        logins.unlock_kdbx("own".to_owned(), b"synthetic".to_vec()),
+        Err(UnlockFailure::Unavailable),
+        "no helper at that path"
+    );
+    assert_eq!(
+        logins.unlock_vaultwarden(b"synthetic".to_vec()),
+        Err(UnlockFailure::NotMapped),
+        "no Vaultwarden account on this computer"
+    );
+    assert_eq!(
+        logins.unlock_kdbx("other".to_owned(), b"synthetic".to_vec()),
+        Err(UnlockFailure::NotMapped)
+    );
+    let found = logins.picker_search("router".to_owned(), 10);
+    assert_eq!(found.entries.len() + found.emergency.len(), 0);
+    assert!(!logins.tick());
+}

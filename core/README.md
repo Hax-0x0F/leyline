@@ -76,6 +76,7 @@ The API does not depend on UniFFI, GTK or Qt
 | `LocalState`, `LocalStateStore`, `load_local_state`, `save_local_state`, `MemoryStore` | each person's own choices on this computer, kept in the platform's keychain through a store the shell supplies ([Local state](#local-state)) |
 | `LoginChooser`, `Request`, `Caller`, `Next`, `UsableLogin` | the choice of a login: the next step for one connection, a confirmation, the picker, unlocking, typing a password, a refusal or one ready attempt ([Logins](#logins)) |
 | `open_for_logins`, `EmergencyMemory`, `Observed`, `EmergencyUse` | local state opened for choosing logins, with the workspace's emergency marks remembered and saved first; removals a person confirms; the record of an emergency use ([Emergency memory](#emergency-memory)) |
+| `VaultHelpers`, `BwPaths`, `AUTO_LOCK_IDLE` | the vaults behind their helpers, unlocking, and the automatic lock ([Vault helpers](#vault-helpers)) |
 | `VaultView`, `AgentView`, `Vault`, `RefState`, `VaultError`, `MetadataText` | what the choice sees of vaults and the agent (metadata only), and, with feature `vault`, reading one value for one permit |
 | `Limits` | limits for untrusted input, with defaults |
 | `Source`, `SourceKind`, `FolderSource`, `ArchiveSource` | where files come from: a folder or a `.leyline` file |
@@ -593,6 +594,19 @@ name.
 **Feature `vault`.** Everything that can reach a value (`Vault`, permits,
 deliveries, typed passwords) compiles only with it. It is on by default; a
 crate that serves Claude depends on `leyline-core` without it.
+
+## Vault helpers
+
+`VaultHelpers` (feature `vault`) is the core's `Vault` and `VaultView` over
+the vault helpers ([leyline-vault-helper](crates/leyline-vault-helper/README.md),
+decided on 2026-12-02):
+
+- **One helper per unlocked vault.** The caller starts it with `leyline_helpers::start_vault_helper` and hands the channel to `unlock_kdbx` or `unlock_vaultwarden`, with the password as a delivery for the channel; it goes into the helper once, and the core keeps nothing of it. The helper keeps the opened database or `bw` session key.
+- **Metadata only:** `state` and `search` ask the helper; values come only from `Vault::read`, sealed under the permit. A vault that this computer does not map is `NotMapped`; a locked one is `Locked`; a helper that breaks the protocol is dropped, and its vault is locked.
+- **Locking** drops the channel, which ends the helper, and its memory goes with it: `lock`, `lock_all` (a person, screen lock, logout, sleep), and `expire(now)` after `AUTO_LOCK_IDLE` (15 minutes) without a vault read.
+- **Quick unlock** is not designed; it would supply the same password delivery from the keychain.
+
+Tests (`tests/vault_helpers.rs`, with a thread as the helper): unlock sends the password once and keeps the helper; metadata as often as needed; one read through a permit; locking ends the helper; a wrong password; the idle lock; an unknown vault and a locked one; a broken helper locks its vault.
 
 ## Emergency memory
 

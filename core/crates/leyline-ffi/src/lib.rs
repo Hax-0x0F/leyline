@@ -3,8 +3,10 @@
 //!
 //! The core's own API stays free of `UniFFI` (ADR 0010). This crate copies
 //! what the shell shows into plain data types ([`types`]). The only thing it
-//! writes is a note, through the core ([`OpenWorkspace::save_note`]); it never
-//! connects, starts a program or reads a secret. A workspace is read once,
+//! writes to a workspace is a note, through the core
+//! ([`OpenWorkspace::save_note`]). It never connects or returns a secret;
+//! [`logins`] starts vault helpers, which read vaults in their own
+//! processes, and keeps local state in the keychain the shell supplies. A workspace is read once,
 //! when it is opened, and never changes: a write returns a new one, read
 //! again. Every call that does not write reads only memory, so the shell may
 //! call it from any thread.
@@ -13,6 +15,7 @@
 //! files in a broken workspace, but a path is unique.
 
 mod convert;
+pub mod logins;
 mod notes;
 pub mod ssh;
 pub mod types;

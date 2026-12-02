@@ -60,6 +60,8 @@ pub enum BwCommand {
     ListItems,
     /// `get item <id>`.
     GetItem(String),
+    /// `--version`.
+    Version,
 }
 
 impl BwCommand {
@@ -74,6 +76,7 @@ impl BwCommand {
             BwCommand::Status => s(&["status"]),
             BwCommand::ListItems => s(&["list", "items"]),
             BwCommand::GetItem(id) => s(&["get", "item", id]),
+            BwCommand::Version => s(&["--version"]),
         }
     }
 
@@ -185,6 +188,7 @@ impl BwVault {
     ///
     /// [`VaultError::Io`] if a folder cannot be made or has other modes.
     pub fn new(config: BwConfig) -> Result<BwVault, VaultError> {
+        check_program(&config.program)?;
         for part in ["", "home", "tmp", "data"] {
             let dir = config.root.join(part);
             fs::DirBuilder::new()
@@ -274,6 +278,22 @@ impl BwVault {
     pub fn sync(&mut self) -> Result<(), VaultError> {
         self.need_session()?;
         self.run(&BwCommand::Sync, None).map(drop)
+    }
+
+    /// The version `bw --version` prints, for the settings (decided on
+    /// 2026-12-02). At most 64 printable characters.
+    ///
+    /// # Errors
+    ///
+    /// See [`VaultError`].
+    pub fn version(&mut self) -> Result<String, VaultError> {
+        let output = self.run(&BwCommand::Version, None)?;
+        let text = String::from_utf8_lossy(&output);
+        let line = text.trim();
+        if line.is_empty() || line.len() > 64 || !line.chars().all(|c| c.is_ascii_graphic()) {
+            return Err(VaultError::BadOutput);
+        }
+        Ok(line.to_owned())
     }
 
     /// What `bw status` says.
@@ -480,9 +500,60 @@ fn collect(child: &mut Child, timeout: Duration) -> Result<Zeroizing<Vec<u8>>, V
     Ok(output)
 }
 
-/// Whether `path` names a program file. The app's settings show the path;
-/// Leyline keeps no hash of it, so updates need no action (O4).
-#[must_use]
-pub fn is_program(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+/// Checks the `bw` program before it is started (decided on 2026-12-02):
+/// other users must not be able to change it. Both the path as given and
+/// the file it links to are checked, from `/` down:
+///
+/// - every folder and the file are owned by this user or root;
+/// - none can be written by its group or others, except a folder owned by
+///   root with the sticky bit, such as `/tmp`;
+/// - below a folder that its group and others cannot enter (no `x`), such
+///   as a home folder of mode 0700, nothing is reachable by other users, so
+///   the write bits there are not checked;
+/// - the file is an executable regular file.
+///
+/// Leyline keeps no hash, so updates need no action (O4).
+///
+/// # Errors
+///
+/// [`VaultError::ProgramUnsafe`], or [`VaultError::Io`] if it cannot be
+/// read.
+pub fn check_program(path: &Path) -> Result<(), VaultError> {
+    use std::os::unix::fs::MetadataExt;
+    if !path.is_absolute() {
+        return Err(VaultError::ProgramUnsafe);
+    }
+    let me = rustix::process::getuid().as_raw();
+    let real = fs::canonicalize(path).map_err(|e| VaultError::Io(e.kind()))?;
+    let file = fs::metadata(&real).map_err(|e| VaultError::Io(e.kind()))?;
+    if !file.is_file() || file.permissions().mode() & 0o111 == 0 {
+        return Err(VaultError::ProgramUnsafe);
+    }
+    for start in [path, real.as_path()] {
+        let mut chain: Vec<&Path> = start.ancestors().collect();
+        chain.reverse();
+        for (i, step) in chain.iter().enumerate() {
+            // `symlink_metadata` for the path as given, so a link itself is
+            // checked where it sits; its target is the second chain.
+            let meta = if i + 1 == chain.len() {
+                fs::symlink_metadata(step)
+            } else {
+                fs::metadata(step)
+            }
+            .map_err(|e| VaultError::Io(e.kind()))?;
+            let mode = meta.permissions().mode();
+            if meta.uid() != me && meta.uid() != 0 {
+                return Err(VaultError::ProgramUnsafe);
+            }
+            let sticky_root = meta.is_dir() && mode & 0o1000 != 0 && meta.uid() == 0;
+            if !meta.file_type().is_symlink() && mode & 0o022 != 0 && !sticky_root {
+                return Err(VaultError::ProgramUnsafe);
+            }
+            if meta.is_dir() && mode & 0o011 == 0 {
+                // Nobody else can enter: what is below is this user's.
+                break;
+            }
+        }
+    }
+    Ok(())
 }

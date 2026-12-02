@@ -58,6 +58,9 @@ pub enum VaultError {
     OutputTooLarge,
     /// The program ended with an error. Its messages are never kept.
     ProgramFailed,
+    /// The program, or a folder on its path, can be changed by other
+    /// users, or it is not an executable file owned by this user or root.
+    ProgramUnsafe,
 }
 
 impl fmt::Display for VaultError {
@@ -91,6 +94,9 @@ impl fmt::Display for VaultError {
             VaultError::Timeout => "the vault program did not answer in time",
             VaultError::OutputTooLarge => "the vault program's output was too large",
             VaultError::ProgramFailed => "the vault program reported an error",
+            VaultError::ProgramUnsafe => {
+                "the vault program, or a folder on its path, can be changed by other users"
+            }
         };
         f.write_str(text)
     }

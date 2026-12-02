@@ -472,3 +472,97 @@ fn a_wrong_password_fails_without_waiting() {
     );
     assert!(!lab.vault.unlocked());
 }
+
+#[test]
+fn a_bw_that_other_users_can_change_is_refused() {
+    // Decided on 2026-12-02 (Q4). /tmp is reachable by every user, so the
+    // folder and file modes there matter.
+    use leyline_vault::bw::check_program;
+    let dir = tempfile::Builder::new()
+        .prefix("leyline-bw-check")
+        .tempdir_in("/tmp")
+        .expect("tempdir");
+    let folder = dir.path().join("bin");
+    fs::create_dir(&folder).expect("mkdir");
+    let mode = |path: &Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    };
+    mode(dir.path(), 0o755);
+    mode(&folder, 0o755);
+    let program = folder.join("bw");
+    fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-bw/bw"),
+        &program,
+    )
+    .expect("copy");
+    mode(&program, 0o755);
+    assert_eq!(check_program(&program), Ok(()));
+    mode(&program, 0o775);
+    assert_eq!(
+        check_program(&program),
+        Err(VaultError::ProgramUnsafe),
+        "group-writable file"
+    );
+    mode(&program, 0o757);
+    assert_eq!(
+        check_program(&program),
+        Err(VaultError::ProgramUnsafe),
+        "world-writable file"
+    );
+    mode(&program, 0o755);
+    mode(&folder, 0o777);
+    assert_eq!(
+        check_program(&program),
+        Err(VaultError::ProgramUnsafe),
+        "writable folder"
+    );
+    mode(&folder, 0o755);
+    // A link in a safe folder to a file in a writable one.
+    let open = dir.path().join("open");
+    fs::create_dir(&open).expect("mkdir");
+    mode(&open, 0o777);
+    let target = open.join("bw");
+    fs::copy(&program, &target).expect("copy");
+    mode(&target, 0o755);
+    let link = folder.join("bw-link");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+    assert_eq!(
+        check_program(&link),
+        Err(VaultError::ProgramUnsafe),
+        "link target"
+    );
+    mode(&program, 0o644);
+    assert_eq!(
+        check_program(&program),
+        Err(VaultError::ProgramUnsafe),
+        "not executable"
+    );
+    assert_eq!(
+        check_program(Path::new("relative/bw")),
+        Err(VaultError::ProgramUnsafe)
+    );
+    // BwVault refuses to start with it.
+    mode(&program, 0o757);
+    let config = BwConfig {
+        program: program.clone(),
+        root: dir.path().join("vault"),
+        ca_file: None,
+        timeout: DEFAULT_TIMEOUT,
+        unlock_target: UNLOCK,
+        session_target: SESSION,
+    };
+    assert_eq!(BwVault::new(config).err(), Some(VaultError::ProgramUnsafe));
+}
+
+#[test]
+fn the_bw_version_is_shown() {
+    let mut lab = Lab::new();
+    // The fake treats every argument starting with -- as an option, so it
+    // answers --version from the file named for the empty command.
+    lab.answer("", "2026.11.1\n");
+    assert_eq!(lab.vault.version().expect("version"), "2026.11.1");
+    lab.answer("", "not a\nversion\n");
+    assert_eq!(lab.vault.version().err(), Some(VaultError::BadOutput));
+    let call = lab.calls().pop().expect("call");
+    assert_eq!(args(&call), ["--nointeraction", "--version"]);
+}

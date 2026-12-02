@@ -89,7 +89,9 @@ pub use ssh::{
 };
 pub use validate::SchemaVersion;
 #[cfg(feature = "vault")]
-pub use vault::Vault;
+pub use vault::{
+    AUTO_LOCK_IDLE, BwPaths, PickerItem, UnlockError, Vault, VaultHelpers, VaultStatus,
+};
 pub use vault::{AgentView, MetadataText, RefState, VaultError, VaultId, VaultView};
 pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};

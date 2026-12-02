@@ -164,3 +164,13 @@ These are not decided here.
 - Safety warnings stay visible as text even when most of the window is hidden.
 - The roadmap's open decision on the minimum macOS version becomes macOS 26 when this ADR is accepted.
 - The mock-up can be deleted without losing a decision.
+
+## What acceptance waits for
+
+- **Prototypes that gate acceptance:** none. The macOS mock-up is a throwaway illustration, not a specification.
+- **Parts that stay off until their own tests pass:** none. The checks that each shell must pass for opening a resource are made when the shells are built.
+- **Questions for a maintainer:**
+  1. Is macOS 26 the minimum macOS version? Accepting this ADR makes it so, and the roadmap lists the minimum version as open.
+  2. The [open questions](#open-questions) 1 to 4 and 6 to 10, with the options named there. The ADR says that they are not decided here. Question 5 is for later, and question 11 is answered.
+- **Other ADRs:** it describes behaviour that [ADR 0006](0006-gateway-and-plans.md) (Insert, **Ask Claude for help**) and [ADR 0012](0012-shared-views.md) (the mark for a tab that Claude can see) define, and the shells of [ADR 0010](0010-qt-shell-for-kde.md). All three are proposed.
+- **Ready now?** Yes. Nothing else is needed; it waits for a maintainer's decision. The open questions are "not decided here", so accepting the ADR does not answer them.

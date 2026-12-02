@@ -113,3 +113,17 @@ parent thread. Only the coordinator is meant to propose plans.
 
 - **Sending every frame, or one at a fixed interval:** it uses many tokens and still misses short events.
 - **Masking or pausing automatically, except for the password shortcut and web logins:** it cannot find every secret, and interrupts the work.
+
+## What acceptance waits for
+
+- **Prototypes that gate acceptance:** [prototype 10](../prototypes.md#10-views-consoles-and-waking-up-gates-adr-0012). It checks that background tabs can be read (if not, Claude sees only visible ones), that a result resumes a session whose response has ended (if not, Leyline only notifies the user), the images against text and OCR, control, destructive actions, RDP control and the stages of SSH help. Short crash screens must be found at the rate agreed before the test.
+- **Parts that stay off until their own tests pass:**
+  - hiding plan tools and the tools for delegated changes from subagents: [prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4). If they cannot be hidden, a session with a delegation gets no subagents.
+  - control of RDP: its control tests in prototype 10, and the redirection switch in [prototype 6](../prototypes.md#6-rdp-and-helper-isolation). If these fail, RDP is only for viewing.
+  - control in delegated work, for web panels, consoles and RDP separately: after the delegation tests in [prototype 2](../prototypes.md#2-gateway-and-approval-gates-phase-5).
+  - Claude's view of one terminal and its pause: [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008).
+  - WinBox: only if a prototype and its terms allow it.
+  - OCR on macOS: Polish must be tested.
+- **Questions for a maintainer:** which local OCR do the GNOME and KDE shells use: Tesseract, PaddleOCR, the Rust crate ocrs, or none, with a note that OCR is macOS-only?
+- **Other ADRs:** it depends on [ADR 0006](0006-gateway-and-plans.md) (proposed) for plans, delegations, **Keep working without me** and the question about a terminal, and on [ADR 0005](0005-claude-code-sessions.md) (proposed) for the isolated session in which prototype 1 checks the subagents. It points to [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the KDE shell.
+- **Ready now?** No. It waits for prototype 10.

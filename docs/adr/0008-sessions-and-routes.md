@@ -181,3 +181,22 @@ restoring an earlier state.** There is no automatic restore for now.
 - After the last Leyline session that uses the switched route ends, Leyline offers to restore the selection. It also offers this on exit and after a crash. **Restore** is always available. Until then, the app shows that the selection is changed. Leyline may not know whether another program, such as WinBox or a browser, still uses the route, and says so.
 - After restoring, it compares the state with the saved one. A list of selected networks may not be enough to restore the default, a partial selection or "all off", or to know how to treat networks added later. If the state changed in the meantime or cannot be restored exactly, Leyline shows the difference and the user decides.
 - A per-user lock, shared by every shell and the CLI, prevents two sessions from switching the same route at the same time.
+
+## What acceptance waits for
+
+Loopback, RDP and the macOS terminal were decided on 2026-12-02. The rest of this ADR stays proposed.
+
+- **Prototypes that gate acceptance:** [prototype 3](../prototypes.md#3-two-devices-with-the-same-address) must show that the sources for the peer match the real traffic ([route checks](#route-checks)), and checks which permissions the peer check needs, to decide whether the small separate helper is used. Linux and macOS need separate results.
+- **Parts that stay off until their own tests pass:**
+  - web panels in each engine: [prototype 4](../prototypes.md#4-web-panels). It checks whether WebKitGTK and Qt WebEngine also bypass the proxy for loopback, and what replaces the content rule in Qt WebEngine. On macOS it does not pass yet: WKWebView bypasses the route for loopback (the two layers against it were decided on 2026-12-02), and the tests with Claude and real routes are open.
+  - jump hosts, and how a tunnel is protected for web, RDP and other programs: [prototype 15](../prototypes.md#15-jump-hosts-gates-jump-hosts-in-adr-0008). Jump hosts in phase 3 need it (roadmap).
+  - the terminal in the GNOME and KDE shells: [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008). SSH terminals there wait for a pass on their shell. On macOS the user chose libghostty-vt on 2026-12-02, with the manual tests not tested, and no newer minor version was tested.
+  - RDP: [prototype 6](../prototypes.md#6-rdp-and-helper-isolation). If it fails, RDP opens in an external program for a person only.
+  - the space web store in each web engine: [prototype 4](../prototypes.md#4-web-panels) and [prototype 9](../prototypes.md#9-qt-shell-for-kde-gates-adr-0010) for Qt WebEngine.
+  - switching routes with NetBird: its own tests in prototype 3.
+- **Questions for a maintainer:**
+  1. Can a user trust a CA for SSH host certificates? The roadmap lists it as open. User certificates are in [ADR 0004](0004-secrets.md).
+  2. How are jump hosts used for WinBox? The ADR says WinBox needs its own decision.
+  3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Very poor, Minimum and Outage) in prototype 6? They are proposed, and the maintainer must accept them before the test.
+- **Other ADRs:** it depends on [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the web engines, the fallbacks for the KDE terminal and Kwi. It points to [ADR 0021](0021-google-sign-in-and-workspace.md) (proposed) for the space web store, [ADR 0006](0006-gateway-and-plans.md) for what a plan or delegation may do with a jump host, and [ADR 0007](0007-platforms-and-packaging.md) for building libghostty-vt.
+- **Ready now?** No. It waits for prototype 3.

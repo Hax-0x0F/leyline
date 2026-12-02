@@ -65,3 +65,11 @@ spent outside Leyline has to be added by hand.
 - **Adding the time of people and Claude together:** it would show hours that nobody worked.
 - **Sending summaries automatically, or collecting them for a team:** this would turn a personal aid into a way to monitor people.
 - **Building a task or time management module:** trackers already do this.
+
+## What acceptance waits for
+
+- **Prototypes that gate acceptance:** none.
+- **Parts that stay off until their own tests pass:** sending a summary or time entry to a tracker. The first version only has **Copy**. Sending needs a change to this ADR, after the connector's support, terms and permissions are checked and it is clear how the connector keeps the time of a person and of Claude apart.
+- **Questions for a maintainer:** is the local version useful enough to add sending to a tracker? The roadmap lists this as open. It is asked after the local version has been used, and it must not delay phase 3.
+- **Other ADRs:** it mentions [ADR 0011](0011-connector-hub.md) (proposed) for linking a task and for the simple list of the user's own tasks. Without a tracker, summaries still work.
+- **Ready now?** Yes. Nothing else is needed; it waits for a maintainer's decision.

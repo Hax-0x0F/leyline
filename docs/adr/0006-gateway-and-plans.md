@@ -384,3 +384,17 @@ against the same user.
 - **Claude types in the user's terminal:** the user may be typing, and Leyline cannot know which program reads the text.
 - **A separate command bar or ghost text:** Insert next to a suggested command is enough, and adds no second place where commands appear.
 - **Reading a command from the conversation's display:** wrapped lines, hidden characters and formatting could change the text that is inserted.
+
+## What acceptance waits for
+
+- **Prototypes that gate acceptance:** [prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4) must show that the auto mode classifier judges the SSH tool and sees its target and command ([SSH diagnosis](#ssh-diagnosis)). It also covers the subagent tools and the classifier tests for the delegated tools.
+- **Parts that stay off until their own tests pass:**
+  - plans, approval, uncertain outcomes and `sudo` checks: [prototype 2](../prototypes.md#2-gateway-and-approval-gates-phase-5), which gates phase 5,
+  - delegated work: each method is off until prototype 2 and that method's own tests have passed, and one that fails does not hold back the others,
+  - web panels, consoles and RDP in delegated work: [prototype 10](../prototypes.md#10-views-consoles-and-waking-up-gates-adr-0012),
+  - delegated connector changes: [prototype 11](../prototypes.md#11-connector-hub-gates-adr-0011),
+  - a password for `sudo`: none is sent until prototype 2 shows a safe way, and the user runs these commands in their own terminal until then,
+  - Insert: its own tests in phase 4, and the Insert checks in [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008).
+- **Questions for a maintainer:** none named in the ADR or the roadmap.
+- **Other ADRs:** it depends on [ADR 0005](0005-claude-code-sessions.md) (proposed) for the session checks that Ask Claude for help follows, and for the rules on the classifier. It points to [ADR 0008](0008-sessions-and-routes.md) for the route, peer and jump host checks in plans and delegations, [ADR 0009](0009-assisted-entries.md) for change sets, [ADR 0011](0011-connector-hub.md) for connectors and [ADR 0012](0012-shared-views.md) for views. All are proposed. [ADR 0016](0016-current-state-and-history.md) (accepted) depends on this ADR for its rules on delegated work.
+- **Ready now?** No. It waits for prototype 1.

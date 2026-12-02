@@ -147,18 +147,6 @@ Leyline's own MCP helper runs outside the sandbox and holds no secrets.
 1. **If only Bash fails,** the isolated session runs without it, after that configuration passes the same tests.
 2. **If the isolation itself fails,** no session gets access to the gateway until there is a new decision. Phases 4 and 5 wait. Leyline does not fall back to the user's own setup.
 
-## Open findings
-
-**No session has been run.** Prototype 1 must check every rule above, and
-these points before this ADR can be accepted:
-
-- whether `--restricted` works in an interactive session with a subscription, with the gateway, resuming, subagents, the auto mode classifier and tool search,
-- whether it keeps out the user's `CLAUDE.md`, other projects' memory, `Edit` and `WebFetch` rules, and proxy and TLS termination settings,
-- whether an `env` block or another source can bring back removed variables,
-- how to find managed settings that are not files, and how quickly a change is noticed,
-- whether the status line reports subscription limits in an isolated session, and how old the values can be,
-- how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
-
 ## Outside Leyline
 
 The user's normal Claude Code keeps working and is not restricted. These
@@ -182,3 +170,21 @@ is not legal advice. Later use of `claude -p` needs its own check.
 - **`claude -p` as the main interface:** we would have to rebuild the chat, and it skips the workspace trust dialog. Reconsider it later for small jobs without device access.
 - **ACP or the Agent SDK:** ACP permission requests are advisory, and the SDK has its own authentication limits.
 - **Unsandboxed Bash:** Leyline could not promise that writes are approved, or that they stay within a delegation.
+
+## What acceptance waits for
+
+- **Prototypes that gate acceptance:** [prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4) decides whether this ADR can be accepted. **No session has been run**, and the test kit has not yet been used in a Claude Code session. Prototype 1 must check every rule above, and these open findings:
+  - whether `--restricted` works in an interactive session with a subscription, with the gateway, resuming, subagents, the auto mode classifier and tool search,
+  - whether it keeps out the user's `CLAUDE.md`, other projects' memory, `Edit` and `WebFetch` rules, and proxy and TLS termination settings,
+  - whether an `env` block or another source can bring back removed variables,
+  - how to find managed settings that are not files, and how quickly a change is noticed,
+  - whether the status line reports subscription limits in an isolated session, and how old the values can be,
+  - how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
+- **Parts that stay off until their own tests pass:** none. The ADR says what happens if prototype 1 fails ([above](#if-prototype-1-fails)).
+- **Questions for a maintainer:**
+  1. If prototype 1 cannot keep the user's global `CLAUDE.md` and the memory of other projects out of an isolated session, what replaces `--restricted` for this? The ADR says this needs a new decision. The only tool it names is `claudeMdExcludes`, which cannot leave out managed files.
+  2. If the isolation itself fails, what replaces it? The ADR says that no session gets access to the gateway until there is a new decision, that phases 4 and 5 wait, and that Leyline does not fall back to the user's own setup.
+  3. Which web search service does Leyline use? The ADR names no options. There are no searches until it is decided, and this does not hold back the rest of the ADR.
+  4. Before release, not before acceptance: does Anthropic's legal page allow a launch button for Claude Code? Maintainers must clarify this with Anthropic before the feature is released.
+- **Other ADRs:** [ADR 0006](0006-gateway-and-plans.md) (proposed) sets the gateway tools and the rules for delegated tools that the classifier tests here cover. [ADR 0011](0011-connector-hub.md) (proposed) relies on prototype 1 for tool search.
+- **Ready now?** No. It waits for prototype 1.

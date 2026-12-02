@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Step 5 of prototype 3: the trap, the fake vault and the stand-in, in routes
-# mode. PREPARED ON 2026-12-02, NOT RUN ON A HOST YET. Uses the functions in
+# mode. RAN ONCE ON 2026-12-02, WITH ONE FAIL (README.md). Uses the functions in
 # host.sh, routes.sh, routes-mode.sh and tests.sh. routes-trap-test sets them
 # up in the running guest, tests their controls, searches for the canaries and
 # ends with a reset. The two programs are in p3-tools/, and routes-build puts

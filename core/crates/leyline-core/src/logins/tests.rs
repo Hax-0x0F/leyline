@@ -50,11 +50,13 @@ fn setup() -> (ResolvedResource, Target, WorkspacePlace) {
 
 fn step(local: &LocalState, caller: Caller) -> Next {
     let (resource, target, place) = setup();
+    let observed = Observed::for_tests(place.clone(), 1);
     let request = Request {
         resource: &resource,
         access: "break-glass",
         target: &target,
         place: &place,
+        observed: &observed,
         caller,
         purpose: Purpose::Login,
         connection: ConnectionId(1),

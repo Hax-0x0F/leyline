@@ -25,6 +25,7 @@ mod check;
 mod conflict_copy;
 mod diagnostic;
 mod draft;
+mod emergency;
 mod git;
 mod layout;
 mod limits;
@@ -54,6 +55,7 @@ pub use binding::{
 };
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use draft::{Draft, DraftError, Drafts, MAX_DRAFT_TEXT, WorkspaceDrafts};
+pub use emergency::{EmergencyMemory, EmergencyUse, Observed, OpenError, Opened, open_for_logins};
 pub use git::{GitOperation, conflict_markers};
 pub use layout::Expected;
 pub use limits::Limits;

@@ -643,7 +643,7 @@ fn manual_password_only_for_its_connection() {
         panic!("expected a ready attempt, got {next:?}");
     };
     assert!(attempt.binding().is_none(), "a typed password is not bound");
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     let delivery = w
         .chooser
         .typed_delivery(permit, &ticket, now)
@@ -729,7 +729,7 @@ fn idle_timeout_clears_typed_password() {
     let Next::Ready(attempt) = next else {
         panic!("expected a ready attempt, got {next:?}");
     };
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     let late = start + TYPED_PASSWORD_IDLE + Duration::from_secs(1);
     assert!(w.chooser.typed_delivery(permit, &ticket, late).is_none());
     assert_eq!(w.chooser.outstanding(), 0, "the permit is withdrawn");
@@ -833,7 +833,7 @@ fn sudo_and_login_permits_never_share_a_sink() {
     };
     let mut sudo = attempt.binding().expect("bound").clone();
     sudo.purpose = Purpose::Sudo;
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     assert_ne!(sudo.target_id(w.generation), ticket.target());
     let delivery = w
         .chooser
@@ -901,7 +901,7 @@ fn permit_is_single_use_and_fresh() {
     let Next::Ready(attempt) = next else {
         panic!("expected a ready attempt");
     };
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     assert_eq!(w.chooser.outstanding(), 1);
     let stale = w
         .chooser
@@ -916,7 +916,7 @@ fn permit_is_single_use_and_fresh() {
         panic!("expected a ready attempt");
     };
     let binding = attempt.binding().expect("bound").clone();
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     w.local.forget_binding(&binding);
     let stale = w
         .chooser
@@ -930,14 +930,14 @@ fn permit_is_single_use_and_fresh() {
     let Next::Ready(attempt) = next else {
         panic!("expected a ready attempt");
     };
-    let (permit, ticket) = w.chooser.issue(attempt, w.generation);
+    let (permit, ticket) = w.chooser.issue(attempt);
     let mut other = World::alice();
     other.local = w.local.clone();
     let next = other.next("srv-inherit", "ssh", connect());
     let Next::Ready(other_attempt) = next else {
         panic!("expected a ready attempt");
     };
-    let (other_permit, other_ticket) = other.chooser.issue(other_attempt, other.generation);
+    let (other_permit, other_ticket) = other.chooser.issue(other_attempt);
     let delivery = other
         .chooser
         .read(
@@ -964,8 +964,8 @@ fn a_permit_for_one_ticket_reads_nothing_for_another() {
     let (Next::Ready(a), Next::Ready(b)) = (first, second) else {
         panic!("expected two ready attempts");
     };
-    let (permit_a, _ticket_a) = w.chooser.issue(a, w.generation);
-    let (_permit_b, ticket_b) = w.chooser.issue(b, w.generation);
+    let (permit_a, _ticket_a) = w.chooser.issue(a);
+    let (_permit_b, ticket_b) = w.chooser.issue(b);
     let wrong = w
         .chooser
         .read(&mut w.vault, &w.local, permit_a, &ticket_b, w.generation);
@@ -1053,7 +1053,9 @@ fn every_bound_field_asks_again() {
         );
         assert!(matches!(next, Next::Confirm { .. }), "{field}: {next:?}");
     }
-    // The same workspace opened in another location.
+    // The same workspace opened in another location has its own local
+    // state, so the marks observed here do not cover it, and nothing is
+    // chosen until that location's state is opened.
     let mut moved = place();
     moved.location = "/synthetic/workspaces/other".to_owned();
     let request = leyline_core::Request {
@@ -1061,12 +1063,13 @@ fn every_bound_field_asks_again() {
         access: "ssh",
         target: &base,
         place: &moved,
+        observed: &w.observed,
         caller: connect(),
         purpose: Purpose::Login,
         connection: ConnectionId(1),
     };
     let next = w.chooser.next(&w.local, &request, &w.vault, &w.agent);
-    assert!(matches!(next, Next::Confirm { .. }), "{next:?}");
+    assert_refused(&next, &RefusedReason::NotObserved);
     // A slot mapped to another key (K3 in context).
     let mut w = World::alice();
     let next = w.next_confirmed("srv-personal", "ssh", connect());

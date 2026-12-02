@@ -13,10 +13,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use leyline_core::model::{Id, LoginMethod, SecretRef};
 use leyline_core::{
-    AgentView, Caller, ConnectionId, KeySlot, Limits, LocalLogin, LocalState, LoginChooser,
-    LoginSlot, MethodMapping, MethodsOn, Next, PersonAction, Purpose, RefState, Request,
-    ResolvedResource, Target, TargetIdentity, Vault, VaultError, VaultItem, VaultView, Workspace,
-    WorkspaceMode, WorkspacePlace,
+    AgentView, Caller, ConnectionId, EmergencyUse, KeySlot, Limits, LocalLogin, LocalState,
+    LoginChooser, LoginSlot, MemoryStore, MethodMapping, MethodsOn, Next, Observed, PersonAction,
+    Purpose, RefState, Request, ResolvedResource, StoreKey, StoredVersion, Target, TargetIdentity,
+    Vault, VaultError, VaultItem, VaultView, Workspace, WorkspaceMode, WorkspacePlace,
+    open_for_logins, save_local_state,
 };
 use leyline_sealed::{Delivery, Permit, Sealed, TargetId, TargetSink};
 
@@ -319,31 +320,52 @@ pub struct World {
     pub agent: FakeAgent,
     pub chooser: LoginChooser,
     pub generation: u64,
+    pub store: MemoryStore,
+    pub version: StoredVersion,
+    pub observed: Observed,
 }
 
 impl World {
-    pub fn alice() -> World {
-        let workspace = workspace();
-        let local = alice(&workspace);
+    /// A person's world: their local state is stored, then opened for
+    /// logins with the fixture, as the app does after loading a workspace.
+    pub fn with(workspace: Workspace, local: &LocalState, agent: FakeAgent) -> World {
+        let mut store = MemoryStore::new();
+        store.put(&StoreKey::for_place(&place()), local.encode());
+        let opened = open_for_logins(&mut store, &workspace, &place(), 1).expect("open");
         World {
             workspace,
-            local,
+            local: opened.local,
             vault: FakeVault::with_fixture_items(),
-            agent: FakeAgent::alice(),
+            agent,
             chooser: LoginChooser::new(MethodsOn::default()),
             generation: 1,
+            store,
+            version: opened.version,
+            observed: opened.observed,
         }
     }
 
+    pub fn alice() -> World {
+        let workspace = workspace();
+        let local = alice(&workspace);
+        World::with(workspace, &local, FakeAgent::alice())
+    }
+
     pub fn bob() -> World {
-        World {
-            workspace: workspace(),
-            local: bob(),
-            vault: FakeVault::with_fixture_items(),
-            agent: FakeAgent::bob(),
-            chooser: LoginChooser::new(MethodsOn::default()),
-            generation: 1,
-        }
+        World::with(workspace(), &bob(), FakeAgent::bob())
+    }
+
+    /// Saves local state, then loads `workspace` as a new generation, as
+    /// after a pull.
+    pub fn reload(&mut self, workspace: Workspace) {
+        self.version = save_local_state(&mut self.store, &self.local, self.version).expect("save");
+        self.generation += 1;
+        let opened =
+            open_for_logins(&mut self.store, &workspace, &place(), self.generation).expect("open");
+        self.workspace = workspace;
+        self.local = opened.local;
+        self.version = opened.version;
+        self.observed = opened.observed;
     }
 
     pub fn resource(&self, name: &str) -> ResolvedResource {
@@ -380,6 +402,7 @@ impl World {
             access,
             target,
             place: &place,
+            observed: &self.observed,
             caller,
             purpose,
             connection,
@@ -404,10 +427,19 @@ impl World {
     /// for its target, or a key with no value. Records `result`, and returns
     /// what the sink got.
     pub fn attempt(&mut self, next: Next, result: leyline_core::AttemptResult) -> Vec<Vec<u8>> {
+        self.attempt_logged(next, result).0
+    }
+
+    /// Like `attempt`, with the record of an emergency use.
+    pub fn attempt_logged(
+        &mut self,
+        next: Next,
+        result: leyline_core::AttemptResult,
+    ) -> (Vec<Vec<u8>>, Option<EmergencyUse>) {
         let Next::Ready(attempt) = next else {
             panic!("expected a ready attempt, got {next:?}");
         };
-        let (permit, ticket) = self.chooser.issue(attempt, self.generation);
+        let (permit, ticket) = self.chooser.issue(attempt);
         let mut sink = Sink::new(ticket.target());
         match ticket.attempt().login().mapping {
             Some(MethodMapping::Password { .. }) => {
@@ -422,16 +454,20 @@ impl World {
                     )
                     .expect("read");
                 let receipt = delivery.deliver(&mut sink);
-                self.chooser
+                let used = self
+                    .chooser
                     .record_delivery(&mut self.local, ticket, receipt, result)
                     .expect("this chooser's receipt");
+                (sink.got, used)
             }
-            Some(_) => self
-                .chooser
-                .record_without_value(&mut self.local, permit, ticket, result)
-                .expect("no value to send"),
+            Some(_) => {
+                let used = self
+                    .chooser
+                    .record_without_value(&mut self.local, permit, ticket, result)
+                    .expect("no value to send");
+                (sink.got, used)
+            }
             None => panic!("a typed password goes through typed_delivery"),
         }
-        sink.got
     }
 }

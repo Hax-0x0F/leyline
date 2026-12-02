@@ -71,6 +71,7 @@ The API does not depend on UniFFI, GTK or Qt
 | `Binding`, `BindingField`, `BindingDigest` | the exact use of a secret, key, certificate or ticket that a person confirmed, which fields differ between two uses, and a digest of one ([Bindings](#bindings)) |
 | `LocalState`, `LocalStateStore`, `load_local_state`, `save_local_state`, `MemoryStore` | each person's own choices on this computer, kept in the platform's keychain through a store the shell supplies ([Local state](#local-state)) |
 | `LoginChooser`, `Request`, `Caller`, `Next`, `UsableLogin` | the choice of a login: the next step for one connection, a confirmation, the picker, unlocking, typing a password, a refusal or one ready attempt ([Logins](#logins)) |
+| `open_for_logins`, `EmergencyMemory`, `Observed`, `EmergencyUse` | local state opened for choosing logins, with the workspace's emergency marks remembered and saved first; removals a person confirms; the record of an emergency use ([Emergency memory](#emergency-memory)) |
 | `VaultView`, `AgentView`, `Vault`, `RefState`, `VaultError`, `MetadataText` | what the choice sees of vaults and the agent (metadata only), and, with feature `vault`, reading one value for one permit |
 | `Limits` | limits for untrusted input, with defaults |
 | `Source`, `SourceKind`, `FolderSource`, `ArchiveSource` | where files come from: a folder or a `.leyline` file |
@@ -554,15 +555,22 @@ no plan can be built outside the core's tests.
 12. Reconnecting never goes through a jump host: added with routes.
 13. Otherwise `Ready`.
 
+Every `Request` carries an `Observed` for its workspace and location
+([Emergency memory](#emergency-memory)); without one that covers the place,
+the step is `Refused(NotObserved)`.
+
 **Results.** `record` (or, with feature `vault`, `record_delivery` and
-`record_without_value`) takes the server's answer. `Rejected` and `Unknown`
+`record_without_value`) takes the server's answer, and returns an
+`EmergencyUse` when emergency access worked: access entry, account, address
+and method, for the local log and the reminder that rules may require
+changing the password. `Rejected` and `Unknown`
 stop the entry for every caller, and the stop is kept in local state.
 `Accepted` clears it, and remembers a picked login for this entry only if the
 person asked and it is not emergency access.
 
-**Permits** (feature `vault`). `issue(attempt, generation)` turns a ready
+**Permits** (feature `vault`). `issue(attempt)` turns a ready
 attempt into a single-use `leyline_sealed::Permit` for its target: the
-binding's digest and the workspace's generation (`Binding::target_id`), so a
+binding's digest and the generation of the load it was chosen in (`Binding::target_id`), so a
 `sudo` use and a login never share a target, and a reload makes older permits
 useless. `read(vault, local, permit, ticket, generation)` is the only way the
 core reads a vault value: it refuses and withdraws a permit of another
@@ -581,6 +589,22 @@ name.
 **Feature `vault`.** Everything that can reach a value (`Vault`, permits,
 deliveries, typed passwords) compiles only with it. It is on by default; a
 crate that serves Claude depends on `leyline-core` without it.
+
+## Emergency memory
+
+**The mark only adds limits** ([ADR 0004](../docs/adr/0004-secrets.md#emergency-access)).
+`open_for_logins(store, &workspace, &place, generation)` loads the person's
+local state, adds every access entry marked `emergency` and the accounts its
+login uses, **saves it**, and only then returns the `Observed` that
+`LoginChooser::next` needs. A shell calls it after each load and each pull,
+with a generation that a reload increases; no other code makes an
+`Observed`, so no login is chosen from a workspace whose marks were not
+remembered. A state that cannot be read or saved gives an `OpenError`, and
+nothing is chosen.
+
+- **Accounts** are recognised on their resource by user name and the vault item, key, certificate or ticket, and for a personal login also by its slot (decided on 2026-12-02: either keeps the limits). A shared login without a user name is recognised by its item. A typed password has no reference, so the same account typed by hand is not recognised (ADR 0004 names this limit).
+- **Shared data cannot remove a mark.** If the mark goes, the entry is renamed or removed, or its login moves to another entry, `EmergencyMemory::pending_removals` lists the remembered entry and every limit stays. `confirm_removed` is called after a person confirms: the mark goes, and each account on that resource that no entry still marks waits until a person chooses it again (`PickerReason::ChooseAgain`). A resource that cannot be read is not listed, so its limits stay.
+- A computer that never saw the mark cannot be protected by it.
 
 ## Secrets in memory
 
@@ -848,7 +872,7 @@ read (`Code::refuses_archive`).
 - `tests/references.rs`: the defaults of `field`, which are the schema's own; every form of login serializes back to the form it was read in, and passes the schema; references as keys of a set; the hint for a KeePassXC UUID without hyphens;
 - `tests/binding.rs`: rows K1 to K4 of prototype 5: each of its 13 bound fields changed alone asks again, and so do the method, slot, purpose and emergency mark; a remapped slot; `sudo` bound apart; no `local` slot as an item, also from JSON; a default field is the same item; every part of a certificate identity and a ticket; identity kinds and peers; text moved between fields, lists and empty values; a round trip through JSON. `src/binding/tests.rs` has row K6, the control: leaving one field out of the digest hides a change to that field only, and a fixed digest, computed apart from Rust, keeps the encoding from drifting;
 - `tests/local_state.rs`: local state: every part round-trips and matches the committed fixture; an empty state; a newer format is neither read nor overwritten; damaged, truncated, nested, oversized and hand-edited states are refused; a field that could hold a value is refused at every depth; one state per workspace and location; a save never overwrites a change; stops survive a restart; a locked keychain is unreadable, never empty;
-- `tests/logins.rs`: rows M1 to M29, W1 and K1 in context of prototype 5 on the `logins` fixture (prototype 5's workspace in schema v0, with alice and bob in `tests/support/`), and the caller rules: `sudo` refused for every caller, web entries refused, `WinBox` never gets a password, callers other than a person never confirm and never use a local default, stops for every caller across a restart, permits that are stale, of another ticket or of another chooser, a `sudo` sink that never sees a login value, nothing read before `Ready`, typed passwords per connection and account, cleared on disconnect, lock and idle time, untrusted user names cut and flagged; `tests/emergency_rules.rs`: rows E1, E2, E4 and E5, a mark remembered locally, and a marked entry refused before its vault is asked; `src/logins/tests.rs`: E3 and E6, with an approved plan;
+- `tests/logins.rs`: rows M1 to M29, W1 and K1 in context of prototype 5 on the `logins` fixture (prototype 5's workspace in schema v0, with alice and bob in `tests/support/`), and the caller rules: `sudo` refused for every caller, web entries refused, `WinBox` never gets a password, callers other than a person never confirm and never use a local default, stops for every caller across a restart, permits that are stale, of another ticket or of another chooser, a `sudo` sink that never sees a login value, nothing read before `Ready`, typed passwords per connection and account, cleared on disconnect, lock and idle time, untrusted user names cut and flagged; `tests/emergency_rules.rs`: rows E1, E2, E4 and E5, a mark remembered locally, and a marked entry refused before its vault is asked; `src/logins/tests.rs`: E3 and E6, with an approved plan; `tests/emergency.rs`: rows E7 to E12 on copies of the fixture, limits after a pull without calling `observe`, marks saved before any choice, a removed resource, a personal login kept by slot and by key, the record of an emergency use, and a state of another workspace or one that cannot be read;
 - `tests/write.rs`: every rule of writing and deleting notes: versions and conflicts, new folders, links, hard links and sockets on the path, paths outside the notes, read-only workspaces and `.leyline` files, read-only and locked notes, new folders with similar names, the size checked before secrets, secrets, sizes and text that is not UTF-8, CR LF and byte order marks, permissions, Unicode names, a git working tree, suggested names, two writers with one version, and a write that fails because the process may not write more (`ulimit -f`, as when the disk is full);
 - `src/write/tests.rs`: races, with hooks between the steps of a write: a change, a link or a removal just before the note is put in place, with and without an exchange, a third change during the exchange back, an exchange back that fails (the text was written), and changes while a note is deleted;
 - `tests/trash.rs`: the checks before and after a move to the Trash, with a rename standing in for the shell's move and a Trash that cannot be read: a renamed workspace folder, a change in place before or after the move (put back), a note replaced by a rename and a new file at the note's path (left in the Trash), a note that was not moved, protected notes, links, objects and a merge in progress;

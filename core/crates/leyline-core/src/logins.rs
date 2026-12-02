@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use crate::binding::{
     Binding, Credential, Peer, Purpose, TargetIdentity, VaultItem, WorkspacePlace,
 };
+use crate::emergency::{EmergencyUse, Observed};
 use crate::local::{AccessKey, EmergencyAccount, KeySlot, LocalLogin, LocalState, MethodMapping};
 use crate::model::{Id, KeyRef, Login, LoginMethod, Protocol, SecretRef};
 use crate::resolve::{Level, Resolved, ResolvedAccess, ResolvedResource};
@@ -359,6 +360,9 @@ pub enum RefusedReason {
     EmergencyNeverAutomatic,
     /// The program cannot take a password safely (`WinBox`).
     ProgramTakesNoPassword,
+    /// The workspace's emergency marks were not remembered for this
+    /// workspace and location before choosing.
+    NotObserved,
     /// The next step needs a person, and the caller is not one.
     NeedsPerson(PersonStep),
 }
@@ -387,6 +391,8 @@ pub struct ReadyAttempt {
     binding: Option<Binding>,
     access: AccessKey,
     connection: ConnectionId,
+    address: String,
+    generation: u64,
     person: bool,
     remember: bool,
     emergency: bool,
@@ -425,6 +431,12 @@ impl ReadyAttempt {
         self.connection
     }
 
+    /// The generation of the workspace load it was chosen in.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// Whether it is emergency access.
     #[must_use]
     pub fn emergency(&self) -> bool {
@@ -455,6 +467,9 @@ pub struct Request<'a> {
     pub target: &'a Target,
     /// The workspace as this computer opened it.
     pub place: &'a WorkspacePlace,
+    /// Proof that this computer remembered the workspace's emergency marks
+    /// before choosing (`crate::open_for_logins`).
+    pub observed: &'a Observed,
     /// Who asks.
     pub caller: Caller,
     /// Logging in, or `sudo`.
@@ -528,11 +543,17 @@ impl LoginChooser {
             access: access_id,
             target,
             place,
+            observed,
             ref caller,
             purpose,
             connection,
         } = *request;
         let person = caller.is_person();
+
+        // The emergency marks of this workspace must be remembered first.
+        if !observed.covers(place) {
+            return Next::Refused(RefusedReason::NotObserved);
+        }
 
         // 0. `sudo` passwords stay off.
         if purpose == Purpose::Sudo {
@@ -586,9 +607,8 @@ impl LoginChooser {
         };
 
         // 6. A former emergency login waits until a person chooses it again.
-        let account_marked = is_emergency_account(local, &resource.id, &login, &target.address);
-        if picked.is_none() && is_waiting_for_rechoice(local, &resource.id, &login, &target.address)
-        {
+        let account_marked = is_emergency_account(local, &resource.id, &login);
+        if picked.is_none() && is_waiting_for_rechoice(local, &resource.id, &login) {
             return picker(PickerReason::ChooseAgain, None);
         }
 
@@ -687,6 +707,8 @@ impl LoginChooser {
             None => typed_target(place, &key, target, &login.user, purpose, connection),
         };
         Next::Ready(ReadyAttempt {
+            address: target.address.clone(),
+            generation: observed.generation(),
             remember: picked.is_some_and(|p| p.remember),
             login,
             binding,
@@ -748,38 +770,47 @@ impl LoginChooser {
     /// stops the entry for every caller until a person acts; an accepted
     /// picked login is remembered if the person asked, and never for
     /// emergency access.
-    pub fn record(&self, local: &mut LocalState, attempt: ReadyAttempt, result: AttemptResult) {
-        match result {
-            AttemptResult::Rejected | AttemptResult::Unknown => local.stop(attempt.access),
-            AttemptResult::Accepted => {
-                local.clear_stop(&attempt.access);
-                let login = &attempt.login;
-                if attempt.person && login.origin == LoginOrigin::Picker {
-                    let resource = attempt.access.resource.clone();
-                    let address = attempt
-                        .binding
-                        .as_ref()
-                        .map_or(String::new(), |b| b.address.clone());
-                    local
-                        .emergency
-                        .needs_rechoice
-                        .retain(|account| !account_matches(account, &resource, login, &address));
-                    if attempt.remember
-                        && !attempt.emergency
-                        && let Some(mapping) = &login.mapping
-                    {
-                        local.remember(
-                            attempt.access.clone(),
-                            LocalLogin {
-                                user: login.user.clone(),
-                                mapping: mapping.clone(),
-                                slot: login.slot.clone(),
-                            },
-                        );
-                    }
-                }
+    ///
+    /// Returns the record of a use of emergency access that worked, for the
+    /// local log, with the reminder to change the password.
+    pub fn record(
+        &self,
+        local: &mut LocalState,
+        attempt: ReadyAttempt,
+        result: AttemptResult,
+    ) -> Option<EmergencyUse> {
+        if result != AttemptResult::Accepted {
+            local.stop(attempt.access);
+            return None;
+        }
+        local.clear_stop(&attempt.access);
+        let login = &attempt.login;
+        if attempt.person && matches!(login.origin, LoginOrigin::Picker | LoginOrigin::Manual) {
+            let resource = attempt.access.resource.clone();
+            local
+                .emergency
+                .needs_rechoice
+                .retain(|account| !account_matches(account, &resource, login));
+            if attempt.remember
+                && !attempt.emergency
+                && let Some(mapping) = &login.mapping
+            {
+                local.remember(
+                    attempt.access.clone(),
+                    LocalLogin {
+                        user: login.user.clone(),
+                        mapping: mapping.clone(),
+                        slot: login.slot.clone(),
+                    },
+                );
             }
         }
+        attempt.emergency.then(|| EmergencyUse {
+            access: attempt.access.clone(),
+            account: attempt.login.user.clone(),
+            address: attempt.address.clone(),
+            method: attempt.login.method,
+        })
     }
 
     #[cfg(feature = "vault")]
@@ -966,61 +997,50 @@ fn item_ready(vaults: &dyn VaultView, item: &VaultItem) -> Result<Option<String>
 
 /// Whether `account` is `login` on `resource`: the same user name, and the
 /// same credential or the same slot (decided on 2026-12-02: either keeps
-/// the limits).
-fn account_matches(
-    account: &EmergencyAccount,
-    resource: &Id,
-    login: &UsableLogin,
-    address: &str,
-) -> bool {
-    if account.resource != *resource || account.user != login.user {
+/// the limits). An account recorded without a user name (a shared login
+/// that takes the vault item's) is recognised by its credential or slot.
+fn account_matches(account: &EmergencyAccount, resource: &Id, login: &UsableLogin) -> bool {
+    if account.resource != *resource || (!account.user.is_empty() && account.user != login.user) {
         return false;
     }
     let same_credential = account.credential.is_some()
-        && account.credential == login.credential(address).map(strip_service);
+        && account.credential == login.mapping.as_ref().map(recognised);
     let same_slot = account.slot.is_some() && account.slot == login.slot;
     same_credential || same_slot
 }
 
-/// A ticket is recognised by its principal and cache; the service follows
-/// the address.
-fn strip_service(credential: Credential) -> Credential {
-    match credential {
-        Credential::Ticket {
-            principal, cache, ..
-        } => Credential::Ticket {
-            principal,
-            cache,
+/// What recognises an account's secret, key, certificate or ticket. A
+/// ticket is recognised by its principal and cache; its service follows
+/// the address, so it is left empty.
+pub(crate) fn recognised(mapping: &MethodMapping) -> Credential {
+    match mapping {
+        MethodMapping::Password { item } => Credential::Vault { item: item.clone() },
+        MethodMapping::Key { fingerprint } => Credential::Key {
+            fingerprint: fingerprint.clone(),
+        },
+        MethodMapping::Certificate { identity } => Credential::Certificate(identity.clone()),
+        MethodMapping::Kerberos { principal, cache } => Credential::Ticket {
+            principal: principal.clone(),
+            cache: cache.clone(),
             service: String::new(),
         },
-        other => other,
     }
 }
 
-fn is_emergency_account(
-    local: &LocalState,
-    resource: &Id,
-    login: &UsableLogin,
-    address: &str,
-) -> bool {
+fn is_emergency_account(local: &LocalState, resource: &Id, login: &UsableLogin) -> bool {
     local
         .emergency
         .accounts
         .iter()
-        .any(|account| account_matches(account, resource, login, address))
+        .any(|account| account_matches(account, resource, login))
 }
 
-fn is_waiting_for_rechoice(
-    local: &LocalState,
-    resource: &Id,
-    login: &UsableLogin,
-    address: &str,
-) -> bool {
+fn is_waiting_for_rechoice(local: &LocalState, resource: &Id, login: &UsableLogin) -> bool {
     local
         .emergency
         .needs_rechoice
         .iter()
-        .any(|account| account_matches(account, resource, login, address))
+        .any(|account| account_matches(account, resource, login))
 }
 
 /// The target of a typed password: its connection and everything about
@@ -1126,12 +1146,10 @@ impl LoginChooser {
     }
 
     /// Turns a ready attempt into a single-use permit for its exact target
-    /// and this state of the workspace, and a ticket to record its result.
-    pub fn issue(
-        &mut self,
-        attempt: ReadyAttempt,
-        generation: u64,
-    ) -> (leyline_sealed::Permit, AttemptTicket) {
+    /// and the generation of the workspace it was chosen in, and a ticket to
+    /// record its result.
+    pub fn issue(&mut self, attempt: ReadyAttempt) -> (leyline_sealed::Permit, AttemptTicket) {
+        let generation = attempt.generation;
         let target = permit_target(&attempt.target, generation);
         let permit = self.issuer.issue(target);
         let ticket = AttemptTicket {
@@ -1209,7 +1227,7 @@ impl LoginChooser {
         ticket: AttemptTicket,
         receipt: leyline_sealed::Receipt,
         result: AttemptResult,
-    ) -> Result<(), leyline_sealed::Receipt> {
+    ) -> Result<Option<EmergencyUse>, leyline_sealed::Receipt> {
         if receipt.permit() != ticket.permit {
             return Err(receipt);
         }
@@ -1219,8 +1237,7 @@ impl LoginChooser {
         } else {
             AttemptResult::Rejected
         };
-        self.record(local, ticket.attempt, result);
-        Ok(())
+        Ok(self.record(local, ticket.attempt, result))
     }
 
     /// Records the result of an attempt that sends no value from Leyline,
@@ -1237,7 +1254,7 @@ impl LoginChooser {
         permit: leyline_sealed::Permit,
         ticket: AttemptTicket,
         result: AttemptResult,
-    ) -> Result<(), leyline_sealed::Permit> {
+    ) -> Result<Option<EmergencyUse>, leyline_sealed::Permit> {
         let sends_value = matches!(
             ticket.attempt.login.mapping,
             None | Some(MethodMapping::Password { .. })
@@ -1246,8 +1263,7 @@ impl LoginChooser {
             return Err(permit);
         }
         self.issuer.withdraw(permit);
-        self.record(local, ticket.attempt, result);
-        Ok(())
+        Ok(self.record(local, ticket.attempt, result))
     }
 
     /// Permits issued and not yet settled or withdrawn.

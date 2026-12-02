@@ -118,8 +118,9 @@ linked into the app.
 | `winnow` | 1.0.5 | MIT |
 | `zmij` | 1.0.23 | MIT |
 
-`deny.toml` allows MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, MPL-2.0
-and Unicode-3.0, and checks every feature. Unicode-3.0 is a permissive
+`deny.toml` allows MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception and
+Unicode-3.0 for every crate, and MPL-2.0 only for the nine UniFFI crates at
+version 0.33.0, as exceptions. It checks every feature. Unicode-3.0 is a permissive
 licence for the Unicode data tables in `unicode-ident` and
 `unicode-normalization`.
 

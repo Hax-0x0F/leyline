@@ -21,11 +21,24 @@ allow = [
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
   "MIT",
-  # UniFFI (leyline-ffi). MPL-2.0 is compatible with GPL-3.0-or-later through
-  # its section 3.3, because the UniFFI crates carry no "Incompatible With
-  # Secondary Licenses" notice. See DEPENDENCIES.md.
-  "MPL-2.0",
   "Unicode-3.0",
+]
+# MPL-2.0 is compatible with GPL-3.0-or-later through its section 3.3 only
+# when the code does not carry the notice "Incompatible With Secondary
+# Licenses" (Exhibit B), which cargo-deny cannot see. So it is allowed crate
+# by crate, for an exact version that was read, never for every crate. These
+# are the UniFFI crates of leyline-ffi (DEPENDENCIES.md, UniFFI). A new
+# version or crate needs its own check and entry.
+exceptions = [
+  { crate = "uniffi@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_bindgen@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_core@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_internal_macros@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_macros@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_meta@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_parse_rs@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_pipeline@0.33.0", allow = ["MPL-2.0"] },
+  { crate = "uniffi_udl@0.33.0", allow = ["MPL-2.0"] },
 ]
 
 [licenses.private]

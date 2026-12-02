@@ -10,3 +10,5 @@ skip = .git,handoff,target,build,.build,dist,*.lock,*.xcstrings,leyline_ffi.swif
 # reads them. Changing guest.sh to avoid the word would change the guest's
 # build id, which describes the image that was tested.
 ignore-regex = Cap\(Inh\|Prm
+# inout: a Swift keyword (an in-out parameter), not a typo of "input".
+ignore-words-list = inout

@@ -1,0 +1,7 @@
+// libghostty-vt, built by scripts/build-vt.sh as a static library. The
+// targets that use it pass its include and library folders (Package.swift).
+module CGhosttyVT [system] {
+    header "shim.h"
+    link "ghostty-vt"
+    export *
+}

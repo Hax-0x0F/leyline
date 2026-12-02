@@ -57,6 +57,7 @@ fi
 step "macOS shell"
 if [ "$(uname -s)" = Darwin ] && command -v swift >/dev/null 2>&1; then
   platform/macos/scripts/build-core.sh
+  platform/macos/scripts/build-vt.sh
   (
     cd platform/macos
     swift build

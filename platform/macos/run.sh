@@ -26,6 +26,7 @@ while [ $# -gt 0 ]; do
 done
 
 scripts/build-core.sh
+scripts/build-vt.sh
 swift build -c "$config"
 bin="$(swift build -c "$config" --show-bin-path)"
 
@@ -45,6 +46,8 @@ cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
 cp -R "$bin/Leyline_Leyline.bundle" "$app/Contents/Resources/"
 # The synthetic example workspace, offered when no workspace is open.
 cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Workspace"
+# Licence notices of the terminal library and what is linked into it.
+cp -R "$here/.build/ghostty-vt/licenses" "$app/Contents/Resources/Licenses"
 
 debug_keys=""
 if [ "$config" = debug ]; then

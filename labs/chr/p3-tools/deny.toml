@@ -1,0 +1,30 @@
+# cargo-deny settings for the test tools of prototype 3, step 5. They are
+# test code, not part of Leyline, but they run in the lab's guest, so their
+# licences must still be compatible with GPL-3.0-or-later (ADR 0014). Run:
+#   cargo-deny --locked check licenses bans sources advisories
+
+[graph]
+targets = ["x86_64-unknown-linux-musl", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+
+[licenses]
+confidence-threshold = 0.93
+# Each one is a permissive licence that GPL-3.0-or-later can include.
+allow = [
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

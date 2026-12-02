@@ -1,0 +1,165 @@
+adler2 2.0.1	0BSD OR MIT OR Apache-2.0	fake-vault
+aead 0.6.1	MIT OR Apache-2.0	trap
+aes 0.9.4	MIT OR Apache-2.0	trap,fake-vault
+aes-gcm 0.11.1	Apache-2.0 OR MIT	trap
+argon2 0.6.0	MIT OR Apache-2.0	trap
+arrayvec 0.7.9	MIT OR Apache-2.0	fake-vault
+autocfg 1.5.1	Apache-2.0 OR MIT	build only
+base16ct 1.0.0	Apache-2.0 OR MIT	trap
+base64 0.22.1	MIT OR Apache-2.0	fake-vault
+base64 0.23.1	MIT OR Apache-2.0	fake-vault
+base64ct 1.8.3	Apache-2.0 OR MIT	trap
+bcrypt-pbkdf 0.11.0	MIT OR Apache-2.0	trap
+bitflags 2.13.2	MIT OR Apache-2.0	trap
+blake2 0.11.0	MIT OR Apache-2.0	trap
+blake2b_simd 1.0.5	MIT	fake-vault
+block-buffer 0.12.1	MIT OR Apache-2.0	trap,fake-vault
+block-modes 0.9.1	MIT OR Apache-2.0	fake-vault
+block-padding 0.4.2	MIT OR Apache-2.0	trap,fake-vault
+blowfish 0.10.0	MIT OR Apache-2.0	trap
+byteorder 1.5.1	Unlicense OR MIT	trap,fake-vault
+bytes 1.12.2	MIT	trap
+cbc 0.2.1	MIT OR Apache-2.0	trap,fake-vault
+cc 1.12.0	MIT OR Apache-2.0	build only
+cfg-if 1.0.5	MIT OR Apache-2.0	trap,fake-vault
+cfg_aliases 0.2.2	MIT	build only
+chacha20 0.10.2	MIT OR Apache-2.0	trap,fake-vault
+chrono 0.4.45	MIT OR Apache-2.0	fake-vault
+cipher 0.5.2	MIT OR Apache-2.0	trap,fake-vault
+cmov 0.5.4	Apache-2.0 OR MIT	trap,fake-vault
+const-oid 0.10.3	Apache-2.0 OR MIT	trap,fake-vault
+constant_time_eq 0.4.2	CC0-1.0 OR MIT-0 OR Apache-2.0	fake-vault
+cpubits 0.1.1	MIT OR Apache-2.0	trap,fake-vault
+cpufeatures 0.3.1	MIT OR Apache-2.0	trap,fake-vault
+crc32fast 1.5.6	MIT OR Apache-2.0	fake-vault
+crossbeam-utils 0.8.23	MIT OR Apache-2.0	fake-vault
+crypto-bigint 0.7.11	Apache-2.0 OR MIT	trap
+crypto-common 0.2.2	MIT OR Apache-2.0	trap,fake-vault
+ctr 0.10.1	MIT OR Apache-2.0	trap
+ctutils 0.4.8	Apache-2.0 OR MIT	trap,fake-vault
+curve25519-dalek 5.1.0	BSD-3-Clause	trap
+curve25519-dalek-derive 0.1.1	MIT/Apache-2.0	build only
+data-encoding 2.11.1	MIT	trap
+delegate 0.13.5	MIT OR Apache-2.0	build only
+der 0.8.3	Apache-2.0 OR MIT	trap
+deranged 0.5.9	MIT OR Apache-2.0	trap
+digest 0.11.3	MIT OR Apache-2.0	trap,fake-vault
+ecdsa 0.17.0	Apache-2.0 OR MIT	trap
+ed25519 3.0.0	Apache-2.0 OR MIT	trap
+ed25519-dalek 3.0.0	BSD-3-Clause	trap
+elliptic-curve 0.14.3	Apache-2.0 OR MIT	trap
+enum_dispatch 0.3.13	MIT OR Apache-2.0	build only
+equivalent 1.0.3	Apache-2.0 OR MIT	fake-vault
+ff 0.14.0	MIT/Apache-2.0	trap
+find-msvc-tools 0.1.16	MIT OR Apache-2.0	build only
+flate2 1.1.11	MIT OR Apache-2.0	fake-vault
+futures 0.3.34	MIT OR Apache-2.0	trap
+futures-channel 0.3.34	MIT OR Apache-2.0	trap
+futures-core 0.3.34	MIT OR Apache-2.0	trap
+futures-executor 0.3.34	MIT OR Apache-2.0	trap
+futures-io 0.3.34	MIT OR Apache-2.0	trap
+futures-macro 0.3.34	MIT OR Apache-2.0	build only
+futures-sink 0.3.34	MIT OR Apache-2.0	trap
+futures-task 0.3.34	MIT OR Apache-2.0	trap
+futures-util 0.3.34	MIT OR Apache-2.0	trap
+getrandom 0.2.17	MIT OR Apache-2.0	trap
+getrandom 0.4.3	MIT OR Apache-2.0	trap,fake-vault
+ghash 0.6.0	Apache-2.0 OR MIT	trap
+group 0.14.0	MIT/Apache-2.0	trap
+hashbrown 0.17.2	MIT OR Apache-2.0	fake-vault
+hex 0.4.3	MIT OR Apache-2.0	trap,fake-vault
+hex-literal 1.1.0	MIT OR Apache-2.0	trap,fake-vault
+hkdf 0.13.0	MIT OR Apache-2.0	trap
+hmac 0.13.0	MIT OR Apache-2.0	trap,fake-vault
+hybrid-array 0.4.15	MIT OR Apache-2.0	trap,fake-vault
+iana-time-zone 0.1.65	MIT OR Apache-2.0	fake-vault
+indexmap 2.14.2	Apache-2.0 OR MIT	fake-vault
+inout 0.2.6	MIT OR Apache-2.0	trap,fake-vault	# codespell:ignore inout (a crate name)
+keccak 0.2.2	Apache-2.0 OR MIT	trap
+keepass 0.18.5	MIT	fake-vault
+kem 0.3.0	Apache-2.0 OR MIT	trap
+libc 0.2.191	MIT OR Apache-2.0	trap,fake-vault
+log 0.4.35	MIT OR Apache-2.0	trap
+md5 0.8.1	Apache-2.0 OR MIT	trap
+memchr 2.8.3	Unlicense OR MIT	trap,fake-vault
+miniz_oxide 0.9.1	MIT OR Zlib OR Apache-2.0	fake-vault
+mio 1.2.5	MIT	trap
+ml-kem 0.3.4	Apache-2.0 OR MIT	trap
+module-lattice 0.2.4	Apache-2.0 OR MIT	trap
+nix 0.31.4	MIT	trap
+num-bigint 0.5.1	MIT OR Apache-2.0	trap
+num-conv 0.2.2	MIT OR Apache-2.0	trap
+num-integer 0.1.47	MIT OR Apache-2.0	trap
+num-traits 0.2.19	MIT OR Apache-2.0	trap,fake-vault
+once_cell 1.21.4	MIT OR Apache-2.0	trap
+p256 0.14.0	Apache-2.0 OR MIT	trap
+p384 0.14.0	Apache-2.0 OR MIT	trap
+p521 0.14.0	Apache-2.0 OR MIT	trap
+pbkdf2 0.13.0	MIT OR Apache-2.0	trap
+pem-rfc7468 1.0.0	Apache-2.0 OR MIT	trap
+pin-project-lite 0.2.18	Apache-2.0 OR MIT	trap
+pkcs5 0.8.1	Apache-2.0 OR MIT	trap
+pkcs8 0.11.0	Apache-2.0 OR MIT	trap
+poly1305 0.9.1	Apache-2.0 OR MIT	trap
+polyval 0.7.3	Apache-2.0 OR MIT	trap
+powerfmt 0.2.1	MIT OR Apache-2.0	trap
+primefield 0.14.0	Apache-2.0 OR MIT	trap
+primeorder 0.14.0	Apache-2.0 OR MIT	trap
+proc-macro2 1.0.107	MIT OR Apache-2.0	build only
+quick-xml 0.42.0	MIT	fake-vault
+quote 1.0.47	MIT OR Apache-2.0	build only
+rand 0.10.4	MIT OR Apache-2.0	trap
+rand_core 0.10.1	MIT OR Apache-2.0	trap
+rcgen 0.14.10	MIT OR Apache-2.0	trap
+rfc6979 0.6.0	Apache-2.0 OR MIT	trap
+ring 0.17.14	Apache-2.0 AND ISC	trap
+russh 0.65.4	Apache-2.0	trap
+russh-cryptovec 0.62.0	Apache-2.0	trap
+russh-util 0.52.0	Apache-2.0	trap
+rust-argon2 3.0.0	MIT/Apache-2.0	fake-vault
+rustc_version 0.4.1	MIT OR Apache-2.0	build only
+rustls 0.23.46	Apache-2.0 OR ISC OR MIT	trap
+rustls-pki-types 1.16.0	MIT OR Apache-2.0	trap
+rustls-webpki 0.103.17	ISC	trap
+salsa20 0.11.0	MIT OR Apache-2.0	trap,fake-vault
+scrypt 0.12.0	MIT OR Apache-2.0	trap
+sec1 0.8.1	Apache-2.0 OR MIT	trap
+secrecy 0.10.3	Apache-2.0 OR MIT	fake-vault
+semver 1.0.28	MIT OR Apache-2.0	build only
+serde 1.0.229	MIT OR Apache-2.0	fake-vault
+serde_core 1.0.229	MIT OR Apache-2.0	fake-vault
+serde_derive 1.0.229	MIT OR Apache-2.0	build only
+sha1 0.11.0	MIT OR Apache-2.0	trap
+sha2 0.11.3	MIT OR Apache-2.0	trap,fake-vault
+sha3 0.12.0	MIT OR Apache-2.0	trap
+shake 0.1.0	MIT OR Apache-2.0	trap
+shlex 2.0.1	MIT OR Apache-2.0	build only
+signature 3.0.0	Apache-2.0 OR MIT	trap
+simd-adler32 0.3.10	MIT	fake-vault
+slab 0.4.12	MIT	trap
+socket2 0.6.5	MIT OR Apache-2.0	trap
+spki 0.8.1	Apache-2.0 OR MIT	trap
+sponge-cursor 0.1.0	MIT OR Apache-2.0	trap
+ssh-cipher 0.3.0	Apache-2.0 OR MIT	trap
+ssh-encoding 0.3.0	Apache-2.0 OR MIT	trap
+ssh-key 0.7.0-rc.12	Apache-2.0 OR MIT	trap
+subtle 2.6.1	BSD-3-Clause	trap
+syn 2.0.119	MIT OR Apache-2.0	build only
+syn 3.0.10	MIT OR Apache-2.0	build only
+thiserror 2.0.21	MIT OR Apache-2.0	trap,fake-vault
+thiserror-impl 2.0.21	MIT OR Apache-2.0	build only
+time 0.3.55	MIT OR Apache-2.0	trap
+time-core 0.1.9	MIT OR Apache-2.0	trap
+tokio 1.54.1	MIT	trap
+tokio-macros 2.7.2	MIT	build only
+tokio-rustls 0.26.6	MIT OR Apache-2.0	trap
+twofish 0.8.0	MIT OR Apache-2.0	fake-vault
+typenum 1.20.1	MIT OR Apache-2.0	trap,fake-vault
+unicode-ident 1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	build only
+universal-hash 0.6.1	MIT OR Apache-2.0	trap
+untrusted 0.9.0	ISC	trap
+uuid 1.29.3	Apache-2.0 OR MIT	fake-vault
+wnaf 0.14.1	Apache-2.0 OR MIT	trap
+yasna 0.6.0	MIT OR Apache-2.0	trap
+zeroize 1.9.2	Apache-2.0 OR MIT	trap,fake-vault
+zeroize_derive 1.5.0	Apache-2.0 OR MIT	build only

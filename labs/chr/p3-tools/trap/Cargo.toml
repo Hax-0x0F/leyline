@@ -1,0 +1,22 @@
+[package]
+name = "leyline-trap"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The SSH and HTTPS trap of prototype 3, step 5. Test code, not part of Leyline."
+
+[dependencies]
+data-encoding = "=2.11.1"
+rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "crypto"] }
+ring = "=0.17.14"
+russh = { version = "=0.65.4", default-features = false, features = ["ring"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+tokio = { version = "=1.54.1", features = ["rt", "net", "io-util", "time", "macros", "sync"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
+zeroize = "=1.9.2"
+# Not used directly: this turns every log macro in the dependencies into
+# nothing, so no library can log a value that a client sent.
+log = { version = "=0.4.35", features = ["max_level_off", "release_max_level_off"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "=0.2.191"

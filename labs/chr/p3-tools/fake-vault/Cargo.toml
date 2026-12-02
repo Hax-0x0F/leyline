@@ -1,0 +1,13 @@
+[package]
+name = "leyline-fake-vault"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The fake vault and stand-in reader of prototype 3, step 5. Test code, not part of Leyline."
+
+[dependencies]
+# Without `serialization`, which would dump protected values.
+getrandom = "=0.4.3"
+keepass = { version = "=0.18.5", default-features = false, features = ["save_kdbx4"] }
+uuid = "=1.29.3"
+zeroize = "=1.9.2"

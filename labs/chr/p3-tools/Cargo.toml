@@ -1,0 +1,9 @@
+# Test tools of prototype 3, step 5. They are not part of Leyline. See README.md.
+[workspace]
+members = ["trap", "fake-vault"]
+resolver = "3"
+
+[profile.release]
+debug = false
+strip = true
+codegen-units = 1

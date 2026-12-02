@@ -287,6 +287,111 @@ class StopTest(Base):
         return command[1 : command.index("--")]
 
 
+class AnswerTest(Base):
+    def answers(self, events, prompt):
+        return [e for e in events if e["event"] == "answer" and e["prompt"] == prompt]
+
+    def test_default_choice_no_needs_down_then_enter(self):
+        steps = self.steps({"id": "trust", "steps": [*START[:1], {**TRUST, "keys": ["down", "enter"]}, START[2]]})
+        code, stdout, stderr = self.drive(steps, host="wrongdefault")
+        self.assertEqual(code, 0, stdout + stderr)
+        self.assert_clean()
+
+    def test_enter_alone_takes_the_wrong_default(self):
+        code, _, _ = self.drive(self.steps({"id": "trust", "steps": START}), host="wrongdefault")
+        self.assertEqual(code, 3)
+        stop = self.stopped(self.results()[1])[0]
+        self.assertIn("timeout", stop["reason"])
+        self.assertIn("Exited.", "\n".join(stop["screen"]))
+
+    def test_keys_wait_for_a_quiet_screen(self):
+        code, stdout, stderr = self.drive(self.steps({"id": "trust", "steps": START}), host="deafhost")
+        self.assertEqual(code, 0, stdout + stderr)
+
+    def test_keys_sent_at_once_are_lost_and_the_stop_shows_the_screen(self):
+        steps = self.steps({"id": "trust", "steps": [START[0], {**TRUST, "quiet": 0, "timeout": 5}]})
+        code, _, _ = self.drive(steps, host="deafhost")
+        self.assertEqual(code, 3)
+        md, events = self.results()
+        stop = self.stopped(events)[0]
+        self.assertIn("claude-trust to close after the answer", stop["reason"])
+        self.assertEqual(stop["prompts"], ["claude-trust"])
+        self.assertIn("Do you trust the files in this folder?", "\n".join(stop["screen"]))
+        self.assertIn("Last lines of the screen when it stopped", md)
+        self.assertIn("prompts on screen: `claude-trust`", md)
+        self.assert_clean()
+
+    def permission(self, text, **require):
+        return [
+            *START,
+            {"do": "type", "text": text},
+            {
+                "do": "answer",
+                "prompt": "claude-permission",
+                "keys": ["1"],
+                "because": "README, test 4: approve only that exact command",
+                "timeout": 10,
+                **require,
+            },
+            {"do": "expect", "text": "The probe ran.", "timeout": 10},
+        ]
+
+    def test_required_text_in_the_dialog_allows_the_answer(self):
+        for require in ({"require": driver_fake.PROBE}, {"require_regex": r"probe\.py\s+--id 7f3a\b"}):
+            with self.subTest(require=require):
+                if self.out.exists():
+                    for name in ("results.md", "results.jsonl"):
+                        (self.out / name).unlink()
+                    self.out.rmdir()
+                steps = self.steps({"id": "T4", "steps": self.permission("Run the probe.", **require)})
+                code, stdout, stderr = self.drive(steps)
+                self.assertEqual(code, 0, stdout + stderr)
+                self.assertEqual(len(self.answers(self.results()[1], "claude-permission")), 1)
+
+    def test_required_text_only_outside_the_dialog_presses_nothing(self):
+        steps = self.steps({"id": "T4", "steps": self.permission("Run another probe.", require=driver_fake.PROBE)})
+        code, _, _ = self.drive(steps)
+        self.assertEqual(code, 3)
+        md, events = self.results()
+        stop = self.stopped(events)[0]
+        self.assertIn("required text is not shown in prompt claude-permission; nothing pressed", stop["reason"])
+        self.assertFalse(self.answers(events, "claude-permission"))
+        screen = "\n".join(stop["screen"])
+        self.assertIn(driver_fake.OTHER_PROBE, screen)
+        self.assertIn(f"I will run: {driver_fake.PROBE}", screen)  # the echo above the box does not count
+        self.assertNotIn("key received", screen)
+        self.assertNotIn("key received", md)
+        self.assert_clean()
+
+    def test_required_text_without_a_dialog_border_presses_nothing(self):
+        steps = self.steps({"id": "T4", "steps": self.permission("Run the tool.", require="Run the tool.")})
+        code, _, _ = self.drive(steps)
+        self.assertEqual(code, 3)
+        _, events = self.results()
+        self.assertIn("no border found around prompt claude-permission", self.stopped(events)[0]["reason"])
+        self.assertFalse(self.answers(events, "claude-permission"))
+
+    def test_expect_timeout_records_the_last_lines_of_the_screen(self):
+        steps = self.steps(
+            {
+                "id": "shell",
+                "steps": [
+                    {"do": "type", "text": "show-secrets"},
+                    {"do": "expect", "text": "never shown", "timeout": 2},
+                ],
+            }
+        )
+        code, _, _ = self.drive(steps)
+        self.assertEqual(code, 3)
+        md, events = self.results()
+        stop = self.stopped(events)[0]
+        self.assertEqual(stop["prompts"], [])
+        self.assertLessEqual(len(stop["screen"]), driver.SCREEN_TAIL)
+        self.assertIn("end of secrets", "\n".join(stop["screen"]))
+        self.assertIn("Last lines of the screen when it stopped", md)
+        self.assert_clean()
+
+
 class ArgumentTest(Base):
     def steps_file(self):
         return self.steps({"id": "S1", "steps": [{"do": "type", "text": "exit"}, {"do": "expect_exit"}]})
@@ -357,6 +462,14 @@ class StepFileTest(Base):
             {"do": "expect", "text": "x", "regex": "y"},
             {"do": "wait", "seconds": 99999},
             {"do": "key", "key": "ctrl-d", "repeat": 0},
+            {**TRUST, "quiet": 11},
+            {**TRUST, "quiet": -1},
+            {**TRUST, "require": ""},
+            {**TRUST, "require": "two\nlines"},
+            {**TRUST, "require": 3},
+            {**TRUST, "require_regex": "("},
+            {**TRUST, "require_regex": ""},
+            {**TRUST, "require": "x", "require_regex": "x"},
         ]
         for step in bad:
             with self.subTest(step=step):
@@ -373,6 +486,9 @@ class StepFileTest(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("answers lab with ['1', 'enter']", proc.stdout)
         self.assertEqual(self.check(step, prompts=[{"name": "menu", "regex": "x"}]).returncode, 2)
+        for extra in ({"quiet": 0, "require": "python3 probe.py"}, {"quiet": 3, "require_regex": r"probe\.py"}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.check({**step, **extra}, prompts=[{"name": "lab", "regex": "x"}]).returncode, 0)
 
 
 class ScreenTest(unittest.TestCase):

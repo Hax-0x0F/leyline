@@ -47,10 +47,14 @@ from pathlib import Path
 
 ROWS, COLS = 50, 160
 HISTORY = 5000
+QUIET = 1.5  # seconds of a quiet screen before an answer's keys
+SCREEN_TAIL = 20  # lines of the screen kept in a stop event
 
-# Prompts that the driver recognises by itself. The Claude Code texts are
-# guesses, unverified against a session: a step file can add its own patterns.
-# A fallback pattern counts only when no other pattern matches.
+# Prompts that the driver recognises by itself. claude-trust matched the real
+# trust dialog of Claude Code v2.1.334 on 2026-12-02; claude-permission is
+# still a guess, because no permission dialog appeared in those runs. A step
+# file can add its own patterns. A fallback pattern counts only when no other
+# pattern matches.
 BUILTIN_PROMPTS = [
     {"name": "ssh-host-key", "regex": r"Are you sure you want to continue connecting"},
     {"name": "password", "regex": r"(?im)\b(password|passphrase)\b[^\n]*:\s*$"},
@@ -88,6 +92,9 @@ CHECK_COMMAND = (
     '"${SSH_AUTH_SOCK+agent}" "$HOME" "$(hostname)" "$(uname -sr)"'
 )
 CHECK_REPLY = re.compile(r"lldrv\|(\d+)\|([^|\n]*)\|(admin|standard)\|(agent)?\|([^|\n]*)\|([^|\n]*)\|([^|\r\n]*)")
+# The border of a dialog that a TUI draws: a box corner or a horizontal rule.
+BORDER_TOP = re.compile(r"^\s*([╭┌]|[─━═]{10,}\s*$|-{10,}\s*$)")
+BORDER_END = re.compile(r"^\s*([╰└]|[─━═]{10,}\s*$|-{10,}\s*$)")
 ANSI = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_])")
 
 
@@ -97,6 +104,7 @@ class Stop(Exception):
     def __init__(self, reason, status="INCONCLUSIVE", lines=()):
         super().__init__(reason)
         self.reason, self.status, self.lines = reason, status, list(lines)
+        self.prompts, self.screen = [], []
 
 
 class StepError(ValueError):
@@ -426,7 +434,7 @@ STEP_FIELDS = {
     "type": ({"text"}, {"enter"}),
     "key": ({"key"}, {"repeat"}),
     "expect": (set(), {"text", "regex", "timeout", "mark"}),
-    "answer": ({"prompt", "keys", "because"}, {"timeout"}),
+    "answer": ({"prompt", "keys", "because"}, {"timeout", "quiet", "require", "require_regex"}),
     "record": ({"name"}, {"history", "settle"}),
     "wait": ({"seconds"}, set()),
     "settle": (set(), {"seconds", "timeout"}),
@@ -535,6 +543,20 @@ def check_step(step, prompt_names):
         if not isinstance(step["because"], str) or len(step["because"].strip()) < 10:
             raise StepError("because must quote the written step that says to answer this prompt")
         number(step, "timeout", 60, 0.1, 3600)
+        number(step, "quiet", QUIET, 0, 10)
+        if "require" in step and "require_regex" in step:
+            raise StepError("an answer has require or require_regex, not both")
+        if "require" in step:
+            text = step["require"]
+            if not isinstance(text, str) or not 1 <= len(text) <= 2000 or not printable(text):
+                raise StepError("require must be 1 to 2000 printable characters")
+        if "require_regex" in step:
+            if not isinstance(step["require_regex"], str) or not step["require_regex"]:
+                raise StepError("require_regex must be a non-empty string")
+            try:
+                re.compile(step["require_regex"])
+            except re.error as exc:
+                raise StepError(f"require_regex: {exc}") from None
     elif kind == "record":
         if not NAME.match(str(step["name"])):
             raise StepError("bad record name")
@@ -807,6 +829,16 @@ class Driver:
             if not alive:
                 raise Stop(f"connection lost (ssh exit status {self.term.exit_status})")
 
+    def add_screen(self, stop):
+        """Keep the prompts on screen and the screen's last lines, so a person sees why."""
+        if stop.screen or stop.status != "INCONCLUSIVE":
+            return
+        rows = self.term.screen.text().splitlines()
+        while rows and not rows[-1].strip():
+            rows.pop()
+        stop.prompts = [p["name"] for p in self.visible_prompts()]
+        stop.screen = rows[-SCREEN_TAIL:]
+
     def do_expect(self, step, test):
         mark = self.term.screen.history_mark()
         pattern = re.compile(step["regex"] if "regex" in step else re.escape(step["text"]))
@@ -815,21 +847,61 @@ class Driver:
             text = "\n".join(self.term.screen.history_since(mark) + [self.term.screen.text()])
             return pattern.search(text)
 
-        self.until(seen, number(step, "timeout", 60, 0.1, 3600), f"expected text in step {step['do']}")
+        try:
+            self.until(seen, number(step, "timeout", 60, 0.1, 3600), f"expected text in step {step['do']}")
+        except Stop as stop:
+            self.add_screen(stop)
+            raise
         if "mark" in step:
             self.results.event("mark", test=test["id"], name=step["mark"])
+
+    def prompt_block(self, prompt):
+        """The lines of one dialog: from the box top or rule above the prompt's
+        line to the next box bottom or rule. None if there is no such border."""
+        rows = self.term.screen.text().splitlines()
+        anchor = next((i for i, row in enumerate(rows) if prompt["compiled"].search(row)), None)
+        if anchor is None:
+            return None
+        top = next((i for i in range(anchor, -1, -1) if BORDER_TOP.match(rows[i]) or BORDER_END.match(rows[i])), None)
+        if top is None or not BORDER_TOP.match(rows[top]):
+            return None  # no border, or the bottom of another box: no own top border
+        end = next((i for i in range(anchor + 1, len(rows)) if BORDER_END.match(rows[i])), len(rows))
+        return rows[top : end + 1]
 
     def do_answer(self, step, test):
         name = step["prompt"]
         self.allowed = name
         try:
             timeout = number(step, "timeout", 60, 0.1, 3600)
-            self.until(lambda: any(p["name"] == name for p in self.visible_prompts()), timeout, f"prompt {name}")
+            quiet = number(step, "quiet", QUIET, 0, 10)
+
+            def shown():
+                return next((p for p in self.visible_prompts() if p["name"] == name), None)
+
+            self.until(shown, timeout, f"prompt {name}")
+            # A full-screen program may still draw, or not read input yet: keys
+            # sent at once were lost in the first real runs.
+            if quiet:
+                self.until(lambda: time.monotonic() - self.term.changed >= quiet, timeout, f"prompt {name} to be quiet")
+            prompt = shown()
+            if prompt is None:
+                raise Stop(f"prompt {name} closed before the answer; nothing pressed")
+            if "require" in step or "require_regex" in step:
+                block = self.prompt_block(prompt)
+                if block is None:
+                    raise Stop(f"no border found around prompt {name}, so its text cannot be checked; nothing pressed")
+                text = "\n".join(block)
+                found = step["require"] in text if "require" in step else re.search(step["require_regex"], text)
+                if not found:
+                    raise Stop(f"the required text is not shown in prompt {name}; nothing pressed")
             self.results.event("answer", test=test["id"], prompt=name, because=step["because"])
             for key in step["keys"]:
                 self.term.write(KEYS.get(key, key))
                 self.pause(0.15)
             self.until(lambda: not self.visible_prompts(), timeout, f"prompt {name} to close after the answer")
+        except Stop as stop:
+            self.add_screen(stop)
+            raise
         finally:
             self.allowed = None
 
@@ -919,7 +991,14 @@ def run(steps, command, out, consent, literals=(), dest="", rows=ROWS, cols=COLS
                     target["status"], target["reason"] = "INCONCLUSIVE", stop.reason
                     for test in tests[tests.index(target) + 1 :]:
                         test["reason"] = "not run: an earlier test stopped"
-                results.event("stop", test=target["id"] if target else "", reason=stop.reason, lines=stop.lines)
+                results.event(
+                    "stop",
+                    test=target["id"] if target else "",
+                    reason=stop.reason,
+                    lines=stop.lines,
+                    prompts=stop.prompts,
+                    screen=stop.screen,
+                )
     except Stop as stop:  # a signal outside a test
         for test in tests:
             if test["status"] == "NOT RUN":
@@ -981,6 +1060,12 @@ def markdown(header, tests, events):
             lines.append(f"- stopped at {event['time']}: {event.get('reason', '')}")
             for line in event.get("lines", []):
                 lines.append(f"  - prompt line: `{line.strip()}`")
+            if event.get("prompts"):
+                lines.append("  - prompts on screen: " + ", ".join(f"`{p}`" for p in event["prompts"]))
+            if event.get("screen"):
+                screen = "\n".join(event["screen"])
+                marker = fence(screen)
+                lines += ["", "Last lines of the screen when it stopped:", "", marker + "text", screen, marker, ""]
         elif event["event"] == "record":
             marker = fence(event["text"])
             lines += ["", f"### {event['test']}: {event['name']} ({event['time']})", "", marker + "text"]

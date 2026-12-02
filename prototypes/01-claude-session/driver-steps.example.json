@@ -20,9 +20,10 @@
         {
           "do": "answer",
           "prompt": "claude-trust",
-          "keys": ["enter"],
+          "keys": ["down", "enter"],
           "because": "README, Steps for macOS and Linux: read the trust dialog before you answer it",
-          "timeout": 60
+          "timeout": 60,
+          "note": "the default choice is No, exit; Yes is the second item. A folder trusted once is not asked again: then expect the session instead"
         },
         {"do": "settle", "seconds": 2},
         {"do": "type", "text": "/status"},
@@ -31,8 +32,8 @@
         {"do": "type", "text": "/mcp"},
         {"do": "record", "name": "mcp panel", "settle": 2},
         {"do": "key", "key": "esc"},
-        {"do": "key", "key": "ctrl-d", "note": "README, commands: exit with Ctrl-D"},
-        {"do": "settle", "seconds": 2},
+        {"do": "key", "key": "ctrl-d", "repeat": 2, "note": "README, commands: exit with Ctrl-D, pressed twice quickly"},
+        {"do": "expect", "regex": "REPLACE-WITH-THE-SHELL-PROMPT", "timeout": 20, "note": "text typed before Claude Code exits goes to Claude as a prompt"},
         {"do": "type", "text": "python3 lab.py verify \"$LAB\""},
         {"do": "record", "name": "verify", "settle": 3}
       ]

@@ -63,6 +63,9 @@ public struct SessionRecord: Equatable, Sendable {
     public enum Method: String, Sendable {
         case password
         case agentKey = "agent-key"
+        /// A password that Leyline handed to OpenSSH's askpass helper: from
+        /// a vault, or typed in Leyline for this connection.
+        case deliveredPassword = "delivered-password"
         /// Telnet: the person types any login at the device's prompt, in
         /// plain text.
         case typed

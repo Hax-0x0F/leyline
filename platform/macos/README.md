@@ -5,8 +5,10 @@ the Rust core, lets you browse it, edit its notes, and open a resource's SSH
 access entry in a terminal tab and its web access entry in a web tab. **The
 only thing it writes in a workspace is a note,** through the core, and it
 moves notes to the Trash; outside the workspace it keeps drafts of notes, its
-own SSH known_hosts, the certificate keys that a person confirmed and each
-resource's website data. It reads no vaults and does not call Claude.
+own SSH known_hosts, the certificate keys that a person confirmed, each
+resource's website data and, in the Keychain, each person's local state for
+logins (no secret values). SSH and SFTP log in with a login from a vault
+through the core ([Logins](#logins-from-vaults)). It does not call Claude.
 
 ## Build and run
 
@@ -22,7 +24,8 @@ library, writes its Swift bindings with UniFFI
 (`scripts/build-core.sh`), builds the terminal library libghostty-vt
 (`scripts/build-vt.sh`, see [SSH tab](#ssh-tab)), builds the Swift package, wraps it in
 `.build/Leyline.app` (or `.build/Leyline Debug.app`) with the bundled example
-workspace and an ad hoc signature, and opens it.
+workspace, the vault helper and OpenSSH's askpass helper in
+`Contents/Helpers`, and an ad hoc signature, and opens it.
 
 It needs:
 
@@ -212,16 +215,12 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   used on this computer preselected (kept in the app's local preferences,
   never in the workspace). The context menu, **Session › Open Access** (⌘↩)
   and Open Quickly offer each entry directly.
-- **Login:** a dialog asks for the account, prefilled from the entry's
-  suggested login, and one method: a password that the person types at
-  OpenSSH's prompt in the terminal, or one key from their SSH agent ([ADR 0004](../../docs/adr/0004-secrets.md),
-  manual entry). Leyline never holds the password as a value: the keys go to
-  the pseudo-terminal. OpenSSH runs with the options of
-  [prototype 5](../../prototypes/05-logins/README.md), so exactly one key or
-  one password is tried: no config file, one authentication method, one
-  password prompt, only the chosen public key with `IdentitiesOnly`, and no
-  agent or X11 forwarding. Vaults are not read yet; the login method is the
-  seam for them.
+- **Login:** chosen by the core after the host key is confirmed
+  ([below](#logins-from-vaults)): auto, the picker or manual entry. OpenSSH
+  runs with the options of [prototype 5](../../prototypes/05-logins/README.md),
+  so exactly one key or one password is tried: no config file, one
+  authentication method, one password prompt, only the chosen public key with
+  `IdentitiesOnly`, and no agent or X11 forwarding.
 - **The connection** is the system's OpenSSH client (`/usr/bin/ssh`) in a
   pseudo-terminal, started by the shell, never by the core
   ([ADR 0001](../../docs/adr/0001-rust-core-native-ui.md)). Its `HOME` is a
@@ -252,6 +251,34 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   its pseudo-terminal closed, its connection folder in `$TMPDIR` removed and
   its record ended, also after the tab is gone. On quit the folders are
   removed at once.
+
+### Logins from vaults
+
+The shell follows the core's `Logins` ([FFI: Logins](../../core/crates/leyline-ffi/README.md#logins),
+[ADR 0004](../../docs/adr/0004-secrets.md)) for SSH and SFTP, with the same
+rules for both. The core decides every step; the shell only shows them.
+
+- **Opened per workspace** when it opens, off the main thread (`LoginsHub`), with the Keychain as the store of local state (one generic password item per location, named by the core; no secret values), the vault helper and `bw` paths, and the automatic lock time from the local preference `LeylineAutoLockMinutes` (1 to 240, 15 by default; the settings window comes later, as does the `bw` path, `LeylineBwProgram`). Every vault starts locked. A note saved later reads the workspace again, but its logins stay those of the load, so unlocked vaults stay unlocked; closing the workspace locks them. If logins cannot be opened (no workspace id, local state that cannot be read), the earlier manual form is offered, which needs no secret from Leyline.
+- **Locking:** every vault locks and typed passwords are cleared when the screen locks, the Mac sleeps, the person logs out or Leyline quits; `tick` runs every minute for the automatic lock. Open sessions continue.
+- **Host key first:** the tab reads and confirms the host key (known, or confirmed on first use), then reports it with `host_key_confirmed` for this connection, address and port. Only then can a password go: before it the core refuses (`host-key-not-confirmed`). A changed or unexpected key stops before any login, as before.
+- **Steps:** `Confirm` is one screen and one click (account, method, what it uses, address, port and access entry); emergency access has its own screen, with Cancel as the default; a locked vault asks for its password in a secure field, handed to the core as bytes and emptied at once (best effort); the picker (**Log In As…**, *Wybierz logowanie…*) searches the unlocked vaults, lists emergency accounts apart and never remembers them, offers the agent's keys, unlocking a locked vault, and manual entry: a password typed here, or typed in the terminal at OpenSSH's prompt as before. A vault entry is used with its own user name only. After a rejected login the picker also offers **Try the Same Login Again**. Every refusal and picker reason has EN and PL text (`Logins.xcstrings`).
+- **Delivery:** a vault password, or one typed in Leyline, goes to `ssh` only through the askpass helper: `hand_password` returns a socket path, and the tab starts OpenSSH with `SSH_ASKPASS` naming `Contents/Helpers/leyline-askpass`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`. Swift never sees the value. A key is the one key from the agent, as before. A password typed at OpenSSH's prompt stays there.
+- **Results:** the login seen as accepted, or OpenSSH's end, is recorded with `finish_attempt`: a rejection stops the entry (the next Connect opens the picker), and emergency access that worked shows the reminder that rules may require changing the password. The session record notes `delivered-password` for a handed password.
+- **Telnet and VNC** never get a login from a vault; web logins are not filled yet.
+
+`scripts/logins-e2e.sh` checks this without the app, against prototype 5's
+sshd in Docker (OrbStack by default): the FFI, the real vault helper on the
+synthetic KDBX fixture, `leyline-askpass` and the system's OpenSSH with the
+tab's arguments and environment. It checks that no password goes before a
+confirmed host key, that the vault password logs in with exactly one
+attempt in the server's log, that a wrong one fails once and stops the
+entry, and that a changed host key stops with no attempt
+(`Tests/LeylineKitTests/LoginsEndToEndTests.swift`, skipped without the
+script). It prints `PASS: logins from a vault, end to end`.
+
+A Debug launch with `--logins-state <file>` uses a store in memory seeded
+with a synthetic local state (`leyline.local/1`) instead of the Keychain,
+for checking the screens with synthetic vaults.
 
 ### Provisional until ADR 0008 is accepted
 
@@ -293,7 +320,7 @@ each in a small form. The core gives each entry's host and port (`ssh_target`
 with a `kind`, and `vnc_target`); routes are refused as for SSH.
 
 - **SFTP** runs the system's `/usr/bin/sftp` in the terminal tab, with
-  `-S /usr/bin/ssh` and exactly the SSH tab's options: the same login form,
+  `-S /usr/bin/ssh` and exactly the SSH tab's options: the same logins from vaults,
   host key confirmation, Leyline's own known_hosts, expected fingerprints on
   every connection, a changed key as a hard stop, and one login attempt.
   `sftp` has no log option, so OpenSSH's messages stay at `ERROR` and reach
@@ -318,6 +345,11 @@ with a `kind`, and `vnc_target`); routes are refused as for SSH.
 
 ### Not tested yet
 
+**Logins from vaults have not been checked in a GUI session** (none was
+available on 2026-12-03): every screen of the flow, VoiceOver, the keyboard
+and Polish text in it. `ui-ssh.sh` and `ui-terminal.sh` still drive the
+earlier login form, which now comes only when logins cannot be opened, so
+they must follow the new steps before they run again.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a
@@ -429,8 +461,9 @@ Intel Macs.
 
 ## What does not work yet
 
-RDP, WinBox and connector sessions, routes, vault reads, editing other objects and
-procedures, secrets and vaults, Claude, git operations and `.leyline`
+RDP, WinBox and connector sessions, routes, editing other objects and
+procedures, settings for vaults (mapping a vault alias to a database or
+server, the `bw` path and the automatic lock time), filling web logins, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups (side by side) and dragging
 tabs, the reading layout, and settings. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to
@@ -452,14 +485,15 @@ Sources/CGhosttyVT/    module map for libghostty-vt's C headers
 Sources/LeylineKit/WebTrust.swift  the web tab's rules: certificate keys,
                        trust decisions, origins, the loopback rule, stores
 Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
-                       SwiftUI for the detail views
+                       SwiftUI for the detail views; LoginsHub and
+                       SSHLoginFlow for logins from vaults
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               build-core.sh, build-vt.sh (with minisign_verify.py),
                        ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
-                       ui-web.sh, web_lab.py, ui-terminal.sh and
-                       telnet_lab.py
+                       ui-web.sh, web_lab.py, ui-terminal.sh,
+                       telnet_lab.py and logins-e2e.sh
 DEPENDENCIES.md        versions and licences of the terminal library
 ```
 

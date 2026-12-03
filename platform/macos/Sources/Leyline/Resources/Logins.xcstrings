@@ -1,0 +1,1638 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ — %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@ (%@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@ (%3$@)"
+          }
+        }
+      }
+    },
+    "%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Leyline próbuje wybranego logowania jeden raz. Jeśli serwer je odrzuci, nic więcej nie jest próbowane."
+          }
+        }
+      }
+    },
+    "(contains hidden or direction-changing characters)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(contains hidden or direction-changing characters)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(zawiera ukryte znaki lub znaki zmieniające kierunek tekstu)"
+          }
+        }
+      }
+    },
+    "A password goes only to a device whose host key you confirmed for this connection. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A password goes only to a device whose host key you confirmed for this connection. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło trafia tylko do urządzenia, którego klucz hosta potwierdzono dla tego połączenia. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Access entry: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entry: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp: %@"
+          }
+        }
+      }
+    },
+    "Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto %1$@ na %2$@. Leyline zapisał to użycie na tym komputerze. Twoje zasady mogą wymagać zmiany hasła po użyciu."
+          }
+        }
+      }
+    },
+    "Account: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto: %@"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Choose a login (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a login (%@)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie (%@)."
+          }
+        }
+      }
+    },
+    "Choosing the login…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing the login…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybieranie logowania…"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz"
+          }
+        }
+      }
+    },
+    "Emergency access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny"
+          }
+        }
+      }
+    },
+    "Emergency access.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny."
+          }
+        }
+      }
+    },
+    "For this connection only. Leyline does not save it, and clears it when you disconnect or Leyline locks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For this connection only. Leyline does not save it, and clears it when you disconnect or Leyline locks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko dla tego połączenia. Leyline go nie zapisuje i usuwa je po rozłączeniu lub zablokowaniu."
+          }
+        }
+      }
+    },
+    "KeePassXC database “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KeePassXC database “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baza KeePassXC „%@”"
+          }
+        }
+      }
+    },
+    "Key from your SSH agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key from your SSH agent"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz z Twojego agenta SSH"
+          }
+        }
+      }
+    },
+    "Keys in your SSH agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys in your SSH agent"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucze w Twoim agencie SSH"
+          }
+        }
+      }
+    },
+    "Leyline could not prepare the private channel for the password. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not prepare the private channel for the password. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł przygotować prywatnego kanału dla hasła. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline could not remember this workspace’s emergency access marks on this computer, so it chooses no login. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not remember this workspace’s emergency access marks on this computer, so it chooses no login. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł zapamiętać na tym komputerze oznaczeń dostępu awaryjnego tego obszaru roboczego, więc nie wybiera logowania. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline could not save the confirmation on this computer, so it did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not save the confirmation on this computer, so it did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł zapisać potwierdzenia na tym komputerze, więc nie połączył się."
+          }
+        }
+      }
+    },
+    "Leyline did not choose a login (%@). Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline did not choose a login (%@). Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie wybrał logowania (%@). Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline records this use on this computer. Your rules may require changing the password after use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline records this use on this computer. Your rules may require changing the password after use."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapisuje to użycie na tym komputerze. Twoje zasady mogą wymagać zmiany hasła po użyciu."
+          }
+        }
+      }
+    },
+    "Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapamiętuje to potwierdzenie na tym komputerze dokładnie dla tego użycia. Każda zmiana powoduje ponowne pytanie."
+          }
+        }
+      }
+    },
+    "Leyline stopped choosing a login because the same steps kept repeating. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped choosing a login because the same steps kept repeating. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przerwał wybieranie logowania, bo te same kroki się powtarzały. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Locked vaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked vaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zablokowane sejfy"
+          }
+        }
+      }
+    },
+    "Log In As… · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log In As… · %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie… · %@"
+          }
+        }
+      }
+    },
+    "Log in with:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log in with:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj przez:"
+          }
+        }
+      }
+    },
+    "Login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie"
+          }
+        }
+      }
+    },
+    "Logins for web access entries are not available yet. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logins for web access entries are not available yet. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowania do dostępów WWW nie są jeszcze dostępne. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Logins from vaults cannot be used for this workspace on this computer. Type the login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logins from vaults cannot be used for this workspace on this computer. Type the login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym komputerze nie można używać logowań z sejfów dla tego obszaru roboczego. Wpisz logowanie."
+          }
+        }
+      }
+    },
+    "Method: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metoda: %@"
+          }
+        }
+      }
+    },
+    "More than one vault entry has this id, so none is used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one vault entry has this id, so none is used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten identyfikator ma więcej niż jeden wpis w sejfie, więc żaden nie jest używany."
+          }
+        }
+      }
+    },
+    "Neither the workspace nor your own settings suggest a login for this access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neither the workspace nor your own settings suggest a login for this access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ani obszar roboczy, ani Twoje ustawienia nie podpowiadają logowania dla tego dostępu."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Other users of this Mac can change the bw program or a folder on its path, so Leyline does not run it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other users of this Mac can change the bw program or a folder on its path, so Leyline does not run it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inni użytkownicy tego Maca mogą zmienić program bw lub folder na jego ścieżce, więc Leyline go nie uruchamia."
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło"
+          }
+        }
+      }
+    },
+    "Password for %@ on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password for %@ on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło dla %1$@ na %2$@"
+          }
+        }
+      }
+    },
+    "Password, typed here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password, typed here"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło wpisane tutaj"
+          }
+        }
+      }
+    },
+    "Password, typed in the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password, typed in the terminal"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło wpisane w terminalu"
+          }
+        }
+      }
+    },
+    "Password:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło:"
+          }
+        }
+      }
+    },
+    "Passwords for sudo are off in this version. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords for sudo are off in this version. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła dla sudo są w tej wersji wyłączone. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Remember for this access entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember for this access entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapamiętaj dla tego dostępu"
+          }
+        }
+      }
+    },
+    "Search unlocked vaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search unlocked vaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj w odblokowanych sejfach"
+          }
+        }
+      }
+    },
+    "Search:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj:"
+          }
+        }
+      }
+    },
+    "Target: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel: %@"
+          }
+        }
+      }
+    },
+    "Target: %@, port %d, access entry %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target: %@, port %d, access entry %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel: %1$@, port %2$d, dostęp %3$@"
+          }
+        }
+      }
+    },
+    "Telnet is plain text, so Leyline never fills in a login for it: type the login at the device’s prompt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet is plain text, so Leyline never fills in a login for it: type the login at the device’s prompt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet to zwykły tekst, więc Leyline nigdy nie wypełnia dla niego logowania: wpisz je w odpowiedzi na monit urządzenia."
+          }
+        }
+      }
+    },
+    "The bw program is not set.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bw program is not set."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program bw nie jest ustawiony."
+          }
+        }
+      }
+    },
+    "The key that the login names is not in your SSH agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key that the login names is not in your SSH agent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucza, który wskazuje logowanie, nie ma w Twoim agencie SSH."
+          }
+        }
+      }
+    },
+    "The login method is not available in this version.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The login method is not available in this version."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta metoda logowania nie jest dostępna w tej wersji."
+          }
+        }
+      }
+    },
+    "The login or the workspace changed since it was chosen. Connect again. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The login or the workspace changed since it was chosen. Connect again. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie lub obszar roboczy zmieniły się od wyboru. Połącz ponownie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The password cannot be reached now. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password cannot be reached now. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło jest teraz niedostępne. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The password or key file is wrong.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password or key file is wrong."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło lub plik klucza jest nieprawidłowy."
+          }
+        }
+      }
+    },
+    "The resource has no such access entry, or its file cannot be read. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource has no such access entry, or its file cannot be read. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób nie ma takiego dostępu albo nie można odczytać jego pliku. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił ostatnie logowanie. Leyline zatrzymał się po tej jednej próbie; wybierz logowanie albo spróbuj tego samego jeszcze raz."
+          }
+        }
+      }
+    },
+    "The suggested login cannot be read, so nothing is suggested.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The suggested login cannot be read, so nothing is suggested."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać podpowiadanego logowania, więc nic nie jest podpowiadane."
+          }
+        }
+      }
+    },
+    "The target’s identity cannot be confirmed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The target’s identity cannot be confirmed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można potwierdzić tożsamości celu."
+          }
+        }
+      }
+    },
+    "The vault cannot be reached now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault cannot be reached now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejf jest teraz niedostępny."
+          }
+        }
+      }
+    },
+    "The vault entry cannot be read now. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry cannot be read now. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można teraz odczytać wpisu w sejfie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The vault entry has no user name. Type the login by hand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry has no user name. Type the login by hand."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpis w sejfie nie ma nazwy użytkownika. Wpisz logowanie ręcznie."
+          }
+        }
+      }
+    },
+    "The vault entry that the login names cannot be found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry that the login names cannot be found."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono wpisu w sejfie, który wskazuje logowanie."
+          }
+        }
+      }
+    },
+    "The vault entry that the login names is deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry that the login names is deleted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpis w sejfie, który wskazuje logowanie, jest usunięty."
+          }
+        }
+      }
+    },
+    "The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika we wpisie w sejfie różni się od tej z obszaru roboczego, więc hasło może należeć do innego konta. Nic nie zostało odczytane."
+          }
+        }
+      }
+    },
+    "The vault helper could not be started, or stopped answering.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault helper could not be started, or stopped answering."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się uruchomić pomocnika sejfu albo przestał odpowiadać."
+          }
+        }
+      }
+    },
+    "The vault refused (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault refused (%@)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejf odmówił (%@)."
+          }
+        }
+      }
+    },
+    "The vault that the login names is not set up on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault that the login names is not set up on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejf, który wskazuje logowanie, nie jest skonfigurowany na tym komputerze."
+          }
+        }
+      }
+    },
+    "The vault was locked before the password was read. Connect again to unlock it. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault was locked before the password was read. Connect again to unlock it. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejf został zablokowany przed odczytaniem hasła. Połącz ponownie, aby go odblokować. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The vaults were locked while unlocking. Nothing is unlocked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vaults were locked while unlocking. Nothing is unlocked."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejfy zostały zablokowane w trakcie odblokowywania. Nic nie jest odblokowane."
+          }
+        }
+      }
+    },
+    "The workspace asks for your own login, but you have not set one up on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace asks for your own login, but you have not set one up on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wymaga Twojego własnego logowania, ale nie skonfigurowano go na tym komputerze."
+          }
+        }
+      }
+    },
+    "The workspace names a login method that your own login does not have.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a login method that your own login does not have."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wskazuje metodę logowania, której nie ma Twoje własne logowanie."
+          }
+        }
+      }
+    },
+    "The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy podpowiada tylko nazwę użytkownika. Leyline nigdy nie dodaje do niej Twojego klucza ani hasła: wybierz logowanie."
+          }
+        }
+      }
+    },
+    "This access entry has no login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry has no login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp nie ma logowania."
+          }
+        }
+      }
+    },
+    "This access entry is stopped after a rejected login. Nothing tries it again by itself; choose a login to try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry is stopped after a rejected login. Nothing tries it again by itself; choose a login to try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp jest wstrzymany po odrzuconym logowaniu. Nic nie ponawia go samo; wybierz logowanie, aby spróbować ponownie."
+          }
+        }
+      }
+    },
+    "This access entry opens outside Leyline, which sends no login: the other application asks for it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry opens outside Leyline, which sends no login: the other application asks for it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp otwiera się poza Leyline, który nie wysyła logowania: pyta o nie druga aplikacja."
+          }
+        }
+      }
+    },
+    "This is emergency access, which is never used automatically. Choose its login yourself with Log In As….": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is emergency access, which is never used automatically. Choose its login yourself with Log In As…."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To dostęp awaryjny, który nigdy nie jest używany automatycznie. Wybierz jego logowanie sam przez Wybierz logowanie…."
+          }
+        }
+      }
+    },
+    "This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This login is for emergencies. Leyline never uses it by itself, and asks for every new connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To logowanie jest na sytuacje awaryjne. Leyline nigdy nie używa go sam i pyta przy każdym nowym połączeniu."
+          }
+        }
+      }
+    },
+    "This login was emergency access before. Choose it again yourself before it is used automatically.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This login was emergency access before. Choose it again yourself before it is used automatically."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To logowanie było wcześniej dostępem awaryjnym. Wybierz je ponownie sam, zanim będzie używane automatycznie."
+          }
+        }
+      }
+    },
+    "This program cannot take a password safely, so Leyline sends none.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This program cannot take a password safely, so Leyline sends none."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten program nie może bezpiecznie przyjąć hasła, więc Leyline go nie wysyła."
+          }
+        }
+      }
+    },
+    "This step is no longer valid. Connect again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This step is no longer valid. Connect again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten krok nie jest już ważny. Połącz ponownie."
+          }
+        }
+      }
+    },
+    "This step needs a person. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This step needs a person. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten krok wymaga człowieka. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "This vault is not set up on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is not set up on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten sejf nie jest skonfigurowany na tym komputerze."
+          }
+        }
+      }
+    },
+    "Try the Same Login Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try the Same Login Again"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spróbuj tego samego logowania ponownie"
+          }
+        }
+      }
+    },
+    "Type by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type by hand"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz ręcznie"
+          }
+        }
+      }
+    },
+    "Type the vault’s password. Leyline’s vault helper keeps the vault open until it locks; Leyline keeps nothing of the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the vault’s password. Leyline’s vault helper keeps the vault open until it locks; Leyline keeps nothing of the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz hasło sejfu. Pomocnik sejfu Leyline trzyma sejf otwarty do zablokowania; Leyline nie zachowuje niczego z hasła."
+          }
+        }
+      }
+    },
+    "Unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj"
+          }
+        }
+      }
+    },
+    "Unlock %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj: %@"
+          }
+        }
+      }
+    },
+    "Unlock %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock %@…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj: %@…"
+          }
+        }
+      }
+    },
+    "Use Emergency Access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Emergency Access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj dostępu awaryjnego"
+          }
+        }
+      }
+    },
+    "Use and Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use and Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj i połącz"
+          }
+        }
+      }
+    },
+    "Use emergency access to %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use emergency access to %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyć dostępu awaryjnego do %@?"
+          }
+        }
+      }
+    },
+    "Use this login for %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this login for %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyć tego logowania dla %@?"
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika"
+          }
+        }
+      }
+    },
+    "User name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika:"
+          }
+        }
+      }
+    },
+    "Uses: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używa: %@"
+          }
+        }
+      }
+    },
+    "Vault entries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault entries"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisy w sejfach"
+          }
+        }
+      }
+    },
+    "Vault password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło sejfu"
+          }
+        }
+      }
+    },
+    "Vaultwarden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden"
+          }
+        }
+      }
+    },
+    "Vaultwarden “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden „%@”"
+          }
+        }
+      }
+    },
+    "You used emergency access to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You used emergency access to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyto dostępu awaryjnego do %@"
+          }
+        }
+      }
+    },
+    "Your own login has no method set up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own login has no method set up."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje własne logowanie nie ma skonfigurowanej metody."
+          }
+        }
+      }
+    },
+    "deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deleted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usunięty"
+          }
+        }
+      }
+    },
+    "no user name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no user name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "brak nazwy użytkownika"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

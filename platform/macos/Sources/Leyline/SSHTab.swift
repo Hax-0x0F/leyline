@@ -23,6 +23,8 @@ enum SSHState: Equatable {
     case idle
     /// Reading the host key that the server offers.
     case checkingHostKey
+    /// The host key is confirmed; the login is being chosen (ADR 0004).
+    case choosingLogin
     /// OpenSSH runs and the login is not accepted yet.
     case connecting
     /// The server accepted the login.
@@ -79,10 +81,17 @@ final class SSHTabController: NSViewController {
     /// outcome (`SSHOutcome.readSFTP`): it has no log of its own.
     private var sftpOutput: SFTPOutput?
     private var record: SessionRecord?
+    /// The core's attempt of the running connection, to record the
+    /// server's answer once (`Logins.finishAttempt`).
+    private var attempt: PendingAttempt?
     private var pollTask: Task<Void, Never>?
     private let ptyQueue = DispatchQueue(label: "leyline.ssh.pty", qos: .userInitiated)
 
+    /// The workspace, for its `Logins`.
+    private weak var workspace: LoadedWorkspace?
+
     init(workspace: LoadedWorkspace, file: String, target: SshTarget, resourceName: String, accessName: String) {
+        self.workspace = workspace
         workspaceID = workspace.id
         workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
         self.file = file
@@ -211,6 +220,7 @@ final class SSHTabController: NSViewController {
         let (text, symbolName, tint): (String, String, NSColor) = switch state {
         case .idle: (LS("Not connected"), "circle", .secondaryLabelColor)
         case .checkingHostKey: (LS("Checking the host key…"), "hourglass", .secondaryLabelColor)
+        case .choosingLogin: (LL("Choosing the login…"), "hourglass", .secondaryLabelColor)
         case .connecting where kind == .telnet: (LS("Connecting without encryption…"), "hourglass", .secondaryLabelColor)
         case .connecting: (LS("Connecting… Leyline tries this one login once."), "hourglass", .secondaryLabelColor)
         case .connected where kind == .telnet:
@@ -230,7 +240,7 @@ final class SSHTabController: NSViewController {
         case .ended(.rejected): actionButton.title = LS("Log In Again…")
         default: actionButton.title = LS("Reconnect…")
         }
-        actionButton.isHidden = state.isRunning || state == .checkingHostKey || {
+        actionButton.isHidden = state.isRunning || state == .checkingHostKey || state == .choosingLogin || {
             if case .stopped(_, true) = state { return true }
             return false
         }()
@@ -255,11 +265,13 @@ final class SSHTabController: NSViewController {
 
     // MARK: Connecting
 
-    /// Asks for the login, checks the host key, and connects. Every
-    /// connection, including a reconnection, starts here with a person's
-    /// choice (ADR 0004: nothing is tried again by itself).
+    /// Checks the host key, chooses the login through the core, and
+    /// connects. Every connection, including a reconnection, starts here
+    /// with a person's click (ADR 0004: nothing is tried again by itself).
+    /// The host key comes first: a password never goes out before it is
+    /// confirmed for this connection (decided on 2026-12-02).
     func connect() {
-        guard !state.isRunning, state != .checkingHostKey else { return }
+        guard !state.isRunning, state != .checkingHostKey, state != .choosingLogin else { return }
         if case .stopped(_, true) = state { return }
         if kind == .telnet {
             Task {
@@ -272,13 +284,96 @@ final class SSHTabController: NSViewController {
             return
         }
         Task {
-            guard let choice = await SSHLoginForm.ask(target: target, resourceName: resourceName, accessName: accessName,
-                                                      previous: lastChoice, window: view.window) else {
-                DebugBridge.log("ssh login cancelled")
+            guard let (alias, key) = await checkHostKey() else { return }
+            guard let workspace else { return }
+            switch await LoginsHub.shared.logins(for: workspace) {
+            case let .success(logins):
+                await chooseAndStart(logins: logins, alias: alias, key: key)
+            case let .failure(error):
+                // Without the core's logins (no workspace id, or local
+                // state that cannot be read), only what needs no secret
+                // from Leyline is offered: the manual form, as before.
+                DebugBridge.log("logins unavailable \(error)")
+                guard let choice = await SSHLoginForm.ask(target: target, resourceName: resourceName, accessName: accessName,
+                                                          previous: lastChoice, window: view.window,
+                                                          note: LL("Logins from vaults cannot be used for this workspace on this computer. Type the login.")) else {
+                    state = .idle
+                    DebugBridge.log("ssh login cancelled")
+                    return
+                }
+                lastChoice = choice
+                start(user: choice.user, launch: launch(choice.method), alias: alias, key: key)
+            }
+        }
+    }
+
+    private func launch(_ method: SSHLoginChoice.Method) -> Launch {
+        switch method {
+        case .password: .typedInTerminal
+        case let .agentKey(key): .agentKey(key)
+        }
+    }
+
+    /// How OpenSSH gets the login.
+    enum Launch {
+        /// Typed by the person at OpenSSH's prompt; Leyline never holds it.
+        case typedInTerminal
+        /// One key from the agent.
+        case agentKey(SSHPublicKey)
+        /// A password that Leyline hands to the askpass helper.
+        case handedPassword(socket: String)
+    }
+
+    /// Follows the core's steps for this connection, then starts OpenSSH
+    /// with the one attempt.
+    private func chooseAndStart(logins: Logins, alias: String, key: SSHPublicKey) async {
+        state = .choosingLogin
+        let connection = LoginsHub.shared.newConnection()
+        let socket = SSHLocal.agentSocket
+        let usable = socket.map(SSHCommand.agentSocketIsUsable) ?? true
+        let agentKeys = if let socket, usable { await SSHLocal.agentKeys(socket: socket) } else { [SSHPublicKey]() }
+        let host = target.host
+        let port = LoginRules.port(target.port)
+        let fingerprint = key.fingerprint
+        await offMain { logins.hostKeyConfirmed(connection: connection, address: host, port: port, fingerprint: fingerprint) }
+        let request = LoginRequest(logins: logins, resourceFile: file, access: target.accessId, connection: connection,
+                                   target: TargetCheck(address: host, port: port, agentKeys: agentKeys.map(\.fingerprint)))
+        let result = await SSHLoginFlow.run(request, resourceName: resourceName, accessName: accessName,
+                                            agentKeys: agentKeys, window: view.window)
+        switch result {
+        case .cancelled:
+            await offMain { logins.disconnect(connection: connection) }
+            DebugBridge.log("ssh login cancelled")
+            state = .idle
+        case let .refused(text):
+            await offMain { logins.disconnect(connection: connection) }
+            state = .stopped(text, hard: false)
+        case let .typedInTerminal(user):
+            await offMain { logins.disconnect(connection: connection) }
+            lastChoice = SSHLoginChoice(user: user, method: .password)
+            start(user: user, launch: .typedInTerminal, alias: alias, key: key)
+        case let .ready(token, info):
+            let pending = PendingAttempt(logins: logins, token: token, connection: connection, emergency: info.emergency)
+            let launch: Launch
+            if info.deliversPassword {
+                switch await offMain({ Result { try logins.handPassword(token: token) } }) {
+                case let .success(path):
+                    launch = .handedPassword(socket: path)
+                case let .failure(error):
+                    await offMain { logins.disconnect(connection: connection) }
+                    state = .stopped((error as? HandFailure).map(SSHLoginFlow.handText)
+                        ?? LL("The password cannot be reached now. Nothing was sent."), hard: false)
+                    return
+                }
+            } else if let fingerprint = info.keyFingerprint, let agentKey = agentKeys.first(where: { $0.fingerprint == fingerprint }) {
+                launch = .agentKey(agentKey)
+            } else {
+                await offMain { logins.cancelAttempt(token: token); logins.disconnect(connection: connection) }
+                state = .stopped(LL("The key that the login names is not in your SSH agent."), hard: false)
                 return
             }
-            lastChoice = choice
-            await checkHostKeyAndStart(choice)
+            lastChoice = nil
+            start(user: info.user, launch: launch, alias: alias, key: key, attempt: pending)
         }
     }
 
@@ -342,7 +437,10 @@ final class SSHTabController: NSViewController {
         channel.start()
     }
 
-    private func checkHostKeyAndStart(_ choice: SSHLoginChoice) async {
+    /// Reads the host key and checks it against the confirmed one and the
+    /// workspace's expected keys; asks on first use. Returns the alias and
+    /// the confirmed key, or `nil` after a stop or a cancel.
+    private func checkHostKey() async -> (String, SSHPublicKey)? {
         state = .checkingHostKey
         let alias = HostKeyAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
                                       host: target.host, port: target.port)
@@ -353,21 +451,21 @@ final class SSHTabController: NSViewController {
         switch HostKeyDecision.decide(confirmed: confirmed, offered: offered, expected: target.expectedHostKeys,
                                       addressChanged: addressChanged) {
         case let .known(key):
-            start(choice, alias: alias, key: key)
+            return (alias, key)
         case let .firstUse(key, matches, addressChanged):
             guard await SSHHostKeyAlerts.confirmFirstUse(key: key, matchesExpected: matches, addressChanged: addressChanged,
                                                          resourceName: resourceName, target: targetText, window: view.window) else {
                 state = .idle
-                return
+                return nil
             }
             do {
                 try SSHLocal.knownHosts.confirm(key, for: alias, entry: entry)
             } catch {
                 state = .stopped(LS("Leyline could not save the confirmed host key, so it did not connect."), hard: false)
-                return
+                return nil
             }
             DebugBridge.log("ssh host key confirmed \(key.fingerprint)")
-            start(choice, alias: alias, key: key)
+            return (alias, key)
         case let .notExpected(key, expected, confirmedBefore):
             let text = confirmedBefore
                 ? LSf("Leyline stopped: the host key that you confirmed earlier, %@, is not one that the workspace expects now (%@). The key you confirmed may belong to another device that answered at this address. Nothing was sent.",
@@ -376,41 +474,56 @@ final class SSHTabController: NSViewController {
                       key.fingerprint, expected.map(D).joined(separator: ", "))
             state = .stopped(text, hard: true)
             await SSHHostKeyAlerts.stop(title: LS("The host key is not the expected one"), text: text, window: view.window)
+            return nil
         case let .changed(confirmedKey, offeredKey):
             let text = LSf("Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
                            confirmedKey.fingerprint, offeredKey.fingerprint)
             state = .stopped(text, hard: true)
             await SSHHostKeyAlerts.stop(title: LS("The host key changed"), text: text, window: view.window)
+            return nil
         case .unreachable:
             // No answer is not a changed key: a soft stop, and Reconnect
             // works once the device answers again.
             state = .stopped(LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
                                  targetText), hard: false)
+            return nil
         }
     }
 
-    private func start(_ choice: SSHLoginChoice, alias: String, key: SSHPublicKey) {
+    private func start(user: String, launch: Launch, alias: String, key: SSHPublicKey, attempt: PendingAttempt? = nil) {
+        // Whatever stops before OpenSSH runs: nothing was sent.
+        let abandon = { attempt?.abandon() }
         let folder: URL
         do {
             folder = try SSHLocal.makeConnectionFolder()
             try SSHLocal.writePrivate(KnownHostsStore.line(alias: alias, key: key) + "\n", to: folder.appendingPathComponent("known_hosts"))
         } catch {
+            abandon()
             state = .stopped(LS("Leyline could not prepare the connection."), hard: false)
             return
         }
         let method: SSHLoginMethod
         var fingerprint: String?
-        switch choice.method {
-        case .password:
+        var askpass: SSHAskpass?
+        var recordMethod = SessionRecord.Method.password
+        switch launch {
+        case .typedInTerminal:
             method = .password
+        case let .handedPassword(socket):
+            method = .password
+            askpass = SSHAskpass(helper: LoginsHub.askpassHelper, socket: socket)
+            recordMethod = .deliveredPassword
         case let .agentKey(agentKey):
+            recordMethod = .agentKey
             guard let socket = SSHLocal.agentSocket else {
+                abandon()
                 cleanUp(folder)
                 state = .stopped(LS("No SSH agent is available, so the key cannot be used."), hard: false)
                 return
             }
             let pub = folder.appendingPathComponent("key.pub")
             do { try SSHLocal.writePrivate(agentKey.publicKeyLine + "\n", to: pub) } catch {
+                abandon()
                 cleanUp(folder)
                 state = .stopped(LS("Leyline could not prepare the connection."), hard: false)
                 return
@@ -419,12 +532,13 @@ final class SSHTabController: NSViewController {
             fingerprint = agentKey.fingerprint
         }
         let log = folder.appendingPathComponent("ssh.log")
-        let input = SSHCommandInput(host: target.host, port: target.port, user: choice.user, method: method, hostKeyAlias: alias,
+        let input = SSHCommandInput(host: target.host, port: target.port, user: user, method: method, hostKeyAlias: alias,
                                     hostKeyAlgorithms: key.hostKeyAlgorithms,
                                     knownHostsFile: folder.appendingPathComponent("known_hosts").path,
                                     logFile: log.path, home: folder.path)
         let arguments: [String]
         do { arguments = try kind == .sftp ? SSHCommand.sftpArguments(input) : SSHCommand.arguments(input) } catch {
+            abandon()
             cleanUp(folder)
             state = .stopped(LS("Leyline refused these connection values."), hard: false)
             return
@@ -434,14 +548,14 @@ final class SSHTabController: NSViewController {
         let size = terminal.gridSize
         let view = terminal!
         let rec = SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
-                                accessID: target.accessId, account: choice.user,
-                                method: fingerprint == nil ? .password : .agentKey, keyFingerprint: fingerprint,
-                                emergency: target.emergency)
+                                accessID: target.accessId, account: user,
+                                method: recordMethod, keyFingerprint: fingerprint,
+                                emergency: target.emergency || (attempt?.emergency ?? false))
         let output = kind == .sftp ? SFTPOutput() : nil
         do {
             let p = try PTYProcess(
                 program: kind == .sftp ? SSHCommand.sftpProgram : SSHCommand.program, arguments: arguments,
-                environment: SSHCommand.environment(home: folder.path, language: "en_US.UTF-8"),
+                environment: SSHCommand.environment(home: folder.path, language: "en_US.UTF-8", askpass: askpass),
                 cols: UInt16(size.cols), rows: UInt16(size.rows), queue: ptyQueue,
                 onData: { bytes in
                     view.receive(bytes)
@@ -452,11 +566,15 @@ final class SSHTabController: NSViewController {
                     // tab, so they are also ended when the tab is gone.
                     Task { @MainActor in
                         let outcome = Self.finish(status: status, folder: folder, log: log, sftpOutput: output, record: rec.id)
+                        // The core records the server's answer, also when
+                        // the tab is gone.
+                        await attempt?.ended(LoginRules.result(outcome))
                         self?.processEnded(outcome)
                     }
                 })
             process = p
         } catch {
+            abandon()
             cleanUp(folder)
             state = .stopped(LS("OpenSSH could not be started."), hard: false)
             return
@@ -465,6 +583,7 @@ final class SSHTabController: NSViewController {
         logFile = log
         sftpOutput = output
         record = rec
+        self.attempt = attempt
         SSHLocal.sessionLog.started(rec)
         DebugBridge.log("ssh started folder=\(folder.lastPathComponent)")
         state = .connecting
@@ -482,6 +601,9 @@ final class SSHTabController: NSViewController {
                     // Nothing more of sftp's output is kept.
                     self.sftpOutput?.stop()
                     self.state = .connected
+                    if let attempt = self.attempt, let used = await attempt.finish(.accepted) {
+                        await SSHLoginFlow.remindEmergency(used, resourceName: self.resourceName, window: self.view.window)
+                    }
                     return
                 }
             }
@@ -512,6 +634,7 @@ final class SSHTabController: NSViewController {
         logFile = nil
         sftpOutput = nil
         record = nil
+        attempt = nil
         terminal.acceptsInput = false
         state = .ended(outcome)
     }
@@ -594,6 +717,7 @@ final class SSHTabController: NSViewController {
         let name: String = switch state {
         case .idle: "idle"
         case .checkingHostKey: "checking-host-key"
+        case .choosingLogin: "choosing-login"
         case .connecting: "connecting"
         case .connected: "connected"
         case let .ended(o): "ended:\(Self.resultName(o))"
@@ -635,4 +759,54 @@ final class SFTPOutput: @unchecked Sendable {
 extension TelnetChannel: TerminalChannel {
     public func hangUp() { close() }
     public func end() { close() }
+}
+
+/// The core's attempt of one running connection. Its answer is recorded
+/// once: accepted when the login is seen, else when OpenSSH ends. The
+/// connection's typed password and host key are forgotten at the end.
+@MainActor
+final class PendingAttempt {
+    let logins: Logins
+    let token: UInt64
+    let connection: UInt64
+    let emergency: Bool
+    private var done = false
+
+    init(logins: Logins, token: UInt64, connection: UInt64, emergency: Bool) {
+        self.logins = logins
+        self.token = token
+        self.connection = connection
+        self.emergency = emergency
+    }
+
+    /// Records `result` once, and returns a use of emergency access that
+    /// worked.
+    @discardableResult
+    func finish(_ result: LoginResult) async -> EmergencyUseInfo? {
+        let (logins, token) = (logins, token)
+        var used: EmergencyUseInfo?
+        if !done {
+            done = true
+            let record = await offMain { try? logins.finishAttempt(token: token, result: result) }
+            DebugBridge.log("logins recorded result=\(result) stopped=\(record?.stopped ?? false) nothing-sent=\(record?.nothingSent ?? false)")
+            used = record?.emergencyUse
+        }
+        return used
+    }
+
+    /// OpenSSH ended: records its answer if not yet, and forgets the
+    /// connection's typed password and host key.
+    func ended(_ result: LoginResult) async {
+        await finish(result)
+        let (logins, connection) = (logins, connection)
+        await offMain { logins.disconnect(connection: connection) }
+    }
+
+    /// OpenSSH never started: nothing was sent.
+    func abandon() {
+        guard !done else { return }
+        done = true
+        let (logins, token, connection) = (logins, token, connection)
+        Task.detached { logins.cancelAttempt(token: token); logins.disconnect(connection: connection) }
+    }
 }

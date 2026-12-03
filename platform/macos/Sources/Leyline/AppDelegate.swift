@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         main = MainWindowController()
+        LoginsHub.shared.start()
         OpenQuickly.shared.main = main
         main.showWindow(nil)
         NSApp.activate()
@@ -59,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// The sessions end with the app: hang up, and remove their folders.
     func applicationWillTerminate(_ notification: Notification) {
         for tab in main?.tabs ?? [] { (tab.controller as? SSHTabController)?.quitting() }
+        // Vaults lock and their helpers end; open sessions end with the app.
+        LoginsHub.shared.lockAll(.person)
     }
 
     // MARK: Opening workspaces

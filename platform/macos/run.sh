@@ -41,8 +41,11 @@ else
 fi
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
+# The vault helper and OpenSSH's askpass helper, which the app starts.
+cp "$here/.build/leyline-ffi/bin/leyline-vault-helper" "$here/.build/leyline-ffi/bin/leyline-askpass" \
+  "$app/Contents/Helpers/"
 cp -R "$bin/Leyline_Leyline.bundle" "$app/Contents/Resources/"
 # The synthetic example workspace, offered when no workspace is open.
 cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Workspace"
@@ -93,7 +96,9 @@ cat >"$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# An ad hoc signature, for this computer only.
+# An ad hoc signature, for this computer only: the helpers first, then the
+# bundle.
+for helper in "$app/Contents/Helpers/"*; do codesign --force --sign - "$helper" >/dev/null; done
 codesign --force --sign - "$app" >/dev/null
 echo "Built: $app"
 

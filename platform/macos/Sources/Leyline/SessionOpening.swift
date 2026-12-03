@@ -438,7 +438,7 @@ extension MainWindowController {
             item.title = LS("Reconnect…")
             guard let session = selectedSession else { return false }
             if case .stopped(_, true) = session.state { return false }
-            return !session.state.isRunning && session.state != .checkingHostKey
+            return !session.state.isRunning && session.state != .checkingHostKey && session.state != .choosingLogin
         default: return true
         }
     }

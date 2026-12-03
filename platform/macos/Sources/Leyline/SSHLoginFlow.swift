@@ -1,0 +1,599 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+/// A string from the logins catalogue, Resources/Logins.xcstrings (EN, PL).
+func LL(_ key: String) -> String {
+    L10n.bundle.localizedString(forKey: key, value: nil, table: "Logins")
+}
+
+/// A formatted string from the logins catalogue.
+func LLf(_ key: String, _ args: CVarArg...) -> String {
+    String(format: LL(key), locale: L10n.locale, arguments: args)
+}
+
+/// One request for a login: which entry, which connection, which target.
+struct LoginRequest {
+    let logins: Logins
+    let resourceFile: String
+    let access: String
+    let connection: UInt64
+    let target: TargetCheck
+}
+
+/// How a login flow ended.
+enum LoginFlowResult {
+    /// One attempt is ready.
+    case ready(token: UInt64, attempt: AttemptInfo)
+    /// The person chose to type the password at OpenSSH's prompt in the
+    /// terminal, as before: Leyline never holds it.
+    case typedInTerminal(user: String)
+    /// The person cancelled; nothing was sent.
+    case cancelled
+    /// Nothing is sent, with why in words.
+    case refused(String)
+}
+
+/// Follows the core's `LoginStep`s for one connection (ADR 0004): confirm a
+/// binding with one click, the emergency screen, unlocking a vault, the
+/// picker and manual entry. The core decides every step; this only shows
+/// them. Every call to `Logins` here runs off the main thread.
+@MainActor
+enum SSHLoginFlow {
+    /// What the person did in the picker.
+    enum PickerChoice {
+        case vaultEntry(PickerEntry, remember: Bool)
+        case key(fingerprint: String, user: String)
+        case typedHere(user: String, password: Data)
+        case typedInTerminal(user: String)
+        case unlock(vault: String)
+        case trySameAgain
+        case cancel
+    }
+
+    static func run(_ request: LoginRequest, resourceName: String, accessName: String, agentKeys: [SSHPublicKey],
+                    window: NSWindow?) async -> LoginFlowResult {
+        let logins = request.logins
+        let r = request
+        let connect: @Sendable () -> LoginStep = {
+            logins.connect(resourceFile: r.resourceFile, access: r.access, connection: r.connection, target: r.target)
+        }
+        let tryAgain: @Sendable () -> LoginStep = {
+            logins.tryAgain(resourceFile: r.resourceFile, access: r.access, connection: r.connection, target: r.target)
+        }
+        var call = connect
+        var given: LoginStep?
+        // A few rounds are enough for unlock, confirm and the picker; more
+        // means the steps repeat, and the flow stops instead of looping.
+        for _ in 0..<16 {
+            let step: LoginStep
+            if let next = given {
+                step = next
+                given = nil
+            } else {
+                step = await offMain(call)
+            }
+            DebugBridge.log("logins step \(debugName(step))")
+            switch step {
+            case let .ready(token, attempt):
+                return .ready(token: token, attempt: attempt)
+            case let .refused(reason):
+                return .refused(refusalText(reason))
+            case let .confirm(token, summary):
+                guard await confirmBinding(summary, resourceName: resourceName, window: window) else {
+                    return .cancelled
+                }
+                do { try await offMain { Result { try logins.confirmBinding(token: token) } }.get() } catch {
+                    return .refused(LL("Leyline could not save the confirmation on this computer, so it did not connect."))
+                }
+            case let .confirmEmergency(token, target, account, access):
+                guard await confirmEmergency(target: target, account: account, access: access,
+                                             resourceName: resourceName, window: window) else { return .cancelled }
+                switch await offMain({ Result { try logins.confirmEmergencyConnection(token: token) } }) {
+                case let .success(next): given = next
+                case .failure: return .refused(LL("This step is no longer valid. Connect again."))
+                }
+            case let .unlock(vault):
+                guard await unlock(vault: vault, logins: logins, window: window) else { return .cancelled }
+            case let .typePassword(user):
+                guard let password = await typePassword(user: user, resourceName: resourceName, window: window) else {
+                    return .cancelled
+                }
+                given = await offMain {
+                    logins.manualLogin(resourceFile: r.resourceFile, access: r.access, connection: r.connection,
+                                       target: r.target, user: user, password: password)
+                }
+                call = tryAgain
+            case let .picker(reason, prefill):
+                switch await picker(reason: reason, prefill: prefill, logins: logins, agentKeys: agentKeys,
+                                    resourceName: resourceName, accessName: accessName, window: window) {
+                case .cancel: return .cancelled
+                case let .typedInTerminal(user): return .typedInTerminal(user: user)
+                case .trySameAgain: call = tryAgain
+                case let .unlock(vault):
+                    guard await unlock(vault: vault, logins: logins, window: window) else { return .cancelled }
+                    given = step
+                case let .vaultEntry(entry, remember):
+                    let field = entry.secretFields.first { $0.lowercased() == "password" } ?? entry.secretFields.first ?? "password"
+                    let choice = Choice.vaultEntry(vault: entry.vault, id: entry.id, field: field)
+                    call = {
+                        logins.choose(resourceFile: r.resourceFile, access: r.access, connection: r.connection,
+                                      target: r.target, choice: choice, remember: remember)
+                    }
+                case let .key(fingerprint, user):
+                    call = {
+                        logins.manualKey(resourceFile: r.resourceFile, access: r.access, connection: r.connection,
+                                         target: r.target, user: user, fingerprint: fingerprint)
+                    }
+                case let .typedHere(user, password):
+                    // Given once; the next round is a person's new attempt.
+                    given = await offMain {
+                        logins.manualLogin(resourceFile: r.resourceFile, access: r.access, connection: r.connection,
+                                           target: r.target, user: user, password: password)
+                    }
+                    call = tryAgain
+                }
+            }
+        }
+        return .refused(LL("Leyline stopped choosing a login because the same steps kept repeating. Nothing was sent."))
+    }
+
+    // MARK: Words
+
+    static func debugName(_ step: LoginStep) -> String {
+        switch step {
+        case .confirm: "confirm"
+        case .confirmEmergency: "confirm-emergency"
+        case let .unlock(vault): "unlock vault=\(vault)"
+        case let .picker(reason, _): "picker reason=\(reason)"
+        case .typePassword: "type-password"
+        case let .refused(reason): "refused reason=\(reason)"
+        case let .ready(_, attempt): "ready method=\(attempt.method) delivers=\(attempt.deliversPassword)"
+        }
+    }
+
+    /// Every code that `Refused` can carry, for the tests.
+    static let refusalCodes = [
+        "sudo-off", "web-not-yet", "plain-text-typed-only", "opens-outside-leyline", "no-login", "no-such-access",
+        "stopped", "emergency-never-automatic", "program-takes-no-password", "host-key-not-confirmed",
+        "not-observed", "needs-person",
+    ]
+
+    static func refusalText(_ code: String) -> String {
+        switch code {
+        case "sudo-off": LL("Passwords for sudo are off in this version. Nothing was sent.")
+        case "web-not-yet": LL("Logins for web access entries are not available yet. Nothing was sent.")
+        case "plain-text-typed-only":
+            LL("Telnet is plain text, so Leyline never fills in a login for it: type the login at the device’s prompt.")
+        case "opens-outside-leyline":
+            LL("This access entry opens outside Leyline, which sends no login: the other application asks for it.")
+        case "no-login": LL("This access entry has no login.")
+        case "no-such-access": LL("The resource has no such access entry, or its file cannot be read. Nothing was sent.")
+        case "stopped":
+            LL("This access entry is stopped after a rejected login. Nothing tries it again by itself; choose a login to try again.")
+        case "emergency-never-automatic":
+            LL("This is emergency access, which is never used automatically. Choose its login yourself with Log In As….")
+        case "program-takes-no-password": LL("This program cannot take a password safely, so Leyline sends none.")
+        case "host-key-not-confirmed":
+            LL("A password goes only to a device whose host key you confirmed for this connection. Nothing was sent.")
+        case "not-observed":
+            LL("Leyline could not remember this workspace’s emergency access marks on this computer, so it chooses no login. Nothing was sent.")
+        case "needs-person": LL("This step needs a person. Nothing was sent.")
+        default: LLf("Leyline did not choose a login (%@). Nothing was sent.", code)
+        }
+    }
+
+    /// Every code that `Picker` can carry, for the tests.
+    static let pickerCodes = [
+        "stopped", "nothing-to-use", "suggestion-unknown", "slot-not-mapped", "method-not-in-slot",
+        "slot-has-no-method", "user-only", "no-user-name", "item-user-differs", "item-missing", "item-deleted",
+        "item-ambiguous", "vault-not-mapped", "vault-unavailable", "choose-again", "method-off", "key-not-in-agent",
+    ]
+
+    static func pickerText(_ code: String) -> String {
+        switch code {
+        case "stopped": LL("The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again.")
+        case "nothing-to-use": LL("Neither the workspace nor your own settings suggest a login for this access entry.")
+        case "suggestion-unknown": LL("The suggested login cannot be read, so nothing is suggested.")
+        case "slot-not-mapped": LL("The workspace asks for your own login, but you have not set one up on this computer.")
+        case "method-not-in-slot": LL("The workspace names a login method that your own login does not have.")
+        case "slot-has-no-method": LL("Your own login has no method set up.")
+        case "user-only": LL("The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.")
+        case "no-user-name": LL("The vault entry has no user name. Type the login by hand.")
+        case "item-user-differs":
+            LL("The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read.")
+        case "item-missing": LL("The vault entry that the login names cannot be found.")
+        case "item-deleted": LL("The vault entry that the login names is deleted.")
+        case "item-ambiguous": LL("More than one vault entry has this id, so none is used.")
+        case "vault-not-mapped": LL("The vault that the login names is not set up on this computer.")
+        case "vault-unavailable": LL("The vault cannot be reached now.")
+        case "choose-again": LL("This login was emergency access before. Choose it again yourself before it is used automatically.")
+        case "method-off": LL("The login method is not available in this version.")
+        case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
+        default: LLf("Choose a login (%@).", code)
+        }
+    }
+
+    static func vaultName(_ vault: String) -> String {
+        if vault.hasPrefix("kdbx:") { return LLf("KeePassXC database “%@”", D(String(vault.dropFirst(5)))) }
+        if vault.hasPrefix("vaultwarden:") { return LLf("Vaultwarden “%@”", D(String(vault.dropFirst(12)))) }
+        return LL("Vaultwarden")
+    }
+
+    static func unlockText(_ failure: UnlockFailure) -> String {
+        switch failure {
+        case .NotMapped: LL("This vault is not set up on this computer.")
+        case .NoBwProgram: LL("The bw program is not set.")
+        case .WrongPassword: LL("The password or key file is wrong.")
+        case .ProgramUnsafe: LL("Other users of this Mac can change the bw program or a folder on its path, so Leyline does not run it.")
+        case .Unavailable: LL("The vault helper could not be started, or stopped answering.")
+        case let .Refused(code): LLf("The vault refused (%@).", code)
+        case .Cancelled: LL("The vaults were locked while unlocking. Nothing is unlocked.")
+        }
+    }
+
+    static func handText(_ failure: HandFailure) -> String {
+        switch failure {
+        case .UnknownToken: LL("This step is no longer valid. Connect again.")
+        case .Locked: LL("The vault was locked before the password was read. Connect again to unlock it. Nothing was sent.")
+        case .Missing: LL("The vault entry cannot be read now. Nothing was sent.")
+        case .Stale: LL("The login or the workspace changed since it was chosen. Connect again. Nothing was sent.")
+        case .Unavailable: LL("The password cannot be reached now. Nothing was sent.")
+        case .Socket: LL("Leyline could not prepare the private channel for the password. Nothing was sent.")
+        }
+    }
+
+    /// Untrusted text, with a warning when it was cut or holds characters
+    /// that can hide or reorder text.
+    static func shown(_ text: ShownText) -> String {
+        var line = D(text.text)
+        if text.cut { line += "…" }
+        if text.suspicious { line += " " + LL("(contains hidden or direction-changing characters)") }
+        return line
+    }
+
+    // MARK: Screens
+
+    /// After emergency access worked: the reminder that rules may require
+    /// changing the password (ADR 0004).
+    static func remindEmergency(_ used: EmergencyUseInfo, resourceName: String, window: NSWindow?) async {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = LLf("You used emergency access to %@", resourceName)
+        alert.informativeText = LLf("Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.",
+                                    shown(used.account), D(used.address))
+        alert.addButton(withTitle: LL("OK"))
+        _ = await Alerts.run(alert, in: window)
+    }
+
+    /// One screen and one click confirm the binding and the first use on
+    /// this target (decided on 2026-12-02).
+    static func confirmBinding(_ s: BindingSummary, resourceName: String, window: NSWindow?) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = LLf("Use this login for %@?", resourceName)
+        let method = s.method == "key" ? LL("Key from your SSH agent") : LL("Password")
+        var lines = [
+            LLf("Account: %@", shown(s.account)),
+            LLf("Method: %@", method),
+            LLf("Uses: %@", D(s.credential)),
+            LLf("Target: %@, port %d, access entry %@", D(s.address), Int(s.port), D(s.access)),
+            LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."),
+        ]
+        if s.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
+        if s.emergency {
+            alert.alertStyle = .critical
+            lines.insert(LL("Emergency access."), at: 0)
+        }
+        alert.informativeText = lines.joined(separator: "\n")
+        alert.addButton(withTitle: LL("Use and Connect"))
+        alert.addButton(withTitle: LL("Cancel"))
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// Emergency access: a person confirms every new connection, on a
+    /// screen with the target, the account and the mark. Cancel is the
+    /// default, so it takes a deliberate click.
+    static func confirmEmergency(target: String, account: ShownText, access: String, resourceName: String,
+                                 window: NSWindow?) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = LLf("Use emergency access to %@?", resourceName)
+        alert.informativeText = [
+            LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection."),
+            LLf("Target: %@", D(target)),
+            LLf("Account: %@", shown(account)),
+            LLf("Access entry: %@", D(access)),
+            LL("Leyline records this use on this computer. Your rules may require changing the password after use."),
+        ].joined(separator: "\n")
+        let use = alert.addButton(withTitle: LL("Use Emergency Access"))
+        let cancel = alert.addButton(withTitle: LL("Cancel"))
+        use.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// A secure field in an alert, labelled for VoiceOver.
+    private static func secureField(_ label: String, identifier: String) -> NSSecureTextField {
+        let field = NSSecureTextField(string: "")
+        field.placeholderString = label
+        field.setAccessibilityLabel(label)
+        field.setAccessibilityIdentifier(identifier)
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 280).isActive = true
+        return field
+    }
+
+    /// Unlocks a vault with a password typed into a secure field. The bytes
+    /// go to the core at once, and the field is emptied (best effort).
+    static func unlock(vault: String, logins: Logins, window: NSWindow?) async -> Bool {
+        var problem: String?
+        while true {
+            let alert = NSAlert()
+            alert.messageText = LLf("Unlock %@", vaultName(vault))
+            var text = LL("Type the vault’s password. Leyline’s vault helper keeps the vault open until it locks; Leyline keeps nothing of the password.")
+            if let problem { text = problem + "\n\n" + text }
+            alert.informativeText = text
+            let field = secureField(LL("Vault password"), identifier: "logins.unlock.password")
+            field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+            alert.accessoryView = field
+            alert.window.initialFirstResponder = field
+            alert.addButton(withTitle: LL("Unlock"))
+            alert.addButton(withTitle: LL("Cancel"))
+            guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return false }
+            let password = LoginRules.bytes(field.stringValue)
+            field.stringValue = ""
+            let result: Result<Void, UnlockFailure> = await offMain {
+                do {
+                    if vault.hasPrefix("kdbx:") {
+                        try logins.unlockKdbx(alias: String(vault.dropFirst(5)), password: password)
+                    } else {
+                        try logins.unlockVaultwarden(password: password)
+                    }
+                    return .success(())
+                } catch let error as UnlockFailure {
+                    return .failure(error)
+                } catch {
+                    return .failure(.Unavailable)
+                }
+            }
+            switch result {
+            case .success:
+                DebugBridge.log("logins unlocked")
+                return true
+            case let .failure(failure):
+                DebugBridge.log("logins unlock failed")
+                problem = unlockText(failure)
+            }
+        }
+    }
+
+    /// The person types the password for this connection only. It is never
+    /// saved, and goes to OpenSSH only through the askpass helper.
+    static func typePassword(user: String, resourceName: String, window: NSWindow?) async -> Data? {
+        let alert = NSAlert()
+        alert.messageText = LLf("Password for %@ on %@", D(user), resourceName)
+        alert.informativeText = LL("For this connection only. Leyline does not save it, and clears it when you disconnect or Leyline locks.")
+        let field = secureField(LL("Password"), identifier: "logins.type.password")
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: LL("Connect"))
+        alert.addButton(withTitle: LL("Cancel"))
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
+        let bytes = LoginRules.bytes(field.stringValue)
+        field.stringValue = ""
+        return bytes
+    }
+
+    /// One row of the picker's popup.
+    enum PickerRow {
+        case entry(PickerEntry, emergency: Bool)
+        case key(SSHPublicKey)
+        case typedHere
+        case typedInTerminal
+        case unlock(String)
+    }
+
+    /// The picker (glossary: Log In As…): the unlocked vaults' entries, with
+    /// emergency access apart, the agent's keys, and manual entry. Its
+    /// search asks the core, off the main thread; locked vaults are offered
+    /// for unlocking.
+    static func picker(reason: String, prefill: String?, logins: Logins, agentKeys: [SSHPublicKey],
+                       resourceName: String, accessName: String, window: NSWindow?) async -> PickerChoice {
+        let statuses = await offMain { logins.vaultStatuses() }
+        let results = await offMain { logins.pickerSearch(query: "", limit: 50) }
+        let alert = NSAlert()
+        alert.messageText = LLf("Log In As… · %@", resourceName)
+        alert.informativeText = pickerText(reason) + "\n\n"
+            + LLf("%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.", accessName)
+
+        let search = NSSearchField()
+        search.placeholderString = LL("Search unlocked vaults")
+        search.setAccessibilityLabel(LL("Search unlocked vaults"))
+        search.setAccessibilityIdentifier("logins.picker.search")
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.setAccessibilityLabel(LL("Login"))
+        popup.setAccessibilityIdentifier("logins.picker.choice")
+        let user = NSTextField(string: prefill.map(D) ?? "")
+        user.placeholderString = LL("User name")
+        user.setAccessibilityLabel(LL("User name"))
+        user.setAccessibilityIdentifier("logins.picker.user")
+        let password = secureField(LL("Password"), identifier: "logins.picker.password")
+        let remember = NSButton(checkboxWithTitle: LL("Remember for this access entry"), target: nil, action: nil)
+        remember.setAccessibilityIdentifier("logins.picker.remember")
+        for view in [search, popup, user] as [NSView] {
+            view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+        }
+
+        let model = PickerModel(popup: popup, user: user, password: password, remember: remember)
+        model.fill(results: results, keys: agentKeys,
+                   locked: statuses.filter { !$0.unlocked }.map(\.vault))
+        search.target = model
+        search.action = #selector(PickerModel.searchChanged(_:))
+        model.search = { query in
+            let found = await offMain { logins.pickerSearch(query: query, limit: 50) }
+            model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
+        }
+
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: LL("Search:")), search],
+            [NSTextField(labelWithString: LL("Log in with:")), popup],
+            [NSTextField(labelWithString: LL("User name:")), user],
+            [NSTextField(labelWithString: LL("Password:")), password],
+            [NSGridCell.emptyContentView, remember],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame = NSRect(x: 0, y: 0, width: 460, height: 150)
+        alert.accessoryView = grid
+        alert.window.initialFirstResponder = popup
+        alert.addButton(withTitle: LL("Connect"))
+        alert.addButton(withTitle: LL("Cancel"))
+        if reason == "stopped" { alert.addButton(withTitle: LL("Try the Same Login Again")) }
+
+        while true {
+            let index = Alerts.index(await Alerts.run(alert, in: window))
+            if index == 2 { return .trySameAgain }
+            guard index == 0 else { return .cancel }
+            let name = user.stringValue
+            switch model.selected {
+            case let .entry(entry, emergency)?:
+                return .vaultEntry(entry, remember: remember.state == .on && !emergency)
+            case let .unlock(vault)?:
+                return .unlock(vault: vault)
+            case let .key(key)? where sshUserIsValid(user: name):
+                return .key(fingerprint: key.fingerprint, user: name)
+            case .typedHere? where sshUserIsValid(user: name):
+                let bytes = LoginRules.bytes(password.stringValue)
+                password.stringValue = ""
+                return .typedHere(user: name, password: bytes)
+            case .typedInTerminal? where sshUserIsValid(user: name):
+                return .typedInTerminal(user: name)
+            case nil:
+                return .cancel
+            default:
+                let problem = NSAlert()
+                problem.messageText = LS("This user name cannot be used")
+                problem.informativeText = LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
+                problem.addButton(withTitle: LS("OK"))
+                _ = await Alerts.run(problem, in: window)
+            }
+        }
+    }
+}
+
+/// The picker's popup and the fields that depend on its choice.
+@MainActor
+final class PickerModel: NSObject {
+    let popup: NSPopUpButton
+    let user: NSTextField
+    let password: NSSecureTextField
+    let remember: NSButton
+    private(set) var rows: [SSHLoginFlow.PickerRow?] = []
+    var search: ((String) async -> Void)?
+    private var pending: Task<Void, Never>?
+
+    init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton) {
+        self.popup = popup
+        self.user = user
+        self.password = password
+        self.remember = remember
+        super.init()
+        popup.target = self
+        popup.action = #selector(choiceChanged(_:))
+    }
+
+    var selected: SSHLoginFlow.PickerRow? {
+        let i = popup.indexOfSelectedItem
+        return rows.indices.contains(i) ? rows[i] : nil
+    }
+
+    func fill(results: PickerResults, keys: [SSHPublicKey], locked: [String]) {
+        let menu = NSMenu()
+        rows = []
+        func header(_ title: String) {
+            menu.addItem(NSMenuItem.sectionHeader(title: title))
+            rows.append(nil)
+        }
+        func add(_ title: String, _ row: SSHLoginFlow.PickerRow, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = enabled
+            menu.addItem(item)
+            rows.append(row)
+        }
+        func entryTitle(_ e: PickerEntry) -> String {
+            let who = e.user.map { SSHLoginFlow.shown($0) } ?? LL("no user name")
+            var title = LLf("%@ — %@ (%@)", SSHLoginFlow.shown(e.title), who, SSHLoginFlow.vaultName(e.vault))
+            if e.deleted { title += " — " + LL("deleted") }
+            return title
+        }
+        if !results.entries.isEmpty {
+            header(LL("Vault entries"))
+            for e in results.entries { add(entryTitle(e), .entry(e, emergency: false), enabled: !e.deleted) }
+        }
+        if !results.emergency.isEmpty {
+            header(LL("Emergency access"))
+            for e in results.emergency { add(entryTitle(e), .entry(e, emergency: true), enabled: !e.deleted) }
+        }
+        if !locked.isEmpty {
+            header(LL("Locked vaults"))
+            for v in locked { add(LLf("Unlock %@…", SSHLoginFlow.vaultName(v)), .unlock(v)) }
+        }
+        if !keys.isEmpty {
+            header(LL("Keys in your SSH agent"))
+            for k in keys { add(SSHLoginForm.title(.agentKey(k)), .key(k)) }
+        }
+        header(LL("Type by hand"))
+        add(LL("Password, typed here"), .typedHere)
+        add(LL("Password, typed in the terminal"), .typedInTerminal)
+        menu.autoenablesItems = false
+        popup.menu = menu
+        if let first = rows.firstIndex(where: { $0 != nil }), let item = menu.item(at: first), item.isEnabled {
+            popup.selectItem(at: first)
+        } else if let first = rows.indices.first(where: { rows[$0] != nil && menu.item(at: $0)?.isEnabled == true }) {
+            popup.selectItem(at: first)
+        }
+        choiceChanged(nil)
+    }
+
+    @objc func choiceChanged(_ sender: Any?) {
+        let row = selected
+        // A vault entry is used with its own user name only (decided on
+        // 2026-12-02); manual entry is for another name.
+        if case let .entry(e, _)? = row {
+            user.stringValue = e.user.map { D($0.text) } ?? ""
+            user.isEnabled = false
+        } else {
+            user.isEnabled = true
+        }
+        var typedHere = false
+        if case .typedHere? = row { typedHere = true }
+        password.isEnabled = typedHere
+        if !typedHere { password.stringValue = "" }
+        var canRemember = false
+        if case .entry(_, false)? = row { canRemember = true }
+        remember.isEnabled = canRemember
+        if !canRemember { remember.state = .off }
+    }
+
+    @objc func searchChanged(_ sender: NSSearchField) {
+        let query = sender.stringValue
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            await self?.search?(query)
+        }
+    }
+}
+
+extension SSHLoginFlow.PickerRow: Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        switch (a, b) {
+        case let (.entry(x, ex), .entry(y, ey)): x == y && ex == ey
+        case let (.key(x), .key(y)): x == y
+        case (.typedHere, .typedHere), (.typedInTerminal, .typedInTerminal): true
+        case let (.unlock(x), .unlock(y)): x == y
+        default: false
+        }
+    }
+}

@@ -142,6 +142,8 @@ final class WorkspaceStore {
             if let existing = workspace(at: url) { return .success(existing) }
             let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read)
             workspaces.append(workspace)
+            // The core remembers its emergency marks before any login.
+            LoginsHub.shared.prepare(workspace)
             remember(url)
             saveOpen()
             onChange?()
@@ -177,6 +179,7 @@ final class WorkspaceStore {
     }
 
     func close(_ id: UUID) {
+        LoginsHub.shared.close(id)
         workspaces.removeAll { $0.id == id }
         saveOpen()
         onChange?()

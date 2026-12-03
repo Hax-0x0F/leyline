@@ -2,11 +2,11 @@ import AppKit
 import LeylineFFI
 import LeylineKit
 
-/// The login form, version 1: ADR 0004's manual entry. The person types a
-/// user name and chooses a password, which they type at OpenSSH's prompt in
-/// the terminal, or one key from their SSH agent. Shared data only fills it
-/// in. Vaults and the picker come with the secrets slices: **this is their
-/// seam** — a login from a vault would become another `SSHLoginChoice.Method`.
+/// The manual login form, used only when the core's logins cannot be opened
+/// for a workspace (no workspace id, or local state that cannot be read):
+/// the person types a user name and chooses a password, typed at OpenSSH's
+/// prompt in the terminal, or one key from their SSH agent. Otherwise
+/// `SSHLoginFlow` follows the core's steps, with vaults and the picker.
 @MainActor
 enum SSHLoginForm {
     /// The popup's choices, in order: password first, then the agent's keys.
@@ -63,7 +63,7 @@ enum SSHLoginForm {
 
     /// Shows the form. Returns the choice, or `nil` if the person cancelled.
     static func ask(target: SshTarget, resourceName: String, accessName: String, previous: SSHLoginChoice?,
-                    window: NSWindow?) async -> SSHLoginChoice? {
+                    window: NSWindow?, note: String? = nil) async -> SSHLoginChoice? {
         let socket = SSHLocal.agentSocket
         // An agent that OpenSSH cannot be given is refused here, before any
         // host key is read or confirmed, and its keys are not offered.
@@ -97,6 +97,7 @@ enum SSHLoginForm {
             alert.alertStyle = .critical
             info.insert(LS("Emergency access. Use it only in an emergency. Your rules may require changing the password after use."), at: 0)
         }
+        if let note { info.append(note) }
         info += notes(target: target, agentKeys: keys, agentAvailable: socket != nil, agentUsable: usable)
         alert.informativeText = info.joined(separator: "\n\n")
         alert.accessoryView = grid

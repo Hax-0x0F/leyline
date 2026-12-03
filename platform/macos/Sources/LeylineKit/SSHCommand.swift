@@ -11,6 +11,20 @@ public enum SSHLoginMethod: Equatable, Sendable {
     case agentKey(publicKeyFile: String, agentSocket: String)
 }
 
+/// Leyline's askpass helper and the socket of one handed password
+/// (`Logins.handPassword`). Neither is secret.
+public struct SSHAskpass: Equatable, Sendable {
+    /// The variable that names the socket for the helper.
+    public static let socketVariable = "LEYLINE_ASKPASS_SOCKET"
+    public var helper: String
+    public var socket: String
+
+    public init(helper: String, socket: String) {
+        self.helper = helper
+        self.socket = socket
+    }
+}
+
 /// Everything that one run of the OpenSSH client needs.
 public struct SSHCommandInput: Equatable, Sendable {
     public var host: String
@@ -201,16 +215,24 @@ public enum SSHCommand {
     }
 
     /// The environment, built from nothing: no `SSH_AUTH_SOCK`,
-    /// `SSH_ASKPASS` or `DISPLAY` from the app, so OpenSSH asks for a
-    /// password only in the terminal, and uses only the agent named in its
-    /// arguments.
-    public static func environment(home: String, language: String?) -> [String: String] {
+    /// `SSH_ASKPASS` or `DISPLAY` from the app, and OpenSSH uses only the
+    /// agent named in its arguments. Without `askpass` it asks for a
+    /// password only in the terminal. With it (a password that Leyline
+    /// hands over, prototype 5's method), it asks only Leyline's askpass
+    /// helper, which fetches the value once over the private socket: the
+    /// value is never an argument or environment value.
+    public static func environment(home: String, language: String?, askpass: SSHAskpass? = nil) -> [String: String] {
         var env = [
             "PATH": "/usr/bin:/bin",
             "HOME": home,
             "TERM": terminalType,
             "SSH_ASKPASS_REQUIRE": "never",
         ]
+        if let askpass {
+            env["SSH_ASKPASS"] = askpass.helper
+            env["SSH_ASKPASS_REQUIRE"] = "force"
+            env[SSHAskpass.socketVariable] = askpass.socket
+        }
         if let language, language.range(of: "^[A-Za-z_]+(\\.UTF-8)?$", options: .regularExpression) != nil {
             env["LANG"] = language
         }

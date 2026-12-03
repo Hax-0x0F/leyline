@@ -1,0 +1,124 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import Testing
+@testable import Leyline
+
+/// The texts and the picker of logins from vaults (ADR 0004).
+@MainActor
+@Suite struct LoginFlowTests {
+    /// Every code the core can give has its own text, never the fallback.
+    @Test func everyCodeHasItsOwnText() {
+        for code in SSHLoginFlow.refusalCodes {
+            let text = SSHLoginFlow.refusalText(code)
+            #expect(!text.isEmpty && !text.contains("(\(code))"), "\(code)")
+        }
+        for code in SSHLoginFlow.pickerCodes {
+            let text = SSHLoginFlow.pickerText(code)
+            #expect(!text.isEmpty && !text.contains("(\(code))"), "\(code)")
+        }
+        #expect(SSHLoginFlow.refusalText("something-new").contains("something-new"))
+        for failure in [HandFailure.UnknownToken, .Locked, .Missing, .Stale, .Unavailable, .Socket] {
+            #expect(!SSHLoginFlow.handText(failure).isEmpty)
+        }
+        for failure in [UnlockFailure.NotMapped, .NoBwProgram, .WrongPassword, .ProgramUnsafe, .Unavailable,
+                        .Refused(code: "x"), .Cancelled] {
+            #expect(!SSHLoginFlow.unlockText(failure).isEmpty)
+        }
+    }
+
+    /// The codes that the brief names for SFTP, Telnet and VNC: SFTP is no
+    /// longer refused, the other two are.
+    @Test func telnetAndVncKeepTheirRefusals() {
+        #expect(SSHLoginFlow.refusalCodes.contains("plain-text-typed-only"))
+        #expect(SSHLoginFlow.refusalCodes.contains("opens-outside-leyline"))
+        #expect(!SSHLoginFlow.refusalCodes.contains("sftp-not-yet"))
+    }
+
+    @Test func vaultNamesSayWhichVault() {
+        #expect(SSHLoginFlow.vaultName("kdbx:own").contains("own"))
+        #expect(SSHLoginFlow.vaultName("vaultwarden:team").contains("team"))
+        #expect(SSHLoginFlow.vaultName("vaultwarden") == LL("Vaultwarden"))
+    }
+
+    /// Untrusted names are made safe, and flagged when they hide text.
+    @Test func suspiciousNamesAreFlagged() {
+        let plain = SSHLoginFlow.shown(ShownText(text: "ops", cut: false, suspicious: false))
+        #expect(plain == "ops")
+        let flagged = SSHLoginFlow.shown(ShownText(text: "op\u{202E}s", cut: true, suspicious: true))
+        #expect(!flagged.contains("\u{202E}"))
+        #expect(flagged.contains("…"))
+        #expect(flagged.count > plain.count + 5)
+    }
+
+    private func entry(_ id: String, user: String?, deleted: Bool = false) -> PickerEntry {
+        PickerEntry(vault: "kdbx:own", id: id, title: ShownText(text: "router \(id)", cut: false, suspicious: false),
+                    user: user.map { ShownText(text: $0, cut: false, suspicious: false) }, urls: [],
+                    deleted: deleted, secretFields: ["Password"])
+    }
+
+    /// A vault entry is used with its own user name only, and the picker
+    /// lists emergency accounts apart and never remembers them.
+    @Test func thePickerKeepsEntriesWithTheirOwnUserName() {
+        let model = PickerModel(popup: NSPopUpButton(), user: NSTextField(), password: NSSecureTextField(),
+                                remember: NSButton(checkboxWithTitle: "", target: nil, action: nil))
+        let results = PickerResults(entries: [entry("1", user: "ops"), entry("2", user: "old", deleted: true)],
+                                    emergency: [entry("3", user: "breakglass")])
+        model.fill(results: results, keys: [], locked: ["vaultwarden"])
+        // The first usable row is chosen: the first entry, with its user.
+        #expect(model.selected == .entry(entry("1", user: "ops"), emergency: false))
+        #expect(model.user.stringValue == "ops")
+        #expect(!model.user.isEnabled)
+        #expect(model.remember.isEnabled)
+        #expect(!model.password.isEnabled)
+        // Headers are not choices; the deleted entry is shown but disabled.
+        let titles = model.popup.itemArray.map(\.title)
+        #expect(titles.contains(LL("Emergency access")))
+        #expect(titles.contains(LL("Locked vaults")))
+        let deleted = model.popup.itemArray.first { $0.title.contains("router 2") }
+        #expect(deleted?.isEnabled == false)
+        // An emergency account cannot be remembered.
+        let emergencyRow = model.rows.firstIndex { $0 == .entry(entry("3", user: "breakglass"), emergency: true) }!
+        model.popup.selectItem(at: emergencyRow)
+        model.choiceChanged(nil)
+        #expect(!model.remember.isEnabled)
+        // Typing by hand: the user name is the person's, the password field
+        // opens only for "typed here", and is emptied when left.
+        let typedHere = model.rows.firstIndex { $0 == .typedHere }!
+        model.popup.selectItem(at: typedHere)
+        model.choiceChanged(nil)
+        #expect(model.user.isEnabled && model.password.isEnabled)
+        model.password.stringValue = "fake-typed"
+        let terminal = model.rows.firstIndex { $0 == .typedInTerminal }!
+        model.popup.selectItem(at: terminal)
+        model.choiceChanged(nil)
+        #expect(!model.password.isEnabled)
+        #expect(model.password.stringValue.isEmpty)
+    }
+}
+
+/// Polish text of the logins screens, read from its catalogue.
+@Suite struct LoginsCatalogueTests {
+    @Test func everyStringHasPolish() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Leyline/Resources/Logins.xcstrings")
+        let catalogue = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = catalogue?["strings"] as? [String: [String: Any]] ?? [:]
+        #expect(strings.count > 50)
+        for (key, entry) in strings {
+            let pl = ((entry["localizations"] as? [String: Any])?["pl"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            let value = pl?["value"] as? String ?? ""
+            #expect(!value.isEmpty, "\(key)")
+            // The same format arguments in both languages.
+            let args = { (s: String) in s.matches(of: /%(\d\$)?[@d]/).count }
+            #expect(args(key) == args(value), "\(key)")
+        }
+        // The glossary's terms: the picker is "Wybierz logowanie…".
+        let polish = strings.values.compactMap {
+            ((($0["localizations"] as? [String: Any])?["pl"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
+        }
+        #expect(polish.contains { $0.hasPrefix("Wybierz logowanie…") })
+        #expect(polish.contains("Dostęp awaryjny"))
+    }
+}

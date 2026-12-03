@@ -103,7 +103,9 @@ impl Sealed {
             ));
         }
         // Owned by a `Sealed` before the first byte arrives, so an error or
-        // a panic in the reader clears what was read.
+        // a panic in the reader clears what was read. The zeros only size
+        // the buffer, and `read_exact` overwrites them; on an error the value
+        // is dropped and never used, so they never act as a password.
         let mut value = Sealed::from_vec(vec![0; len]);
         match reader.read_exact(&mut value.bytes) {
             Ok(()) => Ok(value),

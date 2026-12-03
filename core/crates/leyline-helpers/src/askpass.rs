@@ -169,6 +169,14 @@ fn taken(held: &Mutex<Option<Delivery>>) -> Option<Delivery> {
 }
 
 /// A new folder of mode 0700 in `parent`, and a socket of mode 0600 in it.
+///
+/// `parent` is the app's own temporary folder (`std::env::temp_dir()`, from
+/// the person's own `TMPDIR`): whoever sets it already runs as that user,
+/// which the threat model leaves out of scope. The names below it are made
+/// here, never taken from input. In a shared parent such as `/tmp`, another
+/// user's file, folder or link of the same name makes the creation fail
+/// (`mkdir` never follows a link), and everything else is made inside the
+/// new folder, which only this user can enter.
 fn bind(parent: &Path) -> io::Result<(PathBuf, UnixListener)> {
     let mut builder = DirBuilder::new();
     builder.mode(0o700);

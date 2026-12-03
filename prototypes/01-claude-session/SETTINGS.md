@@ -187,7 +187,7 @@ names no version.
 
 Checked on **2026-12-02**. Each entry names the source for the file's place and
 format. **That the marker works is not confirmed.** Each one needs its positive
-control ([README](README.md#test-5-markers-for-the-users-setup)).
+control ([README](docs/test-order.md#test-5-markers-for-the-users-setup)).
 
 | Source | Documented |
 |---|---|

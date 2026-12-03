@@ -2,20 +2,20 @@
 
 A design for [prototype 3](../../docs/prototypes.md). **Only steps 1 to 4 of
 the [build order](#build-order) have been built and run**, on 2026-12-02
-([step 1](../../labs/chr/README.md#step-1-the-guest-alone),
-[step 2](../../labs/chr/README.md#step-2-routes-mode-without-links),
-[step 3](../../labs/chr/README.md#step-3-links-to-both-routers),
-[step 4](../../labs/chr/README.md#step-4-wireguard-tunnels)). **Step 5 passed
+([step 1](../../labs/chr/docs/results-steps-1-to-4.md#step-1-the-guest-alone),
+[step 2](../../labs/chr/docs/results-steps-1-to-4.md#step-2-routes-mode-without-links),
+[step 3](../../labs/chr/docs/results-steps-1-to-4.md#step-3-links-to-both-routers),
+[step 4](../../labs/chr/docs/results-steps-1-to-4.md#step-4-wireguard-tunnels)). **Step 5 passed
 on 2026-12-02, on its second run** (84 PASS and 0 FAIL; the first run had 1 FAIL)
-([results](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in-1),
+([results](../../labs/chr/docs/results-step-5.md#step-5-trap-fake-vault-and-stand-in),
 [downloads](#step-5-downloads-to-approve)). **Step 6 ran on 2026-12-02**: every
 attempt is recorded and the `T` results are kept apart from the stand-in
 results, with R10 NOT TESTED
-([results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core)).
+([results](../../labs/chr/docs/results-step-6.md#step-6-linux-wireguard-cases-without-the-core)).
 **The smallest right of R12 was tested later that day**, with one more guest
 package ([download](#r12-download-to-approve)): `CAP_NET_ADMIN` alone reads
 every public value of the peers, and also the interface's private key, and it
-can write routes ([results](../../labs/chr/README.md#r12-the-smallest-extra-right-on-linux)).
+can write routes ([results](../../labs/chr/docs/results-r12.md#r12-the-smallest-extra-right-on-linux)).
 Nothing else here has been built. "Expected" never means "observed". Facts come from the
 [documentation](#documentation) read on 2026-12-01. What it did not settle is
 marked **unverified**.
@@ -46,7 +46,7 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 | D1 | Gateway design | **Guest (A).** It does not depend on what SELinux allows containers to do, and it can also run NetBird |
 | D2 | Where the code goes | **A mode of `labs/chr`**, with one lock, marker and cleanup. A separate kit conflicts with the lab's ownership checks ([safety](#safety-and-cleanup)) |
 | D3 | Weaker boundary between the sites in this mode | **Accept, with the new checks.** The default mode keeps its two namespaces |
-| D4 | Guest system | **Alpine 3.24 with its packaged kernel, pinned**, if step 1 finds the needed features. The lab already uses Alpine. Step 1 found the long-term kernel 6.18.66 with WireGuard, TUN, namespaces and nftables on 2026-12-02 ([results](../../labs/chr/README.md#step-1-the-guest-alone)) |
+| D4 | Guest system | **Alpine 3.24 with its packaged kernel, pinned**, if step 1 finds the needed features. The lab already uses Alpine. Step 1 found the long-term kernel 6.18.66 with WireGuard, TUN, namespaces and nftables on 2026-12-02 ([results](../../labs/chr/docs/results-steps-1-to-4.md#step-1-the-guest-alone)) |
 | D5 | Memory | **At most 3 GiB for WireGuard.** For NetBird, at most 4.5 GiB and at least 7 GiB available, after measuring |
 | D6 | NetBird | **Server probe first, then decide.** Running offline and its memory use are unverified |
 | D7 | NetBird version | **Pin 0.84.1 by digest, or a newer release chosen at build time.** No long-term channel was found, and 0.84.1 came out on the day of this check |
@@ -59,7 +59,7 @@ that it would be blocked ([design B](#b-kernel-wireguard-in-containers)).
 recommended. D4 depended on step 1, which found the needed features on
 2026-12-02. **Decided on 2026-12-02:** D4 is confirmed, with Alpine 3.24 and
 its pinned packaged kernel. The licences in the guest and in its build image,
-as listed in the [build record](../../labs/chr/README.md#step-1-the-guest-alone), are
+as listed in the [build record](../../labs/chr/docs/results-steps-1-to-4.md#step-1-the-guest-alone), are
 acceptable for this test lab. That covers local use only, not sharing the
 image. The NetBird limit in D5, D6, D7, D9 and D10 are still open. For D11, the changes are in the ADRs, which are
 still proposals. **No decision here is consent to build, download or run
@@ -528,12 +528,12 @@ root, a change to SELinux, a person's VPN or a physical network device.
 | Step | Work | Passes when | Needs |
 |---|---|---|---|
 | 0 | Decide D1 to D4, the WireGuard limits in D5, and D8 | the decisions are recorded, including any proposal they rely on | review only |
-| 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables. **Passed on 2026-12-02** ([results](../../labs/chr/README.md#step-1-the-guest-alone)) | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
-| 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/README.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
-| 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
-| 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/README.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
-| 5 | Add the trap (one program for SSH and HTTPS), fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Passed on 2026-12-02** on the second run, after one setup check's expectation was corrected ([results](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in-1)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
-| 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results. **Ran on 2026-12-02** with the guest image of step 5 and no download: the second run of `routes-cases` had 2 FAIL, which a justified fix and a repeat resolved, and `routes-idle-cases` had its 10-minute idle test. 74 `T` PASS, 246 stand-in PASS before connecting and 88 after approval (only the stand-in's own second check), 0 FAIL. NOT TESTED: R10, the smallest right in R12 (it needs one more guest package), the write in C7 ([results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core)). **R12's smallest right ran later on 2026-12-02** with util-linux's `setpriv` added to the guest: R12 passed (`T` 81 PASS, 0 FAIL in `routes-cases`). The regression runs had 1 FAIL in `routes-test` and 2 in the default lab's `test`, from extra interfaces (`gre0`, `gretap0`, `erspan0`) in every new namespace, which appeared on the host between the two runs and which no lab command creates; their cause on the host is unverified ([results](../../labs/chr/README.md#r12-the-smallest-extra-right-on-linux)) | **new consent:** run on the host, including the long idle tests |
+| 1 | Pin and build the guest image, without the routers | hashes, licences and size are recorded. Without a network card, the guest boots and shows WireGuard, TUN, namespaces and nftables. **Passed on 2026-12-02** ([results](../../labs/chr/docs/results-steps-1-to-4.md#step-1-the-guest-alone)) | **new consent:** Alpine downloads (kernel, WireGuard tools, guest agent, network and test tools), and use of Podman and `/dev/kvm` on the host |
+| 2 | Add the ownership rules, limits, `down` and reset; start the guest without links | old and new refusal tests pass; after each forced stop, cleanup works and the host checks match. **Passed on 2026-12-02**, with the gaps listed in the [results](../../labs/chr/docs/results-steps-1-to-4.md#step-2-routes-mode-without-links) | **new consent:** lab changes, forced stops on the host, and reading its network state for the hashes |
+| 3 | Add both router links, without tunnels | both recorded identities match; checks 1 to 4 and 7 pass, and the parts of 5 and 6 that need no tunnel; the default lab's tests still pass. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/docs/results-steps-1-to-4.md#step-3-links-to-both-routers)) | **new consent:** router restarts and the internet and LAN-address tests on the host |
+| 4 | Add one WireGuard peer per site, then several | all isolation checks pass; R1 and R3 pass, and the method can identify each peer. **Passed on 2026-12-02**, except for the trap, which step 5 adds ([results](../../labs/chr/docs/results-steps-1-to-4.md#step-4-wireguard-tunnels)) | **new consent:** run on the host. No new download or host right |
+| 5 | Add the trap (one program for SSH and HTTPS), fake vault and stand-in | every positive and negative control works, and no canary is found in logs. **Passed on 2026-12-02** on the second run, after one setup check's expectation was corrected ([results](../../labs/chr/docs/results-step-5.md#step-5-trap-fake-vault-and-stand-in)) | **new consent:** run on the host; any new package is a separate download to approve ([list](#step-5-downloads-to-approve)) |
+| 6 | Run the Linux WireGuard cases that need no core | every attempt is recorded, and `T` results are kept apart from stand-in results. **Ran on 2026-12-02** with the guest image of step 5 and no download: the second run of `routes-cases` had 2 FAIL, which a justified fix and a repeat resolved, and `routes-idle-cases` had its 10-minute idle test. 74 `T` PASS, 246 stand-in PASS before connecting and 88 after approval (only the stand-in's own second check), 0 FAIL. NOT TESTED: R10, the smallest right in R12 (it needs one more guest package), the write in C7 ([results](../../labs/chr/docs/results-step-6.md#step-6-linux-wireguard-cases-without-the-core)). **R12's smallest right ran later on 2026-12-02** with util-linux's `setpriv` added to the guest: R12 passed (`T` 81 PASS, 0 FAIL in `routes-cases`). The regression runs had 1 FAIL in `routes-test` and 2 in the default lab's `test`, from extra interfaces (`gre0`, `gretap0`, `erspan0`) in every new namespace, which appeared on the host between the two runs and which no lab command creates; their cause on the host is unverified ([results](../../labs/chr/docs/results-r12.md#r12-the-smallest-extra-right-on-linux)) | **new consent:** run on the host, including the long idle tests |
 | 7 | Run the NetBird server alone, without a network card | setup and restart work offline; its memory, disk use and outside requests are recorded; the decisions on D5 to D7 can be made | **new consent:** NetBird downloads, licence review, and up to 2.5 GiB on the host with the routers stopped |
 | 8 | Add NetBird clients and routing peers | the isolation checks pass, and R11 can tell the peers apart; otherwise use the smaller test | **new consent:** the 4.5 GiB profile and a host with 7 GiB available |
 | 9 | Run the NetBird switching cases | S1 to S6 have stand-in results, every state is reset, and x stays connected; otherwise switching stays off | **new consent:** forced stops and changes to the throwaway selection |
@@ -552,7 +552,7 @@ lab's host, which the consent of 2026-12-02 covers, and the review of the
 trap's code.
 
 The stand-in versions of C1 to C5 and C7 belong to step 6 on Linux (ran on
-2026-12-02, see the [results](../../labs/chr/README.md#step-6-linux-wireguard-cases-without-the-core))
+2026-12-02, see the [results](../../labs/chr/docs/results-step-6.md#step-6-linux-wireguard-cases-without-the-core))
 and step 10 on macOS. C6 and C8 wait for step 11. If step 1 shows that the guest cannot
 work, return to D1. Design B would then need a separately approved test on the
 host, with standard SELinux. **If SELinux blocks it, stop. Do not work around
@@ -561,7 +561,7 @@ it.**
 ### Step 5: downloads to approve
 
 **The maintainer approved these downloads and the run on 2026-12-02**, and
-step 5 ran once that day ([results](../../labs/chr/README.md#step-5-trap-fake-vault-and-stand-in-1)).
+step 5 ran once that day ([results](../../labs/chr/docs/results-step-5.md#step-5-trap-fake-vault-and-stand-in)).
 It follows the decisions
 above: the trap is one program for SSH and HTTPS, `leyline-trap`, and a
 second program, `leyline-fake-vault`, makes the KDBX file and is the
@@ -570,7 +570,7 @@ trap's code is in [p3-tools](../../labs/chr/p3-tools/README.md#where-a-value-cou
 This is everything that step 5 would bring to the lab's host, for a person to
 approve before the run, as row 5 of the build order requires. Each item is
 listed with what was checked on 2026-12-02. The
-[commands](../../labs/chr/README.md#commands-for-the-host-step-5) fall under
+[commands](../../labs/chr/docs/routes-steps-5-and-6.md#commands-for-the-host-step-5) fall under
 the consent of 2026-12-02 named above.
 
 **New for the host:** two programs written for the test, which the computer
@@ -610,7 +610,7 @@ download them again.
 1. The two programs, after comparing the SHA-256 that `build.sh` prints with items 1 and 2, and their crates and licences for local use in the lab's guest. Points to review: `ring` has had no release since 2025-03-11, `russh` depends on a release candidate of `ssh-key`, and the [review of where a value could be logged](../../labs/chr/p3-tools/README.md#where-a-value-could-be-logged).
 2. Downloading items 3 and 4 again, in `routes-remove` and `routes-build`.
 3. Items 5 to 7, on the computer that builds the programs, if it does not have them yet.
-4. That the consent of 2026-12-02 still covers the [commands for the host](../../labs/chr/README.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
+4. That the consent of 2026-12-02 still covers the [commands for the host](../../labs/chr/docs/routes-steps-5-and-6.md#commands-for-the-host-step-5) of step 5, which include the regression runs of steps 2 to 4 and of the default lab.
 
 ### R12: download to approve
 
@@ -684,7 +684,7 @@ how that version is built. It is not a stable interface or a test result.
 | Linux manual pages: [`ip-route(8)`](https://man7.org/linux/man-pages/man8/ip-route.8.html), [`ip-rule(8)`](https://man7.org/linux/man-pages/man8/ip-rule.8.html), [`rtnetlink(7)`](https://man7.org/linux/man-pages/man7/rtnetlink.7.html), [`socket(7)`](https://man7.org/linux/man-pages/man7/socket.7.html) | current pages; only selected passages of `ip-route`, `ip-rule` and `socket` were read (`route get`, rule selectors, `SO_BINDTODEVICE`). `rtnetlink(7)` was only downloaded. Permissions need a test on the chosen version |
 | Podman: [`run`](https://docs.podman.io/en/latest/markdown/podman-run.1.html), [`rm`](https://docs.podman.io/en/latest/markdown/podman-rm.1.html) | `latest`, not matched to the lab's Podman 6.2.0. Namespace sharing and dependent containers |
 | SELinux: [container policy source](https://github.com/containers/container-selinux) | module 2.251.0 on `main`. The policy on the lab's host was not read |
-| Alpine packages: [`wireguard-tools-wg`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/wireguard-tools-wg), [`iproute2-minimal`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/iproute2-minimal) | Alpine 3.24: 1.0.20260223-r0 (GPL-2.0-only) and 7.0.0-r0 (GPL-2.0-or-later). The kernel package and other guest packages were not checked here. The build record of 2026-12-02 lists them all with their licences ([results](../../labs/chr/README.md#step-1-the-guest-alone)) |
+| Alpine packages: [`wireguard-tools-wg`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/wireguard-tools-wg), [`iproute2-minimal`](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/iproute2-minimal) | Alpine 3.24: 1.0.20260223-r0 (GPL-2.0-only) and 7.0.0-r0 (GPL-2.0-or-later). The kernel package and other guest packages were not checked here. The build record of 2026-12-02 lists them all with their licences ([results](../../labs/chr/docs/results-steps-1-to-4.md#step-1-the-guest-alone)) |
 | NetBird self-hosting: [quickstart](https://docs.netbird.io/selfhosted/selfhosted-quickstart), [setup API](https://docs.netbird.io/selfhosted/automated-setup), [GeoLite](https://docs.netbird.io/selfhosted/geo-support), [example configuration](https://github.com/netbirdio/netbird/blob/v0.84.1/combined/config.yaml.example) | the configuration is 0.84.1. Server parts, needs and downloads |
 | NetBird client: [CLI](https://docs.netbird.io/get-started/cli), [environment variables](https://docs.netbird.io/client/environment-variables), [gRPC socket](https://docs.netbird.io/client/grpc-socket), [profile ownership](https://docs.netbird.io/client/profile-ownership) | current pages. Commands, netstack, forced relay and permissions |
 | NetBird routing: [routing peers](https://docs.netbird.io/manage/networks/how-routing-peers-work), [Networks](https://docs.netbird.io/manage/networks), [Network Routes](https://docs.netbird.io/manage/network-routes), [overlapping routes](https://docs.netbird.io/manage/network-routes/overlapping-routes) | current pages; the described choice applies from 0.82.0. Choice, forwarding and selection |

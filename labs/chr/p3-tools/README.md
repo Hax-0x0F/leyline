@@ -2,10 +2,10 @@
 
 Two small programs for [step 5](../../../prototypes/03-same-address/README.md#build-order)
 of prototype 3: the **trap** and the **fake vault**. They are test code for the
-[CHR lab](../README.md#step-5-trap-fake-vault-and-stand-in), not part of
+[CHR lab](../docs/routes-steps-5-and-6.md#step-5-trap-fake-vault-and-stand-in), not part of
 Leyline. `routes-build` puts them in the guest image, and `routes-trap-test`
 uses them. Tested on the computer that builds them, and run in the lab
-on 2026-12-02 ([results](../README.md#step-5-trap-fake-vault-and-stand-in-1)).
+on 2026-12-02 ([results](../docs/results-step-5.md#step-5-trap-fake-vault-and-stand-in)).
 
 ```sh
 labs/chr/p3-tools/build.sh   # the static Linux x86-64 binaries for the guest

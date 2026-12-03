@@ -116,8 +116,11 @@ import Testing
         }
         #expect(SlotSettingsText.usage(row([])) == LT("This workspace does not use it now."))
         #expect(SlotSettingsText.usage(row(["a", "b"])).contains("a, b"))
-        let five = SlotSettingsText.usage(row(["a", "b", "c", "d", "e"]))
-        #expect(five.contains("2") && !five.contains("%") && !five.contains("d"))
+        // Names whose letters no translation uses, so the check does not
+        // depend on the language: three are listed, the other two counted.
+        let five = SlotSettingsText.usage(row(["qxa", "qxb", "qxc", "qxd", "qxe"]))
+        #expect(five.contains("qxa, qxb, qxc") && five.contains("2") && !five.contains("%"))
+        #expect(!five.contains("qxd") && !five.contains("qxe"))
     }
 
     /// Every rule of the core has its own words, and a failure never shows

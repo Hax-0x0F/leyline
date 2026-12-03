@@ -193,9 +193,9 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 ### Quick unlock
 
 - **PL:** Szybkie odblokowanie (decided)
-- **Is:** unlocking Leyline's vaults with Touch ID on macOS or a fingerprint on Linux, with a key kept in the system keychain behind biometrics. A direction that is not designed yet.
-- **Is not:** a way to skip a vault's password the first time, or a way for Claude to unlock anything.
-- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+- **Is:** unlocking a Leyline vault with Touch ID on macOS, with the vault's password kept in the Keychain behind biometrics, while the app runs and for 24 hours after it was last typed. Off by default, for each vault. A fingerprint on Linux is a direction that is not designed yet.
+- **Is not:** a way to skip a vault's password the first time after the app starts, or a way for Claude to unlock anything.
+- **ADR:** [0004](adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)
 
 ### Connector
 

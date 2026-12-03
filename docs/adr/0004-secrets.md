@@ -256,7 +256,7 @@ here is built yet.
 - **The `bw` program** is a path in Leyline's settings, with the Homebrew path suggested. Leyline keeps no hash of it, so updates need no action. Leyline refuses a `bw` file, or a folder on its path, that other users can write, and shows the `bw` version in the settings.
 - **One helper process for each vault, alive while the vault is unlocked.** The KDBX helper keeps the opened database; the `bw` helper keeps the session key. A helper gives the core only metadata (titles, user names, ids and field names, never values), and delivers a value only to its approved target. **The core never holds a vault's password after unlocking.** Locking ends the helper, and its memory goes with it. keepass-rs is used at one exact version, and its known risks are documented. (This replaces an earlier decision of the same day, that the KDBX helper ends after each read.)
 - **Locking:** vaults lock after a time without a vault read, when the screen locks or the person logs out, when the computer sleeps, and when a person locks them. Locking ends each vault's helper. Open sessions continue. Changed on 2026-12-02: the idle time is a local app setting of 1 to 240 minutes, 15 by default, never shared data; screen lock, logout and sleep always lock, and no setting turns that off.
-- **Quick unlock:** a design for macOS is [proposed on 2026-12-03](#proposed-on-2026-12-03-quick-unlock-on-macos) and waits for the maintainer. Until it is accepted and built, unlocking takes the password the person types.
+- **Quick unlock:** the design for macOS was [decided on 2026-12-03](#decided-on-2026-12-03-quick-unlock-on-macos). Until it is built, unlocking takes the password the person types.
 - **After a rejected login, the stop is kept on this computer.** After a restart, nothing tries again by itself: not a reconnect, a background read, a connector or Claude. A person's click is a new attempt, and clears the stop.
 - **Emergency access with a personal login:** Leyline remembers both the slot name and the vault item it pointed to. If either matches, the limits stay. An emergency account is recognised for its resource only, as [Emergency access](#emergency-access) says.
 - **Local state,** such as choices, bindings and emergency marks, is stored in the platform's keychain: the Keychain on macOS, and Secret Service or KWallet on Linux. It is never a plain file. It holds no secret values.
@@ -277,10 +277,12 @@ them.
 - **The picker never combines a user name from one account with a password from another item.** A vault item chosen in the picker is used with its own user name; a remembered choice of one, too. An item with another user name or with none opens the picker again. A person who wants another combination types it in manual entry.
 - **The `bw` program check** also refuses a file or folder whose access control list lets other users write it (on macOS; on Linux the mode bits already show a POSIX ACL's mask), and checks the interpreter that `bw` runs with (`node`, from its `#!` line, or the one `env` finds in `bw`'s own `PATH`) in the same way as `bw` itself. The JavaScript files that `bw` loads are not checked.
 
-## Proposed on 2026-12-03: quick unlock on macOS
+## Decided on 2026-12-03: quick unlock on macOS
 
-**A proposal that waits for the maintainer. It is not a decision, and nothing
-here is built.** It is meant for phase 3's first useful macOS app. Quick unlock
+**Proposed and accepted by the maintainer on 2026-12-03, with every
+recommendation of the proposal. Nothing here is built yet, and the first step
+is the signing test under [Not checked yet](#not-checked-yet).** It is meant
+for phase 3's first useful macOS app. Quick unlock
 gives the existing unlock step the vault's password from the Keychain, after
 Touch ID, instead of from the keyboard. Everything else about unlocking and
 locking stays as decided above.

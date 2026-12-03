@@ -96,7 +96,7 @@ Everything in the repo is in English. User-facing strings are localised
 - No AI attribution in commits or merge requests: no `Co-Authored-By` trailers and no "Generated with" footers.
 - Trunk-based: `main` is always green, branches are short-lived (`feat/…`, `fix/…`, `docs/…`, and `proto/…` for prototypes) and history is linear.
 - [Conventional Commits](https://www.conventionalcommits.org/): `feat(core): …`, `docs(adr): …`.
-- Keep CI logic in `scripts/`, so moving from Gitea to GitLab only replaces the thin CI wrapper.
+- The repository is hosted on GitHub. Keep CI logic in `scripts/`, so moving to another Git server only replaces the thin CI wrapper in `.github/workflows/`.
 - Commit, push and create remotes only when asked.
 
 ## Layout

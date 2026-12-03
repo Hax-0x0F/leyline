@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   checks:
+    name: checks (Linux)
     runs-on: ubuntu-latest
     container:
       image: node:24-trixie
@@ -48,3 +49,14 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           scripts/check.sh
+
+  macos:
+    # The macOS shell needs macOS 26 and Swift 6.2 (Xcode 26).
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: macOS shell
+        run: platform/macos/scripts/check-macos.sh

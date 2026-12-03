@@ -547,7 +547,7 @@ Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
-scripts/               build-core.sh, build-vt.sh (with minisign_verify.py),
+scripts/               check-macos.sh, build-core.sh, build-vt.sh (with minisign_verify.py),
                        ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
                        ui-web.sh, web_lab.py, ui-terminal.sh,
                        telnet_lab.py and logins-e2e.sh

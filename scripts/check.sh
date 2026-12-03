@@ -62,19 +62,7 @@ fi
 # The macOS shell needs Swift, which Linux CI does not have.
 step "macOS shell"
 if [ "$(uname -s)" = Darwin ] && command -v swift >/dev/null 2>&1; then
-  platform/macos/scripts/build-core.sh
-  platform/macos/scripts/build-vt.sh
-  (
-    cd platform/macos
-    swift build
-    swift test
-    # A release build must not contain the Debug automation (DebugBridge).
-    swift build -c release
-    if grep -aq LeylineDebugChannel "$(swift build -c release --show-bin-path)/Leyline"; then
-      echo "The release build contains the Debug automation" >&2
-      exit 1
-    fi
-  )
+  platform/macos/scripts/check-macos.sh
 else
   echo "SKIPPED: the macOS shell is built only on macOS with Swift"
 fi

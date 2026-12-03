@@ -201,14 +201,16 @@ struct Inner {
 /// Every vault this computer knows, and the helpers of those unlocked.
 /// Shared between threads; see the module's notes on locking.
 pub struct VaultHelpers {
-    known: BTreeSet<VaultId>,
+    /// The vaults this computer maps. A person can change the mappings
+    /// while helpers run ([`VaultHelpers::set_known`]).
+    known: Mutex<BTreeSet<VaultId>>,
     inner: Mutex<Inner>,
 }
 
 impl fmt::Debug for VaultHelpers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VaultHelpers")
-            .field("known", &self.known)
+            .field("known", &*locked(&self.known))
             .field("unlocked", &self.unlocked())
             .finish_non_exhaustive()
     }
@@ -273,7 +275,7 @@ impl VaultHelpers {
     #[must_use]
     pub fn new(known: BTreeSet<VaultId>, idle: AutoLockIdle) -> VaultHelpers {
         VaultHelpers {
-            known,
+            known: Mutex::new(known),
             inner: Mutex::new(Inner {
                 open: BTreeMap::new(),
                 unlocking: BTreeMap::new(),
@@ -282,6 +284,14 @@ impl VaultHelpers {
                 last_read: None,
             }),
         }
+    }
+
+    /// The vaults this computer maps changed: a vault no longer in `known`
+    /// is `NotMapped` from now on. The caller locks each vault whose mapping
+    /// changed or went, so no helper keeps a database or account that the
+    /// person moved away from.
+    pub fn set_known(&self, known: BTreeSet<VaultId>) {
+        *locked(&self.known) = known;
     }
 
     /// Whether `vault` is unlocked.
@@ -626,7 +636,7 @@ fn expect_done(reply: Result<leyline_helpers::Reply, ChannelError>) -> Result<()
 impl VaultView for VaultHelpers {
     fn state(&self, item: &VaultItem) -> RefState {
         let vault = VaultId::of(item);
-        if !self.known.contains(&vault) {
+        if !locked(&self.known).contains(&vault) {
             return RefState::NotMapped;
         }
         let Some(reference) = vault_ref(item) else {

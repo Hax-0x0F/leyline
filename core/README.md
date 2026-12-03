@@ -515,6 +515,24 @@ secret values.**
 - **No lost change:** `save_local_state` takes the version the state was loaded from (the SHA-256 of its bytes, or `Absent`), reads the item again, and refuses with `Changed` if it differs. A keychain has no compare-and-swap, so a write between that read and the save is not detected; Leyline writes local state from one place.
 - **Stops are kept** for every caller, so after a restart nothing tries an entry again by itself until a person does (decided on 2026-12-02).
 
+### Vault mappings
+
+Where each vault alias points on this computer
+([ADR 0004](../docs/adr/0004-secrets.md#references)): a KDBX alias to a
+database file and an optional key file, and the default Vaultwarden account
+(references name no Vaultwarden alias yet) to a server, an e-mail address and
+an optional CA file. A mapping is local state, so it is saved in the keychain
+and **never comes from shared data**: `named_vaults(&workspace)` only lists
+the aliases that a workspace's secret references name (in resources and in
+the defaults of spaces and locations), and `LocalState::named_vaults` those
+that the person's own logins name.
+
+- `LocalState::set_mapping(&vault, VaultMapping)` and `remove_mapping(&vault)` change it. **A new mapping asks again:** a change, or a removal, drops every binding that names an item of that vault, so no secret is read from the new place until a person confirms the use. Emergency marks, stops and remembered choices stay. The same mapping again changes nothing. `MappingChange` says whether it changed and how many bindings went.
+- **Checked, never changed:** `VaultMapping::check` refuses an empty or relative path, a control character, a path over 4,096 bytes, a server that is not `https://` (`bw` refuses plain HTTP), a server address with a user name, query, fragment, space or bad port, an account that is not one e-mail address, an alias that is not a slug, and a mapping of the other kind of vault (`MappingProblem`). **A path is stored exactly as the person chose it:** not resolved, made canonical or trimmed, and the core does not look at the file.
+- The first mapping of the default Vaultwarden account is kept under the alias `default` (`default-2` and so on if that is taken), which `default_vaultwarden` names.
+
+Tests (`tests/vault_mapping.rs`): remapping an alias drops its bindings only, and a key file counts; the same mapping changes nothing; the default Vaultwarden account, also by its alias; removing keeps stops, choices and emergency marks; an attempt chosen before a remap is never read (`Stale`); invalid mappings change nothing; a path round-trips byte for byte through the store; and a workspace that names an alias, or tries to give a path in a reference, a resource or a file that looks like local state, maps nothing.
+
 ## Logins
 
 `LoginChooser` decides which login a connection uses
@@ -611,6 +629,7 @@ decided on 2026-12-02):
 
 - **One helper per unlocked vault.** The caller starts it with `leyline_helpers::start_vault_helper` and hands the channel to `unlock_kdbx` or `unlock_vaultwarden`, with the password as a delivery for the channel; it goes into the helper once, and the core keeps nothing of it. The helper keeps the opened database or `bw` session key.
 - **Metadata only:** `state` and `search` ask the helper; values come only from `Vault::read`, sealed under the permit. A vault that this computer does not map is `NotMapped`; a locked one is `Locked`; a helper that breaks the protocol is dropped, and its vault is locked.
+- **Mapped vaults** are given when the helpers are made, and again with `set_known` after a person changes a mapping; a vault no longer mapped is `NotMapped`. The caller locks a vault whose mapping changed, so no helper keeps the old database or account.
 - **Locking** ends the helper, and its memory goes with it: `lock`, `lock_all` (a person, screen lock, logout, sleep), and `expire(now)` after the idle time without a vault read. The idle time is `AutoLockIdle`, a local app setting of 1 to 240 minutes (15 by default, never shared data); `from_minutes` refuses other values, and `set_idle` changes it. Screen lock, logout and sleep always lock. `expire` also locks a vault whose helper sent something nobody asked for.
 - **Locking wins at once.** `VaultHelpers` is shared between threads. The map of open helpers is behind a lock held only for a moment, never across a request, and each helper's channel has its own lock. Locking takes helpers out of the map and kills them with their `Stopper`, so a search, read or unlock in progress ends at once; an unlock in progress returns `UnlockError::Cancelled` and installs nothing, and a value read after the lock is dropped. A `bw` helper that is not busy runs `bw lock` first, on its own thread, within 10 seconds; for Leyline the vault is locked at once. `lock`, `lock_all` and `expire` never wait for a helper.
 - **Quick unlock** is not designed; it would supply the same password delivery from the keychain.
@@ -632,7 +651,7 @@ confirm):**
 - **The shell starts `ssh`** (ADR 0001) with `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`; the FFI's `hand_password` reads the value and returns only the socket's path ([FFI: Logins](crates/leyline-ffi/README.md#logins)).
 - **A password the program never asked for** (it ended first, for example on a host key it refused) left nothing, so nothing is recorded and the entry is not stopped. A key login that did not finish is recorded as `Unknown`, as the core says, because a key may have been offered.
 
-Tests (`tests/vault_helpers.rs`, with a thread as the helper): unlock sends the password once and keeps the helper; metadata as often as needed; one read through a permit; locking ends the helper; a wrong password; the idle lock; the idle time only from 1 to 240 minutes, changed while unlocked; an unknown vault and a locked one; a broken helper locks its vault; locking during a search that never ends, and during an unlock that never ends (the unlock is `Cancelled` and installs nothing); a helper that writes frames nobody asked for is locked by `expire`.
+Tests (`tests/vault_helpers.rs`, with a thread as the helper): unlock sends the password once and keeps the helper; metadata as often as needed; one read through a permit; locking ends the helper; a wrong password; the idle lock; the idle time only from 1 to 240 minutes, changed while unlocked; an unknown vault and a locked one; a broken helper locks its vault; locking during a search that never ends, and during an unlock that never ends (the unlock is `Cancelled` and installs nothing); a helper that writes frames nobody asked for is locked by `expire`; a vault whose mapping went is `NotMapped`.
 
 ## Emergency memory
 

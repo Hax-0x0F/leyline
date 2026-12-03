@@ -31,6 +31,7 @@ mod layout;
 mod limits;
 mod local;
 mod logins;
+mod mapping;
 mod markdown;
 pub mod model;
 mod query;
@@ -73,6 +74,10 @@ pub use logins::{
 };
 #[cfg(feature = "vault")]
 pub use logins::{AttemptTicket, TypedPasswords, TypedPasswordsHandle};
+pub use mapping::{
+    DEFAULT_VAULTWARDEN_ALIAS, MAX_MAPPING_PATH, MAX_VAULTWARDEN_EMAIL, MAX_VAULTWARDEN_SERVER,
+    MappingChange, MappingField, MappingProblem, VaultMapping, named_vaults,
+};
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
     Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,

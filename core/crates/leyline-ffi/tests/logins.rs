@@ -41,10 +41,9 @@ impl KeychainStore for Memory {
 
 const LOCATION: &str = "/synthetic/workspaces/logins";
 
-/// alice's local state: slot `admin` with her key, and a KDBX alias.
-fn keychain() -> Arc<Memory> {
-    // The same mode as the FFI finds: the fixture may sit in a git working
-    // tree.
+/// Where the FFI finds the fixture: the same mode, since the fixture may sit
+/// in a git working tree.
+fn fixture_place() -> WorkspacePlace {
     let core =
         leyline_core::Workspace::open(&fixture(), &leyline_core::Limits::default()).expect("open");
     let mode = if core.is_git_working_tree() {
@@ -52,11 +51,16 @@ fn keychain() -> Arc<Memory> {
     } else {
         WorkspaceMode::Folder
     };
-    let place = WorkspacePlace {
+    WorkspacePlace {
         id: Id("eeeeeeee-0005-4000-8000-000000000001".to_owned()),
         mode,
         location: LOCATION.to_owned(),
-    };
+    }
+}
+
+/// alice's local state: slot `admin` with her key, and a KDBX alias.
+fn keychain() -> Arc<Memory> {
+    let place = fixture_place();
     let mut local = LocalState::new(place.clone());
     local.login_slots.insert(
         "admin".to_owned(),
@@ -643,5 +647,337 @@ fn disconnecting_forgets_the_typed_password_and_the_host_key() {
         LoginStep::Refused {
             reason: "host-key-not-confirmed".to_owned()
         }
+    );
+}
+
+// --- Vault mappings in the settings
+
+use leyline_ffi::logins::{
+    MappingCheck, MappingFailure, MappingPart, MappingSaved, VaultKind, VaultMappingValue,
+    check_vault_mapping,
+};
+
+/// The state stored for the fixture at `LOCATION`.
+fn stored(store: &Memory) -> LocalState {
+    let key = leyline_core::StoreKey::for_location(LOCATION);
+    let bytes = store.0.lock().expect("lock").get(&key.account).cloned();
+    LocalState::decode(&bytes.expect("stored"), &fixture_place()).expect("decode")
+}
+
+/// alice's keychain with a confirmed use of an item in her KDBX `own`.
+fn keychain_with_kdbx_binding() -> Arc<Memory> {
+    let store = keychain();
+    let mut local = stored(&store);
+    let item = leyline_core::VaultItem::new(leyline_core::model::SecretRef::Keepass {
+        database: "own".to_owned(),
+        entry: Id("44444444-4444-4444-8444-4444444444a1".to_owned()),
+        field: None,
+    })
+    .expect("item");
+    local
+        .confirm_binding(leyline_core::Binding {
+            workspace: local.workspace.clone(),
+            resource: Id("eeeeeeee-0005-4000-8000-000000000103".to_owned()),
+            access: "ssh".to_owned(),
+            protocol: leyline_core::model::Protocol::Ssh,
+            address: "192.0.2.13".to_owned(),
+            port: 22,
+            route: None,
+            peer: None,
+            identity: leyline_core::TargetIdentity::SshHostKey {
+                fingerprint: "SHA256:host-192.0.2.13".to_owned(),
+            },
+            account: "alice".to_owned(),
+            method: LoginMethod::Password,
+            credential: leyline_core::Credential::Vault { item },
+            slot: Some("admin".to_owned()),
+            purpose: leyline_core::Purpose::Login,
+            emergency: false,
+        })
+        .expect("bind");
+    let key = leyline_core::StoreKey::for_place(&local.workspace);
+    store
+        .0
+        .lock()
+        .expect("lock")
+        .insert(key.account, local.encode());
+    store
+}
+
+fn own_db(path: &str) -> VaultMappingValue {
+    VaultMappingValue::Kdbx {
+        path: path.to_owned(),
+        key_file: None,
+    }
+}
+
+#[test]
+fn the_settings_list_named_and_mapped_vaults() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    let rows = logins.vault_settings();
+    let names: Vec<&str> = rows.iter().map(|r| r.vault.as_str()).collect();
+    assert_eq!(names, ["kdbx:own", "vaultwarden"]);
+    // `own` is alice's own mapping, not named by the workspace.
+    assert_eq!(rows[0].kind, VaultKind::Kdbx);
+    assert_eq!(rows[0].alias.as_deref(), Some("own"));
+    assert!(!rows[0].named_by_workspace);
+    assert_eq!(rows[0].mapping, Some(own_db("/synthetic/own.kdbx")));
+    assert!(!rows[0].unlocked);
+    // The workspace's shared logins name the default Vaultwarden account,
+    // which this computer does not map.
+    assert_eq!(rows[1].kind, VaultKind::Vaultwarden);
+    assert_eq!(rows[1].alias, None);
+    assert!(rows[1].named_by_workspace);
+    assert_eq!(rows[1].mapping, None);
+}
+
+#[test]
+fn a_mapping_is_saved_at_once_and_read_again() {
+    let store = keychain();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    let account = VaultMappingValue::Vaultwarden {
+        server: "https://vault.example.com".to_owned(),
+        email: "alice@example.com".to_owned(),
+        ca_file: Some("/synthetic/ca.pem".to_owned()),
+    };
+    let saved = logins
+        .set_vault_mapping("vaultwarden".to_owned(), account.clone())
+        .expect("map");
+    assert_eq!(
+        saved,
+        MappingSaved {
+            changed: true,
+            dropped_bindings: 0
+        }
+    );
+    let local = stored(&store);
+    assert_eq!(local.default_vaultwarden.as_deref(), Some("default"));
+    assert_eq!(
+        local.vaultwarden["default"].server,
+        "https://vault.example.com"
+    );
+    // The helpers know it now: unlocking asks for the `bw` program, not
+    // for a mapping.
+    assert_eq!(
+        logins.unlock_vaultwarden(b"synthetic".to_vec()),
+        Err(UnlockFailure::NoBwProgram)
+    );
+    logins.set_bw_program(Some("/synthetic/bw".to_owned()));
+    assert_eq!(
+        logins.unlock_vaultwarden(b"synthetic".to_vec()),
+        Err(UnlockFailure::Unavailable),
+        "no helper at that path"
+    );
+    // The same again changes nothing.
+    assert!(
+        !logins
+            .set_vault_mapping("vaultwarden".to_owned(), account.clone())
+            .expect("same")
+            .changed
+    );
+    // A new load reads it from the keychain.
+    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
+    let rows = again.vault_settings();
+    assert_eq!(rows[1].mapping, Some(account));
+    assert_eq!(
+        again
+            .vault_statuses()
+            .iter()
+            .map(|v| v.vault.as_str())
+            .collect::<Vec<_>>(),
+        ["kdbx:own", "vaultwarden"]
+    );
+}
+
+#[test]
+fn remapping_or_removing_drops_the_vaults_bindings() {
+    let store = keychain_with_kdbx_binding();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    assert_eq!(stored(&store).bindings.len(), 1);
+    let saved = logins
+        .set_vault_mapping("kdbx:own".to_owned(), own_db("/synthetic/moved/own.kdbx"))
+        .expect("remap");
+    assert_eq!(saved.dropped_bindings, 1);
+    let local = stored(&store);
+    assert!(local.bindings.is_empty(), "saved at once without it");
+    assert_eq!(local.kdbx["own"].path, "/synthetic/moved/own.kdbx");
+
+    let store = keychain_with_kdbx_binding();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    let saved = logins
+        .remove_vault_mapping("kdbx:own".to_owned())
+        .expect("remove");
+    assert_eq!(saved.dropped_bindings, 1);
+    let local = stored(&store);
+    assert!(local.bindings.is_empty());
+    assert!(local.kdbx.is_empty());
+    // Its slot still names it, so the settings still list it, unmapped.
+    assert_eq!(
+        logins.unlock_kdbx("own".to_owned(), b"synthetic".to_vec()),
+        Err(UnlockFailure::NotMapped)
+    );
+    assert_eq!(logins.vault_statuses().len(), 0, "nothing is mapped");
+}
+
+#[test]
+fn invalid_mappings_and_unknown_vaults_change_nothing() {
+    let store = keychain();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    let before = stored(&store);
+    let cases = [
+        (
+            "kdbx:own",
+            own_db("own.kdbx"),
+            MappingFailure::Invalid {
+                check: MappingCheck::NotAbsolute {
+                    part: MappingPart::Database,
+                },
+            },
+        ),
+        (
+            "vaultwarden",
+            own_db("/synthetic/own.kdbx"),
+            MappingFailure::Invalid {
+                check: MappingCheck::WrongKind,
+            },
+        ),
+        (
+            "kdbx:Own",
+            own_db("/synthetic/own.kdbx"),
+            MappingFailure::Invalid {
+                check: MappingCheck::BadAlias,
+            },
+        ),
+        (
+            "keepass:own",
+            own_db("/synthetic/own.kdbx"),
+            MappingFailure::UnknownVault,
+        ),
+    ];
+    for (vault, mapping, failure) in cases {
+        assert_eq!(
+            logins.set_vault_mapping(vault.to_owned(), mapping),
+            Err(failure),
+            "{vault}"
+        );
+    }
+    assert_eq!(
+        logins.remove_vault_mapping("other".to_owned()),
+        Err(MappingFailure::UnknownVault)
+    );
+    assert_eq!(stored(&store), before);
+}
+
+/// A keychain that refuses writes once `refuse` is set, as a locked one.
+struct Refusing(Arc<Memory>, std::sync::atomic::AtomicBool);
+
+impl KeychainStore for Refusing {
+    fn load(&self, service: String, account: String) -> Result<Option<Vec<u8>>, KeychainError> {
+        self.0.load(service, account)
+    }
+
+    fn save(&self, s: String, a: String, l: String, b: Vec<u8>) -> Result<(), KeychainError> {
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(KeychainError::Failed {
+                message: "synthetic: the keychain is locked".to_owned(),
+            });
+        }
+        self.0.save(s, a, l, b)
+    }
+}
+
+#[test]
+fn a_mapping_that_cannot_be_saved_is_not_used() {
+    let store = keychain_with_kdbx_binding();
+    let keychain = Arc::new(Refusing(
+        Arc::clone(&store),
+        std::sync::atomic::AtomicBool::new(false),
+    ));
+    let logins = open_logins(
+        workspace(),
+        LOCATION.to_owned(),
+        keychain.clone(),
+        paths(),
+        15,
+    )
+    .expect("logins");
+    keychain.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    let result = logins.set_vault_mapping("kdbx:own".to_owned(), own_db("/synthetic/moved.kdbx"));
+    assert!(
+        matches!(result, Err(MappingFailure::LocalState { .. })),
+        "{result:?}"
+    );
+    let result = logins.remove_vault_mapping("kdbx:own".to_owned());
+    assert!(
+        matches!(result, Err(MappingFailure::LocalState { .. })),
+        "{result:?}"
+    );
+    // In memory and in the keychain, the mapping and its binding stay.
+    let rows = logins.vault_settings();
+    assert_eq!(rows[0].mapping, Some(own_db("/synthetic/own.kdbx")));
+    assert_eq!(stored(&store).bindings.len(), 1);
+    // Once the keychain works again, the change goes through.
+    keychain.1.store(false, std::sync::atomic::Ordering::SeqCst);
+    let saved = logins
+        .set_vault_mapping("kdbx:own".to_owned(), own_db("/synthetic/moved.kdbx"))
+        .expect("saved now");
+    assert_eq!(saved.dropped_bindings, 1);
+}
+
+#[test]
+fn changing_a_mapping_cancels_an_unlock_in_progress() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut helper_paths = paths();
+    helper_paths.vault_helper = silent_helper(dir.path());
+    let logins = open_logins(
+        workspace(),
+        LOCATION.to_owned(),
+        keychain(),
+        helper_paths,
+        15,
+    )
+    .expect("logins");
+    let unlocking = Arc::clone(&logins);
+    let unlock =
+        std::thread::spawn(move || unlocking.unlock_kdbx("own".to_owned(), b"synthetic".to_vec()));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    logins
+        .set_vault_mapping("kdbx:own".to_owned(), own_db("/synthetic/moved.kdbx"))
+        .expect("remap");
+    assert_eq!(unlock.join().expect("join"), Err(UnlockFailure::Cancelled));
+    assert!(logins.vault_statuses().iter().all(|v| !v.unlocked));
+}
+
+#[test]
+fn a_mapping_is_checked_without_saving() {
+    assert_eq!(check_vault_mapping(own_db("/synthetic/own.kdbx")), None);
+    assert_eq!(
+        check_vault_mapping(own_db("")),
+        Some(MappingCheck::Empty {
+            part: MappingPart::Database
+        })
+    );
+    assert_eq!(
+        check_vault_mapping(VaultMappingValue::Vaultwarden {
+            server: "http://vault.example.com".to_owned(),
+            email: "a@example.com".to_owned(),
+            ca_file: None,
+        }),
+        Some(MappingCheck::NotHttps)
+    );
+    assert_eq!(
+        check_vault_mapping(VaultMappingValue::Vaultwarden {
+            server: "https://vault.example.com".to_owned(),
+            email: "a@example.com".to_owned(),
+            ca_file: Some("ca.pem".to_owned()),
+        }),
+        Some(MappingCheck::NotAbsolute {
+            part: MappingPart::CaFile
+        })
     );
 }

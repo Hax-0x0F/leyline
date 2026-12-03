@@ -9,13 +9,14 @@
 //!
 //! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
 //! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
-//! `picker_search`, `hand_password` and `finish_attempt` read the keychain
+//! `picker_search`, `hand_password`, `finish_attempt`, `vault_settings`,
+//! `set_vault_mapping` and `remove_vault_mapping` read the keychain
 //! or ask a vault helper, which can take seconds (Argon2, `bw`). The shell calls them off its main thread
 //! (S11). Every other call except those below waits for `Logins`' own
 //! lock, which those calls hold, so it is worker-only too.
 //!
-//! **Main thread allowed:** `lock_all`, `tick` and `set_auto_lock_minutes`
-//! never wait for a helper or for another call: the vaults and the typed
+//! **Main thread allowed:** `lock_all`, `tick`, `set_auto_lock_minutes` and
+//! the free function `check_vault_mapping` never wait for a helper or for another call: the vaults and the typed
 //! passwords have their own locks, held only for a moment. Locking stops
 //! each helper at once, also in the middle of an unlock or a search, and
 //! an unlock in progress then fails as `Cancelled` and unlocks nothing.
@@ -30,11 +31,12 @@ use std::time::{Duration, Instant};
 
 use leyline_core::model::Id;
 use leyline_core::{
-    AccessKey, AgentView, Binding, Caller, ConnectionId, Credential, EmergencyMemory,
-    LocalStateStore, LoginChooser, LoginOrigin, MetadataText, MethodMapping, MethodsOn, Next,
-    Opened, PersonAction, Picked, PickerReason, Purpose, ReadyAttempt, RefusedReason, Request,
-    StoreError, StoreKey, Target, TargetIdentity, TypedPasswordsHandle, UnlockError, UsableLogin,
-    VaultHelpers, VaultId, VaultItem, VaultStatus, WorkspaceMode, WorkspacePlace,
+    AccessKey, AgentView, Binding, Caller, ConnectionId, Credential, EmergencyMemory, KdbxDatabase,
+    LocalState, LocalStateStore, LoginChooser, LoginOrigin, MappingField, MappingProblem,
+    MetadataText, MethodMapping, MethodsOn, Next, Opened, PersonAction, Picked, PickerReason,
+    Purpose, ReadyAttempt, RefusedReason, Request, StoreError, StoreKey, Target, TargetIdentity,
+    TypedPasswordsHandle, UnlockError, UsableLogin, VaultHelpers, VaultId, VaultItem, VaultMapping,
+    VaultStatus, VaultwardenAccount, WorkspaceMode, WorkspacePlace,
 };
 use leyline_core::{AttemptResult, AttemptTicket};
 use leyline_helpers::askpass::{AskpassHandoff, DEFAULT_WAIT};
@@ -416,6 +418,213 @@ pub struct VaultInfo {
     pub unlocked: bool,
 }
 
+/// The kind of a vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VaultKind {
+    /// A `KeePassXC` (KDBX) database.
+    Kdbx,
+    /// A Vaultwarden account, through `bw`.
+    Vaultwarden,
+}
+
+/// Where a vault alias points on this computer: local state, never shared
+/// data. Paths are kept exactly as the person chose them.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VaultMappingValue {
+    /// A KDBX database file, and its key file if it has one.
+    Kdbx {
+        /// The database file.
+        path: String,
+        /// The key file.
+        key_file: Option<String>,
+    },
+    /// A Vaultwarden server and account.
+    Vaultwarden {
+        /// The server's address, `https://`.
+        server: String,
+        /// The account's e-mail address.
+        email: String,
+        /// A CA file for a server with a self-signed certificate, given only
+        /// to `bw`.
+        ca_file: Option<String>,
+    },
+}
+
+impl From<VaultMapping> for VaultMappingValue {
+    fn from(mapping: VaultMapping) -> Self {
+        match mapping {
+            VaultMapping::Kdbx(d) => VaultMappingValue::Kdbx {
+                path: d.path,
+                key_file: d.key_file,
+            },
+            VaultMapping::Vaultwarden(a) => VaultMappingValue::Vaultwarden {
+                server: a.server,
+                email: a.email,
+                ca_file: a.ca_file,
+            },
+        }
+    }
+}
+
+impl From<VaultMappingValue> for VaultMapping {
+    fn from(value: VaultMappingValue) -> Self {
+        match value {
+            VaultMappingValue::Kdbx { path, key_file } => {
+                VaultMapping::Kdbx(KdbxDatabase { path, key_file })
+            }
+            VaultMappingValue::Vaultwarden {
+                server,
+                email,
+                ca_file,
+            } => VaultMapping::Vaultwarden(VaultwardenAccount {
+                server,
+                email,
+                ca_file,
+            }),
+        }
+    }
+}
+
+/// One vault in the settings: named by the workspace's references or the
+/// person's own choices, or mapped on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct VaultSetting {
+    /// `kdbx:<alias>`, `vaultwarden`, or `vaultwarden:<alias>`.
+    pub vault: String,
+    /// Its kind.
+    pub kind: VaultKind,
+    /// The alias; `None` for the default Vaultwarden account.
+    pub alias: Option<String>,
+    /// Whether the workspace's secret references name it.
+    pub named_by_workspace: bool,
+    /// Whether the person's own logins on this computer name it.
+    pub named_by_own_logins: bool,
+    /// Where it points on this computer; `None` if it is not mapped.
+    pub mapping: Option<VaultMappingValue>,
+    /// Whether it is unlocked now.
+    pub unlocked: bool,
+}
+
+/// The part of a mapping that a problem is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MappingPart {
+    /// The vault's alias.
+    Alias,
+    /// The database file.
+    Database,
+    /// The key file.
+    KeyFile,
+    /// The server's address.
+    Server,
+    /// The account.
+    Email,
+    /// The CA file.
+    CaFile,
+}
+
+impl From<MappingField> for MappingPart {
+    fn from(field: MappingField) -> Self {
+        match field {
+            MappingField::Alias => MappingPart::Alias,
+            MappingField::Database => MappingPart::Database,
+            MappingField::KeyFile => MappingPart::KeyFile,
+            MappingField::Server => MappingPart::Server,
+            MappingField::Email => MappingPart::Email,
+            MappingField::CaFile => MappingPart::CaFile,
+        }
+    }
+}
+
+/// Why a mapping cannot be used: the core's rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MappingCheck {
+    /// The part is empty.
+    Empty {
+        /// Which part.
+        part: MappingPart,
+    },
+    /// A path that is not a full path (from `/`).
+    NotAbsolute {
+        /// Which part.
+        part: MappingPart,
+    },
+    /// A control character, such as a line break.
+    ControlCharacter {
+        /// Which part.
+        part: MappingPart,
+    },
+    /// Too long.
+    TooLong {
+        /// Which part.
+        part: MappingPart,
+    },
+    /// The server's address is not `https://`.
+    NotHttps,
+    /// The server's address has no host, or has a user name, a query, a
+    /// fragment, a space or a bad port.
+    BadServer,
+    /// The account is not one e-mail address.
+    BadEmail,
+    /// The alias is not valid.
+    BadAlias,
+    /// A mapping of the other kind of vault.
+    WrongKind,
+}
+
+impl From<MappingProblem> for MappingCheck {
+    fn from(problem: MappingProblem) -> Self {
+        match problem {
+            MappingProblem::Empty(f) => MappingCheck::Empty { part: f.into() },
+            MappingProblem::NotAbsolute(f) => MappingCheck::NotAbsolute { part: f.into() },
+            MappingProblem::ControlCharacter(f) => {
+                MappingCheck::ControlCharacter { part: f.into() }
+            }
+            MappingProblem::TooLong(f) => MappingCheck::TooLong { part: f.into() },
+            MappingProblem::NotHttps => MappingCheck::NotHttps,
+            MappingProblem::BadServer => MappingCheck::BadServer,
+            MappingProblem::BadEmail => MappingCheck::BadEmail,
+            MappingProblem::BadAlias => MappingCheck::BadAlias,
+            MappingProblem::WrongKind => MappingCheck::WrongKind,
+        }
+    }
+}
+
+/// Why a mapping was not changed. Nothing changed.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum MappingFailure {
+    /// The vault's name is not `kdbx:<alias>`, `vaultwarden` or
+    /// `vaultwarden:<alias>`.
+    UnknownVault,
+    /// The mapping breaks a rule.
+    Invalid {
+        /// Which rule.
+        check: MappingCheck,
+    },
+    /// Local state could not be saved; the mapping is as it was.
+    LocalState {
+        /// What happened.
+        message: String,
+    },
+}
+
+impl std::fmt::Display for MappingFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for MappingFailure {}
+
+/// What changing a mapping did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MappingSaved {
+    /// Whether the mapping changed; the same mapping again changes nothing.
+    pub changed: bool,
+    /// How many confirmed uses of this vault's items were dropped: each asks
+    /// a person again (ADR 0004: a new mapping asks again).
+    pub dropped_bindings: u32,
+}
+
 /// One picker entry: metadata only.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct PickerEntry {
@@ -534,6 +743,9 @@ struct State {
     /// Host keys confirmed for a connection: its address, port and
     /// fingerprint.
     host_keys: BTreeMap<u64, (String, u16, String)>,
+    /// Counts changes of vault mappings, so an unlock that started before a
+    /// change never keeps the vault open at its old place.
+    mapping_epoch: u64,
 }
 
 /// Logins for one load of a workspace on this computer.
@@ -583,16 +795,7 @@ pub fn open_logins(
                 message: e.to_string(),
             }
         })?;
-    let mut known: BTreeSet<VaultId> = opened
-        .local
-        .kdbx
-        .keys()
-        .map(|alias| VaultId::Kdbx(alias.clone()))
-        .collect();
-    if opened.local.default_vaultwarden.is_some() {
-        known.insert(VaultId::Vaultwarden(None));
-    }
-    let vaults = Arc::new(VaultHelpers::new(known, idle));
+    let vaults = Arc::new(VaultHelpers::new(known_vaults(&opened.local), idle));
     let mut chooser = LoginChooser::new(MethodsOn::default());
     chooser.set_typed_idle(idle);
     let typed = chooser.typed_passwords();
@@ -609,10 +812,35 @@ pub fn open_logins(
             next_token: 1,
             generation,
             host_keys: BTreeMap::new(),
+            mapping_epoch: 0,
         }),
         vaults,
         typed,
     }))
+}
+
+/// The vaults that the helpers can open: each mapped KDBX alias, and the
+/// default Vaultwarden account if it is mapped (references name no other
+/// Vaultwarden alias yet).
+fn known_vaults(local: &LocalState) -> BTreeSet<VaultId> {
+    local
+        .mapped_vaults()
+        .into_iter()
+        .filter(|v| !matches!(v, VaultId::Vaultwarden(Some(_))))
+        .collect()
+}
+
+/// The vault a shell names: `kdbx:<alias>`, `vaultwarden` or
+/// `vaultwarden:<alias>`.
+fn parse_vault(name: &str) -> Option<VaultId> {
+    if let Some(alias) = name.strip_prefix("kdbx:") {
+        return Some(VaultId::Kdbx(alias.to_owned()));
+    }
+    if name == "vaultwarden" {
+        return Some(VaultId::Vaultwarden(None));
+    }
+    name.strip_prefix("vaultwarden:")
+        .map(|alias| VaultId::Vaultwarden(Some(alias.to_owned())))
 }
 
 fn vault_name(id: &VaultId) -> String {
@@ -815,6 +1043,56 @@ impl State {
         Ok((access, used, false))
     }
 
+    /// Saves a changed mapping at once, or puts the state back; then the
+    /// vault is locked, the helpers learn which vaults are mapped, and
+    /// confirmation steps for the vault's items that wait for a click are
+    /// dropped, so a screen shown before the change cannot bind the new
+    /// place.
+    fn after_mapping_change(
+        &mut self,
+        vaults: &VaultHelpers,
+        vault: &VaultId,
+        before: LocalState,
+        change: leyline_core::MappingChange,
+    ) -> Result<MappingSaved, MappingFailure> {
+        if !change.changed {
+            return Ok(MappingSaved {
+                changed: false,
+                dropped_bindings: 0,
+            });
+        }
+        if let Err(e) = self.save() {
+            self.opened.local = before;
+            return Err(MappingFailure::LocalState {
+                message: e.to_string(),
+            });
+        }
+        self.mapping_epoch += 1;
+        // A Vaultwarden alias that was the default one stands for the
+        // default account's helper and items.
+        let item_vault = match vault {
+            VaultId::Vaultwarden(Some(alias))
+                if before.default_vaultwarden.as_deref() == Some(alias.as_str()) =>
+            {
+                VaultId::Vaultwarden(None)
+            }
+            other => other.clone(),
+        };
+        vaults.lock(&item_vault);
+        vaults.set_known(known_vaults(&self.opened.local));
+        self.pending.retain(|_, pending| match pending {
+            Pending::Binding(binding) => match &binding.credential {
+                Credential::Vault { item } => VaultId::of(item) != item_vault,
+                _ => true,
+            },
+            _ => true,
+        });
+        Ok(MappingSaved {
+            changed: true,
+            dropped_bindings: u32::try_from(change.dropped_bindings).unwrap_or(u32::MAX),
+        })
+    }
+
     fn save(&mut self) -> Result<(), LoginsError> {
         let version = leyline_core::save_local_state(
             &mut self.store,
@@ -899,7 +1177,7 @@ impl Logins {
     /// (review S3). `state`'s lock is held only while the plan is made, never
     /// while the helper works, so a lock is never delayed by an unlock.
     fn unlock_with(&self, vault: &VaultId, password: Sealed) -> Result<(), UnlockFailure> {
-        let (plan, program, bw_root, permit) = {
+        let (plan, program, bw_root, permit, epoch) = {
             let mut state = self.lock();
             // What the vault needs, checked before any helper starts.
             let plan = match vault {
@@ -931,7 +1209,14 @@ impl Logins {
             };
             let program = PathBuf::from(&state.paths.vault_helper);
             let bw_root = PathBuf::from(&state.paths.bw_data);
-            (plan, program, bw_root, state.issuer.issue(HELPER_CHANNEL))
+            let epoch = state.mapping_epoch;
+            (
+                plan,
+                program,
+                bw_root,
+                state.issuer.issue(HELPER_CHANNEL),
+                epoch,
+            )
         };
         let password = Delivery::seal(permit, password);
         self.vaults.lock(vault);
@@ -956,6 +1241,14 @@ impl Logins {
                 now,
             ),
         };
+        // A person changed the mapping while this unlock ran: the helper
+        // opened the old place, so it is locked again and nothing is
+        // unlocked. The order of locks is `state`, then the vaults', as in
+        // `set_vault_mapping`.
+        if result.is_ok() && self.lock().mapping_epoch != epoch {
+            self.vaults.lock(vault);
+            return Err(UnlockFailure::Cancelled);
+        }
         result.map_err(|e| match e {
             UnlockError::WrongPassword => UnlockFailure::WrongPassword,
             UnlockError::ProgramUnsafe => UnlockFailure::ProgramUnsafe,
@@ -1437,6 +1730,95 @@ impl Logins {
         self.vaults.expire(now)
     }
 
+    /// Every vault that the workspace's references or the person's own
+    /// logins name, and every vault mapped on this computer, with where it
+    /// points and whether it is unlocked: for the settings. KDBX aliases
+    /// first, by alias, then Vaultwarden. Worker-only.
+    pub fn vault_settings(&self) -> Vec<VaultSetting> {
+        // `state`'s lock is let go before the helpers are asked.
+        let rows: Vec<(VaultId, VaultSetting)> = {
+            let state = self.lock();
+            let workspace = leyline_core::named_vaults(state.workspace.view.workspace());
+            let local = &state.opened.local;
+            let own = local.named_vaults();
+            let mut all: BTreeSet<VaultId> = workspace.clone();
+            all.extend(own.iter().cloned());
+            all.extend(local.mapped_vaults());
+            all.into_iter()
+                .map(|id| {
+                    let (kind, alias) = match &id {
+                        VaultId::Kdbx(alias) => (VaultKind::Kdbx, Some(alias.clone())),
+                        VaultId::Vaultwarden(alias) => (VaultKind::Vaultwarden, alias.clone()),
+                    };
+                    let row = VaultSetting {
+                        vault: vault_name(&id),
+                        kind,
+                        alias,
+                        named_by_workspace: workspace.contains(&id),
+                        named_by_own_logins: own.contains(&id),
+                        mapping: local.mapping(&id).map(Into::into),
+                        unlocked: false,
+                    };
+                    (id, row)
+                })
+                .collect()
+        };
+        rows.into_iter()
+            .map(|(id, mut row)| {
+                row.unlocked = self.vaults.status(&id) == VaultStatus::Unlocked;
+                row
+            })
+            .collect()
+    }
+
+    /// A person mapped `vault` (`kdbx:<alias>`, `vaultwarden` or
+    /// `vaultwarden:<alias>`) on this computer, in the settings. Local
+    /// state only, saved in the keychain at once; never shared data. If the
+    /// mapping changed, every binding of the vault's items is dropped, so
+    /// each use asks again, and the vault is locked, so no helper keeps its
+    /// old database or account. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`MappingFailure`]; nothing changed.
+    pub fn set_vault_mapping(
+        &self,
+        vault: String,
+        mapping: VaultMappingValue,
+    ) -> Result<MappingSaved, MappingFailure> {
+        let id = parse_vault(&vault).ok_or(MappingFailure::UnknownVault)?;
+        let mut state = self.lock();
+        let before = state.opened.local.clone();
+        let change = state
+            .opened
+            .local
+            .set_mapping(&id, mapping.into())
+            .map_err(|p| MappingFailure::Invalid { check: p.into() })?;
+        state.after_mapping_change(&self.vaults, &id, before, change)
+    }
+
+    /// A person removed the mapping of `vault` in the settings: saved at
+    /// once, the vault's bindings are dropped and it is locked. Emergency
+    /// marks, stops and remembered choices stay. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`MappingFailure`]; nothing changed.
+    pub fn remove_vault_mapping(&self, vault: String) -> Result<MappingSaved, MappingFailure> {
+        let id = parse_vault(&vault).ok_or(MappingFailure::UnknownVault)?;
+        let mut state = self.lock();
+        let before = state.opened.local.clone();
+        let change = state.opened.local.remove_mapping(&id);
+        state.after_mapping_change(&self.vaults, &id, before, change)
+    }
+
+    /// The `bw` program changed in the settings: the next Vaultwarden
+    /// unlock uses it. A helper already running keeps its program until the
+    /// vault locks. Worker-only.
+    pub fn set_bw_program(&self, program: Option<String>) {
+        self.lock().paths.bw_program = program.filter(|p| !p.is_empty());
+    }
+
     /// Every vault this computer maps, and whether it is unlocked. Waits
     /// for `state`'s lock; worker-only.
     pub fn vault_statuses(&self) -> Vec<VaultInfo> {
@@ -1558,4 +1940,12 @@ pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String,
         },
         Err(_) => Err(UnlockFailure::Unavailable),
     }
+}
+
+/// Checks a mapping by the core's rules, without saving it, so the
+/// settings can say what is wrong while the person types. `None` when it can
+/// be used. Reads nothing; main thread allowed.
+#[uniffi::export]
+pub fn check_vault_mapping(mapping: VaultMappingValue) -> Option<MappingCheck> {
+    VaultMapping::from(mapping).check().err().map(Into::into)
 }

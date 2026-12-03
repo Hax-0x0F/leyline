@@ -275,6 +275,18 @@ fn an_unknown_vault_is_not_mapped_and_a_locked_one_cannot_be_read() {
 }
 
 #[test]
+fn a_vault_whose_mapping_went_is_not_mapped() {
+    // A person removed or changed the mapping in the settings: the caller
+    // locks the vault and gives the new set of mapped vaults.
+    let vaults = helpers();
+    assert_eq!(vaults.state(&item()), RefState::Locked);
+    vaults.set_known(BTreeSet::new());
+    assert_eq!(vaults.state(&item()), RefState::NotMapped);
+    vaults.set_known(BTreeSet::from([own()]));
+    assert_eq!(vaults.state(&item()), RefState::Locked);
+}
+
+#[test]
 fn a_broken_helper_locks_its_vault() {
     let mut issuer = PermitIssuer::new();
     let vaults = helpers();

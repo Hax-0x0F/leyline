@@ -109,18 +109,28 @@ PLIST
 # signed helpers. Ad hoc by default, for this computer only (CI does this);
 # with an identity from signing.sh, Hardened Runtime.
 #
-# No entitlements file, on purpose; each reason is in ADR 0007 or here:
+# No entitlements by default; each reason is in ADR 0007 or here:
 #  - no App Sandbox (ADR 0007): the app starts ssh, sftp, bw and the vault
 #    helper, and reads folders the person chose;
 #  - no JIT, no unsigned memory, no DYLD variables: WebKit's JIT runs in
 #    WebKit's own processes, and libghostty-vt is linked statically
 #    (docs/prototypes/12-to-16.md: Hardened Runtime refuses a
 #    separately signed library from another Team ID);
-#  - no keychain access group: the Keychain items are found by service and
-#    account, and an access group would need a provisioning profile.
+#  - no keychain-access-groups: the local state items are found by service
+#    and account in the login keychain, and quick unlock uses the app's
+#    default access group, its application identifier.
+# With LEYLINE_PROVISIONING_PROFILE, the app alone gets two entitlements
+# that the profile authorises: com.apple.application-identifier, which
+# gives it a data protection keychain access group for quick unlock's items
+# behind Touch ID (docs/quick-unlock.md), and com.apple.developer.team-
+# identifier, which goes with it. The helpers get none.
 # Local Network needs no entitlement, only NSLocalNetworkUsageDescription.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+signing_profile_entitlements "$id" "$app" "$work"
 for helper in "$app/Contents/Helpers/"*; do signing_sign "$helper"; done
-signing_sign "$app"
+signing_sign "$app" "$sign_entitlements"
+[ -z "$sign_entitlements" ] || sign_label="$sign_label, provisioning profile"
 codesign --verify --strict --deep "$app"
 if [ "$config" = release ] && grep -aq LeylineDebugChannel "$app/Contents/MacOS/Leyline"; then
   echo "The release app contains the Debug automation" >&2

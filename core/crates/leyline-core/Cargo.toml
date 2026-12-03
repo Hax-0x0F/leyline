@@ -60,3 +60,7 @@ required-features = ["vault"]
 [[test]]
 name = "vault_helpers"
 required-features = ["vault"]
+
+[[test]]
+name = "vault_mapping"
+required-features = ["vault"]

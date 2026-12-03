@@ -245,7 +245,7 @@ fn a_path_is_stored_as_the_person_chose_it() {
     // Not resolved, not made canonical, not trimmed: `..`, spaces, letters
     // outside ASCII and a trailing space stay as they are.
     let chosen = "/Volumes/Synthetic Vaults/../zespół/lab vault.kdbx ";
-    let key = "/Users/example/./keys//lab.keyx";
+    let key = "/synthetic/./keys//lab.keyx";
     let mut local = LocalState::new(place());
     local
         .set_mapping(&own(), kdbx(chosen, Some(key)))

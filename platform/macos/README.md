@@ -103,7 +103,7 @@ workspace without spaces opens with its check report.
 
 A note (and a space's front page) can be edited as plain Markdown text in its
 reading tab. The core does the writing and decides what is allowed
-([core: Writing notes](../../core/README.md#writing-notes)).
+([core: Writing notes](../../core/docs/writing-notes.md#writing-notes)).
 
 - **Where it is saved:** a bar above the note says where it is saved and who
   gets it: in a git working tree, others after a commit and push; in a plain
@@ -163,7 +163,7 @@ reading tab. The core does the writing and decides what is allowed
   `~/Library/Application Support/<bundle id>/Drafts`: on this computer
   only, readable only by the user, left out of backups, and never in the
   workspace, which the core enforces
-  ([core: Drafts](../../core/README.md#drafts)). Save, Cancel, Don't Save and
+  ([core: Drafts](../../core/docs/writing-notes.md#drafts)). Save, Cancel, Don't Save and
   Move to Trash remove it. After a crash or a forced quit, opening the
   workspace again opens each note with a draft in the editor, with the text
   not saved and a line that says when it was kept; Save writes it (based on
@@ -179,13 +179,13 @@ reading tab. The core does the writing and decides what is allowed
   protected note) stay on disk, and one alert names them. If drafts cannot
   be kept at all (the drafts folder cannot be opened), the editor says so
   under its bar. Drafts of a workspace whose folder was moved or renamed
-  are not found ([core: Drafts](../../core/README.md#drafts)). A Debug
+  are not found ([core: Drafts](../../core/docs/writing-notes.md#drafts)). A Debug
   build takes `--drafts <folder>` instead.
 - **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
   first, then moves the note to the macOS Trash, from where the Finder can
   put it back. It works while the note is not being edited, so ⌘⌫ never
   leaves the editor. The core checks the note before the move and the same
-  file after it ([core: Moving a note to the Trash](../../core/README.md#moving-a-note-to-the-trash)):
+  file after it ([core: Moving a note to the Trash](../../core/docs/writing-notes.md#moving-a-note-to-the-trash)):
   a note that changed since it was read, or while the confirmation was
   open, is not moved, and the alert says that nothing was moved; one that
   changed during the move has its text put back, and the alert says so; if
@@ -337,7 +337,7 @@ The **Vaults** pane:
 The **Logins** pane (*Logowania*) holds the person's own logins for the
 workspace's personal login slots (glossary: *Slot*, *Miejsce logowania*;
 [FFI: Logins](../../core/crates/leyline-ffi/README.md#logins),
-[core: Personal login slots](../../core/README.md#personal-login-slots)):
+[core: Personal login slots](../../core/docs/local-state.md#personal-login-slots)):
 
 - **The list** (`login_slots`): every slot that the workspace's access entries name, inherited ones too, and every slot set up here. Each row says its name; *not set up on this computer*, *set up*, or *set up, without* a method that the workspace asks for, as text with a symbol; the user name and what each method uses (a vault entry by its vault and id, a key by its fingerprint, never a value); the preferred method; the resources that use it; and whether an emergency access entry uses it.
 - **Set Up… / Change…** opens a sheet: the user name, a vault entry chosen from the unlocked vaults' entries (the picker's search, `picker_search`, metadata only; a locked vault can be unlocked from the sheet), an SSH key chosen from the agent's keys by its fingerprint, and a preferred method among those chosen. The core checks it as it is chosen (`check_slot_login`), and **Save** stays off while it refuses it, with the reason as text. Saving goes to the core (`set_login_slot`), which saves it in the Keychain at once and drops each binding, remembered choice and default that the slot no longer gives; the pane says how many. Certificates and tickets are shown and kept, never edited here, since they stay off until their tests pass. **Remove…** asks first (`remove_login_slot`); emergency limits stay.

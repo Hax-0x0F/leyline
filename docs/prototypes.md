@@ -436,7 +436,7 @@ and `leyline check`, `search` and `show`. Rust 1.100.1 on macOS 27.2.1
 (arm64), with `cargo test` in `core/`; the tests are in
 `crates/leyline-core/tests/archive.rs` and `crates/leyline-cli/tests/archive.rs`,
 and build every archive byte by byte. The rules are in
-[core/README.md](../core/README.md#leyline-files).
+[core/README.md](../core/docs/library.md#leyline-files).
 
 | Check | Result |
 |---|---|

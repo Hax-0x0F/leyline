@@ -8,8 +8,8 @@ UniFFI is in [DEPENDENCIES.md](../../DEPENDENCIES.md#uniffi).
 
 It copies what the shell shows into plain data types (`src/types.rs`). The
 only thing it writes in a workspace is a note, through the core's
-[write API](../../README.md#writing-notes), and outside it the drafts of
-notes ([core: Drafts](../../README.md#drafts)). It never connects or returns a
+[write API](../../docs/writing-notes.md#writing-notes), and outside it the drafts of
+notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in
 their own processes, and hand a password to OpenSSH's askpass helper over a
 private socket, never to the shell.
@@ -31,7 +31,7 @@ private socket, never to the shell.
 | `search(query, limit)` | the core's search, with what each match opens |
 | `note_writing()` | why notes cannot be written (`WriteRefusal`), if they cannot, whether the folder is a git working tree, and the `git_operation` in progress now, if any |
 | `save_note(path, text, base_version, accept_suspected_secrets)` | writes a note; `base_version` is the document's `version`, or `None` for a new note. Returns `SavedNote`: the new version and the workspace read again |
-| `check_for_trash(path, base_version)` | checks a note before the shell moves it to the Trash, and returns a `TrashTarget` with its `location` now ([core: Moving a note to the Trash](../../README.md#moving-a-note-to-the-trash)) |
+| `check_for_trash(path, base_version)` | checks a note before the shell moves it to the Trash, and returns a `TrashTarget` with its `location` now ([core: Moving a note to the Trash](../../docs/writing-notes.md#moving-a-note-to-the-trash)) |
 | `after_trash(target)` | checks the note's file, which the target kept open, after the shell moved it to the Trash, and returns the workspace read again; a changed note has its text put back (`Conflict`), and when another file was moved it stays in the Trash (`LeftInTrash`); a note renamed by another program inside the workspace was not moved (`NotTrashed`, with its path now). Each target is used once |
 | `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
 | `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
@@ -47,7 +47,7 @@ private socket, never to the shell.
   details say why the location cannot be used.
 - **The core's queries** decide which documents, notes, front pages,
   titles, events, procedures and problem counts belong to a space, a location
-  or a resource ([core queries](../../README.md#queries)). The adapter only
+  or a resource ([core queries](../../docs/library.md#queries)). The adapter only
   groups, sorts and copies them.
 - **Order:** spaces, locations, resources, notes and shared procedures are
   sorted by name, ignoring case. Procedures list the space's own first, then
@@ -58,7 +58,7 @@ private socket, never to the shell.
   to any of its resources; a location's overview lists those that apply to
   its resources.
 - **Search** is the core's: every word of the query must be found in the
-  same file ([core search](../../README.md#search)). A query with more than
+  same file ([core search](../../docs/library.md#search)). A query with more than
   the core's different words (`max_search_words()`, 32) finds nothing, and
   `SearchOutcome.too_many_words` says so.
 - **Inherited values** are the core's `Resolved<T>`, mapped to one enum per
@@ -107,7 +107,7 @@ copies, and drafts outside the workspace.
 ## Logins
 
 `open_logins(workspace, location, keychain, paths, auto_lock_minutes)` returns
-`Logins` for one load of a workspace ([core: Logins](../../README.md#logins),
+`Logins` for one load of a workspace ([core: Logins](../../docs/logins.md#logins),
 [ADR 0004](../../../docs/adr/0004-secrets.md)). The shell supplies a
 `KeychainStore` (the Keychain on macOS) for local state, and the paths of the
 vault helper and the `bw` program. Every vault starts locked.
@@ -121,7 +121,7 @@ vault helper and the `bw` program. Every vault starts locked.
 | `confirm_binding(token)` | the one click of a `Confirm` step; saves the binding in the keychain |
 | `confirm_emergency_connection(token)` | the emergency screen, for this connection only |
 | `Ready { token, attempt }` | one attempt: `AttemptInfo` gives the exact user name (and the same as `ShownText`), the method, the key's fingerprint, whether Leyline delivers a password (`delivers_password`), whether it was typed, and emergency access; never a value |
-| `hand_password(token)` | reads the attempt's vault password, or takes the one typed for its connection, and waits up to two minutes on a private unix socket for OpenSSH's askpass helper to ask once; returns only the socket's path, for `LEYLINE_ASKPASS_SOCKET` ([core: Handing a password to OpenSSH](../../README.md#handing-a-password-to-openssh)). `HandFailure` (`Locked`, `Missing`, `Stale`, `Unavailable`, `Socket`, `UnknownToken`): nothing was sent |
+| `hand_password(token)` | reads the attempt's vault password, or takes the one typed for its connection, and waits up to two minutes on a private unix socket for OpenSSH's askpass helper to ask once; returns only the socket's path, for `LEYLINE_ASKPASS_SOCKET` ([core: Handing a password to OpenSSH](../../docs/logins.md#handing-a-password-to-openssh)). `HandFailure` (`Locked`, `Missing`, `Stale`, `Unavailable`, `Socket`, `UnknownToken`): nothing was sent |
 | `finish_attempt(token, result)` | records the server's answer (`Accepted`, `Rejected`, `Unknown`) with `record` for a key and `record_delivery` for a handed password; a rejection or unknown stops the entry, kept in the keychain; returns `AttemptRecord`: `stopped`, `nothing_sent` (the program never asked for the password, so nothing is recorded) and `emergency_use` for the reminder |
 | `cancel_attempt(token)` | drops an attempt whose program never started; a handed password that the helper already took is recorded as unknown |
 | `disconnect(connection)` | the connection ended: its typed password and its confirmed host key are forgotten |

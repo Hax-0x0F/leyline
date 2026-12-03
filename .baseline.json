@@ -34,7 +34,6 @@
       ".claude/skills/leyline-ui-macos/SKILL.md"
     ],
     "docs_ignore": [
-      "core/README.md",
       "platform/macos/README.md",
       "labs/chr/README.md",
       "prototypes/01-claude-session/README.md",

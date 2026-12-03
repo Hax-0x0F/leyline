@@ -19,4 +19,4 @@ nothing); a wrong password gives a fixed code; the hardening; a Vaultwarden
 helper with the fake `bw`, whose lock drops the session key.
 
 `leyline-core`'s `VaultHelpers` turns the helpers into the core's `Vault`
-([core: Vault helpers](../../README.md#vault-helpers)).
+([core: Vault helpers](../../docs/logins.md#vault-helpers)).

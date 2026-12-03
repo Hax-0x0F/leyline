@@ -25,7 +25,7 @@ to run code or gain access.
 
 ## Decided on 2026-12-02
 
-Built on 2026-12-02 in the core and the macOS shell ([core: Conflict copies](../../core/README.md#conflict-copies), [Git operations and conflict markers](../../core/README.md#git-operations-and-conflict-markers)). The GNOME and KDE shells do not exist yet.
+Built on 2026-12-02 in the core and the macOS shell ([core: Conflict copies](../../core/docs/writing-notes.md#conflict-copies), [Git operations and conflict markers](../../core/docs/writing-notes.md#git-operations-and-conflict-markers)). The GNOME and KDE shells do not exist yet.
 
 - **Conflict copies of sync tools.** In a folder or git workspace, Leyline recognises a conflict copy by a known name pattern. It reports it in the check report as a conflict copy of note X, with a warning at note X, and does not show it as a separate note. **Nothing is deleted or merged automatically:** the person compares the files and decides. The patterns confirmed from the vendors' current documentation on 2026-12-02 are:
   - **Syncthing:** `<filename>.sync-conflict-<date>-<time>-<modifiedBy>.<ext>` ([Syncing, "Conflicting Changes"](https://docs.syncthing.net/users/syncing.html)). Syncthing treats these as normal files and propagates them to other devices.

@@ -604,7 +604,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **PL:** not shown
 - **Is:** the SHA-256 of a file's bytes as Leyline read them. A save names the version it was based on, so that a file that changed since then is a conflict.
 - **Is not:** a git commit, or a version of the schema.
-- **ADR:** [0003](adr/0003-workspace-data.md), [core](../core/README.md#writing-notes)
+- **ADR:** [0003](adr/0003-workspace-data.md), [core](../core/docs/writing-notes.md#writing-notes)
 
 ## Words the interface does not use
 

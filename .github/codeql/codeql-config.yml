@@ -1,0 +1,22 @@
+# CodeQL configuration for .github/workflows/codeql.yml (advanced setup).
+# Source: docs.github.com, "Customizing your advanced setup for code
+# scanning", read 2026-12-03, with github/codeql-action v4.39.5.
+name: leyline
+
+# No `queries:` entry: the default suite runs unless
+# `disable-default-queries` is set, so this is the same suite ("default")
+# that the default setup used.
+
+# The default setup ran with "remote and local sources". The page above
+# names `threat-models: local` for this (the remote sources stay included)
+# and calls threat models a preview that it documents for Java/Kotlin and
+# C#. The default setup applied it to Python and Rust here: the alerts in
+# the development scripts come from command-line arguments. A language
+# without support ignores it.
+threat-models: local
+
+# Prototypes and labs are throwaway code outside the product (ADR 0013).
+# The page documents paths-ignore for Python and for Rust without a build.
+paths-ignore:
+  - prototypes/**
+  - labs/**

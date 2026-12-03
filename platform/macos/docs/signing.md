@@ -57,7 +57,7 @@ CI keeps the ad hoc signature: it has no `local.env`.
 
 ## Quick unlock and the provisioning profile
 
-[Quick unlock](../../../docs/adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos) keeps a vault's password in a Keychain item
+[Quick unlock](quick-unlock.md) keeps a vault's password in a Keychain item
 behind Touch ID. Apple's TN3137 ("On Mac keychain APIs and implementations",
 read on 2026-12-04) says such an item needs the data protection keychain,
 whose access groups come from the program's entitlements, and that "these

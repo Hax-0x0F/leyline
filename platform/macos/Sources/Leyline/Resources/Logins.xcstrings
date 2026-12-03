@@ -129,6 +129,22 @@
         }
       }
     },
+    "Anyone whose finger is enrolled on this Mac can unlock the vault during your session, or at a locked Mac that unlocks with Touch ID. That includes another person on a shared Mac, and you under pressure.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone whose finger is enrolled on this Mac can unlock the vault during your session, or at a locked Mac that unlocks with Touch ID. That includes another person on a shared Mac, and you under pressure."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, czyj odcisk palca jest zarejestrowany na tym Macu, może odblokować sejf w czasie twojej sesji albo przy zablokowanym Macu, który odblokowuje się przez Touch ID. Dotyczy to innej osoby na wspólnym Macu i ciebie pod przymusem."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -337,6 +353,22 @@
         }
       }
     },
+    "Leyline could not keep the password for quick unlock (%@). The vault is unlocked; Leyline tries again the next time you type the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not keep the password for quick unlock (%@). The vault is unlocked; Leyline tries again the next time you type the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł zachować hasła do szybkiego odblokowania (%@). Sejf jest odblokowany; Leyline spróbuje ponownie, gdy następnym razem wpiszesz hasło."
+          }
+        }
+      }
+    },
     "Leyline could not prepare the private channel for the password. Nothing was sent.": {
       "localizations": {
         "en": {
@@ -397,6 +429,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline nie wybrał logowania (%@). Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline keeps the password the next time you type it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the password the next time you type it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zachowa hasło, gdy następnym razem je wpiszesz."
+          }
+        }
+      }
+    },
+    "Leyline keeps the vault’s password in this Mac’s keychain, behind Touch ID, while Leyline runs. You still type it after each start of Leyline and 24 hours after you last typed it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the vault’s password in this Mac’s keychain, behind Touch ID, while Leyline runs. You still type it after each start of Leyline and 24 hours after you last typed it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje hasło sejfu w pęku kluczy tego Maca, chronione przez Touch ID, dopóki Leyline działa. Nadal wpisujesz je po każdym uruchomieniu Leyline i 24 godziny po ostatnim wpisaniu."
           }
         }
       }
@@ -545,6 +609,22 @@
         }
       }
     },
+    "Malware running as you can ask for the password. macOS shows a Touch ID prompt each time, but it can look like Leyline’s.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Malware running as you can ask for the password. macOS shows a Touch ID prompt each time, but it can look like Leyline’s."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Złośliwe oprogramowanie działające na twoim koncie może poprosić o hasło. macOS za każdym razem pokazuje prośbę o Touch ID, ale może ona wyglądać jak prośba Leyline."
+          }
+        }
+      }
+    },
     "Method: %@": {
       "localizations": {
         "en": {
@@ -589,6 +669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ani obszar roboczy, ani Twoje ustawienia nie podpowiadają logowania dla tego dostępu."
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie teraz"
           }
         }
       }
@@ -737,6 +833,38 @@
         }
       }
     },
+    "Quick unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick unlock"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szybkie odblokowanie"
+          }
+        }
+      }
+    },
+    "Quick unlock cannot be used now. Type the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick unlock cannot be used now. Type the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teraz nie można użyć szybkiego odblokowania. Wpisz hasło."
+          }
+        }
+      }
+    },
     "Remember for this access entry": {
       "localizations": {
         "en": {
@@ -865,6 +993,38 @@
         }
       }
     },
+    "The fingers enrolled on this Mac now will unlock it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fingers enrolled on this Mac now will unlock it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokują go odciski palców zarejestrowane teraz na tym Macu."
+          }
+        }
+      }
+    },
+    "The kept password can no longer be read: the fingers enrolled on this Mac changed, or it was removed outside Leyline. Leyline deleted it and turned quick unlock off for this vault. Type the password; Leyline then offers to turn it on again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The kept password can no longer be read: the fingers enrolled on this Mac changed, or it was removed outside Leyline. Leyline deleted it and turned quick unlock off for this vault. Type the password; Leyline then offers to turn it on again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachowanego hasła nie można już odczytać: zmieniły się odciski palców zarejestrowane na tym Macu albo usunięto je poza Leyline. Leyline je usunął i wyłączył szybkie odblokowanie tego sejfu. Wpisz hasło; Leyline zaproponuje potem ponowne włączenie."
+          }
+        }
+      }
+    },
     "The key that the login names is not in your SSH agent.": {
       "localizations": {
         "en": {
@@ -877,6 +1037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucza, który wskazuje logowanie, nie ma w Twoim agencie SSH."
+          }
+        }
+      }
+    },
+    "The keychain and Touch ID protect the password, not Leyline. If the fingers on this Mac change, Leyline deletes it and turns quick unlock off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keychain and Touch ID protect the password, not Leyline. If the fingers on this Mac change, Leyline deletes it and turns quick unlock off."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło chronią pęk kluczy i Touch ID, a nie Leyline. Jeśli odciski palców na tym Macu się zmienią, Leyline usuwa hasło i wyłącza szybkie odblokowanie."
           }
         }
       }
@@ -1153,6 +1329,22 @@
         }
       }
     },
+    "The vault rejected the kept password, so Leyline deleted it and will not try it again. Type the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault rejected the kept password, so Leyline deleted it and will not try it again. Type the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejf odrzucił zachowane hasło, więc Leyline je usunął i nie spróbuje go ponownie. Wpisz hasło."
+          }
+        }
+      }
+    },
     "The vault that the login names is not set up on this computer.": {
       "localizations": {
         "en": {
@@ -1425,6 +1617,22 @@
         }
       }
     },
+    "Touch ID did not unlock the vault (%@). Type the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID did not unlock the vault (%@). Type the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID nie odblokował sejfu (%@). Wpisz hasło."
+          }
+        }
+      }
+    },
     "Try the Same Login Again": {
       "localizations": {
         "en": {
@@ -1437,6 +1645,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spróbuj tego samego logowania ponownie"
+          }
+        }
+      }
+    },
+    "Turn On with Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On with Touch ID"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącz za pomocą Touch ID"
+          }
+        }
+      }
+    },
+    "Turn on quick unlock for %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on quick unlock for %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włączyć szybkie odblokowanie: %@?"
+          }
+        }
+      }
+    },
+    "Turn quick unlock on again for %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn quick unlock on again for %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włączyć ponownie szybkie odblokowanie: %@?"
           }
         }
       }
@@ -1469,6 +1725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpisz ręcznie"
+          }
+        }
+      }
+    },
+    "Type the vault’s password, or use Touch ID. Leyline’s vault helper keeps the vault open until it locks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the vault’s password, or use Touch ID. Leyline’s vault helper keeps the vault open until it locks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz hasło sejfu albo użyj Touch ID. Pomocnik sejfu Leyline trzyma sejf otwarty do zablokowania."
           }
         }
       }
@@ -1533,6 +1805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odblokuj: %@…"
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj za pomocą Touch ID"
           }
         }
       }
@@ -1805,6 +2093,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "brak nazwy użytkownika"
+          }
+        }
+      }
+    },
+    "turn on quick unlock for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turn on quick unlock for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "włączyć szybkie odblokowanie: %@"
+          }
+        }
+      }
+    },
+    "unlock %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unlock %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "odblokować: %@"
           }
         }
       }

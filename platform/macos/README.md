@@ -165,5 +165,6 @@ automation below. On Linux it skips this step.
 | [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |
 | [Web tab](docs/web-tab.md) | web panels in a space's own web store |
-| [Signing](docs/signing.md) | `local.env`, the identity and bundle id, and what the person sees when they change |
+| [Quick unlock](docs/quick-unlock.md) | unlocking a vault with Touch ID: its rules, screens and checks by hand |
+| [Signing](docs/signing.md) | `local.env`, the identity, bundle id and provisioning profile, and what the person sees when they change |
 | [Driving the Debug app](docs/debug-driving.md) | the Debug-only control channel used by tests |

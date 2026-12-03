@@ -249,6 +249,10 @@ final class LoginsHub {
     func lockAll(_ event: LockEvent) {
         DebugBridge.log("logins lock event=\(event)")
         for logins in ready.values { logins.lockAll(event: event) }
+        // After a logout the password is required: the quick unlock items
+        // go (ADR 0004, *After each kind of lock*). The other locks keep
+        // them, within their 24 hours.
+        if event == .loggedOut { QuickUnlockHub.shared.quit() }
     }
 
     private func tick() {

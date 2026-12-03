@@ -355,14 +355,25 @@ enum SSHLoginFlow {
         return field
     }
 
-    /// Unlocks a vault with a password typed into a secure field. The bytes
-    /// go to the core at once, and the field is emptied (best effort).
+    /// Unlocks a vault with a password typed into a secure field, or, when
+    /// quick unlock is ready for it, with Touch ID after the person clicks
+    /// **Unlock with Touch ID** (ADR 0004, decided on 2026-12-03). The
+    /// bytes go to the core at once, and the field and Leyline's copies are
+    /// emptied (best effort).
     static func unlock(vault: String, logins: Logins, window: NSWindow?) async -> Bool {
+        let key = await offMain { logins.quickUnlockKey(vault: vault) }
+        let quick = QuickUnlockHub.shared
         var problem: String?
         while true {
+            // Asked again each time: Touch ID may have become available or
+            // not, and the 24 hours may have passed.
+            let offer = quick.offer(key)
             let alert = NSAlert()
             alert.messageText = LLf("Unlock %@", vaultName(vault))
             var text = LL("Type the vault’s password. Leyline’s vault helper keeps the vault open until it locks; Leyline keeps nothing of the password.")
+            if offer == .touchID {
+                text = LL("Type the vault’s password, or use Touch ID. Leyline’s vault helper keeps the vault open until it locks.")
+            }
             if let problem { text = problem + "\n\n" + text }
             alert.informativeText = text
             let field = secureField(LL("Vault password"), identifier: "logins.unlock.password")
@@ -370,31 +381,72 @@ enum SSHLoginFlow {
             alert.accessoryView = field
             alert.window.initialFirstResponder = field
             alert.addButton(withTitle: LL("Unlock"))
-            alert.addButton(withTitle: LL("Cancel"))
-            guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return false }
-            let password = LoginRules.bytes(field.stringValue)
-            field.stringValue = ""
-            let result: Result<Void, UnlockFailure> = await offMain {
-                do {
-                    if vault.hasPrefix("kdbx:") {
-                        try logins.unlockKdbx(alias: String(vault.dropFirst(5)), password: password)
-                    } else {
-                        try logins.unlockVaultwarden(password: password)
-                    }
-                    return .success(())
-                } catch let error as UnlockFailure {
-                    return .failure(error)
-                } catch {
-                    return .failure(.Unavailable)
-                }
+            if offer == .touchID {
+                // Only this click reads the kept password; Leyline never
+                // shows the Touch ID prompt by itself.
+                alert.addButton(withTitle: LL("Unlock with Touch ID"))
+                    .setAccessibilityIdentifier("logins.unlock.touch-id")
             }
+            alert.addButton(withTitle: LL("Cancel"))
+            let index = Alerts.index(await Alerts.run(alert, in: window))
+            if offer == .touchID, index == 1, let key {
+                field.stringValue = ""
+                let outcome = await quick.unlock(key, reason: QuickUnlockText.unlockReason(vault)) { password in
+                    do {
+                        try logins.quickUnlock(vault: vault, key: key, password: password)
+                        return .success(())
+                    } catch let error as UnlockFailure {
+                        return .failure(error)
+                    } catch {
+                        return .failure(.Unavailable)
+                    }
+                }
+                switch outcome {
+                case .unlocked:
+                    DebugBridge.log("logins unlocked quick")
+                    return true
+                case let .typePassword(reason):
+                    DebugBridge.log("logins quick unlock ended reason=\(QuickUnlockText.code(reason))")
+                    problem = QuickUnlockText.problem(reason)
+                }
+                continue
+            }
+            guard index == 0 else { return false }
+            var password = LoginRules.bytes(field.stringValue)
+            field.stringValue = ""
+            let result = await unlockTyped(vault: vault, logins: logins, password: password)
             switch result {
             case .success:
                 DebugBridge.log("logins unlocked")
+                // A typed unlock in this run: quick unlock may keep the
+                // password now, and its 24 hours start.
+                await QuickUnlockFlow.afterTypedUnlock(key: key, vault: vault, password: password, window: window)
+                password.resetBytes(in: 0..<password.count)
                 return true
             case let .failure(failure):
+                password.resetBytes(in: 0..<password.count)
                 DebugBridge.log("logins unlock failed")
                 problem = unlockText(failure)
+            }
+        }
+    }
+
+    /// Gives a typed vault password to the core, off the main thread. A
+    /// function of its own, so its copies are gone when it returns and the
+    /// caller can clear its own (best effort).
+    private static func unlockTyped(vault: String, logins: Logins, password: Data) async -> Result<Void, UnlockFailure> {
+        await offMain {
+            do {
+                if vault.hasPrefix("kdbx:") {
+                    try logins.unlockKdbx(alias: String(vault.dropFirst(5)), password: password)
+                } else {
+                    try logins.unlockVaultwarden(password: password)
+                }
+                return .success(())
+            } catch let error as UnlockFailure {
+                return .failure(error)
+            } catch {
+                return .failure(.Unavailable)
             }
         }
     }

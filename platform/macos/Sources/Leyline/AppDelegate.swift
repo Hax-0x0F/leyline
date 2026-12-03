@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         main = MainWindowController()
+        // Quick unlock items left behind, for example by a crash, go first:
+        // the first unlock of each run takes the password (ADR 0004).
+        QuickUnlockHub.shared.start()
         LoginsHub.shared.start()
         OpenQuickly.shared.main = main
         main.showWindow(nil)
@@ -62,6 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         for tab in main?.tabs ?? [] { (tab.controller as? SSHTabController)?.quitting() }
         // Vaults lock and their helpers end; open sessions end with the app.
         LoginsHub.shared.lockAll(.person)
+        // Quick unlock items live only while the app runs.
+        QuickUnlockHub.shared.quit()
     }
 
     // MARK: Opening workspaces

@@ -27,6 +27,22 @@ import Testing
         }
     }
 
+    /// Every way a quick unlock ends with the password field says why,
+    /// except the person's own cancel; turning it on lists what it adds.
+    @MainActor @Test func everyQuickUnlockEndHasItsText() {
+        let reasons: [QuickUnlock.Reason] = [.cancelled, .failed("synthetic"), .invalidated, .rejected, .needsLogin,
+                                             .mappingChanged, .core(.Unavailable), .notOffered]
+        #expect(Set(reasons.map(QuickUnlockText.code)).count == reasons.count)
+        for reason in reasons where reason != .cancelled {
+            let text = QuickUnlockText.problem(reason) ?? ""
+            #expect(!text.isEmpty && !text.contains("%"), "\(reason)")
+        }
+        #expect(QuickUnlockText.problem(.cancelled) == nil)
+        #expect(QuickUnlockText.threats.count == 4)
+        #expect(QuickUnlockText.unlockReason("kdbx:lab").contains("lab"))
+        #expect(QuickUnlockText.turnOnReason("vaultwarden").contains("Vaultwarden"))
+    }
+
     /// The codes that the brief names for SFTP, Telnet and VNC: SFTP is no
     /// longer refused, the other two are.
     @Test func telnetAndVncKeepTheirRefusals() {

@@ -1037,6 +1037,22 @@
         }
       }
     },
+    "Off by default, for each vault. With it on, you type the password after each start of Leyline and 24 hours after you last typed it. Turning it off, or changing or removing where the vault is, deletes the kept password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default, for each vault. With it on, you type the password after each start of Leyline and 24 hours after you last typed it. Turning it off, or changing or removing where the vault is, deletes the kept password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domyślnie wyłączone, osobno dla każdego sejfu. Po włączeniu wpisujesz hasło po każdym uruchomieniu Leyline i 24 godziny po ostatnim wpisaniu. Wyłączenie albo zmiana lub usunięcie miejsca sejfu usuwa zachowane hasło."
+          }
+        }
+      }
+    },
     "On %@:": {
       "localizations": {
         "en": {
@@ -1225,6 +1241,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preferowana: %@"
+          }
+        }
+      }
+    },
+    "Quick unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick unlock"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szybkie odblokowanie"
           }
         }
       }
@@ -1577,6 +1609,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skonfigurowane"
+          }
+        }
+      }
+    },
+    "Set up a vault above to use quick unlock with it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up a vault above to use quick unlock with it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfiguruj sejf powyżej, aby używać z nim szybkiego odblokowania."
           }
         }
       }
@@ -1997,6 +2045,22 @@
         }
       }
     },
+    "This build of Leyline cannot keep vault passwords behind Touch ID, because it is not signed with a provisioning profile. Vaults unlock with their password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build of Leyline cannot keep vault passwords behind Touch ID, because it is not signed with a provisioning profile. Vaults unlock with their password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta kompilacja Leyline nie może przechowywać haseł sejfów chronionych przez Touch ID, bo nie jest podpisana z profilem aprowizacyjnym. Sejfy odblokowuje się hasłem."
+          }
+        }
+      }
+    },
     "This is not a vault of that kind.": {
       "localizations": {
         "en": {
@@ -2109,6 +2173,22 @@
         }
       }
     },
+    "Touch ID did not confirm, so quick unlock stays off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID did not confirm, so quick unlock stays off."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID nie potwierdził, więc szybkie odblokowanie pozostaje wyłączone."
+          }
+        }
+      }
+    },
     "Type a user name without spaces, control characters or characters such as % ' \" ` $ ; & | < > ( ) { } * ? ! ~, and not starting with a hyphen.": {
       "localizations": {
         "en": {
@@ -2153,6 +2233,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odblokuj %@…"
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokowuj za pomocą Touch ID"
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID: on. Leyline keeps the password the next time you type it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID: on. Leyline keeps the password the next time you type it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokowuj za pomocą Touch ID: włączone. Leyline zachowa hasło, gdy następnym razem je wpiszesz."
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID: ready.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID: ready."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokowuj za pomocą Touch ID: gotowe."
           }
         }
       }

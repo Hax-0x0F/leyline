@@ -198,6 +198,12 @@ final class SettingsModel {
     var bwPath = UserDefaults.standard.string(forKey: LoginsHub.bwProgramKey) ?? ""
     var program: Program = .unset
 
+    // Quick unlock (ADR 0004, decided on 2026-12-03).
+    var quickSupport: QuickUnlock.Support = .noTouchID
+    var quickNotice: String?
+    /// Changes when quick unlock changes, so its rows read it again.
+    var quickVersion = 0
+
     // The Logins pane (LoginSettings.swift).
     var slots: Slots = .noWorkspace
     var slotNotice: String?
@@ -230,6 +236,8 @@ final class SettingsModel {
     }
 
     func reloadVaults() async {
+        quickSupport = QuickUnlockHub.shared.support
+        quickVersion += 1
         guard let workspace = selectedWorkspace else {
             vaults = .noWorkspace
             return
@@ -259,12 +267,16 @@ final class SettingsModel {
               case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
             return .failure(.LocalState(message: "no logins"))
         }
+        let before = await offMain { logins.quickUnlockKey(vault: vault) }
         let result: Result<MappingSaved, MappingFailure> = await offMain {
             do { return .success(try logins.setVaultMapping(vault: vault, mapping: mapping)) } catch let e as MappingFailure {
                 return .failure(e)
             } catch { return .failure(.LocalState(message: "\(error)")) }
         }
         if case let .success(saved) = result {
+            // Remapping deletes the item and turns quick unlock off; the
+            // new place has another item key (ADR 0004).
+            if saved.changed, let before { await QuickUnlockHub.shared.forget(before) }
             notice = VaultSettingsText.saved(saved)
             DebugBridge.log("settings mapped vault=\(vault) changed=\(saved.changed) dropped=\(saved.droppedBindings)")
         }
@@ -298,6 +310,7 @@ final class SettingsModel {
                 return .failure(e)
             } catch { return .failure(.LocalState(message: "\(error)")) }
         }
+        if case .success = result, let key = row.quickUnlockKey { await QuickUnlockHub.shared.forget(key) }
         switch result {
         case let .success(saved): notice = VaultSettingsText.removed(saved)
         case let .failure(failure): notice = VaultSettingsText.failure(failure)
@@ -305,6 +318,47 @@ final class SettingsModel {
         DebugBridge.log("settings removed vault=\(vault) ok=\((try? result.get()) != nil)")
         await reloadVaults()
         return result
+    }
+
+    /// The vaults a quick unlock can open, once each: two names of the
+    /// default Vaultwarden account share one item.
+    var quickRows: [VaultSetting] {
+        var seen = Set<String>()
+        return rows.filter { row in
+            guard let key = row.quickUnlockKey else { return false }
+            return seen.insert(key).inserted
+        }
+    }
+
+    func isQuickOn(_ row: VaultSetting) -> Bool {
+        _ = quickVersion
+        return row.quickUnlockKey.map { QuickUnlockHub.shared.isOn($0) } ?? false
+    }
+
+    func isQuickReady(_ row: VaultSetting) -> Bool {
+        _ = quickVersion
+        return row.quickUnlockKey.map { QuickUnlockHub.shared.isReady($0) } ?? false
+    }
+
+    /// Turning quick unlock on shows what it adds, then takes Touch ID;
+    /// the item is written at the vault's next typed unlock. Turning it off
+    /// deletes the item.
+    func setQuick(_ row: VaultSetting, on: Bool) async {
+        guard let key = row.quickUnlockKey else { return }
+        quickNotice = nil
+        if on {
+            if await QuickUnlockFlow.confirmTurnOn(vault: row.vault, again: false,
+                                                   window: SettingsWindowController.shared.window) {
+                let done = await QuickUnlockHub.shared.turnOn(key, reason: QuickUnlockText.turnOnReason(row.vault))
+                if !done { quickNotice = LT("Touch ID did not confirm, so quick unlock stays off.") }
+                DebugBridge.log("settings quick unlock on=\(done)")
+            }
+        } else {
+            await QuickUnlockHub.shared.turnOff(key)
+            DebugBridge.log("settings quick unlock off")
+        }
+        quickSupport = QuickUnlockHub.shared.support
+        quickVersion += 1
     }
 
     /// The automatic lock time: kept as the local preference that
@@ -387,6 +441,7 @@ struct SettingsView: View {
             vaultsSection
             programSection
             lockSection
+            quickSection
         }
         .formStyle(.grouped)
         .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 420, idealHeight: 640, maxHeight: .infinity)
@@ -534,6 +589,68 @@ struct SettingsView: View {
         } header: {
             Text(LT("Automatic lock"))
         }
+    }
+}
+
+extension SettingsView {
+    // MARK: Quick unlock
+
+    /// Shown only when the Mac has Touch ID (ADR 0004, *The automatic lock
+    /// setting*). A build that cannot keep the items says why instead.
+    @ViewBuilder
+    var quickSection: some View {
+        switch model.quickSupport {
+        case .noTouchID:
+            EmptyView()
+        case .notSigned:
+            Section {
+                Label(LT("This build of Leyline cannot keep vault passwords behind Touch ID, because it is not signed with a provisioning profile. Vaults unlock with their password."),
+                      systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings.quick-unlock.unavailable")
+            } header: {
+                Text(LT("Quick unlock"))
+            }
+        case .ready:
+            Section {
+                if model.quickRows.isEmpty {
+                    Text(LT("Set up a vault above to use quick unlock with it.")).foregroundStyle(.secondary)
+                }
+                ForEach(model.quickRows, id: \.vault) { row in QuickUnlockRow(row: row, model: model) }
+                if let notice = model.quickNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        .accessibilityIdentifier("settings.quick-unlock.notice")
+                }
+            } header: {
+                Text(LT("Quick unlock"))
+            } footer: {
+                Text(LT("Off by default, for each vault. With it on, you type the password after each start of Leyline and 24 hours after you last typed it. Turning it off, or changing or removing where the vault is, deletes the kept password."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// One vault's quick unlock: a switch in a list row, with the vault as
+/// its title (HIG, *Toggles*: "Use the switch style only in a list row").
+struct QuickUnlockRow: View {
+    let row: VaultSetting
+    let model: SettingsModel
+
+    var body: some View {
+        let on = model.isQuickOn(row)
+        Toggle(isOn: Binding(get: { on }, set: { value in Task { await model.setQuick(row, on: value) } })) {
+            Text(SSHLoginFlow.vaultName(row.vault))
+            Text(status(on: on))
+        }
+        .toggleStyle(.switch)
+        .accessibilityIdentifier("settings.quick-unlock.\(row.vault)")
+    }
+
+    private func status(on: Bool) -> String {
+        guard on else { return LT("Unlock with Touch ID") }
+        return model.isQuickReady(row) ? LT("Unlock with Touch ID: ready.")
+            : LT("Unlock with Touch ID: on. Leyline keeps the password the next time you type it.")
     }
 }
 

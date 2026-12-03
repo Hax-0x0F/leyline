@@ -1,6 +1,6 @@
 # Guest tools of prototype 3, step 5
 
-Two small programs for [step 5](../../../prototypes/03-same-address/README.md#build-order)
+Two small programs for [step 5](../../../prototypes/03-same-address/docs/build-order.md#build-order)
 of prototype 3: the **trap** and the **fake vault**. They are test code for the
 [CHR lab](../docs/routes-steps-5-and-6.md#step-5-trap-fake-vault-and-stand-in), not part of
 Leyline. `routes-build` puts them in the guest image, and `routes-trap-test`

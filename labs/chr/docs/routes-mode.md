@@ -5,7 +5,7 @@ Part of [CHR lab](../README.md).
 ## Routes mode (prototype 3)
 
 Steps 2 to 4 of the
-[build order](../../../prototypes/03-same-address/README.md#build-order): the
+[build order](../../../prototypes/03-same-address/docs/build-order.md#build-order): the
 guest and both routers run in one Podman namespace that has only loopback,
 with a point-to-point link from each router to the guest, and
 [WireGuard tunnels](#tunnels) inside the guest. Step 2 ran without links or

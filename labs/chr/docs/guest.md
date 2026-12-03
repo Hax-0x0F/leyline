@@ -6,7 +6,7 @@ Part of [CHR lab](../README.md).
 
 **Built and checked once, on 2026-12-02** ([results](results-steps-1-to-4.md#step-1-the-guest-alone)).
 This is only step 1 of the
-[build order](../../../prototypes/03-same-address/README.md#build-order): a
+[build order](../../../prototypes/03-same-address/docs/build-order.md#build-order): a
 pinned Linux guest, checked alone. `up`, `test` and `reset` never build or
 start it, and a lab without its image works as before.
 
@@ -36,7 +36,7 @@ are only in the image and not in the guest. socat reaches the guest's
 | `sshpass=1.10-r0`, since step 3 | GPL-2.0-or-later | the same; `Q1IEFx+dE00/hpdt6RuEiY2HqC3OU=`, 7,214 bytes |
 | `curl=8.23.0-r0`, since step 3 | curl | the same; `Q1k3m4nZR17Catv0Y97/QQ0BpafYA=`, 180,007 bytes |
 | `openssl=3.5.10-r0`, since step 3 | Apache-2.0 | the same; `Q1tBD/o3zUrad66V7pR1Xzz/dcS7A=`, 340,446 bytes. It also raises `libcrypto3` and `libssl3` in the guest from 3.5.9 to 3.5.10 |
-| `setpriv=2.42.3-r1`, since R12 | GPL-2.0-or-later | Alpine 3.24 `main`, origin util-linux; `Q15taVikiRviTF4a77QNVTyKkQbPI=`, 15,077 bytes. It brings `libcap-ng` 0.8.5-r2 into the guest, which the image already had for QEMU ([download](../../../prototypes/03-same-address/README.md#r12-download-to-approve)) |
+| `setpriv=2.42.3-r1`, since R12 | GPL-2.0-or-later | Alpine 3.24 `main`, origin util-linux; `Q15taVikiRviTF4a77QNVTyKkQbPI=`, 15,077 bytes. It brings `libcap-ng` 0.8.5-r2 into the guest, which the image already had for QEMU ([download](../../../prototypes/03-same-address/docs/build-order.md#r12-download-to-approve)) |
 | `socat=1.8.1.3-r0`, image only, since step 2 | GPL-2.0-only WITH OpenSSL-Exception | Alpine 3.24 `main`; the pin that the lab's QEMU image already has. Index checksum `Q1/YdIkYrnMAZUP+95dWa1p++WT5Q=`, 218,840 bytes |
 | `leyline-trap`, from step 5, not in an image yet | Leyline's code (GPL-3.0-or-later), with the permissive crates in [DEPENDENCIES.txt](../p3-tools/DEPENDENCIES.txt) | [p3-tools](../p3-tools/README.md), built where `lab.sh` runs and sent with `routes-build`. SHA-256 `f3461d35ca94ceed61f1a0389a9676298436395dedb5ae3ef72716c4918707c5`, 3,776,328 bytes |
 | `leyline-fake-vault`, from step 5, not in an image yet | the same | the same. SHA-256 `dc9278ed9f4265b39194e407f88ee0e5ffa6d086962e26d1715b2254fa668d1c`, 1,616,920 bytes |

@@ -11,7 +11,7 @@ extra right observed, and the regression runs had 3 FAIL** (1 in
 `routes-test`, 2 in the default lab's `test`), all from extra interfaces in
 new namespaces on the host, recorded and not fixed ([below](#the-fails-of-the-regression-runs-extra-interfaces-in-new-namespaces)). The guest image was built again with one more package,
 util-linux's `setpriv` 2.42.3-r1, under the maintainer's consent of that day
-([download](../../../prototypes/03-same-address/README.md#r12-download-to-approve)).
+([download](../../../prototypes/03-same-address/docs/build-order.md#r12-download-to-approve)).
 Same host and versions as step 6: Bazzite 45 (x86-64, kernel 7.3.5, SELinux
 enforcing), rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The lab
 was stopped at the start. No command was refused in a way that points to

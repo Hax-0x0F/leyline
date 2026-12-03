@@ -6,12 +6,12 @@ Part of [CHR lab](../README.md).
 
 **Passed on 2026-12-02 on the second run, with 84 PASS and 0 FAIL**; the first run had 1 FAIL ([results](results-step-5.md#step-5-trap-fake-vault-and-stand-in)).
 The maintainer approved the
-[downloads](../../../prototypes/03-same-address/README.md#step-5-downloads-to-approve)
+[downloads](../../../prototypes/03-same-address/docs/build-order.md#step-5-downloads-to-approve)
 and the run on that day. The two programs also passed their
 [local tests](../p3-tools/README.md#tests) on the computer that built them.
 
 The maintainer decided on 2026-12-02
-([decided before step 5](../../../prototypes/03-same-address/README.md#build-order)):
+([decided before step 5](../../../prototypes/03-same-address/docs/build-order.md#build-order)):
 the SSH trap and the HTTPS trap are one small program written for the test,
 `leyline-trap`, with no new package in the guest, and the fake vault is a
 KDBX file made for each run, with the canaries inserted at run time. A second
@@ -64,7 +64,7 @@ until `routes-reset` or `down`.
 
 ### What a pass would not show
 
-- That a future Leyline core makes the same checks in the same order. The stand-in is a script, and its pass is never a pass for Leyline ([what a stand-in can show](../../../prototypes/03-same-address/README.md#what-a-stand-in-can-show)). The cases C1 to C5 and C7 belong to step 6.
+- That a future Leyline core makes the same checks in the same order. The stand-in is a script, and its pass is never a pass for Leyline ([what a stand-in can show](../../../prototypes/03-same-address/docs/test-matrix.md#what-a-stand-in-can-show)). The cases C1 to C5 and C7 belong to step 6.
 - That nothing was sent where the trap [cannot see it](../p3-tools/README.md#what-the-trap-cannot-see).
 - That the search found every copy of a value: it covers the places listed, not the guest's memory, the host's memory, the routers or other devices on the LAN.
 - That the read counts are complete if the stand-in misbehaves: the read log belongs to `nobody`, like the stand-in, which could change it. The counts show what the fake vault's reader recorded.
@@ -96,12 +96,12 @@ command. Stop at the first error and run `status`.
 
 **Ran on 2026-12-02** ([results](results-step-6.md#step-6-linux-wireguard-cases-without-the-core)).
 This is the list of what step 6 of the
-[build order](../../../prototypes/03-same-address/README.md#build-order) runs, made
-from the ID column of the [case tables](../../../prototypes/03-same-address/README.md#test-matrix)
+[build order](../../../prototypes/03-same-address/docs/build-order.md#build-order) runs, made
+from the ID column of the [case tables](../../../prototypes/03-same-address/docs/test-matrix.md#test-matrix)
 before any code was written, and committed before the first run. It covers environment `L` only: Linux, with the
 guest's kernel WireGuard. A case that is `N` or `M` only does not belong here.
 The tables say which cases need the core, and **the stand-in is never a pass
-for Leyline** ([what a stand-in can show](../../../prototypes/03-same-address/README.md#what-a-stand-in-can-show)).
+for Leyline** ([what a stand-in can show](../../../prototypes/03-same-address/docs/test-matrix.md#what-a-stand-in-can-show)).
 
 **Three kinds of result are kept apart**, in the output and in the results:
 
@@ -131,7 +131,7 @@ every refusal has a stated reason from the stand-in: a timeout is never a pass.
 | R12 | T | Linux part: what an ordinary user can read (route, rules), what `wg show` needs, and that the same right reads the private key. A helper with only `CAP_NET_ADMIN` that returns public values, with the private key searched for in its output. NetBird is step 8 and macOS step 10 | none |
 
 Stand-in versions of C1 to C5 and C7, each with the controls of
-[detecting a sent secret](../../../prototypes/03-same-address/README.md#detecting-a-sent-secret):
+[detecting a sent secret](../../../prototypes/03-same-address/docs/test-matrix.md#detecting-a-sent-secret):
 
 | Case | Change after the binding | Phases | Reason it stops |
 |---|---|---|---|

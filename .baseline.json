@@ -34,7 +34,6 @@
       ".claude/skills/leyline-ui-macos/SKILL.md"
     ],
     "docs_ignore": [
-      "prototypes/03-same-address/README.md",
       "prototypes/05-kdbx/README.md",
       "prototypes/16-terminal/README.md",
       "docs/adr/0004-secrets.md",

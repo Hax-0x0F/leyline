@@ -40,7 +40,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 machine="$(uname -m)"
 case "$machine" in
-  x86_64 | aarch64) ;;
+  x86_64 | aarch64 | arm64) ;;
   *)
     echo "unsupported architecture: $machine" >&2
     exit 1

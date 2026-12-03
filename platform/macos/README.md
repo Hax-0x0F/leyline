@@ -295,6 +295,16 @@ for checking the screens with synthetic vaults. A path to no file gives an
 empty store; every loop test (`ui-ssh.sh`, `ui-terminal.sh`, `ui-notes.sh`
 and `ui-web.sh`) uses that, so none touches the person's Keychain.
 
+**The Swift tests never use the real Keychain.** `LoginsHub.keychain` is
+the store for every workspace opened from then on. In a test run (the
+process has loaded XCTest or Swift Testing, `TestRun.isActive`, Debug only)
+it is an empty store in memory, and a test may set another before it opens a
+workspace. Creating `KeychainLocalState` in a test run stops the run at once
+with a message, before any call to the Keychain, and
+`Tests/LeylineTests/KeychainGuardTests.swift` checks this. So no test reads
+or writes the person's login keychain, and the tests also run for an account
+that has no keychain, where a Keychain search never returns.
+
 ### Settings
 
 **Leyline › Settings…** (⌘,) opens the standard settings window with two

@@ -1,4 +1,5 @@
 import AppKit
+import MachO
 import LeylineFFI
 import LeylineKit
 import Security
@@ -7,6 +8,14 @@ import Security
 /// 2026-12-02): one generic password item per location, named by the core.
 /// It holds the person's choices and bindings, never a secret value.
 final class KeychainLocalState: KeychainStore, @unchecked Sendable {
+    init() {
+        #if DEBUG
+        // Tests never use the person's Keychain: it may hold their real
+        // state, and on an account without a keychain a search never returns.
+        precondition(!TestRun.isActive, "A test reached the Keychain: tests use MemoryLocalState (LoginsHub.keychain)")
+        #endif
+    }
+
     func load(service: String, account: String) throws -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -47,9 +56,21 @@ final class KeychainLocalState: KeychainStore, @unchecked Sendable {
 }
 
 #if DEBUG
+/// Whether this process runs the Swift tests: it has loaded XCTest or Swift
+/// Testing, which the app never links.
+enum TestRun {
+    static let isActive: Bool = (0..<_dyld_image_count()).contains { index in
+        guard let name = _dyld_get_image_name(index) else { return false }
+        let path = String(cString: name)
+        return path.contains("/XCTest.framework/") || path.contains("/Testing.framework/")
+            || path.hasSuffix("/libXCTestSwiftSupport.dylib") || path.hasSuffix("/lib_TestingInterop.dylib")
+    }
+}
+
 /// A store in memory, for Debug launches with `--logins-state <file>`: the
 /// file holds a synthetic local state (`leyline.local/1`) for one location,
-/// so the login screens can be checked without the person's keychain.
+/// so the login screens can be checked without the person's keychain. The
+/// Swift tests use an empty one.
 final class MemoryLocalState: KeychainStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
@@ -113,11 +134,15 @@ final class LoginsHub {
 
     static var askpassHelper: String { LoginRules.askpassHelper(bundle: Bundle.main.bundleURL) }
 
-    private static let keychain: KeychainStore = {
+    /// The store of local state for every workspace opened from now on: the
+    /// Keychain. A Debug launch with `--logins-state` and the Swift tests use
+    /// a store in memory; a test may set another before it opens a workspace.
+    static var keychain: KeychainStore = {
         #if DEBUG
         if let path = SSHLocal.launchValue("--logins-state") {
             return MemoryLocalState(seed: FileManager.default.contents(atPath: path))
         }
+        if TestRun.isActive { return MemoryLocalState(seed: nil) }
         #endif
         return KeychainLocalState()
     }()

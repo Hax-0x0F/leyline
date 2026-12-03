@@ -13,6 +13,7 @@ Decisions that wait for a maintainer, and ideas that are not planned. Each needs
 - **Terminal for the GNOME and KDE shells:** libghostty is the first candidate, with Leyline's own drawing, and VTE and the Konsole KPart or QTermWidget are the fallbacks. Prototype 16 decides ([ADR 0008](adr/0008-sessions-and-routes.md#terminal)). Each must be compatible with GPL-3.0-or-later ([ADR 0014](adr/0014-licence.md)). macOS is settled: libghostty-vt with Leyline's own drawing, chosen on 2026-12-02 before its manual tests were run.
 - **Scanner:** its licence, and the permissions that it needs on each system ([ADR 0017](adr/0017-adding-and-exploring-spaces.md)).
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
+- **Web logins over plain HTTP:** never filled until the route checks of [ADR 0008](adr/0008-sessions-and-routes.md) exist, which the plain HTTP rules of [ADR 0004](adr/0004-secrets.md#plain-http-and-other-targets-without-a-verifiable-identity) need.
 - **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md), accepted without sending). They must not delay phase 3.
 - **Task tracker connector:** check the login, limits and terms of the official server, and compare it with a small separate connector.
 - **Encryption of `.leyline` files**, and whether it is needed.

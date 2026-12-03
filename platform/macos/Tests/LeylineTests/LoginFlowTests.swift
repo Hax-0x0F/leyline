@@ -113,6 +113,33 @@ import Testing
         #expect(SSHLoginFlow.pickerCodes.contains("person-asked"))
         #expect(!SSHLoginFlow.pickerText("person-asked").contains("(person-asked)"))
     }
+
+    /// The picker's grid is as wide as its longest label needs, so the PL
+    /// "Nazwa użytkownika:" is not clipped.
+    @Test func thePickerGridFitsLongLabels() {
+        let field = NSTextField(string: "")
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+        let long = "Nazwa użytkownika bardzo długa etykieta:"
+        let grid = SSHLoginFlow.labelledGrid([("Szukaj:", NSTextField(string: "")), (long, field), (nil, NSButton(checkboxWithTitle: "Zapamiętaj", target: nil, action: nil))])
+        let label = NSTextField(labelWithString: long)
+        #expect(grid.frame.width >= label.fittingSize.width + 320)
+        grid.layoutSubtreeIfNeeded()
+        let drawn = grid.cell(atColumnIndex: 0, rowIndex: 1).contentView
+        #expect((drawn?.frame.width ?? 0) >= label.fittingSize.width - 0.5)
+    }
+}
+
+/// The automatic lock stepper's value.
+@MainActor
+@Suite struct LockMinutesTests {
+    @Test func theStepperReadsTheMinutesShown() {
+        let model = SettingsModel()
+        model.minutesText = "30"
+        #expect(model.lockMinutes == 30)
+        model.minutesText = "0"
+        #expect(model.lockMinutes == Int(LoginsHub.autoLockMinutes))
+        #expect(SettingsModel.lockMinutesRange == 1...240)
+    }
 }
 
 /// Polish text of the logins screens, read from its catalogue.

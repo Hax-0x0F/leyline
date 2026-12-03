@@ -315,11 +315,22 @@ final class SettingsModel {
         return true
     }
 
-    func stepMinutes(by delta: Int) {
-        let now = Int(VaultSettingsRules.minutes(minutesText) ?? LoginsHub.autoLockMinutes)
-        let next = min(max(now + delta, Int(VaultSettingsRules.minutes.lowerBound)), Int(VaultSettingsRules.minutes.upperBound))
-        minutesText = String(next)
-        commitMinutes()
+    /// The automatic lock time as a number, for the stepper, which then
+    /// reports the minutes as its accessibility value (a
+    /// stepper with only increment and decrement actions reported 0). While
+    /// the field holds a value that cannot be used, it reads the time in use.
+    var lockMinutes: Int {
+        get { Int(VaultSettingsRules.minutes(minutesText) ?? LoginsHub.autoLockMinutes) }
+        set {
+            let range = VaultSettingsRules.minutes
+            minutesText = String(min(max(newValue, Int(range.lowerBound)), Int(range.upperBound)))
+            commitMinutes()
+        }
+    }
+
+    /// The stepper's range, from the core's rule.
+    static var lockMinutesRange: ClosedRange<Int> {
+        Int(VaultSettingsRules.minutes.lowerBound)...Int(VaultSettingsRules.minutes.upperBound)
     }
 
     /// The `bw` program: kept as a local preference, given to every open
@@ -502,9 +513,11 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.minutes")
                     .onSubmit { model.commitMinutes() }
                     .onChange(of: model.minutesText) { if VaultSettingsRules.minutes(model.minutesText) != nil { model.commitMinutes() } }
-                Stepper(LT("Minutes"), onIncrement: { model.stepMinutes(by: 1) }, onDecrement: { model.stepMinutes(by: -1) })
+                Stepper(LT("Minutes"), value: $model.lockMinutes, in: SettingsModel.lockMinutesRange)
                     .labelsHidden()
                     .accessibilityLabel(LT("Minutes without use before vaults lock"))
+                    .accessibilityValue(String(model.lockMinutes))
+                    .accessibilityIdentifier("settings.minutes.stepper")
                 Text(LT("minutes without use"))
             }
             if let problem = model.minutesProblem {

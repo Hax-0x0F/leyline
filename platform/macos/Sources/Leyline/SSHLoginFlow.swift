@@ -402,6 +402,20 @@ enum SSHLoginFlow {
         return bytes
     }
 
+    /// Labels and their controls in a grid as large as it needs: as wide
+    /// as its labels need in every language (a fixed width
+    /// that suited EN clipped the PL "Nazwa użytkownika:").
+    static func labelledGrid(_ rows: [(String?, NSView)]) -> NSGridView {
+        let grid = NSGridView(views: rows.map { label, control in
+            [label.map { NSTextField(labelWithString: $0) } ?? NSGridCell.emptyContentView, control]
+        })
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.layoutSubtreeIfNeeded()
+        grid.frame = NSRect(origin: .zero, size: grid.fittingSize)
+        return grid
+    }
+
     /// One row of the picker's popup.
     enum PickerRow {
         case entry(PickerEntry, emergency: Bool)
@@ -452,16 +466,13 @@ enum SSHLoginFlow {
             model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
         }
 
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: LL("Search:")), search],
-            [NSTextField(labelWithString: LL("Log in with:")), popup],
-            [NSTextField(labelWithString: LL("User name:")), user],
-            [NSTextField(labelWithString: LL("Password:")), password],
-            [NSGridCell.emptyContentView, remember],
+        let grid = labelledGrid([
+            (LL("Search:"), search),
+            (LL("Log in with:"), popup),
+            (LL("User name:"), user),
+            (LL("Password:"), password),
+            (nil, remember),
         ])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 460, height: 150)
         alert.accessoryView = grid
         alert.window.initialFirstResponder = popup
         alert.addButton(withTitle: LL("Connect"))

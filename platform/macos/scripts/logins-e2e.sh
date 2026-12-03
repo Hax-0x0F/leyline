@@ -6,7 +6,10 @@
 # sshd on 127.0.0.1. It checks that a vault password logs in with exactly one
 # attempt, that a wrong one stops after one attempt, that no password goes
 # before a confirmed host key, and that a changed host key stops before any
-# login (Tests/LeylineKitTests/LoginsEndToEndTests.swift).
+# login. A second run starts with nothing mapped and maps the fixture through
+# the FFI calls that the Settings window's Vaults pane uses, then logs in,
+# and moving the vault asks again before anything is read
+# (Tests/LeylineKitTests/LoginsEndToEndTests.swift).
 #
 #   scripts/logins-e2e.sh      needs a local Docker context (LEYLINE_UI_DOCKER_CONTEXT, orbstack by default)
 #

@@ -92,6 +92,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc func clearRecent(_ sender: Any?) { WorkspaceStore.shared.clearRecent() }
 
+    /// The Settings window (HIG, Settings: the App menu, ⌘,).
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindowController.shared.show(current: main?.currentWorkspace)
+    }
+
     /// Opens a folder and shows it. A folder that cannot be read gets an
     /// alert; problems inside a workspace never stop it from opening.
     @discardableResult
@@ -146,6 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let app = NSMenu(title: appName)
         app.add(Lf("About %@", appName), #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        app.separator()
+        app.add(LT("Settings…"), #selector(showSettings(_:)), ",", target: self)
         app.separator()
         let services = NSMenu(title: L("Services"))
         app.addItem(withTitle: L("Services"), action: nil, keyEquivalent: "").submenu = services

@@ -164,6 +164,7 @@ enum DebugBridge {
         default:
             if SSHDebug.handle(action, info, request: id, main: main) { return }
             if WebDebug.handle(action, info, request: id, main: main) { return }
+            if SettingsDebug.handle(action, info, request: id, main: main) { return }
             log("error unknown action \(action)", request: id)
         }
     }

@@ -1,0 +1,791 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import SwiftUI
+
+/// A string from the settings catalogue, Resources/Settings.xcstrings (EN, PL).
+func LT(_ key: String) -> String {
+    L10n.bundle.localizedString(forKey: key, value: nil, table: "Settings")
+}
+
+/// A formatted string from the settings catalogue.
+func LTf(_ key: String, _ args: CVarArg...) -> String {
+    String(format: LT(key), locale: L10n.locale, arguments: args)
+}
+
+// MARK: Words
+
+/// What the Vaults pane says, from the core's answers. Kept apart from the
+/// views so the tests can read it.
+@MainActor
+enum VaultSettingsText {
+    static func status(_ status: VaultSettingsRules.Status) -> String {
+        switch status {
+        case .notSetUp: LT("Not set up on this computer")
+        case .locked: LT("Set up, locked")
+        case .unlocked: LT("Set up, unlocked")
+        }
+    }
+
+    static func symbol(_ status: VaultSettingsRules.Status) -> String {
+        switch status {
+        case .notSetUp: "questionmark.circle"
+        case .locked: "lock.fill"
+        case .unlocked: "lock.open.fill"
+        }
+    }
+
+    /// Who names the vault, when the workspace does not.
+    static func usage(_ row: VaultSetting) -> String? {
+        if row.namedByWorkspace { return nil }
+        if row.namedByOwnLogins { return LT("Used by your own logins on this computer.") }
+        return LT("This workspace does not use it now.")
+    }
+
+    /// The lines that say where a vault is.
+    static func details(_ mapping: VaultMappingValue) -> [String] {
+        switch mapping {
+        case let .kdbx(path, keyFile):
+            [LTf("Database: %@", D(path))] + (keyFile.map { [LTf("Key file: %@", D($0))] } ?? [])
+        case let .vaultwarden(server, email, caFile):
+            [LTf("Server: %@", D(server)), LTf("Account: %@", D(email))]
+                + (caFile.map { [LTf("Certificate authority file: %@", D($0))] } ?? [])
+        }
+    }
+
+    static func part(_ part: MappingPart) -> String {
+        switch part {
+        case .alias: LT("The vault alias")
+        case .database: LT("The database file")
+        case .keyFile: LT("The key file")
+        case .server: LT("The server address")
+        case .email: LT("The account")
+        case .caFile: LT("The certificate authority file")
+        }
+    }
+
+    static func check(_ check: MappingCheck) -> String {
+        switch check {
+        case let .empty(p): LTf("%@ is missing.", Self.part(p))
+        case let .notAbsolute(p): LTf("%@ must be a full path, starting with /.", Self.part(p))
+        case let .controlCharacter(p): LTf("%@ contains a control character, such as a line break.", Self.part(p))
+        case let .tooLong(p): LTf("%@ is too long.", Self.part(p))
+        case .notHttps: LT("The server address must start with https://. The bw program refuses plain HTTP.")
+        case .badServer: LT("The server address cannot be used: it needs a host name, and no user name, password, query, fragment or space.")
+        case .badEmail: LT("The account must be one e-mail address, such as name@example.com.")
+        case .badAlias: LT("The vault alias is not valid.")
+        case .wrongKind: LT("This is not a vault of that kind.")
+        }
+    }
+
+    static func failure(_ failure: MappingFailure) -> String {
+        switch failure {
+        case .UnknownVault: LT("Leyline does not know this vault.")
+        case let .Invalid(c): Self.check(c)
+        case .LocalState:
+            LT("Leyline could not save this on this computer, so nothing changed. Check that the keychain is unlocked, then try again.")
+        }
+    }
+
+    static func saved(_ saved: MappingSaved) -> String? {
+        guard saved.changed else { return nil }
+        if saved.droppedBindings == 0 { return LT("Saved on this computer. The vault is locked.") }
+        return LT("Saved on this computer. The vault is locked.") + " "
+            + LTf("%lld bindings of its entries were removed, so each use asks you again.", Int(saved.droppedBindings))
+    }
+
+    static func removed(_ saved: MappingSaved) -> String? {
+        guard saved.changed else { return nil }
+        if saved.droppedBindings == 0 { return LT("Removed from this computer. The vault is locked.") }
+        return LT("Removed from this computer. The vault is locked.") + " "
+            + LTf("%lld bindings of its entries were removed, so each use asks you again.", Int(saved.droppedBindings))
+    }
+
+    static func program(_ problem: VaultSettingsRules.ProgramProblem) -> String {
+        switch problem {
+        case .notAbsolute: LT("The path must be a full path, starting with /.")
+        case .controlCharacter: LT("The path contains a control character, such as a line break.")
+        }
+    }
+
+    static func minutesProblem() -> String { LT("Type a whole number of minutes from 1 to 240.") }
+
+    static func unavailable(_ error: LoginsError) -> String {
+        switch error {
+        case .NoWorkspaceId: LT("This workspace has no id in leyline.yml, so its vaults cannot be set up.")
+        case .LocalState:
+            LT("Leyline cannot read its settings for this workspace on this computer. Check that the keychain is unlocked, then open Settings again.")
+        default: LT("Leyline cannot set up vaults for this workspace now.")
+        }
+    }
+}
+
+// MARK: Model
+
+/// The person's edit of one vault's place, in a sheet.
+struct VaultEditor: Identifiable, Equatable {
+    let id: String
+    let kind: VaultKind
+    let title: String
+    let isChange: Bool
+    var path = ""
+    var keyFile = ""
+    var server = ""
+    var email = ""
+    var caFile = ""
+    var failure: String?
+    var saving = false
+
+    init(row: VaultSetting, title: String) {
+        id = row.vault
+        kind = row.kind
+        self.title = title
+        isChange = row.mapping != nil
+        switch row.mapping {
+        case let .kdbx(path, keyFile)?:
+            self.path = path
+            self.keyFile = keyFile ?? ""
+        case let .vaultwarden(server, email, caFile)?:
+            self.server = server
+            self.email = email
+            self.caFile = caFile ?? ""
+        case nil: break
+        }
+    }
+
+    var mapping: VaultMappingValue {
+        kind == .kdbx
+            ? VaultSettingsRules.kdbx(path: path, keyFile: keyFile)
+            : VaultSettingsRules.vaultwarden(server: server, email: email, caFile: caFile)
+    }
+
+    var problem: MappingCheck? { VaultSettingsRules.problem(mapping) }
+}
+
+/// The Settings window's state. Every call to `Logins` runs off the main
+/// thread; the automatic lock time is set on the main thread, which the
+/// core allows.
+@MainActor @Observable
+final class SettingsModel {
+    struct WorkspaceChoice: Identifiable, Hashable {
+        let id: UUID
+        let name: String
+    }
+
+    enum Vaults: Equatable {
+        case noWorkspace
+        case loading
+        case unavailable(String)
+        case ready([VaultSetting])
+    }
+
+    enum Program: Equatable {
+        case unset
+        case checking
+        case version(String)
+        case problem(String)
+    }
+
+    var workspaces: [WorkspaceChoice] = []
+    var selected: UUID?
+    var vaults: Vaults = .noWorkspace
+    var notice: String?
+    var editing: VaultEditor?
+    var removing: VaultSetting?
+
+    var minutesText = String(LoginsHub.autoLockMinutes)
+    var minutesProblem: String?
+    var bwPath = UserDefaults.standard.string(forKey: LoginsHub.bwProgramKey) ?? ""
+    var program: Program = .unset
+
+    var rows: [VaultSetting] {
+        if case let .ready(rows) = vaults { return rows }
+        return []
+    }
+
+    private var selectedWorkspace: LoadedWorkspace? { selected.flatMap { WorkspaceStore.shared.workspace($0) } }
+
+    /// Reads the open workspaces again, and the selected one's vaults.
+    func refresh(preferring current: LoadedWorkspace? = nil) async {
+        workspaces = WorkspaceStore.shared.workspaces.map { WorkspaceChoice(id: $0.id, name: D($0.name)) }
+        if let current, selected == nil || !workspaces.contains(where: { $0.id == selected }) {
+            selected = current.id
+        }
+        if selected == nil || !workspaces.contains(where: { $0.id == selected }) { selected = workspaces.last?.id }
+        await reloadVaults()
+    }
+
+    func reloadVaults() async {
+        guard let workspace = selectedWorkspace else {
+            vaults = .noWorkspace
+            return
+        }
+        let id = workspace.id
+        if rows.isEmpty { vaults = .loading }
+        switch await LoginsHub.shared.logins(for: workspace) {
+        case let .success(logins):
+            let found = await offMain { logins.vaultSettings() }
+            guard selected == id else { return }
+            vaults = .ready(found)
+        case let .failure(error):
+            guard selected == id else { return }
+            vaults = .unavailable(VaultSettingsText.unavailable(error))
+        }
+    }
+
+    func edit(_ row: VaultSetting) {
+        notice = nil
+        editing = VaultEditor(row: row, title: SSHLoginFlow.vaultName(row.vault))
+    }
+
+    /// Saves a vault's place through the core: checked, then saved in the
+    /// keychain at once. The sheet and the Debug bridge both come here.
+    func apply(_ vault: String, _ mapping: VaultMappingValue) async -> Result<MappingSaved, MappingFailure> {
+        guard let workspace = selectedWorkspace,
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
+            return .failure(.LocalState(message: "no logins"))
+        }
+        let result: Result<MappingSaved, MappingFailure> = await offMain {
+            do { return .success(try logins.setVaultMapping(vault: vault, mapping: mapping)) } catch let e as MappingFailure {
+                return .failure(e)
+            } catch { return .failure(.LocalState(message: "\(error)")) }
+        }
+        if case let .success(saved) = result {
+            notice = VaultSettingsText.saved(saved)
+            DebugBridge.log("settings mapped vault=\(vault) changed=\(saved.changed) dropped=\(saved.droppedBindings)")
+        }
+        await reloadVaults()
+        return result
+    }
+
+    func save() async {
+        guard var editor = editing, editor.problem == nil else { return }
+        editor.saving = true
+        editor.failure = nil
+        editing = editor
+        switch await apply(editor.id, editor.mapping) {
+        case .success:
+            editing = nil
+        case let .failure(failure):
+            editor.saving = false
+            editor.failure = VaultSettingsText.failure(failure)
+            editing = editor
+        }
+    }
+
+    func remove(_ row: VaultSetting) async -> Result<MappingSaved, MappingFailure> {
+        guard let workspace = selectedWorkspace,
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
+            return .failure(.LocalState(message: "no logins"))
+        }
+        let vault = row.vault
+        let result: Result<MappingSaved, MappingFailure> = await offMain {
+            do { return .success(try logins.removeVaultMapping(vault: vault)) } catch let e as MappingFailure {
+                return .failure(e)
+            } catch { return .failure(.LocalState(message: "\(error)")) }
+        }
+        switch result {
+        case let .success(saved): notice = VaultSettingsText.removed(saved)
+        case let .failure(failure): notice = VaultSettingsText.failure(failure)
+        }
+        DebugBridge.log("settings removed vault=\(vault) ok=\((try? result.get()) != nil)")
+        await reloadVaults()
+        return result
+    }
+
+    /// The automatic lock time: kept as the local preference that
+    /// `LoginsHub` reads, and given to every open workspace's logins.
+    @discardableResult
+    func commitMinutes() -> Bool {
+        guard let minutes = VaultSettingsRules.minutes(minutesText) else {
+            minutesProblem = VaultSettingsText.minutesProblem()
+            return false
+        }
+        minutesProblem = nil
+        minutesText = String(minutes)
+        LoginsHub.shared.setAutoLockMinutes(minutes)
+        return true
+    }
+
+    func stepMinutes(by delta: Int) {
+        let now = Int(VaultSettingsRules.minutes(minutesText) ?? LoginsHub.autoLockMinutes)
+        let next = min(max(now + delta, Int(VaultSettingsRules.minutes.lowerBound)), Int(VaultSettingsRules.minutes.upperBound))
+        minutesText = String(next)
+        commitMinutes()
+    }
+
+    /// The `bw` program: kept as a local preference, given to every open
+    /// workspace's logins, and checked by the vault helper, which refuses a
+    /// file that other users can change and reports its version.
+    func commitProgram() async {
+        let path = bwPath
+        if let problem = VaultSettingsRules.bwProgramProblem(path) {
+            program = .problem(VaultSettingsText.program(problem))
+            return
+        }
+        await LoginsHub.shared.setBwProgram(VaultSettingsRules.bwProgram(path))
+        await checkProgram()
+    }
+
+    func checkProgram() async {
+        guard let path = VaultSettingsRules.bwProgram(bwPath) else {
+            program = .unset
+            return
+        }
+        if let problem = VaultSettingsRules.bwProgramProblem(path) {
+            program = .problem(VaultSettingsText.program(problem))
+            return
+        }
+        program = .checking
+        let paths = LoginsHub.helperPaths
+        let result: Result<String, UnlockFailure> = await offMain {
+            do { return .success(try bwProgramVersion(paths: paths, program: path)) } catch let e as UnlockFailure {
+                return .failure(e)
+            } catch { return .failure(.Unavailable) }
+        }
+        guard path == bwPath else { return }
+        switch result {
+        case let .success(version): program = .version(version)
+        case let .failure(failure): program = .problem(SSHLoginFlow.unlockText(failure))
+        }
+        DebugBridge.log("settings bw \(program)")
+    }
+}
+
+// MARK: Views
+
+struct SettingsView: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        Form {
+            vaultsSection
+            programSection
+            lockSection
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 420, idealHeight: 640, maxHeight: .infinity)
+        .sheet(item: $model.editing) { _ in
+            VaultEditorView(model: model)
+        }
+        .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible, presenting: model.removing) { row in
+            Button(LT("Remove"), role: .destructive) { Task { _ = await model.remove(row) } }
+            Button(LT("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(LT("Leyline forgets where this vault is on this computer and locks it. The workspace is not changed. Logins that use the vault ask you to set it up again, and each confirmed use asks again."))
+        }
+        .accessibilityIdentifier("settings.form")
+    }
+
+    private var removingShown: Binding<Bool> {
+        Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })
+    }
+
+    private var removeTitle: String {
+        model.removing.map { LTf("Remove the setup of %@?", SSHLoginFlow.vaultName($0.vault)) } ?? ""
+    }
+
+    // MARK: Vaults
+
+    @ViewBuilder
+    private var vaultsSection: some View {
+        Section {
+            if model.workspaces.count > 1 {
+                Picker(LT("Workspace"), selection: $model.selected) {
+                    ForEach(model.workspaces) { w in Text(w.name).tag(Optional(w.id)) }
+                }
+                .accessibilityIdentifier("settings.workspace")
+                .onChange(of: model.selected) { Task { await model.reloadVaults() } }
+            } else if let only = model.workspaces.first {
+                LabeledContent(LT("Workspace"), value: only.name)
+            }
+            switch model.vaults {
+            case .noWorkspace:
+                Text(LT("Open a workspace to set up the vaults it uses.")).foregroundStyle(.secondary)
+            case .loading:
+                ProgressView().controlSize(.small)
+            case let .unavailable(text):
+                Label(text, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("settings.vaults.unavailable")
+            case let .ready(rows) where rows.isEmpty:
+                Text(LT("This workspace uses no vaults.")).foregroundStyle(.secondary)
+            case let .ready(rows):
+                ForEach(rows, id: \.vault) { row in VaultRow(row: row, model: model) }
+            }
+            if let notice = model.notice {
+                Text(notice).font(.callout).accessibilityIdentifier("settings.notice")
+            }
+        } header: {
+            Text(LT("Vaults"))
+        } footer: {
+            Text(LT("Where each vault is on this computer. It is kept in this Mac’s keychain, never in the workspace, and it holds no password."))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: The bw program
+
+    private var programSection: some View {
+        Section {
+            LabeledContent(LT("Path")) {
+                HStack {
+                    TextField(LT("Path"), text: $model.bwPath, prompt: Text(VaultSettingsRules.suggestedBwProgram))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel(LT("Path of the bw program"))
+                        .accessibilityIdentifier("settings.bw.path")
+                        .onSubmit { Task { await model.commitProgram() } }
+                    Button(LT("Choose…")) {
+                        Task {
+                            if let path = await chooseFile(message: LT("Choose the bw program.")) {
+                                model.bwPath = path
+                                await model.commitProgram()
+                            }
+                        }
+                    }
+                }
+            }
+            if model.bwPath != VaultSettingsRules.suggestedBwProgram {
+                Button(LTf("Use %@ (Homebrew)", VaultSettingsRules.suggestedBwProgram)) {
+                    model.bwPath = VaultSettingsRules.suggestedBwProgram
+                    Task { await model.commitProgram() }
+                }
+                .accessibilityIdentifier("settings.bw.suggested")
+            }
+            programStatus
+        } header: {
+            Text(LT("The bw program"))
+        } footer: {
+            Text(LT("Leyline reads Vaultwarden through the bw program, with its own settings folder. It refuses a program that other users of this Mac can change."))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var programStatus: some View {
+        switch model.program {
+        case .unset:
+            Text(LT("Not set. Vaultwarden vaults cannot be unlocked until it is.")).foregroundStyle(.secondary)
+        case .checking:
+            HStack { ProgressView().controlSize(.small); Text(LT("Checking the program…")) }
+        case let .version(version):
+            Label(LTf("Version %@", D(version)), systemImage: "checkmark.circle")
+                .accessibilityIdentifier("settings.bw.status")
+        case let .problem(text):
+            Label(text, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityIdentifier("settings.bw.status")
+        }
+    }
+
+    // MARK: Automatic lock
+
+    private var lockSection: some View {
+        Section {
+            HStack(spacing: 6) {
+                Text(LT("Lock vaults after"))
+                TextField(LT("Minutes"), text: $model.minutesText)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 56)
+                    .accessibilityLabel(LT("Minutes without use before vaults lock"))
+                    .accessibilityIdentifier("settings.minutes")
+                    .onSubmit { model.commitMinutes() }
+                    .onChange(of: model.minutesText) { if VaultSettingsRules.minutes(model.minutesText) != nil { model.commitMinutes() } }
+                Stepper(LT("Minutes"), onIncrement: { model.stepMinutes(by: 1) }, onDecrement: { model.stepMinutes(by: -1) })
+                    .labelsHidden()
+                    .accessibilityLabel(LT("Minutes without use before vaults lock"))
+                Text(LT("minutes without use"))
+            }
+            if let problem = model.minutesProblem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            Text(LT("Vaults also lock when the screen locks, when you log out and when the Mac sleeps. No setting turns that off. Open sessions continue."))
+                .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            Text(LT("Automatic lock"))
+        }
+    }
+}
+
+/// One vault: what it is, where it is on this computer, and its state.
+struct VaultRow: View {
+    let row: VaultSetting
+    let model: SettingsModel
+
+    var body: some View {
+        let status = VaultSettingsRules.status(row)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(SSHLoginFlow.vaultName(row.vault)).fontWeight(.medium)
+                Spacer()
+                Label(VaultSettingsText.status(status), systemImage: VaultSettingsText.symbol(status))
+                    .foregroundStyle(status == .notSetUp ? .orange : .secondary)
+                    .accessibilityIdentifier("settings.vault.\(row.vault).status")
+            }
+            if let mapping = row.mapping {
+                ForEach(VaultSettingsText.details(mapping), id: \.self) { line in
+                    Text(line).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
+                }
+            }
+            if let usage = VaultSettingsText.usage(row) {
+                Text(usage).font(.callout).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                if VaultSettingsRules.canRemove(row) {
+                    Button(LT("Remove…")) { model.removing = row }
+                        .accessibilityIdentifier("settings.vault.\(row.vault).remove")
+                }
+                Button(row.mapping == nil ? LT("Set Up…") : LT("Change…")) { model.edit(row) }
+                    .accessibilityIdentifier("settings.vault.\(row.vault).edit")
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.vault.\(row.vault)")
+    }
+}
+
+/// The sheet that sets where one vault is. The core checks every field;
+/// Save stays off while it refuses them.
+struct VaultEditorView: View {
+    @Bindable var model: SettingsModel
+    @State private var tried = false
+
+    var body: some View {
+        if let editor = model.editing {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(editor.isChange ? LTf("Change %@", editor.title) : LTf("Set Up %@", editor.title))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Form {
+                    if editor.kind == .kdbx { kdbxFields } else { vaultwardenFields }
+                }
+                .formStyle(.grouped)
+                if let problem = editor.problem, tried || !isOnlyEmpty(problem) {
+                    Label(VaultSettingsText.check(problem), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("settings.editor.problem")
+                }
+                if let failure = editor.failure {
+                    Label(failure, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+                if editor.isChange {
+                    Text(LT("Changing where this vault is locks it, and each confirmed use of its entries asks you again."))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button(LT("Cancel"), role: .cancel) { model.editing = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button(LT("Save")) {
+                        tried = true
+                        Task { await model.save() }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(editor.saving || editor.problem != nil)
+                    .accessibilityIdentifier("settings.editor.save")
+                }
+            }
+            .padding(20)
+            .frame(width: 520)
+        }
+    }
+
+    private func isOnlyEmpty(_ check: MappingCheck) -> Bool {
+        if case .empty = check { return true }
+        return false
+    }
+
+    private func binding(_ key: WritableKeyPath<VaultEditor, String>) -> Binding<String> {
+        Binding(get: { model.editing?[keyPath: key] ?? "" }, set: { model.editing?[keyPath: key] = $0 })
+    }
+
+    @ViewBuilder
+    private var kdbxFields: some View {
+        PathRow(label: LT("Database file"), path: binding(\.path), message: LT("Choose the KeePassXC database."),
+                optional: false, identifier: "settings.editor.database")
+        PathRow(label: LT("Key file"), path: binding(\.keyFile), message: LT("Choose the database’s key file, if it has one."),
+                optional: true, identifier: "settings.editor.keyfile")
+        Text(LT("Leyline opens its own copy of the database and never changes it. It asks for the password when you unlock the vault."))
+            .font(.callout).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var vaultwardenFields: some View {
+        TextField(LT("Server"), text: binding(\.server), prompt: Text(verbatim: "https://vault.example.com"))
+            .accessibilityIdentifier("settings.editor.server")
+        TextField(LT("Account"), text: binding(\.email), prompt: Text(verbatim: "name@example.com"))
+            .accessibilityIdentifier("settings.editor.email")
+        PathRow(label: LT("Certificate authority file"), path: binding(\.caFile),
+                message: LT("Choose the certificate authority file of a server with a self-signed certificate."),
+                optional: true, identifier: "settings.editor.cafile")
+        Text(LT("Only for a server with a self-signed certificate. Leyline gives this file only to the bw program."))
+            .font(.callout).foregroundStyle(.secondary)
+    }
+}
+
+/// A path chosen with an open panel, shown as it was chosen.
+struct PathRow: View {
+    let label: String
+    @Binding var path: String
+    let message: String
+    let optional: Bool
+    let identifier: String
+
+    var body: some View {
+        LabeledContent(label) {
+            HStack {
+                Text(path.isEmpty ? (optional ? LT("None") : LT("Not chosen")) : D(path))
+                    .foregroundStyle(path.isEmpty ? .secondary : .primary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier(identifier)
+                Spacer()
+                if optional && !path.isEmpty {
+                    Button(LT("Clear")) { path = "" }
+                        .accessibilityLabel(LTf("Clear %@", label))
+                }
+                Button(LT("Choose…")) {
+                    Task { if let chosen = await chooseFile(message: message) { path = chosen } }
+                }
+                .accessibilityLabel(LTf("Choose %@", label))
+            }
+        }
+    }
+}
+
+/// An open panel for one file. The path is kept as the panel gives it,
+/// never resolved.
+@MainActor
+func chooseFile(message: String) async -> String? {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.resolvesAliases = false
+    panel.message = message
+    panel.prompt = LT("Choose")
+    let response = await withCheckedContinuation { (done: CheckedContinuation<NSApplication.ModalResponse, Never>) in
+        panel.begin { done.resume(returning: $0) }
+    }
+    guard response == .OK, let url = panel.url else { return nil }
+    return url.path
+}
+
+// MARK: Window
+
+/// The standard settings window (App menu, ⌘,): one pane, so it is titled
+/// "Leyline Settings" (HIG, Settings), with minimise and zoom off.
+@MainActor
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    static let shared = SettingsWindowController()
+    let model = SettingsModel()
+
+    private init() {
+        let host = NSHostingController(rootView: SettingsView(model: model))
+        let window = NSWindow(contentViewController: host)
+        window.title = LTf("%@ Settings", L("Leyline"))
+        window.styleMask = [.titled, .closable, .resizable]
+        window.identifier = NSUserInterfaceItemIdentifier("settings")
+        window.setAccessibilityIdentifier("settings.window")
+        window.setContentSize(NSSize(width: 620, height: 640))
+        window.setFrameAutosaveName("LeylineSettings")
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+        super.init(window: window)
+        window.delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func show(current: LoadedWorkspace?) {
+        if window?.isVisible != true { window?.center() }
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        Task {
+            await model.refresh(preferring: current)
+            await model.checkProgram()
+        }
+    }
+
+    /// The window comes back to the front: workspaces may have opened or
+    /// closed, and vaults may have locked.
+    func windowDidBecomeKey(_ notification: Notification) {
+        Task { await model.refresh() }
+    }
+
+    /// Minutes that were typed but not confirmed are kept if they are valid.
+    func windowWillClose(_ notification: Notification) {
+        if VaultSettingsRules.minutes(model.minutesText) != nil { model.commitMinutes() }
+    }
+}
+
+// MARK: Debug bridge
+
+/// The Debug bridge's actions for the Settings window (scripts/ui.sh,
+/// settings-*). `settings-map-kdbx` saves a mapping through the same call
+/// as the sheet's Save, without the open panel. Release builds contain none
+/// of it.
+@MainActor
+enum SettingsDebug {
+    #if DEBUG
+    static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool {
+        let log = { (text: String) in DebugBridge.log(text, request: id) }
+        let settings = SettingsWindowController.shared
+        let model = settings.model
+        switch action {
+        case "settings-open":
+            settings.show(current: main.currentWorkspace)
+            log("settings opened")
+        case "settings-state":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                let rows = model.rows.map { row -> String in
+                    let place = switch row.mapping {
+                    case let .kdbx(path, keyFile)?: "kdbx path=\(path.debugDescription) key=\((keyFile ?? "-").debugDescription)"
+                    case let .vaultwarden(server, email, _)?: "vaultwarden server=\(server.debugDescription) account=\(email.debugDescription)"
+                    case nil: "none"
+                    }
+                    return "[\(row.vault) status=\(VaultSettingsRules.status(row)) workspace=\(row.namedByWorkspace) mapping=\(place)]"
+                }
+                log("settings vaults=\(rows.joined(separator: " ")) minutes=\(LoginsHub.autoLockMinutes) bw=\(model.program)")
+            }
+        case "settings-map-kdbx":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                let mapping = VaultSettingsRules.kdbx(path: info["path"] ?? "", keyFile: info["key"] ?? "")
+                switch await model.apply(info["vault"] ?? "", mapping) {
+                case let .success(saved): log("settings map ok changed=\(saved.changed) dropped=\(saved.droppedBindings)")
+                case let .failure(failure): log("settings map failed \(failure)")
+                }
+            }
+        case "settings-remove":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                guard let row = model.rows.first(where: { $0.vault == info["vault"] }) else { return log("error no such vault") }
+                switch await model.remove(row) {
+                case let .success(saved): log("settings remove ok changed=\(saved.changed) dropped=\(saved.droppedBindings)")
+                case let .failure(failure): log("settings remove failed \(failure)")
+                }
+            }
+        case "settings-minutes":
+            model.minutesText = info["value"] ?? ""
+            let ok = model.commitMinutes()
+            log("settings minutes ok=\(ok) now=\(LoginsHub.autoLockMinutes)")
+        case "settings-close":
+            settings.close()
+            log("settings closed")
+        default:
+            return false
+        }
+        return true
+    }
+    #else
+    static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool { false }
+    #endif
+}

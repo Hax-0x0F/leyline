@@ -71,7 +71,9 @@ private final class SeedStore: KeychainStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     private var seed: Data?
-    init(seed: Data) { self.seed = seed }
+    init(seed: Data?) { self.seed = seed }
+    /// Every item's bytes, for checking what was saved.
+    var all: [Data] { lock.lock(); defer { lock.unlock() }; return Array(items.values) }
     func load(service: String, account: String) throws -> Data? {
         lock.lock(); defer { lock.unlock() }
         if let item = items[account] { return item }
@@ -254,6 +256,83 @@ private func runSSH(port: UInt16, user: String, key: SSHPublicKey, askpass: SSHA
         let none = try logins.finishAttempt(token: third, result: LoginRules.result(refused ?? .other(code: nil)))
         #expect(none.nothingSent, "OpenSSH never asked, so no password left Leyline")
         #expect(lab.attempts(settled: mark + 1).count == mark + 1, "no attempt reached the server")
+        logins.lockAll(event: .person)
+    }
+}
+
+extension LoginsEndToEndTests {
+    /// The Settings window's path, without the app: nothing is mapped on
+    /// this computer, so the login asks for the vault to be set up; a
+    /// mapping written through `set_vault_mapping` (as the Vaults pane
+    /// saves it) is saved in the keychain at once, and the vault password
+    /// then logs in with exactly one attempt.
+    @Test(.enabled(if: Lab.current != nil, "needs scripts/logins-e2e.sh"))
+    func aMappingFromTheSettingsLogsIn() throws {
+        let lab = try #require(Lab.current)
+        // The first test may have changed the server's password.
+        _ = lab.docker(["exec", "-i", lab.container, "chpasswd"], input: "ops:fake-password-router\n")
+        let root = try makeWorkspace(port: lab.port)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = try openWorkspace(path: root.path, limits: defaultLimits())
+        let store = SeedStore(seed: nil)
+        let paths = HelperPaths(vaultHelper: lab.helpers.appendingPathComponent("leyline-vault-helper").path,
+                                bwProgram: nil, bwData: root.appendingPathComponent("bw").path)
+        let logins = try openLogins(workspace: workspace, location: root.path, keychain: store, paths: paths,
+                                    autoLockMinutes: 15)
+        let file = "spaces/lab/resources/lab-sshd.yml"
+        let check = TargetCheck(address: "127.0.0.1", port: lab.port, agentKeys: [])
+        let hostKey = try scanHostKey(port: lab.port)
+        let before = lab.attempts().count
+
+        // 1. Nothing is mapped: the settings list the workspace's alias, and
+        // the login asks for it to be set up, with nothing read or sent.
+        let rows = logins.vaultSettings()
+        #expect(rows.map(\.vault) == ["kdbx:lab"])
+        #expect(rows.first?.namedByWorkspace == true && rows.first?.mapping == nil)
+        logins.hostKeyConfirmed(connection: 1, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
+        let unmapped = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+        guard case .picker(reason: "vault-not-mapped", _) = unmapped else {
+            Issue.record("expected the picker for a vault that is not set up, got \(unmapped)")
+            return
+        }
+        #expect(throws: UnlockFailure.NotMapped) {
+            try logins.unlockKdbx(alias: "lab", password: LoginRules.bytes("leyline-fixture-not-a-secret"))
+        }
+
+        // 2. The Vaults pane saves the fixture's path: checked by the core,
+        // saved in the keychain at once, as chosen.
+        let mapping = VaultSettingsRules.kdbx(path: lab.fixtures.path, keyFile: "")
+        #expect(VaultSettingsRules.problem(mapping) == nil)
+        let saved = try logins.setVaultMapping(vault: "kdbx:lab", mapping: mapping)
+        #expect(saved.changed && saved.droppedBindings == 0)
+        #expect(store.all.contains { String(decoding: $0, as: UTF8.self).contains(lab.fixtures.path) })
+        #expect(logins.vaultSettings().first?.mapping == mapping)
+
+        // 3. Unlock, confirm once, and one attempt that logs in.
+        #expect(logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check) == .unlock(vault: "kdbx:lab"))
+        try logins.unlockKdbx(alias: "lab", password: LoginRules.bytes("leyline-fixture-not-a-secret"))
+        guard case let .confirm(token, _) = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+        else { Issue.record("expected a confirmation"); return }
+        try logins.confirmBinding(token: token)
+        guard case let .ready(ready, attempt) = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+        else { Issue.record("expected a ready attempt"); return }
+        let socket = try logins.handPassword(token: ready)
+        let ok = try runSSH(port: lab.port, user: attempt.user, key: hostKey,
+                            askpass: SSHAskpass(helper: lab.helpers.appendingPathComponent("leyline-askpass").path, socket: socket))
+        #expect(ok == .authenticated)
+        _ = try logins.finishAttempt(token: ready, result: LoginRules.result(ok ?? .other(code: nil)))
+        logins.disconnect(connection: 1)
+        let tried = Array(lab.attempts(settled: before + 1).dropFirst(before))
+        #expect(tried.count == 1 && tried[0].contains("Accepted password for ops"), "\(tried)")
+
+        // 4. Moving the vault in the settings locks it and asks again before
+        // anything is read: the binding of the old place is gone.
+        let moved = try logins.setVaultMapping(vault: "kdbx:lab", mapping: .kdbx(path: lab.fixtures.path, keyFile: "/synthetic/none.keyx"))
+        #expect(moved.changed && moved.droppedBindings == 1)
+        #expect(logins.vaultStatuses().allSatisfy { !$0.unlocked })
+        logins.hostKeyConfirmed(connection: 2, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
+        #expect(logins.connect(resourceFile: file, access: "ssh", connection: 2, target: check) == .unlock(vault: "kdbx:lab"))
+        #expect(lab.attempts(settled: before + 1).count == before + 1, "nothing more reached the server")
         logins.lockAll(event: .person)
     }
 }

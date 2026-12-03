@@ -95,10 +95,10 @@ final class LoginsHub {
     private var observers: [NSObjectProtocol] = []
     private var nextConnection: UInt64 = 1
 
-    /// The local preference for the automatic lock, in minutes. The settings
-    /// window comes later; until then it is only a default (15).
+    /// The local preference for the automatic lock, in minutes (1 to 240,
+    /// 15 by default), set in the Settings window.
     static let autoLockKey = "LeylineAutoLockMinutes"
-    /// The `bw` program, a local preference until the settings exist.
+    /// The `bw` program, a local preference set in the Settings window.
     static let bwProgramKey = "LeylineBwProgram"
 
     static var autoLockMinutes: UInt32 {
@@ -194,6 +194,28 @@ final class LoginsHub {
         ready.removeValue(forKey: id)?.lockAll(event: .person)
         Task {
             if case let .success(logins) = await task.value { logins.lockAll(event: .person) }
+        }
+    }
+
+    /// The automatic lock time changed in the Settings window: it is kept
+    /// as the local preference, and every open workspace's logins use it
+    /// at once. `set_auto_lock_minutes` never waits, so the main thread may
+    /// call it.
+    func setAutoLockMinutes(_ minutes: UInt32) {
+        UserDefaults.standard.set(Int(minutes), forKey: Self.autoLockKey)
+        for logins in ready.values { try? logins.setAutoLockMinutes(minutes: minutes) }
+        DebugBridge.log("logins auto lock minutes=\(minutes)")
+    }
+
+    /// The `bw` program changed in the Settings window: kept as the local
+    /// preference, and every open workspace's logins use it for their next
+    /// Vaultwarden unlock.
+    func setBwProgram(_ program: String?) async {
+        if let program { UserDefaults.standard.set(program, forKey: Self.bwProgramKey) } else {
+            UserDefaults.standard.removeObject(forKey: Self.bwProgramKey)
+        }
+        for task in opened.values {
+            if case let .success(logins) = await task.value { await offMain { logins.setBwProgram(program: program) } }
         }
     }
 

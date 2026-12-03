@@ -5,9 +5,9 @@ import LeylineFFI
 /// without AppKit, so they can be tested. What is safe is decided by the
 /// core (`Logins`); these only map its answers and the app's settings.
 public enum LoginRules {
-    /// The automatic lock time, from the local preference: 1 to 240
-    /// minutes, 15 when unset or out of range (decided on 2026-12-02; the
-    /// settings window comes later).
+    /// The automatic lock time, from the local preference that the Settings
+    /// window sets: 1 to 240 minutes, 15 when unset or out of range (decided
+    /// on 2026-12-02).
     public static let defaultAutoLockMinutes: UInt32 = 15
 
     public static func autoLockMinutes(_ stored: Int?) -> UInt32 {

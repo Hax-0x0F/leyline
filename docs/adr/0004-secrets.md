@@ -257,7 +257,7 @@ here is built yet.
 - **The `bw` program** is a path in Leyline's settings, with the Homebrew path suggested. Leyline keeps no hash of it, so updates need no action. Leyline refuses a `bw` file, or a folder on its path, that other users can write, and shows the `bw` version in the settings.
 - **One helper process for each vault, alive while the vault is unlocked.** The KDBX helper keeps the opened database; the `bw` helper keeps the session key. A helper gives the core only metadata (titles, user names, ids and field names, never values), and delivers a value only to its approved target. **The core never holds a vault's password after unlocking.** Locking ends the helper, and its memory goes with it. keepass-rs is used at one exact version, and its known risks are documented. (This replaces an earlier decision of the same day, that the KDBX helper ends after each read.)
 - **Locking:** vaults lock after a time without a vault read, when the screen locks or the person logs out, when the computer sleeps, and when a person locks them. Locking ends each vault's helper. Open sessions continue. Changed on 2026-12-02: the idle time is a local app setting of 1 to 240 minutes, 15 by default, never shared data; screen lock, logout and sleep always lock, and no setting turns that off.
-- **Quick unlock:** the design for macOS was [decided on 2026-12-03](#decided-on-2026-12-03-quick-unlock-on-macos). Until it is built, unlocking takes the password the person types.
+- **Quick unlock:** the design for macOS was [decided on 2026-12-03](#decided-on-2026-12-03-quick-unlock-on-macos). It is built ([macOS: Quick unlock](../../platform/macos/docs/quick-unlock.md)); without it, unlocking takes the password the person types.
 - **After a rejected login, the stop is kept on this computer.** After a restart, nothing tries again by itself: not a reconnect, a background read, a connector or Claude. A person's click is a new attempt, and clears the stop.
 - **Emergency access with a personal login:** Leyline remembers both the slot name and the vault item it pointed to. If either matches, the limits stay. An emergency account is recognised for its resource only, as [Emergency access](#emergency-access) says.
 - **Local state,** such as choices, bindings and emergency marks, is stored in the platform's keychain: the Keychain on macOS, and Secret Service or KWallet on Linux. It is never a plain file. It holds no secret values.
@@ -281,8 +281,9 @@ them.
 ## Decided on 2026-12-03: quick unlock on macOS
 
 **Proposed and accepted by the maintainer on 2026-12-03, with every
-recommendation of the proposal. Nothing here is built yet, and the first step
-is the signing test under [Not checked yet](#not-checked-yet).** It is meant
+recommendation of the proposal. Built on 2026-12-04
+([macOS: Quick unlock](../../platform/macos/docs/quick-unlock.md)), with the
+clarification [decided on 2026-12-04](#decided-on-2026-12-04-by-the-maintainer).** It is meant
 for phase 3's first useful macOS app. Quick unlock
 gives the existing unlock step the vault's password from the Keychain, after
 Touch ID, instead of from the keyboard. Everything else about unlocking and
@@ -347,12 +348,14 @@ which cannot be combined with `ThisDeviceOnly`, and
 [`kSecUseDataProtectionKeychain`](https://developer.apple.com/documentation/security/ksecusedataprotectionkeychain),
 which Apple recommends for every keychain operation on macOS, do **not** say:
 
-- **whether such an item needs a signed app with a keychain access group.** If it does, quick unlock waits for the stable signing identity that [ADR 0007](0007-platforms-and-packaging.md) leaves open. This is the first thing to test;
+- **whether such an item needs a signed app with a keychain access group.** Answered on 2026-12-04: yes. Apple's [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says biometric protection needs the data protection keychain, whose access groups come from entitlements that "must be authorized by a provisioning profile". The app is signed with `com.apple.application-identifier` from a profile when the person gives one; without it quick unlock is off ([signing](../../platform/macos/docs/signing.md#quick-unlock-and-the-provisioning-profile)). Developer ID releases have no profile yet;
 - whether the macOS prompt offers the login password as a fallback for `.biometryCurrentSet` alone;
 - a closed lid with and without a Touch ID keyboard, and a Time Machine restore.
 
-`LAContext.evaluatedPolicyDomainState` is deprecated since macOS 15 and is not
-used: invalidation of the item is enough.
+### Decided on 2026-12-04 by the maintainer
+
+- **Fingers changed between runs.** Items die with the app, so each run writes a new one, bound to the fingers enrolled then; invalidation alone missed a finger added between runs. Turning quick unlock on therefore records the biometry state hash next to the item, as a record that holds no secret, outlives the app and is never in a workspace. Before a later run writes the item, Leyline compares it. If it changed or is missing, no item is written: Leyline says that the enrolled fingers changed since quick unlock was turned on, turns it off for that vault and offers to turn it on again, as after a change within a run.
+- **The hash** is `LAContext.domainState.biometry.stateHash` (macOS 15 and later), which Apple says "will change" when fingers are added or removed (read on 2026-12-04). `evaluatedPolicyDomainState` is deprecated since macOS 15 and is not used.
 
 ### The automatic lock setting
 

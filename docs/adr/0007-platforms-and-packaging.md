@@ -63,10 +63,10 @@ updates to libraries we bundle become our responsibility.
 
 ## What acceptance waits for
 
-- **Prototypes that gate acceptance:** [prototype 7](../prototypes.md#7-linux-packages). The ADR says that how a package is distributed and updated is decided after it. Prototypes.md says that if no candidate passes, the ADR needs a new decision. It tests the candidates in order on clean Fedora, Silverblue and Bazzite GNOME and KDE systems, with SELinux enforcing. The roadmap still lists these Linux test hosts as open.
+- **Prototypes that gate acceptance:** [prototype 7](../prototypes/6-to-11.md#7-linux-packages). The ADR says that how a package is distributed and updated is decided after it. Prototypes.md says that if no candidate passes, the ADR needs a new decision. It tests the candidates in order on clean Fedora, Silverblue and Bazzite GNOME and KDE systems, with SELinux enforcing. The roadmap still lists these Linux test hosts as open.
 - **Parts that stay off until their own tests pass:**
-  - libghostty-vt packaging, if [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008) chooses it on a Linux shell: its build and packaging checks, with the pinned Zig and the RPM and the candidates of prototype 7. On macOS it is already chosen ([ADR 0008](0008-sessions-and-routes.md#terminal)).
-  - H.264 for RDP in each package: [prototype 6](../prototypes.md#6-rdp-and-helper-isolation) and prototype 7.
+  - libghostty-vt packaging, if [prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008) chooses it on a Linux shell: its build and packaging checks, with the pinned Zig and the RPM and the candidates of prototype 7. On macOS it is already chosen ([ADR 0008](0008-sessions-and-routes.md#terminal)).
+  - H.264 for RDP in each package: [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation) and prototype 7.
 - **Questions for a maintainer:**
   1. How are packages distributed and updated on Silverblue and Bazzite? It is decided after prototype 7, and no store is assumed.
   2. Which Fedora releases, CPU architectures and Bazzite desktops are supported? The ADR names none.

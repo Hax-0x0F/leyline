@@ -116,12 +116,12 @@ parent thread. Only the coordinator is meant to propose plans.
 
 ## What acceptance waits for
 
-- **Prototypes that gate acceptance:** [prototype 10](../prototypes.md#10-views-consoles-and-waking-up-gates-adr-0012). It checks that background tabs can be read (if not, Claude sees only visible ones). It also checks that a result resumes a session whose response has ended (if not, Leyline only notifies the user), the images against text and OCR, control, destructive actions, RDP control and the stages of SSH help. Short crash screens must be found at the rate agreed before the test.
+- **Prototypes that gate acceptance:** [prototype 10](../prototypes/6-to-11.md#10-views-consoles-and-waking-up-gates-adr-0012). It checks that background tabs can be read (if not, Claude sees only visible ones). It also checks that a result resumes a session whose response has ended (if not, Leyline only notifies the user), the images against text and OCR, control, destructive actions, RDP control and the stages of SSH help. Short crash screens must be found at the rate agreed before the test.
 - **Parts that stay off until their own tests pass:**
   - hiding plan tools and the tools for delegated changes from subagents: [prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4). If they cannot be hidden, a session with a delegation gets no subagents.
-  - control of RDP: its control tests in prototype 10, and the redirection switch in [prototype 6](../prototypes.md#6-rdp-and-helper-isolation). If these fail, RDP is only for viewing.
+  - control of RDP: its control tests in prototype 10, and the redirection switch in [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation). If these fail, RDP is only for viewing.
   - control in delegated work, for web panels, consoles and RDP separately: after the delegation tests in [prototype 2](../prototypes.md#2-gateway-and-approval-gates-phase-5).
-  - Claude's view of one terminal and its pause: [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008).
+  - Claude's view of one terminal and its pause: [prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008).
   - WinBox: only if a prototype and its terms allow it.
   - OCR on macOS: Polish must be tested.
 - **Questions for a maintainer:** which local OCR do the GNOME and KDE shells use: Tesseract, PaddleOCR, the Rust crate ocrs, or none, which leaves OCR macOS-only?

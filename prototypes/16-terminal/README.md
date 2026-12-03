@@ -2,7 +2,7 @@
 
 Compares **libghostty-vt** (the first candidate) with **SwiftTerm** (the
 fallback) as the terminal of the macOS shell, against the tests of
-[prototype 16](../../docs/prototypes.md#16-terminal-gates-the-terminal-in-adr-0008).
+[prototype 16](../../docs/prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008).
 It is a **throwaway test app**, not the shell, and nothing in
 `platform/macos/` changed.
 

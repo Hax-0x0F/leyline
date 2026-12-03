@@ -124,7 +124,7 @@ the app is not in the MVP.
 
 ## What acceptance waits for
 
-- **Prototypes that gate acceptance:** [prototype 11](../prototypes.md#11-connector-hub-gates-adr-0011). It sets the final numbers for tool definitions and results, and the token limits are chosen before the test. It also tests imports, changed connectors, readiness levels, the web tools, the size of results and task services with a test workspace. [Prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4) checks that tool search works with `--restricted` and an explicit `--tools` list. If it does not, fewer tools are offered at the start.
+- **Prototypes that gate acceptance:** [prototype 11](../prototypes/6-to-11.md#11-connector-hub-gates-adr-0011). It sets the final numbers for tool definitions and results, and the token limits are chosen before the test. It also tests imports, changed connectors, readiness levels, the web tools, the size of results and task services with a test workspace. [Prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4) checks that tool search works with `--restricted` and an explicit `--tools` list. If it does not, fewer tools are offered at the start.
 - **Parts that stay off until their own tests pass:**
   - delegated connector changes: prototype 2 and the delegation tests in prototype 11, as separate tests. A failure keeps only them off,
   - each connector: its readiness level, locally, starting at level 0,

@@ -78,12 +78,12 @@ the first stable release.**
 
 ## What acceptance waits for
 
-- **Prototypes that gate acceptance:** [prototype 9](../prototypes.md#9-qt-shell-for-kde-gates-adr-0010). It compares Qt Widgets with Kirigami, and the ways to connect to Rust (a small C++ shell over a narrow adapter, CXX-Qt, or Qt Bridge for Rust, which needs a fallback while it is a beta). It also checks the current CXX-Qt version, and whether Qt WebEngine can use a different proxy for each profile, which the earlier searches did not establish. It tests the Secret Service with GNOME Keyring, KWallet and KeePassXC, the locks across processes, and that no shell can approve with missing approval data.
+- **Prototypes that gate acceptance:** [prototype 9](../prototypes/6-to-11.md#9-qt-shell-for-kde-gates-adr-0010). It compares Qt Widgets with Kirigami, and the ways to connect to Rust (a small C++ shell over a narrow adapter, CXX-Qt, or Qt Bridge for Rust, which needs a fallback while it is a beta). It also checks the current CXX-Qt version, and whether Qt WebEngine can use a different proxy for each profile, which the earlier searches did not establish. It tests the Secret Service with GNOME Keyring, KWallet and KeePassXC, the locks across processes, and that no shell can approve with missing approval data.
 - **Parts that stay off until their own tests pass:** prototype 9 runs these in the Qt shell:
-  - the terminal ([prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008)), with libghostty first and then the Konsole KPart or QTermWidget,
+  - the terminal ([prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008)), with libghostty first and then the Konsole KPart or QTermWidget,
   - the web view ([prototype 4](../prototypes.md#4-web-panels)) in Qt WebEngine, with a helper process for each route if profiles cannot have their own proxy.
 
-  The packages need [prototype 7](../prototypes.md#7-linux-packages), and RDP needs [prototype 6](../prototypes.md#6-rdp-and-helper-isolation) with a Qt view.
+  The packages need [prototype 7](../prototypes/6-to-11.md#7-linux-packages), and RDP needs [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation) with a Qt view.
 - **Questions for a maintainer:** may Kwi be used to embed libghostty in the KDE shell, or only Leyline's own drawing on libghostty-vt? Using Kwi needs its own decision in this ADR. It is young (0.1.0), and its licence must be compatible with GPL-3.0-or-later ([ADR 0014](0014-licence.md)).
 - **Other ADRs:** it amends [ADR 0001](0001-rust-core-native-ui.md) (accepted). [ADR 0007](0007-platforms-and-packaging.md) (proposed) sets the separate packages. [ADR 0008](0008-sessions-and-routes.md) (proposed) sets the first terminal candidate and the web engines. [ADR 0020](0020-main-window.md) (proposed) maps the main window to the KDE HIG.
 - **Ready now?** No. It waits for prototype 9.

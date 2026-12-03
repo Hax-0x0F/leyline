@@ -33,7 +33,7 @@ which *device* answers.
 ### Terminal
 
 **macOS: libghostty-vt with Leyline's own drawing** (decided on 2026-12-02).
-The rest of this ADR stays proposed. [Prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008)
+The rest of this ADR stays proposed. [Prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008)
 compared it with SwiftTerm. libghostty-vt passed every automated test, and
 SwiftTerm is no longer a candidate on macOS: as shipped, its view is not an
 accessibility element, it parses on the main thread, and its API changes in
@@ -189,14 +189,14 @@ Loopback, RDP and the macOS terminal were decided on 2026-12-02. The rest of thi
 - **Prototypes that gate acceptance:** [prototype 3](../prototypes.md#3-two-devices-with-the-same-address) must show that the sources for the peer match the real traffic ([route checks](#route-checks)), and checks which permissions the peer check needs, to decide whether the small separate helper is used. Linux and macOS need separate results.
 - **Parts that stay off until their own tests pass:**
   - web panels in each engine: [prototype 4](../prototypes.md#4-web-panels). It checks whether WebKitGTK and Qt WebEngine also bypass the proxy for loopback, and what replaces the content rule in Qt WebEngine. On macOS it does not pass yet: WKWebView bypasses the route for loopback (the two layers against it were decided on 2026-12-02), and the tests with Claude and real routes are open.
-  - jump hosts, and how a tunnel is protected for web, RDP and other programs: [prototype 15](../prototypes.md#15-jump-hosts-gates-jump-hosts-in-adr-0008). Jump hosts in phase 3 need it (roadmap).
-  - the terminal in the GNOME and KDE shells: [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008). SSH terminals there wait for a pass on their shell. On macOS the user chose libghostty-vt on 2026-12-02, with the manual tests not tested, and no newer minor version was tested.
-  - RDP: [prototype 6](../prototypes.md#6-rdp-and-helper-isolation). If it fails, RDP opens in an external program for a person only.
-  - the space web store in each web engine: [prototype 4](../prototypes.md#4-web-panels) and [prototype 9](../prototypes.md#9-qt-shell-for-kde-gates-adr-0010) for Qt WebEngine.
+  - jump hosts, and how a tunnel is protected for web, RDP and other programs: [prototype 15](../prototypes/12-to-16.md#15-jump-hosts-gates-jump-hosts-in-adr-0008). Jump hosts in phase 3 need it (roadmap).
+  - the terminal in the GNOME and KDE shells: [prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008). SSH terminals there wait for a pass on their shell. On macOS the user chose libghostty-vt on 2026-12-02, with the manual tests not tested, and no newer minor version was tested.
+  - RDP: [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation). If it fails, RDP opens in an external program for a person only.
+  - the space web store in each web engine: [prototype 4](../prototypes.md#4-web-panels) and [prototype 9](../prototypes/6-to-11.md#9-qt-shell-for-kde-gates-adr-0010) for Qt WebEngine.
   - switching routes with NetBird: its own tests in prototype 3.
 - **Questions for a maintainer:**
   1. Can a user trust a CA for SSH host certificates? The roadmap lists it as open. User certificates are in [ADR 0004](0004-secrets.md).
   2. How are jump hosts used for WinBox? The ADR says WinBox needs its own decision.
-  3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Very poor, Minimum and Outage) in prototype 6? They are proposed, and the maintainer must accept them before the test.
+  3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Bad, Minimum and Outage) in prototype 6? They are proposed, and the maintainer must accept them before the test.
 - **Other ADRs:** it depends on [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the web engines, the fallbacks for the KDE terminal and Kwi. It points to [ADR 0021](0021-google-sign-in-and-workspace.md) (proposed) for the space web store, [ADR 0006](0006-gateway-and-plans.md) for what a plan or delegation may do with a jump host, and [ADR 0007](0007-platforms-and-packaging.md) for building libghostty-vt.
 - **Ready now?** No. It waits for prototype 3.

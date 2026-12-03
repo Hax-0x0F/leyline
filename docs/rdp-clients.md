@@ -5,7 +5,7 @@ IronRDP against the maintainer's requirements. **The maintainer chose FreeRDP 3
 on 2026-12-02** ([decision](#decision-2026-12-02)), recorded in
 [ADR 0008](adr/0008-sessions-and-routes.md#sessions), which stays proposed.
 IronRDP is not pursued. Its facts stay here as the comparison that led to the
-choice. [Prototype 6](prototypes.md#6-rdp-and-helper-isolation) tests FreeRDP.
+choice. [Prototype 6](prototypes/6-to-11.md#6-rdp-and-helper-isolation) tests FreeRDP.
 
 All facts were checked on **2026-12-02**, from the projects' source at the
 named tag or commit, their changelogs, READMEs and release notes, the GitHub

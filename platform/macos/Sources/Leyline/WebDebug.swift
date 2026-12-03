@@ -8,7 +8,10 @@ import WebKit
 /// `web-js` runs a script in the page, as the page's own script would, and
 /// writes its result to the bridge's log, so a Debug build must not be used
 /// for real panels. `web-login` fills in the HTTP login form; the password
-/// is never written to the log.
+/// is never written to the log. `web-focus` focuses a field as a click
+/// would, in the top-level page or a frame; `web-fill-here` and
+/// `web-log-in-as` run Session › Fill Here and Log In As…; `web-fill-state`
+/// says what the fill did on this connection, never a value.
 @MainActor
 enum WebDebug {
     #if DEBUG
@@ -53,6 +56,16 @@ enum WebDebug {
             if let user = info["user"] { form.user.stringValue = user }
             if let password = info["password"] { form.password.stringValue = password }
             log("web login form user=\(form.user.stringValue.debugDescription) password-set=\(!form.password.stringValue.isEmpty)")
+        case "web-fill-state":
+            log("web fill \(web.filler.debugState)")
+        case "web-fill-here":
+            main.fillHereInSession(nil)
+            log("web fill here asked")
+        case "web-log-in-as":
+            main.logInAsSession(nil)
+            log("web log in as asked")
+        case "web-focus":
+            focus(info["value"] ?? "", child: info["frame"] == "child", web: web, log: log)
         case "web-paste":
             paste(info["value"] ?? "", focus: info["focus"] ?? "", web: web, log: log)
         default:
@@ -90,6 +103,24 @@ enum WebDebug {
             board.clearContents()
             if !saved.isEmpty { board.writeObjects(saved) }
             log("web paste menu-handled=\(handled) key-window=\(keyWindow) active=\(NSApp.isActive)")
+        }
+    }
+
+    /// Focuses a field by its id as a click would: the window is made key,
+    /// so the page gets the focus event that Fill Here needs.
+    private static func focus(_ id: String, child: Bool, web: WebTabController, log: @escaping (String) -> Void) {
+        guard let view = web.webView, let window = view.window else { log("error no page"); return }
+        let frame = child ? web.filler.childFrames.last : nil
+        if child && frame == nil { log("error no frame"); return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            let script = "const e = document.getElementById(id); if (!e) return false; e.focus(); return document.activeElement === e;"
+            let focused = (try? await view.callAsyncJavaScript(script, arguments: ["id": id], in: frame, contentWorld: .page)) as? Bool ?? false
+            try? await Task.sleep(for: .milliseconds(300))
+            log("web focus id=\(id) child=\(child) focused=\(focused) key-window=\(window.isKeyWindow)")
         }
     }
 

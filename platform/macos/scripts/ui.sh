@@ -40,6 +40,8 @@
 #   ui.sh web-login [user] [password] fill in the open HTTP login form (the password is not logged)
 #   ui.sh web-paste <text> <id>      focus the element, paste with ⌘V through the Edit menu; the pasteboard is restored
 #   ui.sh web-stores-remove          remove the website data stores that this run used
+#   ui.sh web-focus <id> [child]     focus a field as a click would, in the page or its last frame
+#   ui.sh web-fill-here | web-log-in-as | web-fill-state   Session › Fill Here, Log In As…, what was filled
 #
 # Requests go to a channel derived from this checkout's path, and the app is
 # found by its exact bundle path, so another checkout's app is never touched.
@@ -213,6 +215,10 @@ web-login)
   ;;
 web-paste) done_pattern="web paste " request action=web-paste "value=${1?text}" "focus=${2:?element id}" ;;
 web-stores-remove) done_pattern="web stores " request action=web-stores-remove ;;
+web-focus) done_pattern="web focus " request action=web-focus "value=${1:?element id}" "frame=${2:-main}" ;;
+web-fill-here) request action=web-fill-here ;;
+web-log-in-as) request action=web-log-in-as ;;
+web-fill-state) request action=web-fill-state ;;
 ax)
   need_app
   case "${1:-}" in
@@ -221,5 +227,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,41p' "$0"; exit 2 ;;
+*) sed -n '2,43p' "$0"; exit 2 ;;
 esac

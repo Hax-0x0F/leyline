@@ -27,7 +27,26 @@
 #      consent) with no question, the login is forgotten when the last tab
 #      of the resource closes, and only the protected path gets it;
 #  11. a download is refused;
-#  12. no password in the bridge's log; the run's stores are removed.
+#  12. a login from a vault (the synthetic KDBX fixture, mapped as in
+#      Settings): auto unlocks, confirms the binding once and fills the
+#      clear form at the bound origin, with the page's input events, never
+#      submits, and pauses Claude's view; the person submits, and the login
+#      is recorded as accepted;
+#  13. a second login form is not refilled: in the same tab after the
+#      login, and in a new tab whose login comes back (the page's own script
+#      changes the password before the person submits): unknown, the entry
+#      stops, and Log In As… fills only after the person chooses;
+#  14. unclear fields: auto does not fill, Fill Here does, into the field
+#      the person clicked in;
+#  15. a form that posts to another origin is refused, by auto and Fill
+#      Here; a frame of the same origin takes Fill Here, a sandboxed frame
+#      (another, opaque origin) is refused;
+#  16. user name and password on separate pages, each checked and filled;
+#  17. Basic authentication over HTTPS: Leyline's window filled from the
+#      vault, the person logs in;
+#  18. emergency access: never auto, Log In As…, the emergency screen, the
+#      reminder, and a record with emergency=true;
+#  19. no password in the bridge's log; the run's stores are removed.
 #
 # The panel is a disposable container (python:3-alpine) in a Docker context
 # that must be a local unix socket (default: orbstack). It publishes no port:
@@ -49,6 +68,13 @@ image="python:3-alpine"
 name="leyline-ui-web-$$"
 label="leyline-ui-web"
 ws="$here/.build/ui/web-test/workspace"
+repo="$(cd "$here/../.." && pwd -P)"
+# The synthetic KDBX fixture's `router` entry: user ops, an obviously fake
+# password, and the fixture's own obviously fake password (steps 12 to 18).
+fixture="$repo/core/crates/leyline-vault/tests/fixtures/kdbx/v4-argon2id.kdbx"
+fixture_pw="leyline-fixture-not-a-secret"
+vault_pw="fake-password-router"
+vault_entry="aaaaaaaa-0007-4000-8000-000000000001"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/leyline-ui-web.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
 loop_pid=""
@@ -98,6 +124,31 @@ wait_state() {
 
 js() { "$ui" web-js "$1" | sed -n 's/^web js result=//p'; }
 
+# The SHA-256 of a field's value, so no password reaches the bridge's log.
+field_hash() {
+  js "const v = $1; const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('')" | tr -d '"'
+}
+
+# Opens an entry of vaultweb and confirms its certificate (key c).
+open_login() {
+  n0=$(lines)
+  "$ui" ssh-open "$V" "$1" >/dev/null
+  wait_log "$n0" 'alert shown title="Trust the certificate of vaultweb?"'
+  "$ui" alert | grep -qF "$key_c" || fail "the alert does not show the key $key_c"
+  "$ui" alert-press 1 >/dev/null
+  wait_log "$n0" "web certificate confirmed $key_c"
+  wait_state loaded
+}
+
+# Confirms the binding of the next login, once per entry.
+confirm_binding() {
+  wait_log "$1" 'alert shown title="Use this login for vaultweb?"'
+  "$ui" alert | grep -q "Account: ops" || fail "the confirmation does not name the vault entry's account"
+  "$ui" alert-press 0 >/dev/null
+}
+
+login_lines() { panel_since "$1" | grep '"role": "login"'; }
+
 # Requests that the panel logged after the line count given.
 panel_lines() { dk logs "$name" 2>/dev/null | wc -l | tr -d ' '; }
 panel_since() { dk logs "$name" 2>/dev/null | tail -n +"$(($1 + 1))"; }
@@ -112,13 +163,17 @@ dk image inspect "$image" >/dev/null 2>&1 || dk pull -q "$image" >/dev/null
 lab="$tmp/lab"
 mkdir -p "$lab"
 cp "$here/scripts/web_lab.py" "$lab/"
-for c in a a2 b; do
+[ -f "$fixture" ] || fail "no KDBX fixture at $fixture"
+for c in a a2 b c; do
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
     -subj "/CN=lab-$c.example.com" -keyout "$lab/$c.key" -out "$lab/$c.pem" 2>/dev/null
 done
 spki() { openssl x509 -in "$1" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64; }
 key_a="sha256/$(spki "$lab/a.pem")"
 key_a2="sha256/$(spki "$lab/a2.pem")"
+key_c="sha256/$(spki "$lab/c.pem")"
+printf '%s\n' "$vault_pw" >"$lab/vault.txt"
+vault_hash="$(printf %s "$vault_pw" | shasum -a 256 | cut -d ' ' -f 1)"
 pw="Synth-$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')"
 printf 'operator:%s\n' "$pw" >"$lab/basic.txt"
 chmod -R go+rX "$lab"
@@ -191,8 +246,37 @@ access:
     protocol: web
     url: https://$ip:8443/
 EOF
+# Logins from the KDBX fixture, each page an access entry of its own
+# (each has its own binding and certificate confirmation), and an
+# emergency entry on a resource of its own.
+vault_login="    login:
+      account: shared
+      user: ops
+      secret: {provider: keepass, database: lab, entry: $vault_entry}"
+{
+  printf 'schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000d4\nname: vaultweb\ntype: device\naddress: %s\naccess:\n' "$ip"
+  for page in login:login unclear:unclear elsewhere:elsewhere split:split framesame:frame-same frameother:frame-other basic:basic/; do
+    printf '  - id: %s\n    protocol: web\n    url: https://%s:8445/%s\n%s\n' "${page%%:*}" "$ip" "${page#*:}" "$vault_login"
+  done
+} >"$ws/spaces/bench/resources/vaultweb.yml"
+cat >"$ws/spaces/bench/resources/breakglass.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000d5
+name: breakglass
+type: device
+address: $ip
+access:
+  - id: panel
+    protocol: web
+    url: https://$ip:8445/login
+    emergency: true
+$vault_login
+EOF
 P=spaces/bench/resources/panel.yml
 T=spaces/bench/resources/twin.yml
+V=spaces/bench/resources/vaultweb.yml
+G=spaces/bench/resources/breakglass.yml
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
@@ -401,8 +485,187 @@ n=$(lines)
 js "location.href = '/download'; return 1" >/dev/null
 wait_log "$n" "web message \"Downloads are not available"
 
-echo "== 12. no password in the log; stores removed"
+echo "== 12. a login from a vault: auto fills, the person submits"
+"$ui" settings-map-kdbx kdbx:lab "$fixture" | grep -q "settings map ok changed=true" || fail "the vault was not set up"
+n=$(lines)
+s=$(panel_lines)
+open_login login
+wait_log "$n" "web fill auto plan=form user=true password=true"
+wait_log "$n" "logins step unlock vault=kdbx:lab"
+wait_log "$n" 'alert shown title="Unlock KeePassXC database “lab”"'
+"$ui" alert-field "$fixture_pw" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins unlocked"
+"$ui" snapshot web-fill-confirm >/dev/null
+confirm_binding "$n"
+wait_log "$n" "logins step ready method=password delivers=true"
+wait_log "$n" "web claude paused"
+wait_log "$n" "web fill filled=true user=true password=true emergency=false"
+[ "$(js "return document.getElementById('user').value")" = '"ops"' ] || fail "the user name was not filled"
+[ "$(field_hash "document.getElementById('pw').value")" = "$vault_hash" ] || fail "the vault's password was not filled"
+[ "$(js "return window.pageSawInput >= 2")" = "true" ] || fail "the page did not get the input events"
+"$ui" web-fill-state | grep -q "password-filled=true awaiting=true claude-paused=true" ||
+  fail "the fill state is wrong: $("$ui" web-fill-state)"
+"$ui" snapshot web-filled >/dev/null
+sleep 1
+login_lines "$s" | grep -q '/login/submit' && fail "Leyline submitted the form"
+# The person submits.
+js "document.getElementById('go').click(); return 1" >/dev/null
+wait_log "$n" "logins recorded result=accepted stopped=false"
+[ "$(login_lines "$s" | grep -c '"login": true')" = 1 ] || fail "expected one accepted login: $(login_lines "$s")"
+"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000d4" | grep "method=filled-password" | grep -q "emergency=false" ||
+  fail "the fill is not recorded: $("$ui" sessions)"
+
+echo "== 13. a second login form is not refilled"
+n=$(lines)
+js "location.href = '/login'; return 1" >/dev/null
+wait_log "$n" "web fill auto plan=refused reason=already-filled"
+"$ui" web-state | grep -q "already filled a password" || fail "the tab does not offer the picker"
+[ "$(js "return document.getElementById('pw').value")" = '""' ] || fail "the second form was filled"
+# A new tab is a new connection: filled once, with no question. The page's
+# own script changes the password before the person submits, so the form
+# comes back: unknown, the entry stops, and nothing fills it again.
+n=$(lines)
+"$ui" web-new-tab >/dev/null
+wait_log "$n" "web fill filled=true user=true password=true"
+tail -n +"$((n + 1))" "$log" | grep -q 'alert shown title="Use this login' && fail "the binding was asked again"
+js "document.getElementById('pw').value = 'changed-by-the-page'; document.getElementById('go').click(); return 1" >/dev/null
+wait_log "$n" "logins recorded result=unknown stopped=true"
+"$ui" web-state | grep -q "appeared again" || fail "the tab does not say that the form appeared again"
+"$ui" snapshot web-form-again >/dev/null
+[ "$(js "return document.getElementById('pw').value")" = '""' ] || fail "the form that came back was filled"
+[ "$(tail -n +"$((n + 1))" "$log" | grep -c "web fill filled=true")" = 1 ] || fail "the form that came back was filled"
+# Log In As…: the person chooses, and only then it fills.
+"$ui" web-log-in-as >/dev/null
+wait_log "$n" 'alert shown title="Log In As… · vaultweb"'
+"$ui" logins-picker "entry:$vault_entry" | grep -q "selected=" || fail "the picker has no vault entry"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=password delivers=true"
+i=0
+until [ "$(tail -n +"$((n + 1))" "$log" | grep -c "web fill filled=true")" = 2 ]; do
+  i=$((i + 1)); [ $i -lt 100 ] || fail "the chosen login was not filled"; sleep 0.1
+done
+js "document.getElementById('go').click(); return 1" >/dev/null
+wait_log "$n" "logins recorded result=accepted stopped=false"
+"$ui" close-tab >/dev/null
+"$ui" close-tab >/dev/null
+
+echo "== 14. unclear fields: Fill Here"
+n=$(lines)
+open_login unclear
+wait_log "$n" "web fill auto plan=unclear"
+"$ui" web-state | grep -q "cannot pick by itself" || fail "the tab does not say to use Fill Here"
+"$ui" web-focus pw | grep -q "focused=true" || fail "the field did not take focus"
+wait_log "$n" "web fill focus type=password main=true"
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=password-field"
+confirm_binding "$n"
+wait_log "$n" "web fill filled=true user=false password=true"
+[ "$(field_hash "document.getElementById('pw').value")" = "$vault_hash" ] || fail "Fill Here did not fill the password"
+[ "$(js "return document.getElementById('pw2').value")" = '""' ] || fail "Fill Here filled another field"
+"$ui" close-tab >/dev/null
+
+echo "== 15. other origins: a form that posts elsewhere, frames"
+n=$(lines)
+open_login elsewhere
+wait_log "$n" "web fill auto plan=refused reason=form-submits-elsewhere"
+"$ui" web-state | grep -q "sends to https://other.example.com" || fail "the tab does not say where the form posts"
+"$ui" web-focus pw >/dev/null
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=refused reason=form-submits-elsewhere"
+[ "$(js "return document.getElementById('pw').value")" = '""' ] || fail "a form that posts elsewhere was filled"
+"$ui" close-tab >/dev/null
+n=$(lines)
+open_login framesame
+wait_log "$n" "web fill auto plan=nothing"
+"$ui" web-focus pw child | grep -q "focused=true" || fail "the field in the frame did not take focus"
+wait_log "$n" "web fill focus type=password main=false origin=https://$ip:8445"
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=password-field"
+confirm_binding "$n"
+wait_log "$n" "web fill filled=true user=false password=true"
+[ "$(field_hash "document.getElementById('f').contentDocument.getElementById('pw').value")" = "$vault_hash" ] ||
+  fail "Fill Here did not fill the field in a frame of the same origin"
+"$ui" close-tab >/dev/null
+n=$(lines)
+open_login frameother
+"$ui" web-focus pw child | grep -q "focused=true" || fail "the field in the sandboxed frame did not take focus"
+wait_log "$n" "web fill focus type=password main=false origin=-"
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=refused reason=frame-of-another-origin"
+"$ui" web-state | grep -q "frame from another origin" || fail "the tab does not say why"
+tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true" && fail "a frame of another origin was filled"
+"$ui" close-tab >/dev/null
+
+echo "== 16. user name and password on separate pages"
+n=$(lines)
+open_login split
+wait_log "$n" "web fill auto plan=form user=true password=false"
+confirm_binding "$n"
+wait_log "$n" "web fill filled=true user=true password=false"
+[ "$(js "return document.getElementById('user').value")" = '"ops"' ] || fail "the user name page was not filled"
+js "document.getElementById('next').click(); return 1" >/dev/null
+wait_log "$n" "web fill auto plan=form user=false password=true"
+wait_log "$n" "web fill filled=true user=false password=true"
+[ "$(field_hash "document.getElementById('pw').value")" = "$vault_hash" ] || fail "the password page was not filled"
+js "document.getElementById('go').click(); return 1" >/dev/null
+wait_log "$n" "logins recorded result=accepted stopped=false"
+"$ui" close-tab >/dev/null
+
+echo "== 17. Basic authentication over HTTPS, filled from the vault"
+n=$(lines)
+"$ui" ssh-open "$V" basic >/dev/null
+wait_log "$n" 'alert shown title="Trust the certificate of vaultweb?"'
+"$ui" alert-press 1 >/dev/null
+confirm_binding "$n"
+wait_log "$n" "web http login filled emergency=false"
+wait_log "$n" 'alert shown title="Log in to vaultweb"'
+"$ui" alert | grep -q "filled in this login from your vault" || fail "the window does not say that it was filled"
+"$ui" web-login | grep -q 'user="ops" password-set=true' || fail "the window was not filled: $("$ui" web-login)"
+"$ui" snapshot web-basic-filled >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins recorded result=accepted stopped=false"
+[ "$(js "return document.getElementById('ok') ? 'ok' : 'no'")" = '"ok"' ] || fail "the filled login did not open the page"
+"$ui" close-tab >/dev/null
+
+echo "== 18. emergency access"
+n=$(lines)
+"$ui" ssh-open "$G" panel >/dev/null
+wait_state consent
+"$ui" web-consent >/dev/null
+wait_log "$n" 'alert shown title="Trust the certificate of breakglass?"'
+"$ui" alert-press 1 >/dev/null
+wait_state loaded
+wait_log "$n" "logins step refused reason=emergency-never-automatic"
+"$ui" web-state | grep -q "never used automatically" || fail "the tab does not say why"
+tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true" && fail "auto filled emergency access"
+"$ui" web-log-in-as >/dev/null
+wait_log "$n" 'alert shown title="Log In As… · breakglass"'
+"$ui" logins-picker "entry:$vault_entry" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step confirm-emergency"
+wait_log "$n" 'alert shown title="Use emergency access to breakglass?"'
+"$ui" snapshot web-emergency-screen >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" 'alert shown title="Use this login for breakglass?"'
+"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
+"$ui" alert-press 0 >/dev/null
+i=0
+until tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true user=true password=true emergency=true"; do
+  # The emergency screen again after the binding, as in the SSH tab.
+  if "$ui" alert 2>/dev/null | grep -q "This login is for emergencies"; then "$ui" alert-press 0 >/dev/null; fi
+  i=$((i + 1)); [ $i -lt 100 ] || fail "the emergency login was not filled"; sleep 0.1
+done
+js "document.getElementById('go').click(); return 1" >/dev/null
+wait_log "$n" 'alert shown title="You used emergency access to breakglass"'
+"$ui" alert-press 0 >/dev/null
+"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000d5" | grep "method=filled-password" | grep -q "emergency=true" ||
+  fail "the emergency use is not recorded as emergency=true: $("$ui" sessions)"
+"$ui" close-tab >/dev/null
+
+echo "== 19. no password in the log; stores removed"
 grep -qF "$pw" "$log" && fail "the Basic password reached the bridge's log"
+grep -qF "$vault_pw" "$log" && fail "the vault's password reached the bridge's log"
 for i in 1 2 3 4 5 6; do "$ui" close-tab >/dev/null 2>&1 || true; done
 "$ui" web-stores-remove 2>/dev/null | grep -q "web stores removed=" || true
 [ "$(loop_hits)" = 0 ] || fail "the loopback service was reached: $(cat "$tmp/loopback.log")"

@@ -12,6 +12,16 @@ panel: a synthetic web panel, served on the container's own address:
           rule in Leyline, which must keep the system's checks
     8080  plain HTTP, with Basic authentication at /basic/ (the synthetic
           login in basic.txt), a download and the control endpoint
+    8445  HTTPS, its own self-signed certificate (c.pem), never swapped:
+          login pages for filling from a vault. The login in vault.txt
+          (the synthetic KDBX fixture's entry) is the right one; /login
+          shows a clear form, /unclear two password fields, /elsewhere a
+          form that posts to another origin, /split a user name page then
+          a password page, /frame-same and /frame-other a login only in a
+          frame of the same origin or a sandboxed one (an opaque origin),
+          and /basic/ asks for Basic authentication with the same login.
+          A wrong login shows the form again. Passwords are never logged:
+          a request line says only whether the login was right.
 
 Every response closes its connection, so each request makes a new TLS
 connection and Leyline checks its certificate again. Each request is
@@ -29,6 +39,7 @@ import ssl
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 LOCK = threading.Lock()
 OUT = sys.stdout
@@ -90,6 +101,48 @@ async function runProbes(port, other) {
 </body></html>
 """
 
+
+def login_form(title, action="/login/submit", extra=""):
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{title}</title></head>
+<body><h1>{title}</h1>
+<form id="login" method="post" action="{action}">
+<label>User <input id="user" name="user" type="text" autocomplete="username"></label>
+<label>Password <input id="pw" name="password" type="password" autocomplete="current-password"></label>
+{extra}<button id="go" type="submit">Log in</button>
+</form>
+<script>window.pageSawInput = 0; document.addEventListener('input', () => window.pageSawInput++);</script>
+</body></html>
+"""
+
+
+LOGIN = login_form("Lab login")
+UNCLEAR = login_form("Unclear login", extra='<input id="pw2" name="password2" type="password">')
+ELSEWHERE = login_form("Elsewhere", action="https://other.example.com/collect")
+SPLIT_FIRST = """<!doctype html><html><head><meta charset="utf-8"><title>Split 1</title></head><body>
+<form id="step1" method="get" action="/split/2">
+<input id="user" name="user" type="text" autocomplete="username"><button id="next" type="submit">Next</button>
+</form></body></html>
+"""
+SPLIT_SECOND = """<!doctype html><html><head><meta charset="utf-8"><title>Split 2</title></head><body>
+<form id="step2" method="post" action="/login/submit">
+<input name="user" type="hidden" value="ops">
+<input id="pw" name="password" type="password" autocomplete="current-password">
+<button id="go" type="submit">Log in</button>
+</form></body></html>
+"""
+FRAME_SAME = """<!doctype html><html><head><meta charset="utf-8"><title>Frame</title></head><body>
+<p>Top-level page without a login.</p>
+<iframe id="f" src="/frame-login" width="400" height="200"></iframe>
+</body></html>
+"""
+FRAME_OTHER = """<!doctype html><html><head><meta charset="utf-8"><title>Frame</title></head><body>
+<p>Top-level page without a login.</p>
+<iframe id="f" sandbox="allow-scripts allow-forms" src="/frame-login" width="400" height="200"></iframe>
+</body></html>
+"""
+WELCOME = "<!doctype html><title>Welcome</title><p id=welcome>logged in</p>"
+
 PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 
@@ -120,10 +173,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
         self.close_connection = True
 
+    def login_ok(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace")) if length else {}
+        return fields.get("user", [""])[0] == "ops" and fields.get("password", [""])[0] == self.server.lab.vault
+
     def do_GET(self):
         lab = self.server.lab
         role = self.server.role
         path = self.path.split("?")[0]
+        if role == "login":
+            self.login_page(lab, path)
+            return
         record(role=role, port=self.server.server_address[1], path=path, auth="Authorization" in self.headers)
         if role == "loopback":
             self.send(200, "loopback", "text/plain", {"Access-Control-Allow-Origin": "*"})
@@ -151,6 +212,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, "not found", "text/plain")
 
     do_POST = do_GET
+
+    def login_page(self, lab, path):
+        port = self.server.server_address[1]
+        if path == "/login/submit":
+            ok = self.command == "POST" and self.login_ok()
+            record(role="login", port=port, path=path, login=ok)
+            self.send(200, WELCOME if ok else LOGIN)
+            return
+        record(role="login", port=port, path=path, auth="Authorization" in self.headers)
+        pages = {
+            "/login": LOGIN,
+            "/unclear": UNCLEAR,
+            "/elsewhere": ELSEWHERE,
+            "/split": SPLIT_FIRST,
+            "/split/2": SPLIT_SECOND,
+            "/frame-same": FRAME_SAME,
+            "/frame-other": FRAME_OTHER,
+            "/frame-login": LOGIN,
+        }
+        if path in pages:
+            self.send(200, pages[path])
+        elif path.startswith("/basic/"):
+            if self.headers.get("Authorization") == lab.vault_basic:
+                self.send(200, "<!doctype html><title>Basic</title><p id=ok>basic ok</p>")
+            else:
+                challenge = {"WWW-Authenticate": 'Basic realm="Vault area"'}
+                self.send(401, "<!doctype html><title>401</title>login needed", headers=challenge)
+        else:
+            self.send(404, "not found", "text/plain")
 
 
 class Server(ThreadingHTTPServer):
@@ -187,6 +277,11 @@ class Lab:
         self.a.load_cert_chain(f"{folder}/a.pem", f"{folder}/a.key")
         self.b = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.b.load_cert_chain(f"{folder}/b.pem", f"{folder}/b.key")
+        self.c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.c.load_cert_chain(f"{folder}/c.pem", f"{folder}/c.key")
+        with open(f"{folder}/vault.txt") as f:
+            self.vault = f.read().strip()
+        self.vault_basic = "Basic " + base64.b64encode(f"ops:{self.vault}".encode()).decode()
 
     def swap(self):
         # New handshakes use the other key; open connections keep theirs.
@@ -210,6 +305,7 @@ def main():
             [
                 TLSServer((own, 8443), "https", lab, lab.a),
                 TLSServer((own, 8444), "other", lab, lab.b),
+                TLSServer((own, 8445), "login", lab, lab.c),
                 Server((own, 8080), "http", lab),
             ]
         )

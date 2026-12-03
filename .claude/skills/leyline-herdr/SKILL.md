@@ -30,9 +30,9 @@ linked worktree.
 - Each brief states the goal, what is out of scope, the files the task may change, how to tell that it is done, and a default for each small choice. Tasks that run at the same time must not change the same files.
 - Collect your questions to the user and ask them together.
 - A finished wait, `idle` or `done` is not proof. Read the report and review the diff. Run the full `scripts/check.sh` in the worktree only if the agent did not report it on this HEAD for a task that touches `core/` or `platform/macos/`. Squash commits that do not build on their own when merging.
-- When the user agrees to the merge, push the task branch to `origin`, wait for green CI on it, then merge fast-forward: the same commit keeps its status.
+- After your own review, push the task branch to `origin` for CI without asking, and wait for green CI on it. Merge fast-forward only when the user agrees: the same commit keeps its status.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust prompt for them.
-- Merging, pushing, ADR status changes and real devices each need the user's agreement.
+- Merging into `main`, pushing `main`, ADR status changes and real devices each need the user's agreement. Pushing a reviewed task branch for CI does not.
 
 ## Task agent
 

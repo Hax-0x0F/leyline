@@ -120,6 +120,13 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **Is not:** a secret, a vault item or an account. Shared data never says what a slot points to.
 - **ADR:** [0004](adr/0004-secrets.md#references)
 
+### Separate login
+
+- **PL:** Logowanie odrębne (decided)
+- **Is:** a person's own login for one slot on one resource, which replaces the whole slot there: its user name, methods and preferred method. It is local, like the slot.
+- **Is not:** a remembered choice for one access entry, a default for a resource, or a preferred method for a resource. Parts of it and of the slot are never combined.
+- **ADR:** [0004](adr/0004-secrets.md#accounts-and-logins) ("it can differ for one resource")
+
 ### Auto
 
 - **PL:** Automatycznie (decided)

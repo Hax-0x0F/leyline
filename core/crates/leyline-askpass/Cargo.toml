@@ -1,0 +1,26 @@
+[package]
+name = "leyline-askpass"
+description = "OpenSSH's askpass helper for Leyline: fetches one password once over a private unix socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. It passes one password
+# from the app to OpenSSH.
+serves-claude = false
+
+[dependencies]
+rustix = { version = "1.1.6", features = ["process"] }
+# Only `alloc`: clearing the buffer that held the password.
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+leyline-helpers = { path = "../leyline-helpers" }
+leyline-sealed = { path = "../leyline-sealed" }
+
+[lints]
+workspace = true

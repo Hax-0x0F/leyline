@@ -11,7 +11,8 @@ only thing it writes in a workspace is a note, through the core's
 [write API](../../README.md#writing-notes), and outside it the drafts of
 notes ([core: Drafts](../../README.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in
-their own processes.
+their own processes, and hand a password to OpenSSH's askpass helper over a
+private socket, never to the shell.
 
 | Call | Returns |
 |---|---|
@@ -118,7 +119,11 @@ vault helper and the `bw` program. Every vault starts locked.
 | `choose`, `manual_key`, `manual_login` | a picker choice or manual entry; a vault entry is used with its own user name only (decided on 2026-12-02: never another account's name with its password; an entry without one asks for manual entry); a typed password goes in as bytes, is sealed at once and is for that connection and account only |
 | `confirm_binding(token)` | the one click of a `Confirm` step; saves the binding in the keychain |
 | `confirm_emergency_connection(token)` | the emergency screen, for this connection only |
-| `cancel_attempt(token)` | drops a `Ready` attempt; connecting with it comes with sessions |
+| `Ready { token, attempt }` | one attempt: `AttemptInfo` gives the exact user name (and the same as `ShownText`), the method, the key's fingerprint, whether Leyline delivers a password (`delivers_password`), whether it was typed, and emergency access; never a value |
+| `hand_password(token)` | reads the attempt's vault password, or takes the one typed for its connection, and waits up to two minutes on a private unix socket for OpenSSH's askpass helper to ask once; returns only the socket's path, for `LEYLINE_ASKPASS_SOCKET` ([core: Handing a password to OpenSSH](../../README.md#handing-a-password-to-openssh)). `HandFailure` (`Locked`, `Missing`, `Stale`, `Unavailable`, `Socket`, `UnknownToken`): nothing was sent |
+| `finish_attempt(token, result)` | records the server's answer (`Accepted`, `Rejected`, `Unknown`) with `record` for a key and `record_delivery` for a handed password; a rejection or unknown stops the entry, kept in the keychain; returns `AttemptRecord`: `stopped`, `nothing_sent` (the program never asked for the password, so nothing is recorded) and `emergency_use` for the reminder |
+| `cancel_attempt(token)` | drops an attempt whose program never started; a handed password that the helper already took is recorded as unknown |
+| `disconnect(connection)` | the connection ended: its typed password and its confirmed host key are forgotten |
 | `picker_search(query, limit)` | metadata of unlocked vaults; emergency accounts listed apart |
 | `unlock_kdbx(alias, password)`, `unlock_vaultwarden(password)` | starts the vault's helper and unlocks it; the helper keeps the open database or session key, the core keeps nothing of the password |
 | `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep (always, with no setting), and after the idle time without a vault read; locking ends the helpers at once, also during an unlock or a search, and clears typed passwords; `tick` also clears typed passwords not used for the idle time and locks a vault whose helper sent something nobody asked for |
@@ -131,12 +136,19 @@ vault helper and the `bw` program. Every vault starts locked.
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
 - **No value comes back:** no call returns a secret, its length or whether it has control characters. Untrusted names come as `ShownText`, cut and flagged.
 - **Tokens** belong to one `Logins`; a token of an earlier load, or one already used, is refused.
-- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The other calls wait for those, so the shell calls everything off its main thread except the three below.
+- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search`, `hand_password`, `finish_attempt` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The other calls wait for those, so the shell calls everything off its main thread except the three below.
 - **Main thread allowed:** `lock_all`, `tick` and `set_auto_lock_minutes` never wait for a helper or another call. Locking stops each helper at once; an unlock in progress then fails as `Cancelled` and unlocks nothing.
 - **Quick unlock** (Touch ID, a fingerprint) is not designed. Its seam is the password of `unlock_kdbx` and `unlock_vaultwarden`: quick unlock would supply it from the keychain instead of the person typing it.
 
+- **SFTP** gets exactly SSH's rules; Telnet is refused with `plain-text-typed-only` and VNC with `opens-outside-leyline`.
+
 Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
-ready, also after loading again; a token used twice or from an earlier load
+ready, also after loading again; a key attempt recorded, a rejection that
+stops the entry (kept after loading again) and a try again that clears it;
+a typed password that goes once through the askpass socket and is then
+gone; a handed password never asked for, which records nothing; a rejected
+handed password that stops the entry; disconnecting, which forgets the
+typed password and the host key; a token used twice or from an earlier load
 is refused; no value in any result; emergency access refused for auto;
 local state carried over after a mode change, without bindings and with its
 limits; locking during an unlock that never ends; an SSH password refused

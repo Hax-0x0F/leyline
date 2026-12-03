@@ -17,6 +17,8 @@
 //! ends as [`ChannelError::Unavailable`]. Locking uses it, so a slow unlock
 //! or search never delays a lock.
 
+pub mod askpass;
+
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{Read, Write};

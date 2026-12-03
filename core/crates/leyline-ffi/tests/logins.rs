@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use leyline_core::model::{Id, LoginMethod};
 use leyline_core::{LocalState, LoginSlot, MethodMapping, WorkspaceMode, WorkspacePlace};
 use leyline_ffi::logins::{
-    HelperPaths, KeychainError, KeychainStore, LockEvent, LoginStep, Logins, LoginsError,
-    TargetCheck, UnlockFailure, open_logins,
+    HandFailure, HelperPaths, KeychainError, KeychainStore, LockEvent, LoginResult, LoginStep,
+    Logins, LoginsError, TargetCheck, UnlockFailure, open_logins,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
@@ -426,5 +426,222 @@ fn an_ssh_password_needs_a_host_key_confirmed_for_this_connection() {
         matches!(typed(3), LoginStep::Ready { .. }),
         "{:?}",
         typed(3)
+    );
+}
+
+/// The askpass helper's side: connects once and reads what the app sends.
+fn ask_once(socket: &str) -> Vec<u8> {
+    use std::io::Read;
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).expect("connect");
+    let mut got = Vec::new();
+    stream.read_to_end(&mut got).expect("read");
+    got
+}
+
+const USERONLY: &str = "spaces/lab/resources/srv-useronly.yml";
+
+#[test]
+fn a_key_attempt_is_recorded_and_a_rejection_stops_the_entry() {
+    let store = keychain();
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins");
+    let connect = |connection: u64| {
+        logins.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            connection,
+            target("192.0.2.12"),
+        )
+    };
+    let LoginStep::Confirm { token, .. } = connect(1) else {
+        panic!("expected a confirmation");
+    };
+    logins.confirm_binding(token).expect("confirm");
+    let LoginStep::Ready { token, attempt } = connect(1) else {
+        panic!("expected a ready attempt");
+    };
+    assert_eq!(attempt.user, "alice");
+    assert_eq!(attempt.method, "key");
+    assert_eq!(attempt.key_fingerprint.as_deref(), Some(ALICE_KEY));
+    assert!(!attempt.delivers_password);
+    // A key sends no value from Leyline.
+    assert_eq!(logins.hand_password(token), Err(HandFailure::UnknownToken));
+    let record = logins
+        .finish_attempt(token, LoginResult::Rejected)
+        .expect("record");
+    assert!(record.stopped);
+    assert!(!record.nothing_sent);
+    assert_eq!(
+        logins.finish_attempt(token, LoginResult::Rejected),
+        Err(LoginsError::UnknownToken),
+        "a token is used once"
+    );
+    // A person's connect opens the picker; the stop is kept in the keychain.
+    assert_eq!(
+        connect(2),
+        LoginStep::Picker {
+            reason: "stopped".to_owned(),
+            prefill_user: None
+        }
+    );
+    let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
+    assert!(matches!(
+        again.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            2,
+            target("192.0.2.12")
+        ),
+        LoginStep::Picker { .. }
+    ));
+    // Trying the same login again is a person's new attempt; when it works,
+    // the stop is cleared.
+    let LoginStep::Ready { token, .. } = again.try_again(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        3,
+        target("192.0.2.12"),
+    ) else {
+        panic!("expected a ready attempt");
+    };
+    let record = again
+        .finish_attempt(token, LoginResult::Accepted)
+        .expect("record");
+    assert!(!record.stopped);
+    assert!(matches!(
+        again.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            4,
+            target("192.0.2.12")
+        ),
+        LoginStep::Ready { .. }
+    ));
+}
+
+#[test]
+fn a_typed_password_goes_once_through_the_askpass_socket() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 5, "192.0.2.17");
+    let step = logins.manual_login(
+        USERONLY.to_owned(),
+        "ssh".to_owned(),
+        5,
+        target("192.0.2.17"),
+        "operator".to_owned(),
+        b"fake-typed-value".to_vec(),
+    );
+    let LoginStep::Ready { token, attempt } = step else {
+        panic!("expected a ready attempt, got {step:?}");
+    };
+    assert_eq!(attempt.user, "operator");
+    assert_eq!(attempt.method, "password");
+    assert!(attempt.delivers_password && attempt.typed);
+    let socket = logins.hand_password(token).expect("handed");
+    assert!(!socket.contains("fake"), "the path holds no value");
+    assert_eq!(ask_once(&socket), b"fake-typed-value\n");
+    assert!(
+        std::os::unix::net::UnixStream::connect(&socket).is_err(),
+        "a second ask finds nothing"
+    );
+    let record = logins
+        .finish_attempt(token, LoginResult::Accepted)
+        .expect("record");
+    assert!(!record.stopped && !record.nothing_sent);
+    // The typed password was taken out: the next attempt needs it again.
+    let step = logins.try_again(
+        USERONLY.to_owned(),
+        "ssh".to_owned(),
+        5,
+        target("192.0.2.17"),
+    );
+    assert!(!matches!(step, LoginStep::Ready { .. }), "{step:?}");
+}
+
+#[test]
+fn a_password_the_program_never_asked_for_records_nothing() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 6, "192.0.2.17");
+    let LoginStep::Ready { token, .. } = logins.manual_login(
+        USERONLY.to_owned(),
+        "ssh".to_owned(),
+        6,
+        target("192.0.2.17"),
+        "operator".to_owned(),
+        b"fake-typed-value".to_vec(),
+    ) else {
+        panic!("expected a ready attempt");
+    };
+    let socket = logins.hand_password(token).expect("handed");
+    let record = logins
+        .finish_attempt(token, LoginResult::Unknown)
+        .expect("record");
+    assert!(record.nothing_sent);
+    assert!(!record.stopped, "nothing left Leyline, so nothing stops");
+    assert!(
+        !std::path::Path::new(&socket).exists(),
+        "the socket is removed"
+    );
+}
+
+#[test]
+fn a_rejected_handed_password_stops_the_entry() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 7, "192.0.2.17");
+    let LoginStep::Ready { token, .. } = logins.manual_login(
+        USERONLY.to_owned(),
+        "ssh".to_owned(),
+        7,
+        target("192.0.2.17"),
+        "operator".to_owned(),
+        b"fake-typed-value".to_vec(),
+    ) else {
+        panic!("expected a ready attempt");
+    };
+    let socket = logins.hand_password(token).expect("handed");
+    assert_eq!(ask_once(&socket), b"fake-typed-value\n");
+    let record = logins
+        .finish_attempt(token, LoginResult::Rejected)
+        .expect("record");
+    assert!(record.stopped);
+    assert!(matches!(
+        logins.connect(
+            USERONLY.to_owned(),
+            "ssh".to_owned(),
+            8,
+            target("192.0.2.17")
+        ),
+        LoginStep::Picker { .. }
+    ));
+}
+
+#[test]
+fn disconnecting_forgets_the_typed_password_and_the_host_key() {
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 9, "192.0.2.17");
+    let typed = || {
+        logins.manual_login(
+            USERONLY.to_owned(),
+            "ssh".to_owned(),
+            9,
+            target("192.0.2.17"),
+            "operator".to_owned(),
+            b"fake-typed-value".to_vec(),
+        )
+    };
+    let LoginStep::Ready { token, .. } = typed() else {
+        panic!("expected a ready attempt");
+    };
+    logins.cancel_attempt(token);
+    logins.disconnect(9);
+    assert_eq!(
+        typed(),
+        LoginStep::Refused {
+            reason: "host-key-not-confirmed".to_owned()
+        }
     );
 }

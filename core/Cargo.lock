@@ -651,6 +651,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "leyline-askpass"
+version = "0.1.0"
+dependencies = [
+ "leyline-helpers",
+ "leyline-sealed",
+ "rustix",
+ "zeroize",
+]
+
+[[package]]
 name = "leyline-cli"
 version = "0.1.0"
 dependencies = [

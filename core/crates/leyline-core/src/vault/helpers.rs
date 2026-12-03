@@ -653,3 +653,17 @@ impl Vault for VaultHelpers {
         self.read_value(permit, item)
     }
 }
+
+/// The same through a shared reference: `VaultHelpers` is shared between
+/// threads (in an `Arc`), and a read only holds its helper's own lock.
+impl VaultView for &VaultHelpers {
+    fn state(&self, item: &VaultItem) -> RefState {
+        (**self).state(item)
+    }
+}
+
+impl Vault for &VaultHelpers {
+    fn read(&mut self, permit: Permit, item: &VaultItem) -> Result<Delivery, VaultError> {
+        self.read_value(permit, item)
+    }
+}

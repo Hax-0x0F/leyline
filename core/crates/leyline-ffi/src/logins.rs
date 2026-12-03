@@ -8,9 +8,9 @@
 //! effort).
 //!
 //! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
-//! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`
-//! and `picker_search` read the keychain or ask a vault helper, which can
-//! take seconds (Argon2, `bw`). The shell calls them off its main thread
+//! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
+//! `picker_search`, `hand_password` and `finish_attempt` read the keychain
+//! or ask a vault helper, which can take seconds (Argon2, `bw`). The shell calls them off its main thread
 //! (S11). Every other call except those below waits for `Logins`' own
 //! lock, which those calls hold, so it is worker-only too.
 //!
@@ -36,8 +36,10 @@ use leyline_core::{
     StoreError, StoreKey, Target, TargetIdentity, TypedPasswordsHandle, UnlockError, UsableLogin,
     VaultHelpers, VaultId, VaultItem, VaultStatus, WorkspaceMode, WorkspacePlace,
 };
+use leyline_core::{AttemptResult, AttemptTicket};
+use leyline_helpers::askpass::{AskpassHandoff, DEFAULT_WAIT};
 use leyline_helpers::start_vault_helper;
-use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId};
+use leyline_sealed::{Delivery, Outcome as Delivered, PermitIssuer, Sealed, TargetId};
 
 use crate::OpenWorkspace;
 
@@ -299,13 +301,100 @@ pub enum LoginStep {
         /// The code.
         reason: String,
     },
-    /// One attempt is ready. Connecting with it comes with sessions; until
-    /// then `cancel_attempt(token)` drops it.
+    /// One attempt is ready: the shell starts the program with exactly this
+    /// user name and method. A password goes only through `hand_password`;
+    /// a key is the agent's. Afterwards `finish_attempt(token, result)`
+    /// records the server's answer; `cancel_attempt(token)` drops an
+    /// attempt that was never started.
     Ready {
-        /// The attempt.
+        /// For `hand_password`, `finish_attempt` or `cancel_attempt`.
         token: u64,
+        /// The one user name and method.
+        attempt: AttemptInfo,
     },
 }
+
+/// What a ready attempt uses, without any value.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct AttemptInfo {
+    /// The exact user name, for the program's arguments.
+    pub user: String,
+    /// The same, for people (S6).
+    pub shown_user: ShownText,
+    /// `password` or `key`.
+    pub method: String,
+    /// The key's fingerprint, for `key`.
+    pub key_fingerprint: Option<String>,
+    /// Whether Leyline delivers a password (from a vault, or typed in
+    /// Leyline) through `hand_password`.
+    pub delivers_password: bool,
+    /// Whether the password is one the person typed for this connection.
+    pub typed: bool,
+    /// Whether it is emergency access.
+    pub emergency: bool,
+}
+
+/// The server's answer to one attempt, as the shell read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LoginResult {
+    /// The login worked.
+    Accepted,
+    /// The server rejected it.
+    Rejected,
+    /// Not known, for example the connection dropped: treated as rejected.
+    Unknown,
+}
+
+/// What recording an attempt did.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct AttemptRecord {
+    /// Whether the entry is now stopped: nothing tries it again by itself.
+    pub stopped: bool,
+    /// Whether nothing was recorded, because no password left Leyline
+    /// (the program ended before asking for it).
+    pub nothing_sent: bool,
+    /// Set when emergency access worked: for the reminder that rules may
+    /// require changing the password.
+    pub emergency_use: Option<EmergencyUseInfo>,
+}
+
+/// A use of emergency access that worked.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EmergencyUseInfo {
+    /// The access entry.
+    pub access: String,
+    /// The account.
+    pub account: ShownText,
+    /// Where the connection went.
+    pub address: String,
+    /// `password` or `key`.
+    pub method: String,
+}
+
+/// Why a password was not handed to the program. Nothing was sent.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum HandFailure {
+    /// The token is unknown, already used, or not a password attempt.
+    UnknownToken,
+    /// The vault is locked now.
+    Locked,
+    /// The item is missing, deleted or ambiguous now.
+    Missing,
+    /// The binding or workspace changed since the attempt was chosen.
+    Stale,
+    /// The vault or the typed password cannot be reached.
+    Unavailable,
+    /// The private socket for the askpass helper could not be made.
+    Socket,
+}
+
+impl std::fmt::Display for HandFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for HandFailure {}
 
 /// Where a workspace was, as local state names it.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -414,10 +503,12 @@ struct Ask {
 enum Pending {
     Binding(Box<Binding>),
     Emergency(Ask),
-    Ready(
-        #[expect(dead_code, reason = "sessions (slice 11) connect with the attempt")]
-        Box<ReadyAttempt>,
-    ),
+    Ready(Box<ReadyAttempt>),
+    /// A password waiting for, or handed to, the askpass helper.
+    Handed {
+        ticket: Box<AttemptTicket>,
+        handoff: AskpassHandoff,
+    },
 }
 
 struct Agent(BTreeSet<String>);
@@ -438,6 +529,8 @@ struct State {
     issuer: PermitIssuer,
     pending: BTreeMap<u64, Pending>,
     next_token: u64,
+    /// The generation of this load, for permits.
+    generation: u64,
     /// Host keys confirmed for a connection: its address, port and
     /// fingerprint.
     host_keys: BTreeMap<u64, (String, u16, String)>,
@@ -514,6 +607,7 @@ pub fn open_logins(
             issuer: PermitIssuer::new(),
             pending: BTreeMap::new(),
             next_token: 1,
+            generation,
             host_keys: BTreeMap::new(),
         }),
         vaults,
@@ -688,10 +782,37 @@ impl State {
                 reason: refused_code(&reason).to_owned(),
             },
             Next::Ready(attempt) => {
+                let info = attempt_info(&attempt);
                 let token = self.token(Pending::Ready(Box::new(attempt)));
-                LoginStep::Ready { token }
+                LoginStep::Ready {
+                    token,
+                    attempt: info,
+                }
             }
         }
+    }
+
+    /// Ends a handoff and records it. A password the helper never took
+    /// is not recorded: nothing left Leyline.
+    fn finish_handed(
+        &mut self,
+        ticket: AttemptTicket,
+        handoff: AskpassHandoff,
+        result: AttemptResult,
+    ) -> Result<(AccessKey, Option<leyline_core::EmergencyUse>, bool), LoginsError> {
+        let receipt = handoff.finish();
+        let access = ticket.attempt().access().clone();
+        if receipt.outcome() == Delivered::NotSent {
+            // The permit stays outstanding in the chooser's count; the
+            // attempt is dropped with its ticket.
+            drop((receipt, ticket));
+            return Ok((access, None, true));
+        }
+        let used = self
+            .chooser
+            .record_delivery(&mut self.opened.local, ticket, receipt, result)
+            .map_err(|_| LoginsError::UnknownToken)?;
+        Ok((access, used, false))
     }
 
     fn save(&mut self) -> Result<(), LoginsError> {
@@ -705,6 +826,40 @@ impl State {
         })?;
         self.opened.version = version;
         Ok(())
+    }
+}
+
+fn attempt_info(attempt: &ReadyAttempt) -> AttemptInfo {
+    let login = attempt.login();
+    let key_fingerprint = match &login.mapping {
+        Some(MethodMapping::Key { fingerprint }) => Some(fingerprint.clone()),
+        _ => None,
+    };
+    AttemptInfo {
+        user: login.user.clone(),
+        shown_user: shown(&login.user),
+        method: method_text(login.method),
+        key_fingerprint,
+        delivers_password: sends_value(attempt),
+        typed: login.mapping.is_none(),
+        emergency: attempt.emergency(),
+    }
+}
+
+/// Whether the attempt's value comes from Leyline: a vault password or one
+/// the person typed in Leyline.
+fn sends_value(attempt: &ReadyAttempt) -> bool {
+    matches!(
+        attempt.login().mapping,
+        None | Some(MethodMapping::Password { .. })
+    )
+}
+
+fn result_of(result: LoginResult) -> AttemptResult {
+    match result {
+        LoginResult::Accepted => AttemptResult::Accepted,
+        LoginResult::Rejected => AttemptResult::Rejected,
+        LoginResult::Unknown => AttemptResult::Unknown,
     }
 }
 
@@ -1010,12 +1165,154 @@ impl Logins {
         Ok(state.step(&a))
     }
 
-    /// Drops a ready attempt that will not be used, and its permit.
+    /// Drops an attempt whose program was never started. A password
+    /// already handed that the helper took is recorded as unknown, so the
+    /// entry stops; one never taken is dropped. Worker-only.
     pub fn cancel_attempt(&self, token: u64) {
         let mut state = self.lock();
-        if let Some(Pending::Ready(_)) = state.pending.get(&token) {
-            state.pending.remove(&token);
+        match state.pending.remove(&token) {
+            Some(Pending::Ready(_)) | None => {}
+            Some(Pending::Handed { ticket, handoff }) => {
+                let _ = state.finish_handed(*ticket, handoff, AttemptResult::Unknown);
+            }
+            Some(other) => {
+                state.pending.insert(token, other);
+            }
         }
+    }
+
+    /// Hands the password of a ready attempt to OpenSSH's askpass helper:
+    /// reads it from its vault, or takes the password the person typed for
+    /// this connection, and waits (up to two minutes) on a private unix
+    /// socket for the helper to ask, once. Returns the socket's path, which
+    /// the shell gives `ssh` in `LEYLINE_ASKPASS_SOCKET`, with
+    /// `SSH_ASKPASS` naming `leyline-askpass` and
+    /// `SSH_ASKPASS_REQUIRE=force`. **No value comes back**: the shell
+    /// never sees it. Then start `ssh`, and call `finish_attempt`.
+    /// Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`HandFailure`]; nothing was sent, and the attempt is dropped.
+    pub fn hand_password(&self, token: u64) -> Result<String, HandFailure> {
+        let mut state = self.lock();
+        let attempt = match state.pending.remove(&token) {
+            Some(Pending::Ready(attempt)) if sends_value(&attempt) => attempt,
+            Some(other) => {
+                state.pending.insert(token, other);
+                return Err(HandFailure::UnknownToken);
+            }
+            None => return Err(HandFailure::UnknownToken),
+        };
+        let State {
+            chooser,
+            vaults,
+            opened,
+            generation,
+            ..
+        } = &mut *state;
+        let typed = attempt.login().mapping.is_none();
+        let (permit, ticket) = chooser.issue(*attempt);
+        let target = ticket.target();
+        let delivery = if typed {
+            chooser
+                .typed_delivery(permit, &ticket, Instant::now())
+                .ok_or(HandFailure::Unavailable)?
+        } else {
+            let mut vault: &VaultHelpers = vaults;
+            chooser
+                .read(&mut vault, &opened.local, permit, &ticket, *generation)
+                .map_err(|e| match e {
+                    leyline_core::VaultError::Locked => HandFailure::Locked,
+                    leyline_core::VaultError::Missing
+                    | leyline_core::VaultError::Deleted
+                    | leyline_core::VaultError::Ambiguous => HandFailure::Missing,
+                    leyline_core::VaultError::Stale => HandFailure::Stale,
+                    _ => HandFailure::Unavailable,
+                })?
+        };
+        let handoff = AskpassHandoff::start(&std::env::temp_dir(), target, delivery, DEFAULT_WAIT)
+            .map_err(|_| HandFailure::Socket)?;
+        let socket = handoff.socket_path().to_string_lossy().into_owned();
+        state.pending.insert(
+            token,
+            Pending::Handed {
+                ticket: Box::new(ticket),
+                handoff,
+            },
+        );
+        Ok(socket)
+    }
+
+    /// Records the server's answer to a ready attempt, as the shell read it
+    /// from the program: `Rejected` and `Unknown` stop the entry for every
+    /// caller until a person acts, and `Accepted` clears the stop (ADR
+    /// 0004). For a handed password, the helper must have taken it: if the
+    /// program ended without asking, nothing left Leyline and nothing is
+    /// recorded (`nothing_sent`). Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::UnknownToken`], or a failed save of local state.
+    pub fn finish_attempt(
+        &self,
+        token: u64,
+        result: LoginResult,
+    ) -> Result<AttemptRecord, LoginsError> {
+        let mut state = self.lock();
+        let record = match state.pending.remove(&token) {
+            Some(Pending::Ready(attempt)) => {
+                if sends_value(&attempt) {
+                    // A password that was never handed: nothing was sent.
+                    return Ok(AttemptRecord {
+                        stopped: false,
+                        nothing_sent: true,
+                        emergency_use: None,
+                    });
+                }
+                let State {
+                    chooser, opened, ..
+                } = &mut *state;
+                let access = attempt.access().clone();
+                let used = chooser.record(&mut opened.local, *attempt, result_of(result));
+                (access, used, false)
+            }
+            Some(Pending::Handed { ticket, handoff }) => {
+                state.finish_handed(*ticket, handoff, result_of(result))?
+            }
+            Some(other) => {
+                state.pending.insert(token, other);
+                return Err(LoginsError::UnknownToken);
+            }
+            None => return Err(LoginsError::UnknownToken),
+        };
+        let (access, used, nothing_sent) = record;
+        if nothing_sent {
+            return Ok(AttemptRecord {
+                stopped: false,
+                nothing_sent: true,
+                emergency_use: None,
+            });
+        }
+        state.save()?;
+        Ok(AttemptRecord {
+            stopped: state.opened.local.is_stopped(&access),
+            nothing_sent: false,
+            emergency_use: used.map(|u| EmergencyUseInfo {
+                access: u.access.access,
+                account: shown(&u.account),
+                address: u.address,
+                method: method_text(u.method),
+            }),
+        })
+    }
+
+    /// A connection ended: its typed password and its confirmed host key
+    /// are forgotten. Worker-only.
+    pub fn disconnect(&self, connection: u64) {
+        let mut state = self.lock();
+        state.chooser.disconnect(ConnectionId(connection));
+        state.host_keys.remove(&connection);
     }
 
     /// Searches the unlocked vaults' metadata; emergency accounts are listed

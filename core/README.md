@@ -26,7 +26,9 @@ core/
     leyline-vault/      reading vault values, for the vault helper (KDBX and bw)
     leyline-vault-protocol/  frames and messages between the app and its vault helpers
     leyline-vault-helper/    the vault helper program, one process for each vault
-    leyline-helpers/    starting vault helpers and the channel to them
+    leyline-helpers/    starting vault helpers and the channel to them, and
+                        handing one password to OpenSSH's askpass helper
+    leyline-askpass/    OpenSSH's askpass helper program
 ```
 
 The crates use edition 2024, the current Rust edition. `rust-toolchain.toml`
@@ -547,15 +549,15 @@ no plan can be built outside the core's tests.
 **Rules, in the order they apply:**
 
 0. A `sudo` purpose is refused for every caller: the shortcut stays off, and no `sudo` password is sent before prototype 2 passes ([ADR 0006](../docs/adr/0006-gateway-and-plans.md)).
-1. Web entries are refused until web logins are built (prototype 4); `mcp` entries have no login. SFTP entries are refused (`SftpNotYet`) until the SSH tab uses these rules, and then follow SSH's, including a password only after a confirmed host key. Telnet never gets a login (`PlainTextTypedOnly`): it is plain text, and the person types it at the device. VNC never gets one (`OpensOutsideLeyline`): it opens in the system's viewer, and Leyline sends nothing.
+1. Web entries are refused until web logins are built (prototype 4); `mcp` entries have no login. SFTP runs over SSH and follows exactly SSH's rules (since the macOS shell's SFTP uses them, 2026-12-03): its own binding, a password only after a confirmed host key, and the person's local defaults. Telnet never gets a login (`PlainTextTypedOnly`): it is plain text, and the person types it at the device. VNC never gets one (`OpensOutsideLeyline`): it opens in the system's viewer, and Leyline sends nothing.
 2. An entry stopped after a rejected login opens the picker for a person's `Connect` and is refused for every other caller. `TryAgain` and `Pick` are new attempts; the stop is cleared when one works.
 3. An entry marked emergency, in shared data or remembered on this computer, is refused unless a person picked the login (or an approved plan showed the account), before any vault is asked.
-4. Auto takes the first that exists, and never the next one: the choice remembered for this entry, the suggestion in shared data, and for SSH and a person only, their default for the resource, else for the space. A suggestion from a level that cannot be read (`Resolved::Unknown`) opens the picker.
+4. Auto takes the first that exists, and never the next one: the choice remembered for this entry, the suggestion in shared data, and for SSH (and SFTP) and a person only, their default for the resource, else for the space. A suggestion from a level that cannot be read (`Resolved::Unknown`) opens the picker.
 5. A suggestion is mapped to one login and never combined: a personal slot (the method named in shared data, else the slot's preference for this resource, its preferred method, its key, its password; a method the slot lacks opens the picker); a shared login with a key (the key; a `secret` is kept for `sudo` and not read); a shared login with only a user name opens the picker with the name filled in; a shared secret uses the item's user name if shared data has none, and opens the picker if they differ. User names are compared exactly, with case.
 6. A former emergency login that waits to be chosen again opens the picker.
 7. A method that is off on this platform opens the picker; `MethodsOn::default()` is a password and a key. Certificates and Kerberos stay off until their tests pass.
 8. `WinBox` never gets a password, however it was chosen.
-8a. An SSH password, from a vault or typed, is refused (`HostKeyNotConfirmed`) unless the target's identity is a confirmed SSH host key; nothing is read (decided on 2026-12-02). A key, certificate or ticket sends no password, so its own rules apply.
+8a. An SSH (or SFTP) password, from a vault or typed, is refused (`HostKeyNotConfirmed`) unless the target's identity is a confirmed SSH host key; nothing is read (decided on 2026-12-02). A key, certificate or ticket sends no password, so its own rules apply.
 9. A login that is a remembered emergency account on this resource (same user name, and the same item, key, certificate or ticket, or the same slot) is emergency access on any entry.
 10. A key must be in the agent, else the picker; the login's password is never tried instead. A vault item is checked again; a typed password must be there for this connection and account. A vault item chosen in the picker, or a remembered choice of one without a slot, is used only with the item's own user name: another name opens the picker (`ItemUserDiffers`), and an item without one too (`NoUserName`), so a person who wants another name uses manual entry (decided on 2026-12-02).
 11. A use that is not bound asks (`Confirm`). A typed password is not bound; a key typed by hand is bound like any key.
@@ -612,6 +614,23 @@ decided on 2026-12-02):
 - **Locking** ends the helper, and its memory goes with it: `lock`, `lock_all` (a person, screen lock, logout, sleep), and `expire(now)` after the idle time without a vault read. The idle time is `AutoLockIdle`, a local app setting of 1 to 240 minutes (15 by default, never shared data); `from_minutes` refuses other values, and `set_idle` changes it. Screen lock, logout and sleep always lock. `expire` also locks a vault whose helper sent something nobody asked for.
 - **Locking wins at once.** `VaultHelpers` is shared between threads. The map of open helpers is behind a lock held only for a moment, never across a request, and each helper's channel has its own lock. Locking takes helpers out of the map and kills them with their `Stopper`, so a search, read or unlock in progress ends at once; an unlock in progress returns `UnlockError::Cancelled` and installs nothing, and a value read after the lock is dropped. A `bw` helper that is not busy runs `bw lock` first, on its own thread, within 10 seconds; for Leyline the vault is locked at once. `lock`, `lock_all` and `expire` never wait for a helper.
 - **Quick unlock** is not designed; it would supply the same password delivery from the keychain.
+- `&VaultHelpers` is also a `Vault` and a `VaultView`, so a caller that shares the helpers (the FFI keeps them in an `Arc`) reads through `LoginChooser::read` without exclusive access.
+
+## Handing a password to OpenSSH
+
+A vault password, or one the person typed in Leyline, reaches `ssh` by
+[prototype 5](../prototypes/05-logins/README.md)'s method: `SSH_ASKPASS`
+with `SSH_ASKPASS_REQUIRE=force`, and an askpass helper that fetches the
+value once over a private unix socket. It is never an argument or an
+environment value, and the shell never sees it. ADR 0001 keeps program
+starts out of the core, and the ADRs do not say where the socket and helper
+live, so **the smallest design was chosen (2026-12-03, for the maintainer to
+confirm):**
+
+- **The socket and its sink** are in `leyline-helpers` (`askpass::AskpassHandoff`), next to the vault helpers' channel: it makes a folder of mode 0700 in the temporary folder it is given, a socket of mode 0600 in it, and waits on a thread (two minutes) for one connection. That connection gets the delivery through a `TargetSink` for the attempt's target (`AttemptTicket::target`), then the socket is removed; a second ask finds nothing. A value with a line break or a zero byte is refused, because the askpass protocol would cut it. Without a connection, `finish` cancels the delivery (`NotSent`). The peer is not checked: the folder's mode keeps other users out, and same-user malware is out of scope.
+- **The helper program** is its own crate, [`leyline-askpass`](crates/leyline-askpass/README.md): no dependency on the workspace code or `leyline-sealed`, core dumps off, and it prints the value or nothing.
+- **The shell starts `ssh`** (ADR 0001) with `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`; the FFI's `hand_password` reads the value and returns only the socket's path ([FFI: Logins](crates/leyline-ffi/README.md#logins)).
+- **A password the program never asked for** (it ended first, for example on a host key it refused) left nothing, so nothing is recorded and the entry is not stopped. A key login that did not finish is recorded as `Unknown`, as the core says, because a key may have been offered.
 
 Tests (`tests/vault_helpers.rs`, with a thread as the helper): unlock sends the password once and keeps the helper; metadata as often as needed; one read through a permit; locking ends the helper; a wrong password; the idle lock; the idle time only from 1 to 240 minutes, changed while unlocked; an unknown vault and a locked one; a broken helper locks its vault; locking during a search that never ends, and during an unlock that never ends (the unlock is `Cancelled` and installs nothing); a helper that writes frames nobody asked for is locked by `expire`.
 
@@ -918,7 +937,7 @@ read (`Code::refuses_archive`).
 - `tests/archive.rs`: `.leyline` files built byte by byte when the test runs (`tests/zipkit/`): every fixture as an archive in several valid forms gives the same result as its folder, and hostile archives are refused: ZIP bombs (ratio, sizes that lie, many entries, overlapping entries, a nested archive), unsafe and colliding names, links, special files, encryption, every truncation, damaged data, headers that disagree, data outside the entries, an ambiguous end record, a comment that hides a second directory, a stored entry that hides a second entry from streaming readers, link modes from any host, a 30 000-folder-deep name, and 3 000 random changes to a valid archive;
 - `leyline-sealed`: see [its README](crates/leyline-sealed/README.md#tests);
 - `leyline-vault`: see [its README](crates/leyline-vault/README.md#tests);
-- `leyline-vault-protocol`, `leyline-helpers`, `leyline-vault-helper`: see their READMEs;
+- `leyline-vault-protocol`, `leyline-helpers`, `leyline-vault-helper`, `leyline-askpass`: see their READMEs;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 

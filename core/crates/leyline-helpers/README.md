@@ -10,6 +10,7 @@ vault (decided on 2026-12-02).
 - **Bounded:** the thread that reads the helper's output holds at most one unread frame and then waits, so a helper that floods frames cannot grow the app's memory.
 - **Stopping never waits:** `stopper()` gives a `Stopper` that kills the helper from any thread. A request in progress then ends at once as `Unavailable`. Locking uses it, so a slow unlock or search never delays a lock.
 - `expect_end()` checks that a helper sends nothing more and ends.
+- **`askpass::AskpassHandoff`** hands one password to OpenSSH's askpass helper ([`leyline-askpass`](../leyline-askpass/README.md)): `start(parent, target, delivery, wait)` makes a folder of mode 0700 in `parent` with a socket of mode 0600, and waits on a thread for one connection, which gets the delivery through a sink for `target`; the socket is removed first, so a second ask gets nothing. A value with a line break, a carriage return or a zero byte is refused (`InvalidData`) and nothing is written. `finish()` stops waiting and returns the receipt (`Delivered`, `NotSent`, `WrongTarget` or the sink's failure). Its tests are in `leyline-askpass`, with the real helper ([core: Handing a password to OpenSSH](../../README.md#handing-a-password-to-openssh)).
 
 Tests (`tests/channel.rs`) play a hostile helper on a thread over a socket
 pair: an honest answer; another id; another reference; a value frame where a

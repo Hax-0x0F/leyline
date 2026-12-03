@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
   --debug) config=debug ;;
   --build-only) open_app=false ;;
   --) shift; break ;;
-  -h | --help) sed -n '3,11p' "$0"; exit 0 ;;
+  -h | --help) sed -n '3,11p' "$here/run.sh"; exit 0 ;;
   *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift

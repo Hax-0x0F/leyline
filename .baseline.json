@@ -48,7 +48,22 @@
         450,
         0
       ]
-    ]
+    ],
+    "glossary_paths": {
+      "include": [
+        "core/docs/**",
+        "platform/macos/docs/**",
+        "labs/chr/docs/**",
+        "prototypes/*/docs/**",
+        "docs/**"
+      ],
+      "exclude": [
+        "docs/roadmap.md",
+        "**/CHANGELOG.md",
+        ".claude/**",
+        ".baseline/**"
+      ]
+    }
   },
   "managed": {
     ".baseline/README.md": "c9fa18f74bd0b55108be8f055d64aa5048503648beb57f8884452fbf45d46e6f",

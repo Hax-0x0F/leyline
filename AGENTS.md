@@ -118,7 +118,7 @@ platform/kde/    Qt 6 and KDE Frameworks shell (planned)
 
 ## Working rules
 
-- Run `scripts/check.sh` before finishing a task. Fix what a linter finds instead of turning its rule off. An exception needs a reason next to it.
+- Run `scripts/check.sh --fast` (seconds) before each commit and the full `scripts/check.sh` before finishing a task that touches `core/` or `platform/macos/`. CI always runs the full check. `--changed <base>` skips the Rust and macOS shell steps when nothing they build changed. Fix what a linter finds instead of turning its rule off. An exception needs a reason next to it.
 - The neutrality check is a safety net, not a replacement for review. Put private terms that must never be committed, one per line, in `$(git rev-parse --git-common-dir)/info/neutral-denylist`. Git never commits that file, and all worktrees share it. The check never prints its terms.
 - A schema change comes with a valid example, an invalid example for each new rule, and an update to `docs/data-model.md`.
 - Shared data never gains a field that holds a command, an executable path, a secret value, or a policy that widens access.
@@ -162,7 +162,7 @@ bare `herdr`, and never stop the server. The
 ### Roles
 
 - **Coordinator:** the session in the main checkout. It plans with the user, writes the task briefs, starts agents, reviews their branches and reports to the user. It does not edit files in a task's worktree.
-- **Task agent:** a session whose checkout is a linked worktree. It reads this file, the roadmap, its brief and the ADRs the brief names. It works only on that task, runs `scripts/check.sh`, commits on its own branch and reports back. It never pushes, merges or starts other agents.
+- **Task agent:** a session whose checkout is a linked worktree. It reads this file, the roadmap, its brief and the ADRs the brief names. It works only on that task, runs the checks, commits on its own branch and reports back. It never pushes, merges or starts other agents.
 
 A brief states the goal, what is out of scope, the files the task may change,
 and how to tell that it is done. Tasks that run at the same time must not
@@ -175,9 +175,9 @@ questions to the user and asks them together.
 How a task agent spends its checks and commits:
 
 - While working, run the narrow tests for what changed (`cargo test -p <crate>`, `swift test --filter <name>`). Do not run `cargo test` on its own before `scripts/check.sh`, which runs it again.
-- Run `scripts/check.sh` once before the last commit, and again only after a change it found or a fix round.
+- Run `scripts/check.sh --fast` before each commit. Run the full `scripts/check.sh` once before the last commit only if the task touches `core/` or `platform/macos/`, and again only after a change it found or a fix round. For other tasks `--fast` is enough, because CI runs the full check.
 - Split commits by feature, not by layer, so each commit builds and its tests pass. A commit that changes an FFI or Swift API carries the code that uses it.
-- End the report with the HEAD hash on which `scripts/check.sh` passed.
+- End the report with the HEAD hash on which the last check passed, and say whether it was `--fast` or the full check.
 
 ### A task, step by step
 
@@ -204,7 +204,7 @@ herdr agent read ley-example --source recent-unwrapped --lines 120
 - After `agent prompt`, confirm with `agent get` that the agent started. Then run one `agent wait` per agent in the background. A timeout, or the state `idle` or `done`, does not prove that the task is finished: check its report, branch and checks.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust dialog for them.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
-- Review the diff. Run `scripts/check.sh` in the worktree only if its HEAD differs from the hash the agent reported as passing, for example after a rebase, and on `main` before a push. Merge into `main` only when the user agrees, keeping the history linear. If a branch's commits do not build on their own, squash them by feature when merging instead of asking the agent to rewrite them.
+- Review the diff. Run the full `scripts/check.sh` in the worktree only if the agent did not report it on this HEAD for a task that touches `core/` or `platform/macos/`, for example after a rebase. When the user agrees to the merge, push the task branch to `origin` (task agents never push), wait for green CI on that branch, then merge it into `main` fast-forward: the same commit keeps its status, so `main` stays green. Keep the history linear. If a branch's commits do not build on their own, squash them by feature when merging instead of asking the agent to rewrite them.
 - After the merge, check that nothing is uncommitted, then run `herdr worktree remove --workspace <id>`. Use `--force`, or delete an unmerged branch, only with the user's consent.
 - Touch only the workspaces and agents this project created. Other projects share the same herdr server.
 

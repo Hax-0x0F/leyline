@@ -40,8 +40,13 @@ installed, and the secret scan if
 same script, with tools that `scripts/ci-install.sh` installs.
 
 ```sh
-scripts/check.sh
+scripts/check.sh                   # full check, what CI runs
+scripts/check.sh --fast            # quick steps only (linters, repo checks, secrets), no Rust or macOS shell
+scripts/check.sh --changed main    # full check, but skips Rust and the macOS shell when core/ or platform/macos/ did not change since main
 ```
+
+`--fast` is for before each commit. `--changed` says which steps it skipped
+and why. CI ignores both flags and runs everything on every pushed branch.
 
 ## Distribution
 

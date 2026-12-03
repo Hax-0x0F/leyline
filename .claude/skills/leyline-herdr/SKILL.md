@@ -18,7 +18,7 @@ section before you act. This skill only says how to apply it.
 ## Which role you have
 
 - **Coordinator:** the session in the main checkout. It plans with the user, writes briefs, starts task agents, reviews their branches and reports.
-- **Task agent:** a session in a linked worktree. It does one task, runs `scripts/check.sh`, commits on its own branch and reports back.
+- **Task agent:** a session in a linked worktree. It does one task, runs the checks, commits on its own branch and reports back.
 
 `git rev-parse --git-dir` differs from `git rev-parse --git-common-dir` in a
 linked worktree.
@@ -29,7 +29,8 @@ linked worktree.
 - After `herdr worktree create`, run `uv run scripts/fetch_apple_hig.py --yes --root <new worktree path>` from the main checkout. If it fails, report that and go on with the task.
 - Each brief states the goal, what is out of scope, the files the task may change, how to tell that it is done, and a default for each small choice. Tasks that run at the same time must not change the same files.
 - Collect your questions to the user and ask them together.
-- A finished wait, `idle` or `done` is not proof. Read the report and review the diff. Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the agent reported as passing. Squash commits that do not build on their own when merging.
+- A finished wait, `idle` or `done` is not proof. Read the report and review the diff. Run the full `scripts/check.sh` in the worktree only if the agent did not report it on this HEAD for a task that touches `core/` or `platform/macos/`. Squash commits that do not build on their own when merging.
+- When the user agrees to the merge, push the task branch to `origin`, wait for green CI on it, then merge fast-forward: the same commit keeps its status.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust prompt for them.
 - Merging, pushing, ADR status changes and real devices each need the user's agreement.
 
@@ -38,7 +39,7 @@ linked worktree.
 - Work only on your brief, in your worktree, and commit only on your branch.
 - Never start other agents, push or merge.
 - If something outside your brief needs a change, report it instead of making it.
-- Run narrow tests while working and `scripts/check.sh` once before the last commit. Split commits by feature so each builds. End the report with the HEAD hash on which the check passed.
+- Run narrow tests while working and `scripts/check.sh --fast` before each commit. Run the full `scripts/check.sh` once before the last commit only if the task touches `core/` or `platform/macos/`; otherwise CI runs it. Split commits by feature so each builds. End the report with the HEAD hash on which the last check passed and which check it was.
 
 ## Without herdr
 

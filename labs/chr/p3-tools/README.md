@@ -142,7 +142,7 @@ include these, all compatible with GPL-3.0-or-later ([ADR 0014](../../../docs/ad
 | `zeroize` | 1.9.2, 2026-11-17 | Apache-2.0 OR MIT | clears the programs' own copies |
 | `libc` | 0.2.191 | MIT OR Apache-2.0 | core file limit and `PR_SET_DUMPABLE`, Linux only |
 | `log` | 0.4.35, 2026-10-30 | MIT OR Apache-2.0 | not called; only its features, which remove logging |
-| `keepass` | 0.18.5, 2026-11-30 | MIT | KDBX, as in [prototype 5](../../../prototypes/05-kdbx/README.md#versions-and-sources), which records its maintenance and open issues. Only `save_kdbx4` |
+| `keepass` | 0.18.5, 2026-11-30 | MIT | KDBX, as in [prototype 5](../../../prototypes/05-kdbx/docs/versions-and-sources.md#versions-and-sources), which records its maintenance and open issues. Only `save_kdbx4` |
 | `uuid` | 1.29.3 | Apache-2.0 OR MIT | entry ids |
 | `getrandom` | 0.4.3, 2026-06-17 | MIT OR Apache-2.0 | the key file |
 

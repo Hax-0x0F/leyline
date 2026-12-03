@@ -70,9 +70,9 @@ mean that another change was found, and that our entry is **not** in the file.
 delete that file before you compare it. If `add` stops with "unexpected
 changes" or another error before one of these results, it changed nothing in the
 live file: record the message. It allows only the exact KeePassXC fields, places
-and values in [the README](README.md#the-comparison), so do not change the
+and values in [the README](docs/results.md#the-comparison), so do not change the
 system clock during `add`. Its check has
-[known gaps](README.md#what-the-comparison-still-cannot-see) and does not check
+[known gaps](docs/results.md#what-the-comparison-still-cannot-see) and does not check
 attachments with KeePassXC. `main.kdbx` has user data with names like
 `KPXC_RANDOM_SLUG_NOTES`. It must stay too.
 

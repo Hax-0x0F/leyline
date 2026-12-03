@@ -37,11 +37,6 @@ jobs:
       - name: Install gitleaks
         run: scripts/ci-install.sh gitleaks
 
-      - name: Install Rust
-        run: |
-          scripts/ci-install.sh rust
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
       - name: Install cargo-deny
         run: scripts/ci-install.sh cargo-deny
 
@@ -49,22 +44,30 @@ jobs:
       # 2026-12-03). It saves the downloaded crate sources and the compiled
       # dependencies, so a run rebuilds only Leyline's own crates. The key
       # changes with the lock file and the Rust release; the toolchain itself
-      # is installed from scratch.
+      # is installed from scratch. The paths are those of the unprivileged
+      # user below, because the checks do not run as root.
       - name: Cache Cargo
         uses: actions/cache@v6
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
+            /var/lib/ci/.cargo/registry
+            /var/lib/ci/.cargo/git
             core/target
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}
 
-      - name: Checks
-        env:
-          CI: "true"
+      # The container runs as root, but the app never does, and some tests
+      # assume that. This creates the user `ci` and gives it the checkout and
+      # whatever the cache restored.
+      - name: Unprivileged user
+        run: scripts/ci-install.sh user
+
+      - name: Install Rust
         run: |
-          git config --global --add safe.directory "$PWD"
-          scripts/check.sh
+          scripts/ci-as-user.sh scripts/ci-install.sh rust
+          echo "/var/lib/ci/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Checks
+        run: scripts/ci-as-user.sh scripts/check.sh
 
   macos:
     # The macOS shell needs macOS 26 and Swift 6.2 (Xcode 26).

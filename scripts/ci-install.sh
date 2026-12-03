@@ -1,10 +1,19 @@
 #!/bin/sh
 # Installs the tools that scripts/check.sh needs in a Linux CI container:
-#   scripts/ci-install.sh uv|gitleaks|rust|cargo-deny
+#   scripts/ci-install.sh uv|gitleaks|rust|cargo-deny|user
 # The versions and SHA-256 sums are pinned here and nowhere else. Programs go
-# to /usr/local/bin. rustup goes to $HOME/.cargo/bin, which the CI wrapper adds
-# to PATH for later steps, because only the wrapper knows how its CI does that.
-# The Rust version comes from core/rust-toolchain.toml. Not for a workstation.
+# to /usr/local/bin. rustup goes to $HOME/.cargo/bin; the CI wrapper
+# adds it to PATH for later steps, because only the wrapper knows how its CI
+# does that. The Rust version comes from core/rust-toolchain.toml.
+#
+# `user` (Linux) creates the unprivileged account `ci` that runs the checks,
+# with the uid that owns the checkout, and gives it the checkout and its home.
+# A desktop app never runs as root, and some tests need that: the vault refuses
+# a program that is owned by neither the user who runs it nor root, and a
+# read-only folder stops nobody who is root. In a GitHub container job the
+# checkout belongs to the runner's user while the process is root.
+# Run it again after a step that restores files as root, such as a cache.
+# Not for a workstation.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -18,7 +27,7 @@ if [ "$(uname -s)" != Linux ]; then
   exit 1
 fi
 if [ "$#" -eq 0 ]; then
-  echo "usage: scripts/ci-install.sh uv|gitleaks|rust|cargo-deny ..." >&2
+  echo "usage: scripts/ci-install.sh uv|gitleaks|rust|cargo-deny|user ..." >&2
   exit 2
 fi
 
@@ -37,6 +46,25 @@ esac
 install_uv() {
   curl -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" -o "$tmp/uv-install.sh"
   UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh "$tmp/uv-install.sh"
+}
+
+CI_USER=ci
+CI_HOME=/var/lib/ci
+
+install_user() {
+  if ! id "$CI_USER" >/dev/null 2>&1; then
+    # The uid of the checkout's owner: in a GitHub container job the checkout
+    # belongs to the runner's user, not to root, and the vault refuses a
+    # program that a user other than its process or root owns. Root-owned: any.
+    uid="$(stat -c %u .)"
+    if [ "$uid" = 0 ]; then
+      useradd --create-home --home-dir "$CI_HOME" --shell /bin/sh "$CI_USER"
+    else
+      useradd --uid "$uid" --create-home --home-dir "$CI_HOME" --shell /bin/sh "$CI_USER"
+    fi
+  fi
+  mkdir -p "$CI_HOME"
+  chown -R "$CI_USER" "$CI_HOME" "$PWD"
 }
 
 install_gitleaks() {
@@ -99,6 +127,7 @@ for tool in "$@"; do
     gitleaks) install_gitleaks ;;
     rust) install_rust ;;
     cargo-deny) install_cargo_deny ;;
+    user) install_user ;;
     *)
       echo "unknown tool: $tool" >&2
       exit 2

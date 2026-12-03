@@ -214,13 +214,19 @@ final class SettingsModel {
 
     /// Reads the open workspaces again, and the selected one's vaults.
     func refresh(preferring current: LoadedWorkspace? = nil) async {
+        selectWorkspace(preferring: current)
+        await reloadVaults()
+        await reloadSlots()
+    }
+
+    /// Lists the open workspaces and selects one, without reading anything
+    /// from the core.
+    func selectWorkspace(preferring current: LoadedWorkspace? = nil) {
         workspaces = WorkspaceStore.shared.workspaces.map { WorkspaceChoice(id: $0.id, name: D($0.name)) }
         if let current, selected == nil || !workspaces.contains(where: { $0.id == selected }) {
             selected = current.id
         }
         if selected == nil || !workspaces.contains(where: { $0.id == selected }) { selected = workspaces.last?.id }
-        await reloadVaults()
-        await reloadSlots()
     }
 
     func reloadVaults() async {
@@ -882,19 +888,23 @@ enum SettingsDebug {
                 log("settings slots=\(rows.joined(separator: " ")) editing=\(editing)")
             }
         case "settings-slot-key", "settings-slot-entry":
+            // The answer comes once the slot is saved; reading the panes
+            // again comes after it. Reading them first could pass the
+            // script's 10 s limit although the slot was saved.
             Task {
-                await model.refresh(preferring: main.currentWorkspace)
+                model.selectWorkspace(preferring: main.currentWorkspace)
                 let method: SlotMethodValue = action == "settings-slot-key"
                     ? .key(fingerprint: info["fingerprint"] ?? "")
                     : .vaultEntry(vault: info["vault"] ?? "", id: info["id"] ?? "", field: info["field"] ?? "")
                 let login = SlotLoginValue(user: info["user"] ?? "", methods: [method], preferred: SlotSettingsRules.kind(method))
                 let resource = info["resource"].flatMap { $0.isEmpty ? nil : $0 }
-                switch await model.applySlot(info["slot"] ?? "", resource: resource, login) {
+                switch await model.applySlot(info["slot"] ?? "", resource: resource, login, reload: false) {
                 case let .success(saved):
                     model.slotEditing = nil
                     log("settings slot ok changed=\(saved.changed) dropped=\(saved.droppedBindings) logins=\(saved.droppedLogins)")
                 case let .failure(failure): log("settings slot failed \(failure)")
                 }
+                await model.refresh(preferring: main.currentWorkspace)
             }
         case "settings-slot-remove":
             Task {
@@ -905,6 +915,28 @@ enum SettingsDebug {
                 case let .failure(failure): log("settings slot remove failed \(failure)")
                 }
             }
+        case "settings-slot-edit":
+            // As the row's Set Up… or Change…: opens the slot's sheet.
+            Task {
+                model.selectWorkspace(preferring: main.currentWorkspace)
+                await model.reloadSlots()
+                settings.show(current: main.currentWorkspace, pane: .logins)
+                await model.editSlot(info["slot"] ?? "")
+                log("settings slot edit editing=\(model.slotEditing?.slot ?? "-")")
+            }
+        case "settings-slot-escape":
+            // Escape, as the keyboard sends it, to the open sheet: its
+            // Cancel button has the cancel action's shortcut.
+            guard let sheet = settings.window?.attachedSheet,
+                  let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                               windowNumber: sheet.windowNumber, context: nil, characters: "\u{1b}",
+                                               charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
+            else { log("error no sheet"); return true }
+            // Through the application, as a typed key goes: key equivalents
+            // first (the sheet's Cancel), then the key window.
+            sheet.makeKeyAndOrderFront(nil)
+            NSApp.sendEvent(event)
+            log("settings slot escape sent")
         case "settings-close":
             model.slotEditing = nil
             settings.close()

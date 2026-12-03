@@ -22,7 +22,8 @@
 #   8. a changed host key: a hard stop, and no attempt on the server;
 #   9. the session records, and that no password reached the bridge's log;
 #  10. Open Quickly lists the access entry above its resource and opens it,
-#      and the bound key connects without asking;
+#      and the bound key connects without asking (run after 6 and before 7,
+#      while the server still has the host key that keybox confirmed);
 #  11. with a session open, closing the workspace and closing the window ask
 #      and can be cancelled, and quitting asks, then removes the folder;
 #  12. after a relaunch with the entry's port changed: a changed address, not
@@ -37,11 +38,18 @@
 #      refused out of range; removing the mapping drops the binding.
 #  15. a personal login slot set up in Settings: the workspace's slot is
 #      listed as not set up, and the picker offers to set it up, which opens
-#      the Logins pane with its sheet; set up with alice's key through the
+#      the Logins pane with its sheet; Escape and Cancel close the sheet
+#      and the app keeps running; set up with alice's key through the
 #      same call as the sheet's Save, the binding is confirmed with one click
-#      and only that key reaches the server, in one attempt; another key for
-#      the slot drops the binding and asks again; removing the slot opens
-#      the picker again.
+#      and only that key reaches the server, in one attempt; the sheet's own
+#      Save closes it too; another key for the slot drops the binding and
+#      asks again; removing the slot opens the picker again.
+#  16. emergency access: an emergency entry is refused for auto, and the bar
+#      names Session › Log In As…, which opens the picker; the vault entry
+#      is chosen after unlocking, the emergency screen comes first, and the
+#      record says emergency=true. The same vault entry, listed under
+#      Emergency access in the picker of an ordinary entry (Log In As… from
+#      the entry's menu), also takes the emergency path.
 #
 # Logins use a store in memory (--logins-state with no file), never the
 # person's keychain; every vault starts locked and empty on each launch.
@@ -224,6 +232,14 @@ resource expectbox eeeeeeee-0000-4000-8000-0000000000c3 expectbox "    identity:
 resource routed eeeeeeee-0000-4000-8000-0000000000c4 routed "    route: eeeeeeee-0000-4000-8000-0000000000b2"
 resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox ""
 resource slotbox eeeeeeee-0000-4000-8000-0000000000c7 slotbox "    login: {account: personal, slot: admin, method: key}"
+# An emergency entry with the KDBX fixture's `router` entry, and an entry
+# without a login (16). Its marks are remembered when the workspace loads.
+resource emerbox eeeeeeee-0000-4000-8000-0000000000c8 emerbox "    emergency: true
+    login:
+      account: shared
+      user: ops
+      secret: {provider: keepass, database: lab, entry: aaaaaaaa-0007-4000-8000-000000000001}"
+resource plainbox eeeeeeee-0000-4000-8000-0000000000c9 plainbox ""
 resource vaultbox eeeeeeee-0000-4000-8000-0000000000c6 vaultbox "    login:
       account: shared
       user: ops
@@ -405,6 +421,22 @@ dk logs "$name" 2>&1 | tail -n +"$((s + 1))" | grep -qF "$bob_fp" && fail "bob's
 "$ui" ssh-key enter >/dev/null
 wait_state "ended:ended"
 
+echo "== 10. Open Quickly offers the access entry"
+n=$(lines)
+"$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH (ssh) | keybox" ||
+  fail "Open Quickly does not list the access entry first: $(tail -1 "$log")"
+"$ui" palette-open >/dev/null
+# The key's binding was confirmed in step 6, so auto connects without
+# asking, with the one key. It runs before 7 and 8, since step 8 changes the
+# server's host key, which would then stop keybox hard.
+wait_log "$n" "logins step ready method=key"
+wait_state connected
+tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a bound login asked again"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+"$ui" sessions | grep -q "sessions count=6" || fail "expected a sixth session record"
+
 echo "== 7. an expected fingerprint that does not match"
 n=$(lines)
 s=$(server_lines)
@@ -435,27 +467,12 @@ sleep 1
 
 echo "== 9. session records and the log"
 records="$("$ui" sessions)"
-echo "$records" | grep -q "sessions count=5" || fail "expected 5 session records: $records"
+echo "$records" | grep -q "sessions count=6" || fail "expected 6 session records: $records"
 echo "$records" | grep -q "result=rejected" || fail "no rejected record"
 echo "$records" | grep -q "method=agent-key key=$alice_fp" || fail "no agent key record"
 echo "$records" | grep "^session" | grep -q "end=-" && fail "a session has no end"
 grep -qF -- "$pw" "$log" && fail "the password is in the bridge's log"
 dk logs "$name" >/dev/null 2>&1
-
-echo "== 10. Open Quickly offers the access entry"
-n=$(lines)
-"$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH (ssh) | keybox" ||
-  fail "Open Quickly does not list the access entry first: $(tail -1 "$log")"
-"$ui" palette-open >/dev/null
-# The key's binding was confirmed in step 6, so auto connects without
-# asking, with the one key.
-wait_log "$n" "logins step ready method=key"
-wait_state connected
-tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a bound login asked again"
-"$ui" ssh-type "exit" >/dev/null
-"$ui" ssh-key enter >/dev/null
-wait_state "ended:ended"
-"$ui" sessions | grep -q "sessions count=6" || fail "expected a sixth session record"
 
 echo "== 11. closing the workspace, the window and the app with a session open"
 n=$(lines)
@@ -546,6 +563,9 @@ wait_state idle
 # The automatic lock time: kept, and refused out of range.
 "$ui" settings-minutes 30 | grep -q "ok=true now=30" || fail "the automatic lock time was not set"
 "$ui" settings-minutes 241 | grep -q "ok=false now=30" || fail "241 minutes were accepted"
+# The stepper tells VoiceOver the minutes, not 0.
+"$ui" ax tree 30 | grep "id=settings.minutes.stepper" | grep -q 'value="30"' ||
+  fail "the automatic lock stepper does not report 30 minutes to accessibility"
 # Connect: unlock, confirm once, one attempt with the vault's password.
 n=$(lines)
 "$ui" ssh-reconnect >/dev/null
@@ -599,6 +619,17 @@ wait_state idle
 "$ui" settings-slots-state | grep -q "editing=admin" || fail "the sheet for the slot is not open"
 "$ui" snapshot settings-slot-sheet >/dev/null
 [ -z "$(server_auth "$s")" ] || fail "a login reached the server before the slot was set up"
+# Escape closes the sheet, and so does Cancel, with the app still running
+# (closing it crashed the app before).
+"$ui" settings-slot-escape | grep -q "settings slot escape sent" || fail "no sheet to send Escape to"
+sleep 1
+app_pid >/dev/null || fail "the app ended when Escape closed the slot's sheet"
+"$ui" settings-slots-state | grep -q "editing=-" || fail "Escape did not close the slot's sheet"
+"$ui" settings-slot-edit admin | grep -q "editing=admin" || fail "the slot's sheet did not open again"
+"$ui" ax press settings.slot.editor.cancel >/dev/null
+sleep 1
+app_pid >/dev/null || fail "the app ended when Cancel closed the slot's sheet"
+"$ui" settings-slots-state | grep -q "editing=-" || fail "Cancel did not close the slot's sheet"
 # Set up with alice's key, through the same call as the sheet's Save. A
 # user name with a space is refused, and nothing changes.
 "$ui" settings-slot-key admin "al ice" "$alice_fp" | grep -q "settings slot failed Invalid(check: .*badUser)" ||
@@ -608,6 +639,15 @@ wait_state idle
 "$ui" settings-slots-state | grep -q '\[admin status=setUp workspace=true login=user="alice" methods=key preferred=key' ||
   fail "Settings do not show the slot set up"
 "$ui" snapshot settings-slot-set >/dev/null
+# The sheet's own Save, with the login as it is: saved, closed, and the app
+# keeps running.
+n=$(lines)
+"$ui" settings-slot-edit admin | grep -q "editing=admin" || fail "the slot's sheet did not open"
+"$ui" ax press settings.slot.editor.save >/dev/null
+wait_log "$n" "settings slot saved slot=admin resource=-"
+sleep 1
+app_pid >/dev/null || fail "the app ended when Save closed the slot's sheet"
+"$ui" settings-slots-state | grep -q "editing=-" || fail "Save did not close the slot's sheet"
 # Connect: confirm once, one attempt with only alice's key.
 n=$(lines)
 "$ui" ssh-reconnect >/dev/null
@@ -642,5 +682,106 @@ wait_log "$n" "logins step picker reason=slot-not-mapped slot=admin"
 wait_state idle
 "$ui" settings-pane vaults >/dev/null
 "$ui" settings-close >/dev/null
+
+echo "== 16. emergency access"
+router="aaaaaaaa-0007-4000-8000-000000000001"
+"$ui" settings-map-kdbx kdbx:lab "$fixture" | grep -q "settings map ok" || fail "the vault was not set up again"
+# Auto never uses an emergency entry; the bar names the command that does.
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open spaces/bench/resources/emerbox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of emerbox?\""
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "logins step refused reason=emergency-never-automatic"
+wait_state stopped
+"$ui" ssh-state | grep -qF "Session › Log In As…" || fail "the refusal does not name Session › Log In As…: $("$ui" ssh-state)"
+"$ui" ssh-state | grep -qF "Log In As….." && fail "the refusal has a doubled full stop"
+"$ui" ax tree 14 | grep -q "id=ssh.logInAs" || fail "the bar does not offer Log In As…"
+"$ui" snapshot ssh-emergency-refused >/dev/null
+# Session › Log In As…: the picker on request; unlock, then the entry.
+n=$(lines)
+"$ui" ssh-tab-log-in-as >/dev/null
+wait_log "$n" "logins step picker reason=person-asked"
+wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+"$ui" logins-picker unlock:kdbx:lab >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" 'alert shown title="Unlock KeePassXC database “lab”"'
+"$ui" alert-field "$fixture_pw" >/dev/null
+n=$(lines)
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins unlocked"
+wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+"$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
+"$ui" alert-press 0 >/dev/null
+# The emergency screen first, then the one confirmation of the binding,
+# which shows the mark; the core asks for the screen again before the
+# attempt, since a confirmed binding is not a confirmed connection.
+wait_log "$n" "logins step confirm-emergency"
+wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
+"$ui" alert | grep -q "This login is for emergencies" || fail "the emergency screen does not say so"
+"$ui" alert | grep -qF "Account: ops" || fail "the emergency screen does not name the account"
+"$ui" snapshot ssh-emergency-screen >/dev/null
+n=$(lines)
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Use this login for emerbox?\""
+"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
+n=$(lines)
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=password delivers=true"
+wait_state connected
+wait_log "$n" "alert shown title=\"You used emergency access to emerbox\""
+"$ui" alert-press 0 >/dev/null
+auth="$(server_auth "$s")"
+[ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
+echo "$auth" | grep -q "Accepted password for ops" || fail "the emergency login did not log in: $auth"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000c8" | grep -q "emergency=true" ||
+  fail "the emergency use is not recorded as emergency=true: $("$ui" sessions)"
+# The same vault entry, under Emergency access in the picker of an ordinary
+# entry, opened with the entry's Log In As…: the emergency path as well.
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-log-in-as spaces/bench/resources/plainbox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of plainbox?\""
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "logins step picker reason=person-asked"
+wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
+"$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step confirm-emergency"
+wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
+n=$(lines)
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Use this login for plainbox?\""
+"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
+n=$(lines)
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=password delivers=true"
+wait_state connected
+wait_log "$n" "alert shown title=\"You used emergency access to plainbox\""
+"$ui" alert-press 0 >/dev/null
+[ "$(server_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $(server_auth "$s")"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000c9" | grep -q "emergency=true" ||
+  fail "the emergency row was recorded as an ordinary login: $("$ui" sessions)"
+# Never remembered: Log In As… again asks for the emergency screen again.
+n=$(lines)
+"$ui" ssh-tab-log-in-as >/dev/null
+wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
+"$ui" logins-picker "entry:$router" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
+"$ui" alert-press 1 >/dev/null
+wait_state idle
+"$ui" settings-remove kdbx:lab >/dev/null
+grep -qF -- "$fixture_pw" "$log" && fail "the vault's password is in the bridge's log"
 
 echo "PASS: SSH tab"

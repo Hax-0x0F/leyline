@@ -245,7 +245,11 @@ wait_screen "Remote working directory: /"
 since "$sshd" "$s" | grep -q "subsystem 'sftp'" || fail "the server saw no sftp subsystem"
 "$ui" ssh-type "bye" >/dev/null
 "$ui" ssh-key enter >/dev/null
+# A working SFTP session ends as a working session, not as ended before the
+# login: the outcome is kept once the login is accepted, although sftp's
+# output is dropped then.
 wait_state "ended:ended"
+"$ui" ssh-state | grep -q 'bar="Disconnected"' || fail "the bar does not say Disconnected: $("$ui" ssh-state)"
 "$ui" close-tab >/dev/null
 
 echo "== 2. SFTP, an expected fingerprint that does not match"

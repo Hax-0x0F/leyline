@@ -424,6 +424,10 @@ follow the new steps (the host key first, then the core's picker) and
 Logins pane, its sheet, the two-pane toolbar and the picker's offer to set
 up a slot (`ui-ssh.sh` step 15, added on 2026-12-03) have not run in a GUI
 session either; they were checked by reading the code and by `swift test`.
+The steps added later on 2026-12-03 have not run in a GUI session either:
+the slot sheet's Escape, Cancel and Save and the stepper's value in
+`ui-ssh.sh` steps 14 and 15, Log In As… and emergency access in its step 16,
+and the end of an SFTP session in the first step of `ui-terminal.sh`.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a
@@ -669,14 +673,17 @@ $S quit
   (each slot, its state, login and separate logins, and the slot whose
   sheet is open), `settings-slot-key <slot> <user> <fingerprint> [resource
   file]` and `settings-slot-entry <slot> <user> <vault> <id> <field>
-  [resource file]` (the sheet's Save) and `settings-slot-remove <slot>
-  [resource file]`. Logins pane identifiers: `settings.logins`,
+  [resource file]` (the sheet's Save; the answer comes once the slot is
+  saved, and the panes are read again after it) and `settings-slot-remove
+  <slot> [resource file]`; `settings-slot-edit <slot>` opens a slot's sheet
+  and `settings-slot-escape` sends Escape to the open sheet. Logins pane identifiers: `settings.logins`,
   `settings.slot.<slot>` with `.status`, `.edit`, `.remove` and `.separate`,
   `settings.slot.editor.*` and `settings.slots.notice`.
   Identifiers: `settings.window`, `settings.form`, `settings.workspace`,
   `settings.vault.<vault>` with `.status`, `.edit` and `.remove`,
   `settings.editor.*`, `settings.notice`, `settings.bw.path`,
-  `settings.bw.suggested`, `settings.bw.status` and `settings.minutes`.
+  `settings.bw.suggested`, `settings.bw.status`, `settings.minutes` and
+  `settings.minutes.stepper`.
 - **The SSH loop test,** `scripts/ui-ssh.sh`, starts a disposable OpenSSH
   server in Docker (prototype 5's image `leyline-p5-sshd:local`, built if it
   is missing, in a local Docker context, `orbstack` by default) that listens on
@@ -692,21 +699,30 @@ $S quit
   which leaves no OpenSSH process, connection folder or open record; an
   expected fingerprint that does not match; a changed host key, a hard stop
   with no attempt; the session records, and no password in the bridge's log;
-  Open Quickly opening the access entry, which connects with the bound key without asking; then, after relaunching with a
+  Open Quickly opening the access entry, which connects with the bound key without asking (run after the agent key and before
+  the fingerprint and host key steps, since the changed host key would stop it); then, after relaunching with a
   changed workspace, a changed port asked as a changed address, an expected
   fingerprint added after a confirmation, a hard stop; closing the
   workspace, closing the window and quitting with a session open, which ask
   first; and a login from a vault set up in Settings: the KDBX alias listed as
   not set up and the picker saying so, a relative path refused, the
   synthetic KDBX fixture mapped, the automatic lock time set and refused out
-  of range, the vault unlocked, the binding confirmed, one attempt with the
+  of range and the stepper reporting the minutes to accessibility, the vault unlocked, the binding confirmed, one attempt with the
   vault's password through the askpass helper, and removing the mapping,
   which drops the binding; and a personal login slot set up in Settings:
   listed as not set up, the picker's offer to set it up opening the Logins
-  pane's sheet, a user name with a space refused, alice's key saved for the
-  slot, the binding confirmed with one click and one attempt with only that
-  key, another key that drops the binding and asks again, and removing the
-  slot. It removes the
+  pane's sheet, Escape and Cancel closing the sheet with the app still
+  running, a user name with a space refused, alice's key saved for the
+  slot, the sheet's own Save closing it, the binding confirmed with one
+  click and one attempt with only that key, another key that drops the
+  binding and asks again, and removing the slot; and emergency access: an
+  emergency entry refused for auto with a text that names Session › Log In
+  As…, which opens the picker, the KDBX entry chosen after unlocking, the
+  emergency screen, the confirmation with the mark, one attempt, the
+  reminder and a record with `emergency=true`; then the same entry, listed
+  under Emergency access in the picker of an entry without a login (opened
+  with its Log In As…), which takes the emergency path too and is never
+  remembered. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
 - **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts
@@ -717,7 +733,8 @@ $S quit
   with `--no-external-apps`, so Screen Sharing is never started, and logins
   in memory, and checks:
   SFTP's first use with the host key, then the picker, one password attempt, the `sftp>`
-  prompt and the server's SFTP subsystem; an expected fingerprint that does
+  prompt and the server's SFTP subsystem, and its end recorded as a working
+  session (`ended`, the bar says Disconnected); an expected fingerprint that does
   not match, a hard stop with no attempt; Telnet's warning, where Cancel makes
   no connection; after Connect Anyway, a login typed by the person, the
   terminal type, an unknown option refused, the window size and a resize that

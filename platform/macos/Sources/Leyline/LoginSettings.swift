@@ -258,8 +258,10 @@ extension SettingsModel {
 
     /// Saves a slot's login, or a resource's own login, through the core:
     /// checked, then saved in the keychain at once. The sheet and the Debug
-    /// bridge both come here.
-    func applySlot(_ slot: String, resource: String?, _ login: SlotLoginValue) async -> Result<SlotSaved, SlotFailure> {
+    /// bridge both come here. `reload: false` leaves reading the slots
+    /// again to the caller, after it has answered.
+    func applySlot(_ slot: String, resource: String?, _ login: SlotLoginValue,
+                   reload: Bool = true) async -> Result<SlotSaved, SlotFailure> {
         guard let logins = await currentLogins() else { return .failure(.LocalState(message: "no logins")) }
         let result: Result<SlotSaved, SlotFailure> = await offMain {
             do {
@@ -275,7 +277,7 @@ extension SettingsModel {
             slotNotice = SlotSettingsText.saved(saved)
             DebugBridge.log("settings slot saved slot=\(slot) resource=\(resource ?? "-") changed=\(saved.changed) dropped=\(saved.droppedBindings) logins=\(saved.droppedLogins)")
         }
-        await reloadSlots()
+        if reload { await reloadSlots() }
         return result
     }
 
@@ -517,6 +519,7 @@ struct SlotEditorView: View {
                     Spacer()
                     Button(LT("Cancel"), role: .cancel) { model.slotEditing = nil }
                         .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("settings.slot.editor.cancel")
                     Button(LT("Save")) {
                         tried = true
                         Task { await model.saveSlot() }

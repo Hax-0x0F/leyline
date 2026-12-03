@@ -22,4 +22,24 @@ import Testing
             _ = try? KeychainLocalState().load(service: "leyline-test", account: "guard")
         }
     }
+
+    /// Quick unlock in a test run has no items and no Touch ID.
+    @MainActor @Test func quickUnlockInTestsHasNoKeychainOrTouchID() {
+        #expect(QuickUnlockHub.shared.support == .noTouchID)
+        #expect(QuickUnlockHub.shared.offer(String(repeating: "a", count: 64)) == .password)
+    }
+
+    /// The quick unlock item store stops a test before any `SecItem*` call.
+    @Test func theQuickUnlockKeychainStopsATest() async {
+        await #expect(processExitsWith: .failure) {
+            QuickUnlockKeychain().deleteAll()
+        }
+    }
+
+    /// So does Touch ID, before any LocalAuthentication call.
+    @Test func touchIDStopsATest() async {
+        await #expect(processExitsWith: .failure) {
+            _ = SystemBiometrics().availability()
+        }
+    }
 }

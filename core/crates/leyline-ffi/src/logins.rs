@@ -555,7 +555,6 @@ fn refused_code(reason: &RefusedReason) -> &'static str {
     match reason {
         RefusedReason::SudoOff => "sudo-off",
         RefusedReason::WebNotYet => "web-not-yet",
-        RefusedReason::SftpNotYet => "sftp-not-yet",
         RefusedReason::PlainTextTypedOnly => "plain-text-typed-only",
         RefusedReason::OpensOutsideLeyline => "opens-outside-leyline",
         RefusedReason::NoLogin => "no-login",

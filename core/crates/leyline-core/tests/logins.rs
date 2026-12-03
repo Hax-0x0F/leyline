@@ -888,15 +888,84 @@ fn all_callers() -> Vec<Caller> {
     callers
 }
 
+/// The key that the fixture's SFTP entry names.
+const SFTP_KEY: &str = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
 #[test]
-fn sftp_entry_refused_until_wired() {
-    let w = World::alice();
-    for caller in all_callers() {
-        assert_refused(
-            &w.next("srv-web", "files", caller),
-            &RefusedReason::SftpNotYet,
+fn sftp_follows_ssh_rules() {
+    // SFTP runs over SSH, so it gets exactly SSH's rules: a binding for its
+    // own protocol, confirmed once, then one attempt with the one key.
+    let workspace = support::workspace();
+    let local = support::alice(&workspace);
+    let mut w = World::with(workspace, &local, support::FakeAgent::of(&[SFTP_KEY]));
+    let first = w.next("srv-web", "files", connect());
+    let Next::Confirm { binding, .. } = &first else {
+        panic!("expected a confirmation, got {first:?}");
+    };
+    assert_eq!(binding.protocol, Protocol::Sftp);
+    assert_eq!(binding.method, LoginMethod::Key);
+    let next = w.next_confirmed("srv-web", "files", connect());
+    assert_eq!(ready(&next).login().mapping, Some(key(SFTP_KEY)));
+    w.attempt(next, AttemptResult::Accepted);
+    // Every other caller can use only what a person bound.
+    for caller in non_person_callers() {
+        let next = w.next("srv-web", "files", caller);
+        assert!(
+            matches!(next, Next::Ready(_) | Next::Refused(_)),
+            "{next:?}"
+        );
+        assert!(
+            !matches!(next, Next::Refused(RefusedReason::WebNotYet)),
+            "{next:?}"
         );
     }
+    // A key that is not in the agent opens the picker, as for SSH.
+    let w = World::alice();
+    assert_picker(
+        &w.next("srv-web", "files", connect()),
+        &PickerReason::KeyNotInAgent,
+    );
+}
+
+#[test]
+fn an_sftp_password_needs_a_confirmed_host_key() {
+    // As for SSH (decided on 2026-12-02): nothing is read before the host
+    // key is confirmed for this connection.
+    let mut w = World::bob();
+    let resource = w.resource("srv-web");
+    let mut target = target_of(&resource);
+    target.identity = TargetIdentity::NotVerifiable;
+    let c = ConnectionId(7);
+    w.chooser.type_password(
+        c,
+        "operator",
+        Sealed::from_vec(support::made_value()),
+        Instant::now(),
+    );
+    for login in [
+        UsableLogin::typed("operator"),
+        UsableLogin::picked("ops", password(vw(OPS)), LoginOrigin::Picker),
+    ] {
+        let next = w.next_to(
+            &resource,
+            "files",
+            &target,
+            pick(login, false),
+            Purpose::Login,
+            c,
+        );
+        assert_refused(&next, &RefusedReason::HostKeyNotConfirmed);
+    }
+    assert_eq!(w.vault.reads, 0);
+    let next = w.next_to(
+        &resource,
+        "files",
+        &target_of(&resource),
+        pick(UsableLogin::typed("operator"), false),
+        Purpose::Login,
+        c,
+    );
+    assert!(matches!(next, Next::Ready(_)), "{next:?}");
 }
 
 #[test]

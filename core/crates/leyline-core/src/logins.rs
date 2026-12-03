@@ -350,10 +350,6 @@ pub enum RefusedReason {
     SudoOff,
     /// Web logins wait for their own slices.
     WebNotYet,
-    /// SFTP logins wait until the SSH tab uses this chooser; they will
-    /// follow SSH's rules, including a password only after a confirmed host
-    /// key.
-    SftpNotYet,
     /// Telnet is plain text: the person types any login at the device, and
     /// no login ever comes from a vault.
     PlainTextTypedOnly,
@@ -575,15 +571,15 @@ impl LoginChooser {
         let Some(access) = resource.access.iter().find(|a| a.id == *access_id) else {
             return Next::Refused(RefusedReason::NoSuchAccess);
         };
-        // 1. Web and SFTP logins wait for their own slices; `mcp` has no
-        // login; Telnet is typed by the person, and VNC opens outside.
+        // 1. Web logins wait for their own slices; `mcp` has no login;
+        // Telnet is typed by the person, and VNC opens outside. SFTP runs
+        // over SSH and follows SSH's rules.
         match access.protocol {
             Protocol::Web => return Next::Refused(RefusedReason::WebNotYet),
-            Protocol::Sftp => return Next::Refused(RefusedReason::SftpNotYet),
             Protocol::Telnet => return Next::Refused(RefusedReason::PlainTextTypedOnly),
             Protocol::Vnc => return Next::Refused(RefusedReason::OpensOutsideLeyline),
             Protocol::Mcp => return Next::Refused(RefusedReason::NoLogin),
-            Protocol::Ssh | Protocol::Rdp | Protocol::Winbox => {}
+            Protocol::Ssh | Protocol::Sftp | Protocol::Rdp | Protocol::Winbox => {}
         }
         let key = AccessKey {
             resource: resource.id.clone(),
@@ -639,9 +635,10 @@ impl LoginChooser {
             return Next::Refused(RefusedReason::ProgramTakesNoPassword);
         }
 
-        // 8a. An SSH password goes only to a target whose host key was
-        // confirmed in this flow (decided on 2026-12-02). Nothing is read.
-        if access.protocol == Protocol::Ssh
+        // 8a. An SSH (or SFTP) password goes only to a target whose host
+        // key was confirmed in this flow (decided on 2026-12-02). Nothing is
+        // read.
+        if over_ssh(access.protocol)
             && login.method == LoginMethod::Password
             && !matches!(target.identity, TargetIdentity::SshHostKey { .. })
         {
@@ -782,8 +779,9 @@ impl LoginChooser {
                 Err(Box::new(picker(PickerReason::SuggestionUnknown, None)))
             }
             Resolved::NotSet => {
-                // Local defaults are for SSH, and only for a person.
-                if access.protocol != Protocol::Ssh || !person {
+                // Local defaults are for SSH (and SFTP over it), and only for
+                // a person.
+                if !over_ssh(access.protocol) || !person {
                     return Err(Box::new(picker(PickerReason::NothingToUse, None)));
                 }
                 if let Some(default) = local.resource_defaults.get(&resource.id) {
@@ -866,6 +864,11 @@ impl LoginChooser {
     fn has_typed(&self, _: ConnectionId, _: &str) -> bool {
         false
     }
+}
+
+/// SSH, and SFTP, which runs over SSH and follows its rules exactly.
+fn over_ssh(protocol: Protocol) -> bool {
+    matches!(protocol, Protocol::Ssh | Protocol::Sftp)
 }
 
 fn picker(reason: PickerReason, prefill_user: Option<String>) -> Next {

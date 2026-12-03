@@ -1,0 +1,104 @@
+# macOS: Web tab
+
+Part of [Leyline for macOS](../README.md).
+
+## Web tab
+
+Version 1 opens a resource's `web` access entry in a tab with WKWebView. The
+person types every login: nothing is filled in. It is built as the SSH tab
+was: provisional where [ADR 0008](../../../docs/adr/0008-sessions-and-routes.md)
+is proposed, and no routes.
+
+- **Opening** is the SSH tab's ([ADR 0020](../../../docs/adr/0020-main-window.md#opening-a-resource)):
+  double-click, Return, the context menu, **Session › Open Access** (⌘↩) and
+  Open Quickly. Opening an entry that has a tab goes to that tab.
+- **Two views of one device:** **Session › Open in New Tab** (⌥⌘↩) opens
+  another tab of the selected web tab's entry, or of the selected resource's.
+  Option with double-click or Return in the sidebar, the Option item in the
+  context menu, and Option-Return in Open Quickly do the same. The tabs share
+  the resource's store, so a sign-in, a confirmed certificate, an HTTP login
+  and the plain HTTP consent are not asked again. An SSH entry always goes to
+  its one tab. Several tab groups side by side are **not built yet**; the
+  tabs are in the one tab bar.
+- **The target** comes from the core (`web_target`): scheme, host, port and
+  path of the entry's URL. Shared data chooses nothing else. The core refuses
+  a URL with a user name or password, a host that is not a plain name or
+  address (an international name must use its `xn--` form), port 0, and a
+  **loopback host** (`127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::`, their IPv4-mapped
+  forms, `localhost` and its subdomains, also written as numbers such as
+  `127.1` or `2130706433`).
+- **Store:** each resource has its own persistent `WKWebsiteDataStore`, by an
+  identifier made from a digest of the workspace and the resource, apart from
+  the default store and from every other resource, also when two resources
+  have the same address. The space web store of [ADR 0021](../../../docs/adr/0021-google-sign-in-and-workspace.md)
+  is **not built**: `WebStoreIdentity` is its seam, where a resource that a
+  person confirmed locally for its space's store would get the space's
+  identifier. Nothing clears a store yet (no Sign out of space).
+- **Loopback** ([ADR 0008](../../../docs/adr/0008-sessions-and-routes.md#sessions),
+  layer 2): every web tab gets a WebKit content rule
+  (`WebLoopbackRule`) that blocks every load of the same loopback hosts, by
+  any scheme and from the page, a frame, a script, an image, a form or a
+  WebSocket. A tab that cannot compile the rule loads nothing. The page also
+  cannot move the tab to a loopback address: the tab says that it was
+  blocked.
+- **Only the resource's origin:** the top-level page stays at the entry's
+  origin, or the same host over HTTPS on port 443 when the entry is plain
+  HTTP. Any other navigation is stopped and the tab says so; frames may show
+  other origins. A link that opens a new window opens in this tab when it is
+  the resource's origin. Downloads are refused, with a message. The page's
+  alerts, confirmations and prompts are sheets that name its origin, and
+  uploading a chosen file works.
+- **Certificates:** the system's trust comes first, so a certificate that the
+  system trusts for the host is accepted, also after a renewal with a new key.
+  One that it does not trust (a private CA or self-signed) needs the person to
+  confirm the SHA-256 of its key (`sha256/…`, the form of `identity.tls_spki`),
+  for this access entry, host and port only. **A changed key that the system
+  does not trust is a hard stop with no override.** Expected keys in the
+  workspace are compared on every connection, also for a certificate that
+  the system trusts; a match never grants trust by itself. Every other host
+  and port keeps the system's checks. The app has
+  `NSAllowsArbitraryLoadsInWebContent` (prototype 4: without it WebKit
+  refuses a certificate that the tab accepted, and plain HTTP), which
+  applies to web views only. WebKit reuses an open connection, so a changed
+  certificate is seen on the next connection (prototype 4, T2 and T5).
+- **Plain HTTP** and emergency access: the tab shows a warning, and nothing
+  loads until the person clicks **Open Anyway** (or **Open**). It asks again
+  each time the entry opens, except in a new tab beside an open one where the
+  person already agreed. The bar shows an open lock.
+- **HTTP authentication** (Basic, Digest): a native sheet names the server's
+  origin, shows its realm as the server's own text, and warns when the login
+  is sent without encryption. The login goes to WebKit with persistence
+  `.none` and is kept in memory, per protection space, while a tab of the
+  resource is open; it is gone when the last one closes. Only the resource's
+  own origins get it. A rejected login asks again. Client certificates, NTLM
+  and Kerberos are refused.
+- **The bar:** Back, Forward, Reload or Stop, a lock that says how the
+  server's identity was checked, and the address, read-only and selectable.
+  **Session** has Back (⌘[), Forward (⌘]) and Stop Loading (⌘.), and ⌘R is
+  **Reload Page** in a web tab. The standard Edit menu makes ⌘V and the other
+  editing keys work in pages (prototype 4's finding).
+- **Local network:** macOS asks once whether Leyline may reach devices on the
+  local network (`NSLocalNetworkUsageDescription`, in English and Polish).
+  Until it is allowed, a panel cannot be reached. An ad hoc signature changes
+  with each build, so a newly built Debug app can be asked again.
+- Strings are in their own catalogue,
+  [Web.xcstrings](../Sources/Leyline/Resources/Web.xcstrings).
+
+### Provisional until ADR 0008 is accepted
+
+Confirmed certificate keys are kept in
+`~/Library/Application Support/<bundle id>/web/certificates`, one line per
+key under a digest of the workspace, resource, access entry, host and port,
+so the file holds no names or addresses (ADR 0004 puts local state in the
+keychain, which is not built yet). An entry with a route, or one whose route
+cannot be known, is refused before any connection. Website data is in
+`~/Library/WebKit/<bundle id>/WebsiteDataStore/<store id>/`.
+
+### Not tested yet
+
+Opening from Open Quickly with Option-Return and from the sidebar with
+Option (the menu command is tested), a certificate that the system trusts
+(the lab has no CA that the system trusts), a private CA whose certificate
+changes but keeps its key, Digest authentication, the page's alerts, uploads,
+a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and
+Intel Macs.

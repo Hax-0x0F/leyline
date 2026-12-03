@@ -1,0 +1,235 @@
+# macOS: SSH tab
+
+Part of [Leyline for macOS](../README.md).
+
+## SSH tab
+
+Version 1 opens a resource's `ssh` access entry in a terminal tab, and
+`sftp` and `telnet` entries in the same tab ([below](#sftp-telnet-and-vnc)).
+Web entries open in a [web tab](web-tab.md#web-tab), and `vnc` entries in macOS Screen
+Sharing. RDP, WinBox and connector entries are listed but do not open yet.
+
+- **Opening** follows [ADR 0020](../../../docs/adr/0020-main-window.md#opening-a-resource):
+  a single click or the arrow keys only select. Double-click or Return opens
+  the only access entry; with several, a menu lists them with the last one
+  used on this computer preselected (kept in the app's local preferences,
+  never in the workspace). The context menu, **Session › Open Access** (⌘↩)
+  and Open Quickly offer each entry directly.
+- **Login:** chosen by the core after the host key is confirmed
+  ([below](#logins-from-vaults)): auto, the picker or manual entry. OpenSSH
+  runs with the options of [prototype 5](../../../prototypes/05-logins/README.md),
+  so exactly one key or one password is tried: no config file, one
+  authentication method, one password prompt, only the chosen public key with
+  `IdentitiesOnly`, and no agent or X11 forwarding.
+- **The connection** is the system's OpenSSH client (`/usr/bin/ssh`) in a
+  pseudo-terminal, started by the shell, never by the core
+  ([ADR 0001](../../../docs/adr/0001-rust-core-native-ui.md)). Its `HOME` is a
+  private folder for the connection, so the person's `~/.ssh` is not read.
+  The core only checks the entry and gives its host, port and login
+  (`ssh_target`). No secret goes into arguments, the environment, logs or the
+  workspace.
+- **The terminal** is libghostty-vt with Leyline's own drawing in AppKit
+  ([ADR 0008](../../../docs/adr/0008-sessions-and-routes.md#terminal), the part
+  that is decided), as [prototype 16](../../../prototypes/16-terminal/README.md)
+  proved it: output is parsed off the main thread, in 4 KiB pieces; the view
+  is an accessibility text area that VoiceOver reads; input methods and dead
+  keys go through `NSTextInputClient`; the size follows the window. Programs
+  cannot read or set the clipboard (OSC 52), and no key is logged. The build
+  leaves out Kitty graphics, so the library has no file or shared memory
+  calls.
+- **The tab** shows the state (connecting, checking the host key, connected,
+  ended, failed or stopped) with a symbol and words, the account and address,
+  **Disconnect** (⇧⌘D) and **Reconnect…** (⌘R). Reconnecting asks for the
+  login again, but not for a host key that is already confirmed.
+- **Log In As…** (*Wybierz logowanie…*, no shortcut) connects with the
+  picker opened on request (`log_in_as`) instead of letting auto choose:
+  **Session › Log In As…** for the selected tab, a button in the tab's bar
+  beside Connect, Reconnect and Log In Again, and the resource's context
+  menu after its entries (one item, or one per SSH and SFTP entry, named).
+  It is the way to use an emergency access entry, which auto refuses with a
+  text that names this command. Telnet has none: Leyline gives it no login.
+- **Session records:** start, end, resource, access entry, account, method,
+  the key's fingerprint and the outcome; never the content or a secret. The
+  core has no local log yet, so they are kept in memory for this run
+  (`SessionLog`, the seam for the core's log).
+- **Ending sessions:** closing a tab, closing its workspace, closing the
+  window and quitting ask first while a session runs. A closed tab's OpenSSH
+  gets a hang-up, and is killed if it has not ended after 3 s; it is reaped,
+  its pseudo-terminal closed, its connection folder in `$TMPDIR` removed and
+  its record ended, also after the tab is gone. On quit the folders are
+  removed at once.
+
+### Logins from vaults
+
+The shell follows the core's `Logins` ([FFI: Logins](../../../core/crates/leyline-ffi/README.md#logins),
+[ADR 0004](../../../docs/adr/0004-secrets.md)) for SSH and SFTP, with the same
+rules for both. The core decides every step; the shell only shows them.
+
+- **Opened per workspace** when it opens, off the main thread (`LoginsHub`), with the Keychain as the store of local state (one generic password item per location, named by the core; no secret values), the vault helper and `bw` paths, and the automatic lock time from the local preference `LeylineAutoLockMinutes` (1 to 240, 15 by default) and the `bw` path from `LeylineBwProgram`, both set in [Settings](#settings). Every vault starts locked. A note saved later reads the workspace again, but its logins stay those of the load, so unlocked vaults stay unlocked; closing the workspace locks them. If logins cannot be opened (no workspace id, local state that cannot be read), the earlier manual form is offered, which needs no secret from Leyline.
+- **Locking:** every vault locks and typed passwords are cleared when the screen locks, the Mac sleeps, the person logs out or Leyline quits; `tick` runs every minute for the automatic lock. Open sessions continue.
+- **Host key first:** the tab reads and confirms the host key (known, or confirmed on first use), then reports it with `host_key_confirmed` for this connection, address and port. Only then can a password go: before it the core refuses (`host-key-not-confirmed`). A changed or unexpected key stops before any login, as before.
+- **Vaults** are set up in [Settings](#settings): until a vault alias is mapped on this computer, a login that names it opens the picker with the reason, and nothing is read or sent.
+- **Personal logins** are set up in [Settings](#settings) too: an entry that names a personal login slot that is not set up opens the picker, which offers to set it up; nothing is sent.
+- **Steps:** `Confirm` is one screen and one click (account, method, what it uses, address, port and access entry); emergency access has its own screen, with Cancel as the default; a locked vault asks for its password in a secure field, handed to the core as bytes and emptied at once (best effort); the picker (**Log In As…**, *Wybierz logowanie…*) searches the unlocked vaults, lists emergency accounts apart and never remembers them (a vault entry listed under Emergency access takes the emergency path wherever it is chosen: the core decides, not the shell); sizes its labels to the language, offers the agent's keys, unlocking a locked vault, and manual entry: a password typed here, or typed in the terminal at OpenSSH's prompt as before. A vault entry is used with its own user name only. After a rejected login the picker also offers **Try the Same Login Again**. Every refusal and picker reason has EN and PL text (`Logins.xcstrings`).
+- **Delivery:** a vault password, or one typed in Leyline, goes to `ssh` only through the askpass helper: `hand_password` returns a socket path, and the tab starts OpenSSH with `SSH_ASKPASS` naming `Contents/Helpers/leyline-askpass`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`. Swift never sees the value. A key is the one key from the agent, as before. A password typed at OpenSSH's prompt stays there.
+- **Results:** the login seen as accepted, or OpenSSH's end, is recorded with `finish_attempt`: a rejection stops the entry (the next Connect opens the picker), and emergency access that worked shows the reminder that rules may require changing the password. The session record notes `delivered-password` for a handed password.
+- **Telnet and VNC** never get a login from a vault; web logins are not filled yet.
+
+`scripts/logins-e2e.sh` checks this without the app, against prototype 5's
+sshd in Docker (OrbStack by default): the FFI, the real vault helper on the
+synthetic KDBX fixture, `leyline-askpass` and the system's OpenSSH with the
+tab's arguments and environment. It checks that no password goes before a
+confirmed host key, that the vault password logs in with exactly one
+attempt in the server's log, that a wrong one fails once and stops the
+entry, and that a changed host key stops with no attempt
+(`Tests/LeylineKitTests/LoginsEndToEndTests.swift`, skipped without the
+script). It prints `PASS: logins from a vault, end to end`.
+
+It also starts with nothing mapped, maps the KDBX fixture through the calls
+that the Settings window uses (`set_vault_mapping`), logs in with one
+attempt, and checks that moving the vault locks it and asks again before
+anything is read. A third run has a workspace that asks for a personal
+login (`account: personal`, slot `admin`): the picker names the slot, a
+login written through `set_login_slot` (user `ops` and the fixture's entry)
+is saved in the store at once and logs in with one attempt, and another user
+name for the slot drops the binding.
+
+A Debug launch with `--logins-state <file>` uses a store in memory seeded
+with a synthetic local state (`leyline.local/1`) instead of the Keychain,
+for checking the screens with synthetic vaults. A path to no file gives an
+empty store; every loop test (`ui-ssh.sh`, `ui-terminal.sh`, `ui-notes.sh`
+and `ui-web.sh`) uses that, so none touches the person's Keychain.
+
+**The Swift tests never use the real Keychain.** `LoginsHub.keychain` is
+the store for every workspace opened from then on. In a test run (the
+process has loaded XCTest or Swift Testing, `TestRun.isActive`, Debug only)
+it is an empty store in memory, and a test may set another before it opens a
+workspace. Creating `KeychainLocalState` in a test run stops the run at once
+with a message, before any call to the Keychain, and
+`Tests/LeylineTests/KeychainGuardTests.swift` checks this. So no test reads
+or writes the person's login keychain, and the tests also run for an account
+that has no keychain, where a Keychain search never returns.
+
+### Settings
+
+**Leyline › Settings…** (⌘,) opens the standard settings window with two
+panes, **Vaults** and **Logins**, in a toolbar that marks the active pane. The
+window is titled for its pane, the last pane comes back, and minimise and
+zoom are off (HIG, *Settings*, local copy release 2026-09-27: "title the
+window for its pane, or *App Name Settings* with one pane; restore the last
+pane"). ADR 0004 already puts the automatic lock in "a vaults pane", so
+personal logins have a pane of their own instead of another section of a
+long form; ADR 0020 says nothing about settings. Each pane is SwiftUI in an
+AppKit window (`NSTabViewController` with the toolbar style), and every
+call to the core runs off the main thread. Everything here is local to this
+computer, never shared data
+([ADR 0004](../../../docs/adr/0004-secrets.md#the-automatic-lock-setting)).
+
+The **Vaults** pane:
+
+- **Vaults:** for the open workspace (a menu chooses one when several are open), every vault that its secret references or the person's own logins name, and every vault mapped here (`vault_settings`). Each row says which vault it is, where it is on this computer (database and key file, or server, account and CA file), and whether it is *not set up*, *set up, locked* or *set up, unlocked*, as text with a symbol. **Set Up…** and **Change…** open a sheet: a KDBX database file and an optional key file, chosen with an open panel and kept exactly as chosen; or a Vaultwarden server (`https://`), account (e-mail address) and an optional certificate authority file for a self-signed server. The core checks each field as it is typed (`check_vault_mapping`), and **Save** stays off while it refuses one, with the reason as text. Saving goes to the core (`set_vault_mapping`), which saves it in the Keychain at once, drops the vault's bindings, so each use asks again, and locks the vault; the pane says how many bindings went. **Remove…** asks first, then does the same (`remove_vault_mapping`). The workspace is never changed.
+- **The bw program:** its path, typed or chosen, with Homebrew's `/opt/homebrew/bin/bw` offered with one click. The vault helper checks it (`bw_program_version`): the pane shows its version, or the refusal as text, such as a file that other users can change. Every open workspace's logins use it for their next Vaultwarden unlock (`set_bw_program`).
+- **Automatic lock** ([glossary](../../../docs/glossary.md#automatic-lock)): "Lock vaults after [15] minutes without use" (the PL text is in `Settings.xcstrings`), 1 to 240, with a stepper whose accessibility value is the minutes; another value is refused as text. It keeps the local preference that `LoginsHub` reads and calls `set_auto_lock_minutes` on every open workspace's logins at once. The note says that screen lock, logout and sleep always lock.
+- **Quick unlock** is decided ([ADR 0004](../../../docs/adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)) but not built, so the pane has no control for it.
+
+The **Logins** pane (*Logowania*) holds the person's own logins for the
+workspace's personal login slots (glossary: *Slot*, *Miejsce logowania*;
+[FFI: Logins](../../../core/crates/leyline-ffi/README.md#logins),
+[core: Personal login slots](../../../core/docs/local-state.md#personal-login-slots)):
+
+- **The list** (`login_slots`): every slot that the workspace's access entries name, inherited ones too, and every slot set up here. Each row says its name; *not set up on this computer*, *set up*, or *set up, without* a method that the workspace asks for, as text with a symbol; the user name and what each method uses (a vault entry by its vault and id, a key by its fingerprint, never a value); the preferred method; the resources that use it; and whether an emergency access entry uses it.
+- **Set Up… / Change…** opens a sheet: the user name, a vault entry chosen from the unlocked vaults' entries (the picker's search, `picker_search`, metadata only; a locked vault can be unlocked from the sheet), an SSH key chosen from the agent's keys by its fingerprint, and a preferred method among those chosen. The core checks it as it is chosen (`check_slot_login`), and **Save** stays off while it refuses it, with the reason as text. Saving goes to the core (`set_login_slot`), which saves it in the Keychain at once and drops each binding, remembered choice and default that the slot no longer gives; the pane says how many. Certificates and tickets are shown and kept, never edited here, since they stay off until their tests pass. **Remove…** asks first (`remove_login_slot`); emergency limits stay.
+- **A resource's own login** ([glossary](../../../docs/glossary.md#separate-login)): **Separate Login for a Resource** lists the resources that use the slot; the same sheet then sets a whole other login for that resource, which replaces the slot there and is never combined with it (`set_separate_login`). It is shown under the slot, with **Change…** and **Remove…**. It is reached from Settings only: a command in every resource's menu would be noise for a rare need, and the picker already leads to the slot.
+- **From the picker:** when a login ends in `slot-not-mapped`, the picker names the slot and offers **Set Up Your Login for “admin”…** (*Skonfiguruj swoje logowanie dla „admin”…*). It sends nothing, ends this login, and opens the Logins pane with the slot's sheet; the person connects again after saving.
+- **`sudo`:** the core's local state can already hold a vault item for `sudo` in a slot (`LoginSlot.sudo`), and every change here keeps it, but no screen sets it and no `sudo` password is ever sent: the shortcut stays off ([ADR 0004](../../../docs/adr/0004-secrets.md#sudo)).
+
+The strings are in `Settings.xcstrings` (EN and PL). `VaultSettingsRules`
+and `SlotSettingsRules` (LeylineKit) hold the rules that the tests check:
+minutes, paths, what each state shows, and how a slot's login is built from
+what was chosen; the core holds every rule about a mapping and a slot.
+
+### Provisional until ADR 0008 is accepted
+
+[ADR 0008](../../../docs/adr/0008-sessions-and-routes.md) is proposed, so these
+are the safe behaviour of version 1, not its rules. They are marked
+*provisional* in the code.
+
+- **Host keys:** Leyline keeps its own known_hosts in
+  `~/Library/Application Support/<bundle id>/ssh/`, never the person's
+  `~/.ssh/known_hosts`. Each key is stored under a digest of the workspace,
+  resource, access entry, host and port (`HostKeyAlias`), so the file holds no
+  names or addresses and the same address in two places never shares trust.
+  Before the first connection Leyline reads the server's key and shows its
+  fingerprint in a confirmation; OpenSSH then runs with
+  `StrictHostKeyChecking=yes` and only that key. **A changed key is a hard
+  stop with no override** in this version, and nothing is sent. If the
+  workspace lists expected fingerprints, they are checked on **every**
+  connection: a key that is not one of them is a hard stop, also when a
+  person confirmed it earlier (the team may have added the real key since). A
+  match never grants trust by itself.
+- **No answer is not a changed key:** when the device does not answer or
+  offers no key (it is off, the VPN is down, the scan times out after 10 s),
+  the tab says that it cannot be reached and **Reconnect…** works again.
+- **A changed address is not a first connection:** the store also notes a
+  digest of the access entry alone. When its host or port changed since a key
+  was confirmed, the question says that the address changed, as a critical
+  alert, instead of asking as for a new entry.
+- **SSH agent:** an agent whose socket path contains a space, a quote, `%` or
+  `~` cannot be passed to OpenSSH safely, so the login form says so and offers
+  only a password, before any host key is read.
+- **Routes:** an access entry with a route, or a route that cannot be known,
+  is refused with "routes are not available yet" before any connection. Route
+  selection and route checks wait for ADR 0008.
+
+### SFTP, Telnet and VNC
+
+Added to the manual MVP on 2026-12-02 ([ADR 0002](../../../docs/adr/0002-product-scope.md#changed-on-2026-12-02)),
+each in a small form. The core gives each entry's host and port (`ssh_target`
+with a `kind`, and `vnc_target`); routes are refused as for SSH.
+
+- **SFTP** runs the system's `/usr/bin/sftp` in the terminal tab, with
+  `-S /usr/bin/ssh` and exactly the SSH tab's options: the same logins from vaults,
+  host key confirmation, Leyline's own known_hosts, expected fingerprints on
+  every connection, a changed key as a hard stop, and one login attempt.
+  `sftp` has no log option, so OpenSSH's messages stay at `ERROR` and reach
+  the terminal; the bar reads its words from what was shown before the login
+  was accepted (at most 64 KiB, then nothing more is kept). Those words only
+  label the state: the host key check and the one attempt do not depend on
+  them. A graphical file browser waits for phase 6.
+- **Telnet** uses a small client of Leyline's own, because macOS has none:
+  the protocol (option negotiation, RFC 854, 855 and 1143) is in the core
+  (`TelnetClient`), and the shell opens the TCP connection with
+  Network.framework (`TelnetChannel`). It agrees to echo, suppress go-ahead
+  and binary, sends the window size (NAWS) and terminal type, and refuses
+  every other option; a too long subnegotiation is dropped. **It is plain
+  text:** before each connection a warning asks, with Cancel as the default,
+  and the bar stays orange while connected. The person types every login at
+  the device's prompt; nothing is filled in, stored or logged, and a
+  workspace cannot give a Telnet entry a secret.
+- **VNC** opens in macOS Screen Sharing through a `vnc://host:port` link,
+  **outside Leyline and for a person only**, after a question that says so.
+  The link holds no user name or password: Screen Sharing asks for them. The
+  session record notes only that it was opened outside Leyline.
+
+### Not tested yet
+
+**Logins from vaults and the Settings window have not been checked in a GUI
+session** (none was available on 2026-12-03): every screen of the flow and
+of Settings, VoiceOver, the keyboard, Polish text, light and dark appearance,
+Increase Contrast, and the open panel. `ui-ssh.sh` and `ui-terminal.sh`
+follow the new steps (the host key first, then the core's picker) and
+`ui-ssh.sh` sets up a vault in Settings, but neither has run since. The
+Logins pane, its sheet, the two-pane toolbar and the picker's offer to set
+up a slot (`ui-ssh.sh` step 15, added on 2026-12-03) have not run in a GUI
+session either; they were checked by reading the code and by `swift test`.
+The steps added later on 2026-12-03 have not run in a GUI session either:
+the slot sheet's Escape, Cancel and Save and the stepper's value in
+`ui-ssh.sh` steps 14 and 15, Log In As… and emergency access in its step 16,
+and the end of an SFTP session in the first step of `ui-terminal.sh`.
+Manual terminal checks (input method candidates, dead keys, VoiceOver
+reading, two displays, `fs_usage` for files the library touches), the access
+menu with several entries driven by the UI loop (NSMenu tracking), closing a
+workspace or quitting with several sessions open (one is tested), and Intel
+Macs. For SFTP, Telnet and VNC: a real Telnet device (only the synthetic
+server is tested), Screen Sharing itself (the loop test checks the link, not
+the app), and file transfers with `get` and `put`.

@@ -276,7 +276,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 - **PL:** Klucz hosta (decided). It is the usual translation in SSH documentation, chosen on 2026-12-02. *Klucz serwera* was not chosen.
 - **Is:** the public key with which an SSH server identifies itself. Before any login is sent, Leyline compares it with the key that a person confirmed and, on every connection, with the keys that the workspace expects.
 - **Is not:** the key that a person logs in with, or a secret.
-- **ADR:** [0008](adr/0008-sessions-and-routes.md) (proposed); the SSH tab's provisional rules are in the [macOS shell's README](../platform/macos/README.md#ssh-tab)
+- **ADR:** [0008](adr/0008-sessions-and-routes.md) (proposed); the SSH tab's provisional rules are in the [macOS shell's README](../platform/macos/docs/ssh-tab.md#ssh-tab)
 
 ### Fingerprint
 

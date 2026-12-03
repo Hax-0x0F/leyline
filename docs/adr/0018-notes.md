@@ -40,7 +40,7 @@ fields Leyline is missing.
 
 ## Decided on 2026-12-02
 
-Built on 2026-12-02 in the core and the macOS shell ([core: Moving a note to the Trash](../../core/docs/writing-notes.md#moving-a-note-to-the-trash), [Drafts](../../core/docs/writing-notes.md#drafts), [macOS shell](../../platform/macos/README.md#editing-notes)). The GNOME and KDE shells do not exist yet.
+Built on 2026-12-02 in the core and the macOS shell ([core: Moving a note to the Trash](../../core/docs/writing-notes.md#moving-a-note-to-the-trash), [Drafts](../../core/docs/writing-notes.md#drafts), [macOS shell](../../platform/macos/docs/editing-notes.md#editing-notes)). The GNOME and KDE shells do not exist yet.
 
 As built: a note counts as moved to the Trash only if the file that was checked left the workspace folder, so a note renamed by another program at that moment (a sync tool's conflict copy, say) is reported as not moved. The report warns that the Trash may hold another file. A recovered draft that has no version to start from is saved as a new note, so a note at its path again is never replaced without a choice. The move itself is by path, as the platform's Trash API requires; the core's README lists what this leaves open.
 

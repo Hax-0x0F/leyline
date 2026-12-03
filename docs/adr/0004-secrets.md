@@ -256,7 +256,7 @@ here is built yet.
 - **The `bw` program** is a path in Leyline's settings, with the Homebrew path suggested. Leyline keeps no hash of it, so updates need no action. Leyline refuses a `bw` file, or a folder on its path, that other users can write, and shows the `bw` version in the settings.
 - **One helper process for each vault, alive while the vault is unlocked.** The KDBX helper keeps the opened database; the `bw` helper keeps the session key. A helper gives the core only metadata (titles, user names, ids and field names, never values), and delivers a value only to its approved target. **The core never holds a vault's password after unlocking.** Locking ends the helper, and its memory goes with it. keepass-rs is used at one exact version, and its known risks are documented. (This replaces an earlier decision of the same day, that the KDBX helper ends after each read.)
 - **Locking:** vaults lock after a time without a vault read, when the screen locks or the person logs out, when the computer sleeps, and when a person locks them. Locking ends each vault's helper. Open sessions continue. Changed on 2026-12-02: the idle time is a local app setting of 1 to 240 minutes, 15 by default, never shared data; screen lock, logout and sleep always lock, and no setting turns that off.
-- **Quick unlock is a direction, not a design:** unlocking with Touch ID on macOS and with a fingerprint (fprintd) on Linux, with a key kept in the Keychain or Secret Service behind biometrics. It needs its own design and tests, and support on Linux must be checked first. Until then, unlocking takes the password the person types; quick unlock would give the same unlock step a password from the system keychain.
+- **Quick unlock:** a design for macOS is [proposed on 2026-12-03](#proposed-on-2026-12-03-quick-unlock-on-macos) and waits for the maintainer. Until it is accepted and built, unlocking takes the password the person types.
 - **After a rejected login, the stop is kept on this computer.** After a restart, nothing tries again by itself: not a reconnect, a background read, a connector or Claude. A person's click is a new attempt, and clears the stop.
 - **Emergency access with a personal login:** Leyline remembers both the slot name and the vault item it pointed to. If either matches, the limits stay. An emergency account is recognised for its resource only, as [Emergency access](#emergency-access) says.
 - **Local state,** such as choices, bindings and emergency marks, is stored in the platform's keychain: the Keychain on macOS, and Secret Service or KWallet on Linux. It is never a plain file. It holds no secret values.
@@ -276,6 +276,98 @@ them.
 - **A password reaches an SSH target only after its host key was confirmed in the same flow.** The core refuses an SSH password, from a vault or typed, when the target's identity is not a confirmed host key, before anything is read. The shell reports a confirmed host key for one connection, address and port (known to this person, or confirmed on first use), and only that report gives the target an identity, so a host key cannot be passed along without the confirmation. A key, certificate or ticket sends no password, and keeps its own rules.
 - **The picker never combines a user name from one account with a password from another item.** A vault item chosen in the picker is used with its own user name; a remembered choice of one, too. An item with another user name or with none opens the picker again. A person who wants another combination types it in manual entry.
 - **The `bw` program check** also refuses a file or folder whose access control list lets other users write it (on macOS; on Linux the mode bits already show a POSIX ACL's mask), and checks the interpreter that `bw` runs with (`node`, from its `#!` line, or the one `env` finds in `bw`'s own `PATH`) in the same way as `bw` itself. The JavaScript files that `bw` loads are not checked.
+
+## Proposed on 2026-12-03: quick unlock on macOS
+
+**A proposal that waits for the maintainer. It is not a decision, and nothing
+here is built.** It is meant for phase 3's first useful macOS app. Quick unlock
+gives the existing unlock step the vault's password from the Keychain, after
+Touch ID, instead of from the keyboard. Everything else about unlocking and
+locking stays as decided above.
+
+### What is kept, and where
+
+- **The vault's password itself**, exactly as the person typed it: the KDBX password or the `bw` master password. Not a key derived from it, which keepass-rs would have to accept and nobody has checked. A KDBX key file is still read from its path. A database that needs a hardware key (challenge-response) gets no quick unlock.
+- **Never the `bw` session key.** With a copy of `bw`'s folder it opens the vault after a lock ([Vaultwarden](#vaultwarden)), so keeping it would make locking pointless. Quick unlock covers `bw unlock` only. When `bw` needs `login`, for example with two-step login or after a logout, the person types the password.
+- **One Keychain item for each vault**, separate from local state, which holds no secret values. It is found by the vault's local mapping (the KDBX file, or the `bw` server and account), never by an alias from shared data, so a pull cannot choose which item is read. Remapping the alias deletes the item.
+- **Who reads it:** only the shell, after a person's click on **Unlock with Touch ID**. The shell passes the password to the core as it passes a typed one, as a delivery for that vault's unlock target. The helper path does not change, and **the core still holds no vault password after unlocking.** A reconnect, a background read, a connector or Claude never starts quick unlock, and Leyline never shows the Touch ID prompt by itself.
+- **The item's attributes:** the data protection keychain (`kSecUseDataProtectionKeychain`), `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`, `kSecAttrSynchronizable` false, and an access control of **`.biometryCurrentSet` only**, with no `.devicePasscode`, `.userPresence` or `.companion`.
+- **Why `.biometryCurrentSet`:** Apple says the item "is invalidated if fingers are added or removed", while with `.biometryAny` it "is still accessible ... if fingers are added or removed". With `.biometryAny` or a password fallback, anyone who knows the Mac's login password could add their own finger, or type that password, and get the vault password. After a change of fingers the item no longer works: Leyline deletes it, says why, turns quick unlock off for that vault and asks for the password. After that unlock it offers to turn it on again, with the fingers enrolled then.
+
+### When the password is required
+
+- **The first unlock after each start of the app.** At start, Leyline deletes any quick unlock items left behind, for example by a crash. An item is therefore written only after a typed unlock in the same run, and lives until the app quits. This keeps the glossary's rule that quick unlock never skips the password the first time.
+- **24 hours after the last typed unlock** of that vault, fixed, not a setting. No limit on the number of quick unlocks: it adds nothing to the time limit.
+- **When the stored password is rejected**, for example because the KDBX password or key changed, a reloaded file has another key, or the `bw` master password changed: one attempt, then Leyline deletes the item and asks for the password. It never tries the stored password again.
+- **When Touch ID is not available now**, such as a Mac without it or a closed lid without a Touch ID keyboard: the password field is shown, and the item stays.
+- KDBX and `bw` follow the same rules. The only difference is `login`, above.
+
+### After each kind of lock
+
+The lock rules above stay: screen lock, logout and sleep always lock, and the
+idle time is 1 to 240 minutes, 15 by default.
+
+| Lock | Next unlock |
+|---|---|
+| Idle time, a person's **Lock**, screen lock, sleep | Quick unlock is offered, within the 24 hours |
+| Logout, quitting the app, a crash | The password: the app starts again and deletes the items |
+| Fingers changed | The password: the item is deleted |
+
+### Turning it on and off
+
+- **Off by default**, for each vault, as a local setting on this computer, never in shared data.
+- **On:** the person turns it on for one vault, sees which threats it adds (below), and confirms with Touch ID. The item is written at that vault's next typed unlock, because the core keeps no password after unlocking and never asks a helper for one.
+- **Off:** turning it off, removing the vault, or remapping its alias deletes the item.
+- **Another Mac or a restored backup:** the item never syncs and never migrates. Apple says such items "never migrate to a new device", and that "disabling the device passcode" deletes them; what that means on a Mac is not tested. Since items also die with the app, a restore never brings back a working quick unlock.
+
+### Threats
+
+What it adds:
+
+- **Someone at the person's awake, logged-in Mac with an enrolled finger**, or at a locked Mac that itself unlocks with Touch ID, can unlock every vault that has quick unlock on, within its 24 hours. This includes another person whose finger is enrolled on a shared Mac, and the person's own finger under pressure. Turning it on says so.
+- **A second copy of the vault password**, in the Keychain, while the app runs. The system Keychain and Touch ID protect it, not Leyline.
+- **Malware in the person's session** can ask for the item. The system shows a Touch ID prompt each time, but the person may approve one that looks like Leyline's. It can also attach to the app process until a signed release uses the hardened runtime, as for any typed password.
+
+What it does not change: same-user malware stays out of scope
+([threat model](../threat-model.md)); the secret still goes only to its bound
+target; Claude gets no tool that unlocks, reads or turns on anything; locking
+still ends each helper. None of this is a guarantee.
+
+### Not checked yet
+
+Apple's pages, read on 2026-12-03 in their JSON form, for
+[`SecAccessControlCreateFlags`](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags)
+and its `biometryCurrentSet` and `biometryAny` (macOS 10.13.4 and later),
+[`kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`](https://developer.apple.com/documentation/security/ksecattraccessiblewhenpasscodesetthisdeviceonly),
+[`kSecAttrSynchronizable`](https://developer.apple.com/documentation/security/ksecattrsynchronizable),
+which cannot be combined with `ThisDeviceOnly`, and
+[`kSecUseDataProtectionKeychain`](https://developer.apple.com/documentation/security/ksecusedataprotectionkeychain),
+which Apple recommends for every keychain operation on macOS, do **not** say:
+
+- **whether such an item needs a signed app with a keychain access group.** If it does, quick unlock waits for the stable signing identity that [ADR 0007](0007-platforms-and-packaging.md) leaves open. This is the first thing to test;
+- whether the macOS prompt offers the login password as a fallback for `.biometryCurrentSet` alone;
+- a closed lid with and without a Touch ID keyboard, and a Time Machine restore.
+
+`LAContext.evaluatedPolicyDomainState` is deprecated since macOS 15 and is not
+used: invalidation of the item is enough.
+
+### The automatic lock setting
+
+The idle time and quick unlock live in the app's **Settings** window (the App
+menu, ⌘,), in a vaults pane, as local settings, with the glossary's terms. Proposed texts:
+a group **Automatic lock** / *Automatyczna blokada* with **Lock vaults after [15]
+minutes without use** / *Blokuj sejfy po [15] min bez użycia*, and a note that
+screen lock, logout and sleep always lock; and a group **Quick unlock** /
+*Szybkie odblokowanie* with, for each vault, **Unlock with Touch ID** /
+*Odblokowuj za pomocą Touch ID*, shown only when the Mac has Touch ID. The HIG advises against an app's own biometric opt-in (local copy,
+release 2026-09-27, *Managing accounts*); this one is needed because it stores a
+vault password, a trade-off the person chooses for each vault. The screens are
+designed in the task that builds them.
+
+### Linux
+
+Quick unlock with fprintd and Secret Service stays a direction, after macOS. It
+needs its own check of what can bind a Secret Service item to a fingerprint.
 
 ## Consequences
 

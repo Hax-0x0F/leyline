@@ -1,4 +1,4 @@
-# A thin wrapper: scripts/ci-install.sh installs the tools, and scripts/check.sh,
+# A thin wrapper (the baseline's file name, ADR 0022): scripts/ci-install.sh installs the tools, and scripts/check.sh,
 # where the linters and their versions are defined, runs the checks.
 name: checks
 
@@ -26,6 +26,9 @@ jobs:
       # actions/checkout v7.0.1 is the latest release (2026-07-20, checked 2026-12-03).
       - uses: actions/checkout@v7
         with:
+          # Pull requests: check the branch itself, not the merge preview, so
+          # the commit check sees only the branch's own commits.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           # The secret scan reads the history.
           fetch-depth: 0
           persist-credentials: false
@@ -66,7 +69,11 @@ jobs:
           scripts/ci-as-user.sh scripts/ci-install.sh rust
           echo "/var/lib/ci/.cargo/bin" >> "$GITHUB_PATH"
 
+      # On pull requests scripts/check.sh also checks the branch's commit
+      # messages (.baseline/commit_lint.py).
       - name: Checks
+        env:
+          CHECK_COMMITS: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '' }}
         run: scripts/ci-as-user.sh scripts/check.sh
 
   macos:

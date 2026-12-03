@@ -83,6 +83,14 @@ MACOS_PATHS='^(core/|platform/macos/|scripts/check\.sh$|(.*/)?Cargo\.(toml|lock)
 
 step() { printf '\n== %s\n' "$1"; }
 
+step "Baseline: repository, documents and commits"
+python3 -I .baseline/check_repo.py
+python3 -I .baseline/docs_lint.py
+if [ -n "${CHECK_COMMITS:-}" ]; then
+  # CI on pull requests: every commit of the branch (origin/<base>..HEAD).
+  python3 -I .baseline/commit_lint.py --range "$CHECK_COMMITS"
+fi
+
 step "Markdown"
 npx --yes markdownlint-cli2@0.24.2
 step "YAML"

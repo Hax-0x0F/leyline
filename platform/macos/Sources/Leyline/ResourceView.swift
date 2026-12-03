@@ -218,6 +218,16 @@ struct AccessEntryView: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if entry.protocol == .vnc {
+                Label(L("Opens in Screen Sharing, outside Leyline, for a person only."), systemImage: "arrow.up.forward.app")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if entry.protocol == .telnet {
+                Label(L("Plain text, without encryption: Leyline asks before each connection."), systemImage: "lock.open")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 if entry.protocol != .web && entry.protocol != .mcp {
                     row(L("Host"), host, id: "host")

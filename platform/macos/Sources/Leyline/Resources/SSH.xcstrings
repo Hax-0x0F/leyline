@@ -113,50 +113,50 @@
         }
       }
     },
-    "Closing the tab ends the SSH session.": {
+    "Closing the tab ends the session.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closing the tab ends the SSH session."
+            "value": "Closing the tab ends the session."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamknięcie karty kończy sesję SSH."
+            "value": "Zamknięcie karty kończy sesję."
           }
         }
       }
     },
-    "Closing the workspace ends the SSH session, and any command still running in it.": {
+    "Closing the workspace ends the session, and any command still running in it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closing the workspace ends the SSH session, and any command still running in it."
+            "value": "Closing the workspace ends the session, and any command still running in it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamknięcie obszaru roboczego kończy sesję SSH i każde polecenie, które jeszcze w niej działa."
+            "value": "Zamknięcie obszaru roboczego kończy sesję i każde polecenie, które jeszcze w niej działa."
           }
         }
       }
     },
-    "Closing the workspace ends these SSH sessions, and any command still running in them.": {
+    "Closing the workspace ends these sessions, and any command still running in them.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closing the workspace ends these SSH sessions, and any command still running in them."
+            "value": "Closing the workspace ends these sessions, and any command still running in them."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamknięcie obszaru roboczego kończy te sesje SSH i każde polecenie, które jeszcze w nich działa."
+            "value": "Zamknięcie obszaru roboczego kończy te sesje i każde polecenie, które jeszcze w nich działa."
           }
         }
       }
@@ -177,6 +177,38 @@
         }
       }
     },
+    "Connect Anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz mimo to"
+          }
+        }
+      }
+    },
+    "Connect to %@ without encryption?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to %@ without encryption?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączyć z %@ bez szyfrowania?"
+          }
+        }
+      }
+    },
     "Connected": {
       "localizations": {
         "en": {
@@ -189,6 +221,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Połączono"
+          }
+        }
+      }
+    },
+    "Connected without encryption: what you type, including any password, can be read on the network.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected without encryption: what you type, including any password, can be read on the network."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączono bez szyfrowania: to, co wpisujesz, także hasło, można odczytać w sieci."
+          }
+        }
+      }
+    },
+    "Connecting without encryption…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting without encryption…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Łączenie bez szyfrowania…"
           }
         }
       }
@@ -257,18 +321,18 @@
         }
       }
     },
-    "Disconnect all SSH sessions (%lld)?": {
+    "Disconnect all sessions (%lld)?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disconnect all SSH sessions (%lld)?"
+            "value": "Disconnect all sessions (%lld)?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rozłączyć wszystkie sesje SSH (%lld)?"
+            "value": "Rozłączyć wszystkie sesje (%lld)?"
           }
         }
       }
@@ -641,34 +705,18 @@
         }
       }
     },
-    "Only SSH and web access entries open in this version.": {
+    "Open %@ in Screen Sharing?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only SSH and web access entries open in this version."
+            "value": "Open %@ in Screen Sharing?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W tej wersji otwierają się tylko dostępy SSH i web."
-          }
-        }
-      }
-    },
-    "Only SSH and web open in this version.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only SSH and web open in this version."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "W tej wersji otwierają się tylko SSH i web."
+            "value": "Otworzyć %@ w Udostępnianiu ekranu?"
           }
         }
       }
@@ -685,6 +733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz dostęp"
+          }
+        }
+      }
+    },
+    "Open in Screen Sharing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Screen Sharing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz w Udostępnianiu ekranu"
           }
         }
       }
@@ -721,6 +785,22 @@
         }
       }
     },
+    "Opens in Screen Sharing, outside Leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in Screen Sharing, outside Leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera się w Udostępnianiu ekranu, poza Leyline."
+          }
+        }
+      }
+    },
     "Password, typed in the terminal": {
       "localizations": {
         "en": {
@@ -753,34 +833,34 @@
         }
       }
     },
-    "Quitting Leyline ends the SSH session, and any command still running in it.": {
+    "Quitting Leyline ends the session, and any command still running in it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitting Leyline ends the SSH session, and any command still running in it."
+            "value": "Quitting Leyline ends the session, and any command still running in it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończenie Leyline kończy sesję SSH i każde polecenie, które jeszcze w niej działa."
+            "value": "Zakończenie Leyline kończy sesję i każde polecenie, które jeszcze w niej działa."
           }
         }
       }
     },
-    "Quitting Leyline ends these SSH sessions, and any command still running in them.": {
+    "Quitting Leyline ends these sessions, and any command still running in them.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitting Leyline ends these SSH sessions, and any command still running in them."
+            "value": "Quitting Leyline ends these sessions, and any command still running in them."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończenie Leyline kończy te sesje SSH i każde polecenie, które jeszcze w nich działa."
+            "value": "Zakończenie Leyline kończy te sesje i każde polecenie, które jeszcze w nich działa."
           }
         }
       }
@@ -801,6 +881,22 @@
         }
       }
     },
+    "SFTP, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SFTP, %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SFTP, %@"
+          }
+        }
+      }
+    },
     "Session": {
       "localizations": {
         "en": {
@@ -813,6 +909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesja"
+          }
+        }
+      }
+    },
+    "Telnet sends everything in plain text, including any user name and password that you type. Anyone on the network path can read it, and Leyline cannot confirm which device answers. Leyline fills in nothing: you type the login at the device’s prompt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet sends everything in plain text, including any user name and password that you type. Anyone on the network path can read it, and Leyline cannot confirm which device answers. Leyline fills in nothing: you type the login at the device’s prompt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet wysyła wszystko zwykłym tekstem, także wpisaną nazwę użytkownika i hasło. Każdy na drodze w sieci może je odczytać, a Leyline nie potwierdzi, które urządzenie odpowiada. Leyline niczego nie wypełnia: logowanie wpisujesz w monicie urządzenia."
           }
         }
       }
@@ -877,6 +989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Połączenie zakończyło się (kod wyjścia OpenSSH %d)."
+          }
+        }
+      }
+    },
+    "The connection ended (exit code %d).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection ended (exit code %d)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zakończyło się (kod wyjścia %d)."
           }
         }
       }
@@ -1185,6 +1313,22 @@
         }
       }
     },
+    "This is emergency access.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is emergency access."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To jest dostęp awaryjny."
+          }
+        }
+      }
+    },
     "This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.": {
       "localizations": {
         "en": {
@@ -1197,6 +1341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj odcisk klucza z samym urządzeniem."
+          }
+        }
+      }
+    },
+    "This kind of access entry does not open in this version.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of access entry does not open in this version."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten rodzaj dostępu nie otwiera się w tej wersji."
           }
         }
       }
@@ -1309,6 +1469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nazwa użytkownika:"
+          }
+        }
+      }
+    },
+    "VNC opens in macOS Screen Sharing, outside Leyline, at %@. Leyline sends no user name or password: Screen Sharing asks for them. Leyline does not confirm which device answers, and Screen Sharing says whether the connection is encrypted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VNC opens in macOS Screen Sharing, outside Leyline, at %@. Leyline sends no user name or password: Screen Sharing asks for them. Leyline does not confirm which device answers, and Screen Sharing says whether the connection is encrypted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VNC otwiera się w Udostępnianiu ekranu macOS, poza Leyline, pod adresem %@. Leyline nie wysyła nazwy użytkownika ani hasła: zapyta o nie Udostępnianie ekranu. Leyline nie potwierdza, które urządzenie odpowiada, a to, czy połączenie jest szyfrowane, pokazuje Udostępnianie ekranu."
           }
         }
       }

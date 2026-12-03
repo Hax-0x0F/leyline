@@ -36,10 +36,13 @@ enum SSHState: Equatable {
     var isRunning: Bool { self == .connecting || self == .connected }
 }
 
-/// One SSH session in a tab: the connection bar, which always says the
-/// state in words, and the terminal. It starts the system's OpenSSH client
-/// in a pseudo-terminal (the shell's adapter; ADR 0001), with the options of
-/// prototype 5 and a strict host key check against Leyline's own known_hosts.
+/// One terminal session in a tab: the connection bar, which always says the
+/// state in words, and the terminal. For `ssh` and `sftp` it starts the
+/// system's OpenSSH client (`ssh` or `sftp`) in a pseudo-terminal (the
+/// shell's adapter; ADR 0001), with the options of prototype 5 and a strict
+/// host key check against Leyline's own known_hosts; both follow the same
+/// rules. For `telnet` it opens Leyline's own Telnet client
+/// (`TelnetChannel`), after the person agrees to a connection in plain text.
 @MainActor
 final class SSHTabController: NSViewController {
     let workspaceID: UUID
@@ -66,12 +69,15 @@ final class SSHTabController: NSViewController {
     /// The running OpenSSH, behind a lock: the terminal's replies to
     /// queries reach it from the PTY queue.
     private let slot = PTYProcessSlot()
-    private var process: PTYProcess? {
+    private var process: (any TerminalChannel)? {
         get { slot.process }
         set { slot.process = newValue }
     }
     private var folder: URL?
     private var logFile: URL?
+    /// What `sftp` showed before the login was accepted, to read the
+    /// outcome (`SSHOutcome.readSFTP`): it has no log of its own.
+    private var sftpOutput: SFTPOutput?
     private var record: SessionRecord?
     private var pollTask: Task<Void, Never>?
     private let ptyQueue = DispatchQueue(label: "leyline.ssh.pty", qos: .userInitiated)
@@ -89,6 +95,8 @@ final class SSHTabController: NSViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    var kind: TerminalKind { target.kind }
+
     /// `user@host:port`, for people. Workspace text is made safe.
     var targetText: String {
         let port = target.port.map { ":\($0)" } ?? ""
@@ -103,7 +111,7 @@ final class SSHTabController: NSViewController {
         terminal = TerminalView(engine: engine)
         terminal.acceptsInput = false
         terminal.translatesAutoresizingMaskIntoConstraints = false
-        terminal.setAccessibilityLabel(LSf("Terminal, %@", resourceName))
+        terminal.setAccessibilityLabel(kind == .sftp ? LSf("SFTP, %@", resourceName) : LSf("Terminal, %@", resourceName))
         terminal.setAccessibilityIdentifier("ssh.terminal")
         terminal.onResize = { [slot] cols, rows in
             slot.process?.resize(cols: UInt16(cols), rows: UInt16(rows))
@@ -185,10 +193,16 @@ final class SSHTabController: NSViewController {
     /// The symbol for the tab.
     var symbol: String {
         switch state {
-        case .connected: "terminal"
-        case .connecting, .checkingHostKey: "terminal"
         case .stopped(_, true): "exclamationmark.octagon"
-        default: "terminal"
+        default: Self.symbol(kind)
+        }
+    }
+
+    static func symbol(_ kind: TerminalKind) -> String {
+        switch kind {
+        case .ssh: Format.protocolSymbol(.ssh)
+        case .sftp: Format.protocolSymbol(.sftp)
+        case .telnet: Format.protocolSymbol(.telnet)
         }
     }
 
@@ -197,9 +211,12 @@ final class SSHTabController: NSViewController {
         let (text, symbolName, tint): (String, String, NSColor) = switch state {
         case .idle: (LS("Not connected"), "circle", .secondaryLabelColor)
         case .checkingHostKey: (LS("Checking the host key…"), "hourglass", .secondaryLabelColor)
+        case .connecting where kind == .telnet: (LS("Connecting without encryption…"), "hourglass", .secondaryLabelColor)
         case .connecting: (LS("Connecting… Leyline tries this one login once."), "hourglass", .secondaryLabelColor)
+        case .connected where kind == .telnet:
+            (LS("Connected without encryption: what you type, including any password, can be read on the network."), "lock.open.fill", .systemOrange)
         case .connected: (LS("Connected"), "circle.fill", .systemGreen)
-        case let .ended(outcome): Self.describe(outcome)
+        case let .ended(outcome): Self.describe(outcome, kind: kind)
         case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", hard ? .systemRed : .systemOrange)
         }
         statusLabel.stringValue = text
@@ -224,8 +241,10 @@ final class SSHTabController: NSViewController {
     }
 
     /// The text for an ended connection, its symbol and colour.
-    static func describe(_ outcome: SSHOutcome) -> (String, String, NSColor) {
+    static func describe(_ outcome: SSHOutcome, kind: TerminalKind = .ssh) -> (String, String, NSColor) {
         switch outcome {
+        case let .other(code) where kind != .ssh:
+            (code.map { LSf("The connection ended (exit code %d).", $0) } ?? LS("The connection ended."), "circle", .secondaryLabelColor)
         case .authenticated: (LS("Disconnected"), "circle", .secondaryLabelColor)
         case .rejected: (LS("The server rejected the login. Leyline stopped after one attempt and will not try again by itself."), "xmark.circle.fill", .systemRed)
         case .hostKeyRefused: (LS("OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent."), "xmark.octagon.fill", .systemRed)
@@ -242,6 +261,16 @@ final class SSHTabController: NSViewController {
     func connect() {
         guard !state.isRunning, state != .checkingHostKey else { return }
         if case .stopped(_, true) = state { return }
+        if kind == .telnet {
+            Task {
+                guard await confirmPlainText() else {
+                    DebugBridge.log("telnet consent cancelled")
+                    return
+                }
+                startTelnet()
+            }
+            return
+        }
         Task {
             guard let choice = await SSHLoginForm.ask(target: target, resourceName: resourceName, accessName: accessName,
                                                       previous: lastChoice, window: view.window) else {
@@ -254,6 +283,64 @@ final class SSHTabController: NSViewController {
     }
 
     @objc func connectAgain(_ sender: Any?) { connect() }
+
+    // MARK: Telnet
+
+    /// Telnet is plain text: a warning and a click before each connection,
+    /// as for plain HTTP in a web tab. Cancel is the default.
+    private func confirmPlainText() async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = LSf("Connect to %@ without encryption?", resourceName)
+        var text = LS("Telnet sends everything in plain text, including any user name and password that you type. Anyone on the network path can read it, and Leyline cannot confirm which device answers. Leyline fills in nothing: you type the login at the device’s prompt.")
+        if target.emergency { text += "\n\n" + LS("This is emergency access.") }
+        alert.informativeText = text
+        let connect = alert.addButton(withTitle: LS("Connect Anyway"))
+        let cancel = alert.addButton(withTitle: LS("Cancel"))
+        connect.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 0
+    }
+
+    private func startTelnet() {
+        guard !state.isRunning else { return }
+        terminal.receive(Array("\u{1b}[2J\u{1b}[H".utf8))
+        let size = terminal.gridSize
+        let view = terminal!
+        let rec = SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
+                                accessID: target.accessId, account: "", method: .typed, keyFingerprint: nil,
+                                emergency: target.emergency)
+        let channel = TelnetChannel(
+            host: target.host, port: target.port, cols: UInt16(size.cols), rows: UInt16(size.rows),
+            terminalType: SSHCommand.terminalType, queue: ptyQueue,
+            onData: { bytes in view.receive(bytes) },
+            onReady: { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.state == .connecting, self.record?.id == rec.id else { return }
+                    self.state = .connected
+                }
+            },
+            onEnd: { [weak self] end in
+                let outcome: SSHOutcome = switch end {
+                case .closed: .authenticated
+                case let .unreachable(reason): .unreachable(reason)
+                }
+                Task { @MainActor in
+                    // The record ends here, also when the tab is gone.
+                    SSHLocal.sessionLog.ended(rec.id, at: Date(), result: Self.resultName(outcome))
+                    DebugBridge.log("telnet ended result=\(Self.resultName(outcome))")
+                    guard let self, self.record?.id == rec.id else { return }
+                    self.processEnded(outcome)
+                }
+            })
+        process = channel
+        record = rec
+        SSHLocal.sessionLog.started(rec)
+        state = .connecting
+        self.view.window?.makeFirstResponder(terminal)
+        DebugBridge.log("telnet started")
+        channel.start()
+    }
 
     private func checkHostKeyAndStart(_ choice: SSHLoginChoice) async {
         state = .checkingHostKey
@@ -337,7 +424,7 @@ final class SSHTabController: NSViewController {
                                     knownHostsFile: folder.appendingPathComponent("known_hosts").path,
                                     logFile: log.path, home: folder.path)
         let arguments: [String]
-        do { arguments = try SSHCommand.arguments(input) } catch {
+        do { arguments = try kind == .sftp ? SSHCommand.sftpArguments(input) : SSHCommand.arguments(input) } catch {
             cleanUp(folder)
             state = .stopped(LS("Leyline refused these connection values."), hard: false)
             return
@@ -350,17 +437,21 @@ final class SSHTabController: NSViewController {
                                 accessID: target.accessId, account: choice.user,
                                 method: fingerprint == nil ? .password : .agentKey, keyFingerprint: fingerprint,
                                 emergency: target.emergency)
+        let output = kind == .sftp ? SFTPOutput() : nil
         do {
             let p = try PTYProcess(
-                program: SSHCommand.program, arguments: arguments,
+                program: kind == .sftp ? SSHCommand.sftpProgram : SSHCommand.program, arguments: arguments,
                 environment: SSHCommand.environment(home: folder.path, language: "en_US.UTF-8"),
                 cols: UInt16(size.cols), rows: UInt16(size.rows), queue: ptyQueue,
-                onData: { bytes in view.receive(bytes) },
+                onData: { bytes in
+                    view.receive(bytes)
+                    output?.append(bytes)
+                },
                 onExit: { [weak self] status in
                     // The folder and the record are ended here, not by the
                     // tab, so they are also ended when the tab is gone.
                     Task { @MainActor in
-                        let outcome = Self.finish(status: status, folder: folder, log: log, record: rec.id)
+                        let outcome = Self.finish(status: status, folder: folder, log: log, sftpOutput: output, record: rec.id)
                         self?.processEnded(outcome)
                     }
                 })
@@ -372,6 +463,7 @@ final class SSHTabController: NSViewController {
         }
         self.folder = folder
         logFile = log
+        sftpOutput = output
         record = rec
         SSHLocal.sessionLog.started(rec)
         DebugBridge.log("ssh started folder=\(folder.lastPathComponent)")
@@ -381,8 +473,14 @@ final class SSHTabController: NSViewController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, self.state == .connecting, let log = self.logFile else { return }
-                let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-                if SSHOutcome.read(log: text, exitCode: nil) == .authenticated {
+                let outcome = if let output = self.sftpOutput {
+                    SSHOutcome.readSFTP(output: output.text, exitCode: nil)
+                } else {
+                    SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: nil)
+                }
+                if outcome == .authenticated {
+                    // Nothing more of sftp's output is kept.
+                    self.sftpOutput?.stop()
                     self.state = .connected
                     return
                 }
@@ -392,9 +490,14 @@ final class SSHTabController: NSViewController {
 
     /// After OpenSSH ended: reads the outcome, removes the connection's
     /// folder and ends the session record. Needs no tab.
-    static func finish(status: Int32, folder: URL, log: URL, record: UUID) -> SSHOutcome {
-        let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-        let outcome = SSHOutcome.read(log: text, exitCode: PTYProcess.exitCode(status)) ?? .other(code: nil)
+    static func finish(status: Int32, folder: URL, log: URL, sftpOutput: SFTPOutput?, record: UUID) -> SSHOutcome {
+        let code = PTYProcess.exitCode(status)
+        let outcome = if let sftpOutput {
+            SSHOutcome.readSFTP(output: sftpOutput.text, exitCode: code) ?? .other(code: nil)
+        } else {
+            SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: code) ?? .other(code: nil)
+        }
+        sftpOutput?.stop()
         try? FileManager.default.removeItem(at: folder)
         SSHLocal.sessionLog.ended(record, at: Date(), result: resultName(outcome))
         DebugBridge.log("ssh ended folder=\(folder.lastPathComponent) result=\(resultName(outcome))")
@@ -407,6 +510,7 @@ final class SSHTabController: NSViewController {
         process = nil
         folder = nil
         logFile = nil
+        sftpOutput = nil
         record = nil
         terminal.acceptsInput = false
         state = .ended(outcome)
@@ -449,15 +553,15 @@ final class SSHTabController: NSViewController {
         if sessions.count == 1 {
             alert.messageText = LSf("Disconnect from %@?", first.resourceName)
             alert.informativeText = switch reason {
-            case .tab: LS("Closing the tab ends the SSH session.")
-            case .workspace: LS("Closing the workspace ends the SSH session, and any command still running in it.")
-            case .quit: LS("Quitting Leyline ends the SSH session, and any command still running in it.")
+            case .tab: LS("Closing the tab ends the session.")
+            case .workspace: LS("Closing the workspace ends the session, and any command still running in it.")
+            case .quit: LS("Quitting Leyline ends the session, and any command still running in it.")
             }
         } else {
-            alert.messageText = LSf("Disconnect all SSH sessions (%lld)?", Int64(sessions.count))
+            alert.messageText = LSf("Disconnect all sessions (%lld)?", Int64(sessions.count))
             alert.informativeText = reason == .quit
-                ? LS("Quitting Leyline ends these SSH sessions, and any command still running in them.")
-                : LS("Closing the workspace ends these SSH sessions, and any command still running in them.")
+                ? LS("Quitting Leyline ends these sessions, and any command still running in them.")
+                : LS("Closing the workspace ends these sessions, and any command still running in them.")
         }
         alert.addButton(withTitle: LS("Disconnect"))
         alert.addButton(withTitle: LS("Cancel"))
@@ -471,7 +575,7 @@ final class SSHTabController: NSViewController {
     func tabClosed() {
         pollTask?.cancel()
         pollTask = nil
-        process?.terminate()
+        process?.end()
     }
 
     /// The app quits now and cannot wait for OpenSSH: hang up, and remove
@@ -495,6 +599,40 @@ final class SSHTabController: NSViewController {
         case let .ended(o): "ended:\(Self.resultName(o))"
         case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
         }
-        return "state=\(name) target=\(targetText.debugDescription)"
+        return "state=\(name) target=\(targetText.debugDescription) kind=\(kind)"
     }
+}
+
+/// What `sftp` shows until the login is accepted, to read the outcome: at
+/// most 64 KiB, and nothing after `stop()`. The password that a person types
+/// is not echoed, so it is not in here; the text is never logged.
+final class SFTPOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes: [UInt8] = []
+    private var stopped = false
+
+    func append(_ chunk: [UInt8]) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !stopped else { return }
+        bytes += chunk.prefix(max(0, 65_536 - bytes.count))
+    }
+
+    var text: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        bytes = []
+        lock.unlock()
+    }
+}
+
+extension TelnetChannel: TerminalChannel {
+    public func hangUp() { close() }
+    public func end() { close() }
 }

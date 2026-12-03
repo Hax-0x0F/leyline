@@ -49,8 +49,11 @@ enum Format {
         switch p {
         case .web: L("Web")
         case .ssh: L("SSH")
+        case .sftp: L("SFTP")
         case .rdp: L("RDP")
         case .winbox: L("WinBox")
+        case .telnet: L("Telnet")
+        case .vnc: L("VNC")
         case .mcp: L("Connector")
         }
     }
@@ -59,8 +62,11 @@ enum Format {
         switch p {
         case .web: "globe"
         case .ssh: "terminal"
+        case .sftp: "folder"
         case .rdp: "display"
         case .winbox: "slider.horizontal.3"
+        case .telnet: "text.alignleft"
+        case .vnc: "rectangle.on.rectangle"
         case .mcp: "puzzlepiece.extension"
         }
     }

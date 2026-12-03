@@ -335,7 +335,7 @@ folder="$(new_folder "$n")"
 n=$(lines)
 "$ui" close-tab >/dev/null
 wait_log "$n" "alert shown title=\"Disconnect from box?\""
-"$ui" alert | grep -q "Closing the tab ends the SSH session" || fail "the question does not say what closing does"
+"$ui" alert | grep -q "Closing the tab ends the session" || fail "the question does not say what closing does"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "ssh ended folder=$folder"
 sleep 1
@@ -435,14 +435,14 @@ folder="$(new_folder "$n")"
 n=$(lines)
 "$ui" close-workspace >/dev/null
 wait_log "$n" "alert shown title=\"Disconnect from movebox?\""
-"$ui" alert | grep -q "Closing the workspace ends the SSH session" || fail "closing the workspace does not say it ends the session"
+"$ui" alert | grep -q "Closing the workspace ends the session" || fail "closing the workspace does not say it ends the session"
 "$ui" alert-press 1 >/dev/null
 sleep 1
 "$ui" ssh-state | grep -q "state=connected " || fail "the session ended after Cancel"
 n=$(lines)
 "$ui" window-close >/dev/null
 wait_log "$n" "alert shown title=\"Disconnect from movebox?\""
-"$ui" alert | grep -q "Quitting Leyline ends the SSH session" || fail "closing the window does not say it ends the session"
+"$ui" alert | grep -q "Quitting Leyline ends the session" || fail "closing the window does not say it ends the session"
 "$ui" alert-press 1 >/dev/null
 sleep 1
 "$ui" ssh-state | grep -q "state=connected " || fail "the session ended after Cancel"

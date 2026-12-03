@@ -247,6 +247,9 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         case .ssh: "ssh"
         case .rdp: "rdp"
         case .winbox: "winbox"
+        case .sftp: "sftp"
+        case .telnet: "telnet"
+        case .vnc: "vnc"
         case .mcp: "mcp"
         }
     }
@@ -262,7 +265,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         if let entry = row.access {
             var parts = [LS("Access entry")]
             if entry.emergency { parts.append(LS("Emergency access")) }
-            if entry.protocol != .ssh && entry.protocol != .web { parts.append(LS("Only SSH and web open in this version.")) }
+            if !SessionOpening.opens(entry.protocol) { parts.append(LS("This kind of access entry does not open in this version.")) }
+            if entry.protocol == .vnc { parts.append(LS("Opens in Screen Sharing, outside Leyline.")) }
             if let space = hit.space { parts.append(row.workspace.spaceName(space)) }
             if WorkspaceStore.shared.workspaces.count > 1 { parts.append(row.workspace.name) }
             return parts.joined(separator: " · ")

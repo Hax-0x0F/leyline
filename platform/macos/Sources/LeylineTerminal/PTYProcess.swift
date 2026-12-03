@@ -154,16 +154,34 @@ public final class PTYProcess: @unchecked Sendable {
     }
 }
 
-/// The process of one terminal, behind a lock: the terminal's replies to
+/// What a terminal tab talks to: a child process on a PTY (OpenSSH, sftp),
+/// or a network connection (Telnet). Every method may be called from any
+/// thread.
+public protocol TerminalChannel: AnyObject, Sendable {
+    /// Typed or pasted text, and the terminal's replies to queries.
+    func write(_ bytes: [UInt8])
+    /// The terminal's new size.
+    func resize(cols: UInt16, rows: UInt16)
+    /// Hangs up, as closing a terminal does: the person's Disconnect.
+    func hangUp()
+    /// Ends it for good, because its tab is gone.
+    func end()
+}
+
+extension PTYProcess: TerminalChannel {
+    public func end() { terminate() }
+}
+
+/// The channel of one terminal, behind a lock: the terminal's replies to
 /// queries arrive on the PTY queue while the main thread starts and ends
-/// processes, so the reference is never read and written unsynchronised.
+/// connections, so the reference is never read and written unsynchronised.
 public final class PTYProcessSlot: @unchecked Sendable {
     private let lock = NSLock()
-    private var current: PTYProcess?
+    private var current: (any TerminalChannel)?
 
     public init() {}
 
-    public var process: PTYProcess? {
+    public var process: (any TerminalChannel)? {
         get {
             lock.lock()
             defer { lock.unlock() }
@@ -176,6 +194,6 @@ public final class PTYProcessSlot: @unchecked Sendable {
         }
     }
 
-    /// Writes to the current process, if any.
+    /// Writes to the current channel, if any.
     public func write(_ bytes: [UInt8]) { process?.write(bytes) }
 }

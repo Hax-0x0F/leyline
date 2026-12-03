@@ -2213,6 +2213,22 @@
         }
       }
     },
+    "Opens in Screen Sharing, outside Leyline, for a person only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in Screen Sharing, outside Leyline, for a person only."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera się w Udostępnianiu ekranu, poza Leyline, tylko dla człowieka."
+          }
+        }
+      }
+    },
     "Overview of %@": {
       "localizations": {
         "en": {
@@ -2289,6 +2305,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto osobiste, miejsce „%@”"
+          }
+        }
+      }
+    },
+    "Plain text, without encryption: Leyline asks before each connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plain text, without encryption: Leyline asks before each connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwykły tekst, bez szyfrowania: Leyline pyta przed każdym połączeniem."
           }
         }
       }
@@ -2721,6 +2753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Działa na"
+          }
+        }
+      }
+    },
+    "SFTP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SFTP"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SFTP"
           }
         }
       }
@@ -3189,6 +3237,22 @@
         }
       }
     },
+    "Telnet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telnet"
+          }
+        }
+      }
+    },
     "The check found %@. The check report lists them.": {
       "localizations": {
         "en": {
@@ -3521,6 +3585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualizacja"
+          }
+        }
+      }
+    },
+    "VNC": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VNC"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VNC"
           }
         }
       }

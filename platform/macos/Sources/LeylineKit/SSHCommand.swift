@@ -53,6 +53,8 @@ public struct SSHCommandInput: Equatable, Sendable {
 public enum SSHCommand {
     /// The system's client, never one found on `PATH`.
     public static let program = "/usr/bin/ssh"
+    /// The system's SFTP client, which starts `program` for its connection.
+    public static let sftpProgram = "/usr/bin/sftp"
     /// The system's key scanner, for the host key before the first
     /// connection.
     public static let keyscan = "/usr/bin/ssh-keyscan"
@@ -100,17 +102,48 @@ public enum SSHCommand {
 
     /// The arguments, after the program name.
     public static func arguments(_ input: SSHCommandInput) throws(Refusal) -> [String] {
+        let shared = try options(input)
+        guard safePath(input.logFile) else { throw .path(input.logFile) }
+        var args = [
+            "-F", "/dev/null", // no user or system configuration
+            "-E", input.logFile,
+            "-o", "LogLevel=VERBOSE",
+        ] + shared
+        if let port = input.port { args += ["-p", String(port)] }
+        args += ["-l", input.user, "-t", "--", input.host]
+        return args
+    }
+
+    /// The arguments of the system's `sftp`, after the program name: the
+    /// same options as `arguments`, so the same host key rules and the one
+    /// login method apply. `sftp` has no `-E`, so OpenSSH's messages stay
+    /// at `ERROR` and reach the terminal, and Leyline reads the outcome
+    /// from the output ([`SSHOutcome.readSFTP`]). `input.logFile` is not used.
+    public static func sftpArguments(_ input: SSHCommandInput) throws(Refusal) -> [String] {
+        var args = [
+            "-F", "/dev/null",
+            "-S", program, // the system's ssh, never one found on PATH
+            "-o", "LogLevel=ERROR",
+        ]
+        args += try options(input)
+        if let port = input.port { args += ["-P", String(port)] }
+        // `sftp -l` is a bandwidth limit, so the user goes in an option; an
+        // address with `:` needs brackets, or sftp reads a path after it.
+        let destination = input.host.contains(":") ? "[\(input.host)]" : input.host
+        args += ["-o", "User=\(input.user)", "--", destination]
+        return args
+    }
+
+    /// The options that `ssh` and `sftp` share, checked first.
+    private static func options(_ input: SSHCommandInput) throws(Refusal) -> [String] {
         guard safeHost(input.host) else { throw .host }
         guard safeUser(input.user) else { throw .user }
         guard input.hostKeyAlias.range(of: "^[a-z0-9-]{1,64}$", options: .regularExpression) != nil else { throw .alias }
         guard !input.hostKeyAlgorithms.isEmpty,
               input.hostKeyAlgorithms.allSatisfy({ $0.range(of: "^[a-z0-9@.-]+$", options: .regularExpression) != nil })
         else { throw .algorithms }
-        for path in [input.knownHostsFile, input.logFile] where !safePath(path) { throw .path(path) }
+        guard safePath(input.knownHostsFile) else { throw .path(input.knownHostsFile) }
         var args = [
-            "-F", "/dev/null", // no user or system configuration
-            "-E", input.logFile,
-            "-o", "LogLevel=VERBOSE",
             "-o", "UserKnownHostsFile=\(input.knownHostsFile)",
             "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "StrictHostKeyChecking=yes",
@@ -164,8 +197,6 @@ public enum SSHCommand {
                 "-o", "IdentityFile=none",
             ]
         }
-        if let port = input.port { args += ["-p", String(port)] }
-        args += ["-l", input.user, "-t", "--", input.host]
         return args
     }
 

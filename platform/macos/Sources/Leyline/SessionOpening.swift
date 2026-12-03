@@ -5,8 +5,8 @@ import LeylineKit
 // Opening a resource (ADR 0020): a single click only selects it and shows
 // its details. Double-click or Return opens its only access entry, or a
 // menu of its entries with the one opened last on this computer preselected.
-// The context menu always lists each entry. SSH and web entries open in this
-// version.
+// The context menu always lists each entry. SSH, SFTP, Telnet and web
+// entries open in a tab, and VNC entries in Screen Sharing, in this version.
 
 /// The sidebar's outline, which also opens a row with Return and gives each
 /// row its own context menu.
@@ -115,9 +115,18 @@ enum SessionOpening {
         let item = ClosureMenuItem(title: name(entry), run: run)
         item.image = NSImage(systemSymbolName: Format.protocolSymbol(entry.protocol), accessibilityDescription: Format.accessProtocol(entry.protocol))
         if entry.emergency { item.title += " — " + LS("Emergency access") }
-        if entry.protocol != .ssh && entry.protocol != .web { item.toolTip = LS("Only SSH and web open in this version.") }
+        if !opens(entry.protocol) { item.toolTip = LS("This kind of access entry does not open in this version.") }
+        if entry.protocol == .vnc { item.toolTip = LS("Opens in Screen Sharing, outside Leyline.") }
         item.setAccessibilityIdentifier("access.\(entry.id)")
         return item
+    }
+
+    /// Whether entries of this protocol open in this version.
+    nonisolated static func opens(_ p: AccessProtocol) -> Bool {
+        switch p {
+        case .ssh, .sftp, .telnet, .vnc, .web: true
+        case .rdp, .winbox, .mcp: false
+        }
     }
 
     /// Why an entry cannot be opened, in words.
@@ -125,7 +134,7 @@ enum SessionOpening {
         switch reason {
         case .noResource: LS("The resource’s file has errors or its id is not unique, so its access entries cannot be read.")
         case .noAccess: LS("The resource has no such access entry.")
-        case .notSsh: LS("Only SSH and web access entries open in this version.")
+        case .wrongProtocol: LS("This kind of access entry does not open in this version.")
         case .hostNotSet: LS("This access entry has no host, and the resource has no address.")
         case let .hostUnknown(level): LSf("The host cannot be read: a level that could set it cannot be read (%@).", Format.level(level))
         case .hostInvalid: LS("The host is not a plain host name or address.")
@@ -168,7 +177,7 @@ enum SessionOpening {
         switch reason {
         case .noResource: "no-resource"
         case .noAccess: "no-access"
-        case .notSsh: "not-ssh"
+        case .wrongProtocol: "wrong-protocol"
         case .hostNotSet: "host-not-set"
         case .hostUnknown: "host-unknown"
         case .hostInvalid: "host-invalid"
@@ -253,7 +262,12 @@ extension MainWindowController {
         let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
         guard let details = workspace.core.resource(file: file) else { return }
         let resourceName = D(details.name)
-        let isWeb = SessionOpening.entries(workspace, file)?.first(where: { $0.id == accessID })?.protocol == .web
+        let entryProtocol = SessionOpening.entries(workspace, file)?.first(where: { $0.id == accessID })?.protocol
+        let isWeb = entryProtocol == .web
+        if entryProtocol == .vnc {
+            openVNC(workspace, file: file, accessID: accessID, details: details)
+            return
+        }
         if let existing = tabs.first(where: { $0.content == content }), !(newTab && isWeb) {
             select(existing)
             if let session = existing.controller as? SSHTabController, !session.state.isRunning { session.connect() }
@@ -274,7 +288,7 @@ extension MainWindowController {
             let controller = SSHTabController(workspace: workspace, file: file, target: target, resourceName: resourceName, accessName: accessName)
             let space = workspace.spaceName(details.spaceFolder)
             let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
-                          symbol: "terminal", controller: controller)
+                          symbol: controller.symbol, controller: controller)
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
                 tab.symbol = controller.symbol
@@ -315,6 +329,52 @@ extension MainWindowController {
             addTab(tab)
             DebugBridge.log("web tab opened access=\(accessID)")
             controller.open()
+        }
+    }
+
+    /// Opens a VNC entry in macOS Screen Sharing, for a person only, after
+    /// saying that it opens outside Leyline. No user name or password goes
+    /// into the link: Screen Sharing asks for them.
+    private func openVNC(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails) {
+        let resourceName = D(details.name)
+        switch workspace.core.vncTarget(file: file, accessId: accessID) {
+        case let .refused(reason):
+            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+        case let .ready(target):
+            guard let url = VNCLink.url(host: target.host, port: target.port) else {
+                refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.hostInvalid), debug: "host-invalid")
+                return
+            }
+            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            let workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+            Task {
+                let alert = NSAlert()
+                alert.messageText = LSf("Open %@ in Screen Sharing?", resourceName)
+                var text = LSf("VNC opens in macOS Screen Sharing, outside Leyline, at %@. Leyline sends no user name or password: Screen Sharing asks for them. Leyline does not confirm which device answers, and Screen Sharing says whether the connection is encrypted.",
+                               D(target.host) + (target.port.map { ":\($0)" } ?? ""))
+                if target.emergency { text += "\n\n" + LS("This is emergency access.") }
+                alert.informativeText = text
+                alert.addButton(withTitle: LS("Open in Screen Sharing"))
+                alert.addButton(withTitle: LS("Cancel"))
+                guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else {
+                    DebugBridge.log("vnc cancelled")
+                    return
+                }
+                let record = SessionRecord(start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
+                                           accessID: target.accessId, account: "", method: .external, keyFingerprint: nil,
+                                           emergency: target.emergency)
+                SSHLocal.sessionLog.started(record)
+                SSHLocal.sessionLog.ended(record.id, at: Date(), result: "opened-outside-leyline")
+                #if DEBUG
+                // The UI loop checks the link without opening Screen Sharing.
+                if CommandLine.arguments.contains("--no-external-apps") {
+                    DebugBridge.log("vnc open url=\(url.absoluteString)")
+                    return
+                }
+                #endif
+                DebugBridge.log("vnc open url=\(url.absoluteString)")
+                NSWorkspace.shared.open(url)
+            }
         }
     }
 

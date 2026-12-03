@@ -41,6 +41,20 @@ public enum SSHOutcome: Equatable, Sendable {
         guard let exitCode else { return nil }
         return .other(code: exitCode)
     }
+
+    /// Reads the output of the system's `sftp`, which has no log of its own
+    /// (`SSHCommand.sftpArguments`): `sftp` says "Connected to" once the
+    /// login is accepted, and OpenSSH's errors are the same as in its log.
+    /// **Only for the bar's words:** a server's banner, shown before the
+    /// login, could contain the same text. The host key check and the one
+    /// login attempt do not depend on it. `output` must hold only what was
+    /// shown before the login was accepted.
+    public static func readSFTP(output: String, exitCode: Int32?) -> SSHOutcome? {
+        let lines = output.split(whereSeparator: \.isNewline).map(String.init)
+        if lines.contains(where: { $0.hasPrefix("Connected to ") }) { return .authenticated }
+        let others = lines.filter { !$0.contains("Authenticated to ") }.joined(separator: "\n")
+        return read(log: others, exitCode: exitCode)
+    }
 }
 
 /// One session in the local log: when and where, never what was typed or
@@ -49,6 +63,12 @@ public struct SessionRecord: Equatable, Sendable {
     public enum Method: String, Sendable {
         case password
         case agentKey = "agent-key"
+        /// Telnet: the person types any login at the device's prompt, in
+        /// plain text.
+        case typed
+        /// VNC in the system's viewer, outside Leyline: Leyline sends no
+        /// login.
+        case external
     }
 
     public let id: UUID

@@ -1,0 +1,333 @@
+#!/bin/sh
+# Drives the Debug app through SFTP and Telnet in the terminal tab and VNC in
+# Screen Sharing, against disposable servers made for this run, and checks
+# what the app shows and what the servers logged:
+#
+#   1. SFTP, first use: the login form, the host key to confirm, a password
+#      typed in the terminal, one attempt, the sftp prompt, and the server's
+#      sftp subsystem;
+#   2. SFTP with an expected fingerprint that does not match: a stop, and no
+#      attempt on the server;
+#   3. Telnet: the plain text warning, where Cancel makes no connection;
+#   4. Telnet after Connect Anyway: the login typed by the person, window
+#      size and terminal type negotiated, an unknown option refused, a
+#      resize that the server sees, and the end when the server closes;
+#   5. VNC: the question names Screen Sharing; Cancel opens nothing, and
+#      Open gives a vnc:// link with only the host and port (the app runs
+#      with --no-external-apps, so Screen Sharing is never started);
+#   6. the session records, and no password in the bridge's log.
+#
+# The SSH server is the image of prototype 5 (leyline-p5-sshd:local), on
+# 127.0.0.1, with its built-in SFTP turned on for the run. The Telnet server
+# (telnet_lab.py) runs in a python:3-alpine container that publishes no port
+# and is reached at the container's own address, as the web tab's panel
+# (ui-web.sh). The VNC host is a documentation address that is never
+# contacted. Both use a Docker context that must be a local unix socket
+# (default: orbstack). Logins are synthetic, made for the run, and removed at
+# the end with the containers, also after a failure.
+#
+# Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
+# (run.sh --debug --build-only). The person's own SSH agent, ~/.ssh and
+# Leyline's real known_hosts are never used.
+set -eu
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+repo="$(cd "$here/../.." && pwd -P)"
+ui="$here/scripts/ui.sh"
+log="$here/.build/ui/bridge.log"
+context="${LEYLINE_UI_DOCKER_CONTEXT:-orbstack}"
+sshd_image="leyline-p5-sshd:local"
+lab_image="python:3-alpine"
+sshd="leyline-ui-term-sshd-$$"
+telnetd="leyline-ui-term-telnet-$$"
+label="leyline-ui-terminal"
+ws="$here/.build/ui/terminal-test/workspace"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/leyline-ui-terminal.XXXXXX")"
+tmp="$(cd "$tmp" && pwd -P)"
+dk() { docker --context "$context" "$@"; }
+
+cleanup() {
+  "$ui" quit >/dev/null 2>&1 || true
+  sleep 1
+  tool="$here/.build/ui/uitool"
+  if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app" 2>/dev/null)"; then kill "$pid" 2>/dev/null || true; fi
+  for n in "$sshd" "$telnetd"; do
+    for cid in $(dk ps -aq --filter "name=^$n\$" --filter "label=$label" 2>/dev/null); do dk rm -f "$cid" >/dev/null 2>&1 || true; done
+  done
+  rm -rf "$tmp" "$here/.build/ui/terminal-test"
+}
+trap cleanup EXIT INT TERM
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+lines() { wc -l <"$log" | tr -d ' '; }
+
+wait_log() {
+  from="$1"
+  pattern="$2"
+  i=0
+  limit=$((${3:-15} * 10))
+  while [ $i -lt $limit ]; do
+    if tail -n +"$((from + 1))" "$log" | grep -q -- "$pattern"; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "no log line matching '$pattern'"
+}
+
+wait_screen() {
+  i=0
+  while [ $i -lt 75 ]; do
+    if "$ui" ssh-screen | grep -qF -- "$1"; then return 0; fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  "$ui" ssh-screen >&2 || true
+  fail "the screen never showed '$1'"
+}
+
+wait_state() {
+  i=0
+  while [ $i -lt "$((${2:-15} * 5))" ]; do
+    if "$ui" ssh-state | grep -q -- "state=$1 "; then return 0; fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  "$ui" ssh-state >&2 || true
+  fail "the session never reached state $1"
+}
+
+# Log lines of a container after the line count given.
+count() { dk logs "$1" 2>&1 | wc -l | tr -d ' '; }
+since() { dk logs "$1" 2>&1 | tail -n +"$(($2 + 1))"; }
+ssh_auth() { since "$sshd" "$1" | grep -E '(Accepted|Failed) (password|publickey|keyboard-interactive)' || true; }
+wait_lab() {
+  i=0
+  while [ $i -lt 75 ]; do
+    if since "$telnetd" "$1" | grep -qF -- "$2"; then return 0; fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  since "$telnetd" "$1" >&2
+  fail "the Telnet lab never logged '$2'"
+}
+
+echo "== setup"
+endpoint="$(dk context inspect "$context" --format '{{.Endpoints.docker.Host}}')"
+case "$endpoint" in unix://*) ;; *) fail "Docker context $context must be a local unix socket, not $endpoint" ;; esac
+dk image inspect "$sshd_image" >/dev/null 2>&1 || dk build -q -t "$sshd_image" "$repo/prototypes/05-logins/sshd" >/dev/null
+dk image inspect "$lab_image" >/dev/null 2>&1 || dk pull -q "$lab_image" >/dev/null
+
+# The SSH server, with sshd's built-in SFTP for this run only.
+dk run -d --rm --name "$sshd" --label "$label" -p 127.0.0.1::22 "$sshd_image" >/dev/null
+port="$(dk port "$sshd" 22/tcp | head -n 1 | sed 's/.*://')"
+[ -n "$port" ] || fail "no port for the SSH server"
+i=0
+until dk logs "$sshd" 2>&1 | grep -q "Server listening"; do
+  i=$((i + 1)); [ $i -lt 50 ] || fail "sshd did not start"; sleep 0.2
+done
+dk exec "$sshd" sh -c 'echo "Subsystem sftp internal-sftp" >>/etc/ssh/sshd_config && kill -HUP 1'
+i=0
+until /usr/bin/ssh-keyscan -T 3 -t ed25519 -p "$port" 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; do
+  i=$((i + 1)); [ $i -lt 30 ] || fail "sshd did not come back after the reload"; sleep 0.3
+done
+pw="Synth-$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')"
+dk exec "$sshd" adduser -D -s /bin/sh alice >/dev/null
+printf 'alice:%s\n' "$pw" | dk exec -i "$sshd" chpasswd >/dev/null
+host_fp="$(dk exec "$sshd" cat /etc/ssh/ssh_host_ed25519_key.pub | /usr/bin/ssh-keygen -lf - | cut -d ' ' -f 2)"
+
+# The Telnet server, with its own synthetic login.
+tpw="Synth-$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')"
+lab="$tmp/lab"
+mkdir -p "$lab"
+cp "$here/scripts/telnet_lab.py" "$lab/"
+printf 'operator:%s\n' "$tpw" >"$lab/login.txt"
+chmod -R go+rX "$lab"
+dk run -d --rm --name "$telnetd" --label "$label" -v "$lab:/lab:ro" "$lab_image" python3 -I /lab/telnet_lab.py /lab/login.txt 2323 >/dev/null
+ip="$(dk inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$telnetd")"
+case "$ip" in 127.* | "") fail "the container has no address of its own: '$ip'" ;; esac
+i=0
+until dk logs "$telnetd" 2>&1 | grep -q '"listening"'; do
+  i=$((i + 1)); [ $i -lt 50 ] || fail "the Telnet lab did not start"; sleep 0.2
+done
+
+# A synthetic workspace: a space without routes.
+mkdir -p "$ws/spaces/bench/resources"
+cat >"$ws/leyline.yml" <<EOF
+schema: leyline/v0
+kind: workspace
+id: eeeeeeee-0000-4000-8000-0000000000d0
+name: Terminal test
+EOF
+cat >"$ws/spaces/bench/space.yml" <<EOF
+schema: leyline/v0
+kind: space
+id: eeeeeeee-0000-4000-8000-0000000000d1
+name: Test bench
+EOF
+cat >"$ws/spaces/bench/resources/files.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000d2
+name: filebox
+type: device
+address: 127.0.0.1
+access:
+  - id: sftp
+    protocol: sftp
+    port: $port
+  - id: expect
+    protocol: sftp
+    port: $port
+    identity:
+      ssh: ["SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"]
+EOF
+cat >"$ws/spaces/bench/resources/console.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000d3
+name: consolebox
+type: device
+address: $ip
+access:
+  - id: telnet
+    protocol: telnet
+    port: 2323
+EOF
+cat >"$ws/spaces/bench/resources/screen.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000d4
+name: screenbox
+type: device
+address: 192.0.2.50
+access:
+  - id: vnc
+    protocol: vnc
+    port: 5901
+    login: {account: shared, user: viewer}
+EOF
+
+"$ui" quit >/dev/null 2>&1 || true
+sleep 1
+"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-state-dir "$tmp/state" --no-external-apps >/dev/null
+
+echo "== 1. SFTP, first use"
+n=$(lines)
+s=$(count "$sshd")
+"$ui" ssh-open spaces/bench/resources/files.yml sftp >/dev/null
+wait_log "$n" "alert shown title=\"Log in to filebox\""
+"$ui" ssh-login alice 0 | grep -q "selected=0" || fail "password not chosen"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of filebox?\""
+"$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "ssh host key confirmed $host_fp"
+wait_screen "password:"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "sftp>"
+wait_state connected
+"$ui" ssh-state | grep -q "kind=sftp" || fail "the tab is not an SFTP tab"
+"$ui" snapshot terminal-sftp >/dev/null
+"$ui" ssh-type "pwd" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "Remote working directory: /"
+[ "$(ssh_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "expected one accepted password"
+[ "$(ssh_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected exactly one attempt: $(ssh_auth "$s")"
+since "$sshd" "$s" | grep -q "subsystem 'sftp'" || fail "the server saw no sftp subsystem"
+"$ui" ssh-type "bye" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+"$ui" close-tab >/dev/null
+
+echo "== 2. SFTP, an expected fingerprint that does not match"
+n=$(lines)
+s=$(count "$sshd")
+"$ui" ssh-open spaces/bench/resources/files.yml expect >/dev/null
+wait_log "$n" "alert shown title=\"Log in to filebox\""
+"$ui" ssh-login alice 0 >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "alert shown title=\"The host key is not the expected one\""
+"$ui" alert-press 0 >/dev/null
+wait_state "stopped-hard"
+[ -z "$(ssh_auth "$s")" ] || fail "a login reached the server: $(ssh_auth "$s")"
+"$ui" close-tab >/dev/null
+
+echo "== 3. Telnet, Cancel makes no connection"
+n=$(lines)
+t=$(count "$telnetd")
+"$ui" ssh-open spaces/bench/resources/console.yml telnet >/dev/null
+wait_log "$n" "alert shown title=\"Connect to consolebox without encryption?\""
+"$ui" alert | grep -q "plain text" || fail "the warning does not say plain text"
+"$ui" snapshot terminal-telnet-warning >/dev/null
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "telnet consent cancelled"
+sleep 1
+since "$telnetd" "$t" | grep -q '"connected"' && fail "Cancel connected to the server"
+"$ui" ssh-state | grep -q "state=idle " || fail "the tab is not idle after Cancel"
+
+echo "== 4. Telnet after Connect Anyway"
+n=$(lines)
+t=$(count "$telnetd")
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Connect to consolebox without encryption?\""
+"$ui" alert-press 0 >/dev/null
+wait_screen "login:"
+wait_state connected
+"$ui" ssh-state | grep -q "kind=telnet" || fail "the tab is not a Telnet tab"
+wait_lab "$t" '"ttype", "value": "xterm-256color"'
+wait_lab "$t" '"verb": "WONT", "option": 39'
+since "$telnetd" "$t" | grep -q '"verb": "WILL", "option": 39' && fail "the client agreed to an unknown option"
+"$ui" ssh-type "operator" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "Password:"
+"$ui" ssh-type "$tpw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "Welcome operator"
+wait_lab "$t" '"user": "operator", "accepted": true'
+"$ui" ssh-screen | grep -qF "$tpw" && fail "the password was shown on the screen"
+"$ui" snapshot terminal-telnet >/dev/null
+"$ui" ssh-resize 1000 560 >/dev/null
+size="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+"$ui" ssh-type "size" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "size $size"
+"$ui" ssh-resize 760 420 >/dev/null
+size2="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ "$size" != "$size2" ] || fail "the size did not change ($size, $size2)"
+"$ui" ssh-type "size" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "size $size2"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+wait_lab "$t" '"closed"'
+"$ui" close-tab >/dev/null
+
+echo "== 5. VNC in Screen Sharing"
+n=$(lines)
+"$ui" ssh-open spaces/bench/resources/screen.yml vnc >/dev/null
+wait_log "$n" "alert shown title=\"Open screenbox in Screen Sharing?\""
+"$ui" alert | grep -q "outside Leyline" || fail "the question does not say that it opens outside Leyline"
+"$ui" snapshot terminal-vnc >/dev/null
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "vnc cancelled"
+tail -n +"$((n + 1))" "$log" | grep -q "vnc open" && fail "Cancel opened the link"
+n=$(lines)
+"$ui" ssh-open spaces/bench/resources/screen.yml vnc >/dev/null
+wait_log "$n" "alert shown title=\"Open screenbox in Screen Sharing?\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "vnc open url=vnc://192.0.2.50:5901\$"
+tail -n +"$((n + 1))" "$log" | grep "vnc open" | grep -q "viewer" && fail "the link holds a user name"
+
+echo "== 6. records and the bridge's log"
+records="$("$ui" sessions)"
+echo "$records" | grep -q "access=sftp account=alice method=password .* result=ended" || fail "no SFTP record: $records"
+echo "$records" | grep -q "access=telnet account= method=typed .* result=ended" || fail "no Telnet record: $records"
+echo "$records" | grep -q "access=vnc account= method=external .* result=opened-outside-leyline" || fail "no VNC record: $records"
+grep -qF "$pw" "$log" && fail "the SSH password is in the bridge's log"
+grep -qF "$tpw" "$log" && fail "the Telnet password is in the bridge's log"
+echo "PASS: SFTP, Telnet and VNC"

@@ -201,8 +201,10 @@ reading tab. The core does the writing and decides what is allowed
 
 ## SSH tab
 
-Version 1 opens a resource's `ssh` access entry in a terminal tab. Web entries
-open in a [web tab](#web-tab); other protocols are listed but do not open yet.
+Version 1 opens a resource's `ssh` access entry in a terminal tab, and
+`sftp` and `telnet` entries in the same tab ([below](#sftp-telnet-and-vnc)).
+Web entries open in a [web tab](#web-tab), and `vnc` entries in macOS Screen
+Sharing. RDP, WinBox and connector entries are listed but do not open yet.
 
 - **Opening** follows [ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource):
   a single click or the arrow keys only select. Double-click or Return opens
@@ -284,13 +286,45 @@ are the safe behaviour of version 1, not its rules. They are marked
   is refused with "routes are not available yet" before any connection. Route
   selection and route checks wait for ADR 0008.
 
+### SFTP, Telnet and VNC
+
+Added to the manual MVP on 2026-12-02 ([ADR 0002](../../docs/adr/0002-product-scope.md#changed-on-2026-12-02)),
+each in a small form. The core gives each entry's host and port (`ssh_target`
+with a `kind`, and `vnc_target`); routes are refused as for SSH.
+
+- **SFTP** runs the system's `/usr/bin/sftp` in the terminal tab, with
+  `-S /usr/bin/ssh` and exactly the SSH tab's options: the same login form,
+  host key confirmation, Leyline's own known_hosts, expected fingerprints on
+  every connection, a changed key as a hard stop, and one login attempt.
+  `sftp` has no log option, so OpenSSH's messages stay at `ERROR` and reach
+  the terminal; the bar reads its words from what was shown before the login
+  was accepted (at most 64 KiB, then nothing more is kept). Those words only
+  label the state: the host key check and the one attempt do not depend on
+  them. A graphical file browser waits for phase 6.
+- **Telnet** uses a small client of Leyline's own, because macOS has none:
+  the protocol (option negotiation, RFC 854, 855 and 1143) is in the core
+  (`TelnetClient`), and the shell opens the TCP connection with
+  Network.framework (`TelnetChannel`). It agrees to echo, suppress go-ahead
+  and binary, sends the window size (NAWS) and terminal type, and refuses
+  every other option; a too long subnegotiation is dropped. **It is plain
+  text:** before each connection a warning asks, with Cancel as the default,
+  and the bar stays orange while connected. The person types every login at
+  the device's prompt; nothing is filled in, stored or logged, and a
+  workspace cannot give a Telnet entry a secret.
+- **VNC** opens in macOS Screen Sharing through a `vnc://host:port` link,
+  **outside Leyline and for a person only**, after a question that says so.
+  The link holds no user name or password: Screen Sharing asks for them. The
+  session record notes only that it was opened outside Leyline.
+
 ### Not tested yet
 
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a
 workspace or quitting with several sessions open (one is tested), and Intel
-Macs.
+Macs. For SFTP, Telnet and VNC: a real Telnet device (only the synthetic
+server is tested), Screen Sharing itself (the loop test checks the link, not
+the app), and file transfers with `get` and `put`.
 
 ## Web tab
 
@@ -411,7 +445,8 @@ Sources/LeylineFFIC/   module map for the C header that UniFFI writes
 Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)
 Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
                        sidebar filter, the order of Open Quickly, OpenSSH's
-                       arguments, host keys and session outcomes
+                       and sftp's arguments, host keys, session outcomes,
+                       the Telnet connection and the VNC link
 Sources/LeylineTerminal/ the terminal: libghostty-vt, its AppKit view and the PTY
 Sources/CGhosttyVT/    module map for libghostty-vt's C headers
 Sources/LeylineKit/WebTrust.swift  the web tab's rules: certificate keys,
@@ -423,7 +458,8 @@ Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               build-core.sh, build-vt.sh (with minisign_verify.py),
                        ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
-                       ui-web.sh and web_lab.py
+                       ui-web.sh, web_lab.py, ui-terminal.sh and
+                       telnet_lab.py
 DEPENDENCIES.md        versions and licences of the terminal library
 ```
 
@@ -533,6 +569,22 @@ $S quit
   first. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
+- **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts
+  prototype 5's SSH server on 127.0.0.1 with sshd's built-in SFTP turned on
+  for the run, and [telnet_lab.py](scripts/telnet_lab.py), a synthetic Telnet
+  server, in a `python:3-alpine` container that publishes no port and is
+  reached at its own address, as the web loop's panel. It launches the app
+  with `--no-external-apps`, so Screen Sharing is never started, and checks:
+  SFTP's first use with the host key, one password attempt, the `sftp>`
+  prompt and the server's SFTP subsystem; an expected fingerprint that does
+  not match, a hard stop with no attempt; Telnet's warning, where Cancel makes
+  no connection; after Connect Anyway, a login typed by the person, the
+  terminal type, an unknown option refused, the window size and a resize that
+  the server sees, and the end when the server closes; VNC's question, where
+  Cancel opens nothing and Open gives a link with only the host and port; the
+  session records; and no password in the bridge's log. It removes both
+  containers and its files at the end, also after a failure, and prints
+  `PASS: SFTP, Telnet and VNC`.
 - **The web tab:** `ui.sh ssh-open <file> <access>` opens a web entry too.
   `web-state`, `web-consent` (the button on the tab's panel), `web-reload`,
   `web-back`, `web-new-tab` (Session › Open in New Tab), `web-login [user]

@@ -58,14 +58,20 @@ enum QuickUnlockFlow {
     /// on, or offers to turn it on again after fingers changed.
     static func afterTypedUnlock(key: String?, vault: String, password: Data, window: NSWindow?) async {
         let quick = QuickUnlockHub.shared
-        switch await quick.typedUnlock(key, password: password) {
+        let after = await quick.typedUnlock(key, password: password)
+        switch after {
         case .nothing, .stored:
             return
         case let .notStored(text):
             await notStored(text, window: window)
-        case .offerToTurnOnAgain:
+        case .offerToTurnOnAgain, .fingersChangedSinceTurnedOn:
             guard let key else { return }
-            guard await confirmTurnOn(vault: vault, again: true, window: window) else {
+            // Fingers changed since it was turned on, in an earlier run:
+            // nothing was kept, and it is off now (decided on 2026-12-04).
+            let why: String? = after == .fingersChangedSinceTurnedOn
+                ? LL("The fingers enrolled on this Mac changed since you turned quick unlock on for this vault, so Leyline did not keep the password and turned quick unlock off.")
+                : nil
+            guard await confirmTurnOn(vault: vault, again: true, why: why, window: window) else {
                 quick.declineTurnOnAgain(key)
                 DebugBridge.log("quick unlock not turned on again")
                 return
@@ -78,14 +84,14 @@ enum QuickUnlockFlow {
 
     /// What turning quick unlock on adds, then the choice. Cancel is the
     /// default, so it takes a deliberate click; Touch ID follows.
-    static func confirmTurnOn(vault: String, again: Bool, window: NSWindow?) async -> Bool {
+    static func confirmTurnOn(vault: String, again: Bool, why: String? = nil, window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
         let name = SSHLoginFlow.vaultName(vault)
         alert.messageText = again ? LLf("Turn quick unlock on again for %@?", name) : LLf("Turn on quick unlock for %@?", name)
         let last = again ? LL("The fingers enrolled on this Mac now will unlock it.")
             : LL("Leyline keeps the password the next time you type it.")
-        alert.informativeText = (QuickUnlockText.threats + [last]).joined(separator: "\n\n")
+        alert.informativeText = ([why].compactMap { $0 } + QuickUnlockText.threats + [last]).joined(separator: "\n\n")
         let turnOn = alert.addButton(withTitle: LL("Turn On with Touch ID"))
         let cancel = alert.addButton(withTitle: again ? LL("Not Now") : LL("Cancel"))
         turnOn.keyEquivalent = ""

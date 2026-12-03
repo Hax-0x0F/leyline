@@ -42,6 +42,7 @@ store and Touch ID (`QuickUnlockKeychain.swift`).
 | 24 hours after the last typed unlock, fixed | `QuickUnlock.limit`, on `CLOCK_MONOTONIC`, which counts sleep; a quick unlock does not extend it |
 | A rejected stored password: one attempt, then the item goes | `WrongPassword` deletes the item; it is never tried again |
 | Changed fingers | The item is gone (`errSecItemNotFound`): Leyline deletes it, says why, turns quick unlock off for the vault and asks for the password, then offers to turn it on again with Touch ID |
+| Fingers changed between runs (decided on 2026-12-04) | Turning it on records `LAContext.domainState.biometry.stateHash` in a Keychain record of its own (`Leyline quick unlock enrolment`), which the deletion at start leaves. Before a later run writes the item, `typedUnlock` compares it: if it differs or is missing, no item is written, quick unlock is turned off, and the same offer as after a change within a run says why. Apple: `stateHash` "will change" when fingers are added or removed (read on 2026-12-04, macOS 15 and later) |
 | Touch ID not available now | The password field only; the item stays |
 | KDBX with a hardware key gets none | No such vault can be unlocked: keepass-rs is built without challenge-response, and a mapping has no field for a key |
 | `bw login` always needs typing | `quick_unlock` never logs in: a logged-out `bw` gets nothing and the person types (`NeedsTypedPassword`) |
@@ -90,10 +91,11 @@ session has them. No UI loop can press a finger. Check by hand:
 5. Check that `SecItemAdd` gives no `errSecMissingEntitlement` with the profile, and that the prompt never offers the login password.
 6. Quit and start again: the first unlock takes the password. Crash the app (`kill -9`) and start: the same.
 7. Add or remove a finger in System Settings, then press the button: Leyline says the fingers changed, the switch is off, and after typing it offers to turn it on again. Check which `OSStatus` macOS gives; Leyline expects `errSecItemNotFound`. Another code keeps the item and asks for the password each time, which is safe but not the decided path.
-8. Change the KDBX password in KeePassXC, then quick unlock: one failure, the item goes, the field asks for the new password.
-9. Remap the vault in Settings: the switch is off.
-10. A Vaultwarden account after `bw logout` in Leyline's `bw` folder: quick unlock sends nothing and asks for the password.
-11. Close the lid with an external display and no Touch ID keyboard: no button, and after opening the lid the button is back. Check whether Settings still show the group while the lid is closed.
-12. Wait 24 hours (or move the clock in a Debug build): the password is required.
-13. Screen lock and sleep keep the items; log out and log in: the password.
-14. VoiceOver, keyboard only, Polish text, light and dark appearance, Increase Contrast, for the unlock screen, the threats alert and the Settings group.
+8. Turn it on, quit, add a finger, start: after the typed unlock Leyline says the fingers changed since quick unlock was turned on, keeps no item and offers to turn it on again. Check that `stateHash` is the same in two runs with no change, so the check does not fire every run.
+9. Change the KDBX password in KeePassXC, then quick unlock: one failure, the item goes, the field asks for the new password.
+10. Remap the vault in Settings: the switch is off.
+11. A Vaultwarden account after `bw logout` in Leyline's `bw` folder: quick unlock sends nothing and asks for the password.
+12. Close the lid with an external display and no Touch ID keyboard: no button, and after opening the lid the button is back. Check whether Settings still show the group while the lid is closed.
+13. Wait 24 hours (or move the clock in a Debug build): the password is required.
+14. Screen lock and sleep keep the items; log out and log in: the password.
+15. VoiceOver, keyboard only, Polish text, light and dark appearance, Increase Contrast, for the unlock screen, the threats alert and the Settings group.

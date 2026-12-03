@@ -106,6 +106,43 @@ final class QuickUnlockKeychain: QuickUnlockItems, @unchecked Sendable {
         SecItemDelete(query(nil) as CFDictionary)
     }
 
+    /// The enrolment records: a service of their own, so the deletion at
+    /// start leaves them. No access control beyond the app's access group:
+    /// they hold no secret, and Leyline reads them without Touch ID.
+    static let enrolmentService = "Leyline quick unlock enrolment"
+
+    private func enrolmentQuery(_ key: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.enrolmentService,
+            kSecAttrAccount as String: key,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+    }
+
+    func enrolment(key: String) -> Data? {
+        var read = enrolmentQuery(key)
+        read[kSecReturnData as String] = true
+        read[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(read as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    func saveEnrolment(key: String, state: Data) -> Bool {
+        deleteEnrolment(key: key)
+        var add = enrolmentQuery(key)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        add[kSecAttrSynchronizable as String] = false
+        add[kSecAttrLabel as String] = "Leyline quick unlock enrolment"
+        add[kSecValueData as String] = state
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    func deleteEnrolment(key: String) {
+        SecItemDelete(enrolmentQuery(key) as CFDictionary)
+    }
+
     private static func describe(_ status: OSStatus) -> String {
         (SecCopyErrorMessageString(status, nil) as String?) ?? "OSStatus \(status)"
     }
@@ -126,6 +163,17 @@ struct SystemBiometrics: Biometrics {
         // `biometryType` is set by `canEvaluatePolicy`, whatever it returns.
         guard context.biometryType == .touchID else { return .none }
         return usable ? .available : .unavailableNow
+    }
+
+    /// `LAContext.domainState.biometry.stateHash` (macOS 15 and later):
+    /// "If biometric database was modified (fingers, faces were removed or
+    /// added), stateHash data will change" (Apple, read on 2026-12-04).
+    /// `evaluatedPolicyDomainState` is deprecated since macOS 15.
+    func enrolledState() -> Data? {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else { return nil }
+        return context.domainState.biometry.stateHash
     }
 
     func confirm(reason: String) async -> Bool {
@@ -176,12 +224,16 @@ final class NoQuickUnlockItems: QuickUnlockItems, @unchecked Sendable {
     func read(key: String, reason: String) -> QuickUnlockRead { .failed("not in this run") }
     func delete(key: String) {}
     func deleteAll() {}
+    func enrolment(key: String) -> Data? { nil }
+    func saveEnrolment(key: String, state: Data) -> Bool { false }
+    func deleteEnrolment(key: String) {}
 }
 
 /// No Touch ID: the settings show nothing.
 struct NoBiometrics: Biometrics {
     func availability() -> BiometryAvailability { .none }
     func confirm(reason: String) async -> Bool { false }
+    func enrolledState() -> Data? { nil }
 }
 
 final class MemoryQuickUnlockChoices: QuickUnlockChoices {

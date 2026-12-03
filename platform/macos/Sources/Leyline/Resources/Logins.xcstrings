@@ -993,6 +993,22 @@
         }
       }
     },
+    "The fingers enrolled on this Mac changed since you turned quick unlock on for this vault, so Leyline did not keep the password and turned quick unlock off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fingers enrolled on this Mac changed since you turned quick unlock on for this vault, so Leyline did not keep the password and turned quick unlock off."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odciski palców zarejestrowane na tym Macu zmieniły się od włączenia szybkiego odblokowania tego sejfu, więc Leyline nie zachował hasła i wyłączył szybkie odblokowanie."
+          }
+        }
+      }
+    },
     "The fingers enrolled on this Mac now will unlock it.": {
       "localizations": {
         "en": {

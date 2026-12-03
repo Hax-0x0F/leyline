@@ -32,6 +32,13 @@ import Testing
 
         func delete(key: String) { lock.withLock { deletes.append(key); stored[key] = nil } }
         func deleteAll() { lock.withLock { deleteAlls += 1; stored = [:] } }
+        private var enrolments: [String: Data] = [:]
+        var keepsEnrolments = true
+        func enrolment(key: String) -> Data? { lock.withLock { enrolments[key] } }
+        func saveEnrolment(key: String, state: Data) -> Bool {
+            lock.withLock { if keepsEnrolments { enrolments[key] = state }; return keepsEnrolments }
+        }
+        func deleteEnrolment(key: String) { lock.withLock { enrolments[key] = nil } }
         func has(_ key: String) -> Bool { lock.withLock { stored[key] != nil } }
         func put(_ key: String) { lock.withLock { stored[key] = Data("left-behind".utf8) } }
     }
@@ -40,6 +47,9 @@ import Testing
         var state: BiometryAvailability = .available
         var passes = true
         var asked = 0
+        /// The fingers enrolled now.
+        var enrolled: Data? = Data("fingers-1".utf8)
+        func enrolledState() -> Data? { enrolled }
         func availability() -> BiometryAvailability { state }
         func confirm(reason: String) async -> Bool { asked += 1; return passes }
     }
@@ -77,18 +87,24 @@ import Testing
         return await quick.unlock(key, reason: "unlock", with: { core.unlock($0) })
     }
 
+    /// On, as turning it on leaves it: the choice and the fingers enrolled.
+    func enable() {
+        choices.enabled = [key]
+        _ = items.saveEnrolment(key: key, state: touch.enrolled ?? Data())
+    }
+
     /// On, then one typed unlock in this run: the item is written.
     func ready() async -> QuickUnlock {
         let quick = engine()
         quick.start()
-        choices.enabled = [key]
+        enable()
         #expect(await quick.typedUnlock(key, password: typed) == .stored)
         return quick
     }
 
     @Test func itemsAreDeletedAtStartAndWhenTheAppQuits() async {
         items.put(key)
-        choices.enabled = [key]
+        enable()
         let quick = engine()
         quick.start()
         // Left behind by a crash: never offered, and deleted.
@@ -108,7 +124,7 @@ import Testing
     @Test func anItemIsWrittenOnlyAfterATypedUnlockInThisRun() async {
         let quick = engine()
         quick.start()
-        choices.enabled = [key]
+        enable()
         #expect(quick.offer(key) == .password, "the first unlock of each run takes the password")
         #expect(items.writes == 0)
         #expect(await quick.typedUnlock(key, password: typed) == .stored)
@@ -278,7 +294,7 @@ import Testing
         let quick = engine(signed: false)
         quick.start()
         #expect(quick.support == .notSigned)
-        choices.enabled = [key]
+        enable()
         #expect(await !quick.turnOn(key, reason: "on"))
         #expect(await quick.typedUnlock(key, password: typed) == .nothing)
         #expect(items.writes == 0)
@@ -292,7 +308,7 @@ import Testing
         let quick = engine()
         quick.start()
         #expect(quick.support == .noTouchID)
-        choices.enabled = [key]
+        enable()
         #expect(await quick.typedUnlock(key, password: typed) == .nothing)
         #expect(quick.offer(key) == .password)
     }
@@ -311,5 +327,79 @@ import Testing
     @Test func theClockCountsForward() {
         let a = ContinuousClockSeconds().now()
         #expect(ContinuousClockSeconds().now() >= a)
+    }
+
+    @Test func turningOnRecordsTheFingersEnrolledThen() async {
+        let quick = engine()
+        quick.start()
+        #expect(await quick.turnOn(key, reason: "on"))
+        #expect(items.enrolment(key: key) == touch.enrolled)
+        // No finger enrolled, or the record cannot be kept: it stays off.
+        let other = String(repeating: "c", count: 64)
+        touch.enrolled = nil
+        #expect(await !quick.turnOn(other, reason: "on"))
+        touch.enrolled = Data("fingers-1".utf8)
+        items.keepsEnrolments = false
+        #expect(await !quick.turnOn(other, reason: "on"))
+        #expect(!quick.isOn(other))
+        // Turning it off forgets the record.
+        await quick.turnOff(key)
+        #expect(items.enrolment(key: key) == nil)
+    }
+
+    @Test func fingersChangedBetweenRunsWriteNoItem() async {
+        // Turned on in an earlier run.
+        let earlier = engine()
+        earlier.start()
+        #expect(await earlier.turnOn(key, reason: "on"))
+        earlier.quit()
+        // A finger was added before this run.
+        touch.enrolled = Data("fingers-2".utf8)
+        let quick = engine()
+        quick.start()
+        #expect(await quick.typedUnlock(key, password: typed) == .fingersChangedSinceTurnedOn)
+        #expect(items.writes == 0, "no item bound to the new fingers")
+        #expect(!quick.isOn(key))
+        #expect(items.enrolment(key: key) == nil)
+        #expect(quick.offer(key) == .password)
+        // The same offer as after a change within a run.
+        #expect(await quick.turnOnAgain(key, password: typed, reason: "on") == .stored)
+        #expect(items.enrolment(key: key) == Data("fingers-2".utf8))
+        #expect(quick.offer(key) == .touchID)
+    }
+
+    @Test func declinedAfterAChangeBetweenRunsItStaysOff() async {
+        enable()
+        touch.enrolled = Data("fingers-2".utf8)
+        let quick = engine()
+        quick.start()
+        #expect(await quick.typedUnlock(key, password: typed) == .fingersChangedSinceTurnedOn)
+        quick.declineTurnOnAgain(key)
+        #expect(await quick.typedUnlock(key, password: typed) == .nothing)
+        #expect(items.writes == 0 && !quick.isOn(key))
+    }
+
+    @Test func withoutARecordOrWhenTheFingersCannotBeReadNoItemIsWritten() async {
+        // On without a record, as a choice kept before the record existed.
+        choices.enabled = [key]
+        let quick = engine()
+        quick.start()
+        #expect(await quick.typedUnlock(key, password: typed) == .fingersChangedSinceTurnedOn)
+        #expect(items.writes == 0)
+        // Fingers that cannot be read now: nothing is written, it stays on.
+        enable()
+        touch.enrolled = nil
+        let again = engine()
+        again.start()
+        #expect(await again.typedUnlock(key, password: typed) == .nothing)
+        #expect(items.writes == 0 && again.isOn(key))
+    }
+
+    @Test func theRecordOutlivesTheDeletionAtStart() async {
+        enable()
+        let quick = engine()
+        quick.start()
+        quick.quit()
+        #expect(items.enrolment(key: key) != nil)
     }
 }

@@ -44,8 +44,17 @@ public protocol QuickUnlockItems: AnyObject, Sendable {
     func read(key: String, reason: String) -> QuickUnlockRead
     /// Deletes the item, if there is one.
     func delete(key: String)
-    /// Deletes every quick unlock item of this app.
+    /// Deletes every quick unlock item of this app. The enrolment records
+    /// below stay: they must outlive a run.
     func deleteAll()
+
+    /// The fingers enrolled when quick unlock was turned on for the vault
+    /// (`LADomainStateBiometry.stateHash`), kept across runs next to its
+    /// item, never in the workspace. Not a secret.
+    func enrolment(key: String) -> Data?
+    /// Keeps the enrolment record; false if it could not be kept.
+    func saveEnrolment(key: String, state: Data) -> Bool
+    func deleteEnrolment(key: String)
 }
 
 /// Whether Touch ID can be used.
@@ -65,6 +74,10 @@ public protocol Biometrics: Sendable {
     func availability() -> BiometryAvailability
     /// Asks for Touch ID, with no password fallback; true if it passed.
     func confirm(reason: String) async -> Bool
+    /// What identifies the fingers enrolled now; it changes when a finger
+    /// is added or removed. `nil` when none is enrolled or it cannot be
+    /// read now.
+    func enrolledState() -> Data?
 }
 
 /// The vaults with quick unlock on: a local preference on this computer,
@@ -145,6 +158,11 @@ public final class QuickUnlock {
         /// Quick unlock was turned off because fingers changed: offer to
         /// turn it on again, with the fingers enrolled now.
         case offerToTurnOnAgain
+        /// The fingers enrolled now differ from those when quick unlock was
+        /// turned on: no item was written, quick unlock is off for the
+        /// vault; say so and offer to turn it on again (decided on
+        /// 2026-12-04).
+        case fingersChangedSinceTurnedOn
     }
 
     private let items: QuickUnlockItems
@@ -211,9 +229,14 @@ public final class QuickUnlock {
     /// Turns quick unlock on for one vault after the person saw what it adds
     /// and passed Touch ID. The item is written at the vault's next typed
     /// unlock: the core keeps no password to write it now.
+    /// The fingers enrolled at that moment are recorded, so a later run
+    /// writes no item if they changed meanwhile.
     public func turnOn(_ key: String, reason: String) async -> Bool {
         guard support == .ready, biometrics.availability() == .available,
-              await biometrics.confirm(reason: reason) else { return false }
+              await biometrics.confirm(reason: reason),
+              let state = biometrics.enrolledState() else { return false }
+        let items = items
+        guard await run({ items.saveEnrolment(key: key, state: state) }) else { return false }
         choices.enabled.insert(key)
         offerAgain.remove(key)
         return true
@@ -224,6 +247,8 @@ public final class QuickUnlock {
         choices.enabled.remove(key)
         offerAgain.remove(key)
         await drop(key)
+        let items = items
+        await run { items.deleteEnrolment(key: key) }
     }
 
     /// The vault was remapped or its mapping removed: its item is deleted
@@ -301,6 +326,18 @@ public final class QuickUnlock {
             return support == .ready ? .offerToTurnOnAgain : .nothing
         }
         guard !ended, support == .ready, choices.enabled.contains(key), !stored.contains(key) else { return .nothing }
+        // Items die with the app, so each run writes a new one, bound to
+        // the fingers enrolled then. Fingers added between runs must not be
+        // bound without the person knowing (decided on 2026-12-04).
+        guard let now = biometrics.enrolledState() else { return .nothing }
+        let items = items
+        let then = await run { items.enrolment(key: key) }
+        guard then == now else {
+            choices.enabled.remove(key)
+            offerAgain.insert(key)
+            await run { items.deleteEnrolment(key: key) }
+            return .fingersChangedSinceTurnedOn
+        }
         return await write(key, password)
     }
 

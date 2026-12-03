@@ -1,10 +1,12 @@
 #!/bin/sh
-# Installs the tools that scripts/check.sh needs in a Linux CI container:
+# Installs the tools that scripts/check.sh needs in CI:
 #   scripts/ci-install.sh uv|gitleaks|rust|cargo-deny|user
-# The versions and SHA-256 sums are pinned here and nowhere else. Programs go
-# to /usr/local/bin. rustup goes to $HOME/.cargo/bin; the CI wrapper
-# adds it to PATH for later steps, because only the wrapper knows how its CI
-# does that. The Rust version comes from core/rust-toolchain.toml.
+# The versions and SHA-256 sums are pinned here and nowhere else. On Linux,
+# programs go to /usr/local/bin and run as root, and rustup goes to
+# $HOME/.cargo/bin. On macOS only uv is installed, to $HOME/.local/bin. The CI
+# wrapper adds those folders to PATH for later steps, because only the wrapper
+# knows how its CI does that. The Rust version comes from
+# core/rust-toolchain.toml.
 #
 # `user` (Linux) creates the unprivileged account `ci` that runs the checks,
 # with the uid that owns the checkout, and gives it the checkout and its home.
@@ -22,8 +24,10 @@ GITLEAKS_VERSION=8.30.1
 RUSTUP_VERSION=1.29.3
 CARGO_DENY_VERSION=0.22.2
 
-if [ "$(uname -s)" != Linux ]; then
-  echo "ci-install.sh is for Linux CI containers only" >&2
+os="$(uname -s)"
+# macOS CI needs uv only: the other tools are preinstalled or Linux-only.
+if [ "$os" != Linux ] && { [ "$os" != Darwin ] || [ "$*" != uv ]; }; then
+  echo "ci-install.sh is for Linux CI containers; on macOS it installs only uv" >&2
   exit 1
 fi
 if [ "$#" -eq 0 ]; then
@@ -44,8 +48,11 @@ case "$machine" in
 esac
 
 install_uv() {
+  # The installer of this uv release checks the binary against sums it holds.
+  dir=/usr/local/bin
+  [ "$os" = Darwin ] && dir="$HOME/.local/bin"
   curl -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" -o "$tmp/uv-install.sh"
-  UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh "$tmp/uv-install.sh"
+  UV_INSTALL_DIR="$dir" UV_NO_MODIFY_PATH=1 sh "$tmp/uv-install.sh"
 }
 
 CI_USER=ci

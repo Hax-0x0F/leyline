@@ -99,5 +99,13 @@ jobs:
           path: platform/macos/.build/ghostty-vt
           key: ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('platform/macos/scripts/build-vt.sh') }}
 
+      # build-vt.sh runs uv. The version and the installer are pinned in
+      # scripts/ci-install.sh, as on Linux, so one place holds the pin and no
+      # third-party action is trusted with it.
+      - name: Install uv
+        run: |
+          scripts/ci-install.sh uv
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: macOS shell
         run: platform/macos/scripts/check-macos.sh

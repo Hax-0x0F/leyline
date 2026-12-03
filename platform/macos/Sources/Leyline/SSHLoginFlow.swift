@@ -30,6 +30,9 @@ enum LoginFlowResult {
     case typedInTerminal(user: String)
     /// The person cancelled; nothing was sent.
     case cancelled
+    /// Auto in a web tab needs the picker, which it does not open by
+    /// itself: the tab offers Log In As… with this text. Nothing was sent.
+    case pickerNeeded(String)
     /// Nothing is sent, with why in words.
     case refused(String)
 }
@@ -56,9 +59,13 @@ enum SSHLoginFlow {
 
     /// `logInAs`: the person asked for the picker (Log In As…) instead of
     /// letting auto choose; the core then opens it for any entry, also an
-    /// emergency one (ADR 0004).
+    /// emergency one (ADR 0004). `web`: a web tab's login, which is filled
+    /// into the page, never typed in a terminal. `autoOnly`: a web tab's
+    /// auto, when a page with a login form loads, which never opens the
+    /// picker by itself.
     static func run(_ request: LoginRequest, resourceName: String, accessName: String, agentKeys: [SSHPublicKey],
-                    logInAs: Bool = false, window: NSWindow?) async -> LoginFlowResult {
+                    logInAs: Bool = false, web: Bool = false, autoOnly: Bool = false,
+                    window: NSWindow?) async -> LoginFlowResult {
         let logins = request.logins
         let r = request
         let connect: @Sendable () -> LoginStep = {
@@ -89,7 +96,7 @@ enum SSHLoginFlow {
             case let .refused(reason):
                 return .refused(refusalText(reason))
             case let .confirm(token, summary):
-                guard await confirmBinding(summary, resourceName: resourceName, window: window) else {
+                guard await confirmBinding(summary, resourceName: resourceName, web: web, window: window) else {
                     return .cancelled
                 }
                 do { try await offMain { Result { try logins.confirmBinding(token: token) } }.get() } catch {
@@ -105,7 +112,7 @@ enum SSHLoginFlow {
             case let .unlock(vault):
                 guard await unlock(vault: vault, logins: logins, window: window) else { return .cancelled }
             case let .typePassword(user):
-                guard let password = await typePassword(user: user, resourceName: resourceName, window: window) else {
+                guard let password = await typePassword(user: user, resourceName: resourceName, web: web, window: window) else {
                     return .cancelled
                 }
                 given = await offMain {
@@ -114,8 +121,9 @@ enum SSHLoginFlow {
                 }
                 call = tryAgain
             case let .picker(reason, prefill, slot):
+                if autoOnly { return .pickerNeeded(pickerText(reason)) }
                 switch await picker(reason: reason, prefill: prefill, slot: slot, logins: logins, agentKeys: agentKeys,
-                                    resourceName: resourceName, accessName: accessName, window: window) {
+                                    resourceName: resourceName, accessName: accessName, web: web, window: window) {
                 case .cancel: return .cancelled
                 case let .setUpSlot(slot):
                     // Nothing was sent. The person connects again after
@@ -206,7 +214,7 @@ enum SSHLoginFlow {
         "stopped", "nothing-to-use", "suggestion-unknown", "slot-not-mapped", "method-not-in-slot",
         "slot-has-no-method", "user-only", "no-user-name", "item-user-differs", "item-missing", "item-deleted",
         "item-ambiguous", "vault-not-mapped", "vault-unavailable", "choose-again", "method-off", "key-not-in-agent",
-        "person-asked",
+        "person-asked", "already-filled",
     ]
 
     static func pickerText(_ code: String) -> String {
@@ -230,6 +238,8 @@ enum SSHLoginFlow {
         case "method-off": LL("The login method is not available in this version.")
         case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
         case "person-asked": LL("Choose the login for this connection. Emergency access is listed apart.")
+        case "already-filled":
+            LL("Leyline already filled a password on this connection. If the login form appeared again, the server may have rejected it, so Leyline does not fill it again by itself: choose a login.")
         default: LLf("Choose a login (%@).", code)
         }
     }
@@ -289,7 +299,7 @@ enum SSHLoginFlow {
 
     /// One screen and one click confirm the binding and the first use on
     /// this target (decided on 2026-12-02).
-    static func confirmBinding(_ s: BindingSummary, resourceName: String, window: NSWindow?) async -> Bool {
+    static func confirmBinding(_ s: BindingSummary, resourceName: String, web: Bool = false, window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.messageText = LLf("Use this login for %@?", resourceName)
         let method = s.method == "key" ? LL("Key from your SSH agent") : LL("Password")
@@ -306,7 +316,7 @@ enum SSHLoginFlow {
             lines.insert(LL("Emergency access."), at: 0)
         }
         alert.informativeText = lines.joined(separator: "\n")
-        alert.addButton(withTitle: LL("Use and Connect"))
+        alert.addButton(withTitle: web ? LL("Use and Fill") : LL("Use and Connect"))
         alert.addButton(withTitle: LL("Cancel"))
         return Alerts.index(await Alerts.run(alert, in: window)) == 0
     }
@@ -389,7 +399,7 @@ enum SSHLoginFlow {
 
     /// The person types the password for this connection only. It is never
     /// saved, and goes to OpenSSH only through the askpass helper.
-    static func typePassword(user: String, resourceName: String, window: NSWindow?) async -> Data? {
+    static func typePassword(user: String, resourceName: String, web: Bool = false, window: NSWindow?) async -> Data? {
         let alert = NSAlert()
         alert.messageText = LLf("Password for %@ on %@", D(user), resourceName)
         alert.informativeText = LL("For this connection only. Leyline does not save it, and clears it when you disconnect or Leyline locks.")
@@ -397,7 +407,7 @@ enum SSHLoginFlow {
         field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        alert.addButton(withTitle: LL("Connect"))
+        alert.addButton(withTitle: web ? LL("Fill") : LL("Connect"))
         alert.addButton(withTitle: LL("Cancel"))
         guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
         let bytes = LoginRules.bytes(field.stringValue)
@@ -433,7 +443,7 @@ enum SSHLoginFlow {
     /// search asks the core, off the main thread; locked vaults are offered
     /// for unlocking.
     static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
-                       resourceName: String, accessName: String, window: NSWindow?) async -> PickerChoice {
+                       resourceName: String, accessName: String, web: Bool = false, window: NSWindow?) async -> PickerChoice {
         let statuses = await offMain { logins.vaultStatuses() }
         let results = await offMain { logins.pickerSearch(query: "", limit: 50) }
         let alert = NSAlert()
@@ -459,7 +469,7 @@ enum SSHLoginFlow {
             view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
         }
 
-        let model = PickerModel(popup: popup, user: user, password: password, remember: remember)
+        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, terminal: !web)
         model.fill(results: results, keys: agentKeys,
                    locked: statuses.filter { !$0.unlocked }.map(\.vault))
         search.target = model
@@ -478,7 +488,7 @@ enum SSHLoginFlow {
         ])
         alert.accessoryView = grid
         alert.window.initialFirstResponder = popup
-        alert.addButton(withTitle: LL("Connect"))
+        alert.addButton(withTitle: web ? LL("Fill") : LL("Connect"))
         alert.addButton(withTitle: LL("Cancel"))
         // The third button, if any: trying the same login again after a
         // stop, or setting up the personal login that is not set up here.
@@ -487,6 +497,11 @@ enum SSHLoginFlow {
         SSHDebugHooks.picker = model
         defer { SSHDebugHooks.picker = nil }
 
+        // A web page takes any user name without control characters; OpenSSH
+        // has its own rules.
+        let valid: (String) -> Bool = web
+            ? { !$0.isEmpty && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
+            : { sshUserIsValid(user: $0) }
         while true {
             let index = Alerts.index(await Alerts.run(alert, in: window))
             if index == 2 {
@@ -500,20 +515,20 @@ enum SSHLoginFlow {
                 return .vaultEntry(entry, remember: remember.state == .on && !emergency)
             case let .unlock(vault)?:
                 return .unlock(vault: vault)
-            case let .key(key)? where sshUserIsValid(user: name):
+            case let .key(key)? where valid(name):
                 return .key(fingerprint: key.fingerprint, user: name)
-            case .typedHere? where sshUserIsValid(user: name):
+            case .typedHere? where valid(name):
                 let bytes = LoginRules.bytes(password.stringValue)
                 password.stringValue = ""
                 return .typedHere(user: name, password: bytes)
-            case .typedInTerminal? where sshUserIsValid(user: name):
+            case .typedInTerminal? where valid(name):
                 return .typedInTerminal(user: name)
             case nil:
                 return .cancel
             default:
                 let problem = NSAlert()
                 problem.messageText = LS("This user name cannot be used")
-                problem.informativeText = LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
+                problem.informativeText = web ? LL("Type a user name without control characters.") : LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
                 problem.addButton(withTitle: LS("OK"))
                 _ = await Alerts.run(problem, in: window)
             }
@@ -528,15 +543,18 @@ final class PickerModel: NSObject {
     let user: NSTextField
     let password: NSSecureTextField
     let remember: NSButton
+    /// Whether to offer typing the password in the terminal: SSH, not web.
+    let terminal: Bool
     private(set) var rows: [SSHLoginFlow.PickerRow?] = []
     var search: ((String) async -> Void)?
     private var pending: Task<Void, Never>?
 
-    init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton) {
+    init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton, terminal: Bool = true) {
         self.popup = popup
         self.user = user
         self.password = password
         self.remember = remember
+        self.terminal = terminal
         super.init()
         popup.target = self
         popup.action = #selector(choiceChanged(_:))
@@ -584,7 +602,7 @@ final class PickerModel: NSObject {
         }
         header(LL("Type by hand"))
         add(LL("Password, typed here"), .typedHere)
-        add(LL("Password, typed in the terminal"), .typedInTerminal)
+        if terminal { add(LL("Password, typed in the terminal"), .typedInTerminal) }
         menu.autoenablesItems = false
         popup.menu = menu
         if let first = rows.firstIndex(where: { $0 != nil }), let item = menu.item(at: first), item.isEnabled {

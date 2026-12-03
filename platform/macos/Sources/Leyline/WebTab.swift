@@ -44,9 +44,10 @@ enum WebSecurity: Equatable {
 /// One web session in a tab, version 1: a WKWebView with the resource's own
 /// store, the content rule against loopback, the system's trust or a
 /// certificate key that the person confirmed, a warning before plain HTTP,
-/// and only the resource's own origin as the top-level page. The person
-/// types every login: nothing is filled in. Provisional where ADR 0008 is
-/// proposed; the README says how.
+/// and only the resource's own origin as the top-level page. Logins from
+/// vaults are filled at the bound HTTPS origin by `WebTabFiller`, and the
+/// person submits them. Provisional where ADR 0008 is proposed; the README
+/// says how.
 @MainActor
 final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelegate {
     let workspaceDataID: String
@@ -64,6 +65,14 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     var onStateChange: (() -> Void)?
 
     private(set) var webView: WKWebView?
+    /// The workspace, for its `Logins`.
+    private(set) weak var workspace: LoadedWorkspace?
+    /// Filling logins from vaults (ADR 0004, "Web logins").
+    private(set) lazy var filler = WebTabFiller(tab: self)
+    /// The key of each own HTTPS origin's certificate that the system
+    /// trusts or the person confirmed, from its last connection: HTTP
+    /// authentication on that connection fills only for it.
+    private var verifiedKeys: [WebOrigin: String] = [:]
     private let container = NSView()
     private let backButton = NSButton()
     private let forwardButton = NSButton()
@@ -73,6 +82,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     private let messageBar = NSStackView()
     private let messageIcon = NSImageView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
+    private let messageAction = NSButton(title: "", target: nil, action: nil)
     private let panel = NSStackView()
     private let panelIcon = NSImageView()
     private let panelTitle = NSTextField(wrappingLabelWithString: "")
@@ -98,6 +108,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     init(workspace: LoadedWorkspace, file: String, target: WebTarget, resourceName: String, accessName: String,
          consented: Bool = false) {
         workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+        self.workspace = workspace
         self.file = file
         self.target = target
         self.resourceName = resourceName
@@ -186,7 +197,16 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         let dismiss = NSButton()
         barButton(dismiss, "xmark", LW("Hide Message"), "web.message.hide", #selector(hideMessage(_:)))
         dismiss.isBordered = false
-        messageBar.setViews([messageIcon, messageLabel, dismiss], in: .leading)
+        // Log In As… where a message says to choose a login.
+        messageAction.bezelStyle = .accessoryBarAction
+        messageAction.controlSize = .small
+        messageAction.title = LL("Log In As…")
+        messageAction.target = self
+        messageAction.action = #selector(logInAs(_:))
+        messageAction.setContentCompressionResistancePriority(.required, for: .horizontal)
+        messageAction.setAccessibilityIdentifier("web.message.logInAs")
+        messageAction.isHidden = true
+        messageBar.setViews([messageIcon, messageLabel, messageAction, dismiss], in: .leading)
         messageBar.orientation = .horizontal
         messageBar.distribution = .fill
         messageBar.alignment = .centerY
@@ -296,7 +316,9 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         configuration.userContentController.add(rule)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         // The user agent is WebKit's own: Leyline never changes it (ADR 0021).
-        let web = WKWebView(frame: .zero, configuration: configuration)
+        filler.install(into: configuration.userContentController)
+        let web = LeylineWebView(frame: .zero, configuration: configuration)
+        web.filler = filler
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -436,7 +458,10 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     // MARK: Messages
 
-    private func showMessage(_ text: String) {
+    /// A message about the page, with Log In As… when it says to choose a
+    /// login.
+    func showMessage(_ text: String, logInAs: Bool = false) {
+        messageAction.isHidden = !logInAs
         messageLabel.stringValue = text
         messageBar.setAccessibilityLabel(text)
         messageBar.isHidden = false
@@ -470,6 +495,16 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     @objc func stopLoading(_ sender: Any?) { webView?.stopLoading() }
 
+    /// Session › Fill Here, and the page's context menu: the login goes
+    /// into the field that the person clicked in.
+    @objc func fillHere(_ sender: Any?) { filler.fillHere() }
+
+    /// Session › Log In As…: the picker, then the fill.
+    @objc func logInAs(_ sender: Any?) {
+        hideMessage(nil)
+        filler.logInAs()
+    }
+
     var canGoBack: Bool { webView?.canGoBack ?? false }
     var canGoForward: Bool { webView?.canGoForward ?? false }
     var isLoading: Bool { webView?.isLoading ?? false }
@@ -486,6 +521,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         webView?.removeFromSuperview()
         webView = nil
         httpLogins.detach()
+        filler.tabClosed()
         DebugBridge.log("web tab closed")
     }
 
@@ -526,6 +562,9 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
             }
             return .cancel
         }
+        if let http = response.response as? HTTPURLResponse, let url = http.url, WebOrigin(url: url) == origin {
+            filler.httpAnswer(status: http.statusCode)
+        }
         return .allow
     }
 
@@ -536,6 +575,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if !state.isStopped { state = .loaded }
         if webView.url?.scheme?.lowercased() == "http" { security = .plain }
+        if state == .loaded { filler.pageFinished() }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -665,6 +705,8 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
                                                   expected: target.expectedTlsSpki)
         DebugBridge.log("web certificate port=\(port) system=\(trusted) decision=\(Self.debugName(decision))")
         let place = D(WebOrigin(scheme: "https", host: host, port: port).description)
+        let own = WebOrigin(scheme: "https", host: host, port: port)
+        verifiedKeys[own] = decision.allows ? key : nil
         switch decision {
         case .system:
             security = .system
@@ -716,6 +758,17 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         }
     }
 
+    /// `key` if it may be the identity of this entry's origin on `port`: the
+    /// system trusts it, or the person confirmed it here, and the workspace
+    /// expects it when it lists keys. The same decision as for loading.
+    func allowedKey(systemTrusted: Bool, key: String?, port: Int) -> String? {
+        let alias = CertificateAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
+                                          host: origin.host, port: port)
+        let decision = CertificateDecision.decide(systemTrusted: systemTrusted, offered: key,
+                                                  confirmed: WebLocal.certificates.key(for: alias), expected: target.expectedTlsSpki)
+        return decision.allows ? key : nil
+    }
+
     private func hardStop(title: String, text: String) {
         guard !state.isHardStop else { return }
         webView?.stopLoading()
@@ -751,13 +804,25 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         if challenge.previousFailureCount == 0, let known = httpLogins.logins[key] { return (.useCredential, known) }
         let rejected = challenge.previousFailureCount > 0
         httpLogins.logins[key] = nil
+        if rejected { filler.httpLoginEnded(rejected: true) }
         guard !asking else { return (.cancelAuthenticationChallenge, nil) }
         asking = true
         defer { asking = false }
-        guard let (user, password) = await WebLoginSheet.ask(space: challenge.protectionSpace, origin: origin, resourceName: resourceName,
+        // A login from a vault for the bound HTTPS origin, filled into
+        // Leyline's own window; the person confirms it (ADR 0004). After a
+        // rejection, or anywhere else, the person types it.
+        let space = challenge.protectionSpace
+        let verified = verifiedKeys[WebOrigin(scheme: "https", host: space.host, port: space.port)]
+        let vault = rejected ? nil : await filler.httpLogin(space: space, key: verified)
+        let filler = filler
+        let prefill = vault.map { chosen in
+            WebLoginSheet.Prefill(user: chosen.info.user) { field in await filler.fillHTTPLogin(chosen, into: field) }
+        }
+        guard let (user, password) = await WebLoginSheet.ask(space: space, origin: origin, resourceName: resourceName,
                                                               suggestedUser: target.suggestedUser, rejected: rejected,
-                                                              window: view.window) else {
+                                                              prefill: prefill, window: view.window) else {
             DebugBridge.log("web http login cancelled")
+            filler.httpLoginEnded(rejected: false)
             return (.cancelAuthenticationChallenge, nil)
         }
         let credential = URLCredential(user: user, password: password, persistence: .none)
@@ -796,7 +861,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
 }
 
 /// A server trust, passed to the task that evaluates it.
-private struct TrustBox: @unchecked Sendable {
+struct TrustBox: @unchecked Sendable {
     let trust: SecTrust
 }
 
@@ -805,8 +870,15 @@ private struct TrustBox: @unchecked Sendable {
 /// persistence `.none` and stays in the tab's memory only.
 @MainActor
 enum WebLoginSheet {
+    /// A login from a vault: its user name, and the fill of its password
+    /// into the secure field.
+    struct Prefill {
+        let user: String
+        let fill: (NSSecureTextField) async -> Bool
+    }
+
     static func ask(space: URLProtectionSpace, origin: WebOrigin, resourceName: String, suggestedUser: String?,
-                    rejected: Bool, window: NSWindow?) async -> (String, String)? {
+                    rejected: Bool, prefill: Prefill? = nil, window: NSWindow?) async -> (String, String)? {
         let alert = NSAlert()
         let place = D(WebOrigin(scheme: space.protocol ?? origin.scheme, host: space.host, port: space.port).description)
         alert.messageText = LWf("Log in to %@", resourceName)
@@ -842,10 +914,28 @@ enum WebLoginSheet {
         alert.addButton(withTitle: LW("Log In"))
         alert.addButton(withTitle: LW("Cancel"))
         alert.window.initialFirstResponder = user.stringValue.isEmpty ? user : password
+        if let prefill {
+            // The vault entry's own user name, with its password filled in:
+            // the person checks the window and logs in.
+            user.stringValue = D(prefill.user)
+            user.isEditable = false
+            if await prefill.fill(password) {
+                password.isEditable = false
+                alert.informativeText = LW("Leyline filled in this login from your vault. Check the server and the account, then log in.")
+                    + "\n\n" + alert.informativeText
+                alert.window.initialFirstResponder = alert.buttons.first
+            }
+        }
         WebDebugHooks.loginForm = (user, password)
         defer { WebDebugHooks.loginForm = nil }
-        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
-        return (user.stringValue, password.stringValue)
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else {
+            password.stringValue = ""
+            return nil
+        }
+        let login = (prefill?.user ?? user.stringValue, password.stringValue)
+        // The field's copy; WebKit keeps the credential for the tab.
+        password.stringValue = ""
+        return login
     }
 }
 
@@ -881,5 +971,22 @@ final class WebLogins {
         guard tabs <= 0 else { return }
         logins.removeAll()
         Self.open[key] = nil
+    }
+}
+
+/// The web view, with Fill Here in its context menu when a field has focus.
+final class LeylineWebView: WKWebView {
+    weak var filler: WebTabFiller?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        // HIG, Context menus: an unavailable item is hidden, not dimmed; the
+        // command is always in Session too.
+        guard let filler, filler.canFillHere else { return }
+        let item = NSMenuItem(title: LW("Fill Here"), action: #selector(WebTabFiller.fillHere(_:)), keyEquivalent: "")
+        item.target = filler
+        item.setAccessibilityIdentifier("web.menu.fillHere")
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
     }
 }

@@ -361,7 +361,7 @@ final class SSHTabController: NSViewController {
         let result = await SSHLoginFlow.run(request, resourceName: resourceName, accessName: accessName,
                                             agentKeys: agentKeys, logInAs: logInAs, window: view.window)
         switch result {
-        case .cancelled:
+        case .cancelled, .pickerNeeded:
             await offMain { logins.disconnect(connection: connection) }
             DebugBridge.log("ssh login cancelled")
             state = .idle

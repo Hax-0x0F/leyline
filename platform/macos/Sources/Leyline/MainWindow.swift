@@ -712,7 +712,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
         case #selector(openAccessOfSelection(_:)), #selector(openAccessInNewTab(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)),
-             #selector(webBack(_:)), #selector(webForward(_:)), #selector(webStop(_:)):
+             #selector(webBack(_:)), #selector(webForward(_:)), #selector(webStop(_:)), #selector(logInAsSession(_:)),
+             #selector(fillHereInSession(_:)):
             return validateSessionItem(item)
         case #selector(filterSidebar(_:)), #selector(openQuickly(_:)): return !WorkspaceStore.shared.workspaces.isEmpty
         default: return true

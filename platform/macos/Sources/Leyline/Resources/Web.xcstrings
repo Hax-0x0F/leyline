@@ -113,6 +113,38 @@
         }
       }
     },
+    "Click in a user name or password field first, then choose Fill Here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click in a user name or password field first, then choose Fill Here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw kliknij pole nazwy użytkownika lub hasła, potem wybierz Fill Here."
+          }
+        }
+      }
+    },
+    "Click in the field for this login, then choose Session › Fill Here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click in the field for this login, then choose Session › Fill Here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kliknij pole dla tego logowania, potem wybierz Sesja › Fill Here."
+          }
+        }
+      }
+    },
     "Downloads are not available in this version, so Leyline did not download the file.": {
       "localizations": {
         "en": {
@@ -157,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Szyfrowane. Klucz certyfikatu potwierdzono na tym komputerze."
+          }
+        }
+      }
+    },
+    "Fill Here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill Here"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill Here"
           }
         }
       }
@@ -321,6 +369,86 @@
         }
       }
     },
+    "Leyline does not fill logins over plain HTTP in this version: type the login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not fill logins over plain HTTP in this version: type the login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W tej wersji Leyline nie wypełnia logowania przez zwykły HTTP: wpisz logowanie."
+          }
+        }
+      }
+    },
+    "Leyline filled in this login from your vault. Check the server and the account, then log in.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline filled in this login from your vault. Check the server and the account, then log in."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline wypełnił to logowanie z Twojego sejfu. Sprawdź serwer i konto, potem się zaloguj."
+          }
+        }
+      }
+    },
+    "Leyline fills only a user name or password field.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline fills only a user name or password field."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline wypełnia tylko pole nazwy użytkownika lub hasła."
+          }
+        }
+      }
+    },
+    "Leyline fills this login only in a page of %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline fills this login only in a page of %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline wypełnia to logowanie tylko na stronie %@."
+          }
+        }
+      }
+    },
+    "Leyline found login fields that it cannot pick by itself. Click in the field and choose Session › Fill Here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline found login fields that it cannot pick by itself. Click in the field and choose Session › Fill Here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline znalazł pola logowania, których nie umie sam wybrać. Kliknij pole i wybierz Sesja › Fill Here."
+          }
+        }
+      }
+    },
     "Leyline keeps the key on this computer, for this access entry only, and stops if the certificate ever changes to one that the system does not trust.": {
       "localizations": {
         "en": {
@@ -365,6 +493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline się zatrzymał"
+          }
+        }
+      }
+    },
+    "Leyline stopped this form from sending the filled login to another origin.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped this form from sending the filled login to another origin."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał wysłanie wypełnionego logowania z tego formularza pod inny adres."
           }
         }
       }
@@ -689,6 +833,22 @@
         }
       }
     },
+    "The login form appeared again, so the server may have rejected the login. Leyline does not fill it again on this connection: choose a login with Log In As…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The login form appeared again, so the server may have rejected the login. Leyline does not fill it again on this connection: choose a login with Log In As…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formularz logowania pojawił się ponownie, więc serwer mógł odrzucić logowanie. Leyline nie wypełnia go ponownie w tym połączeniu: wybierz logowanie przez Wybierz logowanie…"
+          }
+        }
+      }
+    },
     "The page at %@ says:": {
       "localizations": {
         "en": {
@@ -817,6 +977,22 @@
         }
       }
     },
+    "This field is in a frame from another origin, and Leyline never fills one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This field is in a frame from another origin, and Leyline never fills one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To pole jest w ramce z innego adresu, a Leyline nigdy takich nie wypełnia."
+          }
+        }
+      }
+    },
     "This is emergency access": {
       "localizations": {
         "en": {
@@ -845,6 +1021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "To nie jest dostęp web."
+          }
+        }
+      }
+    },
+    "This login form sends to %@, so Leyline does not fill it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This login form sends to %@, so Leyline does not fill it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten formularz logowania wysyła dane do %@, więc Leyline go nie wypełnia."
           }
         }
       }

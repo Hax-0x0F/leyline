@@ -117,7 +117,7 @@ workspace without spaces opens with its check report.
 ## What does not work yet
 
 RDP, WinBox and connector sessions, routes, editing other objects and
-procedures, quick unlock, filling web logins, Claude, git operations and `.leyline`
+procedures, quick unlock, filling web logins over plain HTTP, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups (side by side) and dragging
 tabs, and the reading layout. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to

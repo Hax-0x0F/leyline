@@ -4,8 +4,9 @@ Part of [Leyline for macOS](../README.md).
 
 ## Web tab
 
-Version 1 opens a resource's `web` access entry in a tab with WKWebView. The
-person types every login: nothing is filled in. It is built as the SSH tab
+Version 1 opens a resource's `web` access entry in a tab with WKWebView. It
+fills a login from a vault at the entry's own HTTPS origin, and the person
+submits it ([below](#logins-from-vaults)). It is built as the SSH tab
 was: provisional where [ADR 0008](../../../docs/adr/0008-sessions-and-routes.md)
 is proposed, and no routes.
 
@@ -86,6 +87,64 @@ is proposed, and no routes.
 - Strings are in their own catalogue,
   [Web.xcstrings](../Sources/Leyline/Resources/Web.xcstrings).
 
+### Logins from vaults
+
+The tab follows ADR 0004's [web logins](../../../docs/adr/0004-secrets.md#web-logins)
+through the SSH tab's `Logins` path ([SSH tab](ssh-tab.md#logins-from-vaults)):
+auto, the picker (**Log In As…**), manual entry, one confirmation of the
+binding, emergency access and one attempt. **Leyline fills, the person
+submits:** nothing clicks, presses Enter or submits a form.
+
+- **Identity first.** Before each fill the tab reads the trust of the
+  connection that served the page, checks it as for loading (the system
+  trusts it, or the person confirmed its key, and the workspace expects it
+  when it lists keys), and reports the key with `tls_identity_confirmed`.
+  The core then binds the origin: protocol, host, port and key. A changed
+  key asks again.
+- **Plain HTTP is never filled.** ADR 0004 allows a password there only
+  after route and peer checks, which are not built; the core refuses
+  (`web-identity-not-confirmed`) and the person types the login.
+- **Auto** fills only a clear login form in the top-level page at the bound
+  origin, when the form and its buttons submit to that origin
+  (`WebFillRules`). Fields are found by type, `autocomplete`
+  (`username`, `current-password`; `new-password` is left out) and
+  visibility. Several password fields, several forms, a hidden field or a
+  field outside a form are unclear: the bar says to use **Fill Here**. A user
+  name page and a password page are each checked and filled. Auto runs when
+  a page loads or a script adds a form, and it never opens the picker by
+  itself: the bar offers **Log In As…**.
+- **Fill Here** (*Session › Fill Here* and the page's context menu; the
+  glossary term is undecided in PL) fills the field that the person clicked
+  in: a user name field gets the user name, a password field the password.
+  The same checks apply, and the field may be in a frame whose origin is
+  exactly the page's and the bound one. A frame of any other origin is
+  refused.
+- **Once per connection.** A tab is one connection. After a password was
+  filled, a login form that appears again is not filled: an empty password
+  field after the fill records the attempt as unknown, which stops the
+  entry, and the bar offers Log In As…. The core also opens the picker
+  (`already-filled`) for auto on that connection. A page without a password
+  field after the fill records the login as accepted; closing the tab first
+  records it as unknown.
+- **HTTP authentication** over HTTPS at the bound origin fills Leyline's own
+  window from the vault, with the entry's user name. The person checks it
+  and logs in. A rejection asks again with an empty window.
+- **The password** reaches Swift only inside the core's `WebFillSink` call,
+  as the string that the page script or the window field needs. It is not
+  kept, logged or recorded. **Best effort:** Swift's copies, WebKit's, the
+  page's and the field's are not cleared, and the page can read and send
+  the value as soon as it is filled (prototype 4, W3 and W22).
+- **The scripts** run in Leyline's own content world. They set the value and
+  dispatch the `input` and `change` events, and check the origin, the form
+  and the field again just before filling. After a fill, a submission by a
+  button to another origin is blocked; a page script that calls
+  `form.submit()` is not (W20).
+- **Claude's view** pauses before every fill (`ClaudeViewGate`). The tab has
+  no Claude feature yet, so the pause is a seam that nothing reads.
+- **Records:** each filled password starts a session record
+  (`filled-password`, with the emergency mark), ended with the answer.
+  Emergency access that worked shows the reminder to change the password.
+
 ### Provisional until ADR 0008 is accepted
 
 Confirmed certificate keys are kept in
@@ -98,8 +157,9 @@ cannot be known, is refused before any connection. Website data is in
 
 ### Not tested yet
 
-Opening from Open Quickly with Option-Return and from the sidebar with
-Option (the menu command is tested), a certificate that the system trusts
+The fill steps of `ui-web.sh` (12 to 18) have not run: they were written
+without a GUI session. Also opening from Open Quickly with Option-Return
+and from the sidebar with Option (the menu command is tested), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,
 a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and

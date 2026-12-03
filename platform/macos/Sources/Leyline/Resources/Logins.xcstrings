@@ -241,6 +241,22 @@
         }
       }
     },
+    "Fill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wypełnij"
+          }
+        }
+      }
+    },
     "For this connection only. Leyline does not save it, and clears it when you disconnect or Leyline locks.": {
       "localizations": {
         "en": {
@@ -301,6 +317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucze w Twoim agencie SSH"
+          }
+        }
+      }
+    },
+    "Leyline already filled a password on this connection. If the login form appeared again, the server may have rejected it, so Leyline does not fill it again by itself: choose a login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline already filled a password on this connection. If the login form appeared again, the server may have rejected it, so Leyline does not fill it again by itself: choose a login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline już wypełnił hasło w tym połączeniu. Jeśli formularz logowania pojawił się ponownie, serwer mógł je odrzucić, więc Leyline nie wypełnia go ponownie sam: wybierz logowanie."
           }
         }
       }
@@ -1393,6 +1425,22 @@
         }
       }
     },
+    "Type a user name without control characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a user name without control characters."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz nazwę użytkownika bez znaków sterujących."
+          }
+        }
+      }
+    },
     "Type by hand": {
       "localizations": {
         "en": {
@@ -1501,6 +1549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Użyj i połącz"
+          }
+        }
+      }
+    },
+    "Use and Fill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use and Fill"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj i wypełnij"
           }
         }
       }

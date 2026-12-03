@@ -215,6 +215,7 @@ enum SessionMenu {
         menu.separator()
         menu.add(LS("Reconnect…"), #selector(MainWindowController.reconnectSession(_:)), "r", [.command])
         menu.add(LL("Log In As…"), #selector(MainWindowController.logInAsSession(_:)), "", [])
+        menu.add(LW("Fill Here"), #selector(MainWindowController.fillHereInSession(_:)), "", [])
         menu.add(LS("Disconnect"), #selector(MainWindowController.disconnectSession(_:)), "d", [.command, .shift])
         menu.separator()
         // The web tab's page commands, as in a browser.
@@ -435,8 +436,14 @@ extension MainWindowController {
     }
 
     /// Session › Log In As…: the selected SSH or SFTP tab connects with the
-    /// picker opened on request.
-    @objc func logInAsSession(_ sender: Any?) { selectedSession?.logInAs(sender) }
+    /// picker opened on request; a web tab fills the chosen login.
+    @objc func logInAsSession(_ sender: Any?) {
+        if let web = selectedWeb { web.logInAs(sender) } else { selectedSession?.logInAs(sender) }
+    }
+
+    /// Session › Fill Here: the selected web tab fills the field that the
+    /// person clicked in (ADR 0004).
+    @objc func fillHereInSession(_ sender: Any?) { selectedWeb?.fillHere(sender) }
 
     @objc func webBack(_ sender: Any?) { selectedWeb?.goBack(sender) }
     @objc func webForward(_ sender: Any?) { selectedWeb?.goForward(sender) }
@@ -452,7 +459,10 @@ extension MainWindowController {
             if case .resource? = selected?.content { return true }
             return selectedWeb != nil
         case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
-        case #selector(logInAsSession(_:)): return selectedSession?.canLogInAs ?? false
+        case #selector(logInAsSession(_:)):
+            if let web = selectedWeb { return web.filler.canLogInAs }
+            return selectedSession?.canLogInAs ?? false
+        case #selector(fillHereInSession(_:)): return selectedWeb?.filler.canFillHere ?? false
         case #selector(webBack(_:)): return selectedWeb?.canGoBack ?? false
         case #selector(webForward(_:)): return selectedWeb?.canGoForward ?? false
         case #selector(webStop(_:)): return selectedWeb?.isLoading ?? false

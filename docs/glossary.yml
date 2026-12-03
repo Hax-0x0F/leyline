@@ -29,6 +29,7 @@ terms:
   - {id: login, en: Login, pl: Logowanie, status: decided}
   - {id: account, en: Account, pl: Konto, status: in-use}
   - {id: picker, en: Picker, pl: "Wybierz logowanie…", status: decided}
+  - {id: fill-here, en: Fill here, status: undecided, candidates: [Wypełnij tutaj, Wypełnij to pole]}
   - {id: slot, en: Slot, pl: Miejsce logowania, status: decided}
   - {id: separate-login, en: Separate login, pl: Logowanie odrębne, status: decided}
   - {id: auto, en: Auto, pl: Automatycznie, status: decided}

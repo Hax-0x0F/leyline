@@ -66,6 +66,10 @@ public struct SessionRecord: Equatable, Sendable {
         /// A password that Leyline handed to OpenSSH's askpass helper: from
         /// a vault, or typed in Leyline for this connection.
         case deliveredPassword = "delivered-password"
+        /// A password from a vault, or typed in Leyline, that Leyline filled
+        /// into a web page or its window for HTTP authentication; the person
+        /// submitted it.
+        case filledPassword = "filled-password"
         /// Telnet: the person types any login at the device's prompt, in
         /// plain text.
         case typed

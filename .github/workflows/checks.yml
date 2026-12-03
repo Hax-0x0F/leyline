@@ -2,9 +2,10 @@
 # where the linters and their versions are defined, runs the checks.
 name: checks
 
+# Runs on every pushed branch, so a reviewed task branch can be merged
+# fast-forward into main when this is green: the same commit keeps its status.
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -22,7 +23,8 @@ jobs:
     container:
       image: node:24-trixie
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout v7.0.1 is the latest release (2026-07-20, checked 2026-12-03).
+      - uses: actions/checkout@v7
         with:
           # The secret scan reads the history.
           fetch-depth: 0
@@ -43,6 +45,20 @@ jobs:
       - name: Install cargo-deny
         run: scripts/ci-install.sh cargo-deny
 
+      # actions/cache v6.1.0 is the latest release (2026-06-26, checked
+      # 2026-12-03). It saves the downloaded crate sources and the compiled
+      # dependencies, so a run rebuilds only Leyline's own crates. The key
+      # changes with the lock file and the Rust release; the toolchain itself
+      # is installed from scratch.
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}
+
       - name: Checks
         env:
           CI: "true"
@@ -54,9 +70,31 @@ jobs:
     # The macOS shell needs macOS 26 and Swift 6.2 (Xcode 26).
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Crate sources and the compiled Rust dependencies of the core library
+      # and its helpers, as on Linux.
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}
+
+      # Saves downloading Zig and building libghostty-vt. The pins are in
+      # build-vt.sh, and the script compares its own stamp, so a stale copy is
+      # rebuilt, never used. SwiftPM's .build is not cached: the package has no
+      # dependencies, and a fresh checkout makes every source file newer, so
+      # Swift would rebuild it anyway.
+      - name: Cache libghostty-vt
+        uses: actions/cache@v6
+        with:
+          path: platform/macos/.build/ghostty-vt
+          key: ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('platform/macos/scripts/build-vt.sh') }}
 
       - name: macOS shell
         run: platform/macos/scripts/check-macos.sh

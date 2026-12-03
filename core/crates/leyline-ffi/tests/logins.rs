@@ -486,7 +486,8 @@ fn a_key_attempt_is_recorded_and_a_rejection_stops_the_entry() {
         connect(2),
         LoginStep::Picker {
             reason: "stopped".to_owned(),
-            prefill_user: None
+            prefill_user: None,
+            slot: None,
         }
     );
     let again = open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins");
@@ -981,4 +982,317 @@ fn a_mapping_is_checked_without_saving() {
             part: MappingPart::CaFile
         })
     );
+}
+
+// --- Personal login slots, set up by a person through the FFI
+
+mod slots {
+    use super::*;
+    use leyline_ffi::logins::{
+        SlotCheck, SlotFailure, SlotLoginValue, SlotMethodKind, SlotMethodValue, SlotStatus,
+        check_slot_login,
+    };
+
+    /// Fingerprints in the schema's form, as `ssh-keygen -l` shows them.
+    const SLOT_KEY: &str = "SHA256:c2xvdC1rZXktc3ludGhldGljLTAwMDAwMDAwMDAwMDA";
+    const SLOT_OLD_KEY: &str = "SHA256:c2xvdC1vbGQta2V5LXN5bnRoZXRpYy0wMDAwMDAwMDA";
+    const SPACE: &str = "spaces/lab/resources/srv-space.yml";
+
+    fn empty_keychain() -> Arc<Memory> {
+        Arc::new(Memory::default())
+    }
+
+    fn open(store: &Arc<Memory>) -> Arc<Logins> {
+        open_logins(workspace(), LOCATION.to_owned(), store.clone(), paths(), 15).expect("logins")
+    }
+
+    fn key_login(user: &str, fingerprint: &str) -> SlotLoginValue {
+        SlotLoginValue {
+            user: user.to_owned(),
+            methods: vec![SlotMethodValue::Key {
+                fingerprint: fingerprint.to_owned(),
+            }],
+            preferred: Some(SlotMethodKind::Key),
+        }
+    }
+
+    fn password_login(user: &str) -> SlotLoginValue {
+        SlotLoginValue {
+            user: user.to_owned(),
+            methods: vec![SlotMethodValue::VaultEntry {
+                vault: "kdbx:own".to_owned(),
+                id: "44444444-4444-4444-8444-4444444444a1".to_owned(),
+                field: "Password".to_owned(),
+            }],
+            preferred: None,
+        }
+    }
+
+    fn agent_target(address: &str) -> TargetCheck {
+        TargetCheck {
+            address: address.to_owned(),
+            port: 22,
+            agent_keys: vec![SLOT_KEY.to_owned(), SLOT_OLD_KEY.to_owned()],
+        }
+    }
+
+    fn connect(logins: &Logins, file: &str, address: &str) -> LoginStep {
+        logins.connect(file.to_owned(), "ssh".to_owned(), 1, agent_target(address))
+    }
+
+    #[test]
+    fn a_slot_named_by_the_workspace_is_listed_and_offered() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        let rows = logins.login_slots();
+        assert_eq!(rows.len(), 1);
+        let admin = &rows[0];
+        assert_eq!(admin.name, "admin");
+        assert!(admin.named_by_workspace);
+        assert_eq!(admin.status, SlotStatus::NotSetUp);
+        assert_eq!(admin.login, None);
+        assert!(admin.resources.iter().any(|r| r.file == SPACE));
+        assert!(
+            admin
+                .resources
+                .iter()
+                .any(|r| r.name.text == "srv-personal")
+        );
+        assert!(admin.shared_methods.contains(&SlotMethodKind::Key));
+        // The picker says which slot to set up.
+        assert_eq!(
+            connect(&logins, PERSONAL, "192.0.2.12"),
+            LoginStep::Picker {
+                reason: "slot-not-mapped".to_owned(),
+                prefill_user: None,
+                slot: Some("admin".to_owned()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_slot_set_up_here_is_saved_at_once_and_logs_in() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        let saved = logins
+            .set_login_slot("admin".to_owned(), key_login("alice", SLOT_KEY))
+            .expect("saved");
+        assert!(saved.changed);
+        assert_eq!(stored(&store).login_slots["admin"].user, "alice");
+        // A new load reads it from the keychain.
+        let logins = open(&store);
+        let row = &logins.login_slots()[0];
+        // Shared data also names `password` and `kerberos` for `admin`.
+        assert_eq!(
+            row.status,
+            SlotStatus::MissingMethods {
+                methods: vec![SlotMethodKind::Password, SlotMethodKind::Kerberos]
+            }
+        );
+        let login = row.login.as_ref().expect("set up");
+        assert_eq!(login.user, "alice");
+        assert_eq!(login.methods[0].fingerprint.as_deref(), Some(SLOT_KEY));
+        let LoginStep::Confirm { token, .. } = connect(&logins, PERSONAL, "192.0.2.12") else {
+            panic!("expected a confirmation");
+        };
+        logins.confirm_binding(token).expect("confirm");
+        let LoginStep::Ready { attempt, .. } = connect(&logins, PERSONAL, "192.0.2.12") else {
+            panic!("expected a ready attempt");
+        };
+        assert_eq!(attempt.user, "alice");
+        assert_eq!(attempt.key_fingerprint.as_deref(), Some(SLOT_KEY));
+        assert!(!attempt.delivers_password);
+    }
+
+    #[test]
+    fn a_method_the_slot_lacks_opens_the_picker() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        logins
+            .set_login_slot("admin".to_owned(), password_login("alice"))
+            .expect("saved");
+        assert!(matches!(
+            connect(&logins, PERSONAL, "192.0.2.12"),
+            LoginStep::Picker { reason, .. } if reason == "method-not-in-slot"
+        ));
+    }
+
+    #[test]
+    fn invalid_slots_change_nothing() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        logins
+            .set_login_slot("admin".to_owned(), key_login("alice", SLOT_KEY))
+            .expect("saved");
+        let before = stored(&store);
+        let cases = [
+            ("Admin", key_login("alice", SLOT_KEY), SlotCheck::BadName),
+            ("admin", key_login("", SLOT_KEY), SlotCheck::BadUser),
+            (
+                "admin",
+                key_login("alice", "SHA256:x"),
+                SlotCheck::BadFingerprint,
+            ),
+            (
+                "admin",
+                SlotLoginValue {
+                    methods: vec![],
+                    ..key_login("alice", SLOT_KEY)
+                },
+                SlotCheck::NoMethod,
+            ),
+            (
+                "admin",
+                SlotLoginValue {
+                    preferred: Some(SlotMethodKind::Key),
+                    ..password_login("alice")
+                },
+                SlotCheck::PreferredMissing,
+            ),
+            (
+                "admin",
+                SlotLoginValue {
+                    methods: vec![SlotMethodValue::VaultEntry {
+                        vault: "vaultwarden:other".to_owned(),
+                        id: "33333333-3333-4333-8333-3333333333b1".to_owned(),
+                        field: "password".to_owned(),
+                    }],
+                    ..password_login("alice")
+                },
+                SlotCheck::BadVault,
+            ),
+        ];
+        for (name, login, check) in cases {
+            assert_eq!(
+                check_slot_login(name.to_owned(), login.clone()),
+                Some(check)
+            );
+            assert_eq!(
+                logins.set_login_slot(name.to_owned(), login),
+                Err(SlotFailure::Invalid { check })
+            );
+            assert_eq!(stored(&store), before);
+        }
+        assert_eq!(
+            check_slot_login("admin".to_owned(), key_login("alice", SLOT_KEY)),
+            None
+        );
+        assert_eq!(
+            logins.set_separate_login(
+                "admin".to_owned(),
+                "spaces/lab/space.yml".to_owned(),
+                key_login("alice", SLOT_KEY)
+            ),
+            Err(SlotFailure::UnknownResource)
+        );
+        assert_eq!(
+            logins.set_separate_login(
+                "other".to_owned(),
+                SPACE.to_owned(),
+                key_login("a", SLOT_KEY)
+            ),
+            Err(SlotFailure::Invalid {
+                check: SlotCheck::NotSetUp
+            })
+        );
+        assert_eq!(stored(&store), before);
+    }
+
+    #[test]
+    fn a_change_asks_again_and_drops_a_waiting_confirmation() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        logins
+            .set_login_slot("admin".to_owned(), key_login("alice", SLOT_KEY))
+            .expect("saved");
+        let LoginStep::Confirm { token, .. } = connect(&logins, PERSONAL, "192.0.2.12") else {
+            panic!("expected a confirmation");
+        };
+        logins.confirm_binding(token).expect("confirm");
+        assert_eq!(stored(&store).bindings.len(), 1);
+        // A screen shown before a change cannot bind the new key.
+        let shown = connect(&logins, SPACE, "192.0.2.13");
+        let LoginStep::Confirm { token: waiting, .. } = shown else {
+            panic!("expected a confirmation, got {shown:?}");
+        };
+        let saved = logins
+            .set_login_slot("admin".to_owned(), key_login("alice", SLOT_OLD_KEY))
+            .expect("saved");
+        assert_eq!((saved.changed, saved.dropped_bindings), (true, 1));
+        assert!(stored(&store).bindings.is_empty(), "saved at once");
+        assert_eq!(
+            logins.confirm_binding(waiting),
+            Err(LoginsError::UnknownToken)
+        );
+        let LoginStep::Confirm { summary, .. } = connect(&logins, PERSONAL, "192.0.2.12") else {
+            panic!("expected a confirmation");
+        };
+        assert!(summary.credential.contains(SLOT_OLD_KEY));
+        // Removing it drops it from the keychain too.
+        let removed = logins.remove_login_slot("admin".to_owned()).expect("saved");
+        assert!(removed.changed);
+        assert!(stored(&store).login_slots.is_empty());
+        assert_eq!(logins.login_slots()[0].status, SlotStatus::NotSetUp);
+    }
+
+    #[test]
+    fn a_resource_gets_its_own_login() {
+        let store = empty_keychain();
+        let logins = open(&store);
+        logins
+            .set_login_slot("admin".to_owned(), key_login("alice", SLOT_KEY))
+            .expect("saved");
+        logins
+            .set_separate_login(
+                "admin".to_owned(),
+                SPACE.to_owned(),
+                key_login("alice-adm", SLOT_OLD_KEY),
+            )
+            .expect("saved");
+        let row = &logins.login_slots()[0];
+        assert_eq!(row.separate_logins.len(), 1);
+        let own = &row.separate_logins[0];
+        assert_eq!(own.resource.as_ref().map(|r| r.file.as_str()), Some(SPACE));
+        assert_eq!(own.login.user, "alice-adm");
+        let LoginStep::Confirm { summary, .. } = connect(&logins, SPACE, "192.0.2.13") else {
+            panic!("expected a confirmation");
+        };
+        assert_eq!(summary.account.text, "alice-adm");
+        logins
+            .remove_separate_login("admin".to_owned(), SPACE.to_owned())
+            .expect("saved");
+        assert_eq!(logins.login_slots()[0].separate_logins.len(), 0);
+        let LoginStep::Confirm { summary, .. } = connect(&logins, SPACE, "192.0.2.13") else {
+            panic!("expected a confirmation");
+        };
+        assert_eq!(summary.account.text, "alice");
+    }
+
+    #[test]
+    fn a_slot_that_cannot_be_saved_is_not_used() {
+        let store = empty_keychain();
+        let keychain = Arc::new(Refusing(
+            Arc::clone(&store),
+            std::sync::atomic::AtomicBool::new(false),
+        ));
+        let logins = open_logins(
+            workspace(),
+            LOCATION.to_owned(),
+            keychain.clone(),
+            paths(),
+            15,
+        )
+        .expect("logins");
+        keychain.1.store(true, std::sync::atomic::Ordering::SeqCst);
+        let result = logins.set_login_slot("admin".to_owned(), key_login("alice", SLOT_KEY));
+        assert!(
+            matches!(result, Err(SlotFailure::LocalState { .. })),
+            "{result:?}"
+        );
+        assert_eq!(logins.login_slots()[0].status, SlotStatus::NotSetUp);
+        assert!(matches!(
+            connect(&logins, PERSONAL, "192.0.2.12"),
+            LoginStep::Picker { reason, .. } if reason == "slot-not-mapped"
+        ));
+    }
 }

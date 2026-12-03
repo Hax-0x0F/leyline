@@ -104,7 +104,7 @@ enum SSHLoginFlow {
                                        target: r.target, user: user, password: password)
                 }
                 call = tryAgain
-            case let .picker(reason, prefill):
+            case let .picker(reason, prefill, _):
                 switch await picker(reason: reason, prefill: prefill, logins: logins, agentKeys: agentKeys,
                                     resourceName: resourceName, accessName: accessName, window: window) {
                 case .cancel: return .cancelled
@@ -145,7 +145,7 @@ enum SSHLoginFlow {
         case .confirm: "confirm"
         case .confirmEmergency: "confirm-emergency"
         case let .unlock(vault): "unlock vault=\(vault)"
-        case let .picker(reason, _): "picker reason=\(reason)"
+        case let .picker(reason, _, _): "picker reason=\(reason)"
         case .typePassword: "type-password"
         case let .refused(reason): "refused reason=\(reason)"
         case let .ready(_, attempt): "ready method=\(attempt.method) delivers=\(attempt.deliversPassword)"

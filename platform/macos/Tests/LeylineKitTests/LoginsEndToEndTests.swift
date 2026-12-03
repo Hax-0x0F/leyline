@@ -239,7 +239,7 @@ private func runSSH(port: UInt16, user: String, key: SSHPublicKey, askpass: SSHA
         // Nothing tries it again by itself: a person's connect opens the picker.
         logins.hostKeyConfirmed(connection: 3, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
         #expect(logins.connect(resourceFile: file, access: "ssh", connection: 3, target: check)
-            == .picker(reason: "stopped", prefillUser: nil))
+            == .picker(reason: "stopped", prefillUser: nil, slot: nil))
         #expect(lab.attempts(settled: mark + 1).count == mark + 1)
 
         // 4. A changed host key: the tab stops before any login, and
@@ -291,7 +291,7 @@ extension LoginsEndToEndTests {
         #expect(rows.first?.namedByWorkspace == true && rows.first?.mapping == nil)
         logins.hostKeyConfirmed(connection: 1, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
         let unmapped = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
-        guard case .picker(reason: "vault-not-mapped", _) = unmapped else {
+        guard case .picker(reason: "vault-not-mapped", _, _) = unmapped else {
             Issue.record("expected the picker for a vault that is not set up, got \(unmapped)")
             return
         }

@@ -10,13 +10,15 @@
 //! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
 //! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
 //! `picker_search`, `hand_password`, `finish_attempt`, `vault_settings`,
-//! `set_vault_mapping` and `remove_vault_mapping` read the keychain
+//! `set_vault_mapping`, `remove_vault_mapping` and the slot calls
+//! (`login_slots`, `set_login_slot`, `remove_login_slot`,
+//! `set_separate_login`, `remove_separate_login`) read the keychain
 //! or ask a vault helper, which can take seconds (Argon2, `bw`). The shell calls them off its main thread
 //! (S11). Every other call except those below waits for `Logins`' own
 //! lock, which those calls hold, so it is worker-only too.
 //!
 //! **Main thread allowed:** `lock_all`, `tick`, `set_auto_lock_minutes` and
-//! the free function `check_vault_mapping` never wait for a helper or for another call: the vaults and the typed
+//! the free functions `check_vault_mapping` and `check_slot_login` never wait for a helper or for another call: the vaults and the typed
 //! passwords have their own locks, held only for a moment. Locking stops
 //! each helper at once, also in the middle of an unlock or a search, and
 //! an unlock in progress then fails as `Cancelled` and unlocks nothing.
@@ -44,6 +46,9 @@ use leyline_helpers::start_vault_helper;
 use leyline_sealed::{Delivery, Outcome as Delivered, PermitIssuer, Sealed, TargetId};
 
 use crate::OpenWorkspace;
+
+mod slots;
+pub use slots::*;
 
 /// Each load of a workspace for logins has its own generation, so a token
 /// or permit of an earlier one is never used.
@@ -292,6 +297,9 @@ pub enum LoginStep {
         reason: String,
         /// A user name to fill in.
         prefill_user: Option<String>,
+        /// For `slot-not-mapped`: the personal login slot that is not set
+        /// up on this computer, so the shell can offer to set it up.
+        slot: Option<String>,
     },
     /// The person types the password, then calls `manual_login`.
     TypePassword {
@@ -1004,6 +1012,10 @@ impl State {
             } => LoginStep::Picker {
                 reason: picker_code(&reason).to_owned(),
                 prefill_user,
+                slot: match &reason {
+                    PickerReason::SlotNotMapped(slot) => Some(slot.clone()),
+                    _ => None,
+                },
             },
             Next::TypePassword { user, .. } => LoginStep::TypePassword { user },
             Next::Refused(reason) => LoginStep::Refused {

@@ -593,13 +593,14 @@ final class SSHTabController: NSViewController {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, self.state == .connecting, let log = self.logFile else { return }
                 let outcome = if let output = self.sftpOutput {
-                    SSHOutcome.readSFTP(output: output.text, exitCode: nil)
+                    output.outcome(exitCode: nil)
                 } else {
                     SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: nil)
                 }
                 if outcome == .authenticated {
-                    // Nothing more of sftp's output is kept.
-                    self.sftpOutput?.stop()
+                    // The outcome is known now; nothing more of sftp's
+                    // output is kept.
+                    self.sftpOutput?.loginAccepted()
                     self.state = .connected
                     if let attempt = self.attempt, let used = await attempt.finish(.accepted) {
                         await SSHLoginFlow.remindEmergency(used, resourceName: self.resourceName, window: self.view.window)
@@ -615,7 +616,7 @@ final class SSHTabController: NSViewController {
     static func finish(status: Int32, folder: URL, log: URL, sftpOutput: SFTPOutput?, record: UUID) -> SSHOutcome {
         let code = PTYProcess.exitCode(status)
         let outcome = if let sftpOutput {
-            SSHOutcome.readSFTP(output: sftpOutput.text, exitCode: code) ?? .other(code: nil)
+            sftpOutput.outcome(exitCode: code) ?? .other(code: nil)
         } else {
             SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: code) ?? .other(code: nil)
         }
@@ -728,12 +729,17 @@ final class SSHTabController: NSViewController {
 }
 
 /// What `sftp` shows until the login is accepted, to read the outcome: at
-/// most 64 KiB, and nothing after `stop()`. The password that a person types
-/// is not echoed, so it is not in here; the text is never logged.
+/// most 64 KiB, and nothing after `loginAccepted()` or `stop()`. The
+/// password that a person types is not echoed, so it is not in here; the
+/// text is never logged. The outcome is recorded when it is known: once the
+/// login was accepted, the output is gone but the outcome stays.
+/// Re-reading the emptied output recorded a working session as ended before
+/// the login.
 final class SFTPOutput: @unchecked Sendable {
     private let lock = NSLock()
     private var bytes: [UInt8] = []
     private var stopped = false
+    private var accepted = false
 
     func append(_ chunk: [UInt8]) {
         lock.lock()
@@ -742,12 +748,25 @@ final class SFTPOutput: @unchecked Sendable {
         bytes += chunk.prefix(max(0, 65_536 - bytes.count))
     }
 
-    var text: String {
+    /// The outcome: `.authenticated` once the login was accepted, else
+    /// read from what `sftp` showed (`SSHOutcome.readSFTP`).
+    func outcome(exitCode: Int32?) -> SSHOutcome? {
         lock.lock()
         defer { lock.unlock() }
-        return String(decoding: bytes, as: UTF8.self)
+        if accepted { return .authenticated }
+        return SSHOutcome.readSFTP(output: String(decoding: bytes, as: UTF8.self), exitCode: exitCode)
     }
 
+    /// The login was accepted: the outcome is kept, the output dropped.
+    func loginAccepted() {
+        lock.lock()
+        accepted = true
+        stopped = true
+        bytes = []
+        lock.unlock()
+    }
+
+    /// Nothing more is kept. A known outcome stays.
     func stop() {
         lock.lock()
         stopped = true

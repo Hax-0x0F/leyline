@@ -731,3 +731,36 @@ extension NoteEditingTests {
         #expect(tab.debugWarning.contains("conflicted copy"))
     }
 }
+
+/// The outcome of an SFTP session.
+@MainActor @Suite struct SFTPOutcomeTests {
+    /// The tab drops sftp's output once it sees the login accepted; the end
+    /// of the session must still be recorded as a working session, not as
+    /// ended before the login.
+    @Test func anAcceptedLoginStaysAcceptedAfterTheOutputIsDropped() throws {
+        let output = SFTPOutput()
+        output.append(Array("Connected to 192.0.2.10.\r\nsftp> ".utf8))
+        #expect(output.outcome(exitCode: nil) == .authenticated)
+        output.loginAccepted()
+        output.append(Array("more output\r\n".utf8))
+        #expect(output.outcome(exitCode: 0) == .authenticated)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-sftp-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let outcome = SSHTabController.finish(status: 0, folder: folder, log: folder.appendingPathComponent("ssh.log"),
+                                              sftpOutput: output, record: UUID())
+        #expect(outcome == .authenticated)
+        #expect(SSHTabController.resultName(outcome) == "ended")
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// Before the login, the outcome is still read from what sftp showed.
+    @Test func withoutAnAcceptedLoginTheOutputDecides() {
+        let output = SFTPOutput()
+        output.append(Array("alice@192.0.2.10: Permission denied (password).\r\nConnection closed\r\n".utf8))
+        #expect(output.outcome(exitCode: 255) == .rejected)
+        let empty = SFTPOutput()
+        empty.stop()
+        #expect(empty.outcome(exitCode: 1) == .other(code: 1))
+    }
+}

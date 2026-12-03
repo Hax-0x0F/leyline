@@ -97,7 +97,7 @@ Part of [Glossary](../glossary.md).
 
 ### Fill here
 
-- **PL:** undecided. Candidates: *Wypełnij tutaj*, short like the EN command; *Wypełnij to pole*, which says which field. The PL interface shows the EN term until one is chosen.
+- **PL:** Wypełnij tutaj (decided)
 - **Is:** the command in the Session menu and a web page's context menu that fills a login into the field a person clicked in, when Leyline cannot find the login fields by itself.
 - **Is not:** submitting the form, or filling a field in a frame from another origin.
 - **ADR:** [0004](../adr/0004-secrets.md#web-logins)

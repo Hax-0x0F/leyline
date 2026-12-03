@@ -124,7 +124,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Najpierw kliknij pole nazwy użytkownika lub hasła, potem wybierz Fill Here."
+            "value": "Najpierw kliknij pole nazwy użytkownika lub hasła, potem wybierz Wypełnij tutaj."
           }
         }
       }
@@ -140,7 +140,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kliknij pole dla tego logowania, potem wybierz Sesja › Fill Here."
+            "value": "Kliknij pole dla tego logowania, potem wybierz Sesja › Wypełnij tutaj."
           }
         }
       }
@@ -204,7 +204,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fill Here"
+            "value": "Wypełnij tutaj"
           }
         }
       }
@@ -444,7 +444,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline znalazł pola logowania, których nie umie sam wybrać. Kliknij pole i wybierz Sesja › Fill Here."
+            "value": "Leyline znalazł pola logowania, których nie umie sam wybrać. Kliknij pole i wybierz Sesja › Wypełnij tutaj."
           }
         }
       }

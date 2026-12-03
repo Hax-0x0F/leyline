@@ -1,9 +1,11 @@
 #!/bin/sh
-# Cut a release on main, in three steps:
+# shellcheck disable=SC2154,SC2034,SC1091  # package sources platform/macos/scripts/signing.sh
+# Cut a release on main, in steps:
 #   scripts/release.sh prepare   # next version from the commits, VERSION and a CHANGELOG draft
 #   (a person edits CHANGELOG.md)
 #   scripts/release.sh finish    # checks, the commit chore(release): X.Y.Z and the tag vX.Y.Z
 #   scripts/release.sh publish   # push main and the tag, create the release on the host
+#   scripts/release.sh package   # the macOS app, signed for distribution: stops with exit 3
 # Only the user runs publish, or asks for it.
 set -eu
 cd "$(dirname "$0")/.."
@@ -60,8 +62,24 @@ publish)
     fi
     rm -f "$notes"
     ;;
+package)
+    # The signing step. The identity comes from platform/macos/local.env or the
+    # environment, the same as for run.sh (platform/macos/README.md#signing).
+    signing_here="$PWD/platform/macos"
+    . "$signing_here/scripts/signing.sh"
+    signing_load
+    if [ "$sign_kind" != "Developer ID Application" ]; then
+        echo "release: no Developer ID Application identity is configured ($sign_label)." >&2
+        echo "release: stopping before the build. Set LEYLINE_SIGN_IDENTITY in platform/macos/local.env." >&2
+        exit 3
+    fi
+    platform/macos/run.sh --build-only
+    echo "release: the app is signed with Developer ID, but notarisation is not wired yet." >&2
+    echo "release: stopping here. Do not distribute this build." >&2
+    exit 3
+    ;;
 *)
-    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2154,SC2034  # the variables come from scripts/signing.sh
 # Builds Leyline for macOS and opens it.
 #
 #   ./run.sh                 build a release app and open it
@@ -8,9 +9,17 @@
 #        for example: -- -AppleLanguages '(pl)'
 #
 # Needs Xcode (Swift 6.2 or later), and rustup or Rust 1.100.1. See README.md.
+#
+# Signing identity and bundle id come from the environment or local.env, which
+# Git ignores, and default to an ad hoc signature and com.example.leyline
+# (README.md#signing, scripts/signing.sh).
 set -eu
 here="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$here"
+signing_here="$here"
+# shellcheck disable=SC1091  # sourced, as is its file: scripts/signing.sh
+. "$here/scripts/signing.sh"
+signing_load
 
 config=release
 open_app=true
@@ -19,7 +28,7 @@ while [ $# -gt 0 ]; do
   --debug) config=debug ;;
   --build-only) open_app=false ;;
   --) shift; break ;;
-  -h | --help) sed -n '2,10p' "$0"; exit 0 ;;
+  -h | --help) sed -n '3,11p' "$0"; exit 0 ;;
   *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -33,11 +42,11 @@ bin="$(swift build -c "$config" --show-bin-path)"
 if [ "$config" = debug ]; then
   app="$here/.build/Leyline Debug.app"
   name="Leyline Debug"
-  id="com.example.leyline.debug"
+  id="$bundle_id.debug"
 else
   app="$here/.build/Leyline.app"
   name="Leyline"
-  id="com.example.leyline"
+  id="$bundle_id"
 fi
 
 rm -rf "$app"
@@ -96,11 +105,28 @@ cat >"$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# An ad hoc signature, for this computer only: the helpers first, then the
-# bundle.
-for helper in "$app/Contents/Helpers/"*; do codesign --force --sign - "$helper" >/dev/null; done
-codesign --force --sign - "$app" >/dev/null
-echo "Built: $app"
+# Signing: the helpers first, then the bundle, so the bundle's seal covers
+# signed helpers. Ad hoc by default, for this computer only (CI does this);
+# with an identity from signing.sh, Hardened Runtime.
+#
+# No entitlements file, on purpose; each reason is in ADR 0007 or here:
+#  - no App Sandbox (ADR 0007): the app starts ssh, sftp, bw and the vault
+#    helper, and reads folders the person chose;
+#  - no JIT, no unsigned memory, no DYLD variables: WebKit's JIT runs in
+#    WebKit's own processes, and libghostty-vt is linked statically
+#    (docs/prototypes/12-to-16.md: Hardened Runtime refuses a
+#    separately signed library from another Team ID);
+#  - no keychain access group: the Keychain items are found by service and
+#    account, and an access group would need a provisioning profile.
+# Local Network needs no entitlement, only NSLocalNetworkUsageDescription.
+for helper in "$app/Contents/Helpers/"*; do signing_sign "$helper"; done
+signing_sign "$app"
+codesign --verify --strict --deep "$app"
+if [ "$config" = release ] && grep -aq LeylineDebugChannel "$app/Contents/MacOS/Leyline"; then
+  echo "The release app contains the Debug automation" >&2
+  exit 1
+fi
+echo "Built: $app ($id, $sign_label)"
 
 if [ "$open_app" = true ]; then
   open -n "$app" --args "$@"

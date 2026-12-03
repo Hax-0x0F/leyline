@@ -44,6 +44,8 @@ __pycache__/
 # Swift build output, and the bindings that scripts/build-core.sh writes.
 /platform/macos/.build/
 /platform/macos/.swiftpm/
+# The signing identity and bundle id of this computer (local.env.example).
+/platform/macos/local.env
 /platform/macos/Sources/LeylineFFIC/leyline_ffiFFI.h
 /platform/macos/Sources/LeylineFFI/leyline_ffi.swift
 

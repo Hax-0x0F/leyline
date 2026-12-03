@@ -4,8 +4,10 @@
 #   core/Cargo.toml                 [workspace.package] version, shared by all crates
 #   core/Cargo.lock                 the workspace crates' entries, refreshed offline
 #   platform/macos/run.sh           CFBundleShortVersionString of the generated Info.plist
-# Not wired yet: signing, notarisation and a build number (CFBundleVersion stays 1), and
-# the GNOME and KDE shells, which do not exist yet. scripts/release.sh stops there.
+# Not wired yet: notarisation and a build number (CFBundleVersion stays 1), and the GNOME
+# and KDE shells, which do not exist yet. Signing is wired: scripts/release.sh package
+# builds with the Developer ID identity from platform/macos/local.env and stops, exit 3,
+# at notarisation, or earlier when no such identity is configured.
 set -eu
 cd "$(dirname "$0")/.."
 version="$1"

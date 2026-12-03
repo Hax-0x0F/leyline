@@ -1,9 +1,9 @@
-# The terms of docs/glossary.md, for scripts, and the words that interface
-# text must not use. scripts/check_glossary.py reads this file, checks that it
-# matches docs/glossary.md, and checks every interface string file against
-# `forbidden`.
+# The terms of docs/glossary.md and docs/glossary/, for scripts, and the words
+# that interface text must not use. scripts/check_glossary.py reads this file,
+# checks that it matches those pages, and checks every interface string file
+# against `forbidden`.
 #
-# terms: `en` is the heading in docs/glossary.md. `status` is decided, in-use,
+# terms: `en` is the heading in a glossary page. `status` is decided, in-use,
 # undecided (with `candidates`, and `pl` left empty) or not-shown.
 #
 # forbidden: `patterns` are Python regular expressions, matched without regard

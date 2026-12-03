@@ -33,13 +33,13 @@
       "AGENTS.md",
       ".claude/skills/leyline-ui-macos/SKILL.md",
       "prototypes/16-terminal/README.md",
-      "docs/prototypes/12-to-16.md"
+      "docs/prototypes/12-to-16.md",
+      "docs/glossary/*.md"
     ],
     "docs_ignore": [
       "docs/adr/0004-secrets.md",
       "docs/adr/0006-gateway-and-plans.md",
-      "docs/adr/0008-sessions-and-routes.md",
-      "docs/glossary.md"
+      "docs/adr/0008-sessions-and-routes.md"
     ]
   },
   "managed": {

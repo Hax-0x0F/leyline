@@ -36,7 +36,7 @@ WebKitGTK in the GNOME shell and Qt WebEngine (Chromium) in the KDE shell
 
 #### A sign-in is shared within one space, never across spaces
 
-- A resource can use the **[space web store](../glossary.md#space-web-store)**: one persistent web store for its space, with the cookies and site data of every resource in that space that uses it. A Google sign-in made for Org A is then reused by Org A's web resources that use the store, and is never visible to Org B's.
+- A resource can use the **[space web store](../glossary/working-on-connections.md#space-web-store)**: one persistent web store for its space, with the cookies and site data of every resource in that space that uses it. A Google sign-in made for Org A is then reused by Org A's web resources that use the store, and is never visible to Org B's.
 - **Each space has its own store, and nothing in it ever reaches another space,** even in the same workspace, and even when two spaces use the same Google account. There is no store shared by all spaces and no global browser state.
 - **A resource keeps its own store by default** ([ADR 0008](0008-sessions-and-routes.md#sessions)). Using the space web store is optional, per resource. Resources that need full isolation, such as a router or a BMC, keep their own store.
 - Shared data can suggest that a resource uses the space web store. Each user confirms it locally, like an expected fingerprint. A pulled change never moves a resource into the store without that confirmation, because it widens what other pages can use.
@@ -52,7 +52,7 @@ but within a space it is weaker than a store per resource:
 
 #### Signing out of a space
 
-**[Sign out of space](../glossary.md#sign-out-of-space)** is one command. It
+**[Sign out of space](../glossary/working-on-connections.md#sign-out-of-space)** is one command. It
 closes the space's web tabs that use the space web store, and clears that
 store: cookies, storage and cache. Leyline then shows that the space is signed
 out. Resources with their own store are not affected, and each has its own

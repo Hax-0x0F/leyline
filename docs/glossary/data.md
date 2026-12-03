@@ -1,0 +1,194 @@
+# Glossary: data
+
+Part of [Glossary](../glossary.md).
+
+## Data
+
+### Workspace
+
+- **PL:** Obszar roboczy (in use)
+- **Is:** one shared set of data, kept as a git repository, a folder or a `.leyline` file. Access to the data follows access to the workspace.
+- **Is not:** a space, an account or a project. Leyline itself is not a workspace, and this repo never holds one.
+- **ADR:** [0003](../adr/0003-workspace-data.md), [0015](../adr/0015-single-file-workspace.md), [0017](../adr/0017-adding-and-exploring-spaces.md#workspace-space-or-location)
+
+### Space
+
+- **PL:** Przestrzeń (in use)
+- **Is:** a separate environment in a workspace, such as a lab, a site or an organisation, which one plan never mixes with another.
+- **Is not:** a permission boundary (access follows the workspace) or a customer type.
+- **ADR:** [0002](../adr/0002-product-scope.md), [0017](../adr/0017-adding-and-exploring-spaces.md#workspace-space-or-location)
+
+### Location
+
+- **PL:** Lokalizacja (in use)
+- **Is:** another place in the same environment, inside a space. Optional.
+- **Is not:** a space, and not proof of where the computer is.
+- **ADR:** [0017](../adr/0017-adding-and-exploring-spaces.md#workspace-space-or-location)
+
+### Network
+
+- **PL:** Sieć (decided)
+- **Is:** an address range recorded in a space. The same range can exist in several spaces.
+- **Is not:** a saved local network, which is local state, or a VPN.
+- **ADR:** [data model](../data-model.md)
+
+### Saved local network
+
+- **PL:** Zapisana sieć lokalna (decided)
+- **Is:** a local network that the user named and confirmed once. Leyline recognises it by several features together. It stays on the computer.
+- **Is not:** proof of which network or device it is. All of its features can be forged.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#network-context)
+
+### Route
+
+- **PL:** Trasa (in use)
+- **Is:** how targets are reached: `direct`, `jump`, `external` or `any`. Leyline checks it before every connection.
+- **Is not:** proof of which device answers. A route describes a path and cannot start one.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#route-checks)
+
+### Peer
+
+- **PL:** Peer (in use)
+- **Is:** the VPN peer that carries traffic to a target, identified by its public key. A route can require an expected peer.
+- **Is not:** the target device, or a peer's display name.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#route-checks)
+
+### Jump host
+
+- **PL:** Jump host (decided)
+- **Is:** a fallback route through another SSH host, chosen and confirmed by a person for each connection.
+- **Is not:** the normal route, an emergency account, or access to the jump host itself.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#jump-hosts)
+
+### Resource
+
+- **PL:** Zasób (in use)
+- **Is:** a device or a service, identified by its id and reached through its access entries.
+- **Is not:** an address. The same address can belong to different resources.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#sessions), [data model](../data-model.md)
+
+### Access entry
+
+- **PL:** Dostęp (decided), plural *Dostępy*
+- **Is:** one way to reach a resource: `web`, `ssh`, `sftp`, `rdp`, `winbox`, `telnet`, `vnc` or `mcp`, with its port, route, login and expected identity.
+- **Is not:** a login or a session. The mock-up's EN label "Accesses" differs from the docs' "access entries".
+- **ADR:** [0004](../adr/0004-secrets.md), [data model](../data-model.md#rules)
+
+### Login
+
+- **PL:** Logowanie (decided)
+- **Is:** one account and one method of logging in: a password, an SSH key, an SSH certificate or a Kerberos ticket. It is used as a whole.
+- **Is not:** an account, a user name or a secret. Parts of two logins are never combined.
+- **ADR:** [0004](../adr/0004-secrets.md#accounts-and-logins)
+
+### Account
+
+- **PL:** Konto (in use)
+- **Is:** a user on a target, personal or shared.
+- **Is not:** a login, which adds the method, or the Claude account a session uses.
+- **ADR:** [0004](../adr/0004-secrets.md#accounts-and-logins)
+
+### Picker
+
+- **PL:** Wybierz logowanie… (decided), as the command that opens it
+- **Is:** the native search of vaults, keys, certificates and tickets in which a person chooses a login. **Log in as…** opens it.
+- **Is not:** something Claude can see or use.
+- **ADR:** [0004](../adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Slot
+
+- **PL:** Miejsce logowania (decided)
+- **Is:** a name in shared data for a personal login or key, such as `admin`. Each person maps it locally to their own user name and methods, or to a key or certificate in the agent.
+- **Is not:** a secret, a vault item or an account. Shared data never says what a slot points to.
+- **ADR:** [0004](../adr/0004-secrets.md#references)
+
+### Separate login
+
+- **PL:** Logowanie odrębne (decided)
+- **Is:** a person's own login for one slot on one resource, which replaces the whole slot there: its user name, methods and preferred method. It is local, like the slot.
+- **Is not:** a remembered choice for one access entry, a default for a resource, or a preferred method for a resource. Parts of it and of the slot are never combined.
+- **ADR:** [0004](../adr/0004-secrets.md#accounts-and-logins) ("it can differ for one resource")
+
+### Auto
+
+- **PL:** Automatycznie (decided)
+- **Is:** choosing a login without asking: the remembered choice, else the suggestion in shared data, else for SSH the person's local default. It uses the first that exists, and stops if that one cannot be used.
+- **Is not:** trying another login, method or account after a failure, or emergency access.
+- **ADR:** [0004](../adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Manual entry
+
+- **PL:** Wpisz ręcznie (decided)
+- **Is:** a person typing a user name, then a password or choosing a key, certificate or ticket, for one connection. A typed password stays in memory only and is never saved.
+- **Is not:** a vault item, or a remembered choice.
+- **ADR:** [0004](../adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Remembered choice
+
+- **PL:** Zapamiętany wybór (decided)
+- **Is:** a login a person chose in the picker and asked to remember for one access entry, kept on this computer. Auto uses it first while its binding is unchanged.
+- **Is not:** shared data, a suggestion for other entries, or emergency access, which is never remembered.
+- **ADR:** [0004](../adr/0004-secrets.md#choosing-a-login-auto-picker-manual)
+
+### Stopped entry
+
+- **PL:** Wstrzymany dostęp (decided)
+- **Is:** an access entry after the target rejected a login. Nothing tries it again by itself, also after a restart, until a person connects or tries again.
+- **Is not:** a disabled or deleted entry, or a locked account on the target.
+- **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
+### Binding
+
+- **PL:** Powiązanie (decided). Related resources are *Związane zasoby* in the interface, so that they do not mix with *Powiązanie*.
+- **Is:** the local record that ties a secret, key, certificate or ticket to its exact use: workspace, resource, access, address, route, peer, account, identity and purpose. Any change asks again.
+- **Is not:** shared data, a grant, or trust in an identity.
+- **ADR:** [0004](../adr/0004-secrets.md#binding)
+
+### Emergency access
+
+- **PL:** Dostęp awaryjny (in use)
+- **Is:** an access entry marked `emergency`. It is never used automatically, and a person confirms each new connection.
+- **Is not:** a jump host or a fallback route. A grant or a delegation never selects it.
+- **ADR:** [0004](../adr/0004-secrets.md#emergency-access)
+
+### Vault
+
+- **PL:** Sejf (in use)
+- **Is:** KeePassXC, Vaultwarden or the system keychain, where secrets live. Shared data holds only references to them.
+- **Is not:** the workspace. Leyline never keeps a copy of vault contents.
+- **ADR:** [0004](../adr/0004-secrets.md), [0009](../adr/0009-assisted-entries.md)
+
+### Secret reference
+
+- **PL:** Odwołanie do sekretu (decided)
+- **Is:** the id of a vault item or entry, a local slot or a key fingerprint, never the value.
+- **Is not:** a secret. A missing secret is a missing reference, never a placeholder value.
+- **ADR:** [0004](../adr/0004-secrets.md#references)
+
+### Vault alias
+
+- **PL:** Nazwa sejfu (decided)
+- **Is:** a short name in shared data for a KeePassXC database or a Vaultwarden vault. Each person maps it locally to a file, or to a server and an account.
+- **Is not:** a path, a server address or a secret. Shared data never holds those.
+- **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
+### Automatic lock
+
+- **PL:** Automatyczna blokada (decided)
+- **Is:** Leyline locking its vaults by itself: after a time without a vault read, when the screen locks or the person logs out, and when the computer sleeps. Open sessions continue.
+- **Is not:** closing sessions, or locking the vault's own application.
+- **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-02-not-built-yet)
+
+### Quick unlock
+
+- **PL:** Szybkie odblokowanie (decided)
+- **Is:** unlocking a Leyline vault with Touch ID on macOS, with the vault's password kept in the Keychain behind biometrics, while the app runs and for 24 hours after it was last typed. Off by default, for each vault. A fingerprint on Linux is a direction that is not designed yet.
+- **Is not:** a way to skip a vault's password the first time after the app starts, or a way for Claude to unlock anything.
+- **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)
+
+### Connector
+
+- **PL:** Konektor (in use)
+- **Is:** a separate program, run by Leyline, that gives Claude and the app tools for one kind of device or service. Shared data only names it.
+- **Is not:** a claude.ai connector, which Leyline does not use, or code in a workspace.
+- **ADR:** [0011](../adr/0011-connector-hub.md)

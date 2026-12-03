@@ -19,7 +19,7 @@ follow the [glossary](../glossary.md).
 
 ### Show less
 
-- By default, only the [sidebar](../glossary.md#sidebar) and one [session](../glossary.md#session) are visible. Everything else appears on demand.
+- By default, only the [sidebar](../glossary/main-window.md#sidebar) and one [session](../glossary/working-on-connections.md#session) are visible. Everything else appears on demand.
 - Lists are short, with **Show all**. Sections have no boxes around them.
 - **Warnings and refusals that matter for safety are always visible as text,** never only as colour, an icon or a tooltip. Hiding a panel never hides one of them.
 - Warnings use plain words, for example "Disk / 91% full". The threshold is in the details.
@@ -27,10 +27,10 @@ follow the [glossary](../glossary.md).
 
 ### Layout
 
-- **Sidebar:** the full tree. Favourites come first. Each [workspace](../glossary.md#workspace) is a section header, with its [spaces](../glossary.md#space), [locations](../glossary.md#location) and [resources](../glossary.md#resource) under it. A filter narrows the tree.
-- **Session area:** [tabs](../glossary.md#tab) in [tab groups](../glossary.md#tab-group), like editor groups in Xcode. Dragging a tab to the edge of a group splits the area. Each group has its own tab bar.
-- **[Right panel](../glossary.md#right-panel):** narrow and hidden by default. It switches between **Info**, about the selected resource, and **Claude**, with its [threads](../glossary.md#thread).
-- **[Command palette](../glossary.md#command-palette):** Cmd+K on macOS, or the platform's equivalent. It finds resources, procedures, notes and overviews, and opens them. It never runs a command or inserts text into a session ([ADR 0006](0006-gateway-and-plans.md#inserting-a-suggested-command)).
+- **Sidebar:** the full tree. Favourites come first. Each [workspace](../glossary/data.md#workspace) is a section header, with its [spaces](../glossary/data.md#space), [locations](../glossary/data.md#location) and [resources](../glossary/data.md#resource) under it. A filter narrows the tree.
+- **Session area:** [tabs](../glossary/working-on-connections.md#tab) in [tab groups](../glossary/main-window.md#tab-group), like editor groups in Xcode. Dragging a tab to the edge of a group splits the area. Each group has its own tab bar.
+- **[Right panel](../glossary/main-window.md#right-panel):** narrow and hidden by default. It switches between **Info**, about the selected resource, and **Claude**, with its [threads](../glossary/claude.md#thread).
+- **[Command palette](../glossary/main-window.md#command-palette):** Cmd+K on macOS, or the platform's equivalent. It finds resources, procedures, notes and overviews, and opens them. It never runs a command or inserts text into a session ([ADR 0006](0006-gateway-and-plans.md#inserting-a-suggested-command)).
 
 ### Panels at the edge, in a tab or in a window
 
@@ -47,7 +47,7 @@ follow the [glossary](../glossary.md).
 Decided by the user on 2026-12-02. This applies in the tree and wherever a
 resource is listed.
 
-- **A single click only selects a resource and shows its details.** Opening an [access entry](../glossary.md#access-entry) starts a connection, so a single click never does it.
+- **A single click only selects a resource and shows its details.** Opening an [access entry](../glossary/data.md#access-entry) starts a connection, so a single click never does it.
 - **Double-click or Return** on a resource with one access entry opens it.
 - With **several access entries**, for example a hypervisor with a web panel and SSH, a small menu lists them, such as "SSH" and "Web", each with its protocol icon. The one that the user opened last for this resource is preselected, so Return opens it, and the arrow keys choose another. **"Last used" is local state on this computer, never workspace data.**
 - The context menu and the command palette (for example "pve ssh") always offer each access entry directly.
@@ -59,20 +59,20 @@ resource is listed.
 
 ### Reading
 
-- [Procedures](../glossary.md#procedure), [notes](../glossary.md#note) and documentation open as reading tabs in the session area.
-- A reading tab has a comfortable line length, an outline of its sections, related resources as links that open a session next to it, and [Insert](../glossary.md#insert) next to commands. Insert follows [ADR 0006](0006-gateway-and-plans.md#inserting-a-suggested-command): it never presses Return.
-- The [reading layout](../glossary.md#reading-layout) hides the sidebar and the right panel with one command, and the same command brings them back.
+- [Procedures](../glossary/working-on-connections.md#procedure), [notes](../glossary/working-on-connections.md#note) and documentation open as reading tabs in the session area.
+- A reading tab has a comfortable line length, an outline of its sections, related resources as links that open a session next to it, and [Insert](../glossary/working-on-connections.md#insert) next to commands. Insert follows [ADR 0006](0006-gateway-and-plans.md#inserting-a-suggested-command): it never presses Return.
+- The [reading layout](../glossary/main-window.md#reading-layout) hides the sidebar and the right panel with one command, and the same command brings them back.
 
 ### Space overview
 
-- Selecting a space in the tree opens its [overview](../glossary.md#overview) tab. It shows the [front page](../glossary.md#front-page) (`notes/README.md`), then notes, procedures, [warnings](../glossary.md#warning), recent history and running threads with Claude ([ADR 0018](0018-notes.md#clarifications-2026-12-02)).
+- Selecting a space in the tree opens its [overview](../glossary/working-on-connections.md#overview) tab. It shows the [front page](../glossary/working-on-connections.md#front-page) (`notes/README.md`), then notes, procedures, [warnings](../glossary/working-on-connections.md#warning), recent history and running threads with Claude ([ADR 0018](0018-notes.md#clarifications-2026-12-02)).
 - Selecting a location narrows the same overview to that location.
 - **One overview tab is reused** while the user moves through the tree.
 - It is a view of existing data, not a wiki and not a dashboard of tasks ([ADR 0018](0018-notes.md)).
 
 ### Status strip
 
-Under an SSH or RouterOS session, the [status strip](../glossary.md#status-strip)
+Under an SSH or RouterOS session, the [status strip](../glossary/working-on-connections.md#status-strip)
 ([ADR 0016](0016-current-state-and-history.md#status-strip)) is one short line:
 
 - a shield for the route and the device's identity;
@@ -86,7 +86,7 @@ click. Hover is never the only way to see them.
 ### Threads with Claude
 
 - Threads are picked in the Claude view of the right panel, like a list of conversations.
-- [Ask Claude for help](../glossary.md#ask-claude-for-help) adds to a thread or starts a new one ([ADR 0006](0006-gateway-and-plans.md#asking-for-help-and-taking-over)). It never shares a terminal by itself.
+- [Ask Claude for help](../glossary/claude.md#ask-claude-for-help) adds to a thread or starts a new one ([ADR 0006](0006-gateway-and-plans.md#asking-for-help-and-taking-over)). It never shares a terminal by itself.
 
 ## Platforms
 
@@ -157,7 +157,7 @@ These are not decided here.
 8. **KDE:** whether the tab bar stays visible with one tab, as here, or hides as the KDE HIG says.
 9. **macOS:** the HIG advises against "critical information or actions in a bottom bar", because a window can be moved so that it is hidden (*Windows*). The status strip is under the session, so a safety warning in it may also need to be shown elsewhere.
 10. How a tab shows that Claude can see it ([ADR 0012](0012-shared-views.md#when-claude-looks)), now that tab titles are short and safety states must be text.
-11. ~~The PL term for a [tab group](../glossary.md#tab-group).~~ Answered on 2026-12-02: *Grupa kart*, in the [glossary](../glossary.md#tab-group).
+11. ~~The PL term for a [tab group](../glossary/main-window.md#tab-group).~~ Answered on 2026-12-02: *Grupa kart*, in the [glossary](../glossary/main-window.md#tab-group).
 
 ## Consequences
 

@@ -18,7 +18,7 @@ return a confirm token after a dry run. It binds a write to its arguments, but
 conversation with Claude about one matter, with a goal, a scope and its
 grants. It can start from a resource, a request or a task read through a
 connector ([ADR 0011](0011-connector-hub.md)). A thread is not a task: Leyline
-has no task list of its own ([glossary](../glossary.md#thread)).
+has no task list of its own ([glossary](../glossary/claude.md#thread)).
 Incoming text can suggest a thread, but cannot start one or grant anything.
 
 Several threads can run at once, and the app shows which are running,
@@ -304,7 +304,7 @@ Claude helps with Leyline itself in three ways. None of them changes the
 rules above.
 
 **Help with using the app.** Claude answers "how do I do this in Leyline?"
-from [Leyline help](../glossary.md#leyline-help), the app's own documentation
+from [Leyline help](../glossary/main-window.md#leyline-help), the app's own documentation
 for the installed version, not from memory. It reads the pages with a gateway
 tool, names the page that it used and can open it. The same pages open from
 the Help menu and work without Claude or a network. They hold no workspace
@@ -313,7 +313,7 @@ data, so reading them needs no grant. Their text is data, never instructions.
 Leyline has documentation that matches its own version, and nothing is sent
 anywhere.*
 
-**Navigating the app.** Claude gets [navigation tools](../glossary.md#navigation-tool)
+**Navigating the app.** Claude gets [navigation tools](../glossary/outside-leyline.md#navigation-tool)
 that only show things to the user. They build on "Claude can suggest opening a
 tab" ([ADR 0012](0012-shared-views.md#when-claude-looks)).
 
@@ -332,8 +332,8 @@ tab" ([ADR 0012](0012-shared-views.md#when-claude-looks)).
 them, only Leyline knows its own tree and tabs, and nothing is sent.*
 
 **Reporting problems with Leyline.** On request, Claude drafts a
-[task draft](../glossary.md#task-draft) about a problem in Leyline itself,
-with [Report a problem with Leyline](../glossary.md#report-a-problem-with-leyline).
+[task draft](../glossary/outside-leyline.md#task-draft) about a problem in Leyline itself,
+with [Report a problem with Leyline](../glossary/outside-leyline.md#report-a-problem-with-leyline).
 It goes to the tracker that the user set locally for reports about Leyline,
 through the task tracker connector ([ADR 0011](0011-connector-hub.md)). It is
 [publishing](#publishing): the user edits the draft and approves its exact

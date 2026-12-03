@@ -2,11 +2,11 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml==6.0.3", "defusedxml==0.7.1"]
 # ///
-"""Check interface strings against the glossary (docs/glossary.md, docs/glossary.yml).
+"""Check interface strings against the glossary (docs/glossary.md and docs/glossary/, docs/glossary.yml).
 
 Reads every interface string file in the repo and fails on a word that
 docs/glossary.yml forbids, with the file, the key and the term to use instead.
-It also checks that glossary.yml is well formed and matches docs/glossary.md.
+It also checks that glossary.yml is well formed and matches the glossary pages.
 
 Formats read: Apple string catalogues (.xcstrings), gettext (.po, .pot) and Qt
 Linguist (.ts, only when the file is Qt XML). Source strings are English, as
@@ -25,7 +25,17 @@ from defusedxml import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 GLOSSARY_YML = ROOT / "docs" / "glossary.yml"
-GLOSSARY_MD = ROOT / "docs" / "glossary.md"
+
+
+class GlossaryPages:
+    """docs/glossary.md and the pages in docs/glossary/, read as one text."""
+
+    def read_text(self, encoding: str = "utf-8") -> str:
+        pages = [ROOT / "docs" / "glossary.md", *sorted((ROOT / "docs" / "glossary").glob("*.md"))]
+        return "\n".join(page.read_text(encoding=encoding) for page in pages)
+
+
+GLOSSARY_MD = GlossaryPages()
 
 LANGS = {"en", "pl"}
 STATUSES = {"decided", "in-use", "undecided", "not-shown"}

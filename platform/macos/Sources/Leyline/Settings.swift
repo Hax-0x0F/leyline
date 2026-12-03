@@ -267,7 +267,9 @@ final class SettingsModel {
               case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
             return .failure(.LocalState(message: "no logins"))
         }
-        let before = await offMain { logins.quickUnlockKey(vault: vault) }
+        // The item of this row's own vault: `quickUnlockKey(vault:)` would
+        // name the default Vaultwarden account for any Vaultwarden alias.
+        let before = rows.first { $0.vault == vault }?.quickUnlockKey
         let result: Result<MappingSaved, MappingFailure> = await offMain {
             do { return .success(try logins.setVaultMapping(vault: vault, mapping: mapping)) } catch let e as MappingFailure {
                 return .failure(e)

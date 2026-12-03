@@ -79,6 +79,9 @@ jobs:
     # instead of moving to GitHub. macos-26 jobs had waited until GitHub
     # cancelled them after 15 minutes (2026-12-03).
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || fromJSON('["self-hosted","macOS","ARM64","arnie"]') }}
+    # A hung test must not hold the only self-hosted runner for GitHub's
+    # default of six hours. A full run takes about 15 minutes.
+    timeout-minutes: 45
     steps:
       - name: Xcode 26 or later
         run: |

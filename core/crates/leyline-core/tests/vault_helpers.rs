@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use leyline_core::model::{Id, SecretRef};
 use leyline_core::{
-    AutoLockIdle, IdleOutOfRange, KdbxDatabase, RefState, UnlockError, Vault, VaultError,
-    VaultHelpers, VaultId, VaultItem, VaultStatus, VaultView,
+    AutoLockIdle, BwPaths, IdleOutOfRange, KdbxDatabase, RefState, UnlockError, Vault, VaultError,
+    VaultHelpers, VaultId, VaultItem, VaultStatus, VaultView, VaultwardenAccount,
 };
 use leyline_helpers::HelperChannel;
 use leyline_sealed::{Delivery, PermitIssuer, Sealed, TargetId, TargetSink};
@@ -533,4 +533,133 @@ fn a_helper_that_writes_unasked_locks_its_vault_on_the_next_tick() {
     thread::sleep(Duration::from_millis(100));
     assert!(vaults.expire(now));
     assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+}
+
+/// A `bw` helper whose `bw status` answers `status`, and which accepts any
+/// password for `unlock` and `login`. It reports the operations and how
+/// many passwords it read.
+fn fake_bw(status: &'static str) -> (HelperChannel, mpsc::Receiver<Seen>) {
+    let (to_helper, mut from_app) = UnixStream::pair().expect("pair");
+    let (from_helper, mut theirs) = UnixStream::pair().expect("pair");
+    let (report, seen_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut seen = Seen::default();
+        while let Ok(request) = read_message::<Request>(&mut from_app) {
+            seen.ops.push(request.op.clone());
+            let outcome = match &request.op {
+                Op::BwStatus => Outcome::Status {
+                    status: status.to_owned(),
+                },
+                Op::BwUnlock | Op::BwLogin { .. } => {
+                    if !matches!(read_frame(&mut from_app), Ok(Frame::Value(_))) {
+                        break;
+                    }
+                    seen.passwords += 1;
+                    Outcome::Done
+                }
+                _ => Outcome::Done,
+            };
+            write_message(
+                &mut theirs,
+                &Response {
+                    id: request.id,
+                    reference: None,
+                    outcome,
+                },
+            )
+            .expect("answer");
+        }
+        seen.ended = true;
+        let _ = report.send(seen);
+    });
+    (
+        HelperChannel::over(from_helper, to_helper, CHANNEL, Duration::from_secs(5)),
+        seen_rx,
+    )
+}
+
+fn account() -> VaultwardenAccount {
+    VaultwardenAccount {
+        server: "https://vault.example.com".to_owned(),
+        email: "ops@example.com".to_owned(),
+        ca_file: None,
+    }
+}
+
+fn bw_vaults() -> VaultHelpers {
+    VaultHelpers::new(
+        BTreeSet::from([VaultId::Vaultwarden(None)]),
+        AutoLockIdle::default(),
+    )
+}
+
+fn is_login(op: &Op) -> bool {
+    matches!(op, Op::BwLogin { .. } | Op::BwServer { .. })
+}
+
+#[test]
+fn a_quick_unlock_of_bw_only_unlocks_and_never_logs_in() {
+    let paths = BwPaths {
+        program: std::path::Path::new("/synthetic/bw"),
+        root: std::path::Path::new("/synthetic/bw-data"),
+    };
+    let vault = VaultId::Vaultwarden(None);
+
+    // Logged in and locked: `bw unlock` gets the password once.
+    let mut issuer = PermitIssuer::new();
+    let vaults = bw_vaults();
+    let (channel, seen) = fake_bw("locked");
+    vaults
+        .quick_unlock_vaultwarden(
+            &vault,
+            &account(),
+            &paths,
+            channel,
+            password(&mut issuer, b"synthetic-master"),
+            Instant::now(),
+        )
+        .expect("quick unlock");
+    assert_eq!(vaults.status(&vault), VaultStatus::Unlocked);
+    vaults.lock_all();
+    let seen = seen.recv_timeout(Duration::from_secs(5)).expect("ended");
+    assert!(seen.ops.contains(&Op::BwUnlock));
+    assert!(!seen.ops.iter().any(is_login));
+    assert_eq!(seen.passwords, 1);
+
+    // Logged out: nothing is sent, and the person types the password.
+    let vaults = bw_vaults();
+    let (channel, seen) = fake_bw("unauthenticated");
+    let result = vaults.quick_unlock_vaultwarden(
+        &vault,
+        &account(),
+        &paths,
+        channel,
+        password(&mut issuer, b"synthetic-master"),
+        Instant::now(),
+    );
+    assert_eq!(result, Err(UnlockError::NeedsLogin));
+    assert_eq!(vaults.status(&vault), VaultStatus::Locked);
+    let seen = seen.recv_timeout(Duration::from_secs(5)).expect("ended");
+    assert!(seen.ended, "the helper was stopped");
+    assert_eq!(seen.passwords, 0, "the stored password was not sent");
+    assert!(!seen.ops.iter().any(is_login));
+    assert!(!seen.ops.contains(&Op::BwUnlock));
+
+    // A typed password still logs in.
+    let vaults = bw_vaults();
+    let (channel, seen) = fake_bw("unauthenticated");
+    vaults
+        .unlock_vaultwarden(
+            &vault,
+            &account(),
+            &paths,
+            channel,
+            password(&mut issuer, b"synthetic-master"),
+            Instant::now(),
+        )
+        .expect("typed unlock");
+    vaults.lock_all();
+    let seen = seen.recv_timeout(Duration::from_secs(5)).expect("ended");
+    assert!(seen.ops.iter().any(|op| matches!(op, Op::BwLogin { .. })));
+    assert_eq!(seen.passwords, 1);
 }

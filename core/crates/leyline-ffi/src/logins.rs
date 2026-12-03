@@ -196,6 +196,12 @@ pub enum UnlockFailure {
     },
     /// The vaults were locked while unlocking; nothing is unlocked.
     Cancelled,
+    /// A quick unlock only: `bw` is logged out and needs `login`, which
+    /// takes a typed password (ADR 0004). Nothing was sent.
+    NeedsTypedPassword,
+    /// A quick unlock only: the vault is no longer mapped where its item
+    /// was named for. Nothing was sent.
+    MappingChanged,
 }
 
 impl std::fmt::Display for UnlockFailure {
@@ -558,6 +564,11 @@ pub struct VaultSetting {
     pub mapping: Option<VaultMappingValue>,
     /// Whether it is unlocked now.
     pub unlocked: bool,
+    /// The name of its quick unlock item, from where it is mapped
+    /// (`VaultMapping::quick_unlock_key`): set for a mapped KDBX vault and
+    /// for the Vaultwarden account that `unlock_vaultwarden` opens, which
+    /// are the vaults a quick unlock can open.
+    pub quick_unlock_key: Option<String>,
 }
 
 /// The part of a mapping that a problem is about.
@@ -1285,6 +1296,18 @@ enum Plan {
     Vaultwarden(leyline_core::VaultwardenAccount, PathBuf),
 }
 
+impl Plan {
+    /// The name of the quick unlock item for where this unlock goes.
+    fn quick_unlock_key(&self) -> String {
+        match self {
+            Plan::Kdbx(_, database) => VaultMapping::Kdbx(database.clone()).quick_unlock_key(),
+            Plan::Vaultwarden(account, _) => {
+                VaultMapping::Vaultwarden(account.clone()).quick_unlock_key()
+            }
+        }
+    }
+}
+
 impl Logins {
     fn lock(&self) -> MutexGuard<'_, State> {
         // A poisoned lock still holds consistent state: every change is a
@@ -1298,7 +1321,15 @@ impl Logins {
     /// step, so no early return leaves the typed bytes in a plain buffer
     /// (review S3). `state`'s lock is held only while the plan is made, never
     /// while the helper works, so a lock is never delayed by an unlock.
-    fn unlock_with(&self, vault: &VaultId, password: Sealed) -> Result<(), UnlockFailure> {
+    ///
+    /// `quick` is a quick unlock's item name: the vault must still be mapped
+    /// where the item was named for, and `bw` is never logged in with it.
+    fn unlock_with(
+        &self,
+        vault: &VaultId,
+        password: Sealed,
+        quick: Option<&str>,
+    ) -> Result<(), UnlockFailure> {
         let (plan, program, bw_root, permit, epoch) = {
             let mut state = self.lock();
             // What the vault needs, checked before any helper starts.
@@ -1329,6 +1360,11 @@ impl Logins {
                     Plan::Vaultwarden(account, PathBuf::from(bw))
                 }
             };
+            if let Some(key) = quick
+                && plan.quick_unlock_key() != key
+            {
+                return Err(UnlockFailure::MappingChanged);
+            }
             let program = PathBuf::from(&state.paths.vault_helper);
             let bw_root = PathBuf::from(&state.paths.bw_data);
             let epoch = state.mapping_epoch;
@@ -1351,17 +1387,19 @@ impl Logins {
             Plan::Kdbx(alias, database) => self
                 .vaults
                 .unlock_kdbx(&alias, &database, channel, password, now),
-            Plan::Vaultwarden(account, bw) => self.vaults.unlock_vaultwarden(
-                vault,
-                &account,
-                &leyline_core::BwPaths {
+            Plan::Vaultwarden(account, bw) => {
+                let paths = leyline_core::BwPaths {
                     program: &bw,
                     root: &bw_root,
-                },
-                channel,
-                password,
-                now,
-            ),
+                };
+                if quick.is_some() {
+                    self.vaults
+                        .quick_unlock_vaultwarden(vault, &account, &paths, channel, password, now)
+                } else {
+                    self.vaults
+                        .unlock_vaultwarden(vault, &account, &paths, channel, password, now)
+                }
+            }
         };
         // A person changed the mapping while this unlock ran: the helper
         // opened the old place, so it is locked again and nothing is
@@ -1377,6 +1415,7 @@ impl Logins {
             UnlockError::Refused(code) => UnlockFailure::Refused { code },
             UnlockError::Unavailable => UnlockFailure::Unavailable,
             UnlockError::Cancelled => UnlockFailure::Cancelled,
+            UnlockError::NeedsLogin => UnlockFailure::NeedsTypedPassword,
         })
     }
 }
@@ -1933,7 +1972,7 @@ impl Logins {
     /// See [`UnlockFailure`].
     pub fn unlock_kdbx(&self, alias: String, password: Vec<u8>) -> Result<(), UnlockFailure> {
         let password = Sealed::from_vec(password);
-        self.unlock_with(&VaultId::Kdbx(alias), password)
+        self.unlock_with(&VaultId::Kdbx(alias), password, None)
     }
 
     /// Unlocks the default Vaultwarden account with its master password,
@@ -1945,7 +1984,52 @@ impl Logins {
     /// See [`UnlockFailure`].
     pub fn unlock_vaultwarden(&self, password: Vec<u8>) -> Result<(), UnlockFailure> {
         let password = Sealed::from_vec(password);
-        self.unlock_with(&VaultId::Vaultwarden(None), password)
+        self.unlock_with(&VaultId::Vaultwarden(None), password, None)
+    }
+
+    /// The name of the quick unlock item for an unlock of `vault`
+    /// (`kdbx:<alias>`, or `vaultwarden` or `vaultwarden:<alias>`, which
+    /// `unlock_vaultwarden` opens as the default account): a digest of where
+    /// it is mapped on this computer, never of its alias. `None` if it is not
+    /// mapped. Worker-only.
+    pub fn quick_unlock_key(&self, vault: String) -> Option<String> {
+        let id = parse_vault(&vault)?;
+        let state = self.lock();
+        let local = &state.opened.local;
+        let mapping = match id {
+            VaultId::Kdbx(alias) => VaultMapping::Kdbx(local.kdbx.get(&alias)?.clone()),
+            VaultId::Vaultwarden(_) => {
+                let alias = local.default_vaultwarden.as_ref()?;
+                VaultMapping::Vaultwarden(local.vaultwarden.get(alias)?.clone())
+            }
+        };
+        Some(mapping.quick_unlock_key())
+    }
+
+    /// A person clicked **Unlock with Touch ID**: unlocks `vault` with the
+    /// password the shell read from its quick unlock item `key`, as a typed
+    /// one goes (ADR 0004, decided on 2026-12-03). The core keeps nothing
+    /// of it. Refused, with nothing sent, when `vault` is no longer mapped
+    /// where `key` was named for (`MappingChanged`), and when `bw` is logged
+    /// out and needs `login` (`NeedsTypedPassword`): only `bw unlock` takes a
+    /// stored password. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`UnlockFailure`]. `WrongPassword` means the stored password was
+    /// rejected: the shell deletes the item and never tries it again.
+    pub fn quick_unlock(
+        &self,
+        vault: String,
+        key: String,
+        password: Vec<u8>,
+    ) -> Result<(), UnlockFailure> {
+        let password = Sealed::from_vec(password);
+        let id = match parse_vault(&vault).ok_or(UnlockFailure::NotMapped)? {
+            VaultId::Vaultwarden(_) => VaultId::Vaultwarden(None),
+            kdbx @ VaultId::Kdbx(_) => kdbx,
+        };
+        self.unlock_with(&id, password, Some(&key))
     }
 
     /// Locks every vault and clears typed passwords: a person's lock, the
@@ -1999,20 +2083,36 @@ impl Logins {
             let mut all: BTreeSet<VaultId> = workspace.clone();
             all.extend(own.iter().cloned());
             all.extend(local.mapped_vaults());
+            // `unlock_vaultwarden` opens the default account only.
+            let default_account = local
+                .default_vaultwarden
+                .as_ref()
+                .and_then(|alias| local.vaultwarden.get(alias))
+                .cloned()
+                .map(VaultMapping::Vaultwarden);
             all.into_iter()
                 .map(|id| {
                     let (kind, alias) = match &id {
                         VaultId::Kdbx(alias) => (VaultKind::Kdbx, Some(alias.clone())),
                         VaultId::Vaultwarden(alias) => (VaultKind::Vaultwarden, alias.clone()),
                     };
+                    let mapping = local.mapping(&id);
+                    let quick_unlock_key = mapping
+                        .as_ref()
+                        .filter(|m| {
+                            matches!(m, VaultMapping::Kdbx(_))
+                                || Some(*m) == default_account.as_ref()
+                        })
+                        .map(VaultMapping::quick_unlock_key);
                     let row = VaultSetting {
                         vault: vault_name(&id),
                         kind,
                         alias,
                         named_by_workspace: workspace.contains(&id),
                         named_by_own_logins: own.contains(&id),
-                        mapping: local.mapping(&id).map(Into::into),
+                        mapping: mapping.map(Into::into),
                         unlocked: false,
+                        quick_unlock_key,
                     };
                     (id, row)
                 })

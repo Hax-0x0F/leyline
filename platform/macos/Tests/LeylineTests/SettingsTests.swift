@@ -21,7 +21,7 @@ import Testing
     @Test func usageSaysWhoUsesAVault() {
         func row(_ workspace: Bool, _ own: Bool) -> VaultSetting {
             VaultSetting(vault: "kdbx:own", kind: .kdbx, alias: "own", namedByWorkspace: workspace, namedByOwnLogins: own,
-                         mapping: nil, unlocked: false)
+                         mapping: nil, unlocked: false, quickUnlockKey: nil)
         }
         #expect(VaultSettingsText.usage(row(true, true)) == nil)
         #expect(VaultSettingsText.usage(row(false, true)) == LT("Used by your own logins on this computer."))
@@ -62,7 +62,7 @@ import Testing
 
     @Test func theEditorAsksTheCore() {
         let row = VaultSetting(vault: "vaultwarden", kind: .vaultwarden, alias: nil, namedByWorkspace: true,
-                               namedByOwnLogins: false, mapping: nil, unlocked: false)
+                               namedByOwnLogins: false, mapping: nil, unlocked: false, quickUnlockKey: nil)
         var editor = VaultEditor(row: row, title: "Vaultwarden")
         #expect(!editor.isChange)
         #expect(editor.problem == .empty(part: .server))
@@ -70,7 +70,7 @@ import Testing
         editor.email = "ops@example.com"
         #expect(editor.problem == nil)
         let mapped = VaultSetting(vault: "kdbx:lab", kind: .kdbx, alias: "lab", namedByWorkspace: true, namedByOwnLogins: false,
-                                  mapping: .kdbx(path: "/synthetic/lab.kdbx", keyFile: nil), unlocked: false)
+                                  mapping: .kdbx(path: "/synthetic/lab.kdbx", keyFile: nil), unlocked: false, quickUnlockKey: nil)
         let change = VaultEditor(row: mapped, title: "lab")
         #expect(change.isChange && change.path == "/synthetic/lab.kdbx" && change.keyFile.isEmpty)
         #expect(change.mapping == .kdbx(path: "/synthetic/lab.kdbx", keyFile: nil))

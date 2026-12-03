@@ -22,7 +22,7 @@ import Testing
             #expect(!SSHLoginFlow.handText(failure).isEmpty)
         }
         for failure in [UnlockFailure.NotMapped, .NoBwProgram, .WrongPassword, .ProgramUnsafe, .Unavailable,
-                        .Refused(code: "x"), .Cancelled] {
+                        .Refused(code: "x"), .Cancelled, .NeedsTypedPassword, .MappingChanged] {
             #expect(!SSHLoginFlow.unlockText(failure).isEmpty)
         }
     }

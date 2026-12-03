@@ -1185,6 +1185,22 @@
         }
       }
     },
+    "The vault was set up in another place since its password was kept. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault was set up in another place since its password was kept. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od zachowania hasła sejf został skonfigurowany w innym miejscu. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
     "The vaults were locked while unlocking. Nothing is unlocked.": {
       "localizations": {
         "en": {
@@ -1693,6 +1709,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vaultwarden"
+          }
+        }
+      }
+    },
+    "Vaultwarden needs you to log in again, which takes the typed password. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden needs you to log in again, which takes the typed password. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaultwarden wymaga ponownego zalogowania, do którego trzeba wpisać hasło. Nic nie zostało wysłane."
           }
         }
       }

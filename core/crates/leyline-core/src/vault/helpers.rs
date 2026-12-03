@@ -121,6 +121,10 @@ pub enum UnlockError {
     /// The vaults were locked while unlocking; the helper was stopped and
     /// nothing is unlocked.
     Cancelled,
+    /// `bw` is logged out and needs `login`, which quick unlock never does
+    /// (ADR 0004, decided on 2026-12-03): the password was not sent, and
+    /// the person types it.
+    NeedsLogin,
 }
 
 impl fmt::Display for UnlockError {
@@ -133,6 +137,9 @@ impl fmt::Display for UnlockError {
             UnlockError::Refused(code) => write!(f, "the vault refused to unlock ({code})"),
             UnlockError::Unavailable => f.write_str("the vault helper is unavailable"),
             UnlockError::Cancelled => f.write_str("the vaults were locked while unlocking"),
+            UnlockError::NeedsLogin => {
+                f.write_str("bw needs a login, which takes a typed password")
+            }
         }
     }
 }
@@ -394,7 +401,31 @@ impl VaultHelpers {
         now: Instant,
     ) -> Result<(), UnlockError> {
         let ticket = self.begin(vault, &channel);
-        let result = unlock_bw(account, bw, &mut channel, password);
+        let result = unlock_bw(account, bw, &mut channel, password, BwLogin::Allowed);
+        self.finish(ticket, vault, channel, result, now)
+    }
+
+    /// The same as [`VaultHelpers::unlock_vaultwarden`] for a quick unlock:
+    /// the password came from the Keychain, not the keyboard, so it only
+    /// ever goes to `bw unlock`. When `bw` is logged out, for example after
+    /// a logout or with two-step login, nothing is sent and the person types
+    /// the password (ADR 0004, decided on 2026-12-03).
+    ///
+    /// # Errors
+    ///
+    /// [`UnlockError::NeedsLogin`], or as [`VaultHelpers::unlock_vaultwarden`];
+    /// the helper is stopped.
+    pub fn quick_unlock_vaultwarden(
+        &self,
+        vault: &VaultId,
+        account: &VaultwardenAccount,
+        bw: &BwPaths<'_>,
+        mut channel: HelperChannel,
+        password: Delivery,
+        now: Instant,
+    ) -> Result<(), UnlockError> {
+        let ticket = self.begin(vault, &channel);
+        let result = unlock_bw(account, bw, &mut channel, password, BwLogin::NotAllowed);
         self.finish(ticket, vault, channel, result, now)
     }
 
@@ -576,12 +607,22 @@ impl VaultHelpers {
     }
 }
 
+/// Whether an unlock may log `bw` in with the password.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BwLogin {
+    /// A typed password: `bw login` when it is logged out.
+    Allowed,
+    /// A quick unlock: only `bw unlock`.
+    NotAllowed,
+}
+
 /// The steps of unlocking `bw`, on a channel not yet installed.
 fn unlock_bw(
     account: &VaultwardenAccount,
     bw: &BwPaths<'_>,
     channel: &mut HelperChannel,
     password: Delivery,
+    login: BwLogin,
 ) -> Result<(), UnlockError> {
     let start = Op::BwStart {
         program: bw.program.to_string_lossy().into_owned(),
@@ -600,6 +641,9 @@ fn unlock_bw(
         !matches!(&status.outcome, Outcome::Status { status } if status == "unauthenticated");
     if logged_in {
         expect_done(channel.request(Op::BwUnlock, Some(password)))?;
+    } else if login == BwLogin::NotAllowed {
+        let _ = password.cancel();
+        return Err(UnlockError::NeedsLogin);
     } else {
         let server = Op::BwServer {
             url: account.server.clone(),

@@ -21,7 +21,9 @@
 //! name, a query or a fragment.
 
 use std::collections::BTreeSet;
-use std::fmt;
+use std::fmt::{self, Write as _};
+
+use sha2::{Digest, Sha256};
 
 use crate::binding::{Binding, Credential};
 use crate::local::{KdbxDatabase, LocalState, VaultwardenAccount};
@@ -50,6 +52,52 @@ pub enum VaultMapping {
     /// A Vaultwarden server and account.
     Vaultwarden(VaultwardenAccount),
 }
+
+impl VaultMapping {
+    /// The name of this vault's quick unlock item in the macOS Keychain
+    /// (ADR 0004, decided on 2026-12-03): a digest of where the vault is on
+    /// this computer, the KDBX file and key file, or the Vaultwarden server
+    /// and account, never of an alias from shared data, so a pull cannot
+    /// choose which item is read. A remapped vault has another name. The
+    /// CA file is left out: it does not change the password. 64 lowercase
+    /// hexadecimal characters.
+    #[must_use]
+    pub fn quick_unlock_key(&self) -> String {
+        let mut hash = Sha256::new();
+        let mut part = |text: Option<&str>| match text {
+            None => hash.update([0u8]),
+            Some(text) => {
+                hash.update([1u8]);
+                hash.update((text.len() as u64).to_be_bytes());
+                hash.update(text.as_bytes());
+            }
+        };
+        part(Some(QUICK_UNLOCK_KEY_FORMAT));
+        match self {
+            VaultMapping::Kdbx(db) => {
+                part(Some("kdbx"));
+                part(Some(&db.path));
+                part(db.key_file.as_deref());
+            }
+            VaultMapping::Vaultwarden(account) => {
+                part(Some("vaultwarden"));
+                part(Some(&account.server));
+                part(Some(&account.email));
+            }
+        }
+        let digest: [u8; 32] = hash.finalize().into();
+        digest
+            .iter()
+            .fold(String::with_capacity(64), |mut text, byte| {
+                let _ = write!(text, "{byte:02x}");
+                text
+            })
+    }
+}
+
+/// What [`VaultMapping::quick_unlock_key`] hashes first, so a later change
+/// of what it covers gives other names.
+const QUICK_UNLOCK_KEY_FORMAT: &str = "leyline.quick-unlock/1";
 
 /// The part of a mapping that a [`MappingProblem`] is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -532,6 +580,46 @@ mod tests {
             email: email.to_owned(),
             ca_file: None,
         })
+    }
+
+    #[test]
+    fn the_quick_unlock_key_names_the_place_not_the_alias() {
+        let key = kdbx("/v/lab.kdbx", None).quick_unlock_key();
+        assert_eq!(key.len(), 64);
+        assert!(
+            key.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        assert_eq!(key, kdbx("/v/lab.kdbx", None).quick_unlock_key(), "stable");
+        // Another file, key file or account is another item.
+        let others = [
+            kdbx("/v/other.kdbx", None),
+            kdbx("/v/lab.kdbx", Some("/k/lab.key")),
+            kdbx("/v/lab.kdbx", Some("")),
+            vw("https://vault.example.com", "ops@example.com"),
+        ];
+        for other in &others {
+            assert_ne!(other.quick_unlock_key(), key, "{other:?}");
+        }
+        // Parts cannot run into each other.
+        assert_ne!(
+            vw("https://a.example.com", "b@example.com").quick_unlock_key(),
+            vw("https://a.example.comb", "@example.com").quick_unlock_key()
+        );
+        assert_ne!(
+            vw("https://vault.example.com", "ops@example.com").quick_unlock_key(),
+            vw("https://vault.example.com", "dev@example.com").quick_unlock_key()
+        );
+        // The CA file does not change the password, so not the item.
+        let with_ca = VaultMapping::Vaultwarden(VaultwardenAccount {
+            server: "https://vault.example.com".to_owned(),
+            email: "ops@example.com".to_owned(),
+            ca_file: Some("/ca/lab.pem".to_owned()),
+        });
+        assert_eq!(
+            with_ca.quick_unlock_key(),
+            vw("https://vault.example.com", "ops@example.com").quick_unlock_key()
+        );
     }
 
     #[test]

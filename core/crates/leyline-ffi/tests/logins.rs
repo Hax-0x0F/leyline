@@ -1373,3 +1373,90 @@ mod slots {
         ));
     }
 }
+
+#[test]
+fn a_quick_unlock_is_named_by_the_mapping_and_refused_after_a_change() {
+    // ADR 0004, decided on 2026-12-03: the item is found by where the vault
+    // is on this computer, never by its alias, and a stored password goes
+    // only to the place it was stored for.
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    let own = leyline_core::VaultMapping::Kdbx(leyline_core::KdbxDatabase {
+        path: "/synthetic/own.kdbx".to_owned(),
+        key_file: None,
+    })
+    .quick_unlock_key();
+    assert_eq!(
+        logins.quick_unlock_key("kdbx:own".to_owned()),
+        Some(own.clone())
+    );
+    let rows = logins.vault_settings();
+    assert_eq!(rows[0].quick_unlock_key.as_deref(), Some(own.as_str()));
+    // Not mapped here: no item, and no quick unlock.
+    assert_eq!(logins.quick_unlock_key("kdbx:other".to_owned()), None);
+    assert_eq!(logins.quick_unlock_key("vaultwarden".to_owned()), None);
+    assert_eq!(logins.quick_unlock_key("nonsense".to_owned()), None);
+    assert_eq!(rows[1].quick_unlock_key, None);
+    assert_eq!(
+        logins.quick_unlock("nonsense".to_owned(), own.clone(), b"synthetic".to_vec()),
+        Err(UnlockFailure::NotMapped)
+    );
+    // Another item's name: refused before any helper starts.
+    assert_eq!(
+        logins.quick_unlock("kdbx:own".to_owned(), "0".repeat(64), b"synthetic".to_vec()),
+        Err(UnlockFailure::MappingChanged)
+    );
+    // The right name passes the check and goes to the helper as a typed
+    // password would (there is no helper at that path).
+    assert_eq!(
+        logins.quick_unlock("kdbx:own".to_owned(), own.clone(), b"synthetic".to_vec()),
+        Err(UnlockFailure::Unavailable)
+    );
+    // Remapped: the old item is refused, and the new place has a new name.
+    logins
+        .set_vault_mapping("kdbx:own".to_owned(), own_db("/synthetic/moved/own.kdbx"))
+        .expect("remap");
+    assert_eq!(
+        logins.quick_unlock("kdbx:own".to_owned(), own.clone(), b"synthetic".to_vec()),
+        Err(UnlockFailure::MappingChanged)
+    );
+    let moved = logins
+        .quick_unlock_key("kdbx:own".to_owned())
+        .expect("mapped");
+    assert_ne!(moved, own);
+
+    // The default Vaultwarden account: one name for each way the shell
+    // names it, the same in the settings.
+    let account = VaultMappingValue::Vaultwarden {
+        server: "https://vault.example.com".to_owned(),
+        email: "alice@example.com".to_owned(),
+        ca_file: None,
+    };
+    logins
+        .set_vault_mapping("vaultwarden".to_owned(), account)
+        .expect("map");
+    let bw = logins
+        .quick_unlock_key("vaultwarden".to_owned())
+        .expect("mapped");
+    assert_eq!(
+        logins.quick_unlock_key("vaultwarden:default".to_owned()),
+        Some(bw.clone())
+    );
+    assert!(
+        logins
+            .vault_settings()
+            .iter()
+            .filter(|r| r.kind == VaultKind::Vaultwarden && r.mapping.is_some())
+            .all(|r| r.quick_unlock_key.as_deref() == Some(bw.as_str()))
+    );
+    assert_eq!(
+        logins.quick_unlock("vaultwarden".to_owned(), bw.clone(), b"synthetic".to_vec()),
+        Err(UnlockFailure::NoBwProgram)
+    );
+    logins.set_bw_program(Some("/synthetic/bw".to_owned()));
+    assert_eq!(
+        logins.quick_unlock("vaultwarden".to_owned(), bw, b"synthetic".to_vec()),
+        Err(UnlockFailure::Unavailable),
+        "no helper at that path"
+    );
+}

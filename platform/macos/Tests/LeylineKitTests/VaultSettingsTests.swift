@@ -19,7 +19,7 @@ import Testing
 
     private func row(mapping: VaultMappingValue?, unlocked: Bool = false, workspace: Bool = true) -> VaultSetting {
         VaultSetting(vault: "kdbx:lab", kind: .kdbx, alias: "lab", namedByWorkspace: workspace, namedByOwnLogins: false,
-                     mapping: mapping, unlocked: unlocked)
+                     mapping: mapping, unlocked: unlocked, quickUnlockKey: nil)
     }
 
     /// Each state of a vault, and whether Remove is offered.

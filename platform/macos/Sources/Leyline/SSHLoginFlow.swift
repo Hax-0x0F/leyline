@@ -259,6 +259,8 @@ enum SSHLoginFlow {
         case .Unavailable: LL("The vault helper could not be started, or stopped answering.")
         case let .Refused(code): LLf("The vault refused (%@).", code)
         case .Cancelled: LL("The vaults were locked while unlocking. Nothing is unlocked.")
+        case .NeedsTypedPassword: LL("Vaultwarden needs you to log in again, which takes the typed password. Nothing was sent.")
+        case .MappingChanged: LL("The vault was set up in another place since its password was kept. Nothing was sent.")
         }
     }
 

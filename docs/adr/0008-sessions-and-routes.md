@@ -1,7 +1,8 @@
 # 0008: Sessions, identity and routes
 
 - Status: proposed
-- Date: 2026-12-01, updated 2026-12-02
+- Date: 2026-12-01
+- Updated: 2026-12-02
 
 ## Context
 
@@ -73,12 +74,8 @@ fallbacks stay:** VTE in the GNOME shell, and the Konsole KPart or QTermWidget
 in the KDE shell ([ADR 0010](0010-qt-shell-for-kde.md)). The first candidate
 that passes on a shell is used there.
 
-Checked on 2026-12-02 in the [Ghostty repository](https://github.com/ghostty-org/ghostty)
-at tag `vt-1.0.2` and in [Libghostty 1.0](https://mitchellh.com/writing/libghostty-1-0):
-
-- **libghostty-vt** 1.0.0 was released on 2026-11-06, and 1.0.2 is current. It parses escape sequences and keeps the terminal's state, and offers helpers for keys, mouse, paste, selection, search and a render state. It is MIT licensed, with only permissive dependencies.
-- It does not draw, read the keyboard or open a PTY, and there is no official AppKit, GTK or Qt widget. The API with which the Ghostty app embeds a full terminal is internal, and its header says it is "not designed for external use". Leyline does not use it.
-- **Own drawing is a large amount of new code in each shell** to write, test and maintain. VTE already does this work in the GNOME shell, and the prototype measures the cost there before anything is chosen.
+What libghostty-vt does and does not do, checked on 2026-12-02, is in
+[findings](../findings/terminal.md).
 
 ### First connection
 

@@ -1,7 +1,8 @@
 # 0004: Secrets stay in vaults
 
 - Status: accepted
-- Date: 2026-12-01, updated and accepted 2026-12-02
+- Date: 2026-12-01
+- Updated: 2026-12-02, accepted the same day
 - Note: the `sudo` shortcut stays off until it passes its own test in a shell's terminal. Kerberos and SSH certificates stay off on each platform until they pass there. The `bw` tests must pass on Linux before a release for Linux.
 
 ## Context
@@ -240,7 +241,7 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 
 ### Binding
 
-- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account, target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
+- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account; target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
 - The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret or uses the key, certificate or ticket.** Pulled data can never renew a binding.
 - A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent, as described in [Web logins](#web-logins). A route or peer check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.
@@ -264,7 +265,7 @@ here is built yet.
 - **Confirming a binding and the first use on a target** are one screen and one click.
 - **User names are compared exactly,** with case, for example between a shared login and a vault item.
 - **A typed password** is passed from the shell to the core at once, and the shell clears what it can. The core holds it in memory only. This is best effort, and the [threat model](../threat-model.md) says so.
-- **For development:** tests use small synthetic KDBX files committed with obviously fake passwords and how to make them again. `zlib-rs`, which keepass-rs needs, is allowed as a single crate exception under the Zlib licence, with the reason next to it.
+- **For development:** tests use small synthetic KDBX files committed with clearly fake passwords and how to make them again. `zlib-rs`, which keepass-rs needs, is allowed as a single crate exception under the Zlib licence, with the reason next to it.
 
 ## Decided on 2026-12-02, after the review of the core's secrets
 
@@ -358,7 +359,7 @@ used: invalidation of the item is enough.
 The idle time and quick unlock live in the app's **Settings** window (the App
 menu, ⌘,), in a vaults pane, as local settings, with the glossary's terms. Proposed texts:
 a group **Automatic lock** / *Automatyczna blokada* with **Lock vaults after [15]
-minutes without use** / *Blokuj sejfy po [15] min bez użycia*, and a note that
+minutes without use** / *Blokuj sejfy po [15] min bez użycia*, and a note saying that
 screen lock, logout and sleep always lock; and a group **Quick unlock** /
 *Szybkie odblokowanie* with, for each vault, **Unlock with Touch ID** /
 *Odblokowuj za pomocą Touch ID*, shown only when the Mac has Touch ID. The HIG advises against an app's own biometric opt-in (local copy,

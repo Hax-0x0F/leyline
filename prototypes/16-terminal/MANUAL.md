@@ -17,7 +17,7 @@ not appear before a letter.
 2. **US International or ABC Extended, dead keys:** `é`, `ñ`, `ü`, a dead key followed by a space, and a dead key followed by a letter that does not combine.
 3. **Compose sequences,** if a layout or tool provides them.
 4. **Japanese (Kana or Romaji):** type `nihongo`, open the candidate window, pick a candidate, and commit with Return. The candidate window must be at the cursor. Return must commit the text without sending `0d` too.
-5. **Chinese (Pinyin – Simplified):** type `zhongwen`, pick a candidate with a number key, and check that the number does not reach the server.
+5. **Chinese (Pinyin, Simplified):** type `zhongwen`, pick a candidate with a number key, and check that the number does not reach the server.
 6. **Shortcuts:** Control-C, Control-D, the arrows, and Option-arrow while text is being composed and after it.
 
 ## VoiceOver

@@ -19,7 +19,7 @@ Decided by the maintainer on 2026-12-02:
 
 1. **Clipboard:** a working clipboard, including file transfer when needed.
 2. **Smooth picture.**
-3. **Very poor links:** the quality can be lowered to the minimum.
+3. **Poor links:** the quality can be lowered to the minimum.
 4. **Claude:** Claude can see the RDP tab as an image and control it in an approved plan or delegation, as in [ADR 0012](adr/0012-shared-views.md#using-a-web-panel-or-console) and [ADR 0006](adr/0006-gateway-and-plans.md). The clipboard, drives and all other redirection are off before control starts.
 
 An external program cannot meet requirement 4: Leyline cannot read its frames
@@ -87,7 +87,7 @@ place as the package: the Flatpak runtime's codec extensions in a Flatpak, and
 the system FFmpeg in an RPM ([ADR 0007](adr/0007-platforms-and-packaging.md)).
 Prototypes 6 and 7 check that it is available and what its licence allows.
 
-## 3. Very poor links
+## 3. Poor links
 
 | Setting | FreeRDP 3.34.1 | IronRDP (`ironrdp-connector` 0.12.0 `Config`) |
 |---|---|---|
@@ -104,7 +104,7 @@ Prototypes 6 and 7 check that it is available and what its licence allows.
 **Lowering quality to the minimum therefore means a new connection** in both
 libraries: Leyline offers a "minimum" profile (for example AVC420 or
 progressive, every performance flag off, `modem`, small cache) when the user
-connects or reconnects. Measured numbers for very poor links do not exist for
+connects or reconnects. Measured numbers for poor links do not exist for
 either library and come from prototype 6.
 
 ## 4. Claude's viewing and control
@@ -211,7 +211,7 @@ Nothing else seemed worth adding to prototype 6.
 
 ## Not established
 
-- How FreeRDP behaves on a very poor link: no published measurements.
+- How FreeRDP behaves on a poor link: no published measurements.
 - Whether changing FreeRDP's clipboard mask during a session is safe across threads, and what happens to drive requests in flight after removal.
 - Whether FreeRDP's "Gfx runtime scale" (3.34.0) changes anything else at runtime.
 - Which RDP stack Remote Desktop Manager uses on macOS and Linux. A forum post by a Devolutions developer, not official documentation, calls FreeRDP the most complete stack and IronRDP a long-term goal on all platforms.

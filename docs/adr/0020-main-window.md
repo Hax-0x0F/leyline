@@ -138,7 +138,7 @@ Sources: the [KDE HIG](https://develop.kde.org/hig), pages read on
 | Right panel | Layout and navigation: a "Contextual preview/tool view" goes "Trailing the content area" | Direct |
 | Panel in a tab or window | The HIG is silent. `QDockWidget` can float, but that is the toolkit, not a guideline | Open question |
 | Command palette | The HIG is silent | **No equivalent in the HIG:** open question |
-| Safety text | [Status changes](https://develop.kde.org/hig/status_changes/): "Don't rely on color alone to convey meaning"; `Kirigami.InlineMessage` for messages that need attention. Displaying content: "Don't put any truly important text in a tooltip" | Direct |
+| Safety text | [Status changes](https://develop.kde.org/hig/status_changes/): "Don't rely on color alone to convey meaning"; `Kirigami.InlineMessage` for messages that need attention. Displaying content: "Don't put any important text in a tooltip" | Direct |
 | Reading line length | [Text and labels](https://develop.kde.org/hig/text_and_labels/): "limit line length to 85 characters or less" | Direct |
 | Shortcuts | Layout and navigation: "never just a function key". [Powerful when needed](https://develop.kde.org/hig/powerful_when_needed/): use `KStandardShortcut` | Shortcuts are chosen for KDE separately |
 | Closing the window | [Simple by default](https://develop.kde.org/hig/simple_by_default/): "Don't keep running in the background as a System Tray icon when closed". Status changes: users "generally expect apps to quit when their windows are closed" | **Differs from hiding on close:** open question |

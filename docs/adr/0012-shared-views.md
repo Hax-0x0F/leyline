@@ -44,7 +44,7 @@ Facts below were checked on 2026-12-01 in the
 Leyline watches the screen. Claude looks when something important changes:
 
 1. Leyline compares a few frames per second **locally, which uses no model tokens**. It filters out cursors, clocks and small animations.
-2. It keeps a few important frames **in memory only**, for a short time, so Claude can see an error screen after a restart. A very short event can still be missed.
+2. It keeps a few important frames **in memory only**, for a short time, so Claude can see an error screen after a restart. A short event can still be missed.
 3. Claude can wait until the screen settles, changes or shows a given text.
 4. Claude starts with terminal or page text, then a crop, then the whole screen. For consoles and RDP, that text can come from local OCR (below), but Claude checks error codes and the screen before a click **in an image**.
 
@@ -116,7 +116,7 @@ parent thread. Only the coordinator is meant to propose plans.
 
 ## What acceptance waits for
 
-- **Prototypes that gate acceptance:** [prototype 10](../prototypes.md#10-views-consoles-and-waking-up-gates-adr-0012). It checks that background tabs can be read (if not, Claude sees only visible ones), that a result resumes a session whose response has ended (if not, Leyline only notifies the user), the images against text and OCR, control, destructive actions, RDP control and the stages of SSH help. Short crash screens must be found at the rate agreed before the test.
+- **Prototypes that gate acceptance:** [prototype 10](../prototypes.md#10-views-consoles-and-waking-up-gates-adr-0012). It checks that background tabs can be read (if not, Claude sees only visible ones). It also checks that a result resumes a session whose response has ended (if not, Leyline only notifies the user), the images against text and OCR, control, destructive actions, RDP control and the stages of SSH help. Short crash screens must be found at the rate agreed before the test.
 - **Parts that stay off until their own tests pass:**
   - hiding plan tools and the tools for delegated changes from subagents: [prototype 1](../prototypes.md#1-claude-code-session-gates-phase-4). If they cannot be hidden, a session with a delegation gets no subagents.
   - control of RDP: its control tests in prototype 10, and the redirection switch in [prototype 6](../prototypes.md#6-rdp-and-helper-isolation). If these fail, RDP is only for viewing.
@@ -124,6 +124,6 @@ parent thread. Only the coordinator is meant to propose plans.
   - Claude's view of one terminal and its pause: [prototype 16](../prototypes.md#16-terminal-gates-the-terminal-in-adr-0008).
   - WinBox: only if a prototype and its terms allow it.
   - OCR on macOS: Polish must be tested.
-- **Questions for a maintainer:** which local OCR do the GNOME and KDE shells use: Tesseract, PaddleOCR, the Rust crate ocrs, or none, with a note that OCR is macOS-only?
+- **Questions for a maintainer:** which local OCR do the GNOME and KDE shells use: Tesseract, PaddleOCR, the Rust crate ocrs, or none, which leaves OCR macOS-only?
 - **Other ADRs:** it depends on [ADR 0006](0006-gateway-and-plans.md) (proposed) for plans, delegations, **Keep working without me** and the question about a terminal, and on [ADR 0005](0005-claude-code-sessions.md) (proposed) for the isolated session in which prototype 1 checks the subagents. It points to [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the KDE shell.
 - **Ready now?** No. It waits for prototype 10.

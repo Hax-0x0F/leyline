@@ -24,7 +24,7 @@ P3_TEST_IMAGE=IMAGE labs/chr/p3-tools/test.sh   # also the Linux binaries, in a 
 
 ### The trap
 
-- It makes a new Ed25519 SSH host key and a new self-signed ECDSA P-256 certificate for the HTTPS address at each start, and prints the public key, the certificate and the SHA-256 of the certificate's public key, so that a client can trust exactly this run.
+- It makes a new Ed25519 SSH host key and a new self-signed ECDSA P-256 certificate for the HTTPS address at each start. It prints the public key, the certificate and the SHA-256 of the certificate's public key, so that a client can trust exactly this run.
 - **SSH:** only the `password` method is offered. Every attempt is recorded and refused, so a client cannot tell a match from a mismatch. `none`, `publickey` and `keyboard-interactive` attempts are recorded without a secret. No session or channel is ever opened.
 - **HTTPS:** TLS 1.3 only. It reads at most 16 KiB of the request head, records each `Authorization` header and answers `401` with a Basic challenge.
 - **What it records:** `record RUN PROTOCOL METHOD user=expected|other|none secret=match|other-target|mismatch|none seen=yes|no time=MS`. `secret` compares the password with this protocol's canary, then with the other protocol's (`other-target`). `seen` says whether either canary appears anywhere in what it read: the user name, the password, or the HTTP head and the decoded Basic value. It also prints `connection` for each accepted connection and `tls-failed` for a failed handshake.

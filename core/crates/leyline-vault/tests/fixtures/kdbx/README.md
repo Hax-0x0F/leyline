@@ -1,7 +1,7 @@
 # KDBX fixtures
 
 Small synthetic databases for `leyline-vault`'s tests (decided on
-2026-12-02, O11). **Every password in them is obviously fake.** The password
+2026-12-02, O11). **Every password in them is plainly fake.** The password
 of every file is `leyline-fixture-not-a-secret`.
 
 | File | Format | Made with | Content |

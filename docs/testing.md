@@ -32,7 +32,7 @@ plans. Use two on separate isolated routes **with the same address** for
 identity and route tests. Reset to the snapshot before each write test. Check
 CHR's speed limits before judging performance. Use a long-term RouterOS
 release. Its documentation is the MikroTik manual, as described in
-[AGENTS.md](../AGENTS.md#vendor-documentation).
+[AGENTS.md](../AGENTS.md#mikrotik-documentation).
 
 The [CHR lab](../labs/chr/README.md) creates, tests, resets and removes two
 such routers, with QEMU and KVM in rootless Podman. Its README lists what has
@@ -87,7 +87,7 @@ needs the user's consent.**
 
 - It is a standard account without administrator rights. It has no real data, keys, vaults or Apple Account, and **does not use shared dotfiles**. Otherwise, a test of its settings could change other accounts.
 - It is still the same system. Before any test, check which files, services, sockets and network connections of other accounts it can reach. Stop if it can reach anything real. Never test or change managed settings there.
-- **Most tests can run over SSH, so the user can stay signed in to their own account.** Each Claude Code session under test starts either in a normal terminal outside herdr, where a person answers its prompts, or in the pseudo-terminal of the driver below. Agent forwarding is off, and the SSH key is used only for this account.
+- **Most tests can run over SSH, so the user can stay signed in to their own account.** Each Claude Code session under test starts in a normal terminal outside herdr, where a person answers its prompts. It can also start in the pseudo-terminal of the driver below. Agent forwarding is off, and the SSH key is used only for this account.
 - Tests need an interactive session. `claude -p` does not replace it, because it skips the workspace trust dialog, for example.
 - Some tests, such as the Keychain and Apple Events, may need the account's own graphical session. Fast user switching is enough, and the user's own account stays signed in. Over SSH, Claude Code may also store its login differently. Record SSH and graphical results separately: **one does not prove the other.**
 - Remove the account only with the user's consent. Before that, sign out of Claude Code there.

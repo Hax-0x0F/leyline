@@ -32,7 +32,7 @@ Built on 2026-12-02 in the core and the macOS shell ([core: Conflict copies](../
   - **Dropbox:** the editor's username, "conflicted copy" and the save date are added to the file name ([What's a conflicted copy?](https://help.dropbox.com/organize/conflicted-copy), updated 2025-05-15). The page gives no exact layout, so Leyline matches the words "conflicted copy" in the name.
 
   **The list is incomplete.** Other clients, such as OneDrive, Nextcloud and Google Drive, name their copies in ways that were not confirmed. A copy with an unknown pattern is read as an ordinary file.
-- **Writing during a git operation.** In a git working tree, writing a note is refused while a merge, rebase, cherry-pick or revert is in progress. Leyline detects it by reading files in the git directory, without starting git. A note that contains conflict markers is refused as well. Reading works as usual. The message says to finish the git operation first.
+- **Writing during a git operation.** In a git working tree, writing a note is refused while a merge, rebase, cherry-pick or revert is in progress. Leyline detects it by reading files in the git directory, without starting git. A note with conflict markers is refused as well. Reading works as usual. The message says to finish the git operation first.
 
 ## Consequences
 

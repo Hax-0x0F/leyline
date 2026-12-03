@@ -90,7 +90,7 @@ again, so copy them back after a new run.
 | L2 | main | learned | The form has changed: stops before filling | PASS | stopped: the form has changed; logins at the server: 0; a second attempt on this connection is refused |
 | L3 | main | learned | Unclear: two login forms: stops | PASS | stopped: several login forms; logins at the server: 0; a second attempt on this connection is refused |
 | L4 | main | learned | A slow form (2 s) within the wait: fills and works | PASS | worked: landed at /dashboard, status 200, no password on the page; logins at the server: 1; a second attempt on this connection is refused |
-| L5 | main | learned | A very slow form (8 s) past the wait: stops without an attempt | PASS | stopped: no login form in time; logins at the server: 0; a second attempt on this connection is refused |
+| L5 | main | learned | A slow form (8 s) past the wait: stops without an attempt | PASS | stopped: no login form in time; logins at the server: 0; a second attempt on this connection is refused |
 | L6 | main | learned | Several buttons, learned on a form with one: the form differs, stops | PASS | stopped: the form has changed; logins at the server: 0; a second attempt on this connection is refused |
 | L7 | main | learned | Several buttons, learned on that form: presses the learned button and works | PASS | worked: landed at /dashboard, status 200, no password on the page; logins [true] |
 | L8 | main | learned | The server rejects the login: one attempt, then stop; Leyline does not report success | PASS | stopped: landed at /login/submit, not /dashboard; logins at the server: 1; a second attempt on this connection is refused |

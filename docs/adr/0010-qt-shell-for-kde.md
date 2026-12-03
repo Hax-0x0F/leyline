@@ -1,7 +1,8 @@
 # 0010: A third shell: Qt for KDE
 
 - Status: proposed
-- Date: 2026-12-01, updated 2026-12-02
+- Date: 2026-12-01
+- Updated: 2026-12-02
 - Amends: [0001](0001-rust-core-native-ui.md)
 
 ## Context

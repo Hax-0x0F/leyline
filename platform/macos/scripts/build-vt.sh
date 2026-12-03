@@ -42,7 +42,10 @@ GHOSTTY_KEY=RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV # gitleaks:
 # without them the library has no file or shared memory calls left to reach
 # (prototype 16, "No network or files").
 FEATURES="-Dvt-features=-kitty-graphics"
-stamp="vt=$VT_SHA256 deps=$DEPS_SHA256 zig=$ZIG_SHA256 features=$FEATURES"
+# Symbols that the archive's copy of Zig's compiler-rt must not export,
+# because Apple's libclang_rt.osx.a defines them too (see localize_rt below).
+LOCALIZE="___isPlatformVersionAtLeast"
+stamp="vt=$VT_SHA256 deps=$DEPS_SHA256 zig=$ZIG_SHA256 features=$FEATURES localize=$LOCALIZE"
 
 if [ -f "$out/stamp" ] && [ "$(cat "$out/stamp")" = "$stamp" ] && [ -f "$out/lib/libghostty-vt.a" ]; then
   echo "libghostty-vt $VT_VERSION is built in $out"
@@ -108,6 +111,53 @@ mkdir -p "$cache"
     "$FEATURES"
 )
 rm -rf "$cache"
+
+# The static library bundles Zig's compiler-rt as the member compiler_rt.o,
+# and the build gives no option to leave it out. It cannot go anyway: the other
+# members need its f128 conversions (___extenddftf2, ___extendxftf2), which
+# neither libSystem nor Apple's compiler runtime defines. But it also defines
+# ___isPlatformVersionAtLeast, as Apple's libclang_rt.osx.a does; when the app's
+# link loads Apple's os_version_check.c.o as well (Xcode 26.6 does), ld stops
+# with "duplicate symbol". So this makes each name in $LOCALIZE non-external
+# in compiler_rt.o with nmedit, leaving Apple's runtime as the only definition,
+# and stops if one stays global. It is the technique libghostty-vt itself uses
+# for libSystem's names in src/build/libsystem_override.sh (tag vt-1.0.2).
+# localize_rt <archive>
+localize_rt() {
+  rt="$work/rt-$$"
+  rm -rf "$rt"
+  mkdir -p "$rt/check"
+  (
+    cd "$rt"
+    xcrun ar t "$1" >members
+    [ "$(grep -cx compiler_rt.o members)" = 1 ] || {
+      echo "build-vt.sh: expected one compiler_rt.o in $1" >&2
+      exit 1
+    }
+    xcrun ar x "$1" compiler_rt.o
+    chmod 644 compiler_rt.o
+    printf '%s\n' $LOCALIZE >localize
+    xcrun nm -gUj compiler_rt.o >before
+    for name in $LOCALIZE; do
+      grep -qx "$name" before || {
+        echo "build-vt.sh: compiler_rt.o does not define $name; update LOCALIZE" >&2
+        exit 1
+      }
+    done
+    grep -vxF -f localize before >keep
+    xcrun nmedit -s keep compiler_rt.o
+    xcrun ar r "$1" compiler_rt.o 2>/dev/null
+    xcrun ranlib "$1"
+    (cd check && xcrun ar x "$1" compiler_rt.o && chmod 644 compiler_rt.o)
+    xcrun nm -gUj check/compiler_rt.o >after
+    if grep -xF -f localize after; then
+      echo "build-vt.sh: the names above are still global in compiler_rt.o" >&2
+      exit 1
+    fi
+  )
+  rm -rf "$rt"
+}
+localize_rt "$prefix/lib/libghostty-vt.a"
 
 # Only the static library goes into the package's folder, so the linker can
 # never pick a dylib, which Hardened Runtime would refuse (prototype 16).

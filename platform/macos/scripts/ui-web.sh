@@ -227,7 +227,7 @@ until tail -n +"$((n + 1))" "$log" | grep -q 'alert shown title="Trust the certi
     "$ui" web-consent >/dev/null
   fi
   [ "$(tail -n +"$((n + 1))" "$log" | grep -c "web load failed domain=NSURLErrorDomain code=-1004")" -ge 2 ] &&
-    fail "the app cannot connect to $ip, which this shell reaches: allow Leyline Debug in System Settings › Privacy & Security › Local Network (macOS asks again after each new ad hoc signature), then run again"
+    fail "the app cannot connect to $ip, which this shell reaches: allow Leyline Debug in System Settings › Privacy & Security › Local Network (macOS asks again after each new ad hoc signature; a local signing identity avoids it, see docs/signing.md), then run again"
   i=$((i + 1)); [ $i -lt 150 ] || fail "no certificate question"; sleep 0.1
 done
 "$ui" alert | grep -qF "$key_a" || fail "the alert does not show the key $key_a"

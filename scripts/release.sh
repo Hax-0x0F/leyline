@@ -64,7 +64,7 @@ publish)
     ;;
 package)
     # The signing step. The identity comes from platform/macos/local.env or the
-    # environment, the same as for run.sh (platform/macos/README.md#signing).
+    # environment, the same as for run.sh (platform/macos/docs/signing.md).
     signing_here="$PWD/platform/macos"
     . "$signing_here/scripts/signing.sh"
     signing_load

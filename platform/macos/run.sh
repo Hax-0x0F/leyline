@@ -12,7 +12,7 @@
 #
 # Signing identity and bundle id come from the environment or local.env, which
 # Git ignores, and default to an ad hoc signature and com.example.leyline
-# (README.md#signing, scripts/signing.sh).
+# (README.md#signing, docs/signing.md, scripts/signing.sh).
 set -eu
 here="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$here"

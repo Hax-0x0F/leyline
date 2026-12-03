@@ -25,7 +25,7 @@ library, writes its Swift bindings with UniFFI
 (`scripts/build-vt.sh`, see [SSH tab](docs/ssh-tab.md#ssh-tab)), builds the Swift package, wraps it in
 `.build/Leyline.app` (or `.build/Leyline Debug.app`) with the bundled example
 workspace, the vault helper and OpenSSH's askpass helper in
-`Contents/Helpers`, and an ad hoc signature, and opens it.
+`Contents/Helpers`, and a signature ([Signing](#signing)), and opens it.
 
 It needs:
 
@@ -38,9 +38,24 @@ It needs:
   which takes a few minutes. Apple silicon only for now.
 - `uv`, which runs the script that checks the downloads' minisign signatures.
 
-The app has an ad hoc signature, so it runs only on the computer that built
-it. The bundle ids (`com.example.leyline`, `com.example.leyline.debug`) are
-placeholders until there is a signing identity.
+With no local settings the app has an ad hoc signature, so it runs only on
+the computer that built it, as `com.example.leyline` (Debug:
+`com.example.leyline.debug`). That is what CI and a first build do.
+
+## Signing
+
+Three values, each named in one place:
+
+| Value | Where |
+|---|---|
+| Application ID | `LEYLINE_BUNDLE_ID`, read by [scripts/signing.sh](scripts/signing.sh); default `com.example.leyline`; Debug adds `.debug` |
+| Signing identity | `LEYLINE_SIGN_IDENTITY`, read by the same script; default ad hoc |
+| Version | `VERSION`, `core/Cargo.toml` and `run.sh` (`Info.plist`); `scripts/release.sh` writes them |
+
+Your own identity and bundle id never go into the repository: they come from
+`platform/macos/local.env`, which Git ignores, or from the environment.
+[Signing](docs/signing.md) says how to set them up and what changes for the
+Keychain and Local Network. CI keeps the ad hoc signature.
 
 ## What works
 
@@ -113,6 +128,7 @@ see other changes on disk.
 ```text
 Package.swift          the Swift package
 run.sh                 build and open
+local.env.example      the template for local.env (signing identity, bundle id)
 Sources/LeylineFFIC/   module map for the C header that UniFFI writes
 Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)
 Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
@@ -130,7 +146,7 @@ Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
-scripts/               check-macos.sh, build-core.sh, build-vt.sh (with minisign_verify.py),
+scripts/               signing.sh (signing settings), check-macos.sh, build-core.sh, build-vt.sh (with minisign_verify.py),
                        ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
                        ui-web.sh, web_lab.py, ui-terminal.sh,
                        telnet_lab.py and logins-e2e.sh
@@ -148,4 +164,5 @@ automation below. On Linux it skips this step.
 | [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |
 | [Web tab](docs/web-tab.md) | web panels in a space's own web store |
+| [Signing](docs/signing.md) | `local.env`, the identity and bundle id, and what the person sees when they change |
 | [Driving the Debug app](docs/debug-driving.md) | the Debug-only control channel used by tests |

@@ -80,7 +80,9 @@ is proposed, and no routes.
 - **Local network:** macOS asks once whether Leyline may reach devices on the
   local network (`NSLocalNetworkUsageDescription`, in English and Polish).
   Until it is allowed, a panel cannot be reached. An ad hoc signature changes
-  with each build, so a newly built Debug app can be asked again.
+  with each build, so a newly built Debug app can be asked again. A build
+  signed with a local identity keeps its answer
+  ([Signing](signing.md)).
 - Strings are in their own catalogue,
   [Web.xcstrings](../Sources/Leyline/Resources/Web.xcstrings).
 

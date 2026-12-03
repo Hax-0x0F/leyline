@@ -29,11 +29,9 @@
 //! So a change between the check and the move is never lost silently: its
 //! text is put back, or it is in the Trash and the person is told.
 
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::os::fd::OwnedFd;
-use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use rustix::fs::{AtFlags, FileType, Mode, OFlags};
@@ -265,6 +263,8 @@ fn in_workspace(folder: &FolderSource, file: &File) -> Result<Option<PathBuf>, W
 /// The path of an open file or folder on this computer now.
 #[cfg(target_vendor = "apple")]
 fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
     let path = rustix::fs::getpath(fd)?;
     Ok(PathBuf::from(OsStr::from_bytes(path.as_bytes())))
 }

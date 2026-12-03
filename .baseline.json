@@ -37,9 +37,17 @@
       "docs/glossary/*.md",
       "docs/adr/0004-secrets.md"
     ],
-    "docs_ignore": [
-      "docs/adr/0004-secrets.md",
-      "docs/adr/0006-gateway-and-plans.md"
+    "budgets": [
+      [
+        "docs/adr/0004-secrets.md",
+        400,
+        0
+      ],
+      [
+        "docs/adr/0006-gateway-and-plans.md",
+        400,
+        0
+      ]
     ]
   },
   "managed": {

@@ -23,6 +23,11 @@
 #   ui.sh settings-open | settings-state | settings-close   the Settings window and its vaults
 #   ui.sh settings-map-kdbx <vault> <path> [key file]  set up a KDBX vault, as the sheet's Save does
 #   ui.sh settings-remove <vault> | settings-minutes <n>
+#   ui.sh settings-pane vaults|logins | settings-slots-state   the Logins pane and its personal login slots
+#   ui.sh settings-slot-key <slot> <user> <fingerprint> [resource file]  set up a slot (or a resource's own
+#                                    login for it) with a key, as the sheet's Save does
+#   ui.sh settings-slot-entry <slot> <user> <vault> <id> <field> [resource file]  the same, with a vault entry
+#   ui.sh settings-slot-remove <slot> [resource file]
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
@@ -175,6 +180,13 @@ settings-map-kdbx) request action=settings-map-kdbx "vault=${1:?vault, such as k
 settings-remove) request action=settings-remove "vault=${1:?vault}" ;;
 settings-minutes) request action=settings-minutes "value=${1?minutes}" ;;
 settings-close) request action=settings-close ;;
+settings-pane) request action=settings-pane "value=${1:?vaults or logins}" ;;
+settings-slots-state) request action=settings-slots-state ;;
+settings-slot-key)
+  request action=settings-slot-key "slot=${1:?slot}" "user=${2?user}" "fingerprint=${3?fingerprint}" "resource=${4:-}" ;;
+settings-slot-entry)
+  request action=settings-slot-entry "slot=${1:?slot}" "user=${2?user}" "vault=${3?vault}" "id=${4?id}" "field=${5?field}" "resource=${6:-}" ;;
+settings-slot-remove) request action=settings-slot-remove "slot=${1:?slot}" "resource=${2:-}" ;;
 ssh-state) request action=ssh-state ;;
 ssh-screen) request action=ssh-screen ;;
 ssh-type) request action=ssh-type "value=${1?text}" ;;

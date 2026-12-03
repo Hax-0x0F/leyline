@@ -91,9 +91,21 @@ private final class SeedStore: KeychainStore, @unchecked Sendable {
 private let workspaceID = "eeeeeeee-0e2e-4000-8000-000000000001"
 private let routerEntry = "aaaaaaaa-0007-4000-8000-000000000001"
 
-/// A synthetic workspace with one SSH entry to the lab, whose shared login
-/// names the fixture's `router` entry (user `ops`).
-private func makeWorkspace(port: UInt16) throws -> URL {
+/// The shared login that names the fixture's `router` entry (user `ops`).
+private let sharedLogin = """
+    login:
+      account: shared
+      user: ops
+      secret: {provider: keepass, database: lab, entry: \(routerEntry)}
+"""
+
+/// A personal login: each person sets up slot `admin` on their computer.
+private let personalLogin = """
+    login: {account: personal, slot: admin, method: password}
+"""
+
+/// A synthetic workspace with one SSH entry to the lab, with `login`.
+private func makeWorkspace(port: UInt16, login: String = sharedLogin) throws -> URL {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-e2e-\(UUID().uuidString)")
     let res = root.appendingPathComponent("spaces/lab/resources")
     try FileManager.default.createDirectory(at: res, withIntermediateDirectories: true)
@@ -112,10 +124,7 @@ private func makeWorkspace(port: UInt16) throws -> URL {
       - id: ssh
         protocol: ssh
         port: \(port)
-        login:
-          account: shared
-          user: ops
-          secret: {provider: keepass, database: lab, entry: \(routerEntry)}
+    \(login)
 
     """.write(to: res.appendingPathComponent("lab-sshd.yml"), atomically: true, encoding: .utf8)
     return root
@@ -332,6 +341,82 @@ extension LoginsEndToEndTests {
         #expect(logins.vaultStatuses().allSatisfy { !$0.unlocked })
         logins.hostKeyConfirmed(connection: 2, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
         #expect(logins.connect(resourceFile: file, access: "ssh", connection: 2, target: check) == .unlock(vault: "kdbx:lab"))
+        #expect(lab.attempts(settled: before + 1).count == before + 1, "nothing more reached the server")
+        logins.lockAll(event: .person)
+    }
+}
+
+extension LoginsEndToEndTests {
+    /// A personal login slot, written through the FFI calls of the Settings
+    /// window's Logins pane: until it is set up the picker names the slot
+    /// and nothing is sent; set up with the fixture's `router` entry, it is
+    /// saved in the keychain at once and logs in with exactly one attempt;
+    /// changing it drops the binding, so the next use asks again.
+    @Test(.enabled(if: Lab.current != nil, "needs scripts/logins-e2e.sh"))
+    func aPersonalSlotFromTheSettingsLogsIn() throws {
+        let lab = try #require(Lab.current)
+        _ = lab.docker(["exec", "-i", lab.container, "chpasswd"], input: "ops:fake-password-router\n")
+        let root = try makeWorkspace(port: lab.port, login: personalLogin)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = try openWorkspace(path: root.path, limits: defaultLimits())
+        let mode = FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) ? "git" : "folder"
+        // The vault is mapped; the slot is not.
+        let store = SeedStore(seed: try localState(location: root.path, mode: mode, kdbx: lab.fixtures))
+        let paths = HelperPaths(vaultHelper: lab.helpers.appendingPathComponent("leyline-vault-helper").path,
+                                bwProgram: nil, bwData: root.appendingPathComponent("bw").path)
+        let logins = try openLogins(workspace: workspace, location: root.path, keychain: store, paths: paths,
+                                    autoLockMinutes: 15)
+        let file = "spaces/lab/resources/lab-sshd.yml"
+        let check = TargetCheck(address: "127.0.0.1", port: lab.port, agentKeys: [])
+        let hostKey = try scanHostKey(port: lab.port)
+        let before = lab.attempts().count
+
+        // 1. Not set up: listed, and the picker names the slot.
+        let rows = logins.loginSlots()
+        #expect(rows.map(\.name) == ["admin"] && rows.first?.status == .notSetUp)
+        #expect(rows.first?.sharedMethods == [.password])
+        logins.hostKeyConfirmed(connection: 1, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
+        #expect(logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+            == .picker(reason: "slot-not-mapped", prefillUser: nil, slot: "admin"))
+
+        // 2. The Logins pane saves it: user ops and the fixture's entry.
+        let login = SlotSettingsRules.login(
+            user: "ops", entry: .vaultEntry(vault: "kdbx:lab", id: routerEntry, field: "Password"),
+            keyFingerprint: nil, preferred: .password)
+        #expect(SlotSettingsRules.problem(name: "admin", login: login) == nil)
+        let saved = try logins.setLoginSlot(name: "admin", login: login)
+        #expect(saved.changed && saved.droppedBindings == 0)
+        #expect(store.all.contains { String(decoding: $0, as: UTF8.self).contains(routerEntry) })
+        #expect(!store.all.contains { String(decoding: $0, as: UTF8.self).contains("fake-password-router") })
+        #expect(logins.loginSlots().first?.status == .setUp)
+
+        // 3. Unlock, confirm once, and one attempt that logs in.
+        #expect(logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check) == .unlock(vault: "kdbx:lab"))
+        try logins.unlockKdbx(alias: "lab", password: LoginRules.bytes("leyline-fixture-not-a-secret"))
+        guard case let .confirm(token, summary) = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+        else { Issue.record("expected a confirmation"); return }
+        #expect(summary.account.text == "ops" && summary.method == "password")
+        try logins.confirmBinding(token: token)
+        guard case let .ready(ready, attempt) = logins.connect(resourceFile: file, access: "ssh", connection: 1, target: check)
+        else { Issue.record("expected a ready attempt"); return }
+        #expect(attempt.user == "ops" && attempt.deliversPassword)
+        let socket = try logins.handPassword(token: ready)
+        let ok = try runSSH(port: lab.port, user: attempt.user, key: hostKey,
+                            askpass: SSHAskpass(helper: lab.helpers.appendingPathComponent("leyline-askpass").path, socket: socket))
+        #expect(ok == .authenticated)
+        _ = try logins.finishAttempt(token: ready, result: LoginRules.result(ok ?? .other(code: nil)))
+        logins.disconnect(connection: 1)
+        let tried = Array(lab.attempts(settled: before + 1).dropFirst(before))
+        #expect(tried.count == 1 && tried[0].contains("Accepted password for ops"), "\(tried)")
+
+        // 4. Another user name: the binding goes, and the next use asks
+        // again before anything is read or sent.
+        let changed = try logins.setLoginSlot(name: "admin", login: SlotLoginValue(
+            user: "ops2", methods: login.methods, preferred: .password))
+        #expect(changed.changed && changed.droppedBindings == 1)
+        logins.hostKeyConfirmed(connection: 2, address: "127.0.0.1", port: lab.port, fingerprint: hostKey.fingerprint)
+        guard case .confirm = logins.connect(resourceFile: file, access: "ssh", connection: 2, target: check)
+        else { Issue.record("expected a confirmation again"); return }
         #expect(lab.attempts(settled: before + 1).count == before + 1, "nothing more reached the server")
         logins.lockAll(event: .person)
     }

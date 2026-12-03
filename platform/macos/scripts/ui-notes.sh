@@ -24,6 +24,9 @@ ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
 ws="$here/.build/ui/notes-test/workspace"
 drafts="$here/.build/ui/notes-test/drafts"
+# A path to no file: logins use an empty store in memory, never the
+# person's keychain (DebugBridge, --logins-state).
+no_logins="$here/.build/ui/notes-test/no-logins-state.json"
 note="spaces/lab/notes/backups.md"
 
 fail() {
@@ -69,7 +72,7 @@ rm -rf "$here/.build/ui/notes-test"
 mkdir -p "$ws"
 cp -R "$here/fixtures/example-workspace/." "$ws/"
 # Drafts go to a folder of the test, next to the workspace, never into it.
-"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --open "$ws" --document "$note"
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$note"
 
 echo "== 1. edit and save"
 "$ui" edit
@@ -187,7 +190,7 @@ lacks "$note" "Draft line."
 grep -rqF "Draft line." "$ws" && fail "a draft is in the workspace"
 grep -rqF "Draft line." "$drafts" || fail "no draft in the drafts folder"
 stop_app KILL
-"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --open "$ws"
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws"
 wait_log 0 "draft recovered path=\"$note\""
 "$ui" editor | grep -q "editing=true dirty=true recovered=true" || fail "the draft is not in the editor"
 "$ui" snapshot notes-draft >/dev/null

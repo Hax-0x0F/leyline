@@ -196,7 +196,8 @@ T=spaces/bench/resources/twin.yml
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-"$ui" launch -AppleLanguages "(en)" --open "$ws" --web-state-dir "$tmp/state" --web-store-salt "ui-web-$$" >/dev/null
+"$ui" launch -AppleLanguages "(en)" --open "$ws" --web-state-dir "$tmp/state" --web-store-salt "ui-web-$$" \
+  --logins-state "$tmp/no-logins-state.json" >/dev/null
 n=$(lines)
 wait_log 0 "launch state applied"
 

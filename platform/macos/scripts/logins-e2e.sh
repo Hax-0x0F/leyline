@@ -8,7 +8,10 @@
 # before a confirmed host key, and that a changed host key stops before any
 # login. A second run starts with nothing mapped and maps the fixture through
 # the FFI calls that the Settings window's Vaults pane uses, then logs in,
-# and moving the vault asks again before anything is read
+# and moving the vault asks again before anything is read. A third run
+# sets up a personal login slot through the FFI calls of the Logins pane
+# (`set_login_slot`, with the fixture's entry), logs in with one attempt,
+# and checks that changing the slot drops the binding
 # (Tests/LeylineKitTests/LoginsEndToEndTests.swift).
 #
 #   scripts/logins-e2e.sh      needs a local Docker context (LEYLINE_UI_DOCKER_CONTEXT, orbstack by default)

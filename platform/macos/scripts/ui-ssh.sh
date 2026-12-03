@@ -35,6 +35,13 @@
 #      confirmed with one click, and its password goes through the askpass
 #      helper in exactly one attempt; the automatic lock time is set and
 #      refused out of range; removing the mapping drops the binding.
+#  15. a personal login slot set up in Settings: the workspace's slot is
+#      listed as not set up, and the picker offers to set it up, which opens
+#      the Logins pane with its sheet; set up with alice's key through the
+#      same call as the sheet's Save, the binding is confirmed with one click
+#      and only that key reaches the server, in one attempt; another key for
+#      the slot drops the binding and asks again; removing the slot opens
+#      the picker again.
 #
 # Logins use a store in memory (--logins-state with no file), never the
 # person's keychain; every vault starts locked and empty on each launch.
@@ -216,6 +223,7 @@ resource expectbox eeeeeeee-0000-4000-8000-0000000000c3 expectbox "    identity:
       ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]"
 resource routed eeeeeeee-0000-4000-8000-0000000000c4 routed "    route: eeeeeeee-0000-4000-8000-0000000000b2"
 resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox ""
+resource slotbox eeeeeeee-0000-4000-8000-0000000000c7 slotbox "    login: {account: personal, slot: admin, method: key}"
 resource vaultbox eeeeeeee-0000-4000-8000-0000000000c6 vaultbox "    login:
       account: shared
       user: ops
@@ -565,5 +573,74 @@ wait_state "ended:ended"
 "$ui" settings-minutes 15 >/dev/null
 "$ui" settings-close >/dev/null
 grep -qF -- "$fixture_pw" "$log" && fail "the vault's password is in the bridge's log"
+
+echo "== 15. a personal login slot set up in Settings"
+n=$(lines)
+s=$(server_lines)
+"$ui" settings-open >/dev/null
+"$ui" settings-pane logins | grep -q 'pane=logins title="Logins"' || fail "the Logins pane is not shown"
+state="$("$ui" settings-slots-state)"
+echo "$state" | grep -q '\[admin status=notSetUp workspace=true login=none separate=-\]' ||
+  fail "Settings do not list the workspace's slot as not set up: $state"
+"$ui" snapshot settings-slots-unset >/dev/null
+# Before it is set up, the picker names the slot and offers to set it up;
+# nothing is sent.
+"$ui" ssh-open spaces/bench/resources/slotbox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of slotbox?\""
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "logins step picker reason=slot-not-mapped slot=admin"
+wait_log "$n" "alert shown title=\"Log In As… · slotbox\""
+"$ui" alert | grep -qF 'Set Up Your Login for “admin”…' || fail "the picker does not offer to set up the slot"
+"$ui" snapshot ssh-slot-picker >/dev/null
+"$ui" alert-press 2 >/dev/null
+wait_log "$n" "logins set up slot=admin"
+wait_log "$n" "settings slot editor opened slot=admin resource=-"
+wait_state idle
+"$ui" settings-slots-state | grep -q "editing=admin" || fail "the sheet for the slot is not open"
+"$ui" snapshot settings-slot-sheet >/dev/null
+[ -z "$(server_auth "$s")" ] || fail "a login reached the server before the slot was set up"
+# Set up with alice's key, through the same call as the sheet's Save. A
+# user name with a space is refused, and nothing changes.
+"$ui" settings-slot-key admin "al ice" "$alice_fp" | grep -q "settings slot failed Invalid(check: .*badUser)" ||
+  fail "a user name with a space was accepted"
+"$ui" settings-slot-key admin alice "$alice_fp" | grep -q "settings slot ok changed=true dropped=0" ||
+  fail "the slot was not set up"
+"$ui" settings-slots-state | grep -q '\[admin status=setUp workspace=true login=user="alice" methods=key preferred=key' ||
+  fail "Settings do not show the slot set up"
+"$ui" snapshot settings-slot-set >/dev/null
+# Connect: confirm once, one attempt with only alice's key.
+n=$(lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Use this login for slotbox?\""
+"$ui" alert | grep -q "Account: alice" || fail "the confirmation does not name the slot's account"
+"$ui" alert | grep -qF "$alice_fp" || fail "the confirmation does not name the slot's key"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=key delivers=false"
+wait_state connected
+auth="$(server_auth "$s")"
+[ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
+echo "$auth" | grep -q "Accepted publickey for alice" || fail "the slot's key did not log in: $auth"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+# Another key for the slot: the binding goes, and the next use asks again.
+"$ui" settings-slot-key admin alice "$bob_fp" | grep -q "settings slot ok changed=true dropped=1" ||
+  fail "changing the slot did not drop its binding"
+n=$(lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "alert shown title=\"Use this login for slotbox?\""
+"$ui" alert | grep -qF "$bob_fp" || fail "the question does not name the new key"
+"$ui" alert-press 1 >/dev/null
+wait_state idle
+# Removing the slot: the picker names it again.
+"$ui" settings-slot-remove admin | grep -q "settings slot remove ok changed=true" || fail "the slot was not removed"
+"$ui" settings-slots-state | grep -q '\[admin status=notSetUp' || fail "the slot is still set up"
+n=$(lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "logins step picker reason=slot-not-mapped slot=admin"
+"$ui" alert-press 1 >/dev/null
+wait_state idle
+"$ui" settings-pane vaults >/dev/null
+"$ui" settings-close >/dev/null
 
 echo "PASS: SSH tab"

@@ -237,6 +237,15 @@ fn a_failed_exchange_back_says_that_the_text_was_written() {
     let (dir, folder, workspace) = setup();
     let root = dir.path();
     let notes = root.join("spaces/lab/notes");
+    // A process that may write anywhere (root, as in a CI container) is not
+    // stopped by the folder's mode, so the failure cannot be made here.
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o555)).expect("chmod");
+    let ignores_mode = fs::write(notes.join(".probe"), "").is_ok();
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o755)).expect("chmod");
+    if ignores_mode {
+        eprintln!("skipped: this process can write to a read-only folder");
+        return;
+    }
     let result = workspace.save_note_with(
         &folder,
         &change("mine", base()),

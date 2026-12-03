@@ -482,11 +482,11 @@ struct SlotEditorView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title(editor)).font(.headline).accessibilityAddTraits(.isHeader)
                 Form {
-                    TextField(LT("User name"), text: binding(\.user))
+                    TextField(LT("User name"), text: binding(\.user, editor))
                         .accessibilityIdentifier("settings.slot.editor.user")
                     entrySection(editor)
                     keySection(editor)
-                    Picker(LT("Preferred method"), selection: binding(\.preferred)) {
+                    Picker(LT("Preferred method"), selection: binding(\.preferred, editor)) {
                         Text(LT("None")).tag(SlotMethodKind?.none)
                         ForEach(editor.chosen, id: \.self) { kind in
                             Text(SlotSettingsText.method(kind)).tag(Optional(kind))
@@ -539,8 +539,19 @@ struct SlotEditorView: View {
             : LTf("Set Up Your Login for “%@”", D(editor.slot))
     }
 
-    private func binding<T>(_ key: WritableKeyPath<SlotEditor, T>) -> Binding<T> where T: Equatable {
-        Binding(get: { model.slotEditing![keyPath: key] }, set: { model.slotEditing?[keyPath: key] = $0 })
+    private func binding<T>(_ key: WritableKeyPath<SlotEditor, T>, _ editor: SlotEditor) -> Binding<T> {
+        Self.field(model, key, last: editor)
+    }
+
+    /// A field of the sheet's editor. Save, Cancel, Escape and the debug
+    /// bridge set `slotEditing` to `nil` while SwiftUI may still read the
+    /// sheet's bindings as it closes it: a field then reads the editor this
+    /// view drew last, and a write to an editor that is gone is dropped.
+    /// Never a force unwrap here: that crashed the app.
+    static func field<T>(_ model: SettingsModel, _ key: WritableKeyPath<SlotEditor, T>,
+                         last: SlotEditor) -> Binding<T> {
+        Binding(get: { model.slotEditing.map { $0[keyPath: key] } ?? last[keyPath: key] },
+                set: { model.slotEditing?[keyPath: key] = $0 })
     }
 
     /// The vault entry: a choice from the unlocked vaults' entries.
@@ -560,7 +571,7 @@ struct SlotEditorView: View {
                     model.slotEditing?.entryTitle = SlotSettingsText.entryTitle(e)
                 }
             })
-        TextField(LT("Search unlocked vaults"), text: binding(\.query))
+        TextField(LT("Search unlocked vaults"), text: binding(\.query, editor))
             .onSubmit { Task { await model.refreshChoices() } }
             .accessibilityIdentifier("settings.slot.editor.search")
         Picker(LT("Vault entry"), selection: selection) {
@@ -584,7 +595,7 @@ struct SlotEditorView: View {
     /// The SSH key: a choice from the agent's keys, by fingerprint.
     @ViewBuilder
     private func keySection(_ editor: SlotEditor) -> some View {
-        Picker(LT("SSH key"), selection: binding(\.keyFingerprint)) {
+        Picker(LT("SSH key"), selection: binding(\.keyFingerprint, editor)) {
             Text(LT("None")).tag("")
             if !editor.keyFingerprint.isEmpty, !editor.keys.contains(where: { $0.fingerprint == editor.keyFingerprint }) {
                 Text(LTf("%@ (not in the SSH agent now)", editor.keyFingerprint)).tag(editor.keyFingerprint)

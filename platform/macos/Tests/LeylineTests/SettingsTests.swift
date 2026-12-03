@@ -208,3 +208,41 @@ import Testing
         #expect(polish.contains("Wpis sejfu"))
     }
 }
+
+/// The slot sheet's fields while it closes.
+@MainActor
+@Suite struct SlotEditorClosingTests {
+    /// Save, Cancel, Escape and the bridge set the editor to `nil` while
+    /// SwiftUI can still read the sheet's bindings: a read then gives the
+    /// last value drawn, and a write changes nothing, with no crash.
+    @Test func aFieldReadAfterTheEditorIsGoneKeepsTheLastValue() {
+        let model = SettingsModel()
+        var editor = SlotEditor(slot: "admin", resource: nil, login: nil)
+        editor.user = "alice"
+        editor.preferred = .key
+        model.slotEditing = editor
+        let user = SlotEditorView.field(model, \.user, last: editor)
+        let preferred = SlotEditorView.field(model, \.preferred, last: editor)
+        user.wrappedValue = "bob"
+        #expect(model.slotEditing?.user == "bob")
+
+        model.slotEditing = nil
+        #expect(user.wrappedValue == "alice")
+        #expect(preferred.wrappedValue == .key)
+        user.wrappedValue = "carol"
+        preferred.wrappedValue = nil
+        #expect(model.slotEditing == nil)
+    }
+
+    /// An optional field that the editor set to `nil` reads `nil`, not the
+    /// last value drawn.
+    @Test func anOptionalFieldOfALiveEditorIsReadFromIt() {
+        let model = SettingsModel()
+        var editor = SlotEditor(slot: "admin", resource: nil, login: nil)
+        editor.preferred = .key
+        model.slotEditing = editor
+        let preferred = SlotEditorView.field(model, \.preferred, last: editor)
+        model.slotEditing?.preferred = nil
+        #expect(preferred.wrappedValue == nil)
+    }
+}

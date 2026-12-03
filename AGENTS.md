@@ -8,7 +8,7 @@
 
 - Herdr prefix: `ley`. Labels and agents are `ley-<task>`.
 - Tracker: GitHub issues, a milestone per phase. CI: one workflow, `check.yml`; its macOS job keeps its `runs-on` and tool steps ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
-- Version: `VERSION`, `core/Cargo.toml` and `platform/macos/run.sh` (`Info.plist`). Application ID: `id` in `run.sh`. Signing: none yet, the IDs are placeholders.
+- Version: `VERSION`, `core/Cargo.toml` and `platform/macos/run.sh` (`Info.plist`). Application ID and signing: [README](platform/macos/README.md#signing).
 - Interface strings are EN and PL.
 
 ## Scope test

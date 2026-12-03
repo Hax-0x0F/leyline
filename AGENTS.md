@@ -168,6 +168,17 @@ A brief states the goal, what is out of scope, the files the task may change,
 and how to tell that it is done. Tasks that run at the same time must not
 change the same files. Decisions and ADR status changes stay with the user.
 
+A brief gives a default for each small choice the agent may meet, so it asks
+only about what the brief cannot settle. The coordinator collects its own
+questions to the user and asks them together.
+
+How a task agent spends its checks and commits:
+
+- While working, run the narrow tests for what changed (`cargo test -p <crate>`, `swift test --filter <name>`). Do not run `cargo test` on its own before `scripts/check.sh`, which runs it again.
+- Run `scripts/check.sh` once before the last commit, and again only after a change it found or a fix round.
+- Split commits by feature, not by layer, so each commit builds and its tests pass. A commit that changes an FFI or Swift API carries the code that uses it.
+- End the report with the HEAD hash on which `scripts/check.sh` passed.
+
 ### A task, step by step
 
 Starting agents uses the subscription, so the coordinator proposes the tasks
@@ -193,7 +204,7 @@ herdr agent read ley-example --source recent-unwrapped --lines 120
 - After `agent prompt`, confirm with `agent get` that the agent started. Then run one `agent wait` per agent in the background. A timeout, or the state `idle` or `done`, does not prove that the task is finished: check its report, branch and checks.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust dialog for them.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
-- Review the diff and run `scripts/check.sh` in the worktree. Merge into `main` only when the user agrees, keeping the history linear.
+- Review the diff. Run `scripts/check.sh` in the worktree only if its HEAD differs from the hash the agent reported as passing, for example after a rebase, and on `main` before a push. Merge into `main` only when the user agrees, keeping the history linear. If a branch's commits do not build on their own, squash them by feature when merging instead of asking the agent to rewrite them.
 - After the merge, check that nothing is uncommitted, then run `herdr worktree remove --workspace <id>`. Use `--force`, or delete an unmerged branch, only with the user's consent.
 - Touch only the workspaces and agents this project created. Other projects share the same herdr server.
 

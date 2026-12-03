@@ -27,8 +27,9 @@ linked worktree.
 
 - Hand task work to herdr task agents, one worktree per task, **after the user agrees**. Do not do it directly in `main`, and do not use built-in subagents for it.
 - After `herdr worktree create`, run `uv run scripts/fetch_apple_hig.py --yes --root <new worktree path>` from the main checkout. If it fails, report that and go on with the task.
-- Each brief states the goal, what is out of scope, the files the task may change, and how to tell that it is done. Tasks that run at the same time must not change the same files.
-- A finished wait, `idle` or `done` is not proof. Read the report, review the diff, and run `scripts/check.sh` in the worktree.
+- Each brief states the goal, what is out of scope, the files the task may change, how to tell that it is done, and a default for each small choice. Tasks that run at the same time must not change the same files.
+- Collect your questions to the user and ask them together.
+- A finished wait, `idle` or `done` is not proof. Read the report and review the diff. Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the agent reported as passing. Squash commits that do not build on their own when merging.
 - `blocked` means the agent is waiting for a person. Show the question to the user. Never answer a permission or trust prompt for them.
 - Merging, pushing, ADR status changes and real devices each need the user's agreement.
 
@@ -37,6 +38,7 @@ linked worktree.
 - Work only on your brief, in your worktree, and commit only on your branch.
 - Never start other agents, push or merge.
 - If something outside your brief needs a change, report it instead of making it.
+- Run narrow tests while working and `scripts/check.sh` once before the last commit. Split commits by feature so each builds. End the report with the HEAD hash on which the check passed.
 
 ## Without herdr
 

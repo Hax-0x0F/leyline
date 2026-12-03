@@ -48,6 +48,9 @@ enum SSHLoginFlow {
         case typedInTerminal(user: String)
         case unlock(vault: String)
         case trySameAgain
+        /// The person chose to set up the personal login slot that the
+        /// workspace asks for, in Settings.
+        case setUpSlot(String)
         case cancel
     }
 
@@ -104,10 +107,17 @@ enum SSHLoginFlow {
                                        target: r.target, user: user, password: password)
                 }
                 call = tryAgain
-            case let .picker(reason, prefill, _):
-                switch await picker(reason: reason, prefill: prefill, logins: logins, agentKeys: agentKeys,
+            case let .picker(reason, prefill, slot):
+                switch await picker(reason: reason, prefill: prefill, slot: slot, logins: logins, agentKeys: agentKeys,
                                     resourceName: resourceName, accessName: accessName, window: window) {
                 case .cancel: return .cancelled
+                case let .setUpSlot(slot):
+                    // Nothing was sent. The person connects again after
+                    // saving their login in Settings.
+                    let current = (window?.windowController as? MainWindowController)?.currentWorkspace
+                    SettingsWindowController.shared.setUpSlot(slot, current: current)
+                    DebugBridge.log("logins set up slot=\(slot)")
+                    return .cancelled
                 case let .typedInTerminal(user): return .typedInTerminal(user: user)
                 case .trySameAgain: call = tryAgain
                 case let .unlock(vault):
@@ -145,7 +155,7 @@ enum SSHLoginFlow {
         case .confirm: "confirm"
         case .confirmEmergency: "confirm-emergency"
         case let .unlock(vault): "unlock vault=\(vault)"
-        case let .picker(reason, _, _): "picker reason=\(reason)"
+        case let .picker(reason, _, slot): "picker reason=\(reason)" + (slot.map { " slot=\($0)" } ?? "")
         case .typePassword: "type-password"
         case let .refused(reason): "refused reason=\(reason)"
         case let .ready(_, attempt): "ready method=\(attempt.method) delivers=\(attempt.deliversPassword)"
@@ -397,7 +407,7 @@ enum SSHLoginFlow {
     /// emergency access apart, the agent's keys, and manual entry. Its
     /// search asks the core, off the main thread; locked vaults are offered
     /// for unlocking.
-    static func picker(reason: String, prefill: String?, logins: Logins, agentKeys: [SSHPublicKey],
+    static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
                        resourceName: String, accessName: String, window: NSWindow?) async -> PickerChoice {
         let statuses = await offMain { logins.vaultStatuses() }
         let results = await offMain { logins.pickerSearch(query: "", limit: 50) }
@@ -448,13 +458,19 @@ enum SSHLoginFlow {
         alert.window.initialFirstResponder = popup
         alert.addButton(withTitle: LL("Connect"))
         alert.addButton(withTitle: LL("Cancel"))
+        // The third button, if any: trying the same login again after a
+        // stop, or setting up the personal login that is not set up here.
         if reason == "stopped" { alert.addButton(withTitle: LL("Try the Same Login Again")) }
+        if let slot, reason == "slot-not-mapped" { alert.addButton(withTitle: LLf("Set Up Your Login for “%@”…", D(slot))) }
         SSHDebugHooks.picker = model
         defer { SSHDebugHooks.picker = nil }
 
         while true {
             let index = Alerts.index(await Alerts.run(alert, in: window))
-            if index == 2 { return .trySameAgain }
+            if index == 2 {
+                if let slot, reason == "slot-not-mapped" { return .setUpSlot(slot) }
+                return .trySameAgain
+            }
             guard index == 0 else { return .cancel }
             let name = user.stringValue
             switch model.selected {

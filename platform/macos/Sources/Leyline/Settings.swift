@@ -198,12 +198,19 @@ final class SettingsModel {
     var bwPath = UserDefaults.standard.string(forKey: LoginsHub.bwProgramKey) ?? ""
     var program: Program = .unset
 
+    // The Logins pane (LoginSettings.swift).
+    var slots: Slots = .noWorkspace
+    var slotNotice: String?
+    var slotEditing: SlotEditor?
+    var slotRemoving: LoginSlotRow?
+    var separateLoginRemoving: (slot: String, resource: SeparateLoginInfo)?
+
     var rows: [VaultSetting] {
         if case let .ready(rows) = vaults { return rows }
         return []
     }
 
-    private var selectedWorkspace: LoadedWorkspace? { selected.flatMap { WorkspaceStore.shared.workspace($0) } }
+    var selectedWorkspace: LoadedWorkspace? { selected.flatMap { WorkspaceStore.shared.workspace($0) } }
 
     /// Reads the open workspaces again, and the selected one's vaults.
     func refresh(preferring current: LoadedWorkspace? = nil) async {
@@ -213,6 +220,7 @@ final class SettingsModel {
         }
         if selected == nil || !workspaces.contains(where: { $0.id == selected }) { selected = workspaces.last?.id }
         await reloadVaults()
+        await reloadSlots()
     }
 
     func reloadVaults() async {
@@ -395,7 +403,7 @@ struct SettingsView: View {
                     ForEach(model.workspaces) { w in Text(w.name).tag(Optional(w.id)) }
                 }
                 .accessibilityIdentifier("settings.workspace")
-                .onChange(of: model.selected) { Task { await model.reloadVaults() } }
+                .onChange(of: model.selected) { Task { await model.reloadVaults(); await model.reloadSlots() } }
             } else if let only = model.workspaces.first {
                 LabeledContent(LT("Workspace"), value: only.name)
             }
@@ -679,37 +687,103 @@ func chooseFile(message: String) async -> String? {
 
 // MARK: Window
 
-/// The standard settings window (App menu, ⌘,): one pane, so it is titled
-/// "Leyline Settings" (HIG, Settings), with minimise and zoom off.
+/// The panes of the settings window.
+enum SettingsPane: String {
+    case vaults
+    case logins
+}
+
+/// The settings window's toolbar of panes (HIG, Settings: a visible,
+/// noncustomizable toolbar that marks the active pane; the window is titled
+/// for its pane, and the last pane comes back).
+@MainActor
+final class SettingsTabs: NSTabViewController {
+    static let paneKey = "LeylineSettingsPane"
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        if let id = tabViewItem?.identifier as? String {
+            UserDefaults.standard.set(id, forKey: Self.paneKey)
+            view.window?.title = tabViewItem?.label ?? ""
+        }
+    }
+}
+
+/// The standard settings window (App menu, ⌘,), with two panes: Vaults
+/// (where vaults are, the bw program and the automatic lock) and Logins
+/// (the person's own logins for personal login slots). Minimise and zoom
+/// are off.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindowController()
     let model = SettingsModel()
+    private let tabs = SettingsTabs()
 
     private init() {
-        let host = NSHostingController(rootView: SettingsView(model: model))
-        let window = NSWindow(contentViewController: host)
-        window.title = LTf("%@ Settings", L("Leyline"))
+        tabs.tabStyle = .toolbar
+        let panes: [(SettingsPane, String, String, AnyView)] = [
+            (.vaults, LT("Vaults"), "lock.rectangle.stack", AnyView(SettingsView(model: model))),
+            (.logins, LT("Logins"), "person.badge.key", AnyView(LoginsPaneView(model: model))),
+        ]
+        for (pane, label, symbol, view) in panes {
+            let host = NSHostingController(rootView: view)
+            host.title = label
+            let item = NSTabViewItem(viewController: host)
+            item.identifier = pane.rawValue
+            item.label = label
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            tabs.addTabViewItem(item)
+        }
+        let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .resizable]
         window.identifier = NSUserInterfaceItemIdentifier("settings")
         window.setAccessibilityIdentifier("settings.window")
+        window.toolbar?.allowsUserCustomization = false
         window.setContentSize(NSSize(width: 620, height: 640))
         window.setFrameAutosaveName("LeylineSettings")
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: window)
         window.delegate = self
+        let last = UserDefaults.standard.string(forKey: SettingsTabs.paneKey).flatMap(SettingsPane.init) ?? .vaults
+        select(last)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(current: LoadedWorkspace?) {
+    /// The pane shown now.
+    var pane: SettingsPane {
+        let index = tabs.selectedTabViewItemIndex
+        guard index >= 0, index < tabs.tabViewItems.count,
+              let id = tabs.tabViewItems[index].identifier as? String else { return .vaults }
+        return SettingsPane(rawValue: id) ?? .vaults
+    }
+
+    func select(_ pane: SettingsPane) {
+        if let index = tabs.tabViewItems.firstIndex(where: { ($0.identifier as? String) == pane.rawValue }) {
+            tabs.selectedTabViewItemIndex = index
+            window?.title = tabs.tabViewItems[index].label
+        }
+    }
+
+    func show(current: LoadedWorkspace?, pane: SettingsPane? = nil) {
+        if let pane { select(pane) }
         if window?.isVisible != true { window?.center() }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         Task {
             await model.refresh(preferring: current)
             await model.checkProgram()
+        }
+    }
+
+    /// Opens the Logins pane with the sheet for `slot`: the picker offers it
+    /// when the workspace asks for a personal login that is not set up.
+    func setUpSlot(_ slot: String, current: LoadedWorkspace?) {
+        show(current: current, pane: .logins)
+        Task {
+            await model.refresh(preferring: current)
+            await model.editSlot(slot)
         }
     }
 
@@ -777,7 +851,49 @@ enum SettingsDebug {
             model.minutesText = info["value"] ?? ""
             let ok = model.commitMinutes()
             log("settings minutes ok=\(ok) now=\(LoginsHub.autoLockMinutes)")
+        case "settings-pane":
+            settings.select(SettingsPane(rawValue: info["value"] ?? "") ?? .vaults)
+            log("settings pane=\(settings.pane.rawValue) title=\"\(settings.window?.title ?? "")\"")
+        case "settings-slots-state":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                let rows = model.slotRows.map { row -> String in
+                    let login = row.login.map { l in
+                        "user=\(l.user.debugDescription) methods=\(l.methods.map { "\($0.kind)" }.joined(separator: ","))"
+                            + " preferred=\(l.preferred.map { "\($0)" } ?? "-")"
+                    } ?? "none"
+                    let own = row.separateLogins.map { "\($0.resource?.file ?? $0.resourceId):\($0.login.user)" }.joined(separator: ",")
+                    return "[\(row.name) status=\(SlotSettingsRules.status(row)) workspace=\(row.namedByWorkspace) login=\(login) separate=\(own.isEmpty ? "-" : own)]"
+                }
+                let editing = model.slotEditing.map { "\($0.slot)" } ?? "-"
+                log("settings slots=\(rows.joined(separator: " ")) editing=\(editing)")
+            }
+        case "settings-slot-key", "settings-slot-entry":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                let method: SlotMethodValue = action == "settings-slot-key"
+                    ? .key(fingerprint: info["fingerprint"] ?? "")
+                    : .vaultEntry(vault: info["vault"] ?? "", id: info["id"] ?? "", field: info["field"] ?? "")
+                let login = SlotLoginValue(user: info["user"] ?? "", methods: [method], preferred: SlotSettingsRules.kind(method))
+                let resource = info["resource"].flatMap { $0.isEmpty ? nil : $0 }
+                switch await model.applySlot(info["slot"] ?? "", resource: resource, login) {
+                case let .success(saved):
+                    model.slotEditing = nil
+                    log("settings slot ok changed=\(saved.changed) dropped=\(saved.droppedBindings) logins=\(saved.droppedLogins)")
+                case let .failure(failure): log("settings slot failed \(failure)")
+                }
+            }
+        case "settings-slot-remove":
+            Task {
+                await model.refresh(preferring: main.currentWorkspace)
+                let resource = info["resource"].flatMap { $0.isEmpty ? nil : $0 }
+                switch await model.removeSlot(info["slot"] ?? "", resource: resource) {
+                case let .success(saved): log("settings slot remove ok changed=\(saved.changed) dropped=\(saved.droppedBindings)")
+                case let .failure(failure): log("settings slot remove failed \(failure)")
+                }
+            }
         case "settings-close":
+            model.slotEditing = nil
             settings.close()
             log("settings closed")
         default:

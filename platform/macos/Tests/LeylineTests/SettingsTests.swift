@@ -77,6 +77,91 @@ import Testing
     }
 }
 
+/// The words of the Settings window's Logins pane.
+@MainActor
+@Suite struct SlotSettingsTextTests {
+    private func shown(_ text: String) -> ShownText { ShownText(text: text, cut: false, suspicious: false) }
+
+    /// Each state has its own words and symbol; a missing method is named.
+    @Test func eachStatusHasItsOwnWords() {
+        let all: [SlotSettingsRules.Status] = [.notSetUp, .setUp, .missing([.key])]
+        let words = all.map(SlotSettingsText.status)
+        #expect(Set(words).count == 3 && words.allSatisfy { !$0.isEmpty && !$0.contains("%") })
+        #expect(SlotSettingsText.status(.notSetUp) == LT("Not set up on this computer"))
+        #expect(SlotSettingsText.status(.missing([.key])).contains(LT("SSH key")))
+        #expect(Set(all.map(SlotSettingsText.symbol)).count == 3)
+    }
+
+    /// What a login shows: its user name, what each method uses, never a
+    /// value, and the preferred method.
+    @Test func detailsSayWhatALoginUses() {
+        let login = SlotLoginInfo(user: "alice", shownUser: shown("alice"), methods: [
+            SlotMethodInfo(kind: .password, vault: "kdbx:lab", itemId: "aaaaaaaa-0007-4000-8000-000000000001",
+                           field: "Password", fingerprint: nil, detail: nil),
+            SlotMethodInfo(kind: .key, vault: nil, itemId: nil, field: nil,
+                           fingerprint: "SHA256:c2xvdC1rZXktc3ludGhldGljLTAwMDAwMDAwMDAwMDA", detail: nil),
+        ], preferred: .key)
+        let lines = SlotSettingsText.details(login)
+        #expect(lines.count == 4)
+        #expect(lines[0].contains("alice") && lines[1].contains("aaaaaaaa-0007") && lines[2].contains("SHA256:c2xv"))
+        #expect(lines[3].contains(LT("SSH key")))
+    }
+
+    /// Where the workspace uses a slot, with plural forms.
+    @Test func usageNamesTheResources() {
+        func row(_ names: [String]) -> LoginSlotRow {
+            LoginSlotRow(name: "admin", namedByWorkspace: !names.isEmpty,
+                         resources: names.map { SlotResource(file: "r/\($0).yml", name: shown($0)) },
+                         sharedMethods: [], emergency: false, status: .notSetUp, login: nil, separateLogins: [])
+        }
+        #expect(SlotSettingsText.usage(row([])) == LT("This workspace does not use it now."))
+        #expect(SlotSettingsText.usage(row(["a", "b"])).contains("a, b"))
+        let five = SlotSettingsText.usage(row(["a", "b", "c", "d", "e"]))
+        #expect(five.contains("2") && !five.contains("%") && !five.contains("d"))
+    }
+
+    /// Every rule of the core has its own words, and a failure never shows
+    /// the keychain's own text.
+    @Test func everyCheckHasItsOwnText() {
+        let checks: [SlotCheck] = [.badName, .badUser, .noMethod, .twoOfOneMethod, .preferredMissing, .badFingerprint,
+                                   .badVault, .badItem, .badCertificateOrTicket, .notSetUp]
+        let texts = checks.map(SlotSettingsText.check)
+        #expect(Set(texts).count == texts.count && texts.allSatisfy { !$0.isEmpty })
+        #expect(!SlotSettingsText.failure(.LocalState(message: "synthetic")).contains("synthetic"))
+        #expect(!SlotSettingsText.failure(.UnknownResource).isEmpty)
+    }
+
+    /// A saved change says what it dropped.
+    @Test func aSavedChangeSaysWhatItDropped() {
+        #expect(SlotSettingsText.saved(SlotSaved(changed: false, droppedBindings: 0, droppedLogins: 0)) == nil)
+        #expect(SlotSettingsText.saved(SlotSaved(changed: true, droppedBindings: 0, droppedLogins: 0)) == LT("Saved on this computer."))
+        let text = SlotSettingsText.saved(SlotSaved(changed: true, droppedBindings: 2, droppedLogins: 1)) ?? ""
+        #expect(text.contains("2") && text.contains("1") && !text.contains("%"))
+        #expect(SlotSettingsText.saved(SlotSaved(changed: true, droppedBindings: 0, droppedLogins: 0), removed: true)
+            == LT("Removed from this computer."))
+    }
+
+    /// The sheet starts from what is set up, keeps what it cannot edit, and
+    /// asks the core.
+    @Test func theEditorStartsFromTheLogin() {
+        let fp = "SHA256:c2xvdC1rZXktc3ludGhldGljLTAwMDAwMDAwMDAwMDA"
+        var editor = SlotEditor(slot: "admin", resource: nil, login: nil)
+        #expect(!editor.isChange && editor.problem == .badUser)
+        editor.user = "alice"
+        #expect(editor.problem == .noMethod)
+        editor.keyFingerprint = fp
+        editor.preferred = .password
+        #expect(editor.problem == nil && editor.login.preferred == nil, "a preference for a method not chosen is dropped")
+        let set = SlotLoginInfo(user: "alice", shownUser: shown("alice"), methods: [
+            SlotMethodInfo(kind: .key, vault: nil, itemId: nil, field: nil, fingerprint: fp, detail: nil),
+            SlotMethodInfo(kind: .kerberos, vault: nil, itemId: nil, field: nil, fingerprint: nil, detail: shown("alice@EXAMPLE.COM")),
+        ], preferred: .key)
+        let change = SlotEditor(slot: "admin", resource: nil, login: set)
+        #expect(change.isChange && change.user == "alice" && change.keyFingerprint == fp && change.preferred == .key)
+        #expect(change.kept.count == 1 && change.chosen == [.key])
+    }
+}
+
 /// Polish text of the Settings window, read from its catalogue.
 @Suite struct SettingsCatalogueTests {
     private func catalogue() throws -> [String: [String: Any]] {
@@ -115,5 +200,8 @@ import Testing
         #expect(polish.contains("min bez użycia"))
         #expect(polish.contains("Obszar roboczy"))
         #expect(polish.contains { $0.contains("powiązań") })
+        #expect(polish.contains("Logowania"))
+        #expect(polish.contains("Miejsca logowania"))
+        #expect(polish.contains("Wpis sejfu"))
     }
 }

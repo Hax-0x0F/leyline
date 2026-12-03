@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (not in the SSH agent now)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (not in the SSH agent now)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (teraz nie ma go w agencie SSH)"
+          }
+        }
+      }
+    },
     "%@ Settings": {
       "localizations": {
         "en": {
@@ -133,6 +149,142 @@
         }
       }
     },
+    "%lld bindings were removed, so each use asks you again.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld binding was removed, so each use asks you again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bindings were removed, so each use asks you again."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld powiązanie, więc przed każdym użyciem Leyline zapyta ponownie."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld powiązania, więc przed każdym użyciem Leyline zapyta ponownie."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld powiązań, więc przed każdym użyciem Leyline zapyta ponownie."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld powiązania, więc przed każdym użyciem Leyline zapyta ponownie."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld remembered choices that used it were removed.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld remembered choice that used it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld remembered choices that used it were removed."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld zapamiętany wybór, który go używał."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld zapamiętane wybory, które go używały."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld zapamiętanych wyborów, które go używały."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunięto %lld zapamiętanego wyboru, który go używał."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "(kept; it cannot be changed here)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(kept; it cannot be changed here)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(zachowane; nie można tego zmienić tutaj)"
+          }
+        }
+      }
+    },
+    "A vault entry is used with the user name above. Leyline reads its password only when you connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A vault entry is used with the user name above. Leyline reads its password only when you connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpis sejfu jest używany z nazwą użytkownika powyżej. Leyline odczytuje jego hasło dopiero przy połączeniu."
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "en": {
@@ -161,6 +313,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto: %@"
+          }
+        }
+      }
+    },
+    "An emergency access entry uses this slot. Leyline never uses it automatically there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An emergency access entry uses this slot. Leyline never uses it automatically there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego miejsca logowania używa dostęp awaryjny. Tam Leyline nigdy nie używa go automatycznie."
           }
         }
       }
@@ -245,6 +413,22 @@
         }
       }
     },
+    "Change Your Login for “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Your Login for “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień swoje logowanie dla „%@”"
+          }
+        }
+      }
+    },
     "Change…": {
       "localizations": {
         "en": {
@@ -273,6 +457,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmiana miejsca sejfu blokuje go, a przed każdym potwierdzonym wcześniej użyciem jego wpisów Leyline zapyta ponownie."
+          }
+        }
+      }
+    },
+    "Changing your login asks you again before each confirmed use of it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing your login asks you again before each confirmed use of it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po zmianie logowania Leyline zapyta ponownie przed każdym jego potwierdzonym użyciem."
           }
         }
       }
@@ -321,6 +521,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wybierz: %@"
+          }
+        }
+      }
+    },
+    "Choose a vault entry, an SSH key or both.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a vault entry, an SSH key or both."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz wpis sejfu, klucz SSH albo oba."
+          }
+        }
+      }
+    },
+    "Choose at most one vault entry and one SSH key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at most one vault entry and one SSH key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz najwyżej jeden wpis sejfu i jeden klucz SSH."
           }
         }
       }
@@ -469,6 +701,38 @@
         }
       }
     },
+    "Kerberos ticket": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kerberos ticket"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilet Kerberos"
+          }
+        }
+      }
+    },
+    "Kerberos ticket: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kerberos ticket: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilet Kerberos: %@"
+          }
+        }
+      }
+    },
     "Key file": {
       "localizations": {
         "en": {
@@ -517,6 +781,22 @@
         }
       }
     },
+    "Leyline cannot set up logins for this workspace now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot set up logins for this workspace now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może teraz skonfigurować logowań dla tego obszaru roboczego."
+          }
+        }
+      }
+    },
     "Leyline cannot set up vaults for this workspace now.": {
       "localizations": {
         "en": {
@@ -561,6 +841,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline nie zna tego sejfu."
+          }
+        }
+      }
+    },
+    "Leyline forgets this login on this computer. The workspace is not changed. Each confirmed use of it asks you again; emergency limits stay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline forgets this login on this computer. The workspace is not changed. Each confirmed use of it asks you again; emergency limits stay."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapomni to logowanie na tym komputerze. Obszar roboczy się nie zmieni. Przed każdym potwierdzonym użyciem Leyline zapyta ponownie; ograniczenia dostępu awaryjnego zostają."
           }
         }
       }
@@ -625,6 +921,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blokuj sejfy po"
+          }
+        }
+      }
+    },
+    "Logins": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logins"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowania"
           }
         }
       }
@@ -725,6 +1037,38 @@
         }
       }
     },
+    "On %@:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On %@:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na %@:"
+          }
+        }
+      }
+    },
+    "On this resource, this login replaces your login for the slot as a whole.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this resource, this login replaces your login for the slot as a whole."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym zasobie to logowanie w całości zastępuje Twoje logowanie dla tego miejsca logowania."
+          }
+        }
+      }
+    },
     "Only for a server with a self-signed certificate. Leyline gives this file only to the bw program.": {
       "localizations": {
         "en": {
@@ -741,6 +1085,22 @@
         }
       }
     },
+    "Open a workspace to set up the logins it asks for.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a workspace to set up the logins it asks for."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz obszar roboczy, aby skonfigurować logowania, których wymaga."
+          }
+        }
+      }
+    },
     "Open a workspace to set up the vaults it uses.": {
       "localizations": {
         "en": {
@@ -753,6 +1113,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz obszar roboczy, aby skonfigurować sejfy, których używa."
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło"
+          }
+        }
+      }
+    },
+    "Password: entry %@ in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password: entry %@ in %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło: wpis %@ w %@"
           }
         }
       }
@@ -789,6 +1181,54 @@
         }
       }
     },
+    "Personal logins": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal logins"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsca logowania"
+          }
+        }
+      }
+    },
+    "Preferred method": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred method"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferowana metoda"
+          }
+        }
+      }
+    },
+    "Preferred: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferowana: %@"
+          }
+        }
+      }
+    },
     "Remove": {
       "localizations": {
         "en": {
@@ -817,6 +1257,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usunąć konfigurację: %@?"
+          }
+        }
+      }
+    },
+    "Remove your login for “%@” on %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove your login for “%@” on %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć Twoje logowanie dla „%@” na %@?"
+          }
+        }
+      }
+    },
+    "Remove your login for “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove your login for “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć Twoje logowanie dla „%@”?"
+          }
+        }
+      }
+    },
+    "Removed from this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięto z tego komputera."
           }
         }
       }
@@ -853,6 +1341,70 @@
         }
       }
     },
+    "SSH certificate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH certificate"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat SSH"
+          }
+        }
+      }
+    },
+    "SSH certificate: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH certificate: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat SSH: %@"
+          }
+        }
+      }
+    },
+    "SSH key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz SSH"
+          }
+        }
+      }
+    },
+    "SSH key: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH key: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz SSH: %@"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "en": {
@@ -869,6 +1421,22 @@
         }
       }
     },
+    "Saved on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisano na tym komputerze."
+          }
+        }
+      }
+    },
     "Saved on this computer. The vault is locked.": {
       "localizations": {
         "en": {
@@ -881,6 +1449,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapisano na tym komputerze. Sejf jest zablokowany."
+          }
+        }
+      }
+    },
+    "Search unlocked vaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search unlocked vaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj w odblokowanych sejfach"
+          }
+        }
+      }
+    },
+    "Separate Login for a Resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate Login for a Resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie odrębne dla zasobu"
           }
         }
       }
@@ -933,6 +1533,22 @@
         }
       }
     },
+    "Set Up Your Login for “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Your Login for “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfiguruj swoje logowanie dla „%@”"
+          }
+        }
+      }
+    },
     "Set Up…": {
       "localizations": {
         "en": {
@@ -945,6 +1561,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skonfiguruj…"
+          }
+        }
+      }
+    },
+    "Set up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfigurowane"
+          }
+        }
+      }
+    },
+    "Set up the slot itself first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the slot itself first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw skonfiguruj samo miejsce logowania."
           }
         }
       }
@@ -981,6 +1629,22 @@
         }
       }
     },
+    "Set up, without %@, which the workspace asks for": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up, without %@, which the workspace asks for"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfigurowane, bez metody %@, której wymaga obszar roboczy"
+          }
+        }
+      }
+    },
     "Settings…": {
       "localizations": {
         "en": {
@@ -993,6 +1657,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ustawienia…"
+          }
+        }
+      }
+    },
+    "The SSH certificate or Kerberos ticket is not complete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SSH certificate or Kerberos ticket is not complete."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat SSH lub bilet Kerberos jest niepełny."
+          }
+        }
+      }
+    },
+    "The SSH key’s fingerprint is not valid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SSH key’s fingerprint is not valid."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk klucza SSH jest nieprawidłowy."
           }
         }
       }
@@ -1093,6 +1789,22 @@
         }
       }
     },
+    "The name of the slot is not valid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name of the slot is not valid."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa miejsca logowania jest nieprawidłowa."
+          }
+        }
+      }
+    },
     "The path contains a control character, such as a line break.": {
       "localizations": {
         "en": {
@@ -1121,6 +1833,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Potrzebna jest pełna ścieżka, zaczynająca się od /."
+          }
+        }
+      }
+    },
+    "The path of your SSH agent’s socket cannot be passed to OpenSSH safely, so its keys are not listed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path of your SSH agent’s socket cannot be passed to OpenSSH safely, so its keys are not listed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżki gniazda Twojego agenta SSH nie da się bezpiecznie przekazać do OpenSSH, więc jego klucze nie są wymienione."
+          }
+        }
+      }
+    },
+    "The preferred method must be one that you chose.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The preferred method must be one that you chose."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferowana metoda musi być jedną z wybranych."
+          }
+        }
+      }
+    },
+    "The resource is no longer in this workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource is no longer in this workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego zasobu nie ma już w obszarze roboczym."
           }
         }
       }
@@ -1205,6 +1965,38 @@
         }
       }
     },
+    "The vault entry cannot be used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault entry cannot be used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego wpisu sejfu nie można użyć."
+          }
+        }
+      }
+    },
+    "The workspace names a slot, such as admin, where each person uses their own account. Your user name and the vault entry or SSH key for each slot are kept in this Mac’s keychain, never in the workspace, and hold no password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a slot, such as admin, where each person uses their own account. Your user name and the vault entry or SSH key for each slot are kept in this Mac’s keychain, never in the workspace, and hold no password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy podaje miejsce logowania, na przykład admin, w którym każda osoba używa własnego konta. Twoja nazwa użytkownika oraz wpis sejfu lub klucz SSH dla każdego miejsca logowania są przechowywane w pęku kluczy tego Maca, nigdy w obszarze roboczym, i nie zawierają hasła."
+          }
+        }
+      }
+    },
     "This is not a vault of that kind.": {
       "localizations": {
         "en": {
@@ -1221,6 +2013,38 @@
         }
       }
     },
+    "This vault cannot be used for a personal login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault cannot be used for a personal login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego sejfu nie można użyć dla własnego logowania."
+          }
+        }
+      }
+    },
+    "This workspace asks for no personal logins.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace asks for no personal logins."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy nie wymaga żadnych miejsc logowania."
+          }
+        }
+      }
+    },
     "This workspace does not use it now.": {
       "localizations": {
         "en": {
@@ -1233,6 +2057,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten obszar roboczy teraz go nie używa."
+          }
+        }
+      }
+    },
+    "This workspace has no id in leyline.yml, so its logins cannot be set up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace has no id in leyline.yml, so its logins cannot be set up."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy nie ma identyfikatora w leyline.yml, więc nie można skonfigurować jego logowań."
           }
         }
       }
@@ -1269,6 +2109,22 @@
         }
       }
     },
+    "Type a user name without spaces, control characters or characters such as % ' \" ` $ ; & | < > ( ) { } * ? ! ~, and not starting with a hyphen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a user name without spaces, control characters or characters such as % ' \" ` $ ; & | < > ( ) { } * ? ! ~, and not starting with a hyphen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz nazwę użytkownika bez spacji, znaków sterujących i znaków takich jak % ' \" ` $ ; & | < > ( ) { } * ? ! ~, która nie zaczyna się od łącznika."
+          }
+        }
+      }
+    },
     "Type a whole number of minutes from 1 to 240.": {
       "localizations": {
         "en": {
@@ -1281,6 +2137,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpisz liczbę całkowitą minut od 1 do 240."
+          }
+        }
+      }
+    },
+    "Unlock %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock %@…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj %@…"
           }
         }
       }
@@ -1301,6 +2173,74 @@
         }
       }
     },
+    "Used by %@ and %lld more.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Used by %@ and %lld more."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Used by %@ and %lld more."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Używają go: %@ i %lld inny."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Używają go: %@ i %lld inne."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Używają go: %@ i %lld innych."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Używają go: %@ i %lld innego."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Used by %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used by %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używają go: %@."
+          }
+        }
+      }
+    },
     "Used by your own logins on this computer.": {
       "localizations": {
         "en": {
@@ -1313,6 +2253,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Używany przez Twoje własne logowania na tym komputerze."
+          }
+        }
+      }
+    },
+    "Used when the workspace names no method. Without one, the key is used if there is one, and otherwise the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when the workspace names no method. Without one, the key is used if there is one, and otherwise the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używana, gdy obszar roboczy nie podaje metody. Bez niej używany jest klucz, jeśli jest, a w przeciwnym razie hasło."
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika"
+          }
+        }
+      }
+    },
+    "User name: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika: %@"
+          }
+        }
+      }
+    },
+    "Vault entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpis sejfu"
           }
         }
       }
@@ -1393,6 +2397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obszar roboczy"
+          }
+        }
+      }
+    },
+    "Your Login for “%@” on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Login for “%@” on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje logowanie dla „%@” na %@"
           }
         }
       }

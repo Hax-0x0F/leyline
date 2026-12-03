@@ -705,6 +705,22 @@
         }
       }
     },
+    "Set Up Your Login for “%@”…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Your Login for “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfiguruj swoje logowanie dla „%@”…"
+          }
+        }
+      }
+    },
     "Target: %@": {
       "localizations": {
         "en": {

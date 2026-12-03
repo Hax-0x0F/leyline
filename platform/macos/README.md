@@ -264,6 +264,7 @@ rules for both. The core decides every step; the shell only shows them.
 - **Locking:** every vault locks and typed passwords are cleared when the screen locks, the Mac sleeps, the person logs out or Leyline quits; `tick` runs every minute for the automatic lock. Open sessions continue.
 - **Host key first:** the tab reads and confirms the host key (known, or confirmed on first use), then reports it with `host_key_confirmed` for this connection, address and port. Only then can a password go: before it the core refuses (`host-key-not-confirmed`). A changed or unexpected key stops before any login, as before.
 - **Vaults** are set up in [Settings](#settings): until a vault alias is mapped on this computer, a login that names it opens the picker with the reason, and nothing is read or sent.
+- **Personal logins** are set up in [Settings](#settings) too: an entry that names a personal login slot that is not set up opens the picker, which offers to set it up; nothing is sent.
 - **Steps:** `Confirm` is one screen and one click (account, method, what it uses, address, port and access entry); emergency access has its own screen, with Cancel as the default; a locked vault asks for its password in a secure field, handed to the core as bytes and emptied at once (best effort); the picker (**Log In As…**, *Wybierz logowanie…*) searches the unlocked vaults, lists emergency accounts apart and never remembers them, offers the agent's keys, unlocking a locked vault, and manual entry: a password typed here, or typed in the terminal at OpenSSH's prompt as before. A vault entry is used with its own user name only. After a rejected login the picker also offers **Try the Same Login Again**. Every refusal and picker reason has EN and PL text (`Logins.xcstrings`).
 - **Delivery:** a vault password, or one typed in Leyline, goes to `ssh` only through the askpass helper: `hand_password` returns a socket path, and the tab starts OpenSSH with `SSH_ASKPASS` naming `Contents/Helpers/leyline-askpass`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`. Swift never sees the value. A key is the one key from the agent, as before. A password typed at OpenSSH's prompt stays there.
 - **Results:** the login seen as accepted, or OpenSSH's end, is recorded with `finish_attempt`: a rejection stops the entry (the next Connect opens the picker), and emergency access that worked shows the reminder that rules may require changing the password. The session record notes `delivered-password` for a handed password.
@@ -282,32 +283,55 @@ script). It prints `PASS: logins from a vault, end to end`.
 It also starts with nothing mapped, maps the KDBX fixture through the calls
 that the Settings window uses (`set_vault_mapping`), logs in with one
 attempt, and checks that moving the vault locks it and asks again before
-anything is read.
+anything is read. A third run has a workspace that asks for a personal
+login (`account: personal`, slot `admin`): the picker names the slot, a
+login written through `set_login_slot` (user `ops` and the fixture's entry)
+is saved in the store at once and logs in with one attempt, and another user
+name for the slot drops the binding.
 
 A Debug launch with `--logins-state <file>` uses a store in memory seeded
 with a synthetic local state (`leyline.local/1`) instead of the Keychain,
 for checking the screens with synthetic vaults. A path to no file gives an
-empty store; the loop tests use that, so they never touch the person's
-Keychain.
+empty store; every loop test (`ui-ssh.sh`, `ui-terminal.sh`, `ui-notes.sh`
+and `ui-web.sh`) uses that, so none touches the person's Keychain.
 
 ### Settings
 
-**Leyline › Settings…** (⌘,) opens the standard settings window: one pane,
-so it is titled *Leyline Settings*, with minimise and zoom off (HIG,
-*Settings*, local copy release 2026-09-27). Its form is SwiftUI in an AppKit
-window, and every call to the core runs off the main thread. Everything here
-is local to this computer, never shared data
+**Leyline › Settings…** (⌘,) opens the standard settings window with two
+panes, **Vaults** and **Logins**, in a toolbar that marks the active pane. The
+window is titled for its pane, the last pane comes back, and minimise and
+zoom are off (HIG, *Settings*, local copy release 2026-09-27: "title the
+window for its pane, or *App Name Settings* with one pane; restore the last
+pane"). ADR 0004 already puts the automatic lock in "a vaults pane", so
+personal logins have a pane of their own instead of another section of a
+long form; ADR 0020 says nothing about settings. Each pane is SwiftUI in an
+AppKit window (`NSTabViewController` with the toolbar style), and every
+call to the core runs off the main thread. Everything here is local to this
+computer, never shared data
 ([ADR 0004](../../docs/adr/0004-secrets.md#the-automatic-lock-setting)).
+
+The **Vaults** pane:
 
 - **Vaults:** for the open workspace (a menu chooses one when several are open), every vault that its secret references or the person's own logins name, and every vault mapped here (`vault_settings`). Each row says which vault it is, where it is on this computer (database and key file, or server, account and CA file), and whether it is *not set up*, *set up, locked* or *set up, unlocked*, as text with a symbol. **Set Up…** and **Change…** open a sheet: a KDBX database file and an optional key file, chosen with an open panel and kept exactly as chosen; or a Vaultwarden server (`https://`), account (e-mail address) and an optional certificate authority file for a self-signed server. The core checks each field as it is typed (`check_vault_mapping`), and **Save** stays off while it refuses one, with the reason as text. Saving goes to the core (`set_vault_mapping`), which saves it in the Keychain at once, drops the vault's bindings, so each use asks again, and locks the vault; the pane says how many bindings went. **Remove…** asks first, then does the same (`remove_vault_mapping`). The workspace is never changed.
 - **The bw program:** its path, typed or chosen, with Homebrew's `/opt/homebrew/bin/bw` offered with one click. The vault helper checks it (`bw_program_version`): the pane shows its version, or the refusal as text, such as a file that other users can change. Every open workspace's logins use it for their next Vaultwarden unlock (`set_bw_program`).
 - **Automatic lock** (*Automatyczna blokada*): "Lock vaults after [15] minutes without use" (*Blokuj sejfy po [15] min bez użycia*), 1 to 240, with a stepper; another value is refused as text. It keeps the local preference that `LoginsHub` reads and calls `set_auto_lock_minutes` on every open workspace's logins at once. The note says that screen lock, logout and sleep always lock.
 - **Quick unlock** is decided ([ADR 0004](../../docs/adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)) but not built, so the pane has no control for it.
-- **Personal login slots** (a `local` slot mapped to a user name and a vault item or key) cannot be set anywhere yet: neither the core's FFI nor the shell offers it, so a workspace that suggests `account: personal` opens the picker.
+
+The **Logins** pane (*Logowania*) holds the person's own logins for the
+workspace's personal login slots (glossary: *Slot*, *Miejsce logowania*;
+[FFI: Logins](../../core/crates/leyline-ffi/README.md#logins),
+[core: Personal login slots](../../core/README.md#personal-login-slots)):
+
+- **The list** (`login_slots`): every slot that the workspace's access entries name, inherited ones too, and every slot set up here. Each row says its name; *not set up on this computer*, *set up*, or *set up, without* a method that the workspace asks for, as text with a symbol; the user name and what each method uses (a vault entry by its vault and id, a key by its fingerprint, never a value); the preferred method; the resources that use it; and whether an emergency access entry uses it.
+- **Set Up… / Change…** opens a sheet: the user name, a vault entry chosen from the unlocked vaults' entries (the picker's search, `picker_search`, metadata only; a locked vault can be unlocked from the sheet), an SSH key chosen from the agent's keys by its fingerprint, and a preferred method among those chosen. The core checks it as it is chosen (`check_slot_login`), and **Save** stays off while it refuses it, with the reason as text. Saving goes to the core (`set_login_slot`), which saves it in the Keychain at once and drops each binding, remembered choice and default that the slot no longer gives; the pane says how many. Certificates and tickets are shown and kept, never edited here, since they stay off until their tests pass. **Remove…** asks first (`remove_login_slot`); emergency limits stay.
+- **A resource's own login** (glossary: *Separate login*, *Logowanie odrębne*): **Separate Login for a Resource** lists the resources that use the slot, and the same sheet then sets a whole other login for that resource, which replaces the slot there and is never combined with it (`set_separate_login`). It is shown under the slot, with **Change…** and **Remove…**. It is reached from Settings only: a command in every resource's menu would be noise for a rare need, and the picker already leads to the slot.
+- **From the picker:** when a login ends in `slot-not-mapped`, the picker names the slot and offers **Set Up Your Login for “admin”…** (*Skonfiguruj swoje logowanie dla „admin”…*). It sends nothing, ends this login, and opens the Logins pane with the slot's sheet; the person connects again after saving.
+- **`sudo`:** the core's local state can already hold a vault item for `sudo` in a slot (`LoginSlot.sudo`), and every change here keeps it, but no screen sets it and no `sudo` password is ever sent: the shortcut stays off ([ADR 0004](../../docs/adr/0004-secrets.md#sudo)).
 
 The strings are in `Settings.xcstrings` (EN and PL). `VaultSettingsRules`
-(LeylineKit) holds the rules that the tests check: minutes, paths, what each
-state shows; the core holds every rule about a mapping.
+and `SlotSettingsRules` (LeylineKit) hold the rules that the tests check:
+minutes, paths, what each state shows, and how a slot's login is built from
+what was chosen; the core holds every rule about a mapping and a slot.
 
 ### Provisional until ADR 0008 is accepted
 
@@ -379,7 +403,10 @@ session** (none was available on 2026-12-03): every screen of the flow and
 of Settings, VoiceOver, the keyboard, Polish text, light and dark appearance,
 Increase Contrast, and the open panel. `ui-ssh.sh` and `ui-terminal.sh`
 follow the new steps (the host key first, then the core's picker) and
-`ui-ssh.sh` sets up a vault in Settings, but neither has run since.
+`ui-ssh.sh` sets up a vault in Settings, but neither has run since. The
+Logins pane, its sheet, the two-pane toolbar and the picker's offer to set
+up a slot (`ui-ssh.sh` step 15, added on 2026-12-03) have not run in a GUI
+session either; they were checked by reading the code and by `swift test`.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a
@@ -492,7 +519,7 @@ Intel Macs.
 ## What does not work yet
 
 RDP, WinBox and connector sessions, routes, editing other objects and
-procedures, personal login slots and quick unlock, filling web logins, Claude, git operations and `.leyline`
+procedures, quick unlock, filling web logins, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups (side by side) and dragging
 tabs, and the reading layout. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to
@@ -617,7 +644,15 @@ $S quit
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
   state and mapping, the minutes and the `bw` check), `settings-map-kdbx
   <vault> <path> [key file]` (the sheet's Save, without the open panel),
-  `settings-remove <vault>`, `settings-minutes <n>` and `settings-close`.
+  `settings-remove <vault>`, `settings-minutes <n>` and `settings-close`;
+  for the Logins pane, `settings-pane vaults|logins`, `settings-slots-state`
+  (each slot, its state, login and separate logins, and the slot whose
+  sheet is open), `settings-slot-key <slot> <user> <fingerprint> [resource
+  file]` and `settings-slot-entry <slot> <user> <vault> <id> <field>
+  [resource file]` (the sheet's Save) and `settings-slot-remove <slot>
+  [resource file]`. Logins pane identifiers: `settings.logins`,
+  `settings.slot.<slot>` with `.status`, `.edit`, `.remove` and `.separate`,
+  `settings.slot.editor.*` and `settings.slots.notice`.
   Identifiers: `settings.window`, `settings.form`, `settings.workspace`,
   `settings.vault.<vault>` with `.status`, `.edit` and `.remove`,
   `settings.editor.*`, `settings.notice`, `settings.bw.path`,
@@ -646,7 +681,12 @@ $S quit
   synthetic KDBX fixture mapped, the automatic lock time set and refused out
   of range, the vault unlocked, the binding confirmed, one attempt with the
   vault's password through the askpass helper, and removing the mapping,
-  which drops the binding. It removes the
+  which drops the binding; and a personal login slot set up in Settings:
+  listed as not set up, the picker's offer to set it up opening the Logins
+  pane's sheet, a user name with a space refused, alice's key saved for the
+  slot, the binding confirmed with one click and one attempt with only that
+  key, another key that drops the binding and asks again, and removing the
+  slot. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
 - **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts

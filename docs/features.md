@@ -23,10 +23,13 @@ or documentation. Nothing here comes from decompiling.
 | | Sign in with Google on web panels, with the sign-in shared within one space and never across spaces | Not researched | Phase 3, by the approach that prototype 4 selects ([ADR 0021](adr/0021-google-sign-in-and-workspace.md)) |
 | | Sign out of a space's web sign-ins in one command | Not researched | Phase 3 |
 | | Terminal (SSH) | Seen | Phase 3 |
+| | SFTP in the terminal, with the system's `sftp` and the SSH tab's host key and login rules | Seen | Phase 3 |
+| | Telnet in the terminal, with Leyline's own client: plain text, a warning before each connection, the login typed by the person | Check | Phase 3 |
 | | RDP | Seen | Phase 3, embedded with FreeRDP 3 if prototype 6 passes, otherwise an external program for a person only |
-| | WinBox | Check | Phase 3, external program |
-| | VNC | Seen | Phase 6 |
-| | File transfer | Seen | Phase 6 |
+| | WinBox | Check | Later, not in the manual MVP (decided on 2026-12-02) |
+| | VNC in macOS Screen Sharing, outside Leyline, for a person only | Seen | Phase 3 |
+| | VNC embedded in Leyline | Seen | Phase 6, after a licence check of the library |
+| | Graphical file transfer | Seen | Phase 6 |
 | | Jump hosts for SSH as a fallback, also in another space | Check | Phase 3, confirmed for each connection, if prototype 15 passes |
 | | Jump host as the normal route | Check | Not in the first version |
 | | Jump hosts for web and RDP | Check | Later, each after its own tests |

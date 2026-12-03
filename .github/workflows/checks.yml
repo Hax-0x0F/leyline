@@ -70,9 +70,19 @@ jobs:
         run: scripts/ci-as-user.sh scripts/check.sh
 
   macos:
-    # The macOS shell needs macOS 26 and Swift 6.2 (Xcode 26).
-    runs-on: macos-26
+    # The macOS shell needs macOS 26 and Swift 6.2 (Xcode 26). macos-26 jobs
+    # often waited in the queue until GitHub cancelled them after 15 minutes
+    # (2026-12-03), so this uses macos-latest and checks the versions below.
+    runs-on: macos-latest
     steps:
+      - name: Xcode 26 or later
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          major=$(sw_vers -productVersion | cut -d. -f1)
+          [ "$major" -ge 26 ] || { echo "macos-latest is macOS $major; the shell needs 26" >&2; exit 1; }
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

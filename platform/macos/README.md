@@ -84,6 +84,8 @@ placeholders until there is a signing identity.
   SSH entry of `pve` ([ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource)).
 - **Check report** (⇧⌘R, or the toolbar button that shows the counts as
   text) lists every problem by file, with its line, field, message and fix.
+- **Settings** (⌘,) sets up the open workspace's vaults on this computer,
+  the `bw` program and the automatic lock time ([Settings](#settings)).
 - A workspace with errors still opens. Files that cannot be read are listed
   with their problems.
 - Every string is in English and Polish
@@ -258,9 +260,10 @@ The shell follows the core's `Logins` ([FFI: Logins](../../core/crates/leyline-f
 [ADR 0004](../../docs/adr/0004-secrets.md)) for SSH and SFTP, with the same
 rules for both. The core decides every step; the shell only shows them.
 
-- **Opened per workspace** when it opens, off the main thread (`LoginsHub`), with the Keychain as the store of local state (one generic password item per location, named by the core; no secret values), the vault helper and `bw` paths, and the automatic lock time from the local preference `LeylineAutoLockMinutes` (1 to 240, 15 by default; the settings window comes later, as does the `bw` path, `LeylineBwProgram`). Every vault starts locked. A note saved later reads the workspace again, but its logins stay those of the load, so unlocked vaults stay unlocked; closing the workspace locks them. If logins cannot be opened (no workspace id, local state that cannot be read), the earlier manual form is offered, which needs no secret from Leyline.
+- **Opened per workspace** when it opens, off the main thread (`LoginsHub`), with the Keychain as the store of local state (one generic password item per location, named by the core; no secret values), the vault helper and `bw` paths, and the automatic lock time from the local preference `LeylineAutoLockMinutes` (1 to 240, 15 by default) and the `bw` path from `LeylineBwProgram`, both set in [Settings](#settings). Every vault starts locked. A note saved later reads the workspace again, but its logins stay those of the load, so unlocked vaults stay unlocked; closing the workspace locks them. If logins cannot be opened (no workspace id, local state that cannot be read), the earlier manual form is offered, which needs no secret from Leyline.
 - **Locking:** every vault locks and typed passwords are cleared when the screen locks, the Mac sleeps, the person logs out or Leyline quits; `tick` runs every minute for the automatic lock. Open sessions continue.
 - **Host key first:** the tab reads and confirms the host key (known, or confirmed on first use), then reports it with `host_key_confirmed` for this connection, address and port. Only then can a password go: before it the core refuses (`host-key-not-confirmed`). A changed or unexpected key stops before any login, as before.
+- **Vaults** are set up in [Settings](#settings): until a vault alias is mapped on this computer, a login that names it opens the picker with the reason, and nothing is read or sent.
 - **Steps:** `Confirm` is one screen and one click (account, method, what it uses, address, port and access entry); emergency access has its own screen, with Cancel as the default; a locked vault asks for its password in a secure field, handed to the core as bytes and emptied at once (best effort); the picker (**Log In As…**, *Wybierz logowanie…*) searches the unlocked vaults, lists emergency accounts apart and never remembers them, offers the agent's keys, unlocking a locked vault, and manual entry: a password typed here, or typed in the terminal at OpenSSH's prompt as before. A vault entry is used with its own user name only. After a rejected login the picker also offers **Try the Same Login Again**. Every refusal and picker reason has EN and PL text (`Logins.xcstrings`).
 - **Delivery:** a vault password, or one typed in Leyline, goes to `ssh` only through the askpass helper: `hand_password` returns a socket path, and the tab starts OpenSSH with `SSH_ASKPASS` naming `Contents/Helpers/leyline-askpass`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`. Swift never sees the value. A key is the one key from the agent, as before. A password typed at OpenSSH's prompt stays there.
 - **Results:** the login seen as accepted, or OpenSSH's end, is recorded with `finish_attempt`: a rejection stops the entry (the next Connect opens the picker), and emergency access that worked shows the reminder that rules may require changing the password. The session record notes `delivered-password` for a handed password.
@@ -276,9 +279,35 @@ entry, and that a changed host key stops with no attempt
 (`Tests/LeylineKitTests/LoginsEndToEndTests.swift`, skipped without the
 script). It prints `PASS: logins from a vault, end to end`.
 
+It also starts with nothing mapped, maps the KDBX fixture through the calls
+that the Settings window uses (`set_vault_mapping`), logs in with one
+attempt, and checks that moving the vault locks it and asks again before
+anything is read.
+
 A Debug launch with `--logins-state <file>` uses a store in memory seeded
 with a synthetic local state (`leyline.local/1`) instead of the Keychain,
-for checking the screens with synthetic vaults.
+for checking the screens with synthetic vaults. A path to no file gives an
+empty store; the loop tests use that, so they never touch the person's
+Keychain.
+
+### Settings
+
+**Leyline › Settings…** (⌘,) opens the standard settings window: one pane,
+so it is titled *Leyline Settings*, with minimise and zoom off (HIG,
+*Settings*, local copy release 2026-09-27). Its form is SwiftUI in an AppKit
+window, and every call to the core runs off the main thread. Everything here
+is local to this computer, never shared data
+([ADR 0004](../../docs/adr/0004-secrets.md#the-automatic-lock-setting)).
+
+- **Vaults:** for the open workspace (a menu chooses one when several are open), every vault that its secret references or the person's own logins name, and every vault mapped here (`vault_settings`). Each row says which vault it is, where it is on this computer (database and key file, or server, account and CA file), and whether it is *not set up*, *set up, locked* or *set up, unlocked*, as text with a symbol. **Set Up…** and **Change…** open a sheet: a KDBX database file and an optional key file, chosen with an open panel and kept exactly as chosen; or a Vaultwarden server (`https://`), account (e-mail address) and an optional certificate authority file for a self-signed server. The core checks each field as it is typed (`check_vault_mapping`), and **Save** stays off while it refuses one, with the reason as text. Saving goes to the core (`set_vault_mapping`), which saves it in the Keychain at once, drops the vault's bindings, so each use asks again, and locks the vault; the pane says how many bindings went. **Remove…** asks first, then does the same (`remove_vault_mapping`). The workspace is never changed.
+- **The bw program:** its path, typed or chosen, with Homebrew's `/opt/homebrew/bin/bw` offered with one click. The vault helper checks it (`bw_program_version`): the pane shows its version, or the refusal as text, such as a file that other users can change. Every open workspace's logins use it for their next Vaultwarden unlock (`set_bw_program`).
+- **Automatic lock** (*Automatyczna blokada*): "Lock vaults after [15] minutes without use" (*Blokuj sejfy po [15] min bez użycia*), 1 to 240, with a stepper; another value is refused as text. It keeps the local preference that `LoginsHub` reads and calls `set_auto_lock_minutes` on every open workspace's logins at once. The note says that screen lock, logout and sleep always lock.
+- **Quick unlock** is decided ([ADR 0004](../../docs/adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)) but not built, so the pane has no control for it.
+- **Personal login slots** (a `local` slot mapped to a user name and a vault item or key) cannot be set anywhere yet: neither the core's FFI nor the shell offers it, so a workspace that suggests `account: personal` opens the picker.
+
+The strings are in `Settings.xcstrings` (EN and PL). `VaultSettingsRules`
+(LeylineKit) holds the rules that the tests check: minutes, paths, what each
+state shows; the core holds every rule about a mapping.
 
 ### Provisional until ADR 0008 is accepted
 
@@ -345,11 +374,12 @@ with a `kind`, and `vnc_target`); routes are refused as for SSH.
 
 ### Not tested yet
 
-**Logins from vaults have not been checked in a GUI session** (none was
-available on 2026-12-03): every screen of the flow, VoiceOver, the keyboard
-and Polish text in it. `ui-ssh.sh` and `ui-terminal.sh` still drive the
-earlier login form, which now comes only when logins cannot be opened, so
-they must follow the new steps before they run again.
+**Logins from vaults and the Settings window have not been checked in a GUI
+session** (none was available on 2026-12-03): every screen of the flow and
+of Settings, VoiceOver, the keyboard, Polish text, light and dark appearance,
+Increase Contrast, and the open panel. `ui-ssh.sh` and `ui-terminal.sh`
+follow the new steps (the host key first, then the core's picker) and
+`ui-ssh.sh` sets up a vault in Settings, but neither has run since.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a
@@ -462,10 +492,9 @@ Intel Macs.
 ## What does not work yet
 
 RDP, WinBox and connector sessions, routes, editing other objects and
-procedures, settings for vaults (mapping a vault alias to a database or
-server, the `bw` path and the automatic lock time), filling web logins, Claude, git operations and `.leyline`
+procedures, personal login slots and quick unlock, filling web logins, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, several tab groups (side by side) and dragging
-tabs, the reading layout, and settings. Their menu items are not shown. A
+tabs, and the reading layout. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to
 see other changes on disk.
 
@@ -479,14 +508,15 @@ Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)
 Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
                        sidebar filter, the order of Open Quickly, OpenSSH's
                        and sftp's arguments, host keys, session outcomes,
-                       the Telnet connection and the VNC link
+                       the Telnet connection, the VNC link and the rules
+                       of the Settings window
 Sources/LeylineTerminal/ the terminal: libghostty-vt, its AppKit view and the PTY
 Sources/CGhosttyVT/    module map for libghostty-vt's C headers
 Sources/LeylineKit/WebTrust.swift  the web tab's rules: certificate keys,
                        trust decisions, origins, the loopback rule, stores
 Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
                        SwiftUI for the detail views; LoginsHub and
-                       SSHLoginFlow for logins from vaults
+                       SSHLoginFlow for logins from vaults; Settings
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
@@ -574,33 +604,49 @@ $S quit
   passed.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
   Return does, `ssh-open <file> <access>` opens an access entry,
-  `ssh-login [user] [method]` fills in the login dialog, and `ssh-state`,
+  `ssh-login [user] [method]` fills in the manual login form (only shown
+  when logins cannot be opened), `logins-picker <row> [user] [password]`
+  chooses in the picker (`typed-terminal`, `typed-here`, `key:<fp>`,
+  `entry:<id>` or `unlock:<vault>`; the password is never logged), and `ssh-state`,
   `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
   `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
   use the Debug app for a real session. Identifiers: `ssh.terminal`,
   `ssh.bar`, `ssh.state`, `ssh.target`, `ssh.connect`, `ssh.disconnect` and
   `access.<id>` in the access menu.
+- **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
+  state and mapping, the minutes and the `bw` check), `settings-map-kdbx
+  <vault> <path> [key file]` (the sheet's Save, without the open panel),
+  `settings-remove <vault>`, `settings-minutes <n>` and `settings-close`.
+  Identifiers: `settings.window`, `settings.form`, `settings.workspace`,
+  `settings.vault.<vault>` with `.status`, `.edit` and `.remove`,
+  `settings.editor.*`, `settings.notice`, `settings.bw.path`,
+  `settings.bw.suggested`, `settings.bw.status` and `settings.minutes`.
 - **The SSH loop test,** `scripts/ui-ssh.sh`, starts a disposable OpenSSH
   server in Docker (prototype 5's image `leyline-p5-sshd:local`, built if it
   is missing, in a local Docker context, `orbstack` by default) that listens on
   127.0.0.1 only, with synthetic accounts, passwords and keys made for the
-  run. It launches the app with its own known_hosts folder and a synthetic SSH
-  agent, never the person's, and checks: a route refused; the first-use
-  fingerprint confirmation and a password typed in the terminal, with exactly
+  run. It launches the app with its own known_hosts folder, a synthetic SSH
+  agent and logins in memory, never the person's, and checks: a route refused; the first-use
+  fingerprint confirmation, then the picker and a password typed in the terminal, with exactly
   one attempt on the server; Polish and wide text and a resize that the
   server sees; disconnect and reconnect; a wrong password that stops after
-  one attempt; an agent key, where only the chosen one of two keys reaches the
-  server; a paused server after the key was confirmed, which says it cannot
+  one attempt; an agent key that the workspace suggests, confirmed with one
+  click, where only that one of two keys reaches the server; a paused server after the key was confirmed, which says it cannot
   be reached and connects again once it answers; closing a connected tab,
   which leaves no OpenSSH process, connection folder or open record; an
   expected fingerprint that does not match; a changed host key, a hard stop
   with no attempt; the session records, and no password in the bridge's log;
-  Open Quickly opening the access entry; then, after relaunching with a
+  Open Quickly opening the access entry, which connects with the bound key without asking; then, after relaunching with a
   changed workspace, a changed port asked as a changed address, an expected
-  fingerprint added after a confirmation, a hard stop; and closing the
+  fingerprint added after a confirmation, a hard stop; closing the
   workspace, closing the window and quitting with a session open, which ask
-  first. It removes the
+  first; and a login from a vault set up in Settings: the KDBX alias listed as
+  not set up and the picker saying so, a relative path refused, the
+  synthetic KDBX fixture mapped, the automatic lock time set and refused out
+  of range, the vault unlocked, the binding confirmed, one attempt with the
+  vault's password through the askpass helper, and removing the mapping,
+  which drops the binding. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
 - **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts
@@ -608,8 +654,9 @@ $S quit
   for the run, and [telnet_lab.py](scripts/telnet_lab.py), a synthetic Telnet
   server, in a `python:3-alpine` container that publishes no port and is
   reached at its own address, as the web loop's panel. It launches the app
-  with `--no-external-apps`, so Screen Sharing is never started, and checks:
-  SFTP's first use with the host key, one password attempt, the `sftp>`
+  with `--no-external-apps`, so Screen Sharing is never started, and logins
+  in memory, and checks:
+  SFTP's first use with the host key, then the picker, one password attempt, the `sftp>`
   prompt and the server's SFTP subsystem; an expected fingerprint that does
   not match, a hard stop with no attempt; Telnet's warning, where Cancel makes
   no connection; after Connect Anyway, a login typed by the person, the

@@ -3,11 +3,11 @@
 # Screen Sharing, against disposable servers made for this run, and checks
 # what the app shows and what the servers logged:
 #
-#   1. SFTP, first use: the login form, the host key to confirm, a password
-#      typed in the terminal, one attempt, the sftp prompt, and the server's
-#      sftp subsystem;
-#   2. SFTP with an expected fingerprint that does not match: a stop, and no
-#      attempt on the server;
+#   1. SFTP, first use: the host key to confirm first, then the core's
+#      picker (Log In As…), a password typed in the terminal, one attempt,
+#      the sftp prompt, and the server's sftp subsystem;
+#   2. SFTP with an expected fingerprint that does not match: a stop before
+#      any login is asked for, and no attempt on the server;
 #   3. Telnet: the plain text warning, where Cancel makes no connection;
 #   4. Telnet after Connect Anyway: the login typed by the person, window
 #      size and terminal type negotiated, an unknown option refused, a
@@ -28,7 +28,8 @@
 #
 # Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
 # (run.sh --debug --build-only). The person's own SSH agent, ~/.ssh and
-# Leyline's real known_hosts are never used.
+# Leyline's real known_hosts are never used, and logins use a store in memory
+# (--logins-state with no file), never the person's keychain.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 repo="$(cd "$here/../.." && pwd -P)"
@@ -212,19 +213,23 @@ EOF
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-state-dir "$tmp/state" --no-external-apps >/dev/null
+"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-state-dir "$tmp/state" --no-external-apps \
+  --logins-state "$tmp/no-logins-state.json" >/dev/null
 
 echo "== 1. SFTP, first use"
 n=$(lines)
 s=$(count "$sshd")
 "$ui" ssh-open spaces/bench/resources/files.yml sftp >/dev/null
-wait_log "$n" "alert shown title=\"Log in to filebox\""
-"$ui" ssh-login alice 0 | grep -q "selected=0" || fail "password not chosen"
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"Trust the host key of filebox?\""
 "$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "ssh host key confirmed $host_fp"
+# SFTP follows SSH's login rules: the host key first, then the core's picker.
+wait_log "$n" "logins step picker reason=nothing-to-use"
+wait_log "$n" "alert shown title=\"Log In As… · filebox\""
+"$ui" logins-picker typed-terminal alice | grep -q 'selected="Password, typed in the terminal"' ||
+  fail "the picker did not offer typing the password in the terminal"
+"$ui" alert-press 0 >/dev/null
 wait_screen "password:"
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
@@ -247,12 +252,10 @@ echo "== 2. SFTP, an expected fingerprint that does not match"
 n=$(lines)
 s=$(count "$sshd")
 "$ui" ssh-open spaces/bench/resources/files.yml expect >/dev/null
-wait_log "$n" "alert shown title=\"Log in to filebox\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The host key is not the expected one\""
 "$ui" alert-press 0 >/dev/null
 wait_state "stopped-hard"
+tail -n +"$((n + 1))" "$log" | grep -q "Log In As" && fail "a login was asked for before the host key was checked"
 [ -z "$(ssh_auth "$s")" ] || fail "a login reached the server: $(ssh_auth "$s")"
 "$ui" close-tab >/dev/null
 

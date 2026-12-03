@@ -449,6 +449,8 @@ enum SSHLoginFlow {
         alert.addButton(withTitle: LL("Connect"))
         alert.addButton(withTitle: LL("Cancel"))
         if reason == "stopped" { alert.addButton(withTitle: LL("Try the Same Login Again")) }
+        SSHDebugHooks.picker = model
+        defer { SSHDebugHooks.picker = nil }
 
         while true {
             let index = Alerts.index(await Alerts.run(alert, in: window))

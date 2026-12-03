@@ -18,6 +18,11 @@
 #   ui.sh sidebar-open <object id>   select a resource row and open it, as Return does
 #   ui.sh ssh-open <file> <access>   open an access entry
 #   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
+#   ui.sh logins-picker <row> [user] [password]  choose in the open picker (Log In As…):
+#                                    typed-terminal, typed-here, key:<fp>, entry:<id>, unlock:<vault>
+#   ui.sh settings-open | settings-state | settings-close   the Settings window and its vaults
+#   ui.sh settings-map-kdbx <vault> <path> [key file]  set up a KDBX vault, as the sheet's Save does
+#   ui.sh settings-remove <vault> | settings-minutes <n>
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
@@ -159,6 +164,17 @@ ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access
 ssh-login)
   if [ $# -ge 2 ]; then request action=ssh-login "user=$1" "method=$2"; elif [ $# -ge 1 ]; then request action=ssh-login "user=$1"; else request action=ssh-login; fi
   ;;
+logins-picker)
+  # row: typed-terminal | typed-here | key:<fingerprint> | entry:<id> | unlock:<vault>
+  set -- action=logins-picker "row=${1:-}" ${2+"user=$2"} ${3+"password=$3"}
+  request "$@"
+  ;;
+settings-open) request action=settings-open ;;
+settings-state) request action=settings-state ;;
+settings-map-kdbx) request action=settings-map-kdbx "vault=${1:?vault, such as kdbx:lab}" "path=${2:?database path}" "key=${3:-}" ;;
+settings-remove) request action=settings-remove "vault=${1:?vault}" ;;
+settings-minutes) request action=settings-minutes "value=${1?minutes}" ;;
+settings-close) request action=settings-close ;;
 ssh-state) request action=ssh-state ;;
 ssh-screen) request action=ssh-screen ;;
 ssh-type) request action=ssh-type "value=${1?text}" ;;
@@ -186,5 +202,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,35p' "$0"; exit 2 ;;
+*) sed -n '2,41p' "$0"; exit 2 ;;
 esac

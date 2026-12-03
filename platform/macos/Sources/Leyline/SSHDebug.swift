@@ -29,6 +29,32 @@ enum SSHDebug {
             if let user = info["user"] { form.user.stringValue = user }
             if let index = info["method"].flatMap(Int.init), index < form.method.numberOfItems { form.method.selectItem(at: index) }
             log("ssh login form user=\(form.user.stringValue.debugDescription) methods=\(form.method.itemTitles) selected=\(form.method.indexOfSelectedItem) selectedTitle=\((form.method.titleOfSelectedItem ?? "-").debugDescription)")
+        case "logins-picker":
+            // Chooses a row of the open picker: `typed-terminal`,
+            // `typed-here` (with `password`, never logged), `key:<fingerprint>`,
+            // `entry:<id>` or `unlock:<vault>`; and the user name.
+            guard let picker = SSHDebugHooks.picker else { log("error no picker"); return true }
+            let wanted = info["row"] ?? ""
+            let index = picker.rows.firstIndex { row in
+                switch row {
+                case .typedInTerminal?: wanted == "typed-terminal"
+                case .typedHere?: wanted == "typed-here"
+                case let .key(key)?: wanted == "key:\(key.fingerprint)"
+                case let .entry(entry, _)?: wanted == "entry:\(entry.id)"
+                case let .unlock(vault)?: wanted == "unlock:\(vault)"
+                case nil: false
+                }
+            }
+            if let index {
+                picker.popup.selectItem(at: index)
+                picker.choiceChanged(nil)
+            } else if !wanted.isEmpty {
+                log("error no picker row \(wanted)")
+                return true
+            }
+            if let user = info["user"], picker.user.isEnabled { picker.user.stringValue = user }
+            if let password = info["password"], picker.password.isEnabled { picker.password.stringValue = password }
+            log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription)")
         case "ssh-state":
             guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
             log("ssh \(s.debugState) size=\(s.engine.cols)x\(s.engine.rows) bar=\(s.view.accessibilityLabel()?.debugDescription ?? "-")")

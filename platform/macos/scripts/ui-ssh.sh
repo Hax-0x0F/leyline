@@ -4,27 +4,40 @@
 # checks what the app shows and what the server logged:
 #
 #   1. an access entry that needs a route is refused, with no connection;
-#   2. first use: the login form, the host key's fingerprint to confirm, then
-#      a password typed in the terminal, exactly one attempt on the server;
+#   2. first use: the host key's fingerprint to confirm first, then the
+#      core's picker (Log In As…), and a password typed in the terminal,
+#      exactly one attempt on the server;
 #   3. Polish and wide text, and a resize that the server sees;
-#   4. disconnect and reconnect, which asks again but not for the host key;
+#   4. disconnect and reconnect, which asks for the login again but not for
+#      the host key;
 #   5. a wrong password: one failed attempt, then nothing more;
 #  5b. a paused server after the key was confirmed: "cannot be reached", not
 #      a changed key, and the tab connects again once it answers;
 #  5c. closing a connected tab: no OpenSSH left (not even a zombie), its
 #      connection folder removed and its record ended;
-#   6. a key from a synthetic agent that holds two keys: only the chosen one
-#      reaches the server;
+#   6. a key from a synthetic agent that holds two keys, suggested by the
+#      workspace: one click confirms the binding, and only that key reaches
+#      the server;
 #   7. an expected fingerprint in the workspace that does not match: a stop;
 #   8. a changed host key: a hard stop, and no attempt on the server;
 #   9. the session records, and that no password reached the bridge's log;
-#  10. Open Quickly lists the access entry above its resource and opens it;
+#  10. Open Quickly lists the access entry above its resource and opens it,
+#      and the bound key connects without asking;
 #  11. with a session open, closing the workspace and closing the window ask
 #      and can be cancelled, and quitting asks, then removes the folder;
 #  12. after a relaunch with the entry's port changed: a changed address, not
 #      a first connection;
 #  13. after a relaunch with an expected fingerprint added to an entry whose
-#      key was confirmed: a hard stop, and no login.
+#      key was confirmed: a hard stop, and no login;
+#  14. a login from a vault set up in Settings: the workspace's KDBX alias is
+#      listed as not set up and the picker says so; the synthetic KDBX
+#      fixture is mapped in Settings, then the vault is unlocked, the binding
+#      confirmed with one click, and its password goes through the askpass
+#      helper in exactly one attempt; the automatic lock time is set and
+#      refused out of range; removing the mapping drops the binding.
+#
+# Logins use a store in memory (--logins-state with no file), never the
+# person's keychain; every vault starts locked and empty on each launch.
 #
 # The server is the image of prototype 5 (leyline-p5-sshd:local), built from
 # prototypes/05-logins/sshd if it is missing, in a Docker context that must
@@ -143,6 +156,13 @@ printf 'alice:%s\n' "$pw" | dk exec -i "$name" chpasswd >/dev/null
 { echo "# synthetic test key"; cat "$tmp/alice.pub"; } | dk exec -i "$name" sh -c \
   'cd ~alice && mkdir -p .ssh && cat > .ssh/authorized_keys && chown -R alice:alice .ssh && chmod 700 .ssh && chmod 600 .ssh/authorized_keys'
 host_fp="$(dk exec "$name" cat /etc/ssh/ssh_host_ed25519_key.pub | /usr/bin/ssh-keygen -lf - | cut -d ' ' -f 2)"
+# The synthetic KDBX fixture's `router` entry: user ops, an obviously fake
+# password, and the fixture's own obviously fake password (step 14).
+fixture="$repo/core/crates/leyline-vault/tests/fixtures/kdbx/v4-argon2id.kdbx"
+fixture_pw="leyline-fixture-not-a-secret"
+[ -f "$fixture" ] || fail "no KDBX fixture at $fixture"
+dk exec "$name" adduser -D -s /bin/sh ops >/dev/null
+printf 'ops:fake-password-router\n' | dk exec -i "$name" chpasswd >/dev/null
 
 # A synthetic agent with both keys.
 sock="$tmp/agent.sock"
@@ -196,6 +216,10 @@ resource expectbox eeeeeeee-0000-4000-8000-0000000000c3 expectbox "    identity:
       ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]"
 resource routed eeeeeeee-0000-4000-8000-0000000000c4 routed "    route: eeeeeeee-0000-4000-8000-0000000000b2"
 resource movebox eeeeeeee-0000-4000-8000-0000000000c5 movebox ""
+resource vaultbox eeeeeeee-0000-4000-8000-0000000000c6 vaultbox "    login:
+      account: shared
+      user: ops
+      secret: {provider: keepass, database: lab, entry: aaaaaaaa-0007-4000-8000-000000000001}"
 
 app_pid() { "$here/.build/ui/uitool" pid "$here/.build/Leyline Debug.app" 2>/dev/null; }
 # The app's own temporary folder, which holds each connection's folder.
@@ -206,7 +230,17 @@ app_ssh() { ps -A -o ppid=,pid=,stat=,comm= | awk -v p="$1" '$1 == p && $4 ~ /ss
 new_folder() { tail -n +"$(($1 + 1))" "$log" | sed -n 's/.*ssh started folder=\(leyline-ssh-[0-9a-f-]*\).*/\1/p' | tail -n 1; }
 
 launch() {
-  "$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" >/dev/null
+  "$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" \
+    --logins-state "$tmp/no-logins-state.json" >/dev/null
+}
+
+# Chooses "Password, typed in the terminal" in the open picker, as alice,
+# and connects; the password is then typed at OpenSSH's prompt.
+typed_in_terminal() {
+  wait_log "$1" "alert shown title=\"Log In As… · $2\""
+  "$ui" logins-picker typed-terminal alice | grep -q 'selected="Password, typed in the terminal"' ||
+    fail "the picker did not offer typing the password in the terminal"
+  "$ui" alert-press 0 >/dev/null
 }
 
 # Quits with no session open, waits until the app is gone, and starts it.
@@ -235,15 +269,15 @@ echo "== 2. first use, password"
 n=$(lines)
 s=$(server_lines)
 "$ui" sidebar-open eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" snapshot ssh-login >/dev/null
-"$ui" ssh-login alice 0 | grep -q "selected=0" || fail "password not chosen"
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"Trust the host key of box?\""
 "$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
 "$ui" snapshot ssh-hostkey >/dev/null
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "ssh host key confirmed $host_fp"
+# The host key comes first; only then does the core choose a login.
+wait_log "$n" "logins step picker reason=nothing-to-use"
+"$ui" snapshot ssh-login >/dev/null
+typed_in_terminal "$n" box
 wait_screen "password:"
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
@@ -276,9 +310,7 @@ n=$(lines)
 wait_state "ended:ended"
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" ssh-login | grep -q 'user="alice"' || fail "the form is not filled in with the previous login"
-"$ui" alert-press 0 >/dev/null
+typed_in_terminal "$n" box
 wait_screen "password:"
 tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "a known host key was asked again"
 "$ui" ssh-type "$pw" >/dev/null
@@ -293,8 +325,7 @@ echo "== 5. a wrong password stops after one attempt"
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" alert-press 0 >/dev/null
+typed_in_terminal "$n" box
 wait_screen "password:"
 "$ui" ssh-type "wrong-$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
@@ -309,9 +340,9 @@ echo "== 5b. a server that does not answer is not a changed key"
 n=$(lines)
 dk pause "$name" >/dev/null
 "$ui" ssh-reconnect >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" alert-press 0 >/dev/null
+# The host key is read first, so no login is asked for.
 wait_state stopped 30
+tail -n +"$((n + 1))" "$log" | grep -q "Log In As" && fail "a login was asked for before the host key was read"
 "$ui" ssh-state | grep -q "cannot be reached" || fail "the stop does not say the host cannot be reached: $("$ui" ssh-state)"
 tail -n +"$((n + 1))" "$log" | grep -q "The host key changed" && fail "no answer was shown as a changed host key"
 "$ui" snapshot ssh-unreachable >/dev/null
@@ -319,8 +350,7 @@ dk unpause "$name" >/dev/null
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" alert-press 0 >/dev/null
+typed_in_terminal "$n" box
 wait_screen "password:"
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
@@ -347,16 +377,17 @@ echo "== 6. a key from the agent"
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/keybox.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to keybox\""
-form="$("$ui" ssh-login)"
-echo "$form" | grep -q 'user="alice"' || fail "the suggested user is not filled in"
-echo "$form" | grep -q "$alice_fp" || fail "the agent's keys are not listed"
-selected="$(echo "$form" | sed -n 's/.*selected=\([0-9]*\).*/\1/p')"
-[ "$selected" != 0 ] || fail "the suggested agent key is not preselected"
-echo "$form" | sed 's/.*selectedTitle=//' | grep -q "$alice_fp" || fail "the wrong key is preselected"
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"Trust the host key of keybox?\""
 "$ui" alert-press 1 >/dev/null
+# The workspace suggests alice with her key: one screen and one click
+# confirm the binding and the first use.
+wait_log "$n" "alert shown title=\"Use this login for keybox?\""
+confirm="$("$ui" alert)"
+echo "$confirm" | grep -q "Account: alice" || fail "the confirmation does not name the account: $confirm"
+echo "$confirm" | grep -qF "$alice_fp" || fail "the confirmation does not name the key: $confirm"
+"$ui" snapshot ssh-confirm >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=key"
 wait_state connected
 auth="$(server_auth "$s")"
 [ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
@@ -370,9 +401,6 @@ echo "== 7. an expected fingerprint that does not match"
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/expectbox.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to expectbox\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The host key is not the expected one\""
 "$ui" alert-press 0 >/dev/null
 wait_state stopped-hard
@@ -388,9 +416,6 @@ done
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/box.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to box\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The host key changed\""
 "$ui" alert | grep -qF "$host_fp" || fail "the stop does not name the confirmed key"
 "$ui" snapshot ssh-changed >/dev/null
@@ -414,18 +439,22 @@ n=$(lines)
 "$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH (ssh) | keybox" ||
   fail "Open Quickly does not list the access entry first: $(tail -1 "$log")"
 "$ui" palette-open >/dev/null
-wait_log "$n" "alert shown title=\"Log in to keybox\""
-"$ui" alert-press 1 >/dev/null
-"$ui" sessions | grep -q "sessions count=5" || fail "cancelling the login made a session record"
+# The key's binding was confirmed in step 6, so auto connects without
+# asking, with the one key.
+wait_log "$n" "logins step ready method=key"
+wait_state connected
+tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a bound login asked again"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+"$ui" sessions | grep -q "sessions count=6" || fail "expected a sixth session record"
 
 echo "== 11. closing the workspace, the window and the app with a session open"
 n=$(lines)
 "$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to movebox\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"Trust the host key of movebox?\""
 "$ui" alert-press 1 >/dev/null
+typed_in_terminal "$n" movebox
 wait_screen "password:"
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
@@ -460,9 +489,6 @@ launch
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to movebox\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The address of movebox changed\""
 "$ui" alert | grep -qF "127.0.0.1:$port2" || fail "the question does not name the new address"
 "$ui" snapshot ssh-address-changed >/dev/null
@@ -477,14 +503,67 @@ relaunch
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
-wait_log "$n" "alert shown title=\"Log in to movebox\""
-"$ui" ssh-login alice 0 >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "alert shown title=\"The host key is not the expected one\""
 "$ui" alert | grep -q "confirmed earlier" || fail "the stop does not say the key was confirmed earlier"
 "$ui" alert-press 0 >/dev/null
 wait_state stopped-hard
 sleep 1
 [ -z "$(server_auth "$s")" ] || fail "a login reached the server although the workspace expects another key"
+
+echo "== 14. a login from a vault set up in Settings"
+n=$(lines)
+s=$(server_lines)
+"$ui" settings-open >/dev/null
+state="$("$ui" settings-state)"
+echo "$state" | grep -q '\[kdbx:lab status=notSetUp workspace=true mapping=none\]' ||
+  fail "Settings do not list the workspace's KDBX alias as not set up: $state"
+"$ui" snapshot settings-unmapped >/dev/null
+# Before it is set up, the picker says why, and nothing is sent.
+"$ui" ssh-open spaces/bench/resources/vaultbox.yml ssh >/dev/null
+wait_log "$n" "alert shown title=\"Trust the host key of vaultbox?\""
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "logins step picker reason=vault-not-mapped"
+wait_log "$n" "alert shown title=\"Log In As… · vaultbox\""
+"$ui" alert | grep -q "not set up on this computer" || fail "the picker does not say the vault is not set up"
+"$ui" alert-press 1 >/dev/null
+wait_state idle
+# Set up in Settings, through the same call as the sheet's Save. The path
+# is the synthetic fixture's, kept as given; a relative path is refused.
+"$ui" settings-map-kdbx kdbx:lab "lab.kdbx" | grep -q "settings map failed" || fail "a relative path was accepted"
+"$ui" settings-map-kdbx kdbx:lab "$fixture" | grep -q "settings map ok changed=true dropped=0" ||
+  fail "the vault was not set up"
+"$ui" settings-state | grep -qF "[kdbx:lab status=locked workspace=true mapping=kdbx path=\"$fixture\"" ||
+  fail "Settings do not show the vault set up and locked"
+"$ui" snapshot settings-mapped >/dev/null
+# The automatic lock time: kept, and refused out of range.
+"$ui" settings-minutes 30 | grep -q "ok=true now=30" || fail "the automatic lock time was not set"
+"$ui" settings-minutes 241 | grep -q "ok=false now=30" || fail "241 minutes were accepted"
+# Connect: unlock, confirm once, one attempt with the vault's password.
+n=$(lines)
+"$ui" ssh-reconnect >/dev/null
+wait_log "$n" "logins step unlock vault=kdbx:lab"
+wait_log "$n" 'alert shown title="Unlock KeePassXC database “lab”"'
+"$ui" alert-field "$fixture_pw" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins unlocked"
+wait_log "$n" "alert shown title=\"Use this login for vaultbox?\""
+"$ui" alert | grep -q "Account: ops" || fail "the confirmation does not name the vault entry's account"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=password delivers=true"
+wait_state connected
+auth="$(server_auth "$s")"
+[ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
+echo "$auth" | grep -q "Accepted password for ops" || fail "the vault's password did not log in: $auth"
+"$ui" settings-state | grep -q '\[kdbx:lab status=unlocked' || fail "Settings do not show the vault unlocked"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+# Removing the mapping drops the binding and locks the vault.
+"$ui" settings-remove kdbx:lab | grep -q "settings remove ok changed=true dropped=1" ||
+  fail "removing the mapping did not drop its binding"
+"$ui" settings-state | grep -q '\[kdbx:lab status=notSetUp' || fail "the vault is still set up"
+"$ui" settings-minutes 15 >/dev/null
+"$ui" settings-close >/dev/null
+grep -qF -- "$fixture_pw" "$log" && fail "the vault's password is in the bridge's log"
 
 echo "PASS: SSH tab"

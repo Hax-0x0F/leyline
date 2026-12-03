@@ -163,4 +163,6 @@ enum SSHHostKeyAlerts {
 @MainActor
 enum SSHDebugHooks {
     static var loginForm: (user: NSTextField, method: NSPopUpButton)?
+    /// The picker (Log In As…) while it is open.
+    static var picker: PickerModel?
 }

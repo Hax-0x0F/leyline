@@ -10,7 +10,9 @@
     "MD060": false
   },
   "globs": ["**/*.md"],
-  // CLAUDE.md only imports AGENTS.md.
-  "ignores": ["CLAUDE.md"],
+  // CLAUDE.md only imports AGENTS.md. .agents/skills links to .claude/skills for
+  // Codex. The vendored humanizer skill is hash-protected by the baseline, so
+  // it cannot be edited here.
+  "ignores": ["CLAUDE.md", ".agents/**", ".claude/skills/humanizer/**"],
   "gitignore": true
 }

@@ -1,5 +1,8 @@
 target-version = "py312"
 line-length = 120
+# .baseline/ is managed: the maintainer re-applies it, so it is not edited or
+# reformatted here (its hashes are checked).
+extend-exclude = [".baseline", ".agents"]
 
 [lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]

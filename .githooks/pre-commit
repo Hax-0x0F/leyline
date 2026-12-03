@@ -1,0 +1,13 @@
+#!/bin/sh
+# Baseline: check staged files before a commit. Enable: git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel)
+status=0
+python3 -I "$root/.baseline/check_repo.py" --staged || status=1
+python3 -I "$root/.baseline/docs_lint.py" --staged || status=1
+if [ -x "$root/.githooks/pre-commit.local" ]; then
+    "$root/.githooks/pre-commit.local" || status=1
+fi
+if [ "$status" -ne 0 ]; then
+    echo "pre-commit: fix the problems above (rules in AGENTS.md)." >&2
+fi
+exit "$status"

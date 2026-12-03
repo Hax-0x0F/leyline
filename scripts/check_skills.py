@@ -7,7 +7,9 @@
 Each skill folder is named leyline-<name>, holds Markdown files only, and has a
 SKILL.md whose frontmatter has exactly a matching name and a description. Skills
 never pre-approve tools, add hooks or run commands when they load. The copy that
-scripts/fetch_apple_hig.py downloads is never tracked.
+scripts/fetch_apple_hig.py downloads is never tracked. The skills that the
+baseline manages (humanizer and repo-herdr) are left to the baseline's own
+hash check.
 """
 
 import re
@@ -20,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ".claude/skills/"
 LOCAL_COPY = SKILLS + "leyline-apple-hig/"
+MANAGED = (SKILLS + "humanizer/", SKILLS + "repo-herdr/")
 NAME = re.compile(r"leyline-[a-z0-9]+(?:-[a-z0-9]+)*")
 FIELDS = {"name", "description"}
 # `!` before a backtick or a fenced block opened with ```! runs a command when a skill loads.
@@ -59,7 +62,7 @@ def file_problems(names: list[str], root: Path = ROOT) -> list[str]:
     found = []
     folders = set()
     for name in sorted(names):
-        if not name.startswith(SKILLS):
+        if not name.startswith(SKILLS) or name.startswith(MANAGED):
             continue
         if name.startswith(LOCAL_COPY):
             found.append(f"{name}: the downloaded HIG copy must not be tracked")

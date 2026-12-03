@@ -82,6 +82,14 @@ class LayoutTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertNotEqual(file_problems(names, self.root), [])
 
+    def test_baseline_managed_skills_are_left_alone(self):
+        names = [
+            self.write(".claude/skills/humanizer/SKILL.md"),
+            self.write(".claude/skills/humanizer/LICENSE"),
+            self.write(".claude/skills/repo-herdr/SKILL.md"),
+        ]
+        self.assertEqual(file_problems(names, self.root), [])
+
     def test_a_link_is_found(self):
         self.write("elsewhere.md")
         link = self.root / ".claude/skills/leyline-demo/extra.md"

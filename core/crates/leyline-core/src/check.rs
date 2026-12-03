@@ -270,8 +270,15 @@ impl<'a> Checker<'a> {
                         route(self, &format!("/defaults/{name}/route"), id);
                     }
                 }
-                if let Some(id) = defaults.web.as_ref().and_then(|w| w.route.as_ref()) {
-                    route(self, "/defaults/web/route", id);
+                for (name, protocol) in [
+                    ("web", &defaults.web),
+                    ("sftp", &defaults.sftp),
+                    ("telnet", &defaults.telnet),
+                    ("vnc", &defaults.vnc),
+                ] {
+                    if let Some(id) = protocol.as_ref().and_then(|p| p.route.as_ref()) {
+                        route(self, &format!("/defaults/{name}/route"), id);
+                    }
                 }
             }
             Object::Network(network) => {

@@ -9,6 +9,9 @@ skip = .git,handoff,target,build,.build,dist,*.lock,*.xcstrings,leyline_ffi.swif
 # /proc/PID/status (CapInh is the inheritable set), as the CHR lab's R12
 # reads them. Changing guest.sh to avoid the word would change the guest's
 # build id, which describes the image that was tested.
-ignore-regex = Cap\(Inh\|Prm
+# \bWONT\b: the Telnet command of that name (RFC 854), in upper case only,
+# in the core's Telnet client and its test server; "wont" in prose is still
+# checked.
+ignore-regex = Cap\(Inh\|Prm|\bWONT\b
 # inout: a Swift keyword (an in-out parameter), not a typo of "input".
 ignore-words-list = inout

@@ -542,8 +542,11 @@ pub struct SpaceOverview {
 pub enum AccessProtocol {
     Web,
     Ssh,
+    Sftp,
     Rdp,
     Winbox,
+    Telnet,
+    Vnc,
     Mcp,
 }
 

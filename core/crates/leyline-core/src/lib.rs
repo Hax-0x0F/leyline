@@ -41,6 +41,7 @@ mod search;
 mod secrets;
 mod source;
 mod ssh;
+mod telnet;
 mod validate;
 mod vault;
 mod web;
@@ -84,8 +85,12 @@ pub use source::{
     Entry, EntryKind, FolderId, FolderSource, GitRepository, ReadError, Source, SourceKind,
 };
 pub use ssh::{
-    MAX_SSH_HOST, MAX_SSH_USER, SshLoginNote, SshRefusal, SshTarget, ssh_host_is_valid, ssh_target,
-    ssh_user_is_valid,
+    MAX_SSH_HOST, MAX_SSH_USER, SshLoginNote, SshRefusal, SshTarget, TerminalKind, VncTarget,
+    ssh_host_is_valid, ssh_target, ssh_user_is_valid, vnc_target,
+};
+pub use telnet::{
+    DEFAULT_TERMINAL_TYPE, MAX_SUBNEGOTIATION, MAX_TERMINAL_TYPE, TelnetClient, TelnetReceived,
+    TelnetSent,
 };
 pub use validate::SchemaVersion;
 pub use vault::{AgentView, MetadataText, RefState, VaultError, VaultId, VaultView};

@@ -192,7 +192,10 @@ pub struct Defaults {
     pub ssh: Option<ProtocolDefaults>,
     pub rdp: Option<ProtocolDefaults>,
     pub winbox: Option<ProtocolDefaults>,
-    pub web: Option<WebDefaults>,
+    pub web: Option<RouteDefaults>,
+    pub sftp: Option<RouteDefaults>,
+    pub telnet: Option<RouteDefaults>,
+    pub vnc: Option<RouteDefaults>,
 }
 
 /// Inherited values for `ssh`, `rdp` and `winbox`.
@@ -204,10 +207,10 @@ pub struct ProtocolDefaults {
     pub route: Option<Id>,
 }
 
-/// Inherited values for `web`: only the route.
+/// Inherited values for `web`, `sftp`, `telnet` and `vnc`: only the route.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[allow(missing_docs)]
-pub struct WebDefaults {
+pub struct RouteDefaults {
     pub route: Option<Id>,
 }
 
@@ -351,8 +354,11 @@ pub struct Resource {
 pub enum Protocol {
     Web,
     Ssh,
+    Sftp,
     Rdp,
     Winbox,
+    Telnet,
+    Vnc,
     Mcp,
 }
 
@@ -363,8 +369,11 @@ impl Protocol {
         match self {
             Protocol::Web => "web",
             Protocol::Ssh => "ssh",
+            Protocol::Sftp => "sftp",
             Protocol::Rdp => "rdp",
             Protocol::Winbox => "winbox",
+            Protocol::Telnet => "telnet",
+            Protocol::Vnc => "vnc",
             Protocol::Mcp => "mcp",
         }
     }

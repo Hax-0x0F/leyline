@@ -18,6 +18,7 @@ mod convert;
 pub mod logins;
 mod notes;
 pub mod ssh;
+pub mod telnet;
 pub mod types;
 mod view;
 pub mod web;

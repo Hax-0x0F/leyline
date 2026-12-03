@@ -320,6 +320,36 @@
               "$ref": "#/$defs/uuid"
             }
           }
+        },
+        "sftp": {
+          "description": "Only the route. Port and login belong to each entry.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "route": {
+              "$ref": "#/$defs/uuid"
+            }
+          }
+        },
+        "telnet": {
+          "description": "Only the route. Port and login belong to each entry.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "route": {
+              "$ref": "#/$defs/uuid"
+            }
+          }
+        },
+        "vnc": {
+          "description": "Only the route. Port and login belong to each entry.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "route": {
+              "$ref": "#/$defs/uuid"
+            }
+          }
         }
       }
     },
@@ -597,8 +627,11 @@
           "enum": [
             "web",
             "ssh",
+            "sftp",
             "rdp",
             "winbox",
+            "telnet",
+            "vnc",
             "mcp"
           ]
         },
@@ -686,6 +719,7 @@
               "protocol": {
                 "enum": [
                   "ssh",
+                  "sftp",
                   "web",
                   "rdp"
                 ]
@@ -700,7 +734,10 @@
             ],
             "properties": {
               "protocol": {
-                "const": "ssh"
+                "enum": [
+                  "ssh",
+                  "sftp"
+                ]
               }
             }
           },
@@ -761,7 +798,10 @@
           "if": {
             "properties": {
               "protocol": {
-                "const": "ssh"
+                "enum": [
+                  "ssh",
+                  "sftp"
+                ]
               }
             }
           },
@@ -787,6 +827,27 @@
           "then": {
             "properties": {
               "emergency": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "telnet",
+                  "vnc"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "login": {
+                "properties": {
+                  "secret": false
+                }
+              }
             }
           }
         }

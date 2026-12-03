@@ -1,9 +1,15 @@
-//! What a shell needs to open an SSH access entry, version 1.
+//! What a shell needs to open an access entry in a terminal (`ssh`, `sftp`
+//! or `telnet`), or a `vnc` entry in the system's viewer, version 1.
 //!
 //! This module only reads: it turns a [`ResolvedAccess`] into the values that
-//! a shell's adapter passes to the system's OpenSSH client, or says why it
-//! cannot be opened yet. The core starts no programs (ADR 0001); building the
-//! client's arguments and starting it is the adapter's job.
+//! a shell's adapter passes to the system's OpenSSH client (`ssh`, `sftp`),
+//! to Leyline's own Telnet client ([`crate::telnet`]) or to the system's VNC
+//! viewer, or says why it cannot be opened yet. The core starts no programs
+//! and opens no connections (ADR 0001); that is the adapter's job.
+//!
+//! `sftp` follows exactly the rules of `ssh`: the same host key checks,
+//! login methods and validation. `telnet` and `vnc` have no host identity to
+//! check, and the person types every login: nothing is filled in.
 //!
 //! **Provisional** until ADR 0008 is accepted:
 //!
@@ -28,13 +34,29 @@ pub const MAX_SSH_HOST: usize = 253;
 /// Longest user name that is accepted.
 pub const MAX_SSH_USER: usize = 256;
 
-/// The values for one SSH connection to an access entry, version 1.
+/// Which program a terminal access entry opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalKind {
+    /// An interactive shell with the OpenSSH client.
+    Ssh,
+    /// The OpenSSH `sftp` client, with the rules of `Ssh`.
+    Sftp,
+    /// Leyline's own Telnet client. Plain text: a person agrees before each
+    /// connection, and types every login.
+    Telnet,
+}
+
+/// The values for one terminal connection to an access entry (`ssh`, `sftp`
+/// or `telnet`), version 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SshTarget {
+    /// The program to open.
+    pub kind: TerminalKind,
     /// The host name or address, checked by [`ssh_host_is_valid`].
     pub host: String,
-    /// The port, if a level sets one. `None` leaves OpenSSH's default (22);
-    /// the core never fills one in.
+    /// The port, if a level sets one. `None` leaves the protocol's default
+    /// (22, or 23 for Telnet), which the adapter uses; the core never fills
+    /// one in.
     pub port: Option<u16>,
     /// The user name that shared data suggests, to fill in the form.
     pub suggested_user: Option<String>,
@@ -46,7 +68,7 @@ pub struct SshTarget {
     /// What shared data says about the login, for the form to explain.
     pub login: SshLoginNote,
     /// Expected host key fingerprints from shared data. Compared, never
-    /// trusted (ADR 0008).
+    /// trusted (ADR 0008). Always empty for Telnet.
     pub expected_host_keys: Vec<String>,
     /// Emergency access: a person confirms every connection, and nothing is
     /// remembered (ADR 0004).
@@ -82,11 +104,12 @@ pub enum SshLoginNote {
     },
 }
 
-/// Why an SSH access entry cannot be opened in version 1.
+/// Why an access entry cannot be opened in version 1, by [`ssh_target`] or
+/// [`vnc_target`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SshRefusal {
-    /// The entry is not an `ssh` entry.
-    NotSsh,
+    /// The entry's protocol is not one that the function opens.
+    WrongProtocol,
     /// No level sets a host, and the resource has no address.
     HostNotSet,
     /// A level that could set the host cannot be read.
@@ -117,40 +140,20 @@ pub enum SshRefusal {
     },
 }
 
-/// The values for an SSH connection to `access`, or why it cannot be opened
-/// in version 1. Reads memory only.
+/// The values for a terminal connection to `access` (`ssh`, `sftp` or
+/// `telnet`), or why it cannot be opened in version 1. Reads memory only.
 ///
 /// # Errors
 ///
 /// See [`SshRefusal`].
 pub fn ssh_target(access: &ResolvedAccess) -> Result<SshTarget, SshRefusal> {
-    if access.protocol != Protocol::Ssh {
-        return Err(SshRefusal::NotSsh);
-    }
-    // Routes first: an unknown or needed route stops everything else.
-    match &access.route {
-        Resolved::Set { value, .. } => {
-            return Err(SshRefusal::RouteNeeded {
-                route: value.clone(),
-            });
-        }
-        Resolved::Unknown { level } => return Err(SshRefusal::RouteUnknown { level: *level }),
-        Resolved::NotSet => {}
-    }
-    let host = match &access.host {
-        Resolved::Set { value, .. } => value.clone(),
-        Resolved::NotSet => return Err(SshRefusal::HostNotSet),
-        Resolved::Unknown { level } => return Err(SshRefusal::HostUnknown { level: *level }),
+    let kind = match access.protocol {
+        Protocol::Ssh => TerminalKind::Ssh,
+        Protocol::Sftp => TerminalKind::Sftp,
+        Protocol::Telnet => TerminalKind::Telnet,
+        _ => return Err(SshRefusal::WrongProtocol),
     };
-    if !ssh_host_is_valid(&host) {
-        return Err(SshRefusal::HostInvalid);
-    }
-    let port = match &access.port {
-        Resolved::Set { value: 0, .. } => return Err(SshRefusal::PortInvalid),
-        Resolved::Set { value, .. } => Some(*value),
-        Resolved::NotSet => None,
-        Resolved::Unknown { level } => return Err(SshRefusal::PortUnknown { level: *level }),
-    };
+    let (host, port) = direct_address(access)?;
     let (suggested_user, suggested_agent_key, suggested_method, login) = match &access.login {
         Resolved::NotSet => (None, None, None, SshLoginNote::None),
         Resolved::Unknown { level } => (None, None, None, SshLoginNote::Unknown { level: *level }),
@@ -178,19 +181,86 @@ pub fn ssh_target(access: &ResolvedAccess) -> Result<SshTarget, SshRefusal> {
             }
         },
     };
+    let expected_host_keys = match kind {
+        TerminalKind::Telnet => Vec::new(),
+        TerminalKind::Ssh | TerminalKind::Sftp => access
+            .identity
+            .as_ref()
+            .map_or_else(Vec::new, |i| i.ssh.clone()),
+    };
     Ok(SshTarget {
+        kind,
         host,
         port,
         suggested_user,
         suggested_agent_key,
         suggested_method,
         login,
-        expected_host_keys: access
-            .identity
-            .as_ref()
-            .map_or_else(Vec::new, |i| i.ssh.clone()),
+        expected_host_keys,
         emergency: access.emergency,
     })
+}
+
+/// The values for opening a `vnc` access entry in the system's viewer,
+/// version 1: for a person only, outside Leyline. No user name and no
+/// password go to the viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VncTarget {
+    /// The host name or address, checked by [`ssh_host_is_valid`].
+    pub host: String,
+    /// The port, if a level sets one. `None` leaves the viewer's default
+    /// (5900).
+    pub port: Option<u16>,
+    /// Emergency access: a person confirms every connection.
+    pub emergency: bool,
+}
+
+/// The values for opening a `vnc` access entry, or why it cannot be opened
+/// in version 1. Reads memory only.
+///
+/// # Errors
+///
+/// See [`SshRefusal`].
+pub fn vnc_target(access: &ResolvedAccess) -> Result<VncTarget, SshRefusal> {
+    if access.protocol != Protocol::Vnc {
+        return Err(SshRefusal::WrongProtocol);
+    }
+    let (host, port) = direct_address(access)?;
+    Ok(VncTarget {
+        host,
+        port,
+        emergency: access.emergency,
+    })
+}
+
+/// The host and port of an entry that connects directly: a route, or one
+/// that cannot be known, is refused first (provisional, ADR 0008).
+fn direct_address(access: &ResolvedAccess) -> Result<(String, Option<u16>), SshRefusal> {
+    // Routes first: an unknown or needed route stops everything else.
+    match &access.route {
+        Resolved::Set { value, .. } => {
+            return Err(SshRefusal::RouteNeeded {
+                route: value.clone(),
+            });
+        }
+        Resolved::Unknown { level } => return Err(SshRefusal::RouteUnknown { level: *level }),
+        Resolved::NotSet => {}
+    }
+    let host = match &access.host {
+        Resolved::Set { value, .. } => value.clone(),
+        Resolved::NotSet => return Err(SshRefusal::HostNotSet),
+        Resolved::Unknown { level } => return Err(SshRefusal::HostUnknown { level: *level }),
+    };
+    if !ssh_host_is_valid(&host) {
+        return Err(SshRefusal::HostInvalid);
+    }
+    let port = match &access.port {
+        Resolved::Set { value: 0, .. } => return Err(SshRefusal::PortInvalid),
+        Resolved::Set { value, .. } => Some(*value),
+        Resolved::NotSet => None,
+        Resolved::Unknown { level } => return Err(SshRefusal::PortUnknown { level: *level }),
+    };
+    Ok((host, port))
 }
 
 /// Whether `host` is a plain host name or address that the OpenSSH client
@@ -364,8 +434,86 @@ mod tests {
     #[test]
     fn other_protocols_are_refused() {
         let mut a = access();
-        a.protocol = Protocol::Web;
-        assert_eq!(ssh_target(&a), Err(SshRefusal::NotSsh));
+        for protocol in [
+            Protocol::Web,
+            Protocol::Rdp,
+            Protocol::Vnc,
+            Protocol::Winbox,
+            Protocol::Mcp,
+        ] {
+            a.protocol = protocol;
+            assert_eq!(ssh_target(&a), Err(SshRefusal::WrongProtocol), "{protocol}");
+        }
+        for protocol in [
+            Protocol::Ssh,
+            Protocol::Sftp,
+            Protocol::Telnet,
+            Protocol::Web,
+        ] {
+            a.protocol = protocol;
+            assert_eq!(vnc_target(&a), Err(SshRefusal::WrongProtocol), "{protocol}");
+        }
+    }
+
+    #[test]
+    fn sftp_has_the_rules_of_ssh() {
+        let mut a = access();
+        a.protocol = Protocol::Sftp;
+        a.identity = Some(Identity {
+            ssh: vec!["SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned()],
+            tls_spki: vec![],
+        });
+        let t = ssh_target(&a).expect("opens");
+        assert_eq!(t.kind, TerminalKind::Sftp);
+        assert_eq!(t.expected_host_keys.len(), 1);
+        a.host = Resolved::Set {
+            value: "-oProxyCommand=x".to_owned(),
+            from: place(Level::Access),
+        };
+        assert_eq!(ssh_target(&a), Err(SshRefusal::HostInvalid));
+    }
+
+    #[test]
+    fn telnet_has_no_host_identity_and_keeps_its_default_port() {
+        let mut a = access();
+        a.protocol = Protocol::Telnet;
+        a.identity = Some(Identity {
+            ssh: vec!["SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned()],
+            tls_spki: vec![],
+        });
+        let t = ssh_target(&a).expect("opens");
+        assert_eq!(t.kind, TerminalKind::Telnet);
+        assert_eq!(t.port, None);
+        assert_eq!(t.expected_host_keys, Vec::<String>::new());
+        a.route = Resolved::Unknown {
+            level: Level::Space,
+        };
+        assert_eq!(
+            ssh_target(&a),
+            Err(SshRefusal::RouteUnknown {
+                level: Level::Space
+            })
+        );
+    }
+
+    #[test]
+    fn vnc_gives_only_host_and_port() {
+        let mut a = access();
+        a.protocol = Protocol::Vnc;
+        a.port = Resolved::Set {
+            value: 5901,
+            from: place(Level::Access),
+        };
+        let t = vnc_target(&a).expect("opens");
+        assert_eq!(t.host, "192.0.2.10");
+        assert_eq!(t.port, Some(5901));
+        a.host = Resolved::Set {
+            value: "user@host".to_owned(),
+            from: place(Level::Access),
+        };
+        assert_eq!(vnc_target(&a), Err(SshRefusal::HostInvalid));
+        a.host = Resolved::NotSet;
+        assert_eq!(vnc_target(&a), Err(SshRefusal::HostNotSet));
     }
 
     #[test]

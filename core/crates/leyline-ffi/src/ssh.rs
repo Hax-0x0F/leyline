@@ -1,5 +1,7 @@
-//! What the macOS shell needs to open an SSH access entry, version 1: the
-//! core's [`leyline_core::ssh_target`], copied into plain data types.
+//! What the macOS shell needs to open an access entry in a terminal (`ssh`,
+//! `sftp` or `telnet`) or a `vnc` entry in the system's viewer, version 1:
+//! the core's [`leyline_core::ssh_target`] and [`leyline_core::vnc_target`],
+//! copied into plain data types.
 //!
 //! It only reads memory. It never connects, starts a program or reads a
 //! secret: the shell's adapter starts the system's OpenSSH client
@@ -12,16 +14,31 @@ use leyline_core::{Expected, ObjectFile, model};
 use crate::OpenWorkspace;
 use crate::types::{Level, LoginMethod, ReferenceInfo, Unresolved};
 
-/// The values for one SSH connection to an access entry.
+/// Which program a terminal access entry opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum TerminalKind {
+    /// An interactive shell with the OpenSSH client.
+    Ssh,
+    /// The OpenSSH `sftp` client, with the rules of `Ssh`.
+    Sftp,
+    /// Leyline's own Telnet client: plain text, a person agrees before each
+    /// connection and types every login.
+    Telnet,
+}
+
+/// The values for one terminal connection to an access entry.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct SshTarget {
+    /// The program to open.
+    pub kind: TerminalKind,
     /// The resource's id.
     pub resource_id: String,
     /// The access entry's id.
     pub access_id: String,
     /// The host name or address, safe to give to OpenSSH as its destination.
     pub host: String,
-    /// The port, if a level sets one; otherwise OpenSSH's default, 22.
+    /// The port, if a level sets one; otherwise the protocol's default: 22,
+    /// or 23 for Telnet.
     pub port: Option<u16>,
     /// A user name that shared data suggests, to fill in the form.
     pub suggested_user: Option<String>,
@@ -31,10 +48,42 @@ pub struct SshTarget {
     pub suggested_method: Option<LoginMethod>,
     /// What shared data says about the login.
     pub login: SshLoginNote,
-    /// Expected host key fingerprints. Compared, never trusted.
+    /// Expected host key fingerprints. Compared, never trusted. Empty for
+    /// Telnet.
     pub expected_host_keys: Vec<String>,
     /// Emergency access: a person confirms every connection.
     pub emergency: bool,
+}
+
+/// The values for opening a `vnc` access entry in the system's viewer, for
+/// a person only. No user name and no password go to the viewer.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct VncTarget {
+    /// The resource's id.
+    pub resource_id: String,
+    /// The access entry's id.
+    pub access_id: String,
+    /// The host name or address.
+    pub host: String,
+    /// The port, if a level sets one; otherwise the viewer's default, 5900.
+    pub port: Option<u16>,
+    /// Emergency access: a person confirms every connection.
+    pub emergency: bool,
+}
+
+/// The result of [`OpenWorkspace::vnc_target`].
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VncTargetOutcome {
+    /// The entry can be opened.
+    Ready {
+        /// Its values.
+        target: VncTarget,
+    },
+    /// It cannot.
+    Refused {
+        /// Why.
+        reason: SshRefusal,
+    },
 }
 
 /// What shared data suggests for the login.
@@ -62,7 +111,8 @@ pub enum SshLoginNote {
     },
 }
 
-/// Why an access entry cannot be opened with SSH in version 1.
+/// Why an access entry cannot be opened in version 1, in a terminal or in
+/// the VNC viewer.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum SshRefusal {
     /// The resource file is not a resource of this workspace, has errors,
@@ -70,8 +120,8 @@ pub enum SshRefusal {
     NoResource,
     /// The resource has no access entry with that id.
     NoAccess,
-    /// The entry is not an `ssh` entry.
-    NotSsh,
+    /// The entry's protocol is not one that the call opens.
+    WrongProtocol,
     /// No host is set and the resource has no address.
     HostNotSet,
     /// A level that could set the host cannot be read.
@@ -160,7 +210,7 @@ pub(crate) fn reference(value: &leyline_core::Reference) -> ReferenceInfo {
 
 fn refusal(value: leyline_core::SshRefusal) -> SshRefusal {
     match value {
-        leyline_core::SshRefusal::NotSsh => SshRefusal::NotSsh,
+        leyline_core::SshRefusal::WrongProtocol => SshRefusal::WrongProtocol,
         leyline_core::SshRefusal::HostNotSet => SshRefusal::HostNotSet,
         leyline_core::SshRefusal::HostUnknown { level: l } => {
             SshRefusal::HostUnknown { level: level(l) }
@@ -241,6 +291,11 @@ impl OpenWorkspace {
         match leyline_core::ssh_target(&access) {
             Ok(t) => SshTargetOutcome::Ready {
                 target: SshTarget {
+                    kind: match t.kind {
+                        leyline_core::TerminalKind::Ssh => TerminalKind::Ssh,
+                        leyline_core::TerminalKind::Sftp => TerminalKind::Sftp,
+                        leyline_core::TerminalKind::Telnet => TerminalKind::Telnet,
+                    },
                     resource_id,
                     access_id: access.id.clone(),
                     host: t.host,
@@ -256,17 +311,46 @@ impl OpenWorkspace {
             Err(reason) => refused(refusal(reason)),
         }
     }
+
+    fn vnc_outcome(&self, file: &str, access_id: &str) -> VncTargetOutcome {
+        let refused = |reason| VncTargetOutcome::Refused { reason };
+        let (resource_id, access) = match self.find_access(file, access_id) {
+            Ok(found) => found,
+            Err(AccessLookup::NoResource) => return refused(SshRefusal::NoResource),
+            Err(AccessLookup::NoAccess) => return refused(SshRefusal::NoAccess),
+        };
+        match leyline_core::vnc_target(&access) {
+            Ok(t) => VncTargetOutcome::Ready {
+                target: VncTarget {
+                    resource_id,
+                    access_id: access.id.clone(),
+                    host: t.host,
+                    port: t.port,
+                    emergency: t.emergency,
+                },
+            },
+            Err(reason) => refused(refusal(reason)),
+        }
+    }
 }
 
 // UniFFI passes owned values across the boundary, so arguments are owned.
 #[allow(clippy::needless_pass_by_value)]
 #[uniffi::export]
 impl OpenWorkspace {
-    /// The values for an SSH connection to the access entry `access_id` of
-    /// the resource in `file`, or why it cannot be opened in version 1.
-    /// Reads memory only.
+    /// The values for a terminal connection (`ssh`, `sftp` or `telnet`) to
+    /// the access entry `access_id` of the resource in `file`, or why it
+    /// cannot be opened in version 1. Reads memory only.
     #[must_use]
     pub fn ssh_target(&self, file: String, access_id: String) -> SshTargetOutcome {
         self.ssh_outcome(&file, &access_id)
+    }
+
+    /// The values for opening the `vnc` access entry `access_id` of the
+    /// resource in `file` in the system's viewer, or why it cannot be opened
+    /// in version 1. Reads memory only.
+    #[must_use]
+    pub fn vnc_target(&self, file: String, access_id: String) -> VncTargetOutcome {
+        self.vnc_outcome(&file, &access_id)
     }
 }

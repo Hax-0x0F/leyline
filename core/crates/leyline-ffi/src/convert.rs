@@ -203,8 +203,11 @@ pub(crate) fn protocol(value: model::Protocol) -> AccessProtocol {
     match value {
         model::Protocol::Web => AccessProtocol::Web,
         model::Protocol::Ssh => AccessProtocol::Ssh,
+        model::Protocol::Sftp => AccessProtocol::Sftp,
         model::Protocol::Rdp => AccessProtocol::Rdp,
         model::Protocol::Winbox => AccessProtocol::Winbox,
+        model::Protocol::Telnet => AccessProtocol::Telnet,
+        model::Protocol::Vnc => AccessProtocol::Vnc,
         model::Protocol::Mcp => AccessProtocol::Mcp,
     }
 }

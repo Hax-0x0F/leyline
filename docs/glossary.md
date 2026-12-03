@@ -88,7 +88,7 @@ A conversation with Claude is a [thread](#thread), never a task, ticket, job or
 ### Access entry
 
 - **PL:** Dostęp (decided), plural *Dostępy*
-- **Is:** one way to reach a resource: `web`, `ssh`, `rdp`, `winbox` or `mcp`, with its port, route, login and expected identity.
+- **Is:** one way to reach a resource: `web`, `ssh`, `sftp`, `rdp`, `winbox`, `telnet`, `vnc` or `mcp`, with its port, route, login and expected identity.
 - **Is not:** a login or a session. The mock-up's EN label "Accesses" differs from the docs' "access entries".
 - **ADR:** [0004](adr/0004-secrets.md), [data model](data-model.md#rules)
 

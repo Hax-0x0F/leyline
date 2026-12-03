@@ -5,7 +5,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use leyline_ffi::ssh::{SshLoginNote, SshRefusal, SshTargetOutcome, ssh_user_is_valid};
+use leyline_ffi::ssh::{
+    SshLoginNote, SshRefusal, SshTargetOutcome, TerminalKind, VncTargetOutcome, ssh_user_is_valid,
+};
+use leyline_ffi::telnet::TelnetClient;
 use leyline_ffi::types::Level;
 use leyline_ffi::{default_limits, open_workspace};
 
@@ -34,7 +37,7 @@ fn example_entries_need_routes() {
             "site".to_owned()
         ),
         SshTargetOutcome::Refused {
-            reason: SshRefusal::NotSsh | SshRefusal::RouteNeeded { .. }
+            reason: SshRefusal::WrongProtocol | SshRefusal::RouteNeeded { .. }
         }
     ));
     assert_eq!(
@@ -57,7 +60,7 @@ fn example_entries_need_routes() {
 const WORKSPACE: &str =
     "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-0000000000a0\nname: W\n";
 const SPACE: &str = "schema: leyline/v0\nkind: space\nid: eeeeeeee-0000-4000-8000-0000000000a1\nname: Bench\ndefaults:\n  ssh:\n    port: 2222\n    login: {account: shared, user: ops, key: {provider: ssh-agent, fingerprint: \"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}\n";
-const RESOURCE: &str = "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000a2\nname: box\ntype: device\naddress: 192.0.2.30\naccess:\n  - id: ssh\n    protocol: ssh\n    identity:\n      ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]\n  - id: rescue\n    protocol: ssh\n    emergency: true\n    port: 22\n    login: {account: personal, slot: rescue, method: password}\n";
+const RESOURCE: &str = "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000a2\nname: box\ntype: device\naddress: 192.0.2.30\naccess:\n  - id: ssh\n    protocol: ssh\n    identity:\n      ssh: [\"SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"]\n  - id: rescue\n    protocol: ssh\n    emergency: true\n    port: 22\n    login: {account: personal, slot: rescue, method: password}\n  - id: files\n    protocol: sftp\n    login: {account: shared, user: backup}\n  - id: console\n    protocol: telnet\n    port: 2001\n  - id: screen\n    protocol: vnc\n    port: 5901\n";
 
 #[test]
 fn a_direct_entry_is_ready() {
@@ -94,6 +97,7 @@ fn a_direct_entry_is_ready() {
             local_key: false
         }
     );
+    assert_eq!(target.kind, TerminalKind::Ssh);
     assert_eq!(target.expected_host_keys.len(), 1);
     assert!(!target.emergency);
 
@@ -146,4 +150,58 @@ fn user_names() {
     assert!(ssh_user_is_valid("ops".to_owned()));
     assert!(!ssh_user_is_valid("-oProxyCommand=x".to_owned()));
     assert!(!ssh_user_is_valid(String::new()));
+}
+
+#[test]
+fn sftp_telnet_and_vnc_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("leyline.yml"), WORKSPACE).unwrap();
+    fs::create_dir_all(root.join("spaces/bench/resources")).unwrap();
+    fs::write(root.join("spaces/bench/space.yml"), SPACE).unwrap();
+    fs::write(root.join("spaces/bench/resources/box.yml"), RESOURCE).unwrap();
+    let open = open_workspace(root.display().to_string(), default_limits()).unwrap();
+    let file = || "spaces/bench/resources/box.yml".to_owned();
+    let SshTargetOutcome::Ready { target } = open.ssh_target(file(), "files".to_owned()) else {
+        panic!("sftp is ready");
+    };
+    assert_eq!(target.kind, TerminalKind::Sftp);
+    // The ssh defaults are not inherited: only the route would be.
+    assert_eq!(target.port, None);
+    assert_eq!(target.suggested_user.as_deref(), Some("backup"));
+    let SshTargetOutcome::Ready { target } = open.ssh_target(file(), "console".to_owned()) else {
+        panic!("telnet is ready");
+    };
+    assert_eq!(target.kind, TerminalKind::Telnet);
+    assert_eq!(target.port, Some(2001));
+    assert_eq!(target.expected_host_keys, Vec::<String>::new());
+    assert_eq!(
+        open.ssh_target(file(), "screen".to_owned()),
+        SshTargetOutcome::Refused {
+            reason: SshRefusal::WrongProtocol
+        }
+    );
+    let VncTargetOutcome::Ready { target } = open.vnc_target(file(), "screen".to_owned()) else {
+        panic!("vnc is ready");
+    };
+    assert_eq!(target.host, "192.0.2.30");
+    assert_eq!(target.port, Some(5901));
+    assert_eq!(
+        open.vnc_target(file(), "ssh".to_owned()),
+        VncTargetOutcome::Refused {
+            reason: SshRefusal::WrongProtocol
+        }
+    );
+}
+
+#[test]
+fn telnet_client_through_the_adapter() {
+    let client = TelnetClient::new(80, 24, "xterm-256color".to_owned());
+    assert_eq!(client.start().len(), 12);
+    let r = client.receive(vec![255, 251, 1, b'o', b'k']);
+    assert_eq!(r.data, b"ok");
+    assert!(client.server_echoes());
+    let s = client.send(vec![b'a', 255]);
+    assert_eq!(s.wire, vec![b'a', 255, 255]);
+    assert_eq!(s.echo, Vec::<u8>::new());
 }

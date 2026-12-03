@@ -397,7 +397,7 @@ fn inherits(access: &Access, field: Field) -> bool {
         Protocol::Ssh | Protocol::Rdp | Protocol::Winbox => {
             !(field == Field::Login && access.emergency)
         }
-        Protocol::Web => field == Field::Route,
+        Protocol::Web | Protocol::Sftp | Protocol::Telnet | Protocol::Vnc => field == Field::Route,
         Protocol::Mcp => false,
     }
 }
@@ -408,13 +408,16 @@ fn protocol_defaults(defaults: &Defaults, protocol: Protocol) -> Option<&Protoco
         Protocol::Ssh => defaults.ssh.as_ref(),
         Protocol::Rdp => defaults.rdp.as_ref(),
         Protocol::Winbox => defaults.winbox.as_ref(),
-        Protocol::Web | Protocol::Mcp => None,
+        Protocol::Web | Protocol::Sftp | Protocol::Telnet | Protocol::Vnc | Protocol::Mcp => None,
     }
 }
 
 fn default_route(defaults: &Defaults, protocol: Protocol) -> Option<&Id> {
     match protocol {
         Protocol::Web => defaults.web.as_ref()?.route.as_ref(),
+        Protocol::Sftp => defaults.sftp.as_ref()?.route.as_ref(),
+        Protocol::Telnet => defaults.telnet.as_ref()?.route.as_ref(),
+        Protocol::Vnc => defaults.vnc.as_ref()?.route.as_ref(),
         _ => protocol_defaults(defaults, protocol)?.route.as_ref(),
     }
 }
@@ -895,6 +898,9 @@ mod tests {
             (Protocol::Winbox, true, [true, true, false]),
             (Protocol::Web, false, [false, true, false]),
             (Protocol::Web, true, [false, true, false]),
+            (Protocol::Sftp, false, [false, true, false]),
+            (Protocol::Telnet, true, [false, true, false]),
+            (Protocol::Vnc, false, [false, true, false]),
             (Protocol::Mcp, false, [false, false, false]),
         ];
         for (protocol, emergency, expected) in table {

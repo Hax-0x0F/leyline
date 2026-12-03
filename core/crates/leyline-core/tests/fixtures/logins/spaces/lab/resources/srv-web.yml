@@ -15,3 +15,15 @@ access:
       account: shared
       user: ops
       secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-3333333333a1}
+  - id: files
+    protocol: sftp
+    login:
+      account: shared
+      user: ops
+      key: {provider: ssh-agent, fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+  - id: console
+    protocol: telnet
+    login: {account: shared, user: ops}
+  - id: screen
+    protocol: vnc
+    login: {account: shared, user: ops}

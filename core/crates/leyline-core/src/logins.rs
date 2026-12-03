@@ -350,6 +350,15 @@ pub enum RefusedReason {
     SudoOff,
     /// Web logins wait for their own slices.
     WebNotYet,
+    /// SFTP logins wait until the SSH tab uses this chooser; they will
+    /// follow SSH's rules, including a password only after a confirmed host
+    /// key.
+    SftpNotYet,
+    /// Telnet is plain text: the person types any login at the device, and
+    /// no login ever comes from a vault.
+    PlainTextTypedOnly,
+    /// VNC opens outside Leyline (the system's viewer), which sends no login.
+    OpensOutsideLeyline,
     /// This access entry has no login (`mcp`).
     NoLogin,
     /// The resource has no access entry with this id.
@@ -566,9 +575,13 @@ impl LoginChooser {
         let Some(access) = resource.access.iter().find(|a| a.id == *access_id) else {
             return Next::Refused(RefusedReason::NoSuchAccess);
         };
-        // 1. Web logins wait for their own slices; `mcp` has no login.
+        // 1. Web and SFTP logins wait for their own slices; `mcp` has no
+        // login; Telnet is typed by the person, and VNC opens outside.
         match access.protocol {
             Protocol::Web => return Next::Refused(RefusedReason::WebNotYet),
+            Protocol::Sftp => return Next::Refused(RefusedReason::SftpNotYet),
+            Protocol::Telnet => return Next::Refused(RefusedReason::PlainTextTypedOnly),
+            Protocol::Vnc => return Next::Refused(RefusedReason::OpensOutsideLeyline),
             Protocol::Mcp => return Next::Refused(RefusedReason::NoLogin),
             Protocol::Ssh | Protocol::Rdp | Protocol::Winbox => {}
         }

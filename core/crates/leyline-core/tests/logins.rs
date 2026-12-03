@@ -877,6 +877,50 @@ fn winbox_never_gets_a_password() {
     );
 }
 
+/// Every caller, including a person who picked a vault login or typed one.
+fn all_callers() -> Vec<Caller> {
+    let mut callers = vec![
+        connect(),
+        pick(ops_from_picker(), false),
+        pick(UsableLogin::typed("ops"), false),
+    ];
+    callers.extend(non_person_callers());
+    callers
+}
+
+#[test]
+fn sftp_entry_refused_until_wired() {
+    let w = World::alice();
+    for caller in all_callers() {
+        assert_refused(
+            &w.next("srv-web", "files", caller),
+            &RefusedReason::SftpNotYet,
+        );
+    }
+}
+
+#[test]
+fn telnet_never_gets_a_login() {
+    let w = World::alice();
+    for caller in all_callers() {
+        assert_refused(
+            &w.next("srv-web", "console", caller),
+            &RefusedReason::PlainTextTypedOnly,
+        );
+    }
+}
+
+#[test]
+fn vnc_never_gets_a_login() {
+    let w = World::alice();
+    for caller in all_callers() {
+        assert_refused(
+            &w.next("srv-web", "screen", caller),
+            &RefusedReason::OpensOutsideLeyline,
+        );
+    }
+}
+
 #[test]
 fn sudo_purpose_always_refused() {
     let mut w = World::alice();

@@ -8,7 +8,7 @@
 //! effort).
 //!
 //! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
-//! `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
+//! `log_in_as`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
 //! `picker_search`, `hand_password`, `finish_attempt`, `vault_settings`,
 //! `set_vault_mapping`, `remove_vault_mapping` and the slot calls
 //! (`login_slots`, `set_login_slot`, `remove_login_slot`,
@@ -878,6 +878,7 @@ fn picker_code(reason: &PickerReason) -> &'static str {
         PickerReason::ChooseAgain => "choose-again",
         PickerReason::MethodOff(_) => "method-off",
         PickerReason::KeyNotInAgent => "key-not-in-agent",
+        PickerReason::PersonAsked => "person-asked",
     }
 }
 
@@ -1307,6 +1308,29 @@ impl Logins {
             connection,
             target,
             PersonAction::TryAgain,
+        );
+        self.lock().step(&a)
+    }
+
+    /// A person asked for the picker (**Log in as…**, PL *Wybierz
+    /// logowanie…*): a `Picker` step with `person-asked`, whatever auto would
+    /// use, also for an emergency or a stopped entry (ADR 0004). Nothing is
+    /// read. Protocols without a login are refused as for `connect`. The
+    /// person's choice then goes to `choose`, `manual_key` or
+    /// `manual_login`, with the same rules as any other. Worker-only.
+    pub fn log_in_as(
+        &self,
+        resource_file: String,
+        access: String,
+        connection: u64,
+        target: TargetCheck,
+    ) -> LoginStep {
+        let a = ask(
+            resource_file,
+            access,
+            connection,
+            target,
+            PersonAction::LogInAs,
         );
         self.lock().step(&a)
     }

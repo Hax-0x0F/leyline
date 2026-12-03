@@ -17,6 +17,8 @@
 #   ui.sh ax tree [depth] | ax press <identifier>
 #   ui.sh sidebar-open <object id>   select a resource row and open it, as Return does
 #   ui.sh ssh-open <file> <access>   open an access entry
+#   ui.sh ssh-log-in-as <file> <access>  open it with Log In As… (the picker on request)
+#   ui.sh ssh-tab-log-in-as          Session › Log In As… on the selected tab
 #   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
 #   ui.sh logins-picker <row> [user] [password]  choose in the open picker (Log In As…):
 #                                    typed-terminal, typed-here, key:<fp>, entry:<id>, unlock:<vault>
@@ -166,6 +168,8 @@ close-workspace) request action=close-workspace ;;
 quit) request action=quit ;;
 sidebar-open) request action=sidebar-open "id_value=${1:?object id}" ;;
 ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access id}" ;;
+ssh-log-in-as) request action=ssh-log-in-as "file=${1:?resource file}" "access=${2:?access id}" ;;
+ssh-tab-log-in-as) request action=ssh-tab-log-in-as ;;
 ssh-login)
   if [ $# -ge 2 ]; then request action=ssh-login "user=$1" "method=$2"; elif [ $# -ge 1 ]; then request action=ssh-login "user=$1"; else request action=ssh-login; fi
   ;;

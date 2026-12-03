@@ -5,7 +5,8 @@
 mod support;
 
 use leyline_core::{
-    AttemptResult, Caller, LoginOrigin, Next, PersonAction, Picked, RefusedReason, UsableLogin,
+    AttemptResult, Caller, LoginOrigin, Next, PersonAction, Picked, PickerReason, RefusedReason,
+    UsableLogin,
 };
 use support::{ROOT, World, connect, password, vw};
 
@@ -119,4 +120,68 @@ fn a_marked_entry_is_refused_before_its_vault_is_asked() {
     w.vault.locked.insert("vaultwarden".to_owned());
     assert_never_automatic(&w.next("srv-emerg", "break-glass", connect()));
     assert_never_automatic(&w.next("srv-emerg", "break-glass", Caller::Reconnect));
+}
+
+#[test]
+fn log_in_as_opens_the_picker_for_an_emergency_entry() {
+    // The person-initiated command: the picker opens, nothing is read, and
+    // only the person's choice then goes through the emergency screen.
+    let w = World::alice();
+    let next = w.next(
+        "srv-emerg",
+        "break-glass",
+        Caller::Person(PersonAction::LogInAs),
+    );
+    assert!(
+        matches!(
+            next,
+            Next::Picker {
+                reason: PickerReason::PersonAsked,
+                ..
+            }
+        ),
+        "{next:?}"
+    );
+    assert_eq!(w.vault.reads, 0);
+    assert!(matches!(
+        w.next("srv-emerg", "break-glass", pick(false, false)),
+        Next::ConfirmEmergency { .. }
+    ));
+}
+
+#[test]
+fn log_in_as_opens_the_picker_for_any_entry() {
+    // Also where auto has a login, and after a rejection stopped the entry.
+    let mut w = World::alice();
+    let log_in_as = || Caller::Person(PersonAction::LogInAs);
+    assert!(matches!(
+        w.next("srv-pw", "ssh", log_in_as()),
+        Next::Picker {
+            reason: PickerReason::PersonAsked,
+            ..
+        }
+    ));
+    let key = leyline_core::AccessKey {
+        resource: w.workspace.find_resource("srv-pw").expect("srv-pw"),
+        access: "ssh".to_owned(),
+    };
+    w.local.stop(key);
+    assert!(matches!(
+        w.next("srv-pw", "ssh", log_in_as()),
+        Next::Picker {
+            reason: PickerReason::PersonAsked,
+            ..
+        }
+    ));
+    assert_eq!(w.vault.reads, 0);
+}
+
+#[test]
+fn log_in_as_is_still_refused_for_protocols_without_a_login() {
+    let w = World::alice();
+    let next = w.next("srv-web", "panel", Caller::Person(PersonAction::LogInAs));
+    assert!(
+        matches!(next, Next::Refused(RefusedReason::WebNotYet)),
+        "{next:?}"
+    );
 }

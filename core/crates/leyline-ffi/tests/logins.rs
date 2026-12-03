@@ -234,6 +234,44 @@ fn emergency_access_needs_a_person_every_time() {
 }
 
 #[test]
+fn log_in_as_opens_the_picker_on_a_persons_request() {
+    // An emergency entry can be used only from the picker,
+    // which a person opens with Log In As….
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    for (file, access, address) in [
+        (
+            "spaces/lab/resources/srv-emerg.yml",
+            "break-glass",
+            "192.0.2.21",
+        ),
+        (PERSONAL, "ssh", "192.0.2.12"),
+    ] {
+        let step = logins.log_in_as(file.to_owned(), access.to_owned(), 1, target(address));
+        assert_eq!(
+            step,
+            LoginStep::Picker {
+                reason: "person-asked".to_owned(),
+                prefill_user: None,
+                slot: None,
+            }
+        );
+    }
+    let step = logins.log_in_as(
+        "spaces/lab/resources/srv-web.yml".to_owned(),
+        "panel".to_owned(),
+        1,
+        target("192.0.2.23"),
+    );
+    assert_eq!(
+        step,
+        LoginStep::Refused {
+            reason: "web-not-yet".to_owned()
+        }
+    );
+}
+
+#[test]
 fn vaults_start_locked_and_report_unlock_failures() {
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");

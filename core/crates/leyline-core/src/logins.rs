@@ -118,6 +118,10 @@ pub enum PersonAction {
     Connect,
     /// Try again after a rejected login.
     TryAgain,
+    /// Open the picker on request (**Log in as…**), whatever auto would
+    /// use: the way a person chooses an emergency login, or any other one
+    /// (ADR 0004). Nothing is chosen or read yet.
+    LogInAs,
     /// Use a login from the picker or typed by hand. Only a person can pick,
     /// so no other caller can carry a `Picked`.
     Pick(Box<Picked>),
@@ -341,6 +345,8 @@ pub enum PickerReason {
     MethodOff(LoginMethod),
     /// The key is not in the agent.
     KeyNotInAgent,
+    /// A person asked for the picker (**Log in as…**).
+    PersonAsked,
 }
 
 /// Why nothing is sent.
@@ -589,6 +595,13 @@ impl LoginChooser {
             Caller::Person(PersonAction::Pick(picked)) => Some(picked),
             _ => None,
         };
+
+        // 1a. A person asked for the picker: it opens, also for a stopped
+        // or an emergency entry. Only what the person then chooses goes
+        // through the rules below.
+        if matches!(caller, Caller::Person(PersonAction::LogInAs)) {
+            return picker(PickerReason::PersonAsked, None);
+        }
 
         // 2. Stopped after a rejected login.
         if local.is_stopped(&key) {

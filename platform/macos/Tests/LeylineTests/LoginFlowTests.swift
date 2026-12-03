@@ -97,6 +97,24 @@ import Testing
     }
 }
 
+/// Log In As…, the emergency refusal, the picker's layout.
+@MainActor
+@Suite struct LogInAsTests {
+    /// The refusal names a command that exists, without a doubled full stop
+    /// after the ellipsis, in EN and PL.
+    @Test func theEmergencyRefusalNamesTheRealCommand() {
+        let text = SSHLoginFlow.refusalText("emergency-never-automatic")
+        #expect(text.contains(LL("Log In As…")))
+        #expect(!text.contains("…."))
+    }
+
+    /// The person-initiated picker has its own words.
+    @Test func thePickerOnRequestHasItsOwnText() {
+        #expect(SSHLoginFlow.pickerCodes.contains("person-asked"))
+        #expect(!SSHLoginFlow.pickerText("person-asked").contains("(person-asked)"))
+    }
+}
+
 /// Polish text of the logins screens, read from its catalogue.
 @Suite struct LoginsCatalogueTests {
     @Test func everyStringHasPolish() throws {
@@ -120,5 +138,10 @@ import Testing
         }
         #expect(polish.contains { $0.hasPrefix("Wybierz logowanie…") })
         #expect(polish.contains("Dostęp awaryjny"))
+        // No doubled full stop after an ellipsis, and the
+        // emergency refusal names the command as the menu does.
+        #expect(!polish.contains { $0.contains("….") }, "a doubled full stop")
+        #expect(!strings.keys.contains { $0.contains("….") }, "a doubled full stop")
+        #expect(polish.contains { $0.contains("Sesja › Wybierz logowanie…") })
     }
 }

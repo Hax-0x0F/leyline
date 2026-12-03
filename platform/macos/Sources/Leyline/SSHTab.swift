@@ -66,6 +66,9 @@ final class SSHTabController: NSViewController {
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
     private let targetLabel = NSTextField(labelWithString: "")
     private let actionButton = NSButton(title: "", target: nil, action: nil)
+    /// Log In As…: the picker on request, beside Connect, Reconnect and Log
+    /// In Again (not for Telnet, which gets no login from Leyline).
+    private let logInAsButton = NSButton(title: "", target: nil, action: nil)
     private let disconnectButton = NSButton(title: "", target: nil, action: nil)
 
     /// The running OpenSSH, behind a lock: the terminal's replies to
@@ -144,6 +147,12 @@ final class SSHTabController: NSViewController {
         actionButton.target = self
         actionButton.action = #selector(connectAgain(_:))
         actionButton.setAccessibilityIdentifier("ssh.connect")
+        logInAsButton.bezelStyle = .push
+        logInAsButton.controlSize = .small
+        logInAsButton.title = LL("Log In As…")
+        logInAsButton.target = self
+        logInAsButton.action = #selector(logInAs(_:))
+        logInAsButton.setAccessibilityIdentifier("ssh.logInAs")
         disconnectButton.bezelStyle = .push
         disconnectButton.controlSize = .small
         disconnectButton.title = LS("Disconnect")
@@ -155,7 +164,7 @@ final class SSHTabController: NSViewController {
         texts.orientation = .vertical
         texts.alignment = .leading
         texts.spacing = 1
-        let bar = NSStackView(views: [statusIcon, texts, NSView(), disconnectButton, actionButton])
+        let bar = NSStackView(views: [statusIcon, texts, NSView(), disconnectButton, logInAsButton, actionButton])
         bar.orientation = .horizontal
         bar.alignment = .centerY
         bar.spacing = 8
@@ -240,10 +249,8 @@ final class SSHTabController: NSViewController {
         case .ended(.rejected): actionButton.title = LS("Log In Again…")
         default: actionButton.title = LS("Reconnect…")
         }
-        actionButton.isHidden = state.isRunning || state == .checkingHostKey || state == .choosingLogin || {
-            if case .stopped(_, true) = state { return true }
-            return false
-        }()
+        actionButton.isHidden = !canConnect
+        logInAsButton.isHidden = !canLogInAs
         terminal.acceptsInput = state.isRunning
         view.setAccessibilityLabel(text)
         onStateChange?()
@@ -265,14 +272,27 @@ final class SSHTabController: NSViewController {
 
     // MARK: Connecting
 
+    /// Whether a person can connect now: Connect…, Reconnect… or Log In
+    /// Again…. Not while running or choosing, and not after a hard stop.
+    var canConnect: Bool {
+        if case .stopped(_, true) = state { return false }
+        return !state.isRunning && state != .checkingHostKey && state != .choosingLogin
+    }
+
+    /// Whether Log In As… is offered: as connecting, for SSH and SFTP.
+    var canLogInAs: Bool { kind != .telnet && canConnect }
+
+    /// Log In As…: connects with the picker opened on the person's request
+    /// (ADR 0004), the way to choose an emergency login.
+    @objc func logInAs(_ sender: Any?) { connect(logInAs: true) }
+
     /// Checks the host key, chooses the login through the core, and
     /// connects. Every connection, including a reconnection, starts here
     /// with a person's click (ADR 0004: nothing is tried again by itself).
     /// The host key comes first: a password never goes out before it is
     /// confirmed for this connection (decided on 2026-12-02).
-    func connect() {
-        guard !state.isRunning, state != .checkingHostKey, state != .choosingLogin else { return }
-        if case .stopped(_, true) = state { return }
+    func connect(logInAs: Bool = false) {
+        guard canConnect else { return }
         if kind == .telnet {
             Task {
                 guard await confirmPlainText() else {
@@ -288,7 +308,7 @@ final class SSHTabController: NSViewController {
             guard let workspace else { return }
             switch await LoginsHub.shared.logins(for: workspace) {
             case let .success(logins):
-                await chooseAndStart(logins: logins, alias: alias, key: key)
+                await chooseAndStart(logins: logins, alias: alias, key: key, logInAs: logInAs)
             case let .failure(error):
                 // Without the core's logins (no workspace id, or local
                 // state that cannot be read), only what needs no secret
@@ -326,7 +346,7 @@ final class SSHTabController: NSViewController {
 
     /// Follows the core's steps for this connection, then starts OpenSSH
     /// with the one attempt.
-    private func chooseAndStart(logins: Logins, alias: String, key: SSHPublicKey) async {
+    private func chooseAndStart(logins: Logins, alias: String, key: SSHPublicKey, logInAs: Bool) async {
         state = .choosingLogin
         let connection = LoginsHub.shared.newConnection()
         let socket = SSHLocal.agentSocket
@@ -339,7 +359,7 @@ final class SSHTabController: NSViewController {
         let request = LoginRequest(logins: logins, resourceFile: file, access: target.accessId, connection: connection,
                                    target: TargetCheck(address: host, port: port, agentKeys: agentKeys.map(\.fingerprint)))
         let result = await SSHLoginFlow.run(request, resourceName: resourceName, accessName: accessName,
-                                            agentKeys: agentKeys, window: view.window)
+                                            agentKeys: agentKeys, logInAs: logInAs, window: view.window)
         switch result {
         case .cancelled:
             await offMain { logins.disconnect(connection: connection) }

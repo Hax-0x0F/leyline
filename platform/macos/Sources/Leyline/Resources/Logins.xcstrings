@@ -145,6 +145,22 @@
         }
       }
     },
+    "Choose the login for this connection. Emergency access is listed apart.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the login for this connection. Emergency access is listed apart."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie dla tego połączenia. Dostęp awaryjny jest wymieniony osobno."
+          }
+        }
+      }
+    },
     "Choosing the login…": {
       "localizations": {
         "en": {
@@ -397,6 +413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zablokowane sejfy"
+          }
+        }
+      }
+    },
+    "Log In As…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log In As…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie…"
           }
         }
       }
@@ -1201,18 +1233,18 @@
         }
       }
     },
-    "This is emergency access, which is never used automatically. Choose its login yourself with Log In As….": {
+    "This is emergency access, which is never used automatically. Choose its login yourself with Session › Log In As…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is emergency access, which is never used automatically. Choose its login yourself with Log In As…."
+            "value": "This is emergency access, which is never used automatically. Choose its login yourself with Session › Log In As…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To dostęp awaryjny, który nigdy nie jest używany automatycznie. Wybierz jego logowanie sam przez Wybierz logowanie…."
+            "value": "To dostęp awaryjny, który nigdy nie jest używany automatycznie. Wybierz jego logowanie samodzielnie: Sesja › Wybierz logowanie…"
           }
         }
       }

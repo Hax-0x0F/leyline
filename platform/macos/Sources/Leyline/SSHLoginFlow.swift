@@ -54,8 +54,11 @@ enum SSHLoginFlow {
         case cancel
     }
 
+    /// `logInAs`: the person asked for the picker (Log In As…) instead of
+    /// letting auto choose; the core then opens it for any entry, also an
+    /// emergency one (ADR 0004).
     static func run(_ request: LoginRequest, resourceName: String, accessName: String, agentKeys: [SSHPublicKey],
-                    window: NSWindow?) async -> LoginFlowResult {
+                    logInAs: Bool = false, window: NSWindow?) async -> LoginFlowResult {
         let logins = request.logins
         let r = request
         let connect: @Sendable () -> LoginStep = {
@@ -64,7 +67,10 @@ enum SSHLoginFlow {
         let tryAgain: @Sendable () -> LoginStep = {
             logins.tryAgain(resourceFile: r.resourceFile, access: r.access, connection: r.connection, target: r.target)
         }
-        var call = connect
+        let pickerOnRequest: @Sendable () -> LoginStep = {
+            logins.logInAs(resourceFile: r.resourceFile, access: r.access, connection: r.connection, target: r.target)
+        }
+        var call = logInAs ? pickerOnRequest : connect
         var given: LoginStep?
         // A few rounds are enough for unlock, confirm and the picker; more
         // means the steps repeat, and the flow stops instead of looping.
@@ -182,7 +188,7 @@ enum SSHLoginFlow {
         case "stopped":
             LL("This access entry is stopped after a rejected login. Nothing tries it again by itself; choose a login to try again.")
         case "emergency-never-automatic":
-            LL("This is emergency access, which is never used automatically. Choose its login yourself with Log In As….")
+            LL("This is emergency access, which is never used automatically. Choose its login yourself with Session › Log In As…")
         case "program-takes-no-password": LL("This program cannot take a password safely, so Leyline sends none.")
         case "host-key-not-confirmed":
             LL("A password goes only to a device whose host key you confirmed for this connection. Nothing was sent.")
@@ -198,6 +204,7 @@ enum SSHLoginFlow {
         "stopped", "nothing-to-use", "suggestion-unknown", "slot-not-mapped", "method-not-in-slot",
         "slot-has-no-method", "user-only", "no-user-name", "item-user-differs", "item-missing", "item-deleted",
         "item-ambiguous", "vault-not-mapped", "vault-unavailable", "choose-again", "method-off", "key-not-in-agent",
+        "person-asked",
     ]
 
     static func pickerText(_ code: String) -> String {
@@ -220,6 +227,7 @@ enum SSHLoginFlow {
         case "choose-again": LL("This login was emergency access before. Choose it again yourself before it is used automatically.")
         case "method-off": LL("The login method is not available in this version.")
         case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
+        case "person-asked": LL("Choose the login for this connection. Emergency access is listed apart.")
         default: LLf("Choose a login (%@).", code)
         }
     }

@@ -15,10 +15,12 @@ enum SSHDebug {
     static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool {
         let log = { (text: String) in DebugBridge.log(text, request: id) }
         switch action {
-        case "ssh-open":
+        case "ssh-open", "ssh-log-in-as":
+            // ssh-log-in-as: as the entry's Log In As… in the sidebar's
+            // context menu.
             guard let w = main.currentWorkspace else { log("error no workspace"); return true }
-            main.openAccess(w, file: info["file"] ?? "", accessID: info["access"] ?? "")
-            log("ssh open asked")
+            main.openAccess(w, file: info["file"] ?? "", accessID: info["access"] ?? "", logInAs: action == "ssh-log-in-as")
+            log(action == "ssh-log-in-as" ? "ssh log in as asked" : "ssh open asked")
         case "sidebar-open":
             // As Return on a selected row: select it, then open it.
             guard main.sidebar.select(objectID: info["id_value"] ?? "") else { log("error no tree item"); return true }
@@ -94,6 +96,10 @@ enum SSHDebug {
         case "ssh-reconnect":
             main.reconnectSession(nil)
             log("ssh reconnect asked")
+        case "ssh-tab-log-in-as":
+            // As Session › Log In As… on the selected tab.
+            main.logInAsSession(nil)
+            log("ssh tab log in as asked")
         case "sessions":
             let iso = ISO8601DateFormatter()
             let lines = SSHLocal.sessionLog.records.map {

@@ -60,7 +60,7 @@ extension SidebarViewController {
 
     /// The resource row's context menu: one item per access entry. With
     /// Option, a web entry's item opens it in a new tab (Session › Open in
-    /// New Tab is the visible way).
+    /// New Tab is the visible way). Then Log In As… for SSH and SFTP entries.
     func accessMenu(row: Int) -> NSMenu? {
         guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return nil }
         let menu = NSMenu()
@@ -76,6 +76,7 @@ extension SidebarViewController {
                 menu.addItem(alternate)
             }
         }
+        SessionOpening.addLogInAs(to: menu, entries: entries) { [weak self] entry in self?.onLogInAs?(w, r, entry.id) }
         return menu
     }
 }
@@ -119,6 +120,21 @@ enum SessionOpening {
         if entry.protocol == .vnc { item.toolTip = LS("Opens in Screen Sharing, outside Leyline.") }
         item.setAccessibilityIdentifier("access.\(entry.id)")
         return item
+    }
+
+    /// Log In As… for each SSH and SFTP entry, after the entries: the
+    /// picker on request, the way to choose an emergency login (ADR 0004).
+    /// One entry gives one item; more give one item each, named.
+    static func addLogInAs(to menu: NSMenu, entries: [AccessDetails], run: @escaping (AccessDetails) -> Void) {
+        let usable = entries.filter { $0.protocol == .ssh || $0.protocol == .sftp }
+        guard !usable.isEmpty else { return }
+        menu.addItem(.separator())
+        for entry in usable {
+            let title = usable.count == 1 ? LL("Log In As…") : LLf("Log In As… · %@", name(entry))
+            let item = ClosureMenuItem(title: title) { run(entry) }
+            item.setAccessibilityIdentifier("access.\(entry.id).logInAs")
+            menu.addItem(item)
+        }
     }
 
     /// Whether entries of this protocol open in this version.
@@ -198,6 +214,7 @@ enum SessionMenu {
         menu.add(LW("Open in New Tab"), #selector(MainWindowController.openAccessInNewTab(_:)), "\r", [.command, .option])
         menu.separator()
         menu.add(LS("Reconnect…"), #selector(MainWindowController.reconnectSession(_:)), "r", [.command])
+        menu.add(LL("Log In As…"), #selector(MainWindowController.logInAsSession(_:)), "", [])
         menu.add(LS("Disconnect"), #selector(MainWindowController.disconnectSession(_:)), "d", [.command, .shift])
         menu.separator()
         // The web tab's page commands, as in a browser.
@@ -258,7 +275,10 @@ extension MainWindowController {
     /// `newTab` asks for another tab of a web entry (Open in New Tab), which
     /// shares the resource's store and logins. SSH entries always go to
     /// their tab.
-    func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String, newTab: Bool = false) {
+    /// `logInAs`: an SSH or SFTP entry connects with the picker opened on
+    /// the person's request (Log In As…).
+    func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String, newTab: Bool = false,
+                    logInAs: Bool = false) {
         let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
         guard let details = workspace.core.resource(file: file) else { return }
         let resourceName = D(details.name)
@@ -270,7 +290,9 @@ extension MainWindowController {
         }
         if let existing = tabs.first(where: { $0.content == content }), !(newTab && isWeb) {
             select(existing)
-            if let session = existing.controller as? SSHTabController, !session.state.isRunning { session.connect() }
+            if let session = existing.controller as? SSHTabController, !session.state.isRunning {
+                session.connect(logInAs: logInAs && session.canLogInAs)
+            }
             if let web = existing.controller as? WebTabController, web.state.isStopped { web.open() }
             return
         }
@@ -296,7 +318,7 @@ extension MainWindowController {
             }
             addTab(tab)
             DebugBridge.log("ssh tab opened access=\(accessID)")
-            controller.connect()
+            controller.connect(logInAs: logInAs && controller.canLogInAs)
         }
     }
 
@@ -412,6 +434,10 @@ extension MainWindowController {
         if let web = selectedWeb { web.reloadPage(sender) } else { selectedSession?.connect() }
     }
 
+    /// Session › Log In As…: the selected SSH or SFTP tab connects with the
+    /// picker opened on request.
+    @objc func logInAsSession(_ sender: Any?) { selectedSession?.logInAs(sender) }
+
     @objc func webBack(_ sender: Any?) { selectedWeb?.goBack(sender) }
     @objc func webForward(_ sender: Any?) { selectedWeb?.goForward(sender) }
     @objc func webStop(_ sender: Any?) { selectedWeb?.stopLoading(sender) }
@@ -426,6 +452,7 @@ extension MainWindowController {
             if case .resource? = selected?.content { return true }
             return selectedWeb != nil
         case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
+        case #selector(logInAsSession(_:)): return selectedSession?.canLogInAs ?? false
         case #selector(webBack(_:)): return selectedWeb?.canGoBack ?? false
         case #selector(webForward(_:)): return selectedWeb?.canGoForward ?? false
         case #selector(webStop(_:)): return selectedWeb?.isLoading ?? false
@@ -436,9 +463,7 @@ extension MainWindowController {
                 return web.canReload
             }
             item.title = LS("Reconnect…")
-            guard let session = selectedSession else { return false }
-            if case .stopped(_, true) = session.state { return false }
-            return !session.state.isRunning && session.state != .checkingHostKey && session.state != .choosingLogin
+            return selectedSession?.canConnect ?? false
         default: return true
         }
     }

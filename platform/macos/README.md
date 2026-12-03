@@ -243,6 +243,13 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   ended, failed or stopped) with a symbol and words, the account and address,
   **Disconnect** (⇧⌘D) and **Reconnect…** (⌘R). Reconnecting asks for the
   login again, but not for a host key that is already confirmed.
+- **Log In As…** (*Wybierz logowanie…*, no shortcut) connects with the
+  picker opened on request (`log_in_as`) instead of letting auto choose:
+  **Session › Log In As…** for the selected tab, a button in the tab's bar
+  beside Connect, Reconnect and Log In Again, and the resource's context
+  menu after its entries (one item, or one per SSH and SFTP entry, named).
+  It is the way to use an emergency access entry, which auto refuses with a
+  text that names this command. Telnet has none: Leyline gives it no login.
 - **Session records:** start, end, resource, access entry, account, method,
   the key's fingerprint and the outcome; never the content or a secret. The
   core has no local log yet, so they are kept in memory for this run
@@ -649,8 +656,11 @@ $S quit
   `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
   use the Debug app for a real session. Identifiers: `ssh.terminal`,
-  `ssh.bar`, `ssh.state`, `ssh.target`, `ssh.connect`, `ssh.disconnect` and
-  `access.<id>` in the access menu.
+  `ssh.bar`, `ssh.state`, `ssh.target`, `ssh.connect`, `ssh.logInAs`,
+  `ssh.disconnect`, and `access.<id>` and `access.<id>.logInAs` in the
+  access menu. `ssh-log-in-as <file> <access>` opens an entry as its Log In
+  As… in the context menu does, and `ssh-tab-log-in-as` is Session › Log In
+  As… on the selected tab.
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
   state and mapping, the minutes and the `bw` check), `settings-map-kdbx
   <vault> <path> [key file]` (the sheet's Save, without the open panel),

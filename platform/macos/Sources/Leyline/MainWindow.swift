@@ -59,6 +59,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
+        sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 200
         sidebarItem.maximumThickness = 420

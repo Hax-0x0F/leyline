@@ -51,6 +51,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onSelect: ((TabContent) -> Void)?
     /// Double-click, Return or the context menu on a resource row (ADR 0020).
     var onOpenResource: ((LoadedWorkspace, ResourceNode, String?, Bool) -> Void)?
+    /// Log In As… on an SSH or SFTP entry of a resource (its context menu).
+    var onLogInAs: ((LoadedWorkspace, ResourceNode, String) -> Void)?
     private let filterField = NSSearchField()
     private let outline = SidebarOutlineView()
     private var roots: [SidebarNode] = []

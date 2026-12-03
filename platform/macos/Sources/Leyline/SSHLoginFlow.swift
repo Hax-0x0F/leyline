@@ -170,15 +170,17 @@ enum SSHLoginFlow {
 
     /// Every code that `Refused` can carry, for the tests.
     static let refusalCodes = [
-        "sudo-off", "web-not-yet", "plain-text-typed-only", "opens-outside-leyline", "no-login", "no-such-access",
-        "stopped", "emergency-never-automatic", "program-takes-no-password", "host-key-not-confirmed",
-        "not-observed", "needs-person",
+        "sudo-off", "web-identity-not-confirmed", "web-only-for-a-person", "plain-text-typed-only",
+        "opens-outside-leyline", "no-login", "no-such-access", "stopped", "emergency-never-automatic",
+        "program-takes-no-password", "host-key-not-confirmed", "not-observed", "needs-person",
     ]
 
     static func refusalText(_ code: String) -> String {
         switch code {
         case "sudo-off": LL("Passwords for sudo are off in this version. Nothing was sent.")
-        case "web-not-yet": LL("Logins for web access entries are not available yet. Nothing was sent.")
+        case "web-identity-not-confirmed":
+            LL("A password goes into a page only when the server’s certificate is trusted or you confirmed its key. Leyline does not fill logins over plain HTTP in this version. Nothing was sent.")
+        case "web-only-for-a-person": LL("Only you can fill a web login. Nothing was sent.")
         case "plain-text-typed-only":
             LL("Telnet is plain text, so Leyline never fills in a login for it: type the login at the device’s prompt.")
         case "opens-outside-leyline":
@@ -258,6 +260,7 @@ enum SSHLoginFlow {
         case .Stale: LL("The login or the workspace changed since it was chosen. Connect again. Nothing was sent.")
         case .Unavailable: LL("The password cannot be reached now. Nothing was sent.")
         case .Socket: LL("Leyline could not prepare the private channel for the password. Nothing was sent.")
+        case .NotFilled: LL("The page changed before the password was filled in, so Leyline did not fill it. Check the page and try again.")
         }
     }
 

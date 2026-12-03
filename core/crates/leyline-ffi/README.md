@@ -12,7 +12,8 @@ only thing it writes in a workspace is a note, through the core's
 notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in
 their own processes, and hand a password to OpenSSH's askpass helper over a
-private socket, never to the shell.
+private socket, never to the shell. The one exception is a web login's
+password, which only the shell can put into a page (`fill_web`).
 
 | Call | Returns |
 |---|---|
@@ -115,16 +116,18 @@ vault helper and the `bw` program. Every vault starts locked.
 | Call | What it does |
 |---|---|
 | `connect`, `try_again` | a person's click: the next `LoginStep` for an access entry, a connection and a `TargetCheck` (address, port, the agent's keys); a `Picker` step with `slot-not-mapped` names the slot, so the shell can offer to set it up |
-| `log_in_as` | a person's **Log In As…** (PL *Wybierz logowanie…*): a `Picker` step with `person-asked` for any entry with a login, also an emergency or a stopped one, so a person can choose an emergency login; nothing is read; the choice then goes to `choose`, `manual_key` or `manual_login` with every rule of `connect` (the host key first for a password) |
+| `log_in_as` | a person's **Log In As…** (PL *Wybierz logowanie…*): a `Picker` step with `person-asked` for any entry with a login, also an emergency or a stopped one, so a person can choose an emergency login; nothing is read; the choice then goes to `choose`, `manual_key` or `manual_login` with every rule of `connect` (the host key or TLS key first for a password) |
+| `tls_identity_confirmed(connection, address, port, spki)` | the shell confirmed the TLS identity of a web origin for this connection: the page came with a certificate that the system trusts, or whose key the person confirmed, and `spki` is its key's `sha256/…`; only then can a web password go to that address and port in this connection, else `web-identity-not-confirmed`. Plain HTTP is never reported, so it is refused until route and peer checks exist (ADR 0004). Web entries are refused for every caller but a person (`web-only-for-a-person`) and take only a password |
 | `host_key_confirmed(connection, address, port, fingerprint)` | the shell read the SSH host key for this connection and it is confirmed (known to this person, or confirmed now on first use); only then can a password go to that address and port in this connection, else `host-key-not-confirmed` (decided on 2026-12-02) |
 | `choose`, `manual_key`, `manual_login` | a picker choice or manual entry; a vault entry is used with its own user name only (decided on 2026-12-02: never another account's name with its password; an entry without one asks for manual entry); a typed password goes in as bytes, is sealed at once and is for that connection and account only |
 | `confirm_binding(token)` | the one click of a `Confirm` step; saves the binding in the keychain |
 | `confirm_emergency_connection(token)` | the emergency screen, for this connection only |
 | `Ready { token, attempt }` | one attempt: `AttemptInfo` gives the exact user name (and the same as `ShownText`), the method, the key's fingerprint, whether Leyline delivers a password (`delivers_password`), whether it was typed, and emergency access; never a value |
 | `hand_password(token)` | reads the attempt's vault password, or takes the one typed for its connection, and waits up to two minutes on a private unix socket for OpenSSH's askpass helper to ask once; returns only the socket's path, for `LEYLINE_ASKPASS_SOCKET` ([core: Handing a password to OpenSSH](../../docs/logins.md#handing-a-password-to-openssh)). `HandFailure` (`Locked`, `Missing`, `Stale`, `Unavailable`, `Socket`, `UnknownToken`): nothing was sent |
+| `fill_web(token, sink)` | a ready web attempt only: reads its vault password, or takes the one typed for its connection, and gives it once to the shell's `WebFillSink` (`fill(password) -> bool`), which makes its last checks and puts it into the page or into Leyline's own window for HTTP authentication. **The only call that gives the shell a secret**: the bytes cross into the shell, whose copies Leyline does not clear (best effort). The connection then counts as filled, and `connect` and `try_again` open the picker with `already-filled` until `disconnect` (ADR 0004: auto fills once per connection). `NotFilled`: the sink did not put it in, and nothing is recorded. `hand_password` refuses a web attempt, and `fill_web` any other |
 | `finish_attempt(token, result)` | records the server's answer (`Accepted`, `Rejected`, `Unknown`) with `record` for a key and `record_delivery` for a handed password; a rejection or unknown stops the entry, kept in the keychain; returns `AttemptRecord`: `stopped`, `nothing_sent` (the program never asked for the password, so nothing is recorded) and `emergency_use` for the reminder |
 | `cancel_attempt(token)` | drops an attempt whose program never started; a handed password that the helper already took is recorded as unknown |
-| `disconnect(connection)` | the connection ended: its typed password and its confirmed host key are forgotten |
+| `disconnect(connection)` | the connection ended: its typed password, its confirmed host key or TLS key and its filled mark are forgotten |
 | `picker_search(query, limit)` | metadata of unlocked vaults; an entry that is an emergency account's secret on any resource is listed apart, and `choose` keeps it emergency access wherever it is used (the core's `EmergencyRecord::names_item`, one rule for both) |
 | `unlock_kdbx(alias, password)`, `unlock_vaultwarden(password)` | starts the vault's helper and unlocks it; the helper keeps the open database or session key, the core keeps nothing of the password |
 | `lock_all(event)`, `tick()` | locking on a person's request, screen lock, logout and sleep (always, with no setting), and after the idle time without a vault read; locking ends the helpers at once, also during an unlock or a search, and clears typed passwords; `tick` also clears typed passwords not used for the idle time and locks a vault whose helper sent something nobody asked for |
@@ -143,9 +146,9 @@ vault helper and the `bw` program. Every vault starts locked.
 | `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
 
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
-- **No value comes back:** no call returns a secret, its length or whether it has control characters. Untrusted names come as `ShownText`, cut and flagged.
+- **No value comes back:** no call returns a secret, its length or whether it has control characters; `fill_web` gives one to the shell's sink, for a ready web attempt only. Untrusted names come as `ShownText`, cut and flagged.
 - **Tokens** belong to one `Logins`; a token of an earlier load, or one already used, is refused.
-- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `log_in_as`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search`, `hand_password`, `finish_attempt`, `vault_settings`, `set_vault_mapping`, `remove_vault_mapping`, `login_slots`, `set_login_slot`, `remove_login_slot`, `set_separate_login`, `remove_separate_login` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The other calls wait for those, so the shell calls everything off its main thread except the five below.
+- **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `log_in_as`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search`, `hand_password`, `fill_web`, `finish_attempt`, `vault_settings`, `set_vault_mapping`, `remove_vault_mapping`, `login_slots`, `set_login_slot`, `remove_login_slot`, `set_separate_login`, `remove_separate_login` and `bw_program_version` read the keychain or ask a helper, which can take seconds. The other calls wait for those, so the shell calls everything off its main thread except the five below. `fill_web` calls its sink on the same worker thread, and `Logins` stays busy until the sink returns.
 - **Main thread allowed:** `lock_all`, `tick`, `set_auto_lock_minutes`, `check_vault_mapping` and `check_slot_login` never wait for a helper or another call. Locking stops each helper at once; an unlock in progress then fails as `Cancelled` and unlocks nothing.
 - **Quick unlock** (Touch ID, a fingerprint) is not designed. Its seam is the password of `unlock_kdbx` and `unlock_vaultwarden`: quick unlock would supply it from the keychain instead of the person typing it.
 
@@ -159,7 +162,16 @@ gone; a handed password never asked for, which records nothing; a rejected
 handed password that stops the entry; disconnecting, which forgets the
 typed password and the host key; a token used twice or from an earlier load
 is refused; no value in any result; emergency access refused for auto;
-`log_in_as` opening the picker for an emergency and an ordinary entry, and refused for web; an emergency account's vault item chosen for another entry, which gets the emergency screen; local state carried over after a mode change, without bindings and with its
+`log_in_as` opening the picker for an emergency, an ordinary and a web entry; an emergency account's vault item chosen for another entry, which gets the emergency screen; local state carried over after a mode change, without bindings and with its
 limits; locking during an unlock that never ends; an SSH password refused
 until a host key is confirmed for that connection, address and port;
 vaults start locked, and unlock failures (no helper, no mapping); the idle time refused outside 1 to 240 minutes; the settings' list of named and mapped vaults; a mapping saved at once and read again, which the helpers then know; remapping or removing a mapping, which drops the vault's bindings in the keychain; invalid mappings and unknown vaults, which change nothing; a keychain that refuses the save, which leaves the mapping and its binding as they were; a mapping changed during an unlock, which cancels it; and the check without saving. Personal login slots (`mod slots`): a slot the workspace names is listed and the picker's `slot-not-mapped` names it; a slot set up through the FFI is saved at once, read again by a new load, and logs in after one click; a method the slot lacks opens the picker; invalid slots, an unknown resource and a separate login of a slot that is not set up change nothing; a change drops the confirmed use and a confirmation that waits for a click; removing a slot; a resource's own login and removing it; a keychain that refuses the save leaves the slot unset.
+
+`tests/web_logins.rs`: no web password without a TLS key confirmed for
+that connection, address and port (plain HTTP, another port or connection,
+an SSH host key); a typed password that goes once into the fill sink and
+never to the askpass helper, after which `connect` and `try_again` open
+the picker with `already-filled` while a person's own choice may fill
+again, and a cancelled fill that is recorded as unknown and stops the
+entry; a sink that refuses, which records nothing; a rejected fill that
+stops the entry; and an SSH attempt that never goes into a page.

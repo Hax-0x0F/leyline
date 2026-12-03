@@ -354,8 +354,17 @@ pub enum PickerReason {
 pub enum RefusedReason {
     /// `sudo` passwords stay off (ADR 0004, ADR 0006).
     SudoOff,
-    /// Web logins wait for their own slices.
-    WebNotYet,
+    /// A password goes into a web page only at an origin whose TLS
+    /// identity the shell confirmed in the same flow: a certificate that
+    /// the system trusts, or a key that the person confirmed (ADR 0004,
+    /// "Web logins"). Plain HTTP has no identity, and ADR 0004 allows a
+    /// password there only after route and peer checks, which are not
+    /// built yet, so it is refused too.
+    WebIdentityNotConfirmed,
+    /// Only a person's click fills a web login: never a plan, delegated
+    /// work, a reconnect, a background read, a connector or Claude (ADR
+    /// 0004, "Web logins": Claude cannot fill in or submit this login).
+    WebOnlyForAPerson,
     /// Telnet is plain text: the person types any login at the device, and
     /// no login ever comes from a vault.
     PlainTextTypedOnly,
@@ -577,15 +586,17 @@ impl LoginChooser {
         let Some(access) = resource.access.iter().find(|a| a.id == *access_id) else {
             return Next::Refused(RefusedReason::NoSuchAccess);
         };
-        // 1. Web logins wait for their own slices; `mcp` has no login;
-        // Telnet is typed by the person, and VNC opens outside. SFTP runs
-        // over SSH and follows SSH's rules.
+        // 1. `mcp` has no login; Telnet is typed by the person, and VNC
+        // opens outside. SFTP runs over SSH and follows SSH's rules. Web
+        // logins follow the rules below, with their own for identity (8b).
         match access.protocol {
-            Protocol::Web => return Next::Refused(RefusedReason::WebNotYet),
             Protocol::Telnet => return Next::Refused(RefusedReason::PlainTextTypedOnly),
             Protocol::Vnc => return Next::Refused(RefusedReason::OpensOutsideLeyline),
             Protocol::Mcp => return Next::Refused(RefusedReason::NoLogin),
-            Protocol::Ssh | Protocol::Sftp | Protocol::Rdp | Protocol::Winbox => {}
+            Protocol::Ssh | Protocol::Sftp | Protocol::Web | Protocol::Rdp | Protocol::Winbox => {}
+        }
+        if access.protocol == Protocol::Web && !person {
+            return Next::Refused(RefusedReason::WebOnlyForAPerson);
         }
         let key = AccessKey {
             resource: resource.id.clone(),
@@ -648,6 +659,12 @@ impl LoginChooser {
             return picker(PickerReason::MethodOff(login.method), None);
         }
 
+        // 7a. A web page takes only a user name and a password: a key,
+        // certificate or ticket cannot be filled in.
+        if access.protocol == Protocol::Web && login.method != LoginMethod::Password {
+            return picker(PickerReason::MethodOff(login.method), None);
+        }
+
         // 8. `WinBox` gets no password, whichever way it was chosen.
         if access.protocol == Protocol::Winbox && login.method == LoginMethod::Password {
             return Next::Refused(RefusedReason::ProgramTakesNoPassword);
@@ -661,6 +678,18 @@ impl LoginChooser {
             && !matches!(target.identity, TargetIdentity::SshHostKey { .. })
         {
             return Next::Refused(RefusedReason::HostKeyNotConfirmed);
+        }
+
+        // 8b. A web password goes only to an origin whose TLS identity was
+        // confirmed in this flow; the binding then names it (protocol,
+        // address, port and the key, which only HTTPS has). Plain HTTP
+        // reports no identity and is refused: ADR 0004 allows it only
+        // after route and peer checks, which are not built yet. Nothing is
+        // read.
+        if access.protocol == Protocol::Web
+            && !matches!(target.identity, TargetIdentity::TlsSpki { .. })
+        {
+            return Next::Refused(RefusedReason::WebIdentityNotConfirmed);
         }
 
         // 9. Emergency access, by the entry or by the account.

@@ -263,10 +263,13 @@ fn log_in_as_opens_the_picker_on_a_persons_request() {
         1,
         target("192.0.2.23"),
     );
+    // A web entry has a login too: the picker opens, and nothing is read.
     assert_eq!(
         step,
-        LoginStep::Refused {
-            reason: "web-not-yet".to_owned()
+        LoginStep::Picker {
+            reason: "person-asked".to_owned(),
+            prefill_user: None,
+            slot: None,
         }
     );
 }

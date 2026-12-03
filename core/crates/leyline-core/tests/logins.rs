@@ -848,14 +848,18 @@ fn web_entry_never_inherits_a_login() {
 }
 
 #[test]
-fn web_entry_refused_until_web_slices() {
+fn web_entry_without_a_tls_identity_is_refused() {
+    // The usual target here has an SSH host key, which is not a web
+    // identity; tests/web_logins.rs covers web logins.
     let w = World::alice();
-    let mut callers = vec![connect()];
-    callers.extend(non_person_callers());
-    for caller in callers {
+    assert_refused(
+        &w.next("srv-web", "portal", connect()),
+        &RefusedReason::WebIdentityNotConfirmed,
+    );
+    for caller in non_person_callers() {
         assert_refused(
-            &w.next("srv-web", "panel", caller),
-            &RefusedReason::WebNotYet,
+            &w.next("srv-web", "portal", caller),
+            &RefusedReason::WebOnlyForAPerson,
         );
     }
 }
@@ -915,7 +919,7 @@ fn sftp_follows_ssh_rules() {
             "{next:?}"
         );
         assert!(
-            !matches!(next, Next::Refused(RefusedReason::WebNotYet)),
+            !matches!(next, Next::Refused(RefusedReason::WebOnlyForAPerson)),
             "{next:?}"
         );
     }

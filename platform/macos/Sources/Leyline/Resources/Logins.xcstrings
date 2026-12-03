@@ -49,6 +49,22 @@
         }
       }
     },
+    "A password goes into a page only when the server’s certificate is trusted or you confirmed its key. Leyline does not fill logins over plain HTTP in this version. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A password goes into a page only when the server’s certificate is trusted or you confirmed its key. Leyline does not fill logins over plain HTTP in this version. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasło trafia na stronę tylko wtedy, gdy certyfikat serwera jest zaufany albo potwierdzono jego klucz. W tej wersji Leyline nie wypełnia logowania przez zwykły HTTP. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
     "A password goes only to a device whose host key you confirmed for this connection. Nothing was sent.": {
       "localizations": {
         "en": {
@@ -481,22 +497,6 @@
         }
       }
     },
-    "Logins for web access entries are not available yet. Nothing was sent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logins for web access entries are not available yet. Nothing was sent."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logowania do dostępów WWW nie są jeszcze dostępne. Nic nie zostało wysłane."
-          }
-        }
-      }
-    },
     "Logins from vaults cannot be used for this workspace on this computer. Type the login.": {
       "localizations": {
         "en": {
@@ -573,6 +573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "Only you can fill a web login. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you can fill a web login. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie na stronie może wypełnić tylko osoba. Nic nie zostało wysłane."
           }
         }
       }
@@ -861,6 +877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Logowanie lub obszar roboczy zmieniły się od wyboru. Połącz ponownie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The page changed before the password was filled in, so Leyline did not fill it. Check the page and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page changed before the password was filled in, so Leyline did not fill it. Check the page and try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona zmieniła się przed wypełnieniem hasła, więc Leyline go nie wypełnił. Sprawdź stronę i spróbuj ponownie."
           }
         }
       }

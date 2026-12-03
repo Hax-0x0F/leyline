@@ -179,9 +179,9 @@ fn log_in_as_opens_the_picker_for_any_entry() {
 #[test]
 fn log_in_as_is_still_refused_for_protocols_without_a_login() {
     let w = World::alice();
-    let next = w.next("srv-web", "panel", Caller::Person(PersonAction::LogInAs));
+    let next = w.next("srv-web", "console", Caller::Person(PersonAction::LogInAs));
     assert!(
-        matches!(next, Next::Refused(RefusedReason::WebNotYet)),
+        matches!(next, Next::Refused(RefusedReason::PlainTextTypedOnly)),
         "{next:?}"
     );
 }

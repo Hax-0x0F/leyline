@@ -54,6 +54,10 @@ name = "emergency_rules"
 required-features = ["vault"]
 
 [[test]]
+name = "web_logins"
+required-features = ["vault"]
+
+[[test]]
 name = "emergency"
 required-features = ["vault"]
 

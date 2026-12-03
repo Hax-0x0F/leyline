@@ -5,11 +5,13 @@
 //! (B3.6). **No function returns a secret value**, its length or whether it
 //! has control characters; a password the person types goes in once, as
 //! bytes, and is sealed at once (O18: the shell clears what it can, best
-//! effort).
+//! effort). The one exception is `fill_web`, which gives a ready web
+//! attempt's password once to the shell's `WebFillSink`, because a page can
+//! take a value only from the shell (ADR 0004, "Web logins").
 //!
 //! **Worker-only:** `open_logins`, every unlock, `connect`, `try_again`,
 //! `log_in_as`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`,
-//! `picker_search`, `hand_password`, `finish_attempt`, `vault_settings`,
+//! `picker_search`, `hand_password`, `fill_web`, `finish_attempt`, `vault_settings`,
 //! `set_vault_mapping`, `remove_vault_mapping` and the slot calls
 //! (`login_slots`, `set_login_slot`, `remove_login_slot`,
 //! `set_separate_login`, `remove_separate_login`) read the keychain
@@ -31,7 +33,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use leyline_core::model::Id;
+use leyline_core::model::{Id, Protocol};
 use leyline_core::{
     AccessKey, AgentView, Binding, Caller, ConnectionId, Credential, EmergencyMemory, KdbxDatabase,
     LocalState, LocalStateStore, LoginChooser, LoginOrigin, MappingField, MappingProblem,
@@ -43,7 +45,9 @@ use leyline_core::{
 use leyline_core::{AttemptResult, AttemptTicket};
 use leyline_helpers::askpass::{AskpassHandoff, DEFAULT_WAIT};
 use leyline_helpers::start_vault_helper;
-use leyline_sealed::{Delivery, Outcome as Delivered, PermitIssuer, Sealed, TargetId};
+use leyline_sealed::{
+    Delivery, Outcome as Delivered, PermitIssuer, Receipt, Sealed, TargetId, TargetSink,
+};
 
 use crate::OpenWorkspace;
 
@@ -396,6 +400,10 @@ pub enum HandFailure {
     Unavailable,
     /// The private socket for the askpass helper could not be made.
     Socket,
+    /// The page, or Leyline's window for HTTP authentication, did not take
+    /// the password (`WebFillSink::fill` returned false): its checks
+    /// refused at the last moment. Nothing is recorded.
+    NotFilled,
 }
 
 impl std::fmt::Display for HandFailure {
@@ -405,6 +413,45 @@ impl std::fmt::Display for HandFailure {
 }
 
 impl std::error::Error for HandFailure {}
+
+/// Where `fill_web` puts a web login's password: the shell's fill of the
+/// page (its script in Leyline's own content world), or the secure field of
+/// Leyline's own window for HTTP authentication. Implemented by the shell.
+///
+/// `fill` gets the value once, makes its last checks, puts it in and
+/// returns whether it did; it keeps nothing and logs nothing. **The bytes
+/// cross into the shell:** the buffer that carries them and the shell's
+/// copies (a Swift string for `WebKit`, the field's text) are not cleared by Leyline, and the
+/// page can read the value as soon as it is filled (ADR 0004, threat
+/// model). This is the only call that gives the shell a secret, and only
+/// for a ready web attempt.
+#[uniffi::export(with_foreign)]
+pub trait WebFillSink: Send + Sync {
+    /// Puts `password` in; `true` if it was put in. Runs on the caller's
+    /// worker thread.
+    fn fill(&self, password: Vec<u8>) -> bool;
+}
+
+/// A `TargetSink` for one web attempt: the shell's fill, under the target
+/// of the attempt's permit.
+struct PageSink<'a> {
+    target: TargetId,
+    page: &'a dyn WebFillSink,
+}
+
+impl TargetSink for PageSink<'_> {
+    fn target(&self) -> TargetId {
+        self.target
+    }
+
+    fn accept(&mut self, value: &[u8]) -> std::io::Result<()> {
+        if self.page.fill(value.to_vec()) {
+            Ok(())
+        } else {
+            Err(std::io::ErrorKind::Other.into())
+        }
+    }
+}
 
 /// Where a workspace was, as local state names it.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -720,7 +767,18 @@ struct Ask {
 enum Pending {
     Binding(Box<Binding>),
     Emergency(Ask),
-    Ready(Box<ReadyAttempt>),
+    /// One attempt; `web` for a web access entry, whose password goes only
+    /// through `fill_web`, never to the askpass helper.
+    Ready {
+        attempt: Box<ReadyAttempt>,
+        web: bool,
+    },
+    /// A password filled into a page, or into Leyline's own window for
+    /// HTTP authentication, waiting for the answer.
+    Filled {
+        ticket: Box<AttemptTicket>,
+        receipt: Receipt,
+    },
     /// A password waiting for, or handed to, the askpass helper.
     Handed {
         ticket: Box<AttemptTicket>,
@@ -751,6 +809,12 @@ struct State {
     /// Host keys confirmed for a connection: its address, port and
     /// fingerprint.
     host_keys: BTreeMap<u64, (String, u16, String)>,
+    /// TLS keys confirmed for a web connection: its address, port and the
+    /// `sha256/…` hash of the key.
+    tls_keys: BTreeMap<u64, (String, u16, String)>,
+    /// Web connections that already got a password: auto fills once per
+    /// connection (ADR 0004).
+    filled: BTreeSet<u64>,
     /// Counts changes of vault mappings, so an unlock that started before a
     /// change never keeps the vault open at its old place.
     mapping_epoch: u64,
@@ -820,6 +884,8 @@ pub fn open_logins(
             next_token: 1,
             generation,
             host_keys: BTreeMap::new(),
+            tls_keys: BTreeMap::new(),
+            filled: BTreeSet::new(),
             mapping_epoch: 0,
         }),
         vaults,
@@ -885,7 +951,8 @@ fn picker_code(reason: &PickerReason) -> &'static str {
 fn refused_code(reason: &RefusedReason) -> &'static str {
     match reason {
         RefusedReason::SudoOff => "sudo-off",
-        RefusedReason::WebNotYet => "web-not-yet",
+        RefusedReason::WebIdentityNotConfirmed => "web-identity-not-confirmed",
+        RefusedReason::WebOnlyForAPerson => "web-only-for-a-person",
         RefusedReason::PlainTextTypedOnly => "plain-text-typed-only",
         RefusedReason::OpensOutsideLeyline => "opens-outside-leyline",
         RefusedReason::NoLogin => "no-login",
@@ -950,19 +1017,14 @@ impl State {
             port: ask.target.port,
             route: None,
             peer: None,
-            // Only a host key confirmed for this connection, address and
-            // port counts.
-            identity: match self.host_keys.get(&ask.connection) {
-                Some((address, port, fingerprint))
-                    if *address == ask.target.address && *port == ask.target.port =>
-                {
-                    TargetIdentity::SshHostKey {
-                        fingerprint: fingerprint.clone(),
-                    }
-                }
-                _ => TargetIdentity::NotVerifiable,
-            },
+            // Only a host key or TLS key confirmed for this connection,
+            // address and port counts.
+            identity: self.identity(ask),
         };
+        let web = is_web(&resource, &ask.access);
+        if web && self.already_filled(ask) {
+            return already_filled();
+        }
         let agent = Agent(ask.target.agent_keys.iter().cloned().collect());
         let place = self.opened.local.workspace.clone();
         let request = Request {
@@ -1024,13 +1086,42 @@ impl State {
             },
             Next::Ready(attempt) => {
                 let info = attempt_info(&attempt);
-                let token = self.token(Pending::Ready(Box::new(attempt)));
+                let token = self.token(Pending::Ready {
+                    attempt: Box::new(attempt),
+                    web,
+                });
                 LoginStep::Ready {
                     token,
                     attempt: info,
                 }
             }
         }
+    }
+
+    /// Auto fills a web login once per connection: a login form that
+    /// appears again may mean that the server rejected it, so a person
+    /// chooses in the picker (ADR 0004). A person's own choice may fill
+    /// again.
+    fn already_filled(&self, ask: &Ask) -> bool {
+        self.filled.contains(&ask.connection)
+            && matches!(ask.action, PersonAction::Connect | PersonAction::TryAgain)
+    }
+
+    /// The identity confirmed for `ask`'s connection, address and port: an
+    /// SSH host key, else a TLS key, else none.
+    fn identity(&self, ask: &Ask) -> TargetIdentity {
+        let same = |(address, port, _): &&(String, u16, String)| {
+            *address == ask.target.address && *port == ask.target.port
+        };
+        if let Some((_, _, fingerprint)) = self.host_keys.get(&ask.connection).filter(same) {
+            return TargetIdentity::SshHostKey {
+                fingerprint: fingerprint.clone(),
+            };
+        }
+        if let Some((_, _, hash)) = self.tls_keys.get(&ask.connection).filter(same) {
+            return TargetIdentity::TlsSpki { hash: hash.clone() };
+        }
+        TargetIdentity::NotVerifiable
     }
 
     /// Ends a handoff and records it. A password the helper never took
@@ -1117,6 +1208,24 @@ impl State {
         })?;
         self.opened.version = version;
         Ok(())
+    }
+}
+
+/// Whether `access` of `resource` is a web entry.
+fn is_web(resource: &leyline_core::ResolvedResource, access: &str) -> bool {
+    resource
+        .access
+        .iter()
+        .find(|a| a.id == access)
+        .is_some_and(|a| a.protocol == Protocol::Web)
+}
+
+/// The picker for a web connection that already got a password.
+fn already_filled() -> LoginStep {
+    LoginStep::Picker {
+        reason: "already-filled".to_owned(),
+        prefill_user: None,
+        slot: None,
     }
 }
 
@@ -1408,6 +1517,25 @@ impl Logins {
             .insert(connection, (address, port, fingerprint));
     }
 
+    /// The shell confirmed the TLS identity of a web connection's origin:
+    /// `address` and `port` served the page with a certificate that the
+    /// system trusts, or whose key the person confirmed, and `spki` is the
+    /// `sha256/…` hash of that key. Only then can a web password go to that
+    /// origin in this connection; without it, a web login is refused with
+    /// `web-identity-not-confirmed`. Plain HTTP has no identity and is
+    /// never reported. Call it again if the key changes.
+    pub fn tls_identity_confirmed(
+        &self,
+        connection: u64,
+        address: String,
+        port: u16,
+        spki: String,
+    ) {
+        self.lock()
+            .tls_keys
+            .insert(connection, (address, port, spki));
+    }
+
     /// A person typed a user name and a key's fingerprint. Worker-only.
     pub fn manual_key(
         &self,
@@ -1500,9 +1628,21 @@ impl Logins {
     pub fn cancel_attempt(&self, token: u64) {
         let mut state = self.lock();
         match state.pending.remove(&token) {
-            Some(Pending::Ready(_)) | None => {}
+            Some(Pending::Ready { .. }) | None => {}
             Some(Pending::Handed { ticket, handoff }) => {
                 let _ = state.finish_handed(*ticket, handoff, AttemptResult::Unknown);
+            }
+            Some(Pending::Filled { ticket, receipt }) => {
+                let State {
+                    chooser, opened, ..
+                } = &mut *state;
+                let _ = chooser.record_delivery(
+                    &mut opened.local,
+                    *ticket,
+                    receipt,
+                    AttemptResult::Unknown,
+                );
+                let _ = state.save();
             }
             Some(other) => {
                 state.pending.insert(token, other);
@@ -1526,7 +1666,10 @@ impl Logins {
     pub fn hand_password(&self, token: u64) -> Result<String, HandFailure> {
         let mut state = self.lock();
         let attempt = match state.pending.remove(&token) {
-            Some(Pending::Ready(attempt)) if sends_value(&attempt) => attempt,
+            Some(Pending::Ready {
+                attempt,
+                web: false,
+            }) if sends_value(&attempt) => attempt,
             Some(other) => {
                 state.pending.insert(token, other);
                 return Err(HandFailure::UnknownToken);
@@ -1573,6 +1716,79 @@ impl Logins {
         Ok(socket)
     }
 
+    /// Fills the password of a ready web attempt: reads it from its vault,
+    /// or takes the one the person typed for this connection, and gives it
+    /// once to `sink`, under the attempt's permit. The connection then
+    /// counts as filled: `connect` and `try_again` open the picker
+    /// (`already-filled`) until it ends (ADR 0004: auto fills once per
+    /// connection). Then call `finish_attempt` with what the page showed,
+    /// or `cancel_attempt`, which records it as unknown. Worker-only; the
+    /// sink is called on this thread, with `Logins` busy until it returns.
+    ///
+    /// # Errors
+    ///
+    /// See [`HandFailure`]: `UnknownToken` also for an attempt that is not
+    /// a web one or sends no password. Nothing was sent, except that after
+    /// `NotFilled` the sink had the value and said it did not put it in.
+    pub fn fill_web(&self, token: u64, sink: Arc<dyn WebFillSink>) -> Result<(), HandFailure> {
+        let mut state = self.lock();
+        let attempt = match state.pending.remove(&token) {
+            Some(Pending::Ready { attempt, web: true }) if sends_value(&attempt) => attempt,
+            Some(other) => {
+                state.pending.insert(token, other);
+                return Err(HandFailure::UnknownToken);
+            }
+            None => return Err(HandFailure::UnknownToken),
+        };
+        let connection = attempt.connection().0;
+        let State {
+            chooser,
+            vaults,
+            opened,
+            generation,
+            ..
+        } = &mut *state;
+        let typed = attempt.login().mapping.is_none();
+        let (permit, ticket) = chooser.issue(*attempt);
+        let target = ticket.target();
+        let delivery = if typed {
+            chooser
+                .typed_delivery(permit, &ticket, Instant::now())
+                .ok_or(HandFailure::Unavailable)?
+        } else {
+            let mut vault: &VaultHelpers = vaults;
+            chooser
+                .read(&mut vault, &opened.local, permit, &ticket, *generation)
+                .map_err(|e| match e {
+                    leyline_core::VaultError::Locked => HandFailure::Locked,
+                    leyline_core::VaultError::Missing
+                    | leyline_core::VaultError::Deleted
+                    | leyline_core::VaultError::Ambiguous => HandFailure::Missing,
+                    leyline_core::VaultError::Stale => HandFailure::Stale,
+                    _ => HandFailure::Unavailable,
+                })?
+        };
+        let receipt = delivery.deliver(&mut PageSink {
+            target,
+            page: &*sink,
+        });
+        if receipt.outcome() != Delivered::Delivered {
+            // The page refused at the last moment: the permit stays
+            // outstanding in the chooser's count, and nothing is recorded.
+            drop((receipt, ticket));
+            return Err(HandFailure::NotFilled);
+        }
+        state.filled.insert(connection);
+        state.pending.insert(
+            token,
+            Pending::Filled {
+                ticket: Box::new(ticket),
+                receipt,
+            },
+        );
+        Ok(())
+    }
+
     /// Records the server's answer to a ready attempt, as the shell read it
     /// from the program: `Rejected` and `Unknown` stop the entry for every
     /// caller until a person acts, and `Accepted` clears the stop (ADR
@@ -1590,7 +1806,7 @@ impl Logins {
     ) -> Result<AttemptRecord, LoginsError> {
         let mut state = self.lock();
         let record = match state.pending.remove(&token) {
-            Some(Pending::Ready(attempt)) => {
+            Some(Pending::Ready { attempt, .. }) => {
                 if sends_value(&attempt) {
                     // A password that was never handed: nothing was sent.
                     return Ok(AttemptRecord {
@@ -1608,6 +1824,16 @@ impl Logins {
             }
             Some(Pending::Handed { ticket, handoff }) => {
                 state.finish_handed(*ticket, handoff, result_of(result))?
+            }
+            Some(Pending::Filled { ticket, receipt }) => {
+                let State {
+                    chooser, opened, ..
+                } = &mut *state;
+                let access = ticket.attempt().access().clone();
+                let used = chooser
+                    .record_delivery(&mut opened.local, *ticket, receipt, result_of(result))
+                    .map_err(|_| LoginsError::UnknownToken)?;
+                (access, used, false)
             }
             Some(other) => {
                 state.pending.insert(token, other);
@@ -1642,6 +1868,8 @@ impl Logins {
         let mut state = self.lock();
         state.chooser.disconnect(ConnectionId(connection));
         state.host_keys.remove(&connection);
+        state.tls_keys.remove(&connection);
+        state.filled.remove(&connection);
     }
 
     /// Searches the unlocked vaults' metadata; emergency accounts are listed

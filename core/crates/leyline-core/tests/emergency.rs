@@ -38,7 +38,7 @@ const ROOT_LOGIN: &str = "    login:
 
 /// A copy of the fixture whose `srv-emerg` has `entries` after `ssh`.
 struct Copy {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     workspace: Workspace,
 }
 
@@ -75,10 +75,7 @@ fn with_emerg_in(entries: &str, id: Option<&str>) -> Copy {
     let workspace = Workspace::open(dir.path(), &Limits::default()).expect("open");
     let report = workspace.check();
     assert!(report.problems.is_empty(), "{:#?}", report.problems);
-    Copy {
-        _dir: dir,
-        workspace,
-    }
+    Copy { dir, workspace }
 }
 
 fn unmarked() -> Copy {
@@ -325,6 +322,62 @@ fn a_personal_login_is_kept_by_slot_and_by_what_it_pointed_to() {
             slot: Some("ops-admin".to_owned()),
         },
     );
+    assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
+}
+
+#[test]
+fn a_changed_or_removed_slot_keeps_its_emergency_limits() {
+    // ADR 0004: the slot name and what it pointed to are both remembered,
+    // and either keeps the limits; the mark only adds limits.
+    let copy = with_emerg(
+        "  - id: break-glass\n    protocol: ssh\n    emergency: true\n    login: {account: personal, slot: admin}\n",
+    );
+    let path = copy.dir.path().to_path_buf();
+    let local = support::alice(&copy.workspace);
+    let mut w = World::with(copy.workspace, &local, support::FakeAgent::alice());
+    assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
+    // Another user name and another key: still recognised, by slot and by
+    // the new account, which is remembered too.
+    let other = leyline_core::SlotLogin {
+        user: "alice2".to_owned(),
+        methods: vec![support::key(support::SLOT_OLD_KEY)],
+        preferred: None,
+    };
+    w.local
+        .set_login_slot("admin", other.clone())
+        .expect("valid");
+    assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
+    let resource = w.workspace.find_resource("srv-emerg").expect("srv-emerg");
+    assert!(
+        w.local
+            .emergency
+            .accounts
+            .iter()
+            .any(|a| a.resource == resource
+                && a.user == "alice2"
+                && a.slot.as_deref() == Some("admin"))
+    );
+    // Removed and set up again: the limits never went.
+    let before = w.local.emergency.clone();
+    w.local.remove_login_slot("admin");
+    assert_eq!(w.local.emergency, before);
+    w.local.set_login_slot("admin", other).expect("valid");
+    assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
+    // A resource's own login for the slot is recognised there too.
+    w.local
+        .set_separate_login(
+            "admin",
+            &resource,
+            leyline_core::SlotLogin {
+                user: "alice3".to_owned(),
+                methods: vec![support::key(support::SLOT_KEY)],
+                preferred: None,
+            },
+        )
+        .expect("valid");
+    assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
+    // After saving and loading again, the same.
+    w.reload(Workspace::open(&path, &Limits::default()).expect("open"));
     assert_never_automatic(&w.next("srv-emerg", "ssh", connect()));
 }
 

@@ -72,6 +72,7 @@ fn keychain() -> Arc<Memory> {
             preferred: Some(LoginMethod::Key),
             per_resource: BTreeMap::new(),
             sudo: None,
+            resources: BTreeMap::new(),
         },
     );
     local.kdbx.insert(

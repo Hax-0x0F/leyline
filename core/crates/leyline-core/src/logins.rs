@@ -896,9 +896,12 @@ fn suggestion(
                     None,
                 )));
             };
+            // The resource's own login for this slot replaces the whole
+            // slot there; otherwise the slot, with its preference for this
+            // resource.
+            let mapped = mapped.for_resource(resource);
             let has = |m: LoginMethod| mapped.method(m).is_some();
             let chosen = method
-                .or_else(|| mapped.per_resource.get(resource).copied())
                 .or(mapped.preferred)
                 .or_else(|| has(LoginMethod::Key).then_some(LoginMethod::Key))
                 .or_else(|| has(LoginMethod::Password).then_some(LoginMethod::Password));
@@ -912,12 +915,12 @@ fn suggestion(
                 )));
             };
             Ok(UsableLogin {
-                user: mapped.user.clone(),
+                user: mapped.user.to_owned(),
                 method: chosen,
                 mapping: Some(mapping.clone()),
                 slot: Some(slot.clone()),
                 origin,
-                sudo: mapped.sudo.clone(),
+                sudo: mapped.sudo.cloned(),
             })
         }
         Login::Shared { user, secret, key } => {

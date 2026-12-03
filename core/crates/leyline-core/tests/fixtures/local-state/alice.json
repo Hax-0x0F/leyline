@@ -132,6 +132,23 @@
         "11111111-1111-4111-8111-111111111113": "password"
       },
       "preferred": "key",
+      "resources": {
+        "11111111-1111-4111-8111-111111111114": {
+          "methods": [
+            {
+              "item": {
+                "database": "own",
+                "entry": "44444444-4444-4444-8444-4444444444a3",
+                "field": "Password",
+                "provider": "keepass"
+              },
+              "method": "password"
+            }
+          ],
+          "preferred": "password",
+          "user": "alice-adm"
+        }
+      },
       "sudo": {
         "database": "own",
         "entry": "44444444-4444-4444-8444-4444444444a2",

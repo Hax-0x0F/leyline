@@ -9,9 +9,9 @@ use leyline_core::model::{Id, LoginMethod, Protocol, SecretRef};
 use leyline_core::{
     AccessKey, Binding, CertificateIdentity, Credential, EmergencyAccount, KdbxDatabase, KeySlot,
     LOCAL_STATE_FORMAT, Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore,
-    LoginSlot, MAX_LOCAL_STATE, MemoryStore, MethodMapping, Purpose, StoreError, StoreKey,
-    StoredVersion, TargetIdentity, VaultItem, VaultwardenAccount, WorkspaceMode, WorkspacePlace,
-    load_local_state, save_local_state,
+    LoginSlot, MAX_LOCAL_STATE, MemoryStore, MethodMapping, Purpose, SeparateLogin, StoreError,
+    StoreKey, StoredVersion, TargetIdentity, VaultItem, VaultwardenAccount, WorkspaceMode,
+    WorkspacePlace, load_local_state, save_local_state,
 };
 use serde_json::{Value, json};
 
@@ -77,42 +77,59 @@ fn binding(place: &WorkspacePlace) -> Binding {
     }
 }
 
+/// Alice's own login for slot `admin` on one resource.
+fn own_login_on_one_resource() -> BTreeMap<Id, SeparateLogin> {
+    BTreeMap::from([(
+        id("11111111-1111-4111-8111-111111111114"),
+        SeparateLogin {
+            user: "alice-adm".to_owned(),
+            methods: vec![MethodMapping::Password {
+                item: item("keepass", "44444444-4444-4444-8444-4444444444a3"),
+            }],
+            preferred: Some(LoginMethod::Password),
+        },
+    )])
+}
+
+/// Alice's slot `admin`, with every part set.
+fn admin_slot() -> LoginSlot {
+    LoginSlot {
+        user: "alice".to_owned(),
+        methods: vec![
+            MethodMapping::Key {
+                fingerprint: fingerprint('A'),
+            },
+            MethodMapping::Password {
+                item: item("keepass", "44444444-4444-4444-8444-4444444444a1"),
+            },
+            MethodMapping::Certificate {
+                identity: CertificateIdentity {
+                    ca_fingerprint: fingerprint('C'),
+                    key_id: "alice".to_owned(),
+                    principals: vec!["alice".to_owned()],
+                    critical_options: vec![],
+                    extensions: vec!["permit-pty".to_owned()],
+                },
+            },
+            MethodMapping::Kerberos {
+                principal: "alice@EXAMPLE.COM".to_owned(),
+                cache: "KCM:1000".to_owned(),
+            },
+        ],
+        preferred: Some(LoginMethod::Key),
+        per_resource: BTreeMap::from([(
+            id("11111111-1111-4111-8111-111111111113"),
+            LoginMethod::Password,
+        )]),
+        sudo: Some(item("keepass", "44444444-4444-4444-8444-4444444444a2")),
+        resources: own_login_on_one_resource(),
+    }
+}
+
 /// Alice's state from prototype 5, with every part of the format set.
 fn alice() -> LocalState {
     let mut state = LocalState::new(place());
-    state.login_slots.insert(
-        "admin".to_owned(),
-        LoginSlot {
-            user: "alice".to_owned(),
-            methods: vec![
-                MethodMapping::Key {
-                    fingerprint: fingerprint('A'),
-                },
-                MethodMapping::Password {
-                    item: item("keepass", "44444444-4444-4444-8444-4444444444a1"),
-                },
-                MethodMapping::Certificate {
-                    identity: CertificateIdentity {
-                        ca_fingerprint: fingerprint('C'),
-                        key_id: "alice".to_owned(),
-                        principals: vec!["alice".to_owned()],
-                        critical_options: vec![],
-                        extensions: vec!["permit-pty".to_owned()],
-                    },
-                },
-                MethodMapping::Kerberos {
-                    principal: "alice@EXAMPLE.COM".to_owned(),
-                    cache: "KCM:1000".to_owned(),
-                },
-            ],
-            preferred: Some(LoginMethod::Key),
-            per_resource: BTreeMap::from([(
-                id("11111111-1111-4111-8111-111111111113"),
-                LoginMethod::Password,
-            )]),
-            sudo: Some(item("keepass", "44444444-4444-4444-8444-4444444444a2")),
-        },
-    );
+    state.login_slots.insert("admin".to_owned(), admin_slot());
     state.secret_slots.insert(
         "ops-password".to_owned(),
         item("vaultwarden", "33333333-3333-4333-8333-3333333333b1"),

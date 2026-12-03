@@ -116,6 +116,22 @@ impl MethodMapping {
     }
 }
 
+/// A personal login slot as it is used for one resource that has its own
+/// (ADR 0004: "it can differ for one resource"). It replaces the whole slot
+/// there: its user name, methods and preferred method are never combined
+/// with the slot's own, and the slot's `sudo` item does not apply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeparateLogin {
+    /// The user name.
+    pub user: String,
+    /// The methods, at most one of each.
+    pub methods: Vec<MethodMapping>,
+    /// The method used when shared data names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<LoginMethod>,
+}
+
 /// What a personal login slot maps to on this computer: one user name and
 /// one or more methods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +150,35 @@ pub struct LoginSlot {
     /// The account's password for `sudo`, if it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sudo: Option<VaultItem>,
+    /// Resources where the person uses another login for this slot. Each
+    /// replaces the whole slot on its resource.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub resources: BTreeMap<Id, SeparateLogin>,
+}
+
+/// A personal login slot as one resource uses it: the resource's separate login
+/// if it has one, else the slot itself with its preference for that
+/// resource.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotForResource<'a> {
+    /// The user name.
+    pub user: &'a str,
+    /// The methods.
+    pub methods: &'a [MethodMapping],
+    /// The method used when shared data names none.
+    pub preferred: Option<LoginMethod>,
+    /// The account's password for `sudo`; never a separate login's.
+    pub sudo: Option<&'a VaultItem>,
+    /// Whether this is the resource's separate login.
+    pub separate: bool,
+}
+
+impl SlotForResource<'_> {
+    /// The mapping of `method`, if this login has it.
+    #[must_use]
+    pub fn method(&self, method: LoginMethod) -> Option<&MethodMapping> {
+        self.methods.iter().find(|m| m.method() == method)
+    }
 }
 
 impl LoginSlot {
@@ -141,6 +186,28 @@ impl LoginSlot {
     #[must_use]
     pub fn method(&self, method: LoginMethod) -> Option<&MethodMapping> {
         self.methods.iter().find(|m| m.method() == method)
+    }
+
+    /// The slot as `resource` uses it: its separate login there, as a whole, or
+    /// the slot with its preference for that resource.
+    #[must_use]
+    pub fn for_resource(&self, resource: &Id) -> SlotForResource<'_> {
+        match self.resources.get(resource) {
+            Some(own) => SlotForResource {
+                user: &own.user,
+                methods: &own.methods,
+                preferred: own.preferred,
+                sudo: None,
+                separate: true,
+            },
+            None => SlotForResource {
+                user: &self.user,
+                methods: &self.methods,
+                preferred: self.per_resource.get(resource).copied().or(self.preferred),
+                sudo: self.sudo.as_ref(),
+                separate: false,
+            },
+        }
     }
 }
 
@@ -451,10 +518,13 @@ impl LocalState {
         {
             return Err(LocalStateError::OtherWorkspace);
         }
+        let twice = |methods: &[MethodMapping]| {
+            let distinct: BTreeSet<LoginMethod> =
+                methods.iter().map(MethodMapping::method).collect();
+            distinct.len() != methods.len()
+        };
         if state.login_slots.values().any(|slot| {
-            let methods: BTreeSet<LoginMethod> =
-                slot.methods.iter().map(MethodMapping::method).collect();
-            methods.len() != slot.methods.len()
+            twice(&slot.methods) || slot.resources.values().any(|own| twice(&own.methods))
         }) {
             return Err(LocalStateError::Damaged);
         }

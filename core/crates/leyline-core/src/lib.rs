@@ -40,6 +40,7 @@ mod resolve;
 mod schema;
 mod search;
 mod secrets;
+mod slots;
 mod source;
 mod ssh;
 mod telnet;
@@ -64,8 +65,8 @@ pub use limits::Limits;
 pub use local::{
     AccessKey, EmergencyAccount, EmergencyRecord, KdbxDatabase, KeySlot, LOCAL_STATE_FORMAT,
     Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore, LoginSlot, MAX_LOCAL_STATE,
-    MemoryStore, MethodMapping, OtherWorkspace, StoreError, StoreKey, StoredVersion,
-    VaultwardenAccount, load_local_state, save_local_state,
+    MemoryStore, MethodMapping, OtherWorkspace, SeparateLogin, SlotForResource, StoreError,
+    StoreKey, StoredVersion, VaultwardenAccount, load_local_state, save_local_state,
 };
 pub use logins::{
     ApprovedPlan, AttemptResult, Caller, ConnectionId, EmergencyScreen, LoginChooser, LoginOrigin,
@@ -86,6 +87,10 @@ pub use resolve::{
 pub use schema::SCHEMA_V0;
 pub use search::{MAX_WORDS, Match, SearchResults};
 pub use secrets::{MAX_SUSPECTED, SecretKind, SuspectedSecret, suspected_secrets};
+pub use slots::{
+    NamedSlot, SlotChange, SlotLogin, SlotProblem, key_fingerprint_is_valid, named_login_slots,
+    slot_name_is_valid,
+};
 pub use source::{
     Entry, EntryKind, FolderId, FolderSource, GitRepository, ReadError, Source, SourceKind,
 };

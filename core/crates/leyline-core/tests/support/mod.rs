@@ -34,6 +34,10 @@ pub const ALICE_PW: &str = "44444444-4444-4444-8444-4444444444a1";
 
 pub const ALICE_KEY: &str = "SHA256:YWxpY2Uta2V5LXN5bnRoZXRpYy0wMDAwMDAwMDAwMDAwMDA";
 pub const ALICE_OLD_KEY: &str = "SHA256:YWxpY2Utb2xkLWtleS1zeW50aGV0aWMtMDAwMDAwMDAwMDA";
+/// Keys with fingerprints in the schema's form (`SHA256:` and 43 characters
+/// of base64), for slots that a person writes through the core's checks.
+pub const SLOT_KEY: &str = "SHA256:c2xvdC1rZXktc3ludGhldGljLTAwMDAwMDAwMDAwMDA";
+pub const SLOT_OLD_KEY: &str = "SHA256:c2xvdC1vbGQta2V5LXN5bnRoZXRpYy0wMDAwMDAwMDA";
 pub const BOB_KEY: &str = "SHA256:Ym9iLWtleS1zeW50aGV0aWMtMDAwMDAwMDAwMDAwMDAwMDA";
 
 pub fn id(text: &str) -> Id {
@@ -99,6 +103,7 @@ pub fn alice(workspace: &Workspace) -> LocalState {
             preferred: Some(LoginMethod::Key),
             per_resource: BTreeMap::from([(srv_space, LoginMethod::Password)]),
             sudo: None,
+            resources: BTreeMap::new(),
         },
     );
     local.key_slots.insert(
@@ -130,6 +135,7 @@ pub fn bob() -> LocalState {
             preferred: Some(LoginMethod::Password),
             per_resource: BTreeMap::new(),
             sudo: None,
+            resources: BTreeMap::new(),
         },
     );
     local.key_slots.insert(
@@ -245,7 +251,7 @@ impl FakeAgent {
     }
 
     pub fn alice() -> FakeAgent {
-        FakeAgent::of(&[ALICE_KEY, ALICE_OLD_KEY])
+        FakeAgent::of(&[ALICE_KEY, ALICE_OLD_KEY, SLOT_KEY, SLOT_OLD_KEY])
     }
 
     pub fn bob() -> FakeAgent {

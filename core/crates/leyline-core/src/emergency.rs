@@ -17,7 +17,7 @@ use std::fmt;
 use crate::binding::{Credential, VaultItem, WorkspacePlace};
 use crate::local::{
     AccessKey, EmergencyAccount, KeySlot, Loaded, LocalState, LocalStateError, LocalStateStore,
-    StoredVersion, load_local_state, save_local_state,
+    SlotForResource, StoredVersion, load_local_state, save_local_state,
 };
 use crate::logins::recognised;
 use crate::model::{Id, KeyRef, Kind, Login, LoginMethod, SecretRef};
@@ -258,7 +258,7 @@ impl EmergencyMemory {
 }
 
 /// Every resource of the workspace that resolves.
-fn resources(workspace: &Workspace) -> Vec<ResolvedResource> {
+pub(crate) fn resources(workspace: &Workspace) -> Vec<ResolvedResource> {
     let mut ids: Vec<Id> = workspace
         .documents()
         .iter()
@@ -270,6 +270,29 @@ fn resources(workspace: &Workspace) -> Vec<ResolvedResource> {
     ids.dedup();
     ids.iter()
         .filter_map(|id| workspace.resolve_resource(id).ok())
+        .collect()
+}
+
+/// The accounts that personal login slot `slot` gives on `resource`, as it
+/// is used there: by user name and each credential, and by slot.
+pub(crate) fn slot_accounts(
+    slot: &str,
+    mapped: &SlotForResource<'_>,
+    resource: &Id,
+) -> Vec<EmergencyAccount> {
+    let account = |credential: Option<Credential>| EmergencyAccount {
+        resource: resource.clone(),
+        user: mapped.user.to_owned(),
+        credential,
+        slot: Some(slot.to_owned()),
+    };
+    if mapped.methods.is_empty() {
+        return vec![account(None)];
+    }
+    mapped
+        .methods
+        .iter()
+        .map(|mapping| account(Some(recognised(mapping))))
         .collect()
 }
 
@@ -287,14 +310,11 @@ fn accounts_of(login: &Login, resource: &Id, local: &LocalState) -> Vec<Emergenc
     let mut accounts = Vec::new();
     match login {
         Login::Personal { slot, .. } => match local.login_slots.get(slot) {
-            Some(mapped) => {
-                for mapping in &mapped.methods {
-                    accounts.push(account(&mapped.user, Some(recognised(mapping)), Some(slot)));
-                }
-                if mapped.methods.is_empty() {
-                    accounts.push(account(&mapped.user, None, Some(slot)));
-                }
-            }
+            Some(mapped) => accounts.extend(slot_accounts(
+                slot,
+                &mapped.for_resource(resource),
+                resource,
+            )),
             None => accounts.push(account("", None, Some(slot))),
         },
         Login::Shared { user, secret, key } => {

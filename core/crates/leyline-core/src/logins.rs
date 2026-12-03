@@ -633,7 +633,12 @@ impl LoginChooser {
         };
 
         // 6. A former emergency login waits until a person chooses it again.
-        let account_marked = is_emergency_account(local, &resource.id, &login);
+        // A vault entry that is an emergency account's secret anywhere is
+        // listed apart in the picker (`EmergencyRecord::names_item`), so
+        // choosing it there takes the emergency path here too, on any
+        // resource: the shell's choice cannot make it an ordinary login.
+        let account_marked = is_emergency_account(local, &resource.id, &login)
+            || picked_emergency_item(local, &login);
         if picked.is_none() && is_waiting_for_rechoice(local, &resource.id, &login) {
             return picker(PickerReason::ChooseAgain, None);
         }
@@ -1095,6 +1100,13 @@ fn is_emergency_account(local: &LocalState, resource: &Id, login: &UsableLogin) 
         .accounts
         .iter()
         .any(|account| account_matches(account, resource, login))
+}
+
+/// A vault entry chosen in the picker that is the secret of an emergency
+/// account, on any resource: the picker lists it apart.
+fn picked_emergency_item(local: &LocalState, login: &UsableLogin) -> bool {
+    login.origin == LoginOrigin::Picker
+        && matches!(&login.mapping, Some(MethodMapping::Password { item }) if local.emergency.names_item(item))
 }
 
 fn is_waiting_for_rechoice(local: &LocalState, resource: &Id, login: &UsableLogin) -> bool {

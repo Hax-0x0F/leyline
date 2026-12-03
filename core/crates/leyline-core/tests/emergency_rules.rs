@@ -8,7 +8,7 @@ use leyline_core::{
     AttemptResult, Caller, LoginOrigin, Next, PersonAction, Picked, PickerReason, RefusedReason,
     UsableLogin,
 };
-use support::{ROOT, World, connect, password, vw};
+use support::{OPS, ROOT, World, connect, kdbx, password, vw};
 
 fn root() -> UsableLogin {
     UsableLogin::picked("root", password(vw(ROOT)), LoginOrigin::Picker)
@@ -184,4 +184,74 @@ fn log_in_as_is_still_refused_for_protocols_without_a_login() {
         matches!(next, Next::Refused(RefusedReason::WebNotYet)),
         "{next:?}"
     );
+}
+
+#[test]
+fn an_emergency_account_picked_for_another_resource_stays_emergency_access() {
+    // The picker lists the emergency account's vault item
+    // apart on every resource; choosing it on srv-pw must take the
+    // emergency path, not the ordinary one.
+    let mut w = World::alice();
+    assert!(w.local.emergency.names_item(&vw(ROOT)));
+    let next = w.next("srv-pw", "ssh", pick(true, false));
+    let Next::ConfirmEmergency { screen, .. } = &next else {
+        panic!("expected the emergency screen, got {next:?}");
+    };
+    assert_eq!(screen.account.text, "root");
+    assert_eq!(screen.access, "ssh");
+    assert_eq!(w.vault.reads, 0);
+
+    let next = w.next("srv-pw", "ssh", pick(true, true));
+    let Next::Confirm { binding, .. } = &next else {
+        panic!("expected the binding confirmation, got {next:?}");
+    };
+    assert!(binding.emergency, "the binding carries the emergency mark");
+    let next = w.next_confirmed("srv-pw", "ssh", pick(true, true));
+    let Next::Ready(attempt) = &next else {
+        panic!("expected a ready attempt, got {next:?}");
+    };
+    assert!(attempt.emergency());
+    let (_, used) = w.attempt_logged(next, AttemptResult::Accepted);
+    assert!(used.is_some(), "the use is recorded for the reminder");
+    assert!(
+        w.local.choices.is_empty(),
+        "never remembered, although asked"
+    );
+    // The next connection with it needs the screen again.
+    assert!(matches!(
+        w.next("srv-pw", "ssh", pick(false, false)),
+        Next::ConfirmEmergency { .. }
+    ));
+}
+
+#[test]
+fn the_emergency_item_is_recognised_whatever_field_is_chosen() {
+    let w = World::alice();
+    let other_field = leyline_core::VaultItem::new(leyline_core::model::SecretRef::Vaultwarden {
+        item: leyline_core::model::Id(ROOT.to_owned()),
+        field: Some("password".to_owned()),
+    })
+    .expect("item");
+    assert!(w.local.emergency.names_item(&other_field));
+    assert!(!w.local.emergency.names_item(&vw(OPS)));
+    assert!(!w.local.emergency.names_item(&kdbx("own", ROOT)));
+}
+
+#[test]
+fn an_ordinary_item_picked_elsewhere_is_not_emergency_access() {
+    let w = World::alice();
+    let ops = UsableLogin::picked("ops", password(vw(OPS)), LoginOrigin::Picker);
+    let next = w.next(
+        "srv-pw",
+        "ssh",
+        Caller::Person(PersonAction::Pick(Box::new(Picked {
+            login: ops,
+            remember: false,
+            emergency_confirmed: false,
+        }))),
+    );
+    let Next::Confirm { binding, .. } = &next else {
+        panic!("expected the binding confirmation, got {next:?}");
+    };
+    assert!(!binding.emergency);
 }

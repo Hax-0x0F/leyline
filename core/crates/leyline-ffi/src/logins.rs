@@ -1648,20 +1648,11 @@ impl Logins {
     /// apart. Never a value. Worker-only.
     pub fn picker_search(&self, query: String, limit: u32) -> PickerResults {
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        // Only the emergency accounts are read under `state`'s lock; the
-        // search itself holds only each helper's own lock.
-        let emergency_items: BTreeSet<VaultItem> = self
-            .lock()
-            .opened
-            .local
-            .emergency
-            .accounts
-            .iter()
-            .filter_map(|a| match &a.credential {
-                Some(Credential::Vault { item }) => Some(item.clone()),
-                _ => None,
-            })
-            .collect();
+        // Only the emergency marks are read under `state`'s lock; the
+        // search itself holds only each helper's own lock. An entry listed
+        // apart here is emergency access wherever a person chooses it: the
+        // core applies the same rule (`EmergencyRecord::names_item`).
+        let emergency = self.lock().opened.local.emergency.clone();
         let mut results = PickerResults {
             entries: Vec::new(),
             emergency: Vec::new(),
@@ -1683,7 +1674,7 @@ impl Logins {
                     },
                 };
                 let is_emergency =
-                    VaultItem::new(reference).is_ok_and(|v| emergency_items.contains(&v));
+                    VaultItem::new(reference).is_ok_and(|v| emergency.names_item(&v));
                 let entry = PickerEntry {
                     vault: vault_name(&vault),
                     id: item.id,

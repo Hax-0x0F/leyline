@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use leyline_core::model::{Id, LoginMethod};
 use leyline_core::{LocalState, LoginSlot, MethodMapping, WorkspaceMode, WorkspacePlace};
 use leyline_ffi::logins::{
-    HandFailure, HelperPaths, KeychainError, KeychainStore, LockEvent, LoginResult, LoginStep,
-    Logins, LoginsError, TargetCheck, UnlockFailure, open_logins,
+    Choice, HandFailure, HelperPaths, KeychainError, KeychainStore, LockEvent, LoginResult,
+    LoginStep, Logins, LoginsError, TargetCheck, UnlockFailure, open_logins,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
@@ -268,6 +268,42 @@ fn log_in_as_opens_the_picker_on_a_persons_request() {
         LoginStep::Refused {
             reason: "web-not-yet".to_owned()
         }
+    );
+}
+
+#[test]
+fn an_emergency_item_chosen_for_another_entry_needs_the_emergency_screen() {
+    // The picker lists an emergency account's vault item
+    // apart on every resource, and the core keeps it emergency access
+    // whatever entry it is chosen for.
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 1, "192.0.2.16");
+    let step = logins.choose(
+        "spaces/lab/resources/srv-pw.yml".to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.16"),
+        Choice::VaultEntry {
+            vault: "vaultwarden".to_owned(),
+            id: "33333333-3333-4333-8333-3333333333a4".to_owned(),
+            field: "password".to_owned(),
+        },
+        true,
+    );
+    let LoginStep::ConfirmEmergency { token, access, .. } = step else {
+        panic!("expected the emergency screen, got {step:?}");
+    };
+    assert_eq!(access, "ssh");
+    // Confirmed for this connection, the next step is never a ready
+    // ordinary attempt: the vault is not set up here, so it is asked for.
+    let next = logins.confirm_emergency_connection(token).expect("token");
+    assert!(
+        !matches!(
+            next,
+            LoginStep::Ready { .. } | LoginStep::ConfirmEmergency { .. }
+        ),
+        "{next:?}"
     );
 }
 

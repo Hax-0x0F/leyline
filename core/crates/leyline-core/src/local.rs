@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::binding::{Binding, CertificateIdentity, Credential, VaultItem, WorkspacePlace};
-use crate::model::{Id, LoginMethod};
+use crate::model::{Id, LoginMethod, SecretRef};
 
 /// The format of the stored state. A newer one is read-only.
 pub const LOCAL_STATE_FORMAT: &str = "leyline.local/1";
@@ -274,6 +274,42 @@ pub struct EmergencyRecord {
     /// auto does not use until a person chooses them again.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub needs_rechoice: BTreeSet<EmergencyAccount>,
+}
+
+impl EmergencyRecord {
+    /// Whether `item` is the secret of a remembered emergency account, on
+    /// any resource, whichever field of the entry or item it names. The
+    /// picker lists such an entry under emergency access, and a person who
+    /// chooses it gets the emergency path wherever they use it (ADR 0004:
+    /// the mark only adds limits).
+    #[must_use]
+    pub fn names_item(&self, item: &VaultItem) -> bool {
+        self.accounts.iter().any(|account| {
+            matches!(&account.credential, Some(Credential::Vault { item: other }) if same_entry(other, item))
+        })
+    }
+}
+
+/// The same KDBX entry or Vaultwarden item, whatever field.
+fn same_entry(a: &VaultItem, b: &VaultItem) -> bool {
+    match (a.reference(), b.reference()) {
+        (
+            SecretRef::Keepass {
+                database: da,
+                entry: ea,
+                ..
+            },
+            SecretRef::Keepass {
+                database: db,
+                entry: eb,
+                ..
+            },
+        ) => da == db && ea == eb,
+        (SecretRef::Vaultwarden { item: ia, .. }, SecretRef::Vaultwarden { item: ib, .. }) => {
+            ia == ib
+        }
+        _ => false,
+    }
 }
 
 /// Where a KDBX database alias points on this computer.

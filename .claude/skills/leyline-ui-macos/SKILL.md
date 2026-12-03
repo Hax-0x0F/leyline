@@ -45,7 +45,7 @@ design, check it on Apple's site and note the page and the date.
 - Draw the approval screen from the core's typed model. Show every field it marks as required, with every warning and error. If the shell cannot show a field or a model version, it cannot approve ([ADR 0010](../../../docs/adr/0010-qt-shell-for-kde.md), [ADR 0006](../../../docs/adr/0006-gateway-and-plans.md)).
 - Approvals and secrets are entered only in the native UI, never in the conversation. Never put a secret into a view that Claude can see.
 - All text comes from the shared EN and PL source. Write no strings directly in code.
-- Use the terms in [docs/glossary.md](../../../docs/glossary.md), and add a new one there first. A conversation with Claude is a thread (*wątek*), never a task, ticket, job or work. `scripts/check_glossary.py` checks the string catalogues.
+- Use the terms in the [glossary](../../../docs/glossary.md), and add a new one first on the page of its area under `docs/glossary/`. A conversation with Claude is a thread (*wątek*), never a task, ticket, job or work. `scripts/check_glossary.py` checks the string catalogues.
 - Check designs natively, in the running app or a SwiftUI or Xcode preview, with synthetic data from `schema/*/examples/` or `fixtures`. Do not make HTML mock-ups, and never use real workspaces, hosts or secrets.
 
 ## Before you finish

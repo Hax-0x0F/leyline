@@ -42,7 +42,7 @@ Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, 
 
 ## Glossary specifics
 
-A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, job or work in interface text. A task exists only in a tracker. New terms go in `docs/glossary.md` and `docs/glossary.yml` first. A term marked `undecided`: use the EN term, report it.
+A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, job or work in the UI. A task exists only in a tracker. Add new terms first to a `docs/glossary/` page and `docs/glossary.yml`. A term marked `undecided`: use the EN term, report it.
 
 ## MikroTik documentation
 

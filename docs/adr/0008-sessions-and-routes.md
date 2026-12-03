@@ -54,7 +54,7 @@ drawing (fonts, attributes, colours and a renderer fast enough for large
 windows), the cursor, selection, scrolling, input methods, accessibility and
 the PTY. The prototype's minimal view is about 490 lines, or about 800 with
 the PTY and the C wrapper, and the gaps that a view for real use must close are
-listed in [its README](../../prototypes/16-terminal/README.md#what-drawing-it-yourself-needs).
+listed in [its README](../../prototypes/16-terminal/docs/findings-by-area.md#what-drawing-it-yourself-needs).
 Leyline also feeds the parser off the main thread and in small pieces, sets the
 scrollback limit, keeps Kitty graphics media off, and never uses the library's
 paste helper for Insert or the account password.

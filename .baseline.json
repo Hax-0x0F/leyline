@@ -31,10 +31,10 @@
     "allow_polish": [
       "docs/glossary.md",
       "AGENTS.md",
-      ".claude/skills/leyline-ui-macos/SKILL.md"
+      ".claude/skills/leyline-ui-macos/SKILL.md",
+      "prototypes/16-terminal/README.md"
     ],
     "docs_ignore": [
-      "prototypes/16-terminal/README.md",
       "docs/adr/0004-secrets.md",
       "docs/adr/0006-gateway-and-plans.md",
       "docs/adr/0008-sessions-and-routes.md",

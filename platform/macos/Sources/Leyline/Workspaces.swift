@@ -87,7 +87,7 @@ final class WorkspaceStore {
     /// Called after a workspace opens or closes.
     var onChange: (() -> Void)?
 
-    private let defaults = UserDefaults.standard
+    private let defaults = LocalDefaults.store
     private let recentKey = "RecentWorkspaces"
     private let openKey = "OpenWorkspaces"
     static let maxRecent = 10

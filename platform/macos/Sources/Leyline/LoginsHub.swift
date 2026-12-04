@@ -67,6 +67,26 @@ enum TestRun {
     }
 }
 
+#endif
+
+/// Where the app keeps its local preferences: the standard user defaults.
+/// The Swift tests use their own suite, emptied when a run starts, so a
+/// test run never reads or writes the person's settings.
+enum LocalDefaults {
+    static let testSuite = "leyline.tests.local-defaults"
+
+    nonisolated(unsafe) static let store: UserDefaults = {
+        #if DEBUG
+        if TestRun.isActive, let suite = UserDefaults(suiteName: testSuite) {
+            suite.removePersistentDomain(forName: testSuite)
+            return suite
+        }
+        #endif
+        return .standard
+    }()
+}
+
+#if DEBUG
 /// A store in memory, for Debug launches with `--logins-state <file>`: the
 /// file holds a synthetic local state (`leyline.local/1`) for one location,
 /// so the login screens can be checked without the person's keychain. The
@@ -123,13 +143,13 @@ final class LoginsHub {
     static let bwProgramKey = "LeylineBwProgram"
 
     static var autoLockMinutes: UInt32 {
-        let stored = UserDefaults.standard.object(forKey: autoLockKey) as? Int
+        let stored = LocalDefaults.store.object(forKey: autoLockKey) as? Int
         return LoginRules.autoLockMinutes(stored)
     }
 
     static var helperPaths: HelperPaths {
         LoginRules.helperPaths(bundle: Bundle.main.bundleURL, support: SSHLocal.stateFolder.deletingLastPathComponent(),
-                               bwProgram: UserDefaults.standard.string(forKey: bwProgramKey))
+                               bwProgram: LocalDefaults.store.string(forKey: bwProgramKey))
     }
 
     static var askpassHelper: String { LoginRules.askpassHelper(bundle: Bundle.main.bundleURL) }
@@ -227,7 +247,7 @@ final class LoginsHub {
     /// at once. `set_auto_lock_minutes` never waits, so the main thread may
     /// call it.
     func setAutoLockMinutes(_ minutes: UInt32) {
-        UserDefaults.standard.set(Int(minutes), forKey: Self.autoLockKey)
+        LocalDefaults.store.set(Int(minutes), forKey: Self.autoLockKey)
         for logins in ready.values { try? logins.setAutoLockMinutes(minutes: minutes) }
         DebugBridge.log("logins auto lock minutes=\(minutes)")
     }
@@ -236,8 +256,8 @@ final class LoginsHub {
     /// preference, and every open workspace's logins use it for their next
     /// Vaultwarden unlock.
     func setBwProgram(_ program: String?) async {
-        if let program { UserDefaults.standard.set(program, forKey: Self.bwProgramKey) } else {
-            UserDefaults.standard.removeObject(forKey: Self.bwProgramKey)
+        if let program { LocalDefaults.store.set(program, forKey: Self.bwProgramKey) } else {
+            LocalDefaults.store.removeObject(forKey: Self.bwProgramKey)
         }
         for task in opened.values {
             if case let .success(logins) = await task.value { await offMain { logins.setBwProgram(program: program) } }

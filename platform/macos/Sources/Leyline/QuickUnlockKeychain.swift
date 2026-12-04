@@ -212,7 +212,7 @@ enum QuickUnlockHub {
         }
         #endif
         return QuickUnlock(items: QuickUnlockKeychain(), biometrics: SystemBiometrics(),
-                           choices: DefaultsQuickUnlockChoices(), clock: ContinuousClockSeconds(),
+                           choices: DefaultsQuickUnlockChoices(defaults: LocalDefaults.store), clock: ContinuousClockSeconds(),
                            signed: BuildSigning.hasApplicationIdentifier)
     }()
 }

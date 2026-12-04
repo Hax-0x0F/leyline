@@ -48,11 +48,11 @@ enum SSHLocal {
     }
 
     static func lastUsedAccess(workspace: String, resource: String) -> String? {
-        UserDefaults.standard.string(forKey: lastUsedKey(workspace: workspace, resource: resource))
+        LocalDefaults.store.string(forKey: lastUsedKey(workspace: workspace, resource: resource))
     }
 
     static func setLastUsedAccess(_ access: String, workspace: String, resource: String) {
-        UserDefaults.standard.set(access, forKey: lastUsedKey(workspace: workspace, resource: resource))
+        LocalDefaults.store.set(access, forKey: lastUsedKey(workspace: workspace, resource: resource))
     }
 
     // MARK: Programs, off the main thread

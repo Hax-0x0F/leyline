@@ -195,7 +195,7 @@ final class SettingsModel {
 
     var minutesText = String(LoginsHub.autoLockMinutes)
     var minutesProblem: String?
-    var bwPath = UserDefaults.standard.string(forKey: LoginsHub.bwProgramKey) ?? ""
+    var bwPath = LocalDefaults.store.string(forKey: LoginsHub.bwProgramKey) ?? ""
     var program: Program = .unset
 
     // Quick unlock (ADR 0004, decided on 2026-12-03).
@@ -841,7 +841,7 @@ final class SettingsTabs: NSTabViewController {
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
         if let id = tabViewItem?.identifier as? String {
-            UserDefaults.standard.set(id, forKey: Self.paneKey)
+            LocalDefaults.store.set(id, forKey: Self.paneKey)
             view.window?.title = tabViewItem?.label ?? ""
         }
     }
@@ -882,7 +882,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: window)
         window.delegate = self
-        let last = UserDefaults.standard.string(forKey: SettingsTabs.paneKey).flatMap(SettingsPane.init) ?? .vaults
+        let last = LocalDefaults.store.string(forKey: SettingsTabs.paneKey).flatMap(SettingsPane.init) ?? .vaults
         select(last)
     }
 

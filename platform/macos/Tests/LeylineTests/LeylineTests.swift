@@ -730,6 +730,19 @@ extension NoteEditingTests {
         _ = tab.view
         #expect(tab.debugWarning.contains("conflicted copy"))
     }
+
+    /// Opening and closing a workspace keeps the lists of open and recent
+    /// workspaces in the tests' own suite, never in the person's settings.
+    @Test func aTestRunKeepsItsWorkspaceListsToItself() async throws {
+        let (dir, workspace, _) = try await openNote()
+        let path = workspace.url.standardizedFileURL.path
+        let own = try #require(UserDefaults(suiteName: LocalDefaults.testSuite))
+        #expect(LocalDefaults.store !== UserDefaults.standard)
+        #expect(own.stringArray(forKey: "RecentWorkspaces")?.contains(path) == true)
+        #expect(UserDefaults.standard.stringArray(forKey: "RecentWorkspaces")?.contains(path) != true)
+        #expect(UserDefaults.standard.stringArray(forKey: "OpenWorkspaces")?.contains(path) != true)
+        closeNote(dir, workspace)
+    }
 }
 
 /// The outcome of an SFTP session.

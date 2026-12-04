@@ -123,6 +123,12 @@ with a message, before any call to the Keychain, and
 or writes the person's login keychain, and the tests also run for an account
 that has no keychain, where a Keychain search never returns.
 
+The tests also keep their own local preferences. `LocalDefaults.store` is
+the standard user defaults in the app, and in a test run a suite of its own
+(`leyline.tests.local-defaults`), emptied when the run starts. The lists of
+open and recent workspaces, the last access entry and the Settings choices
+go there, so a test run never touches the person's settings.
+
 ### Settings
 
 **Leyline › Settings…** (⌘,) opens the standard settings window with two

@@ -37,6 +37,13 @@ $S quit
   **The channel only keeps checkouts apart; it is not access control:** any
   process of this user can post to it. The app answers in
   `.build/ui/bridge.log`, and `ui.sh` prints the lines.
+- **The bridge answers Leyline's own questions as a person would.**
+  `alert-press`, `alert-field`, `logins-picker`, `ssh-login` and `web-login`
+  confirm bindings and emergency access, type into a vault's unlock field,
+  choose logins and approve login windows, also one that Leyline filled from
+  a vault. Since any process of this user can post to the channel, any such
+  process can approve a login in a Debug build. Never unlock a real vault or
+  open a real workspace in the Debug app. A release build has none of this.
 - **The log holds names from the open workspace,** such as tab titles and
   Open Quickly queries. Git ignores it, and the app empties it each time it
   starts. Do not open a real workspace in the Debug app if that matters.

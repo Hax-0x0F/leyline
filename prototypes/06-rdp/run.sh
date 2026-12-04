@@ -35,7 +35,8 @@ profile="$(pwd)/helper/helper.sb"
 build() {
   mkdir -p "$build_dir"
   # shellcheck disable=SC2046 # pkg-config prints separate flags
-  cc -O1 -Wall -o "$server" server/synth-server.c \
+  # -Wno-deprecated-declarations: WinPR's own headers use its deprecated types.
+  cc -O1 -Wall -Wno-deprecated-declarations -o "$server" server/synth-server.c server/channels.c \
     $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3)
   (cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo build --quiet --release --locked)
   swift build --quiet -c release --scratch-path "$build_dir/swiftpm"

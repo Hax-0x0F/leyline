@@ -11,7 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-const PACKAGES: &str = "freerdp3 winpr3";
+const PACKAGES: &str = "freerdp3 freerdp-client3 winpr3";
 
 fn pkg_config(flag: &str) -> Vec<String> {
     let out = Command::new("pkg-config")
@@ -64,12 +64,114 @@ const VALUES: &[(&str, &str)] = &[
         "OFF_INSTANCE_RETRY_DIALOG",
         "offsetof(freerdp, RetryDialog)",
     ),
+    (
+        "OFF_INSTANCE_LOAD_CHANNELS",
+        "offsetof(freerdp, LoadChannels)",
+    ),
     ("SIZEOF_INSTANCE", "sizeof(freerdp)"),
     // struct rdp_context
     ("OFF_CONTEXT_GDI", "offsetof(rdpContext, gdi)"),
     ("OFF_CONTEXT_INPUT", "offsetof(rdpContext, input)"),
     ("OFF_CONTEXT_UPDATE", "offsetof(rdpContext, update)"),
     ("OFF_CONTEXT_SETTINGS", "offsetof(rdpContext, settings)"),
+    ("OFF_CONTEXT_PUBSUB", "offsetof(rdpContext, pubSub)"),
+    ("OFF_CONTEXT_CHANNELS", "offsetof(rdpContext, channels)"),
+    // channel events
+    (
+        "OFF_CHANNEL_EVENT_NAME",
+        "offsetof(ChannelConnectedEventArgs, name)",
+    ),
+    (
+        "OFF_CHANNEL_EVENT_INTERFACE",
+        "offsetof(ChannelConnectedEventArgs, pInterface)",
+    ),
+    (
+        "OFF_CHANNEL_DISCONNECTED_NAME",
+        "offsetof(ChannelDisconnectedEventArgs, name)",
+    ),
+    // clipboard: sizes and offsets that ffi.rs checks against its structs
+    (
+        "SIZEOF_CLIPRDR_CLIENT_CONTEXT",
+        "sizeof(CliprdrClientContext)",
+    ),
+    (
+        "OFF_CLIPRDR_SERVER_FILE_CONTENTS_RESPONSE",
+        "offsetof(CliprdrClientContext, ServerFileContentsResponse)",
+    ),
+    (
+        "OFF_CLIPRDR_RDPCONTEXT",
+        "offsetof(CliprdrClientContext, rdpcontext)",
+    ),
+    ("SIZEOF_CLIPRDR_HEADER", "sizeof(CLIPRDR_HEADER)"),
+    (
+        "SIZEOF_CLIPRDR_CAPABILITIES",
+        "sizeof(CLIPRDR_CAPABILITIES)",
+    ),
+    (
+        "SIZEOF_CLIPRDR_GENERAL_CAPABILITY_SET",
+        "sizeof(CLIPRDR_GENERAL_CAPABILITY_SET)",
+    ),
+    ("SIZEOF_CLIPRDR_FORMAT", "sizeof(CLIPRDR_FORMAT)"),
+    ("SIZEOF_CLIPRDR_FORMAT_LIST", "sizeof(CLIPRDR_FORMAT_LIST)"),
+    (
+        "SIZEOF_CLIPRDR_FORMAT_DATA_REQUEST",
+        "sizeof(CLIPRDR_FORMAT_DATA_REQUEST)",
+    ),
+    (
+        "SIZEOF_CLIPRDR_FORMAT_DATA_RESPONSE",
+        "sizeof(CLIPRDR_FORMAT_DATA_RESPONSE)",
+    ),
+    (
+        "SIZEOF_CLIPRDR_FILE_CONTENTS_REQUEST",
+        "sizeof(CLIPRDR_FILE_CONTENTS_REQUEST)",
+    ),
+    (
+        "OFF_CLIPRDR_FILE_CONTENTS_REQUEST_CLIP_DATA_ID",
+        "offsetof(CLIPRDR_FILE_CONTENTS_REQUEST, clipDataId)",
+    ),
+    (
+        "SIZEOF_CLIPRDR_FILE_CONTENTS_RESPONSE",
+        "sizeof(CLIPRDR_FILE_CONTENTS_RESPONSE)",
+    ),
+    ("CB_RESPONSE_OK", "CB_RESPONSE_OK"),
+    ("CB_RESPONSE_FAIL", "CB_RESPONSE_FAIL"),
+    ("CB_CAPSTYPE_GENERAL", "CB_CAPSTYPE_GENERAL"),
+    ("CB_CAPSTYPE_GENERAL_LEN", "CB_CAPSTYPE_GENERAL_LEN"),
+    ("CB_CAPS_VERSION_2", "CB_CAPS_VERSION_2"),
+    ("CB_USE_LONG_FORMAT_NAMES", "CB_USE_LONG_FORMAT_NAMES"),
+    ("CB_STREAM_FILECLIP_ENABLED", "CB_STREAM_FILECLIP_ENABLED"),
+    ("CB_FILECLIP_NO_FILE_PATHS", "CB_FILECLIP_NO_FILE_PATHS"),
+    (
+        "CB_HUGE_FILE_SUPPORT_ENABLED",
+        "CB_HUGE_FILE_SUPPORT_ENABLED",
+    ),
+    ("FILECONTENTS_SIZE", "FILECONTENTS_SIZE"),
+    ("FILECONTENTS_RANGE", "FILECONTENTS_RANGE"),
+    // display control, drives
+    (
+        "OFF_DISP_SEND_MONITOR_LAYOUT",
+        "offsetof(DispClientContext, SendMonitorLayout)",
+    ),
+    (
+        "SIZEOF_DISPLAY_CONTROL_MONITOR_LAYOUT",
+        "sizeof(DISPLAY_CONTROL_MONITOR_LAYOUT)",
+    ),
+    (
+        "DISPLAY_CONTROL_MONITOR_PRIMARY",
+        "DISPLAY_CONTROL_MONITOR_PRIMARY",
+    ),
+    (
+        "OFF_RDPDR_REGISTER_DEVICE",
+        "offsetof(RdpdrClientContext, RdpdrRegisterDevice)",
+    ),
+    (
+        "OFF_RDPDR_UNREGISTER_DEVICE",
+        "offsetof(RdpdrClientContext, RdpdrUnregisterDevice)",
+    ),
+    ("RDPDR_DTYP_FILESYSTEM", "RDPDR_DTYP_FILESYSTEM"),
+    // channel add-ins
+    ("ADDIN_CHANNEL_STATIC", "FREERDP_ADDIN_CHANNEL_STATIC"),
+    ("ADDIN_CHANNEL_ENTRYEX", "FREERDP_ADDIN_CHANNEL_ENTRYEX"),
     // struct rdp_gdi
     ("OFF_GDI_WIDTH", "offsetof(rdpGdi, width)"),
     ("OFF_GDI_HEIGHT", "offsetof(rdpGdi, height)"),
@@ -81,6 +183,22 @@ const VALUES: &[(&str, &str)] = &[
     (
         "OFF_UPDATE_DESKTOP_RESIZE",
         "offsetof(rdpUpdate, DesktopResize)",
+    ),
+    (
+        "OFF_UPDATE_SAVE_SESSION_INFO",
+        "offsetof(rdpUpdate, SaveSessionInfo)",
+    ),
+    (
+        "INFO_TYPE_LOGON_EXTENDED_INF",
+        "INFO_TYPE_LOGON_EXTENDED_INF",
+    ),
+    (
+        "OFF_LOGON_INFO_EX_HAVE_COOKIE",
+        "offsetof(logon_info_ex, haveCookie)",
+    ),
+    (
+        "OFF_LOGON_INFO_EX_LOGON_ID",
+        "offsetof(logon_info_ex, LogonId)",
     ),
     (
         "OFF_UPDATE_SURFACE_FRAME_MARKER",
@@ -146,6 +264,54 @@ const VALUES: &[(&str, &str)] = &[
     ),
     ("KEY_AUTHENTICATION_ONLY", "FreeRDP_AuthenticationOnly"),
     ("KEY_NTLM_SAM_FILE", "FreeRDP_NtlmSamFile"),
+    (
+        "KEY_SUPPORT_DYNAMIC_CHANNELS",
+        "FreeRDP_SupportDynamicChannels",
+    ),
+    (
+        "KEY_SUPPORT_DISPLAY_CONTROL",
+        "FreeRDP_SupportDisplayControl",
+    ),
+    (
+        "KEY_DYNAMIC_RESOLUTION_UPDATE",
+        "FreeRDP_DynamicResolutionUpdate",
+    ),
+    ("KEY_GFX_H264", "FreeRDP_GfxH264"),
+    ("KEY_GFX_AVC444", "FreeRDP_GfxAVC444"),
+    ("KEY_GFX_AVC444V2", "FreeRDP_GfxAVC444v2"),
+    ("KEY_GFX_PROGRESSIVE", "FreeRDP_GfxProgressive"),
+    ("KEY_GFX_PROGRESSIVE_V2", "FreeRDP_GfxProgressiveV2"),
+    ("KEY_GFX_PLANAR", "FreeRDP_GfxPlanar"),
+    ("KEY_REMOTE_FX_CODEC", "FreeRDP_RemoteFxCodec"),
+    ("KEY_NS_CODEC", "FreeRDP_NSCodec"),
+    ("KEY_KEYBOARD_LAYOUT", "FreeRDP_KeyboardLayout"),
+    (
+        "KEY_SYNCHRONOUS_STATIC_CHANNELS",
+        "FreeRDP_SynchronousStaticChannels",
+    ),
+    (
+        "KEY_SYNCHRONOUS_DYNAMIC_CHANNELS",
+        "FreeRDP_SynchronousDynamicChannels",
+    ),
+    ("KEY_REDIRECT_DRIVES", "FreeRDP_RedirectDrives"),
+    ("KEY_REDIRECT_HOME_DRIVE", "FreeRDP_RedirectHomeDrive"),
+    ("KEY_REDIRECT_PRINTERS", "FreeRDP_RedirectPrinters"),
+    ("KEY_REDIRECT_SMART_CARDS", "FreeRDP_RedirectSmartCards"),
+    ("KEY_REDIRECT_SERIAL_PORTS", "FreeRDP_RedirectSerialPorts"),
+    (
+        "KEY_REDIRECT_PARALLEL_PORTS",
+        "FreeRDP_RedirectParallelPorts",
+    ),
+    ("KEY_REDIRECT_WEBAUTHN", "FreeRDP_RedirectWebAuthN"),
+    ("KEY_MULTI_TOUCH_INPUT", "FreeRDP_MultiTouchInput"),
+    ("KEY_DESKTOP_SCALE_FACTOR", "FreeRDP_DesktopScaleFactor"),
+    ("KEY_DEVICE_SCALE_FACTOR", "FreeRDP_DeviceScaleFactor"),
+    ("KEY_SUPPORT_HEARTBEAT_PDU", "FreeRDP_SupportHeartbeatPdu"),
+    (
+        "KEY_SUPPORT_MULTITRANSPORT",
+        "FreeRDP_SupportMultitransport",
+    ),
+    ("KEY_NETWORK_AUTO_DETECT", "FreeRDP_NetworkAutoDetect"),
     // pixel format, digests, waits, input flags
     ("PIXEL_FORMAT_BGRA32", "PIXEL_FORMAT_BGRA32"),
     ("WINPR_MD_SHA256", "WINPR_MD_SHA256"),
@@ -154,6 +320,7 @@ const VALUES: &[(&str, &str)] = &[
     ("PTR_FLAGS_DOWN", "PTR_FLAGS_DOWN"),
     ("PTR_FLAGS_BUTTON1", "PTR_FLAGS_BUTTON1"),
     ("KBD_FLAGS_RELEASE", "KBD_FLAGS_RELEASE"),
+    ("KBDEXT", "KBDEXT"),
     // errors
     ("ERR_LOGON_FAILURE", "FREERDP_ERROR_CONNECT_LOGON_FAILURE"),
     ("ERR_WRONG_PASSWORD", "FREERDP_ERROR_CONNECT_WRONG_PASSWORD"),
@@ -225,6 +392,9 @@ fn main() {
          #include <freerdp/gdi/gdi.h>\n#include <freerdp/update.h>\n\
          #include <freerdp/transport_io.h>\n#include <freerdp/error.h>\n\
          #include <freerdp/input.h>\n#include <freerdp/version.h>\n#include <winpr/crypto.h>\n#include <winpr/synch.h>\n\
+         #include <freerdp/event.h>\n#include <freerdp/session.h>\n#include <freerdp/scancode.h>\n\
+         #include <freerdp/client/cliprdr.h>\n#include <freerdp/client/disp.h>\n\
+         #include <freerdp/client/rdpdr.h>\n#include <freerdp/channels/disp.h>\n\
          int main(void) {\n",
     );
     for (name, expr) in VALUES {

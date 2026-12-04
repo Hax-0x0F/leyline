@@ -39,10 +39,26 @@
 ;; HOME. Nothing else is writable.
 (allow file-read* file-write* (subpath "@DIR@"))
 
+;; One shared folder, only while the helper holds a Seatbelt extension for
+;; it. The app issues the extension for the folder that a person shared;
+;; the helper consumes it after sandbox_init, and the redirection switch
+;; releases it. From then on the kernel refuses every new open under the
+;; folder, whatever FreeRDP tries. Clipboard files need no rule: the app
+;; passes a descriptor for each one (fdpass.rs).
+(allow file-read* file-write* (extension "leyline.prototype6.drive"))
+
 ;; No network at all: the app connects and passes the socket. Seatbelt can
 ;; only name localhost or * as a remote host, so it could not limit the
 ;; helper to one server.
 (deny network*)
+
+;; H.264 (AVC420 and AVC444) through VideoToolbox. Without the decoder
+;; service, VTDecompressionSessionCreate fails with -12906 (no decoder) and
+;; every H.264 frame is dropped. trustd.agent was needed too: with only the
+;; decoder service the session still fails; why VideoToolbox asks trustd is
+;; not established. Found by allowing groups of names in turn against the
+;; synthetic server; all other Mach names stay denied.
+(allow mach-lookup (global-name "com.apple.coremedia.videodecoder" "com.apple.trustd.agent"))
 
 ;; IOSurfaces for the picture.
 (allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))

@@ -6,16 +6,29 @@
 //! `--socket-fd` (default 4) a connected TCP socket to the server. The
 //! password never comes through arguments or the environment.
 //!
+//! With `--fd-socket`, a UNIX socket from the app carries descriptors: files
+//! for the clipboard and, with `--arc`, a new TCP socket for a
+//! reconnection (`fdpass.rs`). `--drive-token-fd` holds the Seatbelt
+//! extension for the shared folder until end of file (`channels.rs`).
+//!
 //! ```text
 //! rdp-helper --host H --port P --user U [--domain D]
 //!            (--fingerprint SHA256 | --first-use)
 //!            --config-dir DIR [--sandbox PROFILE] [--size WxH] [--to-app]
+//!            [--gfx none|auto|raw|avc420|avc444|progressive|rfx] [--disp]
+//!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
+//!            [--clipboard] [--drive PATH --drive-token-fd N]
+//!            [--fd-socket N] [--arc [--arc-password]]
 //! rdp-helper --sandbox-selftest --sandbox PROFILE --config-dir DIR
 //!            --home H --other FILE --other-port P [--socket-fd N]
 //! rdp-helper --version
 //! ```
+mod b64;
+mod channels;
+mod clip;
 mod errors;
 mod event;
+mod fdpass;
 mod ffi;
 mod identity;
 mod sandbox;
@@ -39,7 +52,8 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" => flags.push(a),
+            "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
+            | "--disp" | "--hardware-gdi" | "--arc" | "--arc-password" => flags.push(a),
             k if k.starts_with("--") => {
                 let v = it
                     .next()
@@ -131,6 +145,23 @@ fn main() {
         Some((d, u)) => (Some(d.to_string()), u.to_string()),
         None => (get("--domain"), user),
     };
+    // The shared folder's Seatbelt extension, read after the sandbox.
+    let drive = match get("--drive") {
+        None => None,
+        Some(path) => {
+            let fdn = fd("--drive-token-fd", 6);
+            let token = secret::Secret::read_fd(fdn).unwrap_or_else(|e| usage(&e));
+            Some((path, token.to_cstring()))
+        }
+    };
+    let gfx = get("--gfx").unwrap_or_else(|| "none".into());
+    let plan = channels::Plan {
+        clipboard: has("--clipboard"),
+        drive,
+        gfx: gfx != "none",
+        disp: has("--disp"),
+        fd_sock: get("--fd-socket").map(|s| s.parse().unwrap_or_else(|_| usage("--fd-socket"))),
+    };
     let opts = session::Options {
         host: need("--host"),
         port: need("--port")
@@ -144,6 +175,17 @@ fn main() {
         width: w,
         height: h,
         to_app: has("--to-app"),
+        fd_sock: plan.fd_sock,
+        plan,
+        gfx,
+        software_gdi: !has("--hardware-gdi"),
+        keyboard_layout: get("--keyboard-layout").map(|s| {
+            u32::from_str_radix(s.trim_start_matches("0x"), 16)
+                .unwrap_or_else(|_| usage("--keyboard-layout: hex"))
+        }),
+        arc: has("--arc"),
+        arc_password: has("--arc-password"),
+        scale: get("--scale").map_or(100, |s| s.parse().unwrap_or_else(|_| usage("--scale"))),
     };
     std::process::exit(session::run(opts, password_fd));
 }

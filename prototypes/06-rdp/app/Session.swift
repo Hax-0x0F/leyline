@@ -68,14 +68,22 @@ final class Server: @unchecked Sendable {
     let process = Process()
     let log: String
     let port: UInt16
+    /// Where the server writes what it received (clipboard files, drive copies).
+    let inbox: String
+    private let input = Pipe()
 
-    init(lab: Lab, mode: String, fps: Int = 30, name: String) throws {
+    init(lab: Lab, mode: String, fps: Int = 30, name: String, codec: String = "none",
+         arc: Bool = false) throws {
         log = "\(lab.work)/server-\(name).jsonl"
+        inbox = "\(lab.work)/inbox-\(name)"
+        try FileManager.default.createDirectory(atPath: inbox, withIntermediateDirectories: true)
         process.executableURL = URL(fileURLWithPath: lab.server)
         process.arguments = ["--cert", lab.cert, "--key", lab.key, "--sam", lab.sam,
-                             "--log", log, "--mode", mode, "--fps", String(fps)]
+                             "--log", log, "--mode", mode, "--fps", String(fps),
+                             "--codec", codec, "--inbox", inbox] + (arc ? ["--arc"] : [])
         process.environment = ["WLOG_LEVEL": "ERROR", "HOME": lab.work]
         process.standardError = FileHandle(forWritingAtPath: "/dev/null")
+        process.standardInput = input
         try process.run()
         var p: UInt16 = 0
         let end = now() + 5
@@ -101,6 +109,26 @@ final class Server: @unchecked Sendable {
     func count(_ name: String) -> Int { events.filter { $0["event"] as? String == name }.count }
     var connections: Int { count("accept") }
     var logons: Int { count("logon") }
+
+    /// A command on the server's standard input (see server/channels.c).
+    func send(_ command: String) {
+        input.fileHandleForWriting.write(Data((command + "\n").utf8))
+    }
+
+    func all(_ name: String) -> [[String: Any]] { events.filter { $0["event"] as? String == name } }
+    func last(_ name: String) -> [String: Any]? { all(name).last }
+
+    /// Waits until an event named `name` appears after `after` of them.
+    @discardableResult
+    func wait(_ name: String, after: Int = 0, timeout: Double = 10) -> [String: Any]? {
+        let end = now() + timeout
+        while now() < end {
+            let a = all(name)
+            if a.count > after { return a[after] }
+            usleep(20_000)
+        }
+        return nil
+    }
 
     func stop() {
         process.terminate()

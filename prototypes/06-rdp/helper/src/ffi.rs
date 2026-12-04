@@ -133,7 +133,233 @@ unsafe extern "C" {
         flags: u16,
         code: u16,
     ) -> BOOL;
+    pub fn freerdp_input_send_keyboard_event_ex(
+        input: *mut c_void,
+        down: BOOL,
+        repeat: BOOL,
+        rdp_scancode: u32,
+    ) -> BOOL;
+
+    pub fn freerdp_reconnect(instance: *mut Instance) -> BOOL;
+    pub fn freerdp_settings_get_bool(settings: *const Settings, id: u32) -> BOOL;
+
+    pub fn freerdp_channels_client_load_ex(
+        channels: *mut c_void,
+        settings: *mut Settings,
+        entry: *const c_void,
+        data: *mut c_void,
+    ) -> c_int;
+    pub fn freerdp_register_addin_provider(provider: AddinProvider, flags: DWORD) -> c_int;
+    pub fn freerdp_device_new(kind: u32, count: usize, args: *const *const c_char) -> *mut c_void;
+    pub fn freerdp_device_free(device: *mut c_void);
+    pub fn gdi_graphics_pipeline_init(gdi: *mut c_void, gfx: *mut c_void) -> BOOL;
+    pub fn gdi_graphics_pipeline_uninit(gdi: *mut c_void, gfx: *mut c_void);
 }
+
+/// `FREERDP_LOAD_CHANNEL_ADDIN_ENTRY_FN`.
+pub type AddinProvider = unsafe extern "C" fn(
+    name: *const c_char,
+    subsystem: *const c_char,
+    kind: *const c_char,
+    flags: DWORD,
+) -> *const c_void;
+
+#[link(name = "freerdp-client3")]
+unsafe extern "C" {
+    /// The table of channels built into libfreerdp-client3.
+    pub fn freerdp_channels_load_static_addin_entry(
+        name: *const c_char,
+        subsystem: *const c_char,
+        kind: *const c_char,
+        flags: DWORD,
+    ) -> *const c_void;
+    pub fn freerdp_load_channel_addin_entry(
+        name: *const c_char,
+        subsystem: *const c_char,
+        kind: *const c_char,
+        flags: DWORD,
+    ) -> *const c_void;
+    pub fn freerdp_client_add_dynamic_channel(
+        settings: *mut Settings,
+        count: usize,
+        params: *const *const c_char,
+    ) -> BOOL;
+}
+
+/// `ChannelConnected` and `ChannelDisconnected` handlers:
+/// `void (*)(void* context, const wEventArgs* e)`.
+pub type PubSubHandler = unsafe extern "C" fn(context: *mut c_void, e: *const c_void);
+
+// ---- clipboard (cliprdr) PDUs, as in <freerdp/channels/cliprdr.h> ----------
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct CliprdrHeader {
+    pub msg_type: u16,
+    pub msg_flags: u16,
+    pub data_len: u32,
+}
+
+#[repr(C)]
+pub struct CliprdrCapabilitySet {
+    pub kind: u16,
+    pub length: u16,
+}
+
+#[repr(C)]
+pub struct CliprdrGeneralCapabilitySet {
+    pub kind: u16,
+    pub length: u16,
+    pub version: u32,
+    pub general_flags: u32,
+}
+
+#[repr(C)]
+pub struct CliprdrCapabilities {
+    pub common: CliprdrHeader,
+    pub count: u32,
+    pub sets: *mut CliprdrCapabilitySet,
+}
+
+#[repr(C)]
+pub struct CliprdrFormat {
+    pub id: u32,
+    pub name: *mut c_char,
+}
+
+#[repr(C)]
+pub struct CliprdrFormatList {
+    pub common: CliprdrHeader,
+    pub count: u32,
+    pub formats: *mut CliprdrFormat,
+}
+
+/// Monitor ready, format list response, lock and unlock all start with
+/// the header; only the header is read.
+#[repr(C)]
+pub struct CliprdrHeaderOnly {
+    pub common: CliprdrHeader,
+}
+
+#[repr(C)]
+pub struct CliprdrFormatDataRequest {
+    pub common: CliprdrHeader,
+    pub format: u32,
+}
+
+#[repr(C)]
+pub struct CliprdrFormatDataResponse {
+    pub common: CliprdrHeader,
+    pub data: *const u8,
+}
+
+#[repr(C)]
+pub struct CliprdrFileContentsRequest {
+    pub common: CliprdrHeader,
+    pub stream_id: u32,
+    pub list_index: u32,
+    pub flags: u32,
+    pub position_low: u32,
+    pub position_high: u32,
+    pub cb_requested: u32,
+    pub have_clip_data_id: BOOL,
+    pub clip_data_id: u32,
+}
+
+#[repr(C)]
+pub struct CliprdrFileContentsResponse {
+    pub common: CliprdrHeader,
+    pub stream_id: u32,
+    pub cb_requested: u32,
+    pub data: *const u8,
+}
+
+pub type CliprdrCb<T> = Option<unsafe extern "C" fn(*mut CliprdrClientContext, *const T) -> u32>;
+
+/// `CliprdrClientContext`. "Client*" functions send to the server; the
+/// helper sets the "Server*" ones, which receive.
+#[repr(C)]
+#[allow(non_snake_case)]
+pub struct CliprdrClientContext {
+    pub handle: *mut c_void,
+    pub custom: *mut c_void,
+    pub ServerCapabilities: CliprdrCb<CliprdrCapabilities>,
+    pub ClientCapabilities: CliprdrCb<CliprdrCapabilities>,
+    pub MonitorReady: CliprdrCb<CliprdrHeaderOnly>,
+    pub TempDirectory: CliprdrCb<c_void>,
+    pub ClientFormatList: CliprdrCb<CliprdrFormatList>,
+    pub ServerFormatList: CliprdrCb<CliprdrFormatList>,
+    pub ClientFormatListResponse: CliprdrCb<CliprdrHeaderOnly>,
+    pub ServerFormatListResponse: CliprdrCb<CliprdrHeaderOnly>,
+    pub ClientLockClipboardData: CliprdrCb<c_void>,
+    pub ServerLockClipboardData: CliprdrCb<c_void>,
+    pub ClientUnlockClipboardData: CliprdrCb<c_void>,
+    pub ServerUnlockClipboardData: CliprdrCb<c_void>,
+    pub ClientFormatDataRequest: CliprdrCb<CliprdrFormatDataRequest>,
+    pub ServerFormatDataRequest: CliprdrCb<CliprdrFormatDataRequest>,
+    pub ClientFormatDataResponse: CliprdrCb<CliprdrFormatDataResponse>,
+    pub ServerFormatDataResponse: CliprdrCb<CliprdrFormatDataResponse>,
+    pub ClientFileContentsRequest: CliprdrCb<CliprdrFileContentsRequest>,
+    pub ServerFileContentsRequest: CliprdrCb<CliprdrFileContentsRequest>,
+    pub ClientFileContentsResponse: CliprdrCb<CliprdrFileContentsResponse>,
+    pub ServerFileContentsResponse: CliprdrCb<CliprdrFileContentsResponse>,
+    pub last_requested_format_id: u32,
+    pub rdpcontext: *mut c_void,
+}
+
+/// `DISPLAY_CONTROL_MONITOR_LAYOUT`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct MonitorLayout {
+    pub flags: u32,
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub physical_width: u32,
+    pub physical_height: u32,
+    pub orientation: u32,
+    pub desktop_scale: u32,
+    pub device_scale: u32,
+}
+
+pub type DispSendMonitorLayout =
+    unsafe extern "C" fn(context: *mut c_void, count: u32, monitors: *mut MonitorLayout) -> u32;
+pub type RdpdrRegisterDevice =
+    unsafe extern "C" fn(context: *mut c_void, device: *const c_void, id: *mut u32) -> u32;
+pub type RdpdrUnregisterDevice =
+    unsafe extern "C" fn(context: *mut c_void, count: usize, ids: *const u32) -> u32;
+
+// The structs above must match the installed headers; build.rs read these.
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(size_of::<CliprdrClientContext>() == SIZEOF_CLIPRDR_CLIENT_CONTEXT as usize);
+    assert!(
+        offset_of!(CliprdrClientContext, ServerFileContentsResponse)
+            == OFF_CLIPRDR_SERVER_FILE_CONTENTS_RESPONSE as usize
+    );
+    assert!(offset_of!(CliprdrClientContext, rdpcontext) == OFF_CLIPRDR_RDPCONTEXT as usize);
+    assert!(size_of::<CliprdrHeader>() == SIZEOF_CLIPRDR_HEADER as usize);
+    assert!(size_of::<CliprdrCapabilities>() == SIZEOF_CLIPRDR_CAPABILITIES as usize);
+    assert!(
+        size_of::<CliprdrGeneralCapabilitySet>() == SIZEOF_CLIPRDR_GENERAL_CAPABILITY_SET as usize
+    );
+    assert!(size_of::<CliprdrFormat>() == SIZEOF_CLIPRDR_FORMAT as usize);
+    assert!(size_of::<CliprdrFormatList>() == SIZEOF_CLIPRDR_FORMAT_LIST as usize);
+    assert!(size_of::<CliprdrFormatDataRequest>() == SIZEOF_CLIPRDR_FORMAT_DATA_REQUEST as usize);
+    assert!(size_of::<CliprdrFormatDataResponse>() == SIZEOF_CLIPRDR_FORMAT_DATA_RESPONSE as usize);
+    assert!(
+        size_of::<CliprdrFileContentsRequest>() == SIZEOF_CLIPRDR_FILE_CONTENTS_REQUEST as usize
+    );
+    assert!(
+        offset_of!(CliprdrFileContentsRequest, clip_data_id)
+            == OFF_CLIPRDR_FILE_CONTENTS_REQUEST_CLIP_DATA_ID as usize
+    );
+    assert!(
+        size_of::<CliprdrFileContentsResponse>() == SIZEOF_CLIPRDR_FILE_CONTENTS_RESPONSE as usize
+    );
+    assert!(size_of::<MonitorLayout>() == SIZEOF_DISPLAY_CONTROL_MONITOR_LAYOUT as usize);
+};
 
 #[link(name = "winpr3")]
 unsafe extern "C" {
@@ -151,6 +377,8 @@ unsafe extern "C" {
     ) -> HANDLE;
     pub fn SetEvent(event: HANDLE) -> BOOL;
     pub fn ResetEvent(event: HANDLE) -> BOOL;
+    /// Variadic: the handler follows the name.
+    pub fn PubSub_Subscribe(pubsub: *mut c_void, name: *const c_char, ...) -> c_int;
     pub fn winpr_Digest(
         md: c_int,
         input: *const u8,
@@ -162,6 +390,13 @@ unsafe extern "C" {
 
 unsafe extern "C" {
     pub fn free(p: *mut c_void);
+}
+
+// Seatbelt extensions, from libsystem_sandbox. Not in the SDK's headers: an
+// undocumented API that the App Sandbox uses for files a person chose.
+unsafe extern "C" {
+    pub fn sandbox_extension_consume(token: *const c_char) -> i64;
+    pub fn sandbox_extension_release(handle: i64) -> c_int;
 }
 
 /// Reads a pointer-sized field at a byte offset of an opaque struct.

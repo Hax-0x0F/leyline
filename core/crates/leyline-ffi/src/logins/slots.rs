@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use leyline_core::model::{Id, LoginMethod, SecretRef};
 use leyline_core::{LocalState, MethodMapping, SlotChange, SlotLogin, SlotProblem, VaultItem};
 
-use super::{Logins, Pending, ShownText, State, parse_vault, shown};
+use super::{Logins, ShownText, State, parse_vault, shown};
 
 /// A method that the shell can set up in a slot. Certificates and tickets
 /// stay off until their tests pass (ADR 0004).
@@ -410,9 +410,10 @@ impl State {
                 message: e.to_string(),
             });
         }
-        self.pending.retain(|_, pending| match pending {
-            Pending::Binding(binding) => binding.slot.as_deref() != Some(name),
-            _ => true,
+        self.pending.retain(|_, pending| {
+            pending
+                .binding()
+                .is_none_or(|binding| binding.slot.as_deref() != Some(name))
         });
         Ok(saved(change))
     }

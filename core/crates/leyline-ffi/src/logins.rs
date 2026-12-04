@@ -286,7 +286,9 @@ pub enum LoginStep {
         summary: BindingSummary,
     },
     /// A person confirms a connection with emergency access; then call
-    /// `confirm_emergency_connection(token)`.
+    /// `confirm_emergency_connection(token)`, which returns the next step.
+    /// On the first use the same screen shows `binding`, which that click
+    /// also confirms: there is no separate `Confirm` (issue #5).
     ConfirmEmergency {
         /// For `confirm_emergency_connection`.
         token: u64,
@@ -296,6 +298,9 @@ pub enum LoginStep {
         account: ShownText,
         /// The access entry.
         access: String,
+        /// The binding the same click confirms, when this use is not bound
+        /// yet.
+        binding: Option<BindingSummary>,
     },
     /// The vault must be unlocked first.
     Unlock {
@@ -782,7 +787,12 @@ struct Ask {
 
 enum Pending {
     Binding(Box<Binding>),
-    Emergency(Ask),
+    /// The emergency screen, for this ask only; with the binding that the
+    /// same click confirms, on the first use.
+    Emergency {
+        ask: Ask,
+        binding: Option<Box<Binding>>,
+    },
     /// One attempt; `web` for a web access entry, whose password goes only
     /// through `fill_web`, never to the askpass helper. `auto` when no
     /// person chose the login (connect, try again): such a web attempt
@@ -803,6 +813,31 @@ enum Pending {
         ticket: Box<AttemptTicket>,
         handoff: AskpassHandoff,
     },
+}
+
+impl Pending {
+    /// The binding a click on this step would confirm.
+    fn binding(&self) -> Option<&Binding> {
+        match self {
+            Self::Binding(binding) => Some(binding),
+            Self::Emergency { binding, .. } => binding.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// What a confirmation screen shows of `binding`.
+fn binding_summary(binding: &Binding, account: MetadataText) -> BindingSummary {
+    BindingSummary {
+        access: binding.access.clone(),
+        address: binding.address.clone(),
+        port: binding.port,
+        account: account.into(),
+        method: method_text(binding.method),
+        credential: credential_text(&binding.credential),
+        unverified_target: binding.identity == TargetIdentity::NotVerifiable,
+        emergency: binding.emergency,
+    }
 }
 
 struct Agent(BTreeSet<String>);
@@ -1063,26 +1098,26 @@ impl State {
             Next::Confirm {
                 binding, account, ..
             } => {
-                let summary = BindingSummary {
-                    access: binding.access.clone(),
-                    address: binding.address.clone(),
-                    port: binding.port,
-                    account: account.into(),
-                    method: method_text(binding.method),
-                    credential: credential_text(&binding.credential),
-                    unverified_target: binding.identity == TargetIdentity::NotVerifiable,
-                    emergency: binding.emergency,
-                };
+                let summary = binding_summary(&binding, account);
                 let token = self.token(Pending::Binding(Box::new(binding)));
                 LoginStep::Confirm { token, summary }
             }
-            Next::ConfirmEmergency { screen, .. } => {
-                let token = self.token(Pending::Emergency(ask.clone()));
+            Next::ConfirmEmergency {
+                screen, binding, ..
+            } => {
+                let summary = binding
+                    .as_ref()
+                    .map(|b| binding_summary(b, screen.account.clone()));
+                let token = self.token(Pending::Emergency {
+                    ask: ask.clone(),
+                    binding: binding.map(Box::new),
+                });
                 LoginStep::ConfirmEmergency {
                     token,
                     target: screen.target,
                     account: screen.account.into(),
                     access: screen.access,
+                    binding: summary,
                 }
             }
             Next::Unlock { vault } => LoginStep::Unlock {
@@ -1203,12 +1238,12 @@ impl State {
         };
         vaults.lock(&item_vault);
         vaults.set_known(known_vaults(&self.opened.local));
-        self.pending.retain(|_, pending| match pending {
-            Pending::Binding(binding) => match &binding.credential {
+        self.pending.retain(|_, pending| match pending.binding() {
+            Some(binding) => match &binding.credential {
                 Credential::Vault { item } => VaultId::of(item) != item_vault,
                 _ => true,
             },
-            _ => true,
+            None => true,
         });
         Ok(MappingSaved {
             changed: true,
@@ -1668,20 +1703,32 @@ impl Logins {
     }
 
     /// The person confirmed a connection with emergency access, for this
-    /// connection only; nothing is remembered. Worker-only.
+    /// connection only: the confirmation is not remembered, and the next
+    /// connection asks again. On the first use the same click confirmed the
+    /// binding the screen showed, which is saved in the keychain like
+    /// `confirm_binding`'s. Returns the next step, which needs no second
+    /// emergency screen. Worker-only.
     ///
     /// # Errors
     ///
-    /// [`LoginsError::UnknownToken`].
+    /// [`LoginsError::UnknownToken`], or a failed save.
     pub fn confirm_emergency_connection(&self, token: u64) -> Result<LoginStep, LoginsError> {
         let mut state = self.lock();
-        let Some(Pending::Emergency(mut a)) = state.pending.remove(&token) else {
+        let Some(Pending::Emergency { mut ask, binding }) = state.pending.remove(&token) else {
             return Err(LoginsError::UnknownToken);
         };
-        if let PersonAction::Pick(picked) = &mut a.action {
+        if let Some(binding) = binding {
+            state
+                .opened
+                .local
+                .confirm_binding(*binding)
+                .map_err(|_| LoginsError::UnknownToken)?;
+            state.save()?;
+        }
+        if let PersonAction::Pick(picked) = &mut ask.action {
             picked.emergency_confirmed = true;
         }
-        Ok(state.step(&a))
+        Ok(state.step(&ask))
     }
 
     /// Drops an attempt whose program was never started. A password

@@ -481,6 +481,22 @@
         }
       }
     },
+    "Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapamiętuje na tym komputerze, które logowanie trafia do tego celu. O dostęp awaryjny pyta nadal przy każdym nowym połączeniu."
+          }
+        }
+      }
+    },
     "Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again.": {
       "localizations": {
         "en": {

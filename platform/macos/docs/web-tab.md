@@ -98,7 +98,8 @@ is proposed, and no routes.
 The tab follows ADR 0004's [web logins](../../../docs/adr/0004-secrets.md#web-logins)
 through the SSH tab's `Logins` path ([SSH tab](ssh-tab.md#logins-from-vaults)):
 auto, the picker (**Log In As…**), manual entry, one confirmation of the
-binding, emergency access and one attempt. **Leyline fills, the person
+binding, emergency access (one screen that, on the first use, also shows the
+binding) and one attempt. **Leyline fills, the person
 submits:** nothing clicks, presses Enter or submits a form.
 
 - **Identity first.** Before each fill the tab reads the trust of the
@@ -181,7 +182,8 @@ highlight, the dividers and their minimum width, the accent colour moving
 with focus, keyboard focus following the group, VoiceOver reading the
 groups, light and dark appearance, Increase Contrast, and the PL menu
 titles in a narrow menu. Also opening from Open Quickly with Option-Return
-and from the sidebar with Option (the menu command is tested), a certificate that the system trusts
+and from the sidebar with Option (the menu command is tested), the one emergency screen with its binding
+in step 18 (issue #5, 2026-12-04), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,
 a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and

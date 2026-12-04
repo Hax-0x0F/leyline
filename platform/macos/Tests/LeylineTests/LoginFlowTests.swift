@@ -51,6 +51,28 @@ import Testing
         #expect(!SSHLoginFlow.refusalCodes.contains("sftp-not-yet"))
     }
 
+    /// Issue #5: on the first use one emergency screen also shows the
+    /// binding; the emergency sentence comes first, and every fact has its
+    /// own line for VoiceOver.
+    @Test func theEmergencyScreenShowsItsBindingOnTheFirstUse() {
+        let root = ShownText(text: "root", cut: false, suspicious: false)
+        let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 22, account: root,
+                                     method: "key", credential: "key SHA256:synthetic", unverifiedTarget: false,
+                                     emergency: true)
+        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, access: "break-glass",
+                                                binding: binding)
+        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, access: "break-glass",
+                                                binding: nil)
+        let emergency = LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")
+        #expect(first.first == emergency && again.first == emergency)
+        #expect(first.contains { $0.contains("key SHA256:synthetic") })
+        #expect(first.contains(LLf("Method: %@", LL("Key from your SSH agent"))))
+        #expect(!again.contains { $0.contains("SHA256") })
+        for line in first + again {
+            #expect(!line.isEmpty && !line.contains("%") && !line.contains("\n"), "\(line)")
+        }
+    }
+
     @Test func vaultNamesSayWhichVault() {
         #expect(SSHLoginFlow.vaultName("kdbx:own").contains("own"))
         #expect(SSHLoginFlow.vaultName("vaultwarden:team").contains("team"))

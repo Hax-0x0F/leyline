@@ -102,11 +102,18 @@ enum SSHLoginFlow {
                 do { try await offMain { Result { try logins.confirmBinding(token: token) } }.get() } catch {
                     return .refused(LL("Leyline could not save the confirmation on this computer, so it did not connect."))
                 }
-            case let .confirmEmergency(token, target, account, access):
-                guard await confirmEmergency(target: target, account: account, access: access,
-                                             resourceName: resourceName, window: window) else { return .cancelled }
+            case let .confirmEmergency(token, target, account, access, binding):
+                // On the first use this one screen also shows the binding,
+                // and its click confirms both: the core returns the next
+                // step, so the screen is never asked again (issue #5).
+                guard await confirmEmergency(target: target, account: account, access: access, binding: binding,
+                                             resourceName: resourceName, window: window) else {
+                    return .cancelled
+                }
                 switch await offMain({ Result { try logins.confirmEmergencyConnection(token: token) } }) {
                 case let .success(next): given = next
+                case .failure(LoginsError.LocalState):
+                    return .refused(LL("Leyline could not save the confirmation on this computer, so it did not connect."))
                 case .failure: return .refused(LL("This step is no longer valid. Connect again."))
                 }
             case let .unlock(vault):
@@ -167,7 +174,7 @@ enum SSHLoginFlow {
     static func debugName(_ step: LoginStep) -> String {
         switch step {
         case .confirm: "confirm"
-        case .confirmEmergency: "confirm-emergency"
+        case let .confirmEmergency(_, _, _, _, binding): "confirm-emergency binding=\(binding != nil)"
         case let .unlock(vault): "unlock vault=\(vault)"
         case let .picker(reason, _, slot): "picker reason=\(reason)" + (slot.map { " slot=\($0)" } ?? "")
         case .typePassword: "type-password"
@@ -326,24 +333,49 @@ enum SSHLoginFlow {
 
     /// Emergency access: a person confirms every new connection, on a
     /// screen with the target, the account and the mark. Cancel is the
-    /// default, so it takes a deliberate click.
-    static func confirmEmergency(target: String, account: ShownText, access: String, resourceName: String,
-                                 window: NSWindow?) async -> Bool {
+    /// default, so it takes a deliberate click (HIG, Alerts: avoid a
+    /// default that confirms what people did not choose deliberately). On
+    /// the first use the screen also shows the binding, which the same click
+    /// confirms, so there is one screen instead of three (issue #5).
+    static func confirmEmergency(target: String, account: ShownText, access: String, binding: BindingSummary?,
+                                 resourceName: String, window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = LLf("Use emergency access to %@?", resourceName)
-        alert.informativeText = [
-            LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection."),
-            LLf("Target: %@", D(target)),
-            LLf("Account: %@", shown(account)),
-            LLf("Access entry: %@", D(access)),
-            LL("Leyline records this use on this computer. Your rules may require changing the password after use."),
-        ].joined(separator: "\n")
+        alert.informativeText = emergencyLines(target: target, account: account, access: access, binding: binding)
+            .joined(separator: "\n")
         let use = alert.addButton(withTitle: LL("Use Emergency Access"))
         let cancel = alert.addButton(withTitle: LL("Cancel"))
         use.keyEquivalent = ""
         cancel.keyEquivalent = "\r"
         return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// The emergency screen's text, one fact per line, so VoiceOver reads
+    /// each one: what the access is first, then, on the first use, exactly
+    /// what is bound.
+    static func emergencyLines(target: String, account: ShownText, access: String,
+                               binding: BindingSummary?) -> [String] {
+        var lines = [LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")]
+        if let b = binding {
+            let method = b.method == "key" ? LL("Key from your SSH agent") : LL("Password")
+            lines += [
+                LLf("Target: %@, port %d, access entry %@", D(b.address), Int(b.port), D(b.access)),
+                LLf("Account: %@", shown(account)),
+                LLf("Method: %@", method),
+                LLf("Uses: %@", D(b.credential)),
+            ]
+            if b.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
+            lines.append(LL("Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection."))
+        } else {
+            lines += [
+                LLf("Target: %@", D(target)),
+                LLf("Account: %@", shown(account)),
+                LLf("Access entry: %@", D(access)),
+            ]
+        }
+        lines.append(LL("Leyline records this use on this computer. Your rules may require changing the password after use."))
+        return lines
     }
 
     /// A secure field in an alert, labelled for VoiceOver.

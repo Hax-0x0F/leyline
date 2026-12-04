@@ -50,8 +50,9 @@
 #  17. Basic authentication over HTTPS: Leyline's window filled from the
 #      vault, the person logs in; a second tab of the entry goes through the
 #      core and the window again, never the first tab's login;
-#  18. emergency access: never auto, Log In As…, the emergency screen, the
-#      reminder, and a record with emergency=true;
+#  18. emergency access: never auto, Log In As…, one emergency screen that
+#      also shows the binding on the first use, and no second one (issue
+#      #5), the reminder, and a record with emergency=true;
 #  19. after a lock, a tab whose HTTP login came from the vault asks the
 #      person, and nothing is filled;
 #  20. no password in the bridge's log; the run's stores are removed.
@@ -105,6 +106,9 @@ fail() {
 }
 
 lines() { wc -l <"$log" | tr -d ' '; }
+
+# How many lines of the app's log match, after the line count given.
+count_log() { tail -n +"$(($1 + 1))" "$log" | grep -c -- "$2" || true; }
 
 wait_log() {
   from="$1"
@@ -699,19 +703,20 @@ tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true" && fail "auto fill
 wait_log "$n" 'alert shown title="Log In As… · breakglass"'
 "$ui" logins-picker "entry:$vault_entry" >/dev/null
 "$ui" alert-press 0 >/dev/null
-wait_log "$n" "logins step confirm-emergency"
+# Issue #5: one screen shows the emergency access and its binding, and
+# one click fills; no second emergency screen, no separate binding screen.
+wait_log "$n" "logins step confirm-emergency binding=true"
 wait_log "$n" 'alert shown title="Use emergency access to breakglass?"'
+"$ui" alert | grep -q "This login is for emergencies" || fail "the emergency screen does not say so"
+"$ui" alert | grep -qF "Method: Password" || fail "the emergency screen does not show the binding's method"
+"$ui" alert | grep -qF "Uses: " || fail "the emergency screen does not show the vault entry it binds"
 "$ui" snapshot web-emergency-screen >/dev/null
 "$ui" alert-press 0 >/dev/null
-wait_log "$n" 'alert shown title="Use this login for breakglass?"'
-"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
-"$ui" alert-press 0 >/dev/null
-i=0
-until tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true user=true password=true emergency=true"; do
-  # The emergency screen again after the binding, as in the SSH tab.
-  if "$ui" alert 2>/dev/null | grep -q "This login is for emergencies"; then "$ui" alert-press 0 >/dev/null; fi
-  i=$((i + 1)); [ $i -lt 100 ] || fail "the emergency login was not filled"; sleep 0.1
-done
+wait_log "$n" "web fill filled=true user=true password=true emergency=true"
+[ "$(count_log "$n" 'alert shown title="Use emergency access to breakglass?"')" = 1 ] ||
+  fail "the emergency screen was shown more than once (issue #5)"
+[ "$(count_log "$n" 'alert shown title="Use this login for breakglass?"')" = 0 ] ||
+  fail "the binding had its own screen after the emergency screen (issue #5)"
 js "document.getElementById('go').click(); return 1" >/dev/null
 wait_log "$n" 'alert shown title="You used emergency access to breakglass"'
 "$ui" alert-press 0 >/dev/null

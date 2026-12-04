@@ -309,6 +309,72 @@ fn an_emergency_item_chosen_for_another_entry_is_never_an_ordinary_login() {
     );
 }
 
+/// What a person saw, step by step, following the shell's loop
+/// (`SSHLoginFlow.run`): a confirmation is given, a `Confirm` is saved and
+/// the same call is made again. Stops at the first step that is not a
+/// confirmation.
+fn follow(logins: &Logins, call: &dyn Fn() -> LoginStep) -> Vec<LoginStep> {
+    let mut seen = Vec::new();
+    let mut given = None;
+    for _ in 0..8 {
+        let step = given.take().unwrap_or_else(call);
+        seen.push(step.clone());
+        match step {
+            LoginStep::ConfirmEmergency { token, .. } => {
+                given = Some(logins.confirm_emergency_connection(token).expect("token"));
+            }
+            LoginStep::Confirm { token, .. } => logins.confirm_binding(token).expect("saved"),
+            _ => break,
+        }
+    }
+    seen
+}
+
+#[test]
+fn the_first_emergency_use_shows_one_screen_with_its_binding() {
+    // Issue #5: the emergency screen, then the binding, then the emergency
+    // screen again. One screen now shows both, and one click confirms both.
+    let logins =
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    let file = "spaces/lab/resources/srv-emerg.yml";
+    let key = |connection: u64| {
+        let logins = &logins;
+        move || {
+            logins.manual_key(
+                file.to_owned(),
+                "break-glass".to_owned(),
+                connection,
+                target("192.0.2.21"),
+                "root".to_owned(),
+                ALICE_KEY.to_owned(),
+            )
+        }
+    };
+    let seen = follow(&logins, &key(1));
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    let LoginStep::ConfirmEmergency {
+        access, binding, ..
+    } = &seen[0]
+    else {
+        panic!("expected the emergency screen, got {seen:?}");
+    };
+    assert_eq!(access, "break-glass");
+    let binding = binding.as_ref().expect("the screen shows the binding");
+    assert!(binding.emergency);
+    assert_eq!(binding.credential, format!("key {ALICE_KEY}"));
+    assert!(matches!(seen[1], LoginStep::Ready { .. }), "{seen:?}");
+
+    // Another connection, also a second tab of the same entry, asks again,
+    // without the binding, which is saved.
+    let seen = follow(&logins, &key(2));
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(
+        matches!(&seen[0], LoginStep::ConfirmEmergency { binding: None, .. }),
+        "{seen:?}"
+    );
+    assert!(matches!(seen[1], LoginStep::Ready { .. }), "{seen:?}");
+}
+
 #[test]
 fn vaults_start_locked_and_report_unlock_failures() {
     let logins =

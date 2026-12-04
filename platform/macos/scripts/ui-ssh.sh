@@ -51,10 +51,13 @@
 #      asks again; removing the slot opens the picker again.
 #  16. emergency access: an emergency entry is refused for auto, and the bar
 #      names Session › Log In As…, which opens the picker; the vault entry
-#      is chosen after unlocking, the emergency screen comes first, and the
-#      record says emergency=true. The same vault entry, listed under
-#      Emergency access in the picker of an ordinary entry (Log In As… from
-#      the entry's menu), also takes the emergency path.
+#      is chosen after unlocking; on its first use one emergency screen
+#      also shows the binding, and one click confirms both (issue #5: no
+#      second emergency screen, no separate binding screen); the record says
+#      emergency=true. The same vault entry, listed under Emergency access
+#      in the picker of an ordinary entry (Log In As… from the entry's
+#      menu), also takes the emergency path, with one screen; a second use
+#      shows the screen again, without the binding.
 #
 # Logins use a store in memory (--logins-state with no file), never the
 # person's keychain; every vault starts locked and empty on each launch.
@@ -102,6 +105,9 @@ fail() {
 }
 
 lines() { wc -l <"$log" | tr -d ' '; }
+
+# How many lines of the app's log match, after the line count given.
+count_log() { tail -n +"$(($1 + 1))" "$log" | grep -c -- "$2" || true; }
 
 # Waits until the app's log has a line that matches, after the line count
 # given, for up to $3 seconds (default 15).
@@ -770,23 +776,24 @@ wait_log "$n" "logins unlocked"
 wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
 "$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
-# The emergency screen first, then the one confirmation of the binding,
-# which shows the mark; the core asks for the screen again before the
-# attempt, since a confirmed binding is not a confirmed connection.
-wait_log "$n" "logins step confirm-emergency"
+# Issue #5: one emergency screen, which on the first use also shows the
+# binding; one click confirms both, and the attempt follows with no second
+# emergency screen and no separate binding screen.
+wait_log "$n" "logins step confirm-emergency binding=true"
 wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
 "$ui" alert | grep -q "This login is for emergencies" || fail "the emergency screen does not say so"
 "$ui" alert | grep -qF "Account: ops" || fail "the emergency screen does not name the account"
+"$ui" alert | grep -qF "Method: Password" || fail "the emergency screen does not show the binding's method"
+"$ui" alert | grep -qF "Uses: " || fail "the emergency screen does not show the vault entry it binds"
+"$ui" alert | grep -q "Emergency access is still asked for every new connection" ||
+  fail "the emergency screen does not say the binding is remembered and the access is not"
 "$ui" snapshot ssh-emergency-screen >/dev/null
-n=$(lines)
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" "alert shown title=\"Use this login for emerbox?\""
-"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
-n=$(lines)
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"
+[ "$(count_log "$n" 'alert shown title="Use emergency access to emerbox?"')" = 1 ] ||
+  fail "the emergency screen was shown more than once (issue #5)"
+[ "$(count_log "$n" 'alert shown title="Use this login for emerbox?"')" = 0 ] ||
+  fail "the binding had its own screen after the emergency screen (issue #5)"
 wait_state connected
 wait_log "$n" "alert shown title=\"You used emergency access to emerbox\""
 "$ui" alert-press 0 >/dev/null
@@ -809,17 +816,14 @@ wait_log "$n" "logins step picker reason=person-asked"
 wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
 "$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
-wait_log "$n" "logins step confirm-emergency"
-wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
-n=$(lines)
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" "alert shown title=\"Use this login for plainbox?\""
-"$ui" alert | grep -q "Emergency access." || fail "the confirmation does not show the emergency mark"
-n=$(lines)
-"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step confirm-emergency binding=true"
 wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"
+[ "$(count_log "$n" 'alert shown title="Use emergency access to plainbox?"')" = 1 ] ||
+  fail "the emergency screen was shown more than once (issue #5)"
+[ "$(count_log "$n" 'alert shown title="Use this login for plainbox?"')" = 0 ] ||
+  fail "the binding had its own screen after the emergency screen (issue #5)"
 wait_state connected
 wait_log "$n" "alert shown title=\"You used emergency access to plainbox\""
 "$ui" alert-press 0 >/dev/null
@@ -835,7 +839,10 @@ n=$(lines)
 wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
 "$ui" logins-picker "entry:$router" >/dev/null
 "$ui" alert-press 0 >/dev/null
+# The binding is saved, so this screen shows the access without it.
+wait_log "$n" "logins step confirm-emergency binding=false"
 wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
+"$ui" alert | grep -qF "Uses: " && fail "a second use shows the binding again"
 "$ui" alert-press 1 >/dev/null
 wait_state idle
 "$ui" settings-remove kdbx:lab >/dev/null

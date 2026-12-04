@@ -183,7 +183,7 @@ fn unlock_keeps_the_helper_not_the_password() {
             &database(),
             channel,
             password(&mut issuer, b"synthetic-master"),
-            now,
+            vaults.unlock_start(now),
         )
         .expect("unlock");
     assert_eq!(vaults.status(&own()), VaultStatus::Unlocked);
@@ -228,7 +228,7 @@ fn a_wrong_password_unlocks_nothing() {
         &database(),
         channel,
         password(&mut issuer, b"wrong"),
-        Instant::now(),
+        vaults.unlock_start(Instant::now()),
     );
     assert_eq!(result, Err(UnlockError::WrongPassword));
     assert_eq!(vaults.status(&own()), VaultStatus::Locked);
@@ -251,7 +251,7 @@ fn vaults_lock_after_the_idle_time_without_a_read() {
             &database(),
             channel,
             password(&mut issuer, b"m"),
-            start,
+            vaults.unlock_start(start),
         )
         .expect("unlock");
     assert!(!vaults.expire(start + Duration::from_mins(14)));
@@ -324,7 +324,7 @@ fn a_broken_helper_locks_its_vault() {
             &database(),
             channel,
             password(&mut issuer, b"m"),
-            Instant::now(),
+            vaults.unlock_start(Instant::now()),
         )
         .expect("unlock");
     assert_eq!(vaults.state(&item()), RefState::Unavailable);
@@ -360,7 +360,7 @@ fn the_idle_time_is_a_setting_of_one_to_240_minutes() {
             &database(),
             channel,
             password(&mut issuer, b"m"),
-            start,
+            vaults.unlock_start(start),
         )
         .expect("unlock");
     vaults.set_idle(AutoLockIdle::from_minutes(2).expect("2"));
@@ -383,7 +383,7 @@ fn the_idle_time_is_a_setting_of_one_to_240_minutes() {
             &database(),
             channel,
             password(&mut issuer, b"m"),
-            Instant::now(),
+            vaults.unlock_start(Instant::now()),
         )
         .expect("unlock");
     vaults.lock_all();
@@ -428,7 +428,7 @@ fn locking_does_not_wait_for_a_search_in_progress() {
             &database(),
             hanging_helper(true),
             password(&mut issuer, b"m"),
-            Instant::now(),
+            vaults.unlock_start(Instant::now()),
         )
         .expect("unlock");
     let searching = std::sync::Arc::clone(&vaults);
@@ -447,6 +447,56 @@ fn locking_does_not_wait_for_a_search_in_progress() {
 }
 
 #[test]
+fn a_lock_while_the_helper_starts_wins_over_the_unlock() {
+    // Review S4: the screen locks after the caller took the epoch and
+    // started the helper, before the unlock is recorded. The helper gets no
+    // password, ends, and nothing is unlocked.
+    let mut issuer = PermitIssuer::new();
+    let vaults = helpers();
+    let since = vaults.unlock_start(Instant::now());
+    let (channel, seen) = fake_kdbx(b"synthetic-master", b"x");
+    vaults.lock_all();
+    let result = vaults.unlock_kdbx(
+        "own",
+        &database(),
+        channel,
+        password(&mut issuer, b"synthetic-master"),
+        since,
+    );
+    assert_eq!(result, Err(UnlockError::Cancelled));
+    assert_eq!(vaults.status(&own()), VaultStatus::Locked);
+    let seen = seen.recv_timeout(Duration::from_secs(5)).expect("ended");
+    assert!(seen.ended);
+    assert_eq!(seen.passwords, 0, "{:?}", seen.ops);
+    // Locking one vault, as an unlock does before it starts, is not a lock
+    // of every vault: an epoch taken before it still unlocks.
+    let since = vaults.unlock_start(Instant::now());
+    vaults.lock(&own());
+    let (channel, _seen) = fake_kdbx(b"synthetic-master", b"x");
+    vaults
+        .unlock_kdbx(
+            "own",
+            &database(),
+            channel,
+            password(&mut issuer, b"synthetic-master"),
+            since,
+        )
+        .expect("unlock");
+    // An idle lock counts too.
+    let since = vaults.unlock_start(Instant::now());
+    assert!(vaults.expire(Instant::now() + Duration::from_hours(24)));
+    let (channel, _seen) = fake_kdbx(b"synthetic-master", b"x");
+    let result = vaults.unlock_kdbx(
+        "own",
+        &database(),
+        channel,
+        password(&mut issuer, b"synthetic-master"),
+        since,
+    );
+    assert_eq!(result, Err(UnlockError::Cancelled));
+}
+
+#[test]
 fn locking_stops_an_unlock_in_progress_and_it_installs_nothing() {
     let mut issuer = PermitIssuer::new();
     let vaults = std::sync::Arc::new(helpers());
@@ -459,7 +509,7 @@ fn locking_stops_an_unlock_in_progress_and_it_installs_nothing() {
             &database(),
             hanging_helper(false),
             delivery,
-            Instant::now(),
+            unlocking.unlock_start(Instant::now()),
         );
         (result, start.elapsed())
     });
@@ -480,7 +530,7 @@ fn locking_stops_an_unlock_in_progress_and_it_installs_nothing() {
             &database(),
             hanging_helper(false),
             delivery,
-            Instant::now(),
+            unlocking.unlock_start(Instant::now()),
         )
     });
     thread::sleep(Duration::from_millis(200));
@@ -527,7 +577,7 @@ fn a_helper_that_writes_unasked_locks_its_vault_on_the_next_tick() {
             &database(),
             channel,
             password(&mut issuer, b"m"),
-            now,
+            vaults.unlock_start(now),
         )
         .expect("unlock");
     thread::sleep(Duration::from_millis(100));
@@ -616,7 +666,7 @@ fn a_quick_unlock_of_bw_only_unlocks_and_never_logs_in() {
             &paths,
             channel,
             password(&mut issuer, b"synthetic-master"),
-            Instant::now(),
+            vaults.unlock_start(Instant::now()),
         )
         .expect("quick unlock");
     assert_eq!(vaults.status(&vault), VaultStatus::Unlocked);
@@ -635,7 +685,7 @@ fn a_quick_unlock_of_bw_only_unlocks_and_never_logs_in() {
         &paths,
         channel,
         password(&mut issuer, b"synthetic-master"),
-        Instant::now(),
+        vaults.unlock_start(Instant::now()),
     );
     assert_eq!(result, Err(UnlockError::NeedsLogin));
     assert_eq!(vaults.status(&vault), VaultStatus::Locked);
@@ -655,7 +705,7 @@ fn a_quick_unlock_of_bw_only_unlocks_and_never_logs_in() {
             &paths,
             channel,
             password(&mut issuer, b"synthetic-master"),
-            Instant::now(),
+            vaults.unlock_start(Instant::now()),
         )
         .expect("typed unlock");
     vaults.lock_all();

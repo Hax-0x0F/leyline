@@ -16,7 +16,8 @@ use crate::model::SecretRef;
 mod helpers;
 #[cfg(feature = "vault")]
 pub use helpers::{
-    AutoLockIdle, BwPaths, IdleOutOfRange, PickerItem, UnlockError, VaultHelpers, VaultStatus,
+    AutoLockIdle, BwPaths, IdleOutOfRange, PickerItem, UnlockError, UnlockStart, VaultHelpers,
+    VaultStatus,
 };
 
 /// Which vault an item is in: a KDBX database alias, or a Vaultwarden

@@ -106,8 +106,8 @@ pub use validate::SchemaVersion;
 pub use vault::{AgentView, MetadataText, RefState, VaultError, VaultId, VaultView};
 #[cfg(feature = "vault")]
 pub use vault::{
-    AutoLockIdle, BwPaths, IdleOutOfRange, PickerItem, UnlockError, Vault, VaultHelpers,
-    VaultStatus,
+    AutoLockIdle, BwPaths, IdleOutOfRange, PickerItem, UnlockError, UnlockStart, Vault,
+    VaultHelpers, VaultStatus,
 };
 pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};

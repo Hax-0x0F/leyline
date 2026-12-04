@@ -14,8 +14,10 @@
 //! a moment, never across a request, and each helper's channel has its own
 //! lock. Locking takes the helpers out of the map and stops them with their
 //! [`Stopper`], so a search, read or unlock in progress ends at once, and an
-//! unlock in progress never installs its helper afterwards. A value read
-//! after the vault was locked is dropped. So `lock`, `lock_all` and
+//! unlock in progress never installs its helper afterwards. The caller takes
+//! an [`UnlockStart`] before it starts the helper, so a lock of every vault
+//! that comes while the helper starts, before the unlock is recorded, also
+//! cancels it. A value read after the vault was locked is dropped. So `lock`, `lock_all` and
 //! `expire` never wait for a helper, and the shell may call them on its main
 //! thread.
 //!
@@ -203,6 +205,19 @@ struct Inner {
     next_ticket: u64,
     idle: AutoLockIdle,
     last_read: Option<Instant>,
+    /// Counts [`VaultHelpers::lock_all`], so an unlock whose helper was
+    /// started before a lock never installs it (review S4).
+    locks: u64,
+}
+
+/// When an unlock started: how many times every vault had been locked, and
+/// the time. Take it before starting the unlock's helper. An unlock whose
+/// start is older than a lock of every vault is cancelled, so a lock that
+/// came while the helper started wins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnlockStart {
+    locks: u64,
+    now: Instant,
 }
 
 /// Every vault this computer knows, and the helpers of those unlocked.
@@ -289,6 +304,7 @@ impl VaultHelpers {
                 next_ticket: 1,
                 idle,
                 last_read: None,
+                locks: 0,
             }),
         }
     }
@@ -311,15 +327,31 @@ impl VaultHelpers {
         }
     }
 
-    /// Records an unlock in progress, so a lock can stop it.
-    fn begin(&self, vault: &VaultId, channel: &HelperChannel) -> u64 {
+    /// Take this before starting an unlock's helper, and give it to the
+    /// unlock: every vault locked since then cancels it. `now` counts as the
+    /// last vault read once it unlocks.
+    #[must_use]
+    pub fn unlock_start(&self, now: Instant) -> UnlockStart {
+        UnlockStart {
+            locks: locked(&self.inner).locks,
+            now,
+        }
+    }
+
+    /// Records an unlock in progress, so a lock can stop it. `None` if every
+    /// vault was locked since `start`: the caller stops the helper and sends
+    /// nothing.
+    fn begin(&self, vault: &VaultId, channel: &HelperChannel, start: UnlockStart) -> Option<u64> {
         let mut inner = locked(&self.inner);
+        if inner.locks != start.locks {
+            return None;
+        }
         let ticket = inner.next_ticket;
         inner.next_ticket += 1;
         inner
             .unlocking
             .insert(ticket, (vault.clone(), channel.stopper()));
-        ticket
+        Some(ticket)
     }
 
     /// Ends an unlock in progress: installs the helper if nothing locked
@@ -370,16 +402,18 @@ impl VaultHelpers {
         database: &KdbxDatabase,
         mut channel: HelperChannel,
         password: Delivery,
-        now: Instant,
+        start: UnlockStart,
     ) -> Result<(), UnlockError> {
         let vault = VaultId::Kdbx(alias.to_owned());
-        let ticket = self.begin(&vault, &channel);
+        let Some(ticket) = self.begin(&vault, &channel, start) else {
+            return cancelled(&channel, password);
+        };
         let op = Op::KdbxOpen {
             path: database.path.clone(),
             key_file: database.key_file.clone(),
         };
         let result = expect_done(channel.request(op, Some(password)));
-        self.finish(ticket, &vault, channel, result, now)
+        self.finish(ticket, &vault, channel, result, start.now)
     }
 
     /// Unlocks the Vaultwarden `account` with the helper on `channel`: sets
@@ -398,11 +432,13 @@ impl VaultHelpers {
         bw: &BwPaths<'_>,
         mut channel: HelperChannel,
         password: Delivery,
-        now: Instant,
+        start: UnlockStart,
     ) -> Result<(), UnlockError> {
-        let ticket = self.begin(vault, &channel);
+        let Some(ticket) = self.begin(vault, &channel, start) else {
+            return cancelled(&channel, password);
+        };
         let result = unlock_bw(account, bw, &mut channel, password, BwLogin::Allowed);
-        self.finish(ticket, vault, channel, result, now)
+        self.finish(ticket, vault, channel, result, start.now)
     }
 
     /// The same as [`VaultHelpers::unlock_vaultwarden`] for a quick unlock:
@@ -422,11 +458,13 @@ impl VaultHelpers {
         bw: &BwPaths<'_>,
         mut channel: HelperChannel,
         password: Delivery,
-        now: Instant,
+        start: UnlockStart,
     ) -> Result<(), UnlockError> {
-        let ticket = self.begin(vault, &channel);
+        let Some(ticket) = self.begin(vault, &channel, start) else {
+            return cancelled(&channel, password);
+        };
         let result = unlock_bw(account, bw, &mut channel, password, BwLogin::NotAllowed);
-        self.finish(ticket, vault, channel, result, now)
+        self.finish(ticket, vault, channel, result, start.now)
     }
 
     /// Locks one vault: its helper ends, and an unlock of it in progress is
@@ -461,6 +499,7 @@ impl VaultHelpers {
         let open = std::mem::take(&mut inner.open);
         let unlocking = std::mem::take(&mut inner.unlocking);
         inner.last_read = None;
+        inner.locks += 1;
         drop(inner);
         for (_, stopper) in unlocking.into_values() {
             stopper.stop();
@@ -605,6 +644,13 @@ impl VaultHelpers {
             _ => Err(VaultError::Unavailable),
         }
     }
+}
+
+/// An unlock that a lock overtook: its helper is stopped and gets nothing.
+fn cancelled(channel: &HelperChannel, password: Delivery) -> Result<(), UnlockError> {
+    let _ = password.cancel();
+    channel.stopper().stop();
+    Err(UnlockError::Cancelled)
 }
 
 /// Whether an unlock may log `bw` in with the password.

@@ -1330,6 +1330,9 @@ impl Logins {
         password: Sealed,
         quick: Option<&str>,
     ) -> Result<(), UnlockFailure> {
+        // Taken first: a lock from now on, also one that comes while the
+        // helper starts, cancels this unlock (review S4).
+        let since = self.vaults.unlock_start(Instant::now());
         let (plan, program, bw_root, permit, epoch) = {
             let mut state = self.lock();
             // What the vault needs, checked before any helper starts.
@@ -1382,11 +1385,10 @@ impl Logins {
             let _ = password.cancel();
             return Err(UnlockFailure::Unavailable);
         };
-        let now = Instant::now();
         let result = match plan {
             Plan::Kdbx(alias, database) => self
                 .vaults
-                .unlock_kdbx(&alias, &database, channel, password, now),
+                .unlock_kdbx(&alias, &database, channel, password, since),
             Plan::Vaultwarden(account, bw) => {
                 let paths = leyline_core::BwPaths {
                     program: &bw,
@@ -1394,10 +1396,10 @@ impl Logins {
                 };
                 if quick.is_some() {
                     self.vaults
-                        .quick_unlock_vaultwarden(vault, &account, &paths, channel, password, now)
+                        .quick_unlock_vaultwarden(vault, &account, &paths, channel, password, since)
                 } else {
                     self.vaults
-                        .unlock_vaultwarden(vault, &account, &paths, channel, password, now)
+                        .unlock_vaultwarden(vault, &account, &paths, channel, password, since)
                 }
             }
         };

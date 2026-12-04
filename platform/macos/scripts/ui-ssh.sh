@@ -290,6 +290,11 @@ relaunch() {
 sleep 1
 launch
 
+# A picker row in the log: the debug log writes each title with
+# `debugDescription` inside an array, which quotes it a second time
+# (`rows=["\"Emergency access\"", …]`), so the row's text carries backslashes.
+emergency_row='\"Emergency access\"'
+
 echo "== 1. a route is refused"
 n=$(lines)
 s=$(server_lines)
@@ -498,7 +503,8 @@ tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a bound login aske
 "$ui" ssh-type "exit" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state "ended:ended"
-"$ui" sessions | grep -q "sessions count=6" || fail "expected a sixth session record"
+# Eight records, as the GUI run of #4 counted: step 5d adds two (the second tab), and this step one.
+"$ui" sessions | grep -q "sessions count=8" || fail "expected eight session records"
 
 echo "== 7. an expected fingerprint that does not match"
 n=$(lines)
@@ -530,7 +536,7 @@ sleep 1
 
 echo "== 9. session records and the log"
 records="$("$ui" sessions)"
-echo "$records" | grep -q "sessions count=6" || fail "expected 6 session records: $records"
+echo "$records" | grep -q "sessions count=8" || fail "expected 8 session records: $records"
 echo "$records" | grep -q "result=rejected" || fail "no rejected record"
 echo "$records" | grep -q "method=agent-key key=$alice_fp" || fail "no agent key record"
 echo "$records" | grep "^session" | grep -q "end=-" && fail "a session has no end"
@@ -777,7 +783,7 @@ n=$(lines)
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins unlocked"
 wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
-"$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
+"$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
 # Issue #5: one emergency screen, which on the first use also shows the
 # binding; one click confirms both, and the attempt follows with no second
@@ -817,7 +823,7 @@ wait_log "$n" "alert shown title=\"Trust the host key of plainbox?\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "logins step picker reason=person-asked"
 wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
-"$ui" logins-picker "entry:$router" | grep -q '"Emergency access"' || fail "the picker does not list the entry under Emergency access"
+"$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step confirm-emergency binding=true"
 wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""

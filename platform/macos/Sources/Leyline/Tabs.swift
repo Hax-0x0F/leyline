@@ -273,11 +273,24 @@ final class TabItemView: NSButton, NSDraggingSource {
     /// Whether the tab group has focus. Only then is the accent colour used.
     var hasFocus = false { didSet { updateImage() } }
 
+    /// The colour of a tab's symbol: the accent only on the selected tab of
+    /// the focused group, and not under the pointer (it shows the close
+    /// mark then). `nil` is the system's own colour.
+    static func symbolColor(selected: Bool, focused: Bool, hovering: Bool) -> NSColor? {
+        if selected { return focused && !hovering ? .controlAccentColor : nil }
+        return .secondaryLabelColor
+    }
+
     private func updateImage() {
         let name = hovering ? "xmark" : tab.symbol
+        var configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: hovering ? .semibold : .regular)
+        let color = Self.symbolColor(selected: isSelectedTab, focused: hasFocus, hovering: hovering)
+        // `contentTintColor` applies only to borderless buttons (NSButton.h),
+        // and the selected tab is bordered: the colour goes into the symbol.
+        if isSelectedTab, let color { configuration = configuration.applying(.init(paletteColors: [color])) }
         image = NSImage(systemSymbolName: name, accessibilityDescription: hovering ? L("Close Tab") : nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: hovering ? .semibold : .regular))
-        contentTintColor = isSelectedTab && hasFocus && !hovering ? .controlAccentColor : (isSelectedTab ? nil : .secondaryLabelColor)
+            .withSymbolConfiguration(configuration)
+        contentTintColor = isSelectedTab ? nil : color
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }

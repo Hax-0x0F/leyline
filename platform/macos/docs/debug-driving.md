@@ -59,11 +59,21 @@ $S quit
 - **Accessibility:** `ax` reads and presses elements of this app only, by its
   PID, found by the exact bundle path. It never posts keyboard or mouse
   events. Important controls have stable identifiers: `sidebar.tree`,
-  `sidebar.filter`, `tabs.bar`, `tab.<n>`, `toolbar.check`, `palette.field`,
+  `sidebar.filter`, `tabs.bar`, `tab.<n>` (the first tab group's; a later
+  group `g`, from 0, has `tabgroup.<g>`, `tabs.bar.<g>` and `tab.<g>.<n>`),
+  `sessions.area`, `toolbar.check`, `palette.field`,
   `palette.results`, `report.list`, `overview`, `resource.details`,
   `resource.access.<id>`, `reading.document`, `note.place`, `note.edit`,
   `note.save`, `note.cancel`, `note.editor`, `note.trash`, `note.warning`, `newNote.space`, `newNote.title`,
   `welcome.open` and `welcome.example`.
+- **Tab groups:** `ui.sh groups` lists the groups, left to right, with
+  each group's tabs and a `*` on its selected tab, and which group has focus.
+  `group-move new|next|previous` runs Move Tab to New, Next or Previous
+  Group, `group-focus next|previous` moves the focus, `group-select <group>
+  <tab>` selects a tab by its place (both from 1), and `group-drop <group>
+  leading|trailing|center|bar:<n>` drops the active tab there as a drag that
+  ends there would. The drag itself (the mouse and the drop highlight) is not
+  driven. `ui-web.sh` step 6 uses them.
 - **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
   `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit`,
   `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert,
@@ -206,7 +216,10 @@ $S quit
   page unable to move the tab to another origin or to loopback; ⌘V through
   the Edit menu; another resource at the same address with its own store and
   confirmation; Open in New Tab sharing the store with no question, and
-  opening the entry again going to its tab; an expected key that does not
+  opening the entry again going to its most recently active tab; the two
+  tabs in two tab groups side by side, focus between them, drops in the
+  middle and at an edge, a group closing with its last tab, and the groups'
+  VoiceOver labels; an expected key that does not
   match and a changed certificate, hard stops with no request at the server;
   plain HTTP, nothing loaded before the click, and loopback blocked from it;
   Basic authentication, a rejected login asked again, a second tab of the

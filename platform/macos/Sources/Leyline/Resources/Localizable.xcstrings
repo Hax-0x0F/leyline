@@ -1765,6 +1765,86 @@
         }
       }
     },
+    "Move Focus to Next Tab Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Focus to Next Tab Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś fokus do następnej grupy kart"
+          }
+        }
+      }
+    },
+    "Move Focus to Previous Tab Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Focus to Previous Tab Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś fokus do poprzedniej grupy kart"
+          }
+        }
+      }
+    },
+    "Move Tab to New Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Tab to New Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś kartę do nowej grupy"
+          }
+        }
+      }
+    },
+    "Move Tab to Next Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Tab to Next Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś kartę do następnej grupy"
+          }
+        }
+      }
+    },
+    "Move Tab to Previous Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Tab to Previous Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś kartę do poprzedniej grupy"
+          }
+        }
+      }
+    },
     "Neither the entry nor the resource has an address.": {
       "localizations": {
         "en": {
@@ -3189,6 +3269,54 @@
         }
       }
     },
+    "Tab Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab Group"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupa kart"
+          }
+        }
+      }
+    },
+    "Tab Group %1$lld of %2$lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab Group %1$lld of %2$lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupa kart %1$lld z %2$lld"
+          }
+        }
+      }
+    },
+    "Tab Groups": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab Groups"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupy kart"
+          }
+        }
+      }
+    },
     "Tabs": {
       "localizations": {
         "en": {
@@ -3201,6 +3329,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Karty"
+          }
+        }
+      }
+    },
+    "Tabs in Tab Group %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs in Tab Group %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karty w grupie kart %lld"
           }
         }
       }

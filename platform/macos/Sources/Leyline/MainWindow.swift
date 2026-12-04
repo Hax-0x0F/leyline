@@ -1,5 +1,6 @@
 import AppKit
 import LeylineFFI
+import LeylineKit
 import SwiftUI
 
 extension NSToolbarItem.Identifier {
@@ -7,26 +8,54 @@ extension NSToolbarItem.Identifier {
     static let checkReport = Self("checkReport")
 }
 
-/// The main window: the sidebar tree and the tab area, in a split view with
-/// the system's sidebar, toolbar and glass.
+/// The main window, which says when the keyboard focus moves, so the tab
+/// group that holds it gets focus.
+final class MainWindow: NSWindow {
+    var onFirstResponderChange: (() -> Void)?
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let made = super.makeFirstResponder(responder)
+        onFirstResponderChange?()
+        return made
+    }
+}
+
+/// The main window: the sidebar tree and the session area, in a split view
+/// with the system's sidebar, toolbar and glass. The session area holds one
+/// or more tab groups side by side (ADR 0020, Layout), in a split view with
+/// draggable dividers (HIG, Split views).
 @MainActor
-final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation {
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation,
+    NSSplitViewDelegate, TabGroupHost {
     let split = NSSplitViewController()
     let sidebar = SidebarViewController()
     private let area = NSViewController()
-    private let tabBar = TabBarView()
-    private let container = NSView()
-    private var welcome: NSView?
+    /// The tab groups, left to right.
+    private let sessionSplit = NSSplitView()
+    private var groupViews: [Int: TabGroupView] = [:]
+    /// The welcome view, or a workspace's view without spaces.
+    private var placeholder: NSView?
+    private var placeholderIsWelcome = false
     private var sidebarItem: NSSplitViewItem!
     private let checkButton = NSButton(title: "", target: nil, action: nil)
+    private var mouseMonitor: Any?
+    private var rendering = false
 
-    private(set) var tabs: [Tab] = []
-    private(set) var selected: Tab?
+    /// Which tab is in which group, and which group has focus.
+    private(set) var layout = TabGroups<UUID>()
+    private var tabByID: [UUID: Tab] = [:]
+
+    /// Every tab, group by group.
+    var tabs: [Tab] { layout.allTabs.compactMap { tabByID[$0] } }
+    /// The active tab: the selected tab of the group with focus.
+    var selected: Tab? { layout.active.flatMap { tabByID[$0] } }
 
     static let eventLimit: UInt32 = 5
+    /// The narrowest a tab group gets by dragging a divider.
+    static let minimumGroupWidth: CGFloat = 220
 
     init() {
-        let w = NSWindow(
+        let w = MainWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 780),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
@@ -41,21 +70,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         w.delegate = self
 
         let areaView = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        areaView.addSubview(tabBar)
-        areaView.addSubview(container)
+        sessionSplit.isVertical = true
+        sessionSplit.dividerStyle = .thin
+        sessionSplit.delegate = self
+        sessionSplit.translatesAutoresizingMaskIntoConstraints = false
+        sessionSplit.setAccessibilityLabel(L("Tab Groups"))
+        sessionSplit.setAccessibilityIdentifier("sessions.area")
+        areaView.addSubview(sessionSplit)
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: areaView.safeAreaLayoutGuide.topAnchor),
-            tabBar.leadingAnchor.constraint(equalTo: areaView.leadingAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: areaView.trailingAnchor),
-            container.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
-            container.leadingAnchor.constraint(equalTo: areaView.leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: areaView.trailingAnchor),
-            container.bottomAnchor.constraint(equalTo: areaView.bottomAnchor),
+            sessionSplit.topAnchor.constraint(equalTo: areaView.safeAreaLayoutGuide.topAnchor),
+            sessionSplit.leadingAnchor.constraint(equalTo: areaView.leadingAnchor),
+            sessionSplit.trailingAnchor.constraint(equalTo: areaView.trailingAnchor),
+            sessionSplit.bottomAnchor.constraint(equalTo: areaView.bottomAnchor),
         ])
         area.view = areaView
-        tabBar.onSelect = { [weak self] tab in self?.select(tab) }
-        tabBar.onClose = { [weak self] tab in self?.requestClose(tab) }
+        w.onFirstResponderChange = { [weak self] in self?.firstResponderChanged() }
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
@@ -81,6 +110,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         w.setFrameAutosaveName("LeylineMainWindow")
         WorkspaceStore.shared.onChange = { [weak self] in self?.workspacesChanged() }
         WorkspaceStore.shared.onReplace = { [weak self] id in self?.workspaceReplaced(id) }
+        // A click anywhere in a tab group gives it focus, also where the
+        // view under the pointer does not take the keyboard.
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.mouseWentDown(event) }
+            return event
+        }
+        render()
         workspacesChanged()
     }
 
@@ -99,22 +135,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     private func updateWelcome() {
         let empty = WorkspaceStore.shared.workspaces.isEmpty
-        tabBar.isHidden = empty
-        if empty, welcome == nil {
-            let host = NSHostingView(rootView: WelcomeView())
-            host.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(host)
-            NSLayoutConstraint.activate([
-                host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                host.topAnchor.constraint(equalTo: container.topAnchor),
-                host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-            welcome = host
-        } else if !empty {
-            welcome?.removeFromSuperview()
-            welcome = nil
+        sessionSplit.isHidden = empty
+        if empty, !placeholderIsWelcome {
+            setPlaceholder(NSHostingView(rootView: WelcomeView()), welcome: true)
+        } else if !empty, placeholderIsWelcome {
+            setPlaceholder(nil, welcome: false)
         }
+    }
+
+    /// Shows the welcome view over the whole session area, or a workspace's
+    /// view without spaces under the empty tab bar; `nil` removes it.
+    private func setPlaceholder(_ view: NSView?, welcome: Bool) {
+        placeholder?.removeFromSuperview()
+        placeholder = view
+        placeholderIsWelcome = welcome && view != nil
+        guard let view, let areaView = area.view as NSView? else { return }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        areaView.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: areaView.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: areaView.trailingAnchor),
+            view.topAnchor.constraint(equalTo: areaView.safeAreaLayoutGuide.topAnchor, constant: welcome ? 0 : TabBarView.height),
+            view.bottomAnchor.constraint(equalTo: areaView.bottomAnchor),
+        ])
     }
 
     /// The workspace that commands act on: the active tab's, the selected
@@ -243,16 +286,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The tab area of a workspace without spaces.
     private func showNoSpaces(_ workspace: LoadedWorkspace) {
         guard tabs.isEmpty else { return }
-        for v in container.subviews where v !== welcome { v.removeFromSuperview() }
-        let host = NSHostingView(rootView: NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems))
-        host.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(host)
-        NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            host.topAnchor.constraint(equalTo: container.topAnchor),
-            host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
+        setPlaceholder(NSHostingView(rootView: NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems)),
+                       welcome: false)
         DebugBridge.log("workspace has no spaces")
     }
 
@@ -309,8 +344,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             select(reused, force: true)
         } else {
             wire(made)
-            tabs.append(made)
-            select(made)
+            addTab(made)
         }
         return true
     }
@@ -337,8 +371,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             ? (document.isDirty ? "pencil.circle.fill" : "pencil")
             : Format.documentSymbol(document.document.reference.kind)
         window?.isDocumentEdited = tabs.contains { ($0.controller as? DocumentTabController)?.isDirty == true }
-        tabBar.reload(tabs: tabs, selected: selected)
-        updateTitle()
+        render()
     }
 
     /// The workspace was read again after a write: every tab of it shows what
@@ -359,13 +392,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             tab.subtitle = made.subtitle
             tab.symbol = made.symbol
             tab.controller = made.controller
-            if tab === selected { select(tab, force: true) }
         }
         sidebar.reload()
         sidebar.reveal(selected?.content)
-        tabBar.reload(tabs: tabs, selected: selected)
-        updateCheckButton()
-        updateTitle()
+        render()
     }
 
     private func actions(for workspace: LoadedWorkspace) -> ViewActions {
@@ -416,56 +446,272 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    /// Adds a tab made elsewhere, such as an SSH session, and selects it.
+    /// Adds a tab at the end of the focused group and selects it, such as
+    /// an SSH session made elsewhere.
     func addTab(_ tab: Tab) {
-        tabs.append(tab)
-        select(tab)
+        tabByID[tab.id] = tab
+        let responderGroup = groupIndexOfFirstResponder()
+        layout.add(tab.id)
+        render(reveal: true)
+        followFocus(from: responderGroup)
+        logSelected()
     }
 
-    /// Redraws the tab bar after a tab's title or symbol changed.
+    /// Redraws the tab bars after a tab's title or symbol changed.
     func tabChanged() {
-        tabBar.reload(tabs: tabs, selected: selected)
+        render()
     }
+
+    func tab(withID id: UUID) -> Tab? { tabByID[id] }
 
     // MARK: Tabs
 
+    /// Selects a tab in whichever group it is, and gives that group focus.
     func select(_ tab: Tab, force: Bool = false) {
-        guard force || tab !== selected || container.subviews.isEmpty else { return }
-        selected = tab
-        for v in container.subviews where v !== welcome { v.removeFromSuperview() }
-        let v = tab.controller.view
-        v.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(v)
-        NSLayoutConstraint.activate([
-            v.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            v.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            v.topAnchor.constraint(equalTo: container.topAnchor),
-            v.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
-        tabBar.reload(tabs: tabs, selected: selected)
-        sidebar.reveal(tab.content)
-        updateTitle()
-        updateCheckButton()
-        DebugBridge.log("tab selected kind=\(tab.content.kindName) title=\(tab.title.debugDescription)")
+        guard tabByID[tab.id] != nil else { return }
+        let changed = layout.active != tab.id
+        let responderGroup = groupIndexOfFirstResponder()
+        layout.select(tab.id)
+        render(reveal: changed || force)
+        followFocus(from: responderGroup)
+        if changed || force { logSelected() }
     }
 
     func close(_ tab: Tab) {
-        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        guard tabByID[tab.id] != nil else { return }
         (tab.controller as? DocumentTabController)?.closing()
-        tabs.remove(at: index)
+        let wasActive = selected === tab
+        let responderGroup = groupIndexOfFirstResponder()
+        layout.remove(tab.id)
+        tabByID[tab.id] = nil
         (tab.controller as? SSHTabController)?.tabClosed()
         (tab.controller as? WebTabController)?.tabClosed()
+        tab.controller.view.removeFromSuperview()
         window?.isDocumentEdited = !unsavedTabs().isEmpty
-        if selected === tab {
-            selected = nil
-            tab.controller.view.removeFromSuperview()
-            if !tabs.isEmpty {
-                select(tabs[min(index, tabs.count - 1)])
-                return
+        render(reveal: wasActive)
+        followFocus(from: responderGroup)
+        if wasActive, selected != nil { logSelected() }
+    }
+
+    private func logSelected() {
+        guard let tab = selected else { return }
+        DebugBridge.log("tab selected kind=\(tab.content.kindName) title=\(tab.title.debugDescription) group=\(layout.focused + 1)/\(layout.groups.count)")
+    }
+
+    // MARK: Tab groups
+
+    /// Draws the groups from `layout`: one view per group, left to right,
+    /// each with its tabs and its selected tab's view. New or closed groups
+    /// share the width equally. `reveal`: the tree follows the active tab.
+    private func render(reveal: Bool = false) {
+        rendering = true
+        defer { rendering = false }
+        var structural = false
+        let ids = Set(layout.groups.map(\.id))
+        for (id, view) in groupViews where !ids.contains(id) {
+            sessionSplit.removeArrangedSubview(view)
+            view.removeFromSuperview()
+            groupViews[id] = nil
+            structural = true
+        }
+        for (index, group) in layout.groups.enumerated() {
+            let view = groupViews[group.id] ?? {
+                let made = TabGroupView(groupID: group.id)
+                made.host = self
+                groupViews[group.id] = made
+                return made
+            }()
+            if index >= sessionSplit.arrangedSubviews.count || sessionSplit.arrangedSubviews[index] !== view {
+                if view.superview != nil {
+                    sessionSplit.removeArrangedSubview(view)
+                    view.removeFromSuperview()
+                }
+                sessionSplit.insertArrangedSubview(view, at: index)
+                structural = true
             }
         }
-        tabBar.reload(tabs: tabs, selected: selected)
+        for (index, group) in layout.groups.enumerated() {
+            groupViews[group.id]?.show(tabs: group.tabs.compactMap { tabByID[$0] }, selected: group.selected.flatMap { tabByID[$0] },
+                                       focused: index == layout.focused, index: index, of: layout.groups.count)
+        }
+        if structural { shareWidth() }
+        if !layout.isEmpty, placeholder != nil, !placeholderIsWelcome { setPlaceholder(nil, welcome: false) }
+        if reveal, let active = selected { sidebar.reveal(active.content) }
         updateTitle()
+        updateCheckButton()
+    }
+
+    /// Gives every group the same width.
+    private func shareWidth() {
+        sessionSplit.layoutSubtreeIfNeeded()
+        let count = sessionSplit.arrangedSubviews.count
+        guard count > 1 else { return }
+        let thickness = sessionSplit.dividerThickness
+        let width = (sessionSplit.bounds.width - thickness * CGFloat(count - 1)) / CGFloat(count)
+        for i in 0..<(count - 1) {
+            sessionSplit.setPosition(width * CGFloat(i + 1) + thickness * CGFloat(i), ofDividerAt: i)
+        }
+    }
+
+    private var focusedGroupView: TabGroupView? { groupViews[layout.groups[layout.focused].id] }
+
+    /// The group that holds the keyboard focus, if one does.
+    private func groupIndexOfFirstResponder() -> Int? {
+        guard let view = window?.firstResponder as? NSView else { return nil }
+        return layout.groups.firstIndex { group in groupViews[group.id].map { view.isDescendant(of: $0) } ?? false }
+    }
+
+    /// When the keyboard was in a tab group and focus moved to another
+    /// group, the keyboard goes with it, so typing reaches the tab that
+    /// shows the accent colour. Focus in the sidebar stays there.
+    private func followFocus(from responderGroup: Int?) {
+        guard let responderGroup, responderGroup != layout.focused || groupIndexOfFirstResponder() == nil else { return }
+        if let view = focusedGroupView?.keyView() { window?.makeFirstResponder(view) }
+    }
+
+    private func firstResponderChanged() {
+        guard !rendering, let g = groupIndexOfFirstResponder(), g != layout.focused else { return }
+        layout.focus(g)
+        render(reveal: true)
+    }
+
+    private func mouseWentDown(_ event: NSEvent) {
+        guard event.window === window, !sessionSplit.isHidden else { return }
+        let p = sessionSplit.convert(event.locationInWindow, from: nil)
+        guard sessionSplit.bounds.contains(p),
+              let g = layout.groups.firstIndex(where: { groupViews[$0.id]?.frame.contains(p) ?? false }),
+              g != layout.focused else { return }
+        layout.focus(g)
+        render(reveal: true)
+    }
+
+    /// After a tab moved between groups: draw, and let the keyboard follow
+    /// the tab when it was in the session area.
+    private func moved(_ tab: Tab, responderGroup: Int?) {
+        render(reveal: true)
+        if responderGroup != nil, let view = focusedGroupView?.keyView() { window?.makeFirstResponder(view) }
+        DebugBridge.log("tab moved title=\(tab.title.debugDescription) groups=\(layout.groups.map(\.tabs.count)) focused=\(layout.focused + 1)")
+    }
+
+    @objc func moveTabToNewGroup(_ sender: Any?) {
+        guard let tab = selected, layout.canMoveToNewGroup(tab.id) else { return }
+        let responderGroup = groupIndexOfFirstResponder()
+        layout.moveToNewGroup(tab.id)
+        moved(tab, responderGroup: responderGroup)
+    }
+
+    @objc func moveTabToNextGroup(_ sender: Any?) { moveTab(by: 1) }
+    @objc func moveTabToPreviousGroup(_ sender: Any?) { moveTab(by: -1) }
+
+    private func moveTab(by step: Int) {
+        guard let tab = selected, layout.canMoveToNeighbour(tab.id, by: step) else { return }
+        let responderGroup = groupIndexOfFirstResponder()
+        layout.moveToNeighbour(tab.id, by: step)
+        moved(tab, responderGroup: responderGroup)
+    }
+
+    @objc func focusNextTabGroup(_ sender: Any?) { focusGroup(by: 1) }
+    @objc func focusPreviousTabGroup(_ sender: Any?) { focusGroup(by: -1) }
+
+    private func focusGroup(by step: Int) {
+        guard layout.groups.count > 1 else { return }
+        layout.focusNeighbour(by: step)
+        render(reveal: true)
+        if let view = focusedGroupView?.keyView() { window?.makeFirstResponder(view) }
+        logSelected()
+    }
+
+    /// The tab's context menu: the group commands that apply to it.
+    func moveItems(for tab: Tab) -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        if layout.canMoveToNewGroup(tab.id) {
+            items.append(ClosureMenuItem(title: L("Move Tab to New Group")) { [weak self] in
+                guard let self else { return }
+                self.select(tab)
+                self.moveTabToNewGroup(nil)
+            })
+        }
+        for (step, title) in [(-1, L("Move Tab to Previous Group")), (1, L("Move Tab to Next Group"))]
+            where layout.groups.count > 1 && layout.canMoveToNeighbour(tab.id, by: step) {
+            items.append(ClosureMenuItem(title: title) { [weak self] in
+                guard let self else { return }
+                self.select(tab)
+                self.moveTab(by: step)
+            })
+        }
+        return items
+    }
+
+    func canDrop(_ tab: Tab, on target: TabDropTarget, in group: Int) -> Bool {
+        guard let from = layout.group(of: tab.id), layout.groups.indices.contains(group) else { return false }
+        switch target {
+        case let .split(side): return layout.canSplit(tab.id, side: side, of: group)
+        case let .group(position):
+            guard from == group else { return true }
+            // In its own group, only a place in the bar changes anything.
+            return position != nil && layout.groups[group].tabs.count > 1
+        }
+    }
+
+    func drop(_ tab: Tab, on target: TabDropTarget, in group: Int) {
+        guard canDrop(tab, on: target, in: group) else { return }
+        let responderGroup = groupIndexOfFirstResponder()
+        switch target {
+        case let .split(side): layout.split(tab.id, side: side, of: group)
+        case let .group(position): layout.move(tab.id, toGroup: group, at: position)
+        }
+        moved(tab, responderGroup: responderGroup)
+    }
+
+    #if DEBUG
+    /// The groups for the Debug bridge: `count=2 focused=1 [kind:title*, …] | […]`,
+    /// with `*` on each group's selected tab.
+    var debugGroups: String {
+        let groups = layout.groups.map { group in
+            "[" + group.tabs.compactMap { id in
+                tabByID[id].map { "\($0.content.kindName):\($0.title)" + (group.selected == id ? "*" : "") }
+            }.joined(separator: ", ") + "]"
+        }
+        return "count=\(layout.groups.count) focused=\(layout.focused + 1) \(groups.joined(separator: " | "))"
+    }
+
+    /// Selects a tab by its group and place, from 0. Returns false if there is none.
+    func debugSelect(group: Int, tab: Int) -> Bool {
+        guard layout.groups.indices.contains(group), layout.groups[group].tabs.indices.contains(tab),
+              let found = tabByID[layout.groups[group].tabs[tab]] else { return false }
+        select(found)
+        return true
+    }
+
+    /// Drops the active tab on a group, as a drag that ends there. Returns
+    /// whether it was taken, or nil for an unknown place.
+    func debugDrop(group: Int, where place: String) -> Bool? {
+        guard let tab = selected else { return false }
+        let target: TabDropTarget
+        switch place {
+        case "leading": target = .split(.leading)
+        case "trailing": target = .split(.trailing)
+        case "center": target = .group(position: nil)
+        default:
+            guard place.hasPrefix("bar:"), let n = Int(place.dropFirst(4)), n >= 1 else { return nil }
+            target = .group(position: n - 1)
+        }
+        guard canDrop(tab, on: target, in: group) else { return false }
+        drop(tab, on: target, in: group)
+        return true
+    }
+    #endif
+
+    // MARK: Split view
+
+    func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+        guard splitView === sessionSplit, splitView.arrangedSubviews.indices.contains(index) else { return proposed }
+        return max(proposed, splitView.arrangedSubviews[index].frame.minX + Self.minimumGroupWidth)
+    }
+
+    func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+        guard splitView === sessionSplit, splitView.arrangedSubviews.indices.contains(index + 1) else { return proposed }
+        return min(proposed, splitView.arrangedSubviews[index + 1].frame.maxX - Self.minimumGroupWidth - splitView.dividerThickness)
     }
 
     private func updateTitle() {
@@ -666,7 +912,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func selectNextTab(_ sender: Any?) { step(1) }
     @objc func selectPreviousTab(_ sender: Any?) { step(-1) }
 
+    /// Show Next and Previous Tab move within the focused group.
+    private var focusedTabs: [Tab] { layout.groups[layout.focused].tabs.compactMap { tabByID[$0] } }
+
     private func step(_ d: Int) {
+        let tabs = focusedTabs
         guard let selected, let i = tabs.firstIndex(where: { $0 === selected }), tabs.count > 1 else { return }
         select(tabs[(i + d + tabs.count) % tabs.count])
     }
@@ -709,7 +959,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument?.canMoveToTrash ?? false
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
             return selectedDocument?.editing ?? false
-        case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return tabs.count > 1
+        case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return focusedTabs.count > 1
+        case #selector(moveTabToNewGroup(_:)): return selected.map { layout.canMoveToNewGroup($0.id) } ?? false
+        case #selector(moveTabToNextGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: 1) } ?? false
+        case #selector(moveTabToPreviousGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: -1) } ?? false
+        case #selector(focusNextTabGroup(_:)), #selector(focusPreviousTabGroup(_:)): return layout.groups.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
         case #selector(openAccessOfSelection(_:)), #selector(openAccessInNewTab(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)),
              #selector(webBack(_:)), #selector(webForward(_:)), #selector(webStop(_:)), #selector(logInAsSession(_:)),

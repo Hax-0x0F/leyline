@@ -113,6 +113,34 @@ enum DebugBridge {
         case "close-tab":
             main.closeTab(nil)
             log("closed tab", request: id)
+        case "groups":
+            log("groups \(main.debugGroups)", request: id)
+        case "group-move":
+            // new | next | previous: Move Tab to New, Next or Previous Group.
+            switch info["value"] {
+            case "new": main.moveTabToNewGroup(nil)
+            case "next": main.moveTabToNextGroup(nil)
+            case "previous": main.moveTabToPreviousGroup(nil)
+            default: return log("error new, next or previous", request: id)
+            }
+            log("groups \(main.debugGroups)", request: id)
+        case "group-focus":
+            if info["value"] == "previous" { main.focusPreviousTabGroup(nil) } else { main.focusNextTabGroup(nil) }
+            log("groups \(main.debugGroups)", request: id)
+        case "group-select":
+            // A tab by its group and place, both from 1, as a click on it.
+            guard let g = Int(info["group"] ?? ""), let t = Int(info["tab"] ?? ""), main.debugSelect(group: g - 1, tab: t - 1) else {
+                return log("error no tab \(info["tab"] ?? "") in group \(info["group"] ?? "")", request: id)
+            }
+            log("groups \(main.debugGroups)", request: id)
+        case "group-drop":
+            // As dropping the selected tab on group <n>: at its leading or
+            // trailing edge (split), in its middle (center), or in its bar
+            // at a place from 1 (bar:<n>). Drags themselves are not driven.
+            guard let g = Int(info["group"] ?? ""), let result = main.debugDrop(group: g - 1, where: info["value"] ?? "") else {
+                return log("error group and leading, trailing, center or bar:<n>", request: id)
+            }
+            log(result ? "groups \(main.debugGroups)" : "drop refused groups \(main.debugGroups)", request: id)
         case "new-note":
             main.newNote(nil)
             log("new note asked", request: id)

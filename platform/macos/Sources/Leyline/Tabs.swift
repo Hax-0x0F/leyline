@@ -1,4 +1,5 @@
 import AppKit
+import LeylineKit
 
 /// What a tab shows.
 enum TabContent: Hashable {
@@ -71,6 +72,27 @@ final class Tab {
     }
 }
 
+
+/// What a tab bar or a group needs from the window: the commands that a tab's
+/// context menu and a drag run.
+@MainActor
+protocol TabGroupHost: AnyObject {
+    func select(_ tab: Tab, force: Bool)
+    func requestClose(_ tab: Tab)
+    /// The tab's context menu items for moving it between groups.
+    func moveItems(for tab: Tab) -> [NSMenuItem]
+    func tab(withID id: UUID) -> Tab?
+    func canDrop(_ tab: Tab, on target: TabDropTarget, in group: Int) -> Bool
+    func drop(_ tab: Tab, on target: TabDropTarget, in group: Int)
+}
+
+/// Where a dragged tab goes in a group: a new group at one of its edges, or
+/// into the group, at a place in its tab bar or at the end.
+enum TabDropTarget: Equatable {
+    case split(TabGroups<UUID>.Side)
+    case group(position: Int?)
+}
+
 /// The tab bar: standard accessory-bar buttons, one per tab, in a row. The
 /// symbol of the tab under the pointer turns into a close button, as in
 /// editor tabs. Selection is subtle (ADR 0020): the selected tab keeps the
@@ -78,11 +100,14 @@ final class Tab {
 /// focus uses the accent colour, on the selected tab's symbol.
 @MainActor
 final class TabBarView: NSView {
-    var onSelect: ((Tab) -> Void)?
-    var onClose: ((Tab) -> Void)?
+    weak var host: TabGroupHost?
     private let stack = NSStackView()
     private let scroll = NSScrollView()
     static let height: CGFloat = 34
+    /// Whether this bar's group has focus. With the window's key state, it
+    /// decides the accent colour.
+    private(set) var isFocusedGroup = true
+    private var identifierPrefix = "tab"
 
     init() {
         super.init(frame: .zero)
@@ -120,7 +145,17 @@ final class TabBarView: NSView {
     override func accessibilityChildren() -> [Any]? { stack.arrangedSubviews }
     override func accessibilityTabs() -> [Any]? { stack.arrangedSubviews }
 
-    func reload(tabs: [Tab], selected: Tab?) {
+    /// Names the bar for its group: "Tabs" with one group, "Tabs in Tab
+    /// Group 2" with several, so VoiceOver tells the bars apart. Group 1
+    /// keeps the identifiers it had before groups (`tabs.bar`, `tab.<n>`).
+    func label(group index: Int, of count: Int) {
+        setAccessibilityLabel(count > 1 ? Lf("Tabs in Tab Group %lld", Int64(index + 1)) : L("Tabs"))
+        setAccessibilityIdentifier(index == 0 ? "tabs.bar" : "tabs.bar.\(index)")
+        identifierPrefix = index == 0 ? "tab" : "tab.\(index)"
+    }
+
+    func reload(tabs: [Tab], selected: Tab?, focused: Bool) {
+        isFocusedGroup = focused
         for v in stack.arrangedSubviews {
             stack.removeArrangedSubview(v)
             v.removeFromSuperview()
@@ -128,16 +163,38 @@ final class TabBarView: NSView {
         for (index, tab) in tabs.enumerated() {
             let item = TabItemView(tab: tab, bar: self)
             item.isSelectedTab = tab === selected
-            item.hasFocus = window?.isKeyWindow ?? false
-            item.setAccessibilityIdentifier("tab.\(index)")
+            item.hasFocus = hasFocus
+            item.setAccessibilityIdentifier("\(identifierPrefix).\(index)")
             stack.addArrangedSubview(item)
         }
         layoutSubtreeIfNeeded()
-        if let item = stack.arrangedSubviews.first(where: { ($0 as? TabItemView)?.isSelectedTab == true }) {
-            item.scrollToVisible(item.bounds)
-        }
+        if let item = selectedItem { item.scrollToVisible(item.bounds) }
         window?.recalculateKeyViewLoop()
     }
+
+    var selectedItem: TabItemView? {
+        stack.arrangedSubviews.first { ($0 as? TabItemView)?.isSelectedTab == true } as? TabItemView
+    }
+
+    /// Where a tab dropped at `x` (in this view) goes among the tabs.
+    func insertionIndex(at x: CGFloat) -> Int {
+        let items = stack.arrangedSubviews
+        for (index, item) in items.enumerated() {
+            let frame = convert(item.bounds, from: item)
+            if x < frame.midX { return index }
+        }
+        return items.count
+    }
+
+    /// The x where a tab dropped at `index` goes, for the insertion mark.
+    func insertionX(at index: Int) -> CGFloat {
+        let items = stack.arrangedSubviews
+        guard !items.isEmpty else { return 8 }
+        if index < items.count { return convert(items[index].bounds, from: items[index]).minX - 2 }
+        return convert(items[items.count - 1].bounds, from: items[items.count - 1]).maxX + 2
+    }
+
+    private var hasFocus: Bool { (window?.isKeyWindow ?? false) && isFocusedGroup }
 
     private var observers: [NSObjectProtocol] = []
 
@@ -154,20 +211,28 @@ final class TabBarView: NSView {
     }
 
     private func focusChanged() {
-        let focus = window?.isKeyWindow ?? false
+        let focus = hasFocus
         for case let item as TabItemView in stack.arrangedSubviews { item.hasFocus = focus }
     }
 
-    fileprivate func select(_ tab: Tab) { onSelect?(tab) }
-    fileprivate func close(_ tab: Tab) { onClose?(tab) }
+    fileprivate func select(_ tab: Tab) { host?.select(tab, force: false) }
+    fileprivate func close(_ tab: Tab) { host?.requestClose(tab) }
+    fileprivate func moveItems(_ tab: Tab) -> [NSMenuItem] { host?.moveItems(for: tab) ?? [] }
+}
+
+/// The pasteboard type of a tab dragged inside Leyline: the tab's id, which
+/// means nothing outside this run of the app.
+extension NSPasteboard.PasteboardType {
+    static let leylineTab = Self((Bundle.main.bundleIdentifier ?? "leyline") + ".tab")
 }
 
 @MainActor
-final class TabItemView: NSButton {
+final class TabItemView: NSButton, NSDraggingSource {
     let tab: Tab
     private weak var bar: TabBarView?
     private var hovering = false { didSet { updateImage() } }
     private var downOnClose = false
+    private var downPoint: NSPoint?
 
     init(tab: Tab, bar: TabBarView) {
         self.tab = tab
@@ -222,12 +287,39 @@ final class TabItemView: NSButton {
 
     override func mouseDown(with event: NSEvent) {
         downOnClose = hovering && isOnSymbol(event)
+        downPoint = event.locationInWindow
         if !downOnClose { bar?.select(tab) }
+    }
+
+    /// Dragging a tab about three points starts a drag (HIG, Drag and drop):
+    /// to another group's tab bar or into a group's content moves it there,
+    /// and to a group's leading or trailing edge splits the area.
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = downPoint, !downOnClose else { return }
+        let p = event.locationInWindow
+        guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }
+        downPoint = nil
+        let item = NSPasteboardItem()
+        item.setString(tab.id.uuidString, forType: .leylineTab)
+        let dragging = NSDraggingItem(pasteboardWriter: item)
+        let image = bitmapImageRepForCachingDisplay(in: bounds).map { rep -> NSImage in
+            cacheDisplay(in: bounds, to: rep)
+            let image = NSImage(size: bounds.size)
+            image.addRepresentation(rep)
+            return image
+        }
+        dragging.setDraggingFrame(bounds, contents: image)
+        beginDraggingSession(with: [dragging], event: event, source: self)
     }
 
     override func mouseUp(with event: NSEvent) {
         if downOnClose && isOnSymbol(event) { bar?.close(tab) }
         downOnClose = false
+        downPoint = nil
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
     }
 
     /// A middle click closes the tab, as in other editors.
@@ -247,8 +339,159 @@ final class TabItemView: NSButton {
         let close = NSMenuItem(title: L("Close Tab"), action: #selector(closeFromMenu), keyEquivalent: "")
         close.target = self
         menu.addItem(close)
+        let moves = bar?.moveItems(tab) ?? []
+        if !moves.isEmpty {
+            menu.addItem(.separator())
+            moves.forEach(menu.addItem)
+        }
         return menu
     }
 
     @objc private func closeFromMenu() { bar?.close(tab) }
+}
+
+/// One tab group: its tab bar over the selected tab's view. It takes a
+/// dragged tab: on its tab bar or in the middle of its content, into the
+/// group; at the leading or trailing quarter of its content, into a new
+/// group on that side. While a tab is over it, it shows where the tab would
+/// go (HIG, Drag and drop: "Show whether a destination accepts the content").
+@MainActor
+final class TabGroupView: NSView {
+    let groupID: Int
+    let bar = TabBarView()
+    let content = NSView()
+    weak var host: TabGroupHost? { didSet { bar.host = host } }
+    /// The group's index, set on each layout.
+    private(set) var index = 0
+    private let highlight = NSView()
+    private let insertionMark = NSView()
+
+    init(groupID: Int) {
+        self.groupID = groupID
+        super.init(frame: .zero)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bar)
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: topAnchor),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            content.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        for v in [highlight, insertionMark] {
+            v.wantsLayer = true
+            v.isHidden = true
+            v.setAccessibilityElement(false)
+        }
+        highlight.layer?.cornerRadius = 6
+        insertionMark.layer?.cornerRadius = 1
+        registerForDraggedTypes([.leylineTab])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Shows the group's tabs and its selected tab's view, and names the
+    /// group for VoiceOver.
+    func show(tabs: [Tab], selected: Tab?, focused: Bool, index: Int, of count: Int) {
+        self.index = index
+        setAccessibilityLabel(count > 1 ? Lf("Tab Group %1$lld of %2$lld", Int64(index + 1), Int64(count)) : L("Tab Group"))
+        setAccessibilityIdentifier("tabgroup.\(index)")
+        bar.label(group: index, of: count)
+        bar.reload(tabs: tabs, selected: selected, focused: focused)
+        let view = selected?.controller.view
+        for v in content.subviews where v !== view { v.removeFromSuperview() }
+        if let view, view.superview !== content {
+            view.removeFromSuperview()
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                view.topAnchor.constraint(equalTo: content.topAnchor),
+                view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            ])
+        }
+    }
+
+    /// The first view in the selected tab that takes the keyboard, such as
+    /// the terminal, or else the selected tab in the bar.
+    func keyView() -> NSView? {
+        func first(in view: NSView) -> NSView? {
+            if view.acceptsFirstResponder && view.canBecomeKeyView && !view.isHiddenOrHasHiddenAncestor { return view }
+            for sub in view.subviews { if let found = first(in: sub) { return found } }
+            return nil
+        }
+        return content.subviews.first.flatMap(first) ?? bar.selectedItem
+    }
+
+    // MARK: Dropping a tab
+
+    private func dragged(_ info: NSDraggingInfo) -> Tab? {
+        guard let text = info.draggingPasteboard.string(forType: .leylineTab), let id = UUID(uuidString: text) else { return nil }
+        return host?.tab(withID: id)
+    }
+
+    private func target(_ info: NSDraggingInfo) -> TabDropTarget {
+        let p = convert(info.draggingLocation, from: nil)
+        let barFrame = bar.frame
+        if barFrame.contains(p) { return .group(position: bar.insertionIndex(at: convert(p, to: bar).x)) }
+        let edge = bounds.width / 4
+        if p.x < edge { return .split(.leading) }
+        if p.x > bounds.width - edge { return .split(.trailing) }
+        return .group(position: nil)
+    }
+
+    private func update(_ info: NSDraggingInfo) -> NSDragOperation {
+        guard let tab = dragged(info), let host else { return clear() }
+        let target = target(info)
+        guard host.canDrop(tab, on: target, in: index) else { return clear() }
+        let accent = NSColor.controlAccentColor
+        highlight.layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
+        highlight.layer?.borderColor = accent.cgColor
+        highlight.layer?.borderWidth = 1
+        insertionMark.layer?.backgroundColor = accent.cgColor
+        for v in [highlight, insertionMark] where v.superview !== self { addSubview(v, positioned: .above, relativeTo: nil) }
+        let area = content.frame.insetBy(dx: 4, dy: 4)
+        switch target {
+        case let .split(side):
+            highlight.frame = NSRect(x: side == .leading ? area.minX : area.midX, y: area.minY, width: area.width / 2, height: area.height)
+            highlight.isHidden = false
+            insertionMark.isHidden = true
+        case let .group(position?):
+            let x = bar.convert(NSPoint(x: bar.insertionX(at: position), y: 0), to: self).x
+            insertionMark.frame = NSRect(x: x - 1, y: bar.frame.minY + 6, width: 2, height: bar.frame.height - 12)
+            insertionMark.isHidden = false
+            highlight.isHidden = true
+        case .group(position: nil):
+            highlight.frame = area
+            highlight.isHidden = false
+            insertionMark.isHidden = true
+        }
+        return .move
+    }
+
+    private func clear() -> NSDragOperation {
+        highlight.isHidden = true
+        insertionMark.isHidden = true
+        return []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { update(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { update(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { _ = clear() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { _ = clear() }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { _ = clear() }
+        guard let tab = dragged(sender), let host else { return false }
+        let target = target(sender)
+        guard host.canDrop(tab, on: target, in: index) else { return false }
+        host.drop(tab, on: target, in: index)
+        return true
+    }
 }

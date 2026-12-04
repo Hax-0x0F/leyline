@@ -112,15 +112,35 @@ Overviews and resources share one tab that follows the sidebar, so the window
 shows the tree and one tab by default. Each note or procedure gets its own
 tab. Selection is subtle: the selected tab has the button's neutral bezel, the
 accent colour marks it only while the window has focus, and the sidebar draws
-its selection without the accent fill. Closing the window quits the app. A
+its selection without the accent fill.
+
+The session area holds one or more tab groups side by side (ADR 0020,
+Layout), each with its own tab bar, in a split view with thin draggable
+dividers (HIG, *Split views*). Dragging a tab about three points starts a
+drag (HIG, *Drag and drop*): onto another group's tab bar or the middle of
+its content moves it there, onto the leading or trailing quarter of a group
+makes a new group on that side, and the group shows where it would go. The
+Window menu has the same as commands: **Move Tab to New Group** (⌃⌘T, as
+Xcode's New Editor), **Move Tab to Previous Group** and **Next Group**
+(⌃⌥⌘[ and ⌃⌥⌘], which make a new group at the end when there is none) and
+**Move Focus to Previous Tab Group** and **Next Tab Group** (⌥⌘[ and ⌥⌘]).
+Xcode's focus key, ⌥⌘`, is the system's Focus window drawer (HIG,
+*Keyboards*), so it is not used. A tab's context menu has the move commands
+too. A group that loses its last tab closes. Only the group with focus
+shows the accent colour; a click in a group, or the keyboard moving into
+it, gives it focus, and the tree follows its selected tab. Show Next and
+Previous Tab move within the focused group. Opening something that already
+has a tab goes to that tab in whichever group it is. VoiceOver reads each
+group as "Tab Group 2 of 3" and its bar as "Tabs in Tab Group 2". Closing
+the window quits the app. A
 workspace without spaces opens with its check report.
 
 ## What does not work yet
 
 RDP, WinBox and connector sessions, routes, editing other objects and
 procedures, quick unlock, filling web logins over plain HTTP, Claude, git operations and `.leyline`
-workspaces, the right panel, favourites, several tab groups (side by side) and dragging
-tabs, and the reading layout. Their menu items are not shown. A
+workspaces, the right panel, favourites, tab groups above and below each
+other, and the reading layout. Their menu items are not shown. A
 workspace is read once when it opens, and again after a save; reopen it to
 see other changes on disk.
 

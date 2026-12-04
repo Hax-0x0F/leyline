@@ -225,6 +225,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         window.add(L("Show Previous Tab"), #selector(MainWindowController.selectPreviousTab(_:)), "[", [.command, .shift])
         window.add(L("Show Next Tab"), #selector(MainWindowController.selectNextTab(_:)), "]", [.command, .shift])
         window.separator()
+        // Tab groups (ADR 0020, Layout), as Xcode's editors: New Editor is
+        // Control-Command-T there. The brackets follow Show Previous and
+        // Next Tab. None of these is a standard or system shortcut (HIG,
+        // Keyboards), and Option-Command-Grave, Xcode's focus key, is the
+        // system's Focus window drawer, so it is not used.
+        window.add(L("Move Tab to New Group"), #selector(MainWindowController.moveTabToNewGroup(_:)), "t", [.command, .control])
+        window.add(L("Move Tab to Previous Group"), #selector(MainWindowController.moveTabToPreviousGroup(_:)), "[", [.command, .option, .control])
+        window.add(L("Move Tab to Next Group"), #selector(MainWindowController.moveTabToNextGroup(_:)), "]", [.command, .option, .control])
+        window.add(L("Move Focus to Previous Tab Group"), #selector(MainWindowController.focusPreviousTabGroup(_:)), "[", [.command, .option])
+        window.add(L("Move Focus to Next Tab Group"), #selector(MainWindowController.focusNextTabGroup(_:)), "]", [.command, .option])
+        window.separator()
         window.add(L("Bring All to Front"), #selector(NSApplication.arrangeInFront(_:)))
         bar.addItem(submenu(window, L("Window")))
         NSApp.windowsMenu = window

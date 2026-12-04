@@ -16,7 +16,11 @@
 #   6. another resource with the same address has its own store (no cookie)
 #      and asks for its own confirmation; Open in New Tab gives a second tab
 #      of the same entry that shares its store, with no question, and
-#      opening the entry again goes to its first tab;
+#      opening the entry again goes to its most recently active tab; the
+#      two tabs side by side in two tab groups (Move Tab to New Group, focus
+#      between groups, Open going to the tab in the other group, drops in
+#      the middle and at an edge, a group that loses its last tab closes,
+#      and the groups' VoiceOver labels);
 #   7. an expected key in the workspace that does not match: a hard stop,
 #      and no request reaches the server;
 #   8. a changed certificate: a hard stop, and no request reaches the server;
@@ -392,7 +396,21 @@ js 'return document.cookie' | grep -q "seen=panel" || fail "the new tab does not
 [ "$("$ui" state | grep -o 'session:' | wc -l | tr -d ' ')" = "$((tabs_before + 1))" ] || fail "Open in New Tab did not add a tab"
 "$ui" ssh-open "$P" web >/dev/null
 [ "$("$ui" state | grep -o 'session:' | wc -l | tr -d ' ')" = "$((tabs_before + 1))" ] || fail "opening the entry again added a tab"
+# Tab groups: the two views of the panel side by side.
+"$ui" group-move new | grep -q "count=2 focused=2" || fail "Move Tab to New Group did not make a second group: $("$ui" groups)"
+"$ui" ax tree 16 | grep -q 'id=tabgroup.1 label="Tab Group 2 of 2"' || fail "the second group has no VoiceOver label"
+"$ui" ax tree 16 | grep -q 'id=tabs.bar.1 label="Tabs in Tab Group 2"' || fail "the second tab bar has no VoiceOver label"
+"$ui" group-focus previous | grep -q "count=2 focused=1" || fail "focus did not move to the first group"
+"$ui" group-focus next | grep -q "count=2 focused=2" || fail "focus did not move back to the second group"
+"$ui" ssh-open "$P" web >/dev/null
+"$ui" groups | grep -q "count=2 focused=2" || fail "Open did not go to the most recently active tab, in the second group: $("$ui" groups)"
+"$ui" group-drop 1 center | grep -q "count=1 focused=1" || fail "dropping the group's only tab into the first group did not close its group"
+"$ui" group-drop 1 trailing | grep -q "count=2 focused=2" || fail "dropping a tab at the trailing edge did not split the area"
+"$ui" group-drop 2 leading | grep -q "drop refused" || fail "a group's only tab dropped at its own edge was taken"
+n=$(lines)
 "$ui" close-tab >/dev/null
+"$ui" groups | grep -q "count=1 focused=1" || fail "the group that lost its last tab did not close: $("$ui" groups)"
+wait_log "$n" "tab selected"
 
 echo "== 7. an expected key that does not match"
 n=$(lines)

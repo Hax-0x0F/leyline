@@ -18,9 +18,9 @@ is proposed, and no routes.
   Option with double-click or Return in the sidebar, the Option item in the
   context menu, and Option-Return in Open Quickly do the same. The tabs share
   the resource's store, so a sign-in, a confirmed certificate, an HTTP login
-  and the plain HTTP consent are not asked again. An SSH entry always goes to
-  its one tab. Several tab groups side by side are **not built yet**; the
-  tabs are in the one tab bar.
+  and the plain HTTP consent are not asked again. A new tab opens in the
+  tab group with focus; **Move Tab to New Group** (⌃⌘T) or a drag puts the
+  two views side by side ([tab groups](../README.md#what-works)).
 - **The target** comes from the core (`web_target`): scheme, host, port and
   path of the entry's URL. Shared data chooses nothing else. The core refuses
   a URL with a user name or password, a host that is not a plain name or
@@ -172,7 +172,14 @@ cannot be known, is refused before any connection. Website data is in
 
 The fill steps of `ui-web.sh` (12 to 19) have not run: they were written
 without a GUI session, the parts of steps 14, 17 and 19 for the M3
-review's S1 and S2 on 2026-12-04. Also opening from Open Quickly with Option-Return
+review's S1 and S2 on 2026-12-04. Neither have the tab group steps in its step 6
+(added on 2026-12-04): they were written in a herdr pane, where the loop
+tests do not run, and checked only by `swift test` and reading the code.
+Not checked at all yet: dragging a tab with the mouse and the drop
+highlight, the dividers and their minimum width, the accent colour moving
+with focus, keyboard focus following the group, VoiceOver reading the
+groups, light and dark appearance, Increase Contrast, and the PL menu
+titles in a narrow menu. Also opening from Open Quickly with Option-Return
 and from the sidebar with Option (the menu command is tested), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,

@@ -15,6 +15,11 @@
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
 #   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
 #   ui.sh ax tree [depth] | ax press <identifier>
+#   ui.sh groups                     the tab groups, each group's tabs, * on its selected tab
+#   ui.sh group-move new|next|previous   Move Tab to New, Next or Previous Group
+#   ui.sh group-focus next|previous  Move Focus to Next or Previous Tab Group
+#   ui.sh group-select <group> <tab> select a tab by its group and place, from 1
+#   ui.sh group-drop <group> leading|trailing|center|bar:<n>   drop the active tab there
 #   ui.sh sidebar-open <object id>   select a resource row and open it, as Return does
 #   ui.sh ssh-open <file> <access>   open an access entry
 #   ui.sh ssh-log-in-as <file> <access>  open it with Log In As… (the picker on request)
@@ -170,6 +175,11 @@ alert-field) request action=alert-field "value=${1?text}" ;;
 window-close) request action=window-close ;;
 close-workspace) request action=close-workspace ;;
 quit) request action=quit ;;
+groups) request action=groups ;;
+group-move) request action=group-move "value=${1:?new, next or previous}" ;;
+group-focus) request action=group-focus "value=${1:-next}" ;;
+group-select) request action=group-select "group=${1:?group, from 1}" "tab=${2:?tab, from 1}" ;;
+group-drop) request action=group-drop "group=${1:?group, from 1}" "value=${2:?leading, trailing, center or bar:<n>}" ;;
 sidebar-open) request action=sidebar-open "id_value=${1:?object id}" ;;
 ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access id}" ;;
 ssh-log-in-as) request action=ssh-log-in-as "file=${1:?resource file}" "access=${2:?access id}" ;;
@@ -229,5 +239,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,43p' "$0"; exit 2 ;;
+*) sed -n '2,48p' "$0"; exit 2 ;;
 esac

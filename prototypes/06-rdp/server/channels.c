@@ -1250,14 +1250,17 @@ BOOL channels_check(SynthChannels* ch, BOOL activated)
 {
 	if (!ch)
 		return TRUE;
-	if (!ch->cliprdr_started && ch->cliprdr &&
+	/* Static channel servers start once the session is active: cliprdr
+	 * speaks first, and data before the end of licensing makes the client
+	 * fail the connection. */
+	if (activated && !ch->cliprdr_started && ch->cliprdr &&
 	    WTSVirtualChannelManagerIsChannelJoined(ch->vcm, CLIPRDR_SVC_CHANNEL_NAME))
 	{
 		log_static_channels(ch);
 		ch->cliprdr_started = ch->cliprdr->Start(ch->cliprdr) == CHANNEL_RC_OK;
 		log_event(ch->conn, "cliprdr_started", "\"ok\":%s", ch->cliprdr_started ? "true" : "false");
 	}
-	if (!ch->rdpdr_started && ch->rdpdr &&
+	if (activated && !ch->rdpdr_started && ch->rdpdr &&
 	    WTSVirtualChannelManagerIsChannelJoined(ch->vcm, RDPDR_SVC_CHANNEL_NAME))
 	{
 		ch->rdpdr_started = ch->rdpdr->Start(ch->rdpdr) == CHANNEL_RC_OK;

@@ -398,6 +398,13 @@ static BOOL synth_activate(freerdp_peer* client)
 	SynthContext* c = (SynthContext*)client->context;
 	const struct server_info* info = (const struct server_info*)client->ContextExtra;
 	c->activated = TRUE;
+	/* The newest active connection takes the commands that follow; set
+	 * before the ARC cookie goes out, so that a command sent on seeing it
+	 * is not missed. */
+	pthread_mutex_lock(&g_cmd_lock);
+	g_active_conn = c->conn;
+	c->cmd_seen = g_cmd_count;
+	pthread_mutex_unlock(&g_cmd_lock);
 	log_event(c->conn, "activated", NULL);
 	if (info->arc)
 	{
@@ -568,14 +575,6 @@ static DWORD WINAPI peer_thread(LPVOID arg)
 			break;
 		if (!c->activated)
 			continue;
-		if (activated_at == 0)
-		{
-			pthread_mutex_lock(&g_cmd_lock);
-			/* The newest connection takes the commands that follow. */
-			g_active_conn = conn;
-			c->cmd_seen = g_cmd_count;
-			pthread_mutex_unlock(&g_cmd_lock);
-		}
 		if (gfx && !gfx_sent && c->ch && channels_gfx_ready(c->ch) == FALSE)
 		{
 			/* The surface is made once the client confirmed the caps. */

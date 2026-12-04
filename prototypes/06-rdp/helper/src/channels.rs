@@ -38,7 +38,7 @@ pub struct Plan {
 struct Live {
     plan: Plan,
     rdpdr: usize,
-    drive_id: Option<u32>,
+    settings: usize,
     extension: Option<i64>,
     disp: usize,
     gfx: usize,
@@ -60,7 +60,7 @@ pub fn set_plan(plan: Plan) {
         redirection_on: plan.clipboard || plan.drive.is_some(),
         plan,
         rdpdr: 0,
-        drive_id: None,
+        settings: 0,
         extension: None,
         disp: 0,
         gfx: 0,
@@ -105,7 +105,9 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
     // helper uses freerdp_new, so it does it here. Without it, FreeRDP
     // looks for channel plugins as files, which the sandbox refuses.
     // SAFETY: FreeRDP's own lookup function.
-    unsafe { ffi::freerdp_register_addin_provider(ffi::freerdp_channels_load_static_addin_entry, 0) };
+    unsafe {
+        ffi::freerdp_register_addin_provider(ffi::freerdp_channels_load_static_addin_entry, 0)
+    };
     let plan = with(|l| l.plan.clone()).unwrap_or_default();
     // SAFETY: a live instance and context.
     let (context, channels, settings) = unsafe {
@@ -122,7 +124,13 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
         ok &= load(channels, settings, c"cliprdr");
         loaded.push("cliprdr");
     }
-    if plan.drive.is_some() {
+    if let Some((path, _)) = &plan.drive {
+        // The drive goes into the settings' device list, which rdpdr reads
+        // when the server is ready. A device registered earlier through
+        // RdpdrRegisterDevice was freed when rdpdr started, and the
+        // server's next request for it ended the whole session.
+        with(|l| l.settings = settings as usize);
+        ok &= add_drive(settings, path);
         ok &= load(channels, settings, c"rdpdr");
         loaded.push("rdpdr");
     }
@@ -189,7 +197,6 @@ unsafe extern "C" fn channel_connected(context: *mut c_void, e: *const c_void) {
                 "channel",
                 &[("name", jstr("rdpdr")), ("connected", "true".into())],
             );
-            register_drive();
         }
         "Microsoft::Windows::RDS::Graphics" => {
             // SAFETY: a live context; GDI was set up in PostConnect.
@@ -250,38 +257,36 @@ unsafe extern "C" fn channel_disconnected(_context: *mut c_void, e: *const c_voi
     );
 }
 
-/// Adds the shared folder to the session as one drive.
-fn register_drive() {
-    let (ctx, path) = match with(|l| (l.rdpdr, l.plan.drive.as_ref().map(|d| d.0.clone()))) {
-        Some((c, Some(p))) if c != 0 => (c as *mut c_void, p),
-        _ => return,
-    };
+/// Adds the shared folder to the settings' device list as one drive.
+fn add_drive(settings: *mut c_void, path: &str) -> bool {
     let Ok(cpath) = CString::new(path) else {
-        return;
+        return false;
     };
-    let name = c"Leyline";
-    let args = [name.as_ptr(), cpath.as_ptr()];
-    // SAFETY: FreeRDP copies the arguments into a new device, which the
-    // channel clones; the helper frees its own copy.
+    let args = [c"Leyline".as_ptr(), cpath.as_ptr()];
+    // SAFETY: FreeRDP copies the arguments; the collection takes the device.
     unsafe {
         let device = ffi::freerdp_device_new(ffi::RDPDR_DTYP_FILESYSTEM, 2, args.as_ptr());
         if device.is_null() {
-            emit("error", &[("what", jstr("freerdp_device_new"))]);
-            return;
+            return false;
         }
-        let f = ffi::read_ptr(ctx, ffi::OFF_RDPDR_REGISTER_DEVICE);
-        let mut id = 0u32;
-        let rc = if f.is_null() {
-            1
-        } else {
-            let register: ffi::RdpdrRegisterDevice = std::mem::transmute(f);
-            register(ctx, device, &mut id)
-        };
-        ffi::freerdp_device_free(device);
-        if rc == 0 {
-            with(|l| l.drive_id = Some(id));
+        if ffi::freerdp_device_collection_add(settings, device) == 0 {
+            ffi::freerdp_device_free(device);
+            return false;
         }
-        emit("drive_registered", &[("id", jnum(id)), ("rc", jnum(rc))]);
+    }
+    true
+}
+
+/// The id that rdpdr gave the drive: the first field of RDPDR_DEVICE.
+fn drive_id() -> Option<u32> {
+    let settings = with(|l| l.settings).unwrap_or(0);
+    if settings == 0 {
+        return None;
+    }
+    // SAFETY: live settings; the device stays in them for the session.
+    unsafe {
+        let d = ffi::freerdp_device_collection_find(settings as *mut c_void, c"Leyline".as_ptr());
+        (!d.is_null()).then(|| *(d as *const u32))
     }
 }
 
@@ -290,8 +295,8 @@ fn register_drive() {
 pub fn redirection_off() {
     let was_on = with(|l| std::mem::replace(&mut l.redirection_on, false)).unwrap_or(false);
     let clipboard = clip::off();
-    let (ctx, id, ext) =
-        with(|l| (l.rdpdr, l.drive_id.take(), l.extension.take())).unwrap_or((0, None, None));
+    let id = drive_id();
+    let (ctx, ext) = with(|l| (l.rdpdr, l.extension.take())).unwrap_or((0, None));
     let mut drive_rc: i64 = -1;
     if let (true, Some(id)) = (ctx != 0, id) {
         // SAFETY: a live RdpdrClientContext and the id it gave us.

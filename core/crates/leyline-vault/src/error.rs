@@ -103,3 +103,12 @@ impl fmt::Display for VaultError {
 }
 
 impl std::error::Error for VaultError {}
+
+impl From<leyline_program_check::ProgramProblem> for VaultError {
+    fn from(problem: leyline_program_check::ProgramProblem) -> Self {
+        match problem {
+            leyline_program_check::ProgramProblem::Unsafe => VaultError::ProgramUnsafe,
+            leyline_program_check::ProgramProblem::Io(kind) => VaultError::Io(kind),
+        }
+    }
+}

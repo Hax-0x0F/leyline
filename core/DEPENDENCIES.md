@@ -27,7 +27,8 @@ are both compatible with GPL-3.0-or-later.
 | `zeroize` (`leyline-sealed`) | 1.9.2 | Apache-2.0 OR MIT | clearing the memory of a secret value (`Sealed`), with writes that the compiler may not remove; only the `alloc` feature, which brings no dependency |
 | `keepass` (`leyline-vault`) | =0.18.5 | MIT | reading KDBX databases by entry UUID, with no default features; see [KDBX](#kdbx) |
 | `uuid` (`leyline-vault`) | 1.29.3 | Apache-2.0 OR MIT | entry UUIDs, only the `std` feature (already in the tree through keepass-rs) |
-| `rustix` (`leyline-vault`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | opening a database with `O_NONBLOCK`, so a pipe at its path never blocks, clearing close-on-exec on the pipe that gives `bw` its master password, and the user id for the `bw` program check (`process`) |
+| `rustix` (`leyline-vault`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | opening a database with `O_NONBLOCK`, so a pipe at its path never blocks, and clearing close-on-exec on the pipe that gives `bw` its master password, with the `fs` feature |
+| `rustix` (`leyline-program-check`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | the user id for the `bw` program check, with the `process` feature |
 | `rustix` (`leyline-vault-helper`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `RLIMIT_CORE` 0 and, on Linux, `PR_SET_DUMPABLE` 0, with the `process` feature |
 | `rustix` (`leyline-askpass`) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `RLIMIT_CORE` 0, with the `process` feature |
 | `zeroize` (`leyline-askpass`) | 1.9.2 | Apache-2.0 OR MIT | clearing the buffer that held the password, only `alloc` |

@@ -146,7 +146,7 @@ vault helper and the `bw` program. Every vault starts locked.
 | `pending_emergency_changes()`, `confirm_emergency_change(change)` | emergency marks that shared data dropped, waiting for a person |
 | `carried_over_from()` | the earlier id, mode and location when local state was carried over because the workspace id or mode changed or the folder moved: limits were kept and every binding dropped, so the shell tells the person why each use asks again |
 | `bw_program_version(paths, program)` | the `bw` version for the settings, after refusing a program that other users can change |
-| `check_bw_program(program)` | whether a `bw` program passes that same check (`leyline_vault::bw::check_program`), without running it, so the settings offer Homebrew's `bw` only when it would be accepted |
+| `check_bw_program(program)` | whether a `bw` program passes that same check (`leyline_program_check::check_program`, which the vault helper applies too; the app does not link `leyline-vault`), without running it, so the settings offer Homebrew's `bw` only when it would be accepted |
 
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
 - **No value comes back:** no call returns a secret, its length or whether it has control characters; `fill_web` gives one to the shell's sink, for a ready web attempt only. Untrusted names come as `ShownText`, cut and flagged.

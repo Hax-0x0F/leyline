@@ -696,8 +696,8 @@ version = "0.1.0"
 dependencies = [
  "leyline-core",
  "leyline-helpers",
+ "leyline-program-check",
  "leyline-sealed",
- "leyline-vault",
  "leyline-vault-protocol",
  "tempfile",
  "uniffi",
@@ -709,6 +709,14 @@ version = "0.1.0"
 dependencies = [
  "leyline-sealed",
  "leyline-vault-protocol",
+]
+
+[[package]]
+name = "leyline-program-check"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
 ]
 
 [[package]]
@@ -724,6 +732,7 @@ name = "leyline-vault"
 version = "0.1.0"
 dependencies = [
  "keepass",
+ "leyline-program-check",
  "leyline-sealed",
  "rust-argon2",
  "rustix",

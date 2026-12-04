@@ -24,6 +24,8 @@ core/
     leyline-cli/        the `leyline` command
     leyline-sealed/     secret values in memory, and their delivery to one target
     leyline-vault/      reading vault values, for the vault helper (KDBX and bw)
+    leyline-program-check/  the check that other users cannot change `bw`,
+                        shared by the vault helper and the app
     leyline-vault-protocol/  frames and messages between the app and its vault helpers
     leyline-vault-helper/    the vault helper program, one process for each vault
     leyline-helpers/    starting vault helpers and the channel to them, and

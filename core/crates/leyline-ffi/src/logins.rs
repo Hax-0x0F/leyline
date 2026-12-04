@@ -2393,7 +2393,8 @@ pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String,
 
 /// Whether the `bw` program at `program` passes the check that other users
 /// cannot change it: its owner, write permissions and ACLs, its folders, and
-/// its interpreter (`leyline_vault::bw::check_program`). It reads file
+/// its interpreter (`leyline_program_check::check_program`, the same rule
+/// as the vault helper's). It reads file
 /// metadata and a script's first line only, and **never runs `bw`**, unlike
 /// `bw_program_version`. The settings offer a suggested path only when this
 /// passes, so a suggestion is never refused at once (issue #4, F6).
@@ -2402,7 +2403,7 @@ pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String,
 #[must_use]
 #[allow(clippy::needless_pass_by_value)] // UniFFI passes an owned String.
 pub fn check_bw_program(program: String) -> bool {
-    leyline_vault::bw::check_program(std::path::Path::new(&program)).is_ok()
+    leyline_program_check::check_program(std::path::Path::new(&program)).is_ok()
 }
 
 /// Checks a mapping by the core's rules, without saving it, so the

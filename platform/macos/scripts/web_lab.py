@@ -15,7 +15,8 @@ panel: a synthetic web panel, served on the container's own address:
     8445  HTTPS, its own self-signed certificate (c.pem), never swapped:
           login pages for filling from a vault. The login in vault.txt
           (the synthetic KDBX fixture's entry) is the right one; /login
-          shows a clear form, /unclear two password fields, /elsewhere a
+          shows a clear form, /unclear two password fields that neither
+          says is the current password, /elsewhere a
           form that posts to another origin, /split a user name page then
           a password page, /frame-same and /frame-other a login only in a
           frame of the same origin or a sandboxed one (an opaque origin),
@@ -102,13 +103,13 @@ async function runProbes(port, other) {
 """
 
 
-def login_form(title, action="/login/submit", extra=""):
+def login_form(title, action="/login/submit", extra="", pw_hint=' autocomplete="current-password"'):
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title></head>
 <body><h1>{title}</h1>
 <form id="login" method="post" action="{action}">
 <label>User <input id="user" name="user" type="text" autocomplete="username"></label>
-<label>Password <input id="pw" name="password" type="password" autocomplete="current-password"></label>
+<label>Password <input id="pw" name="password" type="password"{pw_hint}></label>
 {extra}<button id="go" type="submit">Log in</button>
 </form>
 <script>window.pageSawInput = 0; document.addEventListener('input', () => window.pageSawInput++);</script>
@@ -117,7 +118,9 @@ def login_form(title, action="/login/submit", extra=""):
 
 
 LOGIN = login_form("Lab login")
-UNCLEAR = login_form("Unclear login", extra='<input id="pw2" name="password2" type="password">')
+# Two password fields, neither marked current-password: the planner takes
+# one current-password field among several as clear, so neither has it.
+UNCLEAR = login_form("Unclear login", extra='<input id="pw2" name="password2" type="password">', pw_hint="")
 ELSEWHERE = login_form("Elsewhere", action="https://other.example.com/collect")
 SPLIT_FIRST = """<!doctype html><html><head><meta charset="utf-8"><title>Split 1</title></head><body>
 <form id="step1" method="get" action="/split/2">

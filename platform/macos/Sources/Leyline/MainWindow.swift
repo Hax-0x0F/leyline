@@ -545,7 +545,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func shareWidth() {
         sessionSplit.layoutSubtreeIfNeeded()
         let count = sessionSplit.arrangedSubviews.count
-        guard count > 1 else { return }
+        // Hidden behind the welcome view, or not laid out yet: nothing to share.
+        guard count > 1, sessionSplit.bounds.width > 0 else { return }
         let thickness = sessionSplit.dividerThickness
         let width = (sessionSplit.bounds.width - thickness * CGFloat(count - 1)) / CGFloat(count)
         for i in 0..<(count - 1) {

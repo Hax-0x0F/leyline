@@ -1,0 +1,113 @@
+#!/bin/sh
+# Prototype 6 (RDP helper over FreeRDP 3) on macOS. See README.md.
+#
+#   ./run.sh                 automated tests against a synthetic local server
+#   ./run.sh --update        the same, and replace results.md
+#   ./run.sh build           build the server, the helper and the app only
+#   ./run.sh live --host H --user U [--port N] [--fingerprint SHA256]
+#                            opt-in, manual: one session with a real server;
+#                            without --fingerprint, first use only
+set -eu
+cd "$(dirname "$0")"
+
+if [ "$(uname -s)" != Darwin ]; then
+  echo "Prototype 6's macOS kit needs macOS (IOSurface, Mach ports, Seatbelt)." >&2
+  exit 2
+fi
+for tool in pkg-config cc cargo swift openssl winpr-hash python3; do
+  command -v "$tool" >/dev/null || {
+    echo "$tool is missing (FreeRDP 3 from Homebrew provides winpr-hash)" >&2
+    exit 2
+  }
+done
+pkg-config --exists 'freerdp3 >= 3.34' winpr3 freerdp-server3 || {
+  echo "FreeRDP 3.34 or later is needed: brew install freerdp" >&2
+  exit 2
+}
+
+# The build stays outside the repository, so that no linter reads it.
+build_dir="${TMPDIR:-/tmp}/leyline-p6-build"
+server="$build_dir/synth-server"
+helper="$build_dir/target/release/rdp-helper"
+app="$build_dir/swiftpm/release/RdpProbe"
+profile="$(pwd)/helper/helper.sb"
+
+build() {
+  mkdir -p "$build_dir"
+  # shellcheck disable=SC2046 # pkg-config prints separate flags
+  cc -O1 -Wall -o "$server" server/synth-server.c \
+    $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3)
+  (cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo build --quiet --release --locked)
+  swift build --quiet -c release --scratch-path "$build_dir/swiftpm"
+}
+
+case "${1:-}" in
+build)
+  build
+  exit 0
+  ;;
+live)
+  shift
+  build
+  echo "Live run: the app connects; the helper runs in its sandbox."
+  exec "$app" --live --helper "$helper" --profile "$profile" "$@"
+  ;;
+"" | --update) ;;
+*)
+  echo "usage: $0 [--update|build|live --host H --user U [--port N] [--fingerprint F]]" >&2
+  exit 2
+  ;;
+esac
+
+if pgrep -f "$app --test" >/dev/null; then
+  echo "Another run is in progress. Wait for it to end." >&2
+  exit 1
+fi
+build
+(cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo test --quiet --release --locked)
+
+umask 077
+run="$(mktemp -d "${TMPDIR:-/tmp}/leyline-p6.XXXXXX")"
+trap 'pkill -f "$server" 2>/dev/null || true; rm -rf "$run"' EXIT INT TERM
+# realpath: the sandbox profile names real paths, and $TMPDIR is a symlink.
+run="$(cd "$run" && pwd -P)"
+
+# A synthetic server identity and account, for this run only.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=rdp.example.com \
+  -keyout "$run/key.pem" -out "$run/cert.pem" 2>/dev/null
+cert_sha="$(openssl x509 -in "$run/cert.pem" -outform der | shasum -a 256 | cut -d ' ' -f 1)"
+key_sha="$(openssl x509 -in "$run/cert.pem" -pubkey -noout |
+  openssl pkey -pubin -outform der | shasum -a 256 | cut -d ' ' -f 1)"
+# Non-ASCII on purpose: the helper passes UTF-8, NTLM hashes UTF-16.
+password="$(openssl rand -hex 8)-zażółć"
+printf '%s\n' "$password" >"$run/password"
+# winpr-hash takes the synthetic password as an argument; it lives for
+# this run only.
+winpr-hash -u alice -p "$password" -f sam >"$run/SAM"
+unset password
+
+cat >"$run/lab.json" <<JSON
+{
+  "work": "$run",
+  "helper": "$helper",
+  "profile": "$profile",
+  "server": "$server",
+  "cert": "$run/cert.pem",
+  "key": "$run/key.pem",
+  "sam": "$run/SAM",
+  "user": "alice",
+  "password_file": "$run/password",
+  "cert_sha256": "$cert_sha",
+  "key_sha256": "$key_sha"
+}
+JSON
+
+"$app" --test "$run/lab.json" --out "$run/results.jsonl"
+"$helper" --version >"$run/freerdp.txt"
+python3 -I report.py "$run" >"$run/results.md"
+if [ "${1:-}" = --update ]; then
+  cp "$run/results.md" results.md
+  echo "Updated results.md"
+else
+  cat "$run/results.md"
+fi

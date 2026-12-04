@@ -1,0 +1,55 @@
+;; Seatbelt profile of prototype 6's RDP helper. The helper applies it to
+;; itself with sandbox_init before it reads the password or any byte from
+;; the server. The helper replaces @DIR@ with its own temporary folder and
+;; @EXEDIR@ with the folder of its executable.
+;;
+;; Everything is denied unless a rule below allows it. Each rule says why.
+;; Rules that a full local session did not need were removed (see
+;; README.md); a real server may need more, which the live run shows.
+(version 1)
+(deny default)
+
+;; Read-only code and data that every process needs: the system, its
+;; libraries and the dyld cache.
+(allow file-read* file-test-existence
+  (subpath "/System")
+  (subpath "/usr/lib")
+  (subpath "/private/var/db/dyld")
+  (subpath "/Library/Apple/System/Library/Frameworks"))
+(allow file-read-metadata
+  (literal "/")
+  (literal "/private")
+  (literal "/private/var")
+  (literal "/var")
+  (literal "/etc")
+  (literal "/tmp")
+  (literal "/Users"))
+(allow file-read* file-write-data (literal "/dev/null"))
+
+;; FreeRDP, OpenSSL and their libraries from Homebrew, read only. A packaged
+;; Leyline would carry them inside the app bundle instead.
+(allow file-read* file-test-existence (subpath "/opt/homebrew"))
+
+;; The folder of the helper's executable, metadata only. CoreFoundation
+;; looks up the main bundle when IOSurface first connects, and crashes
+;; (SIGSEGV in CFBundleCopyBundleURL) when it cannot.
+(allow file-read-metadata (subpath "@EXEDIR@"))
+
+;; The helper's own temporary folder: FreeRDP's configuration folder and
+;; HOME. Nothing else is writable.
+(allow file-read* file-write* (subpath "@DIR@"))
+
+;; No network at all: the app connects and passes the socket. Seatbelt can
+;; only name localhost or * as a remote host, so it could not limit the
+;; helper to one server.
+(deny network*)
+
+;; IOSurfaces for the picture.
+(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))
+
+;; System values that libraries read (CPU features, page size, host name
+;; for NTLM). Without it, FreeRDP fails before it connects.
+(allow sysctl-read)
+
+;; abort() signals the process itself.
+(allow signal (target self))

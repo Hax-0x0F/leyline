@@ -1,0 +1,479 @@
+/*
+ * A synthetic RDP server for prototype 6's local tests. Not Leyline code.
+ *
+ * It listens on 127.0.0.1 only, on a port that the system chooses, requires
+ * NLA (CredSSP with NTLM) against a SAM file made for one run, and draws a
+ * synthetic picture with uncompressed surface bits. Each event goes to the
+ * log file as one JSON line, so the test driver can count connections and
+ * logons: in RDP, every login attempt needs a new connection.
+ *
+ *   synth-server --cert c.pem --key k.pem --sam SAM --log log.jsonl
+ *                [--mode static|animate|drop|reject] [--fps 30]
+ *
+ * Modes: static draws one picture and then sends nothing; animate moves a
+ * square at --fps; drop closes the connection two seconds after activation;
+ * reject accepts NLA and then refuses the logon, which closes the
+ * connection during the connection sequence.
+ */
+#include <arpa/inet.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <freerdp/freerdp.h>
+#include <freerdp/listener.h>
+#include <freerdp/peer.h>
+#include <freerdp/settings.h>
+#include <freerdp/update.h>
+#include <freerdp/crypto/certificate.h>
+#include <freerdp/crypto/privatekey.h>
+#include <winpr/sspi.h>
+#include <winpr/synch.h>
+#include <winpr/thread.h>
+
+#define TILE 64
+
+struct server_info
+{
+	const char* cert;
+	const char* key;
+	const char* sam;
+	const char* mode;
+	int fps;
+};
+
+static FILE* g_log;
+static pthread_mutex_t g_log_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_next_conn = 0;
+
+static double now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
+static void log_event(int conn, const char* event, const char* fmt, ...)
+{
+	char extra[256] = "";
+	if (fmt)
+	{
+		va_list ap;
+		va_start(ap, fmt);
+		vsnprintf(extra, sizeof(extra), fmt, ap);
+		va_end(ap);
+	}
+	pthread_mutex_lock(&g_log_lock);
+	fprintf(g_log, "{\"t\":%.1f,\"conn\":%d,\"event\":\"%s\"%s%s}\n", now_ms(), conn, event,
+	        extra[0] ? "," : "", extra);
+	fflush(g_log);
+	pthread_mutex_unlock(&g_log_lock);
+}
+
+typedef struct
+{
+	rdpContext base;
+	int conn;
+	BOOL activated;
+	BOOL logged_on;
+	UINT32 width;
+	UINT32 height;
+	BYTE* tile; /* TILE x TILE x 4, bottom-up for RDP_CODEC_ID_NONE */
+	int square_x;
+	int square_y;
+	int dx;
+	int dy;
+	UINT32 frames;
+	BOOL reject;
+} SynthContext;
+
+/* The background colour of one pixel: a gradient with a grid, so a wrong
+ * stride or a flipped picture is easy to see. */
+static UINT32 background(UINT32 x, UINT32 y, UINT32 w, UINT32 h)
+{
+	if ((x % 128) == 0 || (y % 128) == 0)
+		return 0xFF404040;
+	const UINT32 r = (x * 255) / (w ? w : 1);
+	const UINT32 g = (y * 255) / (h ? h : 1);
+	const UINT32 b = 0x60;
+	return 0xFF000000 | (r << 16) | (g << 8) | b; /* BGRA in memory, little endian */
+}
+
+static BOOL in_square(const SynthContext* c, UINT32 x, UINT32 y)
+{
+	return (int)x >= c->square_x && (int)x < c->square_x + TILE && (int)y >= c->square_y &&
+	       (int)y < c->square_y + TILE;
+}
+
+/* Sends one rectangle (at most TILE x TILE) as uncompressed surface bits. */
+static BOOL send_rect(freerdp_peer* client, UINT32 x0, UINT32 y0, UINT32 w, UINT32 h)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	rdpUpdate* update = client->context->update;
+	UINT32* px = (UINT32*)c->tile;
+	for (UINT32 row = 0; row < h; row++)
+	{
+		/* bottom-up rows: the client flips them */
+		UINT32* line = px + (h - 1 - row) * w;
+		for (UINT32 col = 0; col < w; col++)
+		{
+			const UINT32 x = x0 + col;
+			const UINT32 y = y0 + row;
+			line[col] = in_square(c, x, y) ? 0xFFF0F0F0 : background(x, y, c->width, c->height);
+		}
+	}
+	SURFACE_BITS_COMMAND cmd = { 0 };
+	cmd.cmdType = CMDTYPE_SET_SURFACE_BITS;
+	cmd.destLeft = (UINT16)x0;
+	cmd.destTop = (UINT16)y0;
+	cmd.destRight = (UINT16)(x0 + w);
+	cmd.destBottom = (UINT16)(y0 + h);
+	cmd.bmp.bpp = 32;
+	cmd.bmp.codecID = RDP_CODEC_ID_NONE;
+	cmd.bmp.width = (UINT16)w;
+	cmd.bmp.height = (UINT16)h;
+	cmd.bmp.bitmapDataLength = w * h * 4;
+	cmd.bmp.bitmapData = c->tile;
+	return update->SurfaceBits(update->context, &cmd);
+}
+
+static BOOL send_area(freerdp_peer* client, int ax, int ay, int aw, int ah)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	if (ax < 0)
+	{
+		aw += ax;
+		ax = 0;
+	}
+	if (ay < 0)
+	{
+		ah += ay;
+		ay = 0;
+	}
+	if (ax + aw > (int)c->width)
+		aw = (int)c->width - ax;
+	if (ay + ah > (int)c->height)
+		ah = (int)c->height - ay;
+	for (int y = ay; y < ay + ah; y += TILE)
+		for (int x = ax; x < ax + aw; x += TILE)
+		{
+			const int w = (x + TILE > ax + aw) ? ax + aw - x : TILE;
+			const int h = (y + TILE > ay + ah) ? ay + ah - y : TILE;
+			if (w > 0 && h > 0 && !send_rect(client, (UINT32)x, (UINT32)y, (UINT32)w, (UINT32)h))
+				return FALSE;
+		}
+	return TRUE;
+}
+
+static BOOL send_frame_marker(freerdp_peer* client, UINT16 action)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	rdpUpdate* update = client->context->update;
+	SURFACE_FRAME_MARKER m = { .frameAction = action, .frameId = c->frames };
+	if (!update->SurfaceFrameMarker)
+		return TRUE;
+	return update->SurfaceFrameMarker(update->context, &m);
+}
+
+static BOOL step_animation(freerdp_peer* client)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	const int ox = c->square_x;
+	const int oy = c->square_y;
+	c->square_x += c->dx;
+	c->square_y += c->dy;
+	if (c->square_x < 0 || c->square_x + TILE > (int)c->width)
+	{
+		c->dx = -c->dx;
+		c->square_x += 2 * c->dx;
+	}
+	if (c->square_y < 0 || c->square_y + TILE > (int)c->height)
+	{
+		c->dy = -c->dy;
+		c->square_y += 2 * c->dy;
+	}
+	c->frames++;
+	if (!send_frame_marker(client, SURFACECMD_FRAMEACTION_BEGIN))
+		return FALSE;
+	/* the union of the old and the new square */
+	const int x0 = ox < c->square_x ? ox : c->square_x;
+	const int y0 = oy < c->square_y ? oy : c->square_y;
+	const int x1 = (ox > c->square_x ? ox : c->square_x) + TILE;
+	const int y1 = (oy > c->square_y ? oy : c->square_y) + TILE;
+	if (!send_area(client, x0, y0, x1 - x0, y1 - y0))
+		return FALSE;
+	return send_frame_marker(client, SURFACECMD_FRAMEACTION_END);
+}
+
+static BOOL synth_context_new(freerdp_peer* client, rdpContext* ctx)
+{
+	SynthContext* c = (SynthContext*)ctx;
+	WINPR_UNUSED(client);
+	c->tile = calloc(TILE * TILE, 4);
+	c->dx = 8;
+	c->dy = 5;
+	c->square_x = 32;
+	c->square_y = 32;
+	return c->tile != NULL;
+}
+
+static void synth_context_free(freerdp_peer* client, rdpContext* ctx)
+{
+	SynthContext* c = (SynthContext*)ctx;
+	WINPR_UNUSED(client);
+	if (c)
+		free(c->tile);
+}
+
+static BOOL synth_logon(freerdp_peer* client, const SEC_WINNT_AUTH_IDENTITY* identity,
+                        BOOL automatic)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	char user[128] = "";
+	if (identity && identity->User && (identity->Flags & SEC_WINNT_AUTH_IDENTITY_UNICODE))
+	{
+		/* ASCII user names only, for the log */
+		const WCHAR* w = (const WCHAR*)identity->User;
+		size_t n = identity->UserLength < sizeof(user) - 1 ? identity->UserLength : sizeof(user) - 1;
+		for (size_t i = 0; i < n; i++)
+			user[i] = (w[i] < 128 && w[i] >= 32 && w[i] != '"' && w[i] != '\\') ? (char)w[i] : '?';
+	}
+	c->logged_on = TRUE;
+	log_event(c->conn, "logon", "\"user\":\"%s\",\"automatic\":%s", user,
+	          automatic ? "true" : "false");
+	if (c->reject)
+	{
+		log_event(c->conn, "logon_refused", NULL);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static BOOL synth_post_connect(freerdp_peer* client)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	rdpSettings* s = client->context->settings;
+	c->width = freerdp_settings_get_uint32(s, FreeRDP_DesktopWidth);
+	c->height = freerdp_settings_get_uint32(s, FreeRDP_DesktopHeight);
+	log_event(c->conn, "post_connect", "\"width\":%u,\"height\":%u", c->width, c->height);
+	return TRUE;
+}
+
+static BOOL synth_activate(freerdp_peer* client)
+{
+	SynthContext* c = (SynthContext*)client->context;
+	c->activated = TRUE;
+	log_event(c->conn, "activated", NULL);
+	if (!send_frame_marker(client, SURFACECMD_FRAMEACTION_BEGIN))
+		return FALSE;
+	if (!send_area(client, 0, 0, (int)c->width, (int)c->height))
+		return FALSE;
+	if (!send_frame_marker(client, SURFACECMD_FRAMEACTION_END))
+		return FALSE;
+	log_event(c->conn, "first_frame_sent", NULL);
+	return TRUE;
+}
+
+static BOOL synth_keyboard(rdpInput* input, UINT16 flags, UINT8 code)
+{
+	SynthContext* c = (SynthContext*)input->context;
+	log_event(c->conn, "key", "\"flags\":%u,\"code\":%u", flags, code);
+	return TRUE;
+}
+
+static BOOL synth_unicode(rdpInput* input, UINT16 flags, UINT16 code)
+{
+	SynthContext* c = (SynthContext*)input->context;
+	log_event(c->conn, "unicode", "\"flags\":%u,\"code\":%u", flags, code);
+	return TRUE;
+}
+
+static BOOL synth_mouse(rdpInput* input, UINT16 flags, UINT16 x, UINT16 y)
+{
+	SynthContext* c = (SynthContext*)input->context;
+	/* moves are frequent; log only buttons */
+	if (flags & (PTR_FLAGS_BUTTON1 | PTR_FLAGS_BUTTON2 | PTR_FLAGS_BUTTON3))
+		log_event(c->conn, "mouse", "\"flags\":%u,\"x\":%u,\"y\":%u", flags, x, y);
+	return TRUE;
+}
+
+static DWORD WINAPI peer_thread(LPVOID arg)
+{
+	freerdp_peer* client = (freerdp_peer*)arg;
+	const struct server_info* info = (const struct server_info*)client->ContextExtra;
+	HANDLE handles[32];
+	int conn = __atomic_add_fetch(&g_next_conn, 1, __ATOMIC_SEQ_CST);
+
+	client->ContextSize = sizeof(SynthContext);
+	client->ContextNew = synth_context_new;
+	client->ContextFree = synth_context_free;
+	if (!freerdp_peer_context_new(client))
+	{
+		freerdp_peer_free(client);
+		return 0;
+	}
+	SynthContext* c = (SynthContext*)client->context;
+	c->conn = conn;
+	c->reject = strcmp(info->mode, "reject") == 0;
+	log_event(conn, "accept", NULL);
+	rdpSettings* s = client->context->settings;
+
+	rdpPrivateKey* key = freerdp_key_new_from_file_enc(info->key, NULL);
+	rdpCertificate* cert = freerdp_certificate_new_from_file(info->cert);
+	if (!key || !cert || !freerdp_settings_set_pointer_len(s, FreeRDP_RdpServerRsaKey, key, 1) ||
+	    !freerdp_settings_set_pointer_len(s, FreeRDP_RdpServerCertificate, cert, 1))
+	{
+		log_event(conn, "error", "\"what\":\"certificate or key\"");
+		goto out;
+	}
+	/* NLA only: no fallback to TLS or RDP security, where a client could
+	 * send its password after the connection. */
+	if (!freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, TRUE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, FALSE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_ExtSecurity, FALSE) ||
+	    !freerdp_settings_set_string(s, FreeRDP_NtlmSamFile, info->sam) ||
+	    !freerdp_settings_set_uint32(s, FreeRDP_ColorDepth, 32) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_SurfaceCommandsEnabled, TRUE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_SurfaceFrameMarkerEnabled, TRUE) ||
+	    !freerdp_settings_set_uint32(s, FreeRDP_MultifragMaxRequestSize, 0xFFFFFF))
+		goto out;
+
+	client->PostConnect = synth_post_connect;
+	client->Activate = synth_activate;
+	client->Logon = synth_logon;
+	client->context->input->KeyboardEvent = synth_keyboard;
+	client->context->input->UnicodeKeyboardEvent = synth_unicode;
+	client->context->input->MouseEvent = synth_mouse;
+
+	if (!client->Initialize(client))
+		goto out;
+
+	const BOOL animate = strcmp(info->mode, "animate") == 0;
+	const BOOL drop = strcmp(info->mode, "drop") == 0;
+	const DWORD period = (DWORD)(1000 / (info->fps > 0 ? info->fps : 30));
+	double next = 0;
+	double activated_at = 0;
+	for (;;)
+	{
+		DWORD count = client->GetEventHandles(client, handles, 32);
+		if (count == 0)
+			break;
+		DWORD timeout = INFINITE;
+		if (c->activated && (animate || drop))
+			timeout = period;
+		const DWORD status = WaitForMultipleObjects(count, handles, FALSE, timeout);
+		if (status == WAIT_FAILED)
+			break;
+		if (!client->CheckFileDescriptor(client))
+			break;
+		if (!c->activated)
+			continue;
+		const double t = now_ms();
+		if (activated_at == 0)
+			activated_at = t;
+		if (drop && t - activated_at > 2000)
+		{
+			log_event(conn, "drop", NULL);
+			break;
+		}
+		if (animate && t >= next)
+		{
+			next = t + period;
+			if (!step_animation(client))
+				break;
+		}
+	}
+out:
+	log_event(conn, "closed", "\"logged_on\":%s,\"activated\":%s,\"frames\":%u",
+	          c->logged_on ? "true" : "false", c->activated ? "true" : "false", c->frames);
+	client->Disconnect(client);
+	freerdp_peer_context_free(client);
+	freerdp_peer_free(client);
+	return 0;
+}
+
+static BOOL peer_accepted(freerdp_listener* listener, freerdp_peer* client)
+{
+	client->ContextExtra = listener->info;
+	HANDLE t = CreateThread(NULL, 0, peer_thread, client, 0, NULL);
+	if (!t)
+		return FALSE;
+	(void)CloseHandle(t);
+	return TRUE;
+}
+
+static const char* arg(int argc, char** argv, const char* name, const char* def)
+{
+	for (int i = 1; i + 1 < argc; i++)
+		if (strcmp(argv[i], name) == 0)
+			return argv[i + 1];
+	return def;
+}
+
+int main(int argc, char** argv)
+{
+	struct server_info info = {
+		.cert = arg(argc, argv, "--cert", NULL),
+		.key = arg(argc, argv, "--key", NULL),
+		.sam = arg(argc, argv, "--sam", NULL),
+		.mode = arg(argc, argv, "--mode", "static"),
+		.fps = atoi(arg(argc, argv, "--fps", "30")),
+	};
+	const char* log_path = arg(argc, argv, "--log", NULL);
+	if (!info.cert || !info.key || !info.sam || !log_path)
+	{
+		fprintf(stderr, "usage: synth-server --cert C --key K --sam S --log L [--mode M] [--fps N]\n");
+		return 2;
+	}
+	g_log = fopen(log_path, "a");
+	if (!g_log)
+		return 1;
+	signal(SIGPIPE, SIG_IGN);
+
+	/* 127.0.0.1 only, on a port that the system chooses. */
+	int fd = socket(AF_INET, SOCK_STREAM, 0);
+	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = 0 };
+	a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	socklen_t alen = sizeof(a);
+	if (fd < 0 || bind(fd, (struct sockaddr*)&a, sizeof(a)) != 0 || listen(fd, 16) != 0 ||
+	    getsockname(fd, (struct sockaddr*)&a, &alen) != 0)
+	{
+		log_event(0, "error", "\"what\":\"listen\",\"errno\":%d", errno);
+		return 1;
+	}
+
+	freerdp_listener* listener = freerdp_listener_new();
+	if (!listener)
+		return 1;
+	listener->info = &info;
+	listener->PeerAccepted = peer_accepted;
+	if (!listener->OpenFromSocket(listener, fd))
+	{
+		log_event(0, "error", "\"what\":\"OpenFromSocket\"");
+		return 1;
+	}
+	log_event(0, "listening", "\"port\":%u,\"mode\":\"%s\"", ntohs(a.sin_port), info.mode);
+
+	HANDLE handles[32];
+	for (;;)
+	{
+		DWORD count = listener->GetEventHandles(listener, handles, 32);
+		if (count == 0)
+			break;
+		if (WaitForMultipleObjects(count, handles, FALSE, INFINITE) == WAIT_FAILED)
+			break;
+		if (!listener->CheckFileDescriptor(listener))
+			break;
+	}
+	freerdp_listener_free(listener);
+	return 0;
+}

@@ -106,12 +106,12 @@ enum SSHLoginFlow {
                 do { try await offMain { Result { try logins.confirmBinding(token: token) } }.get() } catch {
                     return .refused(LL("Leyline could not save the confirmation on this computer, so it did not connect."))
                 }
-            case let .confirmEmergency(token, target, account, access, binding):
+            case let .confirmEmergency(token, target, port, account, access, binding):
                 // On the first use this one screen also shows the binding,
                 // and its click confirms both: the core returns the next
                 // step, so the screen is never asked again (issue #5).
-                guard await confirmEmergency(target: target, account: account, accessName: shownAccess(access), binding: binding,
-                                             resourceName: resourceName, window: window) else {
+                guard await confirmEmergency(target: target, port: port, account: account, accessName: shownAccess(access),
+                                             binding: binding, resourceName: resourceName, window: window) else {
                     return .cancelled
                 }
                 switch await offMain({ Result { try logins.confirmEmergencyConnection(token: token) } }) {
@@ -178,7 +178,7 @@ enum SSHLoginFlow {
     static func debugName(_ step: LoginStep) -> String {
         switch step {
         case .confirm: "confirm"
-        case let .confirmEmergency(_, _, _, _, binding): "confirm-emergency binding=\(binding != nil)"
+        case let .confirmEmergency(_, _, _, _, _, binding): "confirm-emergency binding=\(binding != nil)"
         case let .unlock(vault): "unlock vault=\(vault)"
         case let .picker(reason, _, slot): "picker reason=\(reason)" + (slot.map { " slot=\($0)" } ?? "")
         case .typePassword: "type-password"
@@ -305,8 +305,8 @@ enum SSHLoginFlow {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = LLf("You used emergency access to %@", resourceName)
-        alert.informativeText = LLf("Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.",
-                                    shown(used.account), D(used.address))
+        alert.informativeText = LLf("Account %@ at %@, port %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.",
+                                    shown(used.account), D(used.address), String(used.port))
         alert.addButton(withTitle: LL("OK"))
         _ = await Alerts.run(alert, in: window)
     }
@@ -338,7 +338,7 @@ enum SSHLoginFlow {
             LLf("Account: %@", shown(s.account)),
             LLf("Method: %@", method),
             LLf("Uses: %@", D(s.credential)),
-            targetLine(s, accessName: accessName),
+            targetLine(address: s.address, port: s.port, accessName: accessName),
             LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."),
         ]
         if s.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
@@ -349,8 +349,8 @@ enum SSHLoginFlow {
     /// The target line: the port as plain digits, never grouped by the
     /// locale ("2222", not "2,222"), and the access entry by its title,
     /// not its id.
-    static func targetLine(_ s: BindingSummary, accessName: String) -> String {
-        LLf("Target: %@, port %@, access entry %@", D(s.address), String(s.port), accessName)
+    static func targetLine(address: String, port: UInt16, accessName: String) -> String {
+        LLf("Target: %@, port %@, access entry %@", D(address), String(port), accessName)
     }
 
     /// Emergency access: a person confirms every new connection, on a
@@ -359,22 +359,22 @@ enum SSHLoginFlow {
     /// default that confirms what people did not choose deliberately). On
     /// the first use the screen also shows the binding, which the same click
     /// confirms, so there is one screen instead of three (issue #5).
-    static func confirmEmergency(target: String, account: ShownText, accessName: String, binding: BindingSummary?,
-                                 resourceName: String, window: NSWindow?) async -> Bool {
-        let alert = emergencyAlert(target: target, account: account, accessName: accessName, binding: binding,
+    static func confirmEmergency(target: String, port: UInt16, account: ShownText, accessName: String,
+                                 binding: BindingSummary?, resourceName: String, window: NSWindow?) async -> Bool {
+        let alert = emergencyAlert(target: target, port: port, account: account, accessName: accessName, binding: binding,
                                    resourceName: resourceName)
         return Alerts.index(await Alerts.run(alert, in: window)) == 0
     }
 
     /// The emergency screen, its lines in the accessory view like the
     /// binding screen's.
-    static func emergencyAlert(target: String, account: ShownText, accessName: String, binding: BindingSummary?,
-                               resourceName: String) -> NSAlert {
+    static func emergencyAlert(target: String, port: UInt16, account: ShownText, accessName: String,
+                               binding: BindingSummary?, resourceName: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = LLf("Use emergency access to %@?", resourceName)
-        alert.accessoryView = AlertFacts.view(emergencyLines(target: target, account: account, accessName: accessName,
-                                                             binding: binding).map(AlertFacts.Line.text))
+        alert.accessoryView = AlertFacts.view(emergencyLines(target: target, port: port, account: account,
+                                                             accessName: accessName, binding: binding).map(AlertFacts.Line.text))
         let use = alert.addButton(withTitle: LL("Use Emergency Access"))
         let cancel = alert.addButton(withTitle: LL("Cancel"))
         use.keyEquivalent = ""
@@ -383,27 +383,25 @@ enum SSHLoginFlow {
     }
 
     /// The emergency screen's text, one fact per line, so VoiceOver reads
-    /// each one: what the access is first, then, on the first use, exactly
-    /// what is bound.
-    static func emergencyLines(target: String, account: ShownText, accessName: String,
+    /// each one: what the access is first, then the facts in the binding
+    /// screen's order (account, method, what it uses, target with its
+    /// port), the method and what it uses only on the first use, when the
+    /// same click also confirms the binding (issue #4).
+    static func emergencyLines(target: String, port: UInt16, account: ShownText, accessName: String,
                                binding: BindingSummary?) -> [String] {
-        var lines = [LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")]
+        var lines = [LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection."),
+                     LLf("Account: %@", shown(account))]
         if let b = binding {
             let method = b.method == "key" ? LL("Key from your SSH agent") : LL("Password")
             lines += [
-                targetLine(b, accessName: accessName),
-                LLf("Account: %@", shown(account)),
                 LLf("Method: %@", method),
                 LLf("Uses: %@", D(b.credential)),
+                targetLine(address: b.address, port: b.port, accessName: accessName),
             ]
             if b.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
-            lines.append(LL("Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection."))
+            lines.append(LL("Leyline remembers which login goes to this target on this computer."))
         } else {
-            lines += [
-                LLf("Target: %@", D(target)),
-                LLf("Account: %@", shown(account)),
-                LLf("Access entry: %@", accessName),
-            ]
+            lines.append(targetLine(address: target, port: port, accessName: accessName))
         }
         lines.append(LL("Leyline records this use on this computer. Your rules may require changing the password after use."))
         return lines

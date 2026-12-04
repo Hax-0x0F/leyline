@@ -294,6 +294,8 @@ pub enum LoginStep {
         token: u64,
         /// The target's address.
         target: String,
+        /// The port.
+        port: u16,
         /// The account.
         account: ShownText,
         /// The access entry.
@@ -393,6 +395,8 @@ pub struct EmergencyUseInfo {
     pub account: ShownText,
     /// Where the connection went.
     pub address: String,
+    /// The port it went to.
+    pub port: u16,
     /// `password` or `key`.
     pub method: String,
 }
@@ -1115,6 +1119,7 @@ impl State {
                 LoginStep::ConfirmEmergency {
                     token,
                     target: screen.target,
+                    port: screen.port,
                     account: screen.account.into(),
                     access: screen.access,
                     binding: summary,
@@ -1984,6 +1989,7 @@ impl Logins {
                 access: u.access.access,
                 account: shown(&u.account),
                 address: u.address,
+                port: u.port,
                 method: method_text(u.method),
             }),
         })

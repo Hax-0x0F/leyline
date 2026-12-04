@@ -59,9 +59,9 @@ import Testing
         let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 22, account: root,
                                      method: "key", credential: "key SHA256:synthetic", unverifiedTarget: false,
                                      emergency: true)
-        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "Break-glass",
+        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "Break-glass",
                                                 binding: binding)
-        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "Break-glass",
+        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "Break-glass",
                                                 binding: nil)
         let emergency = LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")
         #expect(first.first == emergency && again.first == emergency)
@@ -82,13 +82,43 @@ import Testing
                                      method: "password", credential: "lab / router", unverifiedTarget: false,
                                      emergency: false)
         let lines = SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin")
-            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: binding)
-            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: nil)
+            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "SSH as admin", binding: binding)
+            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "SSH as admin", binding: nil)
         let text = lines.joined(separator: "\n")
         #expect(SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin").contains { $0.contains("port 2222") })
         #expect(!text.contains("2,222") && !text.contains("2 222") && !text.contains("2\u{A0}222"))
         #expect(!text.contains(id))
         #expect(lines.filter { $0.contains("SSH as admin") }.count == 3)
+    }
+
+    /// Issue #4: every use shows the port, the facts come in the binding
+    /// screen's order on both screens, and the screen says once that each
+    /// new connection asks.
+    @Test func theEmergencyScreenShowsThePortAndTheBindingOrder() {
+        let root = ShownText(text: "root", cut: false, suspicious: false)
+        let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 32804, account: root,
+                                     method: "password", credential: "lab / root", unverifiedTarget: false,
+                                     emergency: true)
+        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: 32804, account: root, accessName: "Break-glass",
+                                                binding: binding)
+        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: 32804, account: root, accessName: "Break-glass",
+                                                binding: nil)
+        let target = SSHLoginFlow.targetLine(address: "192.0.2.21", port: 32804, accessName: "Break-glass")
+        #expect(again.contains(target) && first.contains(target))
+        #expect(target.contains("32804"))
+        // The same order as the binding screen, which starts with its
+        // emergency mark.
+        let facts = { (lines: [String]) in
+            lines.filter { [LLf("Account: %@", "root"), LLf("Method: %@", LL("Password")), LLf("Uses: %@", "lab / root"), target].contains($0) }
+        }
+        let binding0 = SSHLoginFlow.bindingLines(binding, accessName: "Break-glass")
+        #expect(facts(first) == facts(binding0) && facts(first).count == 4)
+        #expect(facts(again) == [LLf("Account: %@", "root"), target])
+        let asks = LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")
+        #expect(first.filter { $0 == asks }.count == 1)
+        #expect(!(first + again).contains {
+            $0 != asks && ($0.contains("every new connection") || $0.contains("każdym nowym połączeniu"))
+        })
     }
 
     @Test func vaultNamesSayWhichVault() {

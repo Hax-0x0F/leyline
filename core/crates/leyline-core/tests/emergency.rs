@@ -292,6 +292,7 @@ fn an_emergency_use_is_recorded_for_the_log() {
     assert_eq!(used.access, entry(&w, "break-glass"));
     assert_eq!(used.account, "root");
     assert_eq!(used.address, "192.0.2.21");
+    assert_eq!(used.port, 22, "the reminder shows the port too");
     assert_eq!(used.method, LoginMethod::Password);
     // A rejected use is not one.
     let next = w.next("srv-emerg", "break-glass", pick(root(), true));

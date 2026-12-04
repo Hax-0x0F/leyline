@@ -16,7 +16,7 @@ key is in the agent. `next(&local, &Request, &vaults, &agent)` returns one
 | Step | When |
 |---|---|
 | `Confirm { login, binding, account }` | the exact use is not bound yet: one screen and one click confirm the binding and the first use on this target |
-| `ConfirmEmergency { login, screen, binding }` | a person picked emergency access: the screen shows the target, the account and the entry, and on the first use the binding, which the same click confirms |
+| `ConfirmEmergency { login, screen, binding }` | a person picked emergency access: the screen shows the target with its port, the account and the entry, and on the first use the binding, which the same click confirms |
 | `Unlock { vault }` | the vault of the login is locked |
 | `Picker { reason, prefill_user }` | nothing can be used, and why (`PickerReason`) |
 | `TypePassword { user, connection }` | the person types a password for this connection |
@@ -60,8 +60,8 @@ the step is `Refused(NotObserved)`.
 
 **Results.** `record` (or, with feature `vault`, `record_delivery` and
 `record_without_value`) takes the server's answer, and returns an
-`EmergencyUse` when emergency access worked: access entry, account, address
-and method, for the local log and the reminder that rules may require
+`EmergencyUse` when emergency access worked: access entry, account, address,
+port and method, for the local log and the reminder that rules may require
 changing the password. `Rejected` and `Unknown`
 stop the entry for every caller, and the stop is kept in local state.
 `Accepted` clears it, and remembers a picked login for this entry only if the

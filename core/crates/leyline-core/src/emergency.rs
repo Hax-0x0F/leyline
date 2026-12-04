@@ -66,6 +66,8 @@ pub struct EmergencyUse {
     pub account: String,
     /// Where the connection went.
     pub address: String,
+    /// The port it went to.
+    pub port: u16,
     /// The method.
     pub method: LoginMethod,
 }

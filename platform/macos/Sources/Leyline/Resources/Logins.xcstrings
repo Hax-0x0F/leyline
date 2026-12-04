@@ -81,38 +81,6 @@
         }
       }
     },
-    "Access entry: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access entry: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dostęp: %@"
-          }
-        }
-      }
-    },
-    "Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account %@ at %@. Leyline recorded this use on this computer. Your rules may require changing the password after use."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto %1$@ na %2$@. Leyline zapisał to użycie na tym komputerze. Twoje zasady mogą wymagać zmiany hasła po użyciu."
-          }
-        }
-      }
-    },
     "Account: %@": {
       "localizations": {
         "en": {
@@ -477,22 +445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zapisuje to użycie na tym komputerze. Twoje zasady mogą wymagać zmiany hasła po użyciu."
-          }
-        }
-      }
-    },
-    "Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline remembers which login goes to this target on this computer. Emergency access is still asked for every new connection."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline zapamiętuje na tym komputerze, które logowanie trafia do tego celu. O dostęp awaryjny pyta nadal przy każdym nowym połączeniu."
           }
         }
       }
@@ -941,22 +893,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skonfiguruj swoje logowanie dla „%@”…"
-          }
-        }
-      }
-    },
-    "Target: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Target: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cel: %@"
           }
         }
       }
@@ -2157,6 +2093,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "odblokować: %@"
+          }
+        }
+      }
+    },
+    "Account %@ at %@, port %@. Leyline recorded this use on this computer. Your rules may require changing the password after use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account %1$@ at %2$@, port %3$@. Leyline recorded this use on this computer. Your rules may require changing the password after use."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto %1$@ na %2$@, port %3$@. Leyline zapisał to użycie na tym komputerze. Twoje zasady mogą wymagać zmiany hasła po użyciu."
+          }
+        }
+      }
+    },
+    "Leyline remembers which login goes to this target on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline remembers which login goes to this target on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapamiętuje na tym komputerze, które logowanie trafia do tego celu."
           }
         }
       }

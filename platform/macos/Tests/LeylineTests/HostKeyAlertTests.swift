@@ -126,10 +126,10 @@ func sshString(_ key: String, language: String) -> String {
         #expect(alert.informativeText.isEmpty)
         #expect(facts(alert).map(\.stringValue) == SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin"))
         #expect(facts(alert).contains { $0.stringValue.contains("aaaaaaaa-0000-4000-8000-000000000001") })
-        let emergency = SSHLoginFlow.emergencyAlert(target: "192.0.2.21", account: root, accessName: "SSH as admin",
+        let emergency = SSHLoginFlow.emergencyAlert(target: "192.0.2.21", port: 22, account: root, accessName: "SSH as admin",
                                                     binding: binding, resourceName: "lab router")
         #expect(emergency.informativeText.isEmpty)
         #expect(facts(emergency).map(\.stringValue)
-            == SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: binding))
+            == SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "SSH as admin", binding: binding))
     }
 }

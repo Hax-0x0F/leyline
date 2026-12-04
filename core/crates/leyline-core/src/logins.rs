@@ -305,6 +305,9 @@ pub enum Next {
 pub struct EmergencyScreen {
     /// The target's address.
     pub target: String,
+    /// The port the program will use, shown with the address on every
+    /// use, as the binding shows it on the first.
+    pub port: u16,
     /// The account.
     pub account: MetadataText,
     /// The access entry.
@@ -420,6 +423,7 @@ pub struct ReadyAttempt {
     access: AccessKey,
     connection: ConnectionId,
     address: String,
+    port: u16,
     generation: u64,
     person: bool,
     remember: bool,
@@ -783,6 +787,7 @@ impl LoginChooser {
             return Next::ConfirmEmergency {
                 screen: EmergencyScreen {
                     target: target.address.clone(),
+                    port: target.port,
                     account: MetadataText::new(&login.user),
                     access: access.id.clone(),
                 },
@@ -805,6 +810,7 @@ impl LoginChooser {
         };
         Next::Ready(ReadyAttempt {
             address: target.address.clone(),
+            port: target.port,
             generation: observed.generation(),
             remember: picked.is_some_and(|p| p.remember),
             login,
@@ -907,6 +913,7 @@ impl LoginChooser {
             access: attempt.access.clone(),
             account: attempt.login.user.clone(),
             address: attempt.address.clone(),
+            port: attempt.port,
             method: attempt.login.method,
         })
     }

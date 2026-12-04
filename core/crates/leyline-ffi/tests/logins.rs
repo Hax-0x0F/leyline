@@ -369,8 +369,15 @@ fn the_first_emergency_use_shows_one_screen_with_its_binding() {
     let seen = follow(&logins, &key(2));
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert!(
-        matches!(&seen[0], LoginStep::ConfirmEmergency { binding: None, .. }),
-        "{seen:?}"
+        matches!(
+            &seen[0],
+            LoginStep::ConfirmEmergency {
+                binding: None,
+                port: 22,
+                ..
+            }
+        ),
+        "the second use shows the port without the binding: {seen:?}"
     );
     assert!(matches!(seen[1], LoginStep::Ready { .. }), "{seen:?}");
 }

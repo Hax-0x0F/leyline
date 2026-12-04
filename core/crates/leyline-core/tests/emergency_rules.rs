@@ -260,6 +260,10 @@ fn an_emergency_account_picked_for_another_resource_stays_emergency_access() {
     };
     assert_eq!(screen.account.text, "root");
     assert_eq!(screen.access, "ssh");
+    assert_eq!(
+        screen.port, 22,
+        "every use shows the port, not only the first"
+    );
     assert_eq!(w.vault.reads, 0);
 
     let next = w.next("srv-pw", "ssh", pick(true, true));

@@ -410,6 +410,10 @@ pub enum HandFailure {
     /// the password (`WebFillSink::fill` returned false): its checks
     /// refused at the last moment. Nothing is recorded.
     NotFilled,
+    /// Auto's attempt, but a password was already filled on this
+    /// connection: nothing was read, the attempt is dropped, and a person
+    /// chooses a login (ADR 0004: auto fills once per connection).
+    AlreadyFilled,
 }
 
 impl std::fmt::Display for HandFailure {
@@ -779,10 +783,13 @@ enum Pending {
     Binding(Box<Binding>),
     Emergency(Ask),
     /// One attempt; `web` for a web access entry, whose password goes only
-    /// through `fill_web`, never to the askpass helper.
+    /// through `fill_web`, never to the askpass helper. `auto` when no
+    /// person chose the login (connect, try again): such a web attempt
+    /// fills a connection only once.
     Ready {
         attempt: Box<ReadyAttempt>,
         web: bool,
+        auto: bool,
     },
     /// A password filled into a page, or into Leyline's own window for
     /// HTTP authentication, waiting for the answer.
@@ -1100,6 +1107,7 @@ impl State {
                 let token = self.token(Pending::Ready {
                     attempt: Box::new(attempt),
                     web,
+                    auto: is_auto(&ask.action),
                 });
                 LoginStep::Ready {
                     token,
@@ -1114,8 +1122,7 @@ impl State {
     /// chooses in the picker (ADR 0004). A person's own choice may fill
     /// again.
     fn already_filled(&self, ask: &Ask) -> bool {
-        self.filled.contains(&ask.connection)
-            && matches!(ask.action, PersonAction::Connect | PersonAction::TryAgain)
+        self.filled.contains(&ask.connection) && is_auto(&ask.action)
     }
 
     /// The identity confirmed for `ask`'s connection, address and port: an
@@ -1229,6 +1236,11 @@ fn is_web(resource: &leyline_core::ResolvedResource, access: &str) -> bool {
         .iter()
         .find(|a| a.id == access)
         .is_some_and(|a| a.protocol == Protocol::Web)
+}
+
+/// Whether no person chose the login: auto, also after Try Again.
+fn is_auto(action: &PersonAction) -> bool {
+    matches!(action, PersonAction::Connect | PersonAction::TryAgain)
 }
 
 /// The picker for a web connection that already got a password.
@@ -1716,6 +1728,7 @@ impl Logins {
             Some(Pending::Ready {
                 attempt,
                 web: false,
+                ..
             }) if sends_value(&attempt) => attempt,
             Some(other) => {
                 state.pending.insert(token, other);
@@ -1767,7 +1780,8 @@ impl Logins {
     /// or takes the one the person typed for this connection, and gives it
     /// once to `sink`, under the attempt's permit. The connection then
     /// counts as filled: `connect` and `try_again` open the picker
-    /// (`already-filled`) until it ends (ADR 0004: auto fills once per
+    /// (`already-filled`) until it ends, and auto's attempts made earlier
+    /// are refused here (`AlreadyFilled`; ADR 0004: auto fills once per
     /// connection). Then call `finish_attempt` with what the page showed,
     /// or `cancel_attempt`, which records it as unknown. Worker-only; the
     /// sink is called on this thread, with `Logins` busy until it returns.
@@ -1779,8 +1793,12 @@ impl Logins {
     /// `NotFilled` the sink had the value and said it did not put it in.
     pub fn fill_web(&self, token: u64, sink: Arc<dyn WebFillSink>) -> Result<(), HandFailure> {
         let mut state = self.lock();
-        let attempt = match state.pending.remove(&token) {
-            Some(Pending::Ready { attempt, web: true }) if sends_value(&attempt) => attempt,
+        let (attempt, auto) = match state.pending.remove(&token) {
+            Some(Pending::Ready {
+                attempt,
+                web: true,
+                auto,
+            }) if sends_value(&attempt) => (attempt, auto),
             Some(other) => {
                 state.pending.insert(token, other);
                 return Err(HandFailure::UnknownToken);
@@ -1788,6 +1806,12 @@ impl Logins {
             None => return Err(HandFailure::UnknownToken),
         };
         let connection = attempt.connection().0;
+        // Auto fills a connection once, checked here under the same lock
+        // that records the fill: an attempt made before another one filled
+        // is refused (ADR 0004). A person's own choice may fill again.
+        if auto && state.filled.contains(&connection) {
+            return Err(HandFailure::AlreadyFilled);
+        }
         let State {
             chooser,
             vaults,

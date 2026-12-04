@@ -18,7 +18,7 @@ import Testing
             #expect(!text.isEmpty && !text.contains("(\(code))"), "\(code)")
         }
         #expect(SSHLoginFlow.refusalText("something-new").contains("something-new"))
-        for failure in [HandFailure.UnknownToken, .Locked, .Missing, .Stale, .Unavailable, .Socket] {
+        for failure in [HandFailure.UnknownToken, .Locked, .Missing, .Stale, .Unavailable, .Socket, .NotFilled, .AlreadyFilled] {
             #expect(!SSHLoginFlow.handText(failure).isEmpty)
         }
         for failure in [UnlockFailure.NotMapped, .NoBwProgram, .WrongPassword, .ProgramUnsafe, .Unavailable,

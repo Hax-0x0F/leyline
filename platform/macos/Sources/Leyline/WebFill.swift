@@ -334,7 +334,9 @@ final class WebTabFiller: NSObject {
             DebugBridge.log("web fill filled=true user=\(plan != .passwordField) password=true emergency=\(info.emergency)")
         case let .failure(error):
             DebugBridge.log("web fill failed \((error as? HandFailure).map { "\($0)" } ?? "error")")
-            tab.showMessage((error as? HandFailure).map(SSHLoginFlow.handText) ?? LL("The password cannot be reached now. Nothing was sent."))
+            let failure = error as? HandFailure
+            tab.showMessage(failure.map(SSHLoginFlow.handText) ?? LL("The password cannot be reached now. Nothing was sent."),
+                            logInAs: failure == .AlreadyFilled)
         }
     }
 

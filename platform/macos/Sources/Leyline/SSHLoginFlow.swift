@@ -273,6 +273,7 @@ enum SSHLoginFlow {
         case .Unavailable: LL("The password cannot be reached now. Nothing was sent.")
         case .Socket: LL("Leyline could not prepare the private channel for the password. Nothing was sent.")
         case .NotFilled: LL("The page changed before the password was filled in, so Leyline did not fill it. Check the page and try again.")
+        case .AlreadyFilled: pickerText("already-filled")
         }
     }
 

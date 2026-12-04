@@ -312,7 +312,7 @@ final class Tests: @unchecked Sendable {
     // MARK: run
 
     func runAll() -> [Row] {
-        let steps: [(String, () throws -> Void)] = [
+        var steps: [(String, () throws -> Void)] = [
             ("first use", firstUse),
             ("wrong identity", wrongIdentity),
             ("login and picture", {
@@ -332,8 +332,13 @@ final class Tests: @unchecked Sendable {
             ("drop", dropMidSession),
             ("moving picture, input, crash", movingFps),
             ("sandbox", sandboxProbes),
-            ("folders", helperFolders),
-        ]
+        ] + secondSlice() + [("folders", helperFolders)]
+        // P6_ONLY=NAME,... runs only the steps whose names start with one of
+        // them, while a test is being written.
+        if let only = ProcessInfo.processInfo.environment["P6_ONLY"] {
+            let names = only.split(separator: ",").map(String.init)
+            steps = steps.filter { s in names.contains { s.0.hasPrefix($0) } }
+        }
         for (name, f) in steps {
             do { try f() } catch {
                 record("E", "run", "Step \(name) could not run", false, "\(error)")

@@ -9,13 +9,14 @@ final class Session: @unchecked Sendable {
     let window: SessionWindow
     let spawnedAt: Double
 
-    init(_ spawn: Helper.Spawn, title: String) throws {
+    init(_ spawn: Helper.Spawn, title: String, also: ((HelperEvent) -> Void)? = nil) throws {
         let w = DispatchQueue.main.sync { MainActor.assumeIsolated { SessionWindow(title: title) } }
         window = w
         spawnedAt = now()
         helper = try Helper(
             spawn,
             onEvent: { ev in
+                also?(ev)
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         switch ev.name {

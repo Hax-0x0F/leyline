@@ -65,13 +65,38 @@ enum Live {
         var args = ["--host", host, "--port", String(port), "--user", user, "--config-dir", dir,
                     "--sandbox", profile]
         args += fingerprint.map { ["--fingerprint", $0] } ?? ["--first-use"]
+        // The second slice's checks: see README.md, "The live run".
+        let checks = Set((argValue("--check") ?? "").split(separator: ",").map(String.init))
+        var spawn = Helper.Spawn(executable: helperPath, arguments: args, configDir: dir,
+                                 socketFd: sock, passwordFd: fingerprint == nil ? nil : pipe.readFd,
+                                 stderrPath: "\(dir)/helper.log")
+        spawn.fdSocket = true
+        spawn.arguments += ["--fd-socket", "5", "--gfx", argValue("--gfx") ?? "auto", "--disp"]
+        spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG"]
+        if let k = argValue("--keyboard-layout") { spawn.arguments += ["--keyboard-layout", k] }
+        if checks.contains("clipboard") || checks.contains("redirection") { spawn.arguments.append("--clipboard") }
+        if checks.contains("arc") { spawn.arguments += ["--arc", "--arc-password"] }
+        if checks.contains("hardware-off") { spawn.arguments.append("--hardware-gdi") }
+        if let d = argValue("--drive") {
+            let real = URL(fileURLWithPath: d).resolvingSymlinksInPath().path
+            guard let t = sandbox_extension_issue_file("leyline.prototype6.drive", real, 0) else { fail("no extension for \(real)") }
+            spawn.driveToken = String(cString: t)
+            free(t)
+            spawn.arguments += ["--drive", real]
+        }
+        let downloads = NSHomeDirectory() + "/Downloads/leyline-p6"
+        try? FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
+        let bridge = ClipBridge(board: SystemClipboard(), downloads: downloads, putOnPasteboard: true)
         let session: Session
         do {
-            session = try Session(Helper.Spawn(executable: helperPath, arguments: args, configDir: dir,
-                                               socketFd: sock, passwordFd: fingerprint == nil ? nil : pipe.readFd,
-                                               stderrPath: "\(dir)/helper.log"),
-                                  title: "Prototype 6: \(host)")
+            session = try Session(spawn, title: "Prototype 6: \(host)", also: { ev in
+                bridge.handle(ev)
+                serve(ev, host: host, port: port)
+            })
         } catch { fail("\(error)") }
+        bridge.helper = session.helper
+        liveHelper = session.helper
+        if !checks.isEmpty { commands(session, bridge: bridge, checks: checks) }
         close(sock)
         close(pipe.readFd)
 
@@ -112,6 +137,64 @@ enum Live {
         say("Close the window to quit.")
     }
 
+    nonisolated(unsafe) static var liveHelper: Helper?
+
+    /// A new socket for ARC, and the password again only after the person
+    /// typed it.
+    static func serve(_ ev: HelperEvent, host: String, port: UInt16) {
+        guard let h = liveHelper else { return }
+        let tag = UInt32(ev.json["tag"] as? Int ?? 0)
+        if ev.name == "socket_needed" {
+            say("ARC: the helper asks for a new connection; the app opens it.")
+            if let fd = try? tcpConnect(host: host, port: port) { h.sendFd(tag, fd); close(fd) } else { h.sendFd(tag, nil) }
+        } else if ev.name == "password_needed" {
+            say("ARC: NLA needs the password again. Type it to allow the reconnection, or press Return to refuse.")
+            var pw = readPassword(prompt: "Password again: ")
+            if pw.isEmpty { h.sendFd(tag, nil); return }
+            if let p = try? SecretPipe(pw) { h.sendFd(tag, p.readFd); p.closeAll() }
+            pw.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
+        }
+    }
+
+    /// Commands typed in the terminal during a live check.
+    static func commands(_ s: Session, bridge: ClipBridge, checks: Set<String>) {
+        say("""
+        Commands: offer (send the Mac's clipboard), paste text|html|dib|files, cancel, \
+        off (redirection switch), resize W H [SCALE], keys-pl, person-vs-agent, stats, quit.
+        Downloads go to ~/Downloads/leyline-p6.
+        """)
+        Thread.detachNewThread {
+            while let line = readLine() {
+                let p = line.split(separator: " ").map(String.init)
+                guard let verb = p.first else { continue }
+                switch verb {
+                case "offer": bridge.offer()
+                case "paste": s.helper.send("clip paste \(p.dropFirst().first ?? "text")")
+                case "cancel": s.helper.send("clip cancel")
+                case "off": s.helper.send("redirect off")
+                case "resize": s.helper.send("resize " + p.dropFirst().joined(separator: " "))
+                case "keys-pl":
+                    // Shift+A, AltGr+A (U+0105 on the Polish programmers layout)
+                    for (c, d) in [("0x2A", "down"), ("0x1E", "down"), ("0x1E", "up"), ("0x2A", "up"),
+                                   ("0x138", "down"), ("0x1E", "down"), ("0x1E", "up"), ("0x138", "up")] {
+                        s.helper.send("scan \(c) \(d)")
+                    }
+                case "person-vs-agent":
+                    s.helper.send("agent text " + String(repeating: "agent ", count: 20))
+                    usleep(150_000)
+                    s.helper.send("scan 0x39 down"); s.helper.send("scan 0x39 up")
+                case "stats":
+                    s.helper.send("stats")
+                    let u = usageOf(s.helper.pid)
+                    say(String(format: "Helper CPU time %.1f s, memory %.1f MB.", u.cpu, Double(u.mem) / 1_048_576))
+                    for l in s.helper.logs() where l.contains("H.264 decoder") { say("FreeRDP: \(l)") }
+                case "quit": s.helper.send("quit")
+                default: say("unknown command")
+                }
+            }
+        }
+    }
+
     static func describe(_ ev: HelperEvent) {
         let j = ev.json
         func v(_ k: String) -> String { j[k].map { "\($0)" } ?? "-" }
@@ -127,6 +210,8 @@ enum Live {
             default: say("It does NOT match the expected fingerprint \(v("expected")). Nothing was sent.")
             }
         case "password_read": say("Helper: read the password after the identity matched.")
+        case "clip_data": say("Clipboard: \(v("format")) from the server, ok \(v("ok")), placed on the Mac's pasteboard.")
+        case "clip_file_needed", "socket_needed", "password_needed": break
         case "connected": say("Connected (\(v("t_ms")) ms).")
         case "surfaces": say("Picture: \(v("width")) x \(v("height")).")
         case "ended":

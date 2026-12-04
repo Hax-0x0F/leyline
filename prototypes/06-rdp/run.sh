@@ -7,6 +7,9 @@
 #   ./run.sh live --host H --user U [--port N] [--fingerprint SHA256]
 #                            opt-in, manual: one session with a real server;
 #                            without --fingerprint, first use only
+#     [--check clipboard,redirection,arc,hardware-off] [--drive DIR]
+#     [--gfx auto|none|avc420|avc444|progressive|rfx] [--keyboard-layout 0x415]
+#                            the second slice's live checks (README.md)
 set -eu
 cd "$(dirname "$0")"
 
@@ -55,7 +58,7 @@ live)
   ;;
 "" | --update) ;;
 *)
-  echo "usage: $0 [--update|build|live --host H --user U [--port N] [--fingerprint F]]" >&2
+  echo "usage: $0 [--update|build|live --host H --user U [--port N] [--fingerprint F] [--check ...] [--drive DIR] [--gfx C]]" >&2
   exit 2
   ;;
 esac
@@ -105,7 +108,7 @@ JSON
 
 "$app" --test "$run/lab.json" --out "$run/results.jsonl"
 "$helper" --version >"$run/freerdp.txt"
-python3 -I report.py "$run" >"$run/results.md"
+python3 -I report.py "$run" results.md >"$run/results.md"
 if [ "${1:-}" = --update ]; then
   cp "$run/results.md" results.md
   echo "Updated results.md"

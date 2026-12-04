@@ -90,6 +90,13 @@ request() {
       tail -n +"$((start + 1))" "$log" | grep -- "req=$id " | sed 's/^[^ ]* req=[^ ]* //'
       return 0
     fi
+    # A command that waits for a line of its own (web-focus, web-js, …)
+    # never gets it after an error answer, such as `error no frame`: fail
+    # at once with the app's words instead of waiting 10 s.
+    if tail -n +"$((start + 1))" "$log" 2>/dev/null | grep -q -- "req=$id error "; then
+      tail -n +"$((start + 1))" "$log" | grep -- "req=$id " | sed 's/^[^ ]* req=[^ ]* //' >&2
+      return 1
+    fi
     sleep 0.1
     i=$((i + 1))
   done

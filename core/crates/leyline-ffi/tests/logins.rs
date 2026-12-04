@@ -702,6 +702,50 @@ fn a_rejected_handed_password_stops_the_entry() {
 }
 
 #[test]
+fn a_hand_over_cancelled_after_the_helper_asked_stays_stopped_after_a_restart() {
+    // Review C1: the stop was kept only in memory, so a new load of the
+    // same local state tried again by itself.
+    let store = keychain();
+    let logins = open_logins(
+        workspace(),
+        LOCATION.to_owned(),
+        Arc::clone(&store) as Arc<dyn KeychainStore>,
+        paths(),
+        15,
+    )
+    .expect("logins");
+    host_key(&logins, 17, "192.0.2.17");
+    let LoginStep::Ready { token, .. } = logins.manual_login(
+        USERONLY.to_owned(),
+        "ssh".to_owned(),
+        17,
+        target("192.0.2.17"),
+        "operator".to_owned(),
+        b"fake-typed-value".to_vec(),
+    ) else {
+        panic!("expected a ready attempt");
+    };
+    let socket = logins.hand_password(token).expect("handed");
+    assert_eq!(ask_once(&socket), b"fake-typed-value\n");
+    logins.cancel_attempt(token);
+    drop(logins);
+    let key = stored(&store).stopped.iter().any(|k| k.access == "ssh");
+    assert!(key, "the stop is saved in local state");
+    let again =
+        open_logins(workspace(), LOCATION.to_owned(), store, paths(), 15).expect("logins again");
+    host_key(&again, 18, "192.0.2.17");
+    assert!(matches!(
+        again.connect(
+            USERONLY.to_owned(),
+            "ssh".to_owned(),
+            18,
+            target("192.0.2.17")
+        ),
+        LoginStep::Picker { .. }
+    ));
+}
+
+#[test]
 fn disconnecting_forgets_the_typed_password_and_the_host_key() {
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");

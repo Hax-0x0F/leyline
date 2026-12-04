@@ -1669,7 +1669,13 @@ impl Logins {
         match state.pending.remove(&token) {
             Some(Pending::Ready { .. }) | None => {}
             Some(Pending::Handed { ticket, handoff }) => {
-                let _ = state.finish_handed(*ticket, handoff, AttemptResult::Unknown);
+                // A stop is kept in local state, as every other stop, so a
+                // restart never tries again by itself (ADR 0004).
+                if let Ok((_, _, false)) =
+                    state.finish_handed(*ticket, handoff, AttemptResult::Unknown)
+                {
+                    let _ = state.save();
+                }
             }
             Some(Pending::Filled { ticket, receipt }) => {
                 let State {

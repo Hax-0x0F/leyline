@@ -1,6 +1,6 @@
 # Prototype 6 on macOS: an RDP helper over FreeRDP 3
 
-The first macOS slice of [prototype 6](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation):
+The first two macOS slices of [prototype 6](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation):
 a Rust helper with Leyline's own binding to FreeRDP 3, a small Swift app
 (`RdpProbe`) that shows the helper's picture, and a synthetic RDP server for
 the tests. It follows the [decision of 2026-12-02](../../docs/rdp-clients.md#decision-2026-12-02).
@@ -12,12 +12,15 @@ It is **a throwaway test kit**: not the macOS shell and not core code.
 ./run.sh build      # builds the server, the helper and the app only
 ./run.sh live --host <host> --user <user>                        # first use
 ./run.sh live --host <host> --user <user> --fingerprint <sha256> # one session
+./run.sh live ... --fingerprint <sha256> --check clipboard # second-slice.md
 ```
 
 Needs macOS 26 or later, Xcode's Swift, Rust 1.100, `python3` and FreeRDP
 3.34 from Homebrew (`brew install freerdp`; it brings `winpr-hash` and the
 server library). The build goes to `$TMPDIR/leyline-p6-build`. The tests
-take about a minute and open a few windows. [results.md](results.md) holds
+take about four minutes, open a few windows and write about 10 MB of
+synthetic files into the run's temporary folder. `P6_ONLY=clipboard,ARC`
+runs only the steps whose names start with those words. [results.md](results.md) holds
 the last run. Facts about FreeRDP on macOS are in
 [findings](../../docs/findings/rdp.md).
 
@@ -31,6 +34,8 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
                                          fd 2  FreeRDP's log
                                          fd 3  the password, until EOF
                                          fd 4  the connected TCP socket
+                                         fd 5  a UNIX socket for descriptors
+                                         fd 6  the shared folder's extension
   registered Mach port            <-     two IOSurfaces, once per size
   layer.contents = surface N      <-     "frame" event naming N
 ```
@@ -39,7 +44,9 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
 - The helper makes one connection and one login attempt. Its `TCPConnect` hands over the socket once and refuses every later call. `AuthenticateEx` and `RetryDialog` always refuse. Auto-reconnect is off. In test L6, FreeRDP's own `freerdp_connect` asked for a second connection after a transport error, and this refusal stopped it.
 - The server's identity: with `ExternalCertificateManagement`, FreeRDP passes every certificate to `VerifyX509Certificate`, also one that a CA would accept. The helper accepts only the expected SHA-256 of the certificate or of its public key (SubjectPublicKeyInfo), for this session. First use prints both and ends.
 - The password comes through fd 3 and is read only after the identity matched, so first use and a wrong server never read it. It never goes through arguments or the environment. Zeroing is best effort: see the comment in `helper/src/secret.rs`.
-- Only NLA is on. TLS-only and RDP security are off, so there is no fallback in which the password would follow the connection. No virtual channel is loaded: no clipboard, drives, audio or anything else.
+- Only NLA is on. TLS-only and RDP security are off, so there is no fallback in which the password would follow the connection.
+- Channels: the helper's own `LoadChannels` loads only what the session names: `cliprdr`, `rdpdr` with one shared folder, and `drdynvc` with `rdpgfx` and `disp`. FreeRDP's `freerdp_client_load_addins` is not used: it always adds `ainput` and, with `rdpdr`, `rdpsnd`. Channel callbacks run in the helper's loop (`SynchronousStaticChannels`, `SynchronousDynamicChannels`), so no channel thread writes the picture while the helper copies it.
+- Clipboard: the app owns the Mac's pasteboard (the sandbox denies it to the helper) and exchanges each format in its RDP form, in Base64 on the command and event lines. Files never pass as paths: for each file the helper asks the app, which opens it and sends the descriptor over fd 5 (`SCM_RIGHTS`), read-only to upload and write-only to a `.part` file to download. The app renames a finished file and removes `.part` files when a copy ends in any other way.
 - FreeRDP's GDI decodes at 32 bpp into the helper's buffer. The helper copies whole frames into two IOSurfaces in turn, at most 120 a second, and after the server's frame-end marker when the server sends markers.
 - The helper applies [helper.sb](helper/helper.sb) to itself with `sandbox_init` before it reads the password or a byte from the server. See [below](#seatbelt).
 - The binding: `helper/src/ffi.rs` declares, by hand, only the functions that the helper calls. `build.rs` compiles a small C program against the installed headers that prints the struct offsets and constants it needs. It needs no bindgen, libclang or crates.
@@ -78,6 +85,13 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Input (I1) | a click and Unicode text from the app reach the server |
 | Crash (C1, C2) | SIGABRT and SIGKILL of the helper during a session |
 | Sandbox (S0 to S17) | each probe runs once in the sandbox and once without it, as a control |
+| Clipboard and files (K1 to K11) | text with Polish, Greek, Japanese and an emoji, HTML and a DIB image, both ways, byte for byte; one file, folders three deep, 1,000 small files and non-ASCII names, both ways; a cancel on each side; a dropped connection during a copy |
+| Redirection switch (R1 to R9) | see [second-slice.md](second-slice.md#the-redirection-switch) |
+| Picture (G, D) | no GFX, AVC420, AVC444, progressive and RemoteFX: frames per second, input to picture, the helper's CPU and memory, a pixel; FreeRDP's hardware option off; a window resize with AVC420 and progressive |
+| Input (I2, I3) | scan codes with Shift, AltGr and Ctrl and the Polish layout; the person's input against an agent's |
+| Frames (F1) | frames read while the window is visible, covered, hidden and minimised |
+| Reconnect (A1, A2) | ARC after a dropped connection, without and with the password again |
+| Crash (C3, C4) | abort during a file copy and during H.264 decoding |
 
 The server (`server/synth-server.c`) uses `libfreerdp-server3`. It listens
 on 127.0.0.1 only, on a port that the system chooses, requires NLA against
@@ -91,10 +105,22 @@ Each result means:
 - **PASS / FAIL:** the rule held or did not, on macOS 27.2 with FreeRDP 3.34.0.
 - **INFO:** a measurement, not a pass.
 
+For the second slice the server also serves `cliprdr`, `rdpdr` (as the
+side that reads the shared folder), `disp` and `rdpgfx` from
+`libfreerdp-server3`, encodes with FreeRDP's own encoders (VideoToolbox
+for H.264), sends an ARC cookie, flips a marker in the bottom-right
+corner on each key press, and takes commands on its standard input
+(`server/channels.c`).
+
 What the local run cannot show: account lockout, expiry and the other NTLM
 errors (FreeRDP's server only refuses), so the mapping to the helper's
 outcomes is a unit test. A real Windows server, codecs other than
 uncompressed bits, and the network between two machines.
+
+## The second slice
+
+The redirection switch, the findings of the second slice and its live
+checks are in [second-slice.md](second-slice.md).
 
 ## The live run
 
@@ -116,7 +142,7 @@ the logon attempts on the server (Security log events 4624 and 4625): there
 must be one. Copy the output into the live run section of
 [results.md](results.md).
 
-## Decisions made in this slice
+## Decisions made in the first slice
 
 - The app connects and passes the socket; the helper has no network.
 - Hand-written `extern "C"` declarations, with offsets read from the headers by `build.rs`, instead of bindgen.
@@ -124,28 +150,42 @@ must be one. Copy the output into the live run section of
 - The identity may be the certificate's or the public key's SHA-256; one value matches either.
 - The helper exits with 10 (first use), 11 (identity), 12 (login), 13 (a second connection was refused) or 14 (other).
 
+## Decisions made in the second slice
+
+- The helper loads its channels itself, by name; nothing else is loaded.
+- The app opens every clipboard file and passes descriptors; the helper's sandbox has no rule for clipboard files.
+- The shared folder is reachable only through a Seatbelt extension that the switch releases.
+- The redirection switch is one way and lives in the helper's code; FreeRDP's channels stay open.
+- A reconnection gets its socket from the app; the password is passed again only if the app allows it.
+- Input that the app marks as an agent's is queued at 15 ms per key and dropped at the person's first input; `agent resume` follows only after the person hands control back.
+
 ## Licences
 
 FreeRDP 3.34.0 is Apache-2.0, as is OpenSSL, which it uses. The helper uses
-no crates. The app uses only Apple's frameworks.
+no crates. The app uses only Apple's frameworks (CryptoKit for the test
+hashes). VideoToolbox is part of macOS. The second slice added nothing
+else.
 
 ## What is left
 
-For the rest of prototype 6 on macOS: RD Gateway, the clipboard and files,
-GFX with H.264 (VideoToolbox), progressive and RemoteFX, dynamic resolution
-and scaling, the link profiles with `netem`, an ARC cookie after an outage,
-the redirection switch for requirement 4, Kerberos, and frames read while
-the tab is hidden. Also: a live run against Windows, CPU and memory of the
-helper, keyboard input with scan codes, and a packaged helper whose sandbox
-does not depend on `/opt/homebrew`. Linux shells are a separate slice.
+The live checks above, against Windows. In code: RD Gateway, the link
+profiles with `netem`, Kerberos, the Linux shells, ending a session cleanly
+from the app, a packaged helper whose sandbox does not depend on
+`/opt/homebrew`, and a decision on the deprecated `sandbox_init` and the
+undocumented extension API. The drive switch needs FreeRDP to survive
+requests for a removed device (R9); until then, turning drives off means a
+new connection. ARC with NLA needs a decision on passing the password
+again. Which H.264 decoder VideoToolbox picks, and why it needs trustd, are
+open.
 
 ## Files
 
 | File | |
 |---|---|
 | `run.sh` | builds, makes the synthetic lab, runs the tests and the live run |
+| `server/channels.c` | the server's channels and encoders |
 | `report.py` | writes results.md; standard library only |
 | `server/synth-server.c` | the synthetic NLA server |
-| `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP), `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
-| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces), `SessionWindow.swift`, `Tests.swift`, `Live.swift` |
+| `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP, input, ARC), `channels.rs` (channels, drive, switch), `clip.rs`, `fdpass.rs`, `b64.rs`, `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
+| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift`, `Tests2.swift`, `Live.swift` |
 | `results.md` | the last run, written by `run.sh --update` |

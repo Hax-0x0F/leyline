@@ -16,7 +16,6 @@ Decisions that wait for a maintainer, and ideas that are not planned. Each needs
 - **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md), accepted without sending). They must not delay phase 3.
 - **Encryption of `.leyline` files**, and whether it is needed.
 - **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It exists, and Claude Code is signed in there. An everyday account can only run the safe subset.
-- **Web search service:** its terms, privacy and cost ([ADR 0005](adr/0005-claude-code-sessions.md)).
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
 - **macOS:** a stable signing identity. The minimum version is macOS 26 ([ADR 0020](adr/0020-main-window.md), accepted on 2026-12-02).

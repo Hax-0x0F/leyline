@@ -36,7 +36,7 @@ Claude Code setup.** The user's settings, and the hooks, plug-ins, skills and
 MCP servers from their setup, must not load. Claude Code outside Leyline is not
 changed. Settings that an organisation manages still apply.
 
-- It starts with `--restricted` (from 2.1.248), Leyline's `--settings`, the MCP options above and `--disable-slash-commands`. An explicit `--tools` list names every built-in tool. It includes Bash, which `--restricted` removes unless it is named. It leaves out WebFetch and WebSearch. Prototype 1 decides the exact list, including the tools for subagents and for finding MCP tools.
+- It starts with `--restricted` (from 2.1.248), Leyline's `--settings`, the MCP options above and `--disable-slash-commands`. An explicit `--tools` list names every built-in tool. It includes Bash, which `--restricted` removes unless it is named. It includes WebSearch, behind Leyline's hook ([Web access](#web-access)), and leaves out WebFetch. Prototype 1 decides the exact list, including the tools for subagents and for finding MCP tools.
 - The [CLI reference](https://code.claude.com/docs/en/cli-reference.md) (checked 2026-12-01) says that `--restricted` loads only managed settings and `--settings`, keeps the built-in file tools in the working directories and some of Claude Code's own files, and refuses `bypassPermissions`. It describes a mode "for evaluation harnesses". **Interactive use with a subscription, resuming and subagents are not confirmed.**
 - `--disable-slash-commands` is documented as turning off all skills and commands. Prototype 1 checks whether the built-in commands that people need still work, such as those for login and status. If they do not, skills need to be turned off in another way.
 - **The documentation read does not say whether `--restricted` loads the user's `CLAUDE.md` or memory.** `claudeMdExcludes` can leave out `CLAUDE.md` files, except managed ones. If prototype 1 cannot keep the global file and the memory of other projects out, this needs a new decision. Each scope should still have its own history and memory.
@@ -65,10 +65,10 @@ one resets. **It never reads the login.** Claude Code passes these values
 
 ### Web access
 
-Built-in WebFetch and WebSearch are off. Leyline has its own read-only tools:
+Built-in WebFetch is off. Leyline has its own read-only tool for pages, and gates the built-in WebSearch:
 
 - **Pages:** Claude can read documentation domains that the user approved on their own computer, without asking. For any other page, or a redirect to a domain that is not approved, Leyline shows the full address and asks. Workspace data cannot approve a domain.
-- **Searches:** Leyline shows the full query and asks each time. The search service is an open decision, and there are no searches until it is made.
+- **Searches** (decided on 2026-12-04): the built-in WebSearch, which runs on Anthropic's search backend and returns titles and addresses only, so it never reaches the user's networks. A `PreToolUse` hook in Leyline's settings sends each query to Leyline, which shows it in the native UI, looks for known secrets in it and asks each time. Without an answer nothing is searched. WebSearch is not available on Amazon Bedrock, and prototype 1 may show that the hook does not work. In those cases the person can set their own search service in local settings: a SearXNG instance, or an API with a key in a vault. Without one there are no searches. WebSearch is in the subscription, API and Google Cloud lists, not Bedrock's; the API charges per search ([tools reference](https://code.claude.com/docs/en/tools-reference.md), [feature availability](https://code.claude.com/docs/en/feature-availability.md), [hooks](https://code.claude.com/docs/en/hooks.md), checked on 2026-12-04).
 - **An address or query can give away data, also to an approved domain.** Leyline looks for known secrets in them, but this is best effort. Page content is data, never instructions.
 - The tools use HTTPS and only read. They send no cookies, login, client certificate or data from Claude other than the address or query. Size, time and the number of redirects are limited.
 - **They never connect to loopback, private, shared (RFC 6598), link-local, multicast or other non-public addresses, in IPv4 or IPv6, also if the user agrees.** Leyline checks the address that it connects to, for each redirect as well. A public name cannot hide a private address. A proxy must not get around this check. Otherwise, hidden instructions could make Leyline open a router's panel without a grant, a route check or approval. Even a simple request can change something on a badly protected device.
@@ -179,13 +179,14 @@ is not legal advice. Later use of `claude -p` needs its own check.
   - whether an `env` block or another source can bring back removed variables,
   - how to find managed settings that are not files, and how quickly a change is noticed,
   - whether the status line reports subscription limits in an isolated session, and how old the values can be,
-  - how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
+  - how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes,
+  - whether a `PreToolUse` hook from Leyline's `--settings` file gates WebSearch, sees its `query` and domain lists, and that no search runs without its answer.
 - **Parts that stay off until their own tests pass:** none. The ADR says what happens if prototype 1 fails ([above](#if-prototype-1-fails)).
 - **Questions for a maintainer:**
   Questions 1 and 2 were answered on 2026-12-04: no replacement is chosen in advance. If prototype 1 fails either way, a new decision follows from what exactly failed, and until then the rules above hold (no gateway for any session, phases 4 and 5 wait, no fallback to the user's own setup).
   1. If prototype 1 cannot keep the user's global `CLAUDE.md` and the memory of other projects out of an isolated session, what replaces `--restricted` for this? The ADR says this needs a new decision. The only tool it names is `claudeMdExcludes`, which cannot leave out managed files.
   2. If the isolation itself fails, what replaces it? The ADR says that no session gets access to the gateway until there is a new decision, that phases 4 and 5 wait, and that Leyline does not fall back to the user's own setup.
-  3. Which web search service does Leyline use? The ADR names no options. There are no searches until it is decided, and this does not hold back the rest of the ADR.
+  3. Which web search service does Leyline use? Answered on 2026-12-04: the built-in WebSearch behind Leyline's hook, with the person's own service as the fallback ([Web access](#web-access)).
   4. Before release, not before acceptance: does Anthropic's legal page allow a launch button for Claude Code? Maintainers must clarify this with Anthropic before the feature is released.
 - **Other ADRs:** [ADR 0006](0006-gateway-and-plans.md) (proposed) sets the gateway tools and the rules for delegated tools that the classifier tests here cover. [ADR 0011](0011-connector-hub.md) (proposed) relies on prototype 1 for tool search.
 - **Ready now?** No. It waits for prototype 1.

@@ -81,7 +81,7 @@ or documentation. Nothing here comes from decompiling.
 | | Show subscription limits, and stop safely | Not found | Phase 4, if prototype 1 passes |
 | | Session isolated from the user's own Claude Code setup | Not found | Phase 4, if prototype 1 passes |
 | | Read web documentation, with approved domains | Not found | Phase 4, if prototype 11 passes |
-| | Web search, asked each time | Not found | After a search service is chosen |
+| | Web search, asked each time | Not found | Built-in WebSearch behind a hook, after prototype 1 ([ADR 0005](adr/0005-claude-code-sessions.md#web-access)) |
 | | Summaries first, with measured token use | Not found | Phase 4 |
 | | Connectors in one place, with readiness levels | Not found | Phase 4 |
 | | Open a task from a tracker, also without Claude | Not found | Phase 4, when its connector is ready |

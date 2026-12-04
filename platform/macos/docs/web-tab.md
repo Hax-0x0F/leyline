@@ -137,10 +137,12 @@ submits:** nothing clicks, presses Enter or submits a form.
   As… fills again, also through Fill Here when the form is unclear
   (ADR 0004: a person's own choice may fill again). A page without a password
   field after the fill records the login as accepted; closing the tab first
-  records it as unknown.
+  records it as unknown. The server's status alone never decides a form,
+  because a rejected form often comes back with 200.
 - **HTTP authentication** over HTTPS at the bound origin fills Leyline's own
   window from the vault, with the entry's user name. The person checks it
-  and logs in. A rejection asks again with an empty window. The login
+  and logs in. The server's answer without 401 records it as accepted. A
+  rejection asks again with an empty window. The login
   answers that tab's later requests only: another tab, also of the same
   entry, goes through the core again, so emergency access is confirmed and
   the binding checked for each connection. After a lock the tab asks the

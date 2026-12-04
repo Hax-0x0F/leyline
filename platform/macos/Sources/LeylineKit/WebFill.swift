@@ -355,6 +355,11 @@ public struct WebFillSession: Equatable, Sendable {
     public private(set) var passwordFilled = false
     /// A filled password waits for the page to show how it went.
     public private(set) var awaitingResult = false
+    /// The waiting password went into Leyline's window for HTTP
+    /// authentication, whose answer is the server's status. A form's answer
+    /// is the page that follows, never the status: a server shows a
+    /// rejected form again with 200.
+    public private(set) var awaitingHTTPLogin = false
 
     public enum Seen: Equatable, Sendable {
         /// Nothing to say yet.
@@ -367,9 +372,12 @@ public struct WebFillSession: Equatable, Sendable {
 
     public init() {}
 
-    public mutating func filledPassword() {
+    /// A password was filled: into the page, or with `httpLogin` into the
+    /// window for HTTP authentication.
+    public mutating func filledPassword(httpLogin: Bool = false) {
         passwordFilled = true
         awaitingResult = true
+        awaitingHTTPLogin = httpLogin
     }
 
     /// Whether a password may not go in again on this connection: auto, or
@@ -381,18 +389,30 @@ public struct WebFillSession: Equatable, Sendable {
     }
 
     /// The answer was recorded some other way (the tab closed).
-    public mutating func resultRecorded() { awaitingResult = false }
+    public mutating func resultRecorded() {
+        awaitingResult = false
+        awaitingHTTPLogin = false
+    }
+
+    /// The server answered a top-level request of the bound origin. Only a
+    /// filled HTTP login is accepted by it, unless the server asks again
+    /// (401); a filled form waits for the page that follows (`seen`).
+    public mutating func httpAnswered(status: Int) -> Seen {
+        guard awaitingResult, awaitingHTTPLogin, status != 401 else { return .nothing }
+        resultRecorded()
+        return .accepted
+    }
 
     /// A page was seen after the fill: `navigated` when a top-level page
     /// finished loading, else a change in the same page.
     public mutating func seen(_ analysis: PageAnalysis, navigated: Bool) -> Seen {
         guard awaitingResult else { return .nothing }
         if analysis.passwordField && !analysis.passwordHasValue {
-            awaitingResult = false
+            resultRecorded()
             return .formAgain
         }
         if navigated && !analysis.passwordField {
-            awaitingResult = false
+            resultRecorded()
             return .accepted
         }
         return .nothing

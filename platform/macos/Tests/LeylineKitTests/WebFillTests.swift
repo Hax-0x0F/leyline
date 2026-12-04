@@ -200,3 +200,31 @@ private func field(_ type: String, frame: WebOrigin? = bound, main: Bool = true,
     #expect(WebFillRules.auto(page: bound, bound: bound, analysis: clear(),
                               passwordFilled: session.refusesPassword(personChoseLogin: false)) == .refused(.alreadyFilled))
 }
+
+@Test func aFormThatComesBackWith200IsNotAccepted() {
+    // GUI #4, F1: the server answers a filled form with 200 and the login
+    // form again. Its status said accepted before the page could show the
+    // form again; only the page that follows judges a form.
+    var session = WebFillSession()
+    session.filledPassword()
+    #expect(session.httpAnswered(status: 200) == .nothing, "a form's answer is the next page, not the status")
+    #expect(session.awaitingResult)
+    let login = PageAnalysis(status: .clear, hasUser: true, hasPassword: true, passwordField: true, origin: bound.description)
+    #expect(session.seen(login, navigated: true) == .formAgain)
+    #expect(!session.awaitingResult)
+}
+
+@Test func aFilledHTTPLoginIsJudgedByTheStatus() {
+    var session = WebFillSession()
+    #expect(session.httpAnswered(status: 200) == .nothing, "nothing was filled")
+    session.filledPassword(httpLogin: true)
+    #expect(session.awaitingHTTPLogin)
+    #expect(session.httpAnswered(status: 401) == .nothing, "asked again: the window says rejected")
+    #expect(session.httpAnswered(status: 200) == .accepted)
+    #expect(session.httpAnswered(status: 200) == .nothing, "recorded once")
+    #expect(!session.awaitingHTTPLogin)
+    // A form filled later on the connection is not an HTTP login.
+    session.filledPassword()
+    #expect(!session.awaitingHTTPLogin)
+    #expect(session.httpAnswered(status: 200) == .nothing)
+}

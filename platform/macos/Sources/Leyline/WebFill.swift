@@ -416,7 +416,7 @@ final class WebTabFiller: NSObject {
             DebugBridge.log("web http login fill failed")
             return false
         }
-        session.filledPassword()
+        session.filledPassword(httpLogin: true)
         let record = SessionRecord(start: Date(), workspaceID: tab.workspaceDataID, resourceID: tab.target.resourceId,
                                    accessID: tab.target.accessId, account: chosen.info.user, method: .filledPassword,
                                    keyFingerprint: nil, emergency: chosen.info.emergency)
@@ -426,17 +426,19 @@ final class WebTabFiller: NSObject {
         return true
     }
 
-    /// The server answered a request of the bound origin: a filled HTTP
-    /// login worked unless it asks again.
+    /// The server answered a top-level request of the bound origin: a
+    /// filled HTTP login worked unless it asks again. A filled form is
+    /// judged by the page that follows, in `pageChanged`, since a rejected
+    /// form often comes back with 200.
     func httpAnswer(status: Int) {
-        guard session.awaitingResult, status != 401 else { return }
+        guard session.httpAnswered(status: status) == .accepted else { return }
         Task { await finish(.accepted) }
     }
 
     /// The server asked again after a filled HTTP login, or the person
     /// cancelled the window.
     func httpLoginEnded(rejected: Bool) {
-        guard session.awaitingResult else { return }
+        guard session.awaitingHTTPLogin else { return }
         Task { await finish(rejected ? .rejected : .unknown) }
     }
 

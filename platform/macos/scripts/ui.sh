@@ -20,6 +20,7 @@
 #   ui.sh ssh-log-in-as <file> <access>  open it with Log In As… (the picker on request)
 #   ui.sh ssh-tab-log-in-as          Session › Log In As… on the selected tab
 #   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
+#   ui.sh logins-lock                lock as a screen lock does: vaults, typed passwords, HTTP logins
 #   ui.sh logins-picker <row> [user] [password]  choose in the open picker (Log In As…):
 #                                    typed-terminal, typed-here, key:<fp>, entry:<id>, unlock:<vault>
 #   ui.sh settings-open | settings-state | settings-close   the Settings window and its vaults
@@ -176,6 +177,7 @@ ssh-tab-log-in-as) request action=ssh-tab-log-in-as ;;
 ssh-login)
   if [ $# -ge 2 ]; then request action=ssh-login "user=$1" "method=$2"; elif [ $# -ge 1 ]; then request action=ssh-login "user=$1"; else request action=ssh-login; fi
   ;;
+logins-lock) request action=logins-lock ;;
 logins-picker)
   # row: typed-terminal | typed-here | key:<fingerprint> | entry:<id> | unlock:<vault>
   set -- action=logins-picker "row=${1:-}" ${2+"user=$2"} ${3+"password=$3"}

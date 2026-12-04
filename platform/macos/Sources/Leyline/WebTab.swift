@@ -90,11 +90,12 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     private let panelButton = NSButton(title: "", target: nil, action: nil)
     private var observations: [NSKeyValueObservation] = []
 
-    /// HTTP logins (Basic, Digest) that the person typed, kept in memory
-    /// per protection space while a tab of this resource is open, and shared
-    /// by its tabs as its store is (ADR 0004). WebKit gets each with
-    /// persistence `.none`, so it keeps none itself (prototype 4, B7).
-    private let httpLogins: WebLogins
+    /// This tab in the memory of HTTP logins (Basic, Digest): a login from
+    /// a vault answers only this tab, a typed one the tabs of this access
+    /// entry, and every lock clears them (`HTTPLoginMemory`; ADR 0004).
+    /// WebKit gets each with persistence `.none`, so it keeps none itself
+    /// (prototype 4, B7).
+    private let httpTab: UInt64
     /// Whether the person agreed to open this entry (plain HTTP or
     /// emergency access), here or in another open tab of the same entry.
     private(set) var consentGiven: Bool
@@ -116,7 +117,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         let scheme = target.scheme == .https ? "https" : "http"
         origin = WebOrigin(scheme: scheme, host: target.host, port: target.port.map(Int.init))
         startURL = Self.url(origin: origin, path: target.path)
-        httpLogins = WebLogins.attach(workspace: workspaceDataID, resource: target.resourceId)
+        httpTab = WebLogins.memory.open(.init(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId))
         consentGiven = consented || !(target.scheme == .http || target.emergency)
         super.init(nibName: nil, bundle: nil)
     }
@@ -520,7 +521,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         webView?.uiDelegate = nil
         webView?.removeFromSuperview()
         webView = nil
-        httpLogins.detach()
+        WebLogins.memory.close(tab: httpTab)
         filler.tabClosed()
         DebugBridge.log("web tab closed")
     }
@@ -801,9 +802,11 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     private func httpLogin(_ challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         let key = Self.loginKey(challenge.protectionSpace)
-        if challenge.previousFailureCount == 0, let known = httpLogins.logins[key] { return (.useCredential, known) }
+        if challenge.previousFailureCount == 0, let known = WebLogins.memory.login(tab: httpTab, space: key) {
+            return (.useCredential, known)
+        }
         let rejected = challenge.previousFailureCount > 0
-        httpLogins.logins[key] = nil
+        WebLogins.memory.forget(tab: httpTab, space: key)
         if rejected { filler.httpLoginEnded(rejected: true) }
         guard !asking else { return (.cancelAuthenticationChallenge, nil) }
         asking = true
@@ -825,9 +828,12 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
             filler.httpLoginEnded(rejected: false)
             return (.cancelAuthenticationChallenge, nil)
         }
+        // `.none`: never in a credential store of WebKit or the system.
         let credential = URLCredential(user: user, password: password, persistence: .none)
-        httpLogins.logins[key] = credential
-        DebugBridge.log("web http login given rejected=\(rejected)")
+        // A login offered from a vault counts as one even if the person
+        // typed over it: it answers this connection only.
+        WebLogins.memory.keep(credential, source: vault == nil ? .typed : .vault, tab: httpTab, space: key)
+        DebugBridge.log("web http login given rejected=\(rejected) vault=\(vault != nil)")
         return (.useCredential, credential)
     }
 
@@ -867,7 +873,7 @@ struct TrustBox: @unchecked Sendable {
 
 /// The native form for HTTP authentication (Basic or Digest): ADR 0004's
 /// manual entry. The person types the login; it goes to WebKit with
-/// persistence `.none` and stays in the tab's memory only.
+/// persistence `.none` and stays in memory only (`HTTPLoginMemory`).
 @MainActor
 enum WebLoginSheet {
     /// A login from a vault: its user name, and the fill of its password
@@ -892,7 +898,7 @@ enum WebLoginSheet {
             alert.alertStyle = .warning
             text.append(LW("This login is sent without encryption, so anyone on the network can read it."))
         }
-        text.append(LW("Leyline keeps the login only while this tab is open."))
+        text.append(LW("Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks."))
         alert.informativeText = text.joined(separator: "\n\n")
 
         let user = NSTextField(string: suggestedUser.map(D) ?? "")
@@ -945,33 +951,12 @@ enum WebDebugHooks {
     static var loginForm: (user: NSTextField, password: NSSecureTextField)?
 }
 
-/// The HTTP logins of one resource's open web tabs, in memory only. Tabs of
-/// the same resource share it, as they share the store; it is gone when the
-/// last of them closes.
+/// The HTTP logins of every open web tab, in memory only; see
+/// `HTTPLoginMemory` for who gets which. `LoginsHub` clears them when
+/// Leyline or a vault locks.
 @MainActor
-final class WebLogins {
-    private static var open: [String: WebLogins] = [:]
-    private let key: String
-    private var tabs = 0
-    var logins: [String: URLCredential] = [:]
-
-    private init(key: String) { self.key = key }
-
-    static func attach(workspace: String, resource: String) -> WebLogins {
-        let key = workspace + "\u{0}" + resource
-        let shared = open[key] ?? WebLogins(key: key)
-        open[key] = shared
-        shared.tabs += 1
-        return shared
-    }
-
-    /// One tab closed. Called once per tab.
-    func detach() {
-        tabs -= 1
-        guard tabs <= 0 else { return }
-        logins.removeAll()
-        Self.open[key] = nil
-    }
+enum WebLogins {
+    static var memory = HTTPLoginMemory<URLCredential>()
 }
 
 /// The web view, with Fill Here in its context menu when a field has focus.

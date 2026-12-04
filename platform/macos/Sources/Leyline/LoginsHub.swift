@@ -249,6 +249,9 @@ final class LoginsHub {
     func lockAll(_ event: LockEvent) {
         DebugBridge.log("logins lock event=\(event)")
         for logins in ready.values { logins.lockAll(event: event) }
+        // HTTP logins of web tabs go too, typed ones as typed passwords do
+        // (ADR 0004).
+        WebLogins.memory.lock()
         // After a logout the password is required: the quick unlock items
         // go (ADR 0004, *After each kind of lock*). The other locks keep
         // them, within their 24 hours.
@@ -256,7 +259,11 @@ final class LoginsHub {
     }
 
     private func tick() {
-        for logins in ready.values { _ = logins.tick() }
+        var locked = false
+        for logins in ready.values where logins.tick() { locked = true }
+        // A vault locked after its idle time: logins from vaults that web
+        // tabs keep for HTTP authentication go with it.
+        if locked { WebLogins.memory.vaultsLocked() }
     }
 }
 

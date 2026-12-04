@@ -465,18 +465,18 @@
         }
       }
     },
-    "Leyline keeps the login only while this tab is open.": {
+    "Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline keeps the login only while this tab is open."
+            "value": "Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline przechowuje login tylko, dopóki ta karta jest otwarta."
+            "value": "Leyline przechowuje login w pamięci, dopóki jest otwarta karta tego dostępu, i zapomina go, gdy Leyline się blokuje."
           }
         }
       }

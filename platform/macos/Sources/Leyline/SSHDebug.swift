@@ -31,6 +31,11 @@ enum SSHDebug {
             if let user = info["user"] { form.user.stringValue = user }
             if let index = info["method"].flatMap(Int.init), index < form.method.numberOfItems { form.method.selectItem(at: index) }
             log("ssh login form user=\(form.user.stringValue.debugDescription) methods=\(form.method.itemTitles) selected=\(form.method.indexOfSelectedItem) selectedTitle=\((form.method.titleOfSelectedItem ?? "-").debugDescription)")
+        case "logins-lock":
+            // As a screen lock: every vault locks, typed passwords and the
+            // web tabs' HTTP logins are forgotten.
+            LoginsHub.shared.lockAll(.screenLocked)
+            log("logins lock asked")
         case "logins-picker":
             // Chooses a row of the open picker: `typed-terminal`,
             // `typed-here` (with `password`, never logged), `key:<fingerprint>`,

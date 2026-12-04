@@ -23,9 +23,9 @@
 #   9. plain HTTP: a warning and a click before anything loads; loopback is
 #      blocked from that page too (R4);
 #  10. Basic authentication: the native form, a rejected login asks again,
-#      a second tab of the resource uses the login (and the plain HTTP
+#      a second tab of the entry uses the typed login (and the plain HTTP
 #      consent) with no question, the login is forgotten when the last tab
-#      of the resource closes, and only the protected path gets it;
+#      of the entry closes, and only the protected path gets it;
 #  11. a download is refused;
 #  12. a login from a vault (the synthetic KDBX fixture, mapped as in
 #      Settings): auto unlocks, confirms the binding once and fills the
@@ -43,10 +43,13 @@
 #      (another, opaque origin) is refused;
 #  16. user name and password on separate pages, each checked and filled;
 #  17. Basic authentication over HTTPS: Leyline's window filled from the
-#      vault, the person logs in;
+#      vault, the person logs in; a second tab of the entry goes through the
+#      core and the window again, never the first tab's login;
 #  18. emergency access: never auto, Log In As…, the emergency screen, the
 #      reminder, and a record with emergency=true;
-#  19. no password in the bridge's log; the run's stores are removed.
+#  19. after a lock, a tab whose HTTP login came from the vault asks the
+#      person, and nothing is filled;
+#  20. no password in the bridge's log; the run's stores are removed.
 #
 # The panel is a disposable container (python:3-alpine) in a Docker context
 # that must be a local unix socket (default: orbstack). It publishes no port:
@@ -464,7 +467,7 @@ panel_since "$s" | grep '"/ping"' | grep -q '"auth": true' && fail "the login we
 wait_state loaded
 js "location.href = '/basic/'; return 1" >/dev/null
 sleep 2
-tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a second tab of the resource asked again"
+tail -n +"$((n + 1))" "$log" | grep -q "alert shown" && fail "a second tab of the entry asked again"
 [ "$(js "return document.getElementById('ok') ? 'ok' : 'no'")" = '"ok"' ] || fail "the second tab did not use the login"
 "$ui" close-tab >/dev/null
 # The login and the consent end with the resource's last tab.
@@ -626,6 +629,17 @@ wait_log "$n" 'alert shown title="Log in to vaultweb"'
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins recorded result=accepted stopped=false"
 [ "$(js "return document.getElementById('ok') ? 'ok' : 'no'")" = '"ok"' ] || fail "the filled login did not open the page"
+# Review S1: a login from a vault answers only the tab (connection) it was
+# filled in. A second tab of the same entry asks the core and shows the
+# window again.
+n=$(lines)
+"$ui" web-new-tab >/dev/null
+wait_log "$n" "web http login filled emergency=false"
+wait_log "$n" 'alert shown title="Log in to vaultweb"'
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "web http login given rejected=false vault=true"
+wait_log "$n" "logins recorded result=accepted stopped=false"
+"$ui" close-tab >/dev/null
 "$ui" close-tab >/dev/null
 
 echo "== 18. emergency access"
@@ -663,7 +677,25 @@ wait_log "$n" 'alert shown title="You used emergency access to breakglass"'
   fail "the emergency use is not recorded as emergency=true: $("$ui" sessions)"
 "$ui" close-tab >/dev/null
 
-echo "== 19. no password in the log; stores removed"
+echo "== 19. a lock forgets a vault's HTTP login"
+n=$(lines)
+"$ui" ssh-open "$V" basic >/dev/null
+wait_log "$n" "web http login filled emergency=false"
+wait_log "$n" 'alert shown title="Log in to vaultweb"'
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "web http login given rejected=false vault=true"
+n=$(lines)
+"$ui" logins-lock >/dev/null
+wait_log "$n" "logins lock event=screenLocked"
+"$ui" web-reload >/dev/null
+wait_log "$n" 'alert shown title="Log in to vaultweb"'
+tail -n +"$((n + 1))" "$log" | grep -q "web http login filled" && fail "a vault login was filled after the lock"
+"$ui" alert | grep -q "filled in this login from your vault" && fail "the window says it was filled after the lock"
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "web http login cancelled"
+"$ui" close-tab >/dev/null
+
+echo "== 20. no password in the log; stores removed"
 grep -qF "$pw" "$log" && fail "the Basic password reached the bridge's log"
 grep -qF "$vault_pw" "$log" && fail "the vault's password reached the bridge's log"
 for i in 1 2 3 4 5 6; do "$ui" close-tab >/dev/null 2>&1 || true; done

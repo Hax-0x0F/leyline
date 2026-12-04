@@ -78,7 +78,8 @@ $S quit
   `ssh-login [user] [method]` fills in the manual login form (only shown
   when logins cannot be opened), `logins-picker <row> [user] [password]`
   chooses in the picker (`typed-terminal`, `typed-here`, `key:<fp>`,
-  `entry:<id>` or `unlock:<vault>`; the password is never logged), and `ssh-state`,
+  `entry:<id>` or `unlock:<vault>`; the password is never logged), `logins-lock`
+  locks as a screen lock does, and `ssh-state`,
   `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
   `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
@@ -201,9 +202,13 @@ $S quit
   opening the entry again going to its tab; an expected key that does not
   match and a changed certificate, hard stops with no request at the server;
   plain HTTP, nothing loaded before the click, and loopback blocked from it;
-  Basic authentication, a rejected login asked again, a second tab using the
-  login, only the protected path getting it, and the login gone with the
-  resource's last tab; a download refused; no password in the bridge's log.
+  Basic authentication, a rejected login asked again, a second tab of the
+  entry using the typed login, only the protected path getting it, and the
+  login gone with the entry's last tab; a download refused; logins from the
+  synthetic KDBX vault (steps 12 to 19), among them a vault's HTTP login
+  that a second tab of the entry does not get and that a lock
+  (`logins-lock`, as a screen lock) clears; no password in the bridge's
+  log.
   It needs the Local Network permission for the Debug app (it says so when
   the app cannot connect), removes the container, its stores and files at the
   end, also after a failure, and prints `PASS: web tab`. It activates the

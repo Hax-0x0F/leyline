@@ -69,10 +69,15 @@ is proposed, and no routes.
 - **HTTP authentication** (Basic, Digest): a native sheet names the server's
   origin, shows its realm as the server's own text, and warns when the login
   is sent without encryption. The login goes to WebKit with persistence
-  `.none` and is kept in memory, per protection space, while a tab of the
-  resource is open; it is gone when the last one closes. Only the resource's
-  own origins get it. A rejected login asks again. Client certificates, NTLM
-  and Kerberos are refused.
+  `.none`, so neither WebKit nor the system keeps it, and WebKit asks for
+  every request (prototype 4, B7 and B8). `HTTPLoginMemory` answers those
+  requests from memory, per protection space: a typed login for the open
+  tabs of its access entry, never another entry of the resource, until the
+  last of them closes; a login from a vault only for the tab it was filled
+  in (see below). Every lock clears both, and a vault that locks after its
+  idle time clears the vault ones. Only the resource's own origins get a
+  login. A rejected login asks again. Client certificates, NTLM and Kerberos
+  are refused.
 - **The bar:** Back, Forward, Reload or Stop, a lock that says how the
   server's identity was checked, and the address, read-only and selectable.
   **Session** has Back (⌘[), Forward (⌘]) and Stop Loading (⌘.), and ⌘R is
@@ -128,7 +133,11 @@ submits:** nothing clicks, presses Enter or submits a form.
   records it as unknown.
 - **HTTP authentication** over HTTPS at the bound origin fills Leyline's own
   window from the vault, with the entry's user name. The person checks it
-  and logs in. A rejection asks again with an empty window.
+  and logs in. A rejection asks again with an empty window. The login
+  answers that tab's later requests only: another tab, also of the same
+  entry, goes through the core again, so emergency access is confirmed and
+  the binding checked for each connection. After a lock the tab asks the
+  person.
 - **The password** reaches Swift only inside the core's `WebFillSink` call,
   as the string that the page script or the window field needs. It is not
   kept, logged or recorded. **Best effort:** Swift's copies, WebKit's, the
@@ -157,8 +166,9 @@ cannot be known, is refused before any connection. Website data is in
 
 ### Not tested yet
 
-The fill steps of `ui-web.sh` (12 to 18) have not run: they were written
-without a GUI session. Also opening from Open Quickly with Option-Return
+The fill steps of `ui-web.sh` (12 to 19) have not run: they were written
+without a GUI session, the parts of steps 17 and 19 for the M3 review's S1
+on 2026-12-04. Also opening from Open Quickly with Option-Return
 and from the sidebar with Option (the menu command is tested), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,

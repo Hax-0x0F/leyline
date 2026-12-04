@@ -243,3 +243,14 @@ private func field(_ type: String, frame: WebOrigin? = bound, main: Bool = true,
     #expect(frames.frames.count == WebChildFrames<String>.limit)
     #expect(frames.last == "f\(WebChildFrames<String>.limit + 1)")
 }
+
+@Test func aPlanSaysWhichValuesGoIn() {
+    // GUI #4, F4: a password page whose user name field is hidden was
+    // logged as filling the user name; the fill itself did not.
+    #expect(WebFillPlan.form(user: false, password: true).user == false)
+    #expect(WebFillPlan.form(user: true, password: true).user)
+    #expect(WebFillPlan.form(user: true, password: false).user)
+    #expect(WebFillPlan.userField.user && !WebFillPlan.userField.password)
+    #expect(!WebFillPlan.passwordField.user && WebFillPlan.passwordField.password)
+    #expect(!WebFillPlan.unclear.user && !WebFillPlan.nothing.user)
+}

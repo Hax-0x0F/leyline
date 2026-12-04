@@ -319,7 +319,7 @@ final class WebTabFiller: NSObject {
         guard plan.password else {
             let filled = await inject(plan, user: info.user, password: "", frame: frame, spki: spki)
             await offMain { logins.cancelAttempt(token: token) }
-            DebugBridge.log("web fill filled=\(filled) user=true password=false")
+            DebugBridge.log("web fill filled=\(filled) user=\(plan.user) password=false")
             return
         }
         guard info.deliversPassword else {
@@ -338,7 +338,7 @@ final class WebTabFiller: NSObject {
                                        keyFingerprint: nil, emergency: info.emergency)
             SSHLocal.sessionLog.started(record)
             pending = PendingFill(token: token, record: record.id)
-            DebugBridge.log("web fill filled=true user=\(plan != .passwordField) password=true emergency=\(info.emergency)")
+            DebugBridge.log("web fill filled=true user=\(plan.user) password=true emergency=\(info.emergency)")
         case let .failure(error):
             DebugBridge.log("web fill failed \((error as? HandFailure).map { "\($0)" } ?? "error")")
             let failure = error as? HandFailure

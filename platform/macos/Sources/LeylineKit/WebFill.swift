@@ -289,6 +289,15 @@ public enum WebFillPlan: Equatable, Sendable {
     case nothing
     case refused(WebFillRefusal)
 
+    /// Whether a user name goes into the page.
+    public var user: Bool {
+        switch self {
+        case let .form(user, _): user
+        case .userField: true
+        default: false
+        }
+    }
+
     /// Whether a password goes into the page.
     public var password: Bool {
         switch self {

@@ -61,6 +61,52 @@ in the other's toolkit.
 Linux can have two installation paths to maintain, and more to test. Security
 updates to libraries we bundle become our responsibility.
 
+## Proposal: macOS distribution before Developer ID
+
+Proposed on 2026-12-04. It is a proposal, like the rest of this ADR, until
+the user accepts it. It changes one bullet of the Decision: "Builds for other
+people's Macs use Developer ID with notarization". That bullet stays as the
+target. This section says what ships until the Apple Developer Program is
+worth paying for. The maintainer chose to wait for it until the project takes
+off.
+
+- **Signing:** one stable, self-signed code signing certificate, kept by the
+  maintainer on one Mac. Hardened Runtime on, no entitlements, no
+  provisioning profile. A stable certificate keeps the Keychain's answers
+  across updates, as the Decision asks. The certificate's name is in
+  `LEYLINE_RELEASE_SIGN_IDENTITY` in `platform/macos/local.env`, never in the
+  repository.
+- **No profile, so no quick unlock for other people.** A biometry-protected
+  item needs a provisioning profile, and a development profile lists the
+  maintainer's devices. Notarization does not change that. The app already
+  hides quick unlock without the application-identifier entitlement
+  ([quick unlock](../../platform/macos/docs/quick-unlock.md#what-it-needs)).
+  Vault passwords are typed. The reasons are in the
+  [finding](../findings/macos-distribution.md).
+- **Artifact:** `Leyline-<version>-macos.zip`, made by `ditto -c -k
+  --keepParent`, and a file with its SHA-256. `scripts/release.sh package
+  --unnotarized` builds both from the commit tagged for the release.
+- **Release notes:** they tell a person to check the SHA-256, then to remove
+  the quarantine themselves, with **Open Anyway** in System Settings or
+  `xattr`. The steps are not confirmed against Apple's current page yet
+  ([finding](../findings/macos-distribution.md#gatekeeper-and-an-unnotarized-app-the-steps-are-not-confirmed)).
+- **Not claimed:** the checksum tells a person the zip is the one the
+  maintainer built. It does not tell them who the maintainer is. A
+  self-signed certificate proves nothing to Gatekeeper, and the release notes
+  say so.
+
+When Developer ID is bought:
+
+- The identity becomes a Developer ID Application certificate, with a
+  timestamp, which `signing.sh` already does.
+- A Developer ID provisioning profile authorizes
+  `com.apple.application-identifier`, and quick unlock works for everyone.
+  `signing.sh` says "a Developer ID profile is not wired yet" and needs that
+  step.
+- Notarization becomes optional for quick unlock and still removes the
+  quarantine steps. `release.sh package` stops with exit 3 until it is wired.
+- The Keychain asks again once, because the signing identity changes.
+
 ## What acceptance waits for
 
 - **Prototypes that gate acceptance:** [prototype 7](../prototypes/6-to-11.md#7-linux-packages). The ADR says that how a package is distributed and updated is decided after it. Prototypes.md says that if no candidate passes, the ADR needs a new decision. It tests the candidates in order on clean Fedora, Silverblue and Bazzite GNOME and KDE systems, with SELinux enforcing. The roadmap still lists these Linux test hosts as open.

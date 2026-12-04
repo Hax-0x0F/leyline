@@ -25,7 +25,7 @@ final class WebTabFiller: NSObject {
     private(set) var focus: (field: FocusedField, frame: WKFrameInfo)?
     /// Frames that are not the top-level page, as their agents said hello;
     /// for the Debug bridge, which focuses fields in them.
-    private(set) var childFrames: [WKFrameInfo] = []
+    private(set) var childFrames = WebChildFrames<WKFrameInfo>()
     /// A login flow or a fill is running.
     private var busy = false
     /// The person cancelled a step of auto: it stops for this connection.
@@ -73,10 +73,7 @@ final class WebTabFiller: NSObject {
         case "blocked":
             tab?.showMessage(LW("Leyline stopped this form from sending the filled login to another origin."))
         case "hello":
-            if !frame.isMainFrame {
-                childFrames.append(frame)
-                if childFrames.count > 8 { childFrames.removeFirst() }
-            }
+            if !frame.isMainFrame { childFrames.hello(frame) }
         default: break
         }
     }
@@ -91,11 +88,17 @@ final class WebTabFiller: NSObject {
 
     // MARK: Pages
 
+    /// A new top-level document replaced the page. Its frames load after
+    /// this and say hello before the page finishes, so what belonged to the
+    /// old page is dropped here, not in `pageFinished`.
+    func pageCommitted() {
+        focus = nil
+        childFrames.pageCommitted()
+    }
+
     /// A top-level page finished loading.
     func pageFinished() {
         autoDoneForPage = false
-        focus = nil
-        childFrames = []
         dropStaged()
         Task { await pageChanged(navigated: true) }
     }

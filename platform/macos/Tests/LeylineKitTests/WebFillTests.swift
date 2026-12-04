@@ -228,3 +228,18 @@ private func field(_ type: String, frame: WebOrigin? = bound, main: Bool = true,
     #expect(!session.awaitingHTTPLogin)
     #expect(session.httpAnswered(status: 200) == .nothing)
 }
+
+@Test func aFrameThatSaidHelloStaysUntilTheNextPageCommits() {
+    // GUI #4, F3: the frames were cleared when the top-level page finished,
+    // which is after a same-origin frame's hello, so none was ever found.
+    var frames = WebChildFrames<String>()
+    frames.pageCommitted()
+    frames.hello("login frame")
+    // The top-level page finishes here: nothing is dropped.
+    #expect(frames.last == "login frame")
+    frames.pageCommitted()
+    #expect(frames.last == nil, "a new page drops the old page's frames")
+    for i in 0..<(WebChildFrames<String>.limit + 2) { frames.hello("f\(i)") }
+    #expect(frames.frames.count == WebChildFrames<String>.limit)
+    #expect(frames.last == "f\(WebChildFrames<String>.limit + 1)")
+}

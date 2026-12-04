@@ -573,6 +573,10 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         if state != .loading && !state.isHardStop && !awaitingCertificate { state = .loading }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        filler.pageCommitted()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if !state.isStopped { state = .loaded }
         if webView.url?.scheme?.lowercased() == "http" { security = .plain }

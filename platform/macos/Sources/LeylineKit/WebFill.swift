@@ -419,6 +419,28 @@ public struct WebFillSession: Equatable, Sendable {
     }
 }
 
+/// The frames below the top-level page whose agents said hello, newest
+/// last, for the Debug bridge, which focuses fields in them. A new page
+/// clears them when it commits, never when it finishes: a frame's agent
+/// says hello before the top-level page's own load ends (GUI #4, F3).
+public struct WebChildFrames<Frame> {
+    public private(set) var frames: [Frame] = []
+    /// At most this many are kept, the oldest dropped first.
+    public static var limit: Int { 8 }
+
+    public init() {}
+
+    public mutating func hello(_ frame: Frame) {
+        frames.append(frame)
+        if frames.count > Self.limit { frames.removeFirst() }
+    }
+
+    /// A new top-level document replaced the page.
+    public mutating func pageCommitted() { frames = [] }
+
+    public var last: Frame? { frames.last }
+}
+
 /// Claude's view and control of a tab (ADR 0004, ADR 0012): they stop
 /// before Leyline fills a login and stay paused until the person resumes
 /// them. **A seam:** the web tab has no Claude feature yet, so nothing

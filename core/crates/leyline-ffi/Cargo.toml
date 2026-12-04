@@ -33,6 +33,10 @@ leyline-core = { workspace = true, features = ["vault"] }
 leyline-helpers = { path = "../leyline-helpers" }
 leyline-sealed = { path = "../leyline-sealed" }
 leyline-vault-protocol = { path = "../leyline-vault-protocol" }
+# Only `bw::check_program`, which reads file metadata and never runs `bw`,
+# for the settings' Homebrew suggestion (`check_bw_program`). Vault values
+# are still read in the vault helper alone.
+leyline-vault = { path = "../leyline-vault" }
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [lints]

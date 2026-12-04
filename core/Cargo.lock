@@ -697,6 +697,7 @@ dependencies = [
  "leyline-core",
  "leyline-helpers",
  "leyline-sealed",
+ "leyline-vault",
  "leyline-vault-protocol",
  "tempfile",
  "uniffi",

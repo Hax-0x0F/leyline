@@ -207,15 +207,25 @@ final class SettingsModel {
     /// replace it.
     var fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
 
-    /// Whether a file is there that can be run. It only asks the file
-    /// system; no process is started to decide it. Tests replace it.
-    var isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    /// The core's check that other users cannot change a `bw` program
+    /// (owner, write permissions, ACLs, folders, interpreter). It reads file
+    /// metadata only and never runs `bw`. Tests replace it.
+    var checkBwProgram: @Sendable (String) -> Bool = { LeylineFFI.checkBwProgram(program: $0) }
+    /// Whether Homebrew's bw passed that check when it was last asked.
+    var homebrewBwPasses = false
 
     /// Homebrew's bw is offered only when it is not the path already set
-    /// and the file is there. The full check stays in `commitProgram`.
+    /// and it passes the same check that `commitProgram` applies, so a
+    /// suggestion is never refused at once, for example when Homebrew
+    /// belongs to another user of this Mac (issue #4, F6).
     var suggestsHomebrewBw: Bool {
-        let suggested = VaultSettingsRules.suggestedBwProgram
-        return bwPath != suggested && isExecutable(suggested)
+        bwPath != VaultSettingsRules.suggestedBwProgram && homebrewBwPasses
+    }
+
+    /// Asks the check for Homebrew's bw, off the main thread.
+    func checkSuggestion() async {
+        let check = checkBwProgram
+        homebrewBwPasses = await offMain { check(VaultSettingsRules.suggestedBwProgram) }
     }
 
     // Quick unlock (ADR 0004, decided on 2026-12-03).
@@ -437,6 +447,7 @@ final class SettingsModel {
     }
 
     func checkProgram() async {
+        await checkSuggestion()
         guard let path = VaultSettingsRules.bwProgram(bwPath) else {
             program = .unset
             return

@@ -247,27 +247,41 @@ import Testing
     }
 }
 
-/// Issue #10: Homebrew's bw is offered only when its file is there.
+/// Issues #10 and #4 (F6): Homebrew's bw is offered only when it passes the
+/// core's check that other users cannot change it, which never runs `bw`.
 @MainActor
 @Suite struct BwSuggestionTests {
-    @Test func offeredWhenTheFileIsThere() {
+    @Test func offeredWhenTheCheckPasses() async {
         let model = SettingsModel()
         model.bwPath = ""
-        model.isExecutable = { $0 == VaultSettingsRules.suggestedBwProgram }
+        model.checkBwProgram = { $0 == VaultSettingsRules.suggestedBwProgram }
+        await model.checkSuggestion()
         #expect(model.suggestsHomebrewBw)
     }
 
-    @Test func notOfferedWhenTheFileIsMissing() {
+    /// A missing file, or a Homebrew that belongs to another user: the
+    /// check refuses, so nothing is offered that would be refused at once.
+    @Test func notOfferedWhenTheCheckRefuses() async {
         let model = SettingsModel()
         model.bwPath = ""
-        model.isExecutable = { _ in false }
+        model.checkBwProgram = { _ in false }
+        await model.checkSuggestion()
         #expect(!model.suggestsHomebrewBw)
     }
 
-    @Test func notOfferedWhenAlreadySet() {
+    @Test func notOfferedWhenAlreadySet() async {
         let model = SettingsModel()
         model.bwPath = VaultSettingsRules.suggestedBwProgram
-        model.isExecutable = { _ in true }
+        model.checkBwProgram = { _ in true }
+        await model.checkSuggestion()
+        #expect(!model.suggestsHomebrewBw)
+    }
+
+    /// The suggestion is decided by the check, never by the file's
+    /// execute bit alone.
+    @Test func notOfferedBeforeTheCheck() {
+        let model = SettingsModel()
+        model.bwPath = ""
         #expect(!model.suggestsHomebrewBw)
     }
 }

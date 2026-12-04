@@ -1677,3 +1677,41 @@ fn a_quick_unlock_is_named_by_the_mapping_and_refused_after_a_change() {
         "no helper at that path"
     );
 }
+
+#[test]
+fn check_bw_program_refuses_a_bw_others_can_change_and_never_runs_it() {
+    // Issue #4, F6: the settings offer the Homebrew `bw` only when this
+    // check passes. /tmp is reachable by every user, so modes there matter.
+    use leyline_ffi::logins::check_bw_program;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::Builder::new()
+        .prefix("leyline-ffi-bw-check")
+        .tempdir_in("/tmp")
+        .expect("tempdir");
+    let mode = |path: &std::path::Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    };
+    mode(dir.path(), 0o755);
+    let ran = dir.path().join("ran");
+    let bw = dir.path().join("bw");
+    // If anything ran it, it would leave a file behind.
+    fs::write(&bw, format!("#!/bin/sh\ntouch {}\n", ran.display())).expect("write");
+    mode(&bw, 0o755);
+    let path = bw.display().to_string();
+    assert!(check_bw_program(path.clone()), "a safe program passes");
+    mode(&bw, 0o757);
+    assert!(!check_bw_program(path.clone()), "anyone can write the file");
+    mode(&bw, 0o755);
+    mode(dir.path(), 0o777);
+    assert!(
+        !check_bw_program(path.clone()),
+        "anyone can write the folder"
+    );
+    mode(dir.path(), 0o755);
+    assert!(!check_bw_program(
+        dir.path().join("missing").display().to_string()
+    ));
+    assert!(!check_bw_program("bw".to_owned()), "a relative path");
+    assert!(!ran.exists(), "the check never runs bw");
+}

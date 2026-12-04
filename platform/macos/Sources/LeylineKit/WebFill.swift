@@ -372,6 +372,14 @@ public struct WebFillSession: Equatable, Sendable {
         awaitingResult = true
     }
 
+    /// Whether a password may not go in again on this connection: auto, or
+    /// Fill Here with the login auto would choose, fill once; a login that
+    /// the person chose with Log In As… may fill again (ADR 0004). The core
+    /// applies the same rule to every fill.
+    public func refusesPassword(personChoseLogin: Bool) -> Bool {
+        passwordFilled && !personChoseLogin
+    }
+
     /// The answer was recorded some other way (the tab closed).
     public mutating func resultRecorded() { awaitingResult = false }
 

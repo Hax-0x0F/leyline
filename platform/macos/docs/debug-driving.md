@@ -207,8 +207,8 @@ $S quit
   login gone with the entry's last tab; a download refused; logins from the
   synthetic KDBX vault (steps 12 to 19), among them a vault's HTTP login
   that a second tab of the entry does not get and that a lock
-  (`logins-lock`, as a screen lock) clears; no password in the bridge's
-  log.
+  (`logins-lock`, as a screen lock) clears, and Log In As… then Fill Here
+  after a fill; no password in the bridge's log.
   It needs the Local Network permission for the Debug app (it says so when
   the app cannot connect), removes the container, its stores and files at the
   end, also after a failure, and prints `PASS: web tab`. It activates the

@@ -181,3 +181,22 @@ private func field(_ type: String, frame: WebOrigin? = bound, main: Bool = true,
     context.evaluateScript("var agent = function () {\n\(WebFillScript.agent)\n};")
     #expect(problems.isEmpty, "\(problems)")
 }
+
+@Test func aLoginThePersonChoseMayFillAgainAfterAFill() {
+    // Review M3, S2: after one fill, Log In As… then Fill Here was refused
+    // as already filled, so the person could not use the vault login again
+    // on an ambiguous form. Auto, and Fill Here with auto's login, still
+    // fill once.
+    var session = WebFillSession()
+    #expect(!session.refusesPassword(personChoseLogin: false))
+    session.filledPassword()
+    #expect(session.refusesPassword(personChoseLogin: false))
+    #expect(!session.refusesPassword(personChoseLogin: true))
+    let password = field("password")
+    #expect(WebFillRules.fillHere(page: bound, bound: bound, field: password,
+                                  passwordFilled: session.refusesPassword(personChoseLogin: true)) == .passwordField)
+    #expect(WebFillRules.fillHere(page: bound, bound: bound, field: password,
+                                  passwordFilled: session.refusesPassword(personChoseLogin: false)) == .refused(.alreadyFilled))
+    #expect(WebFillRules.auto(page: bound, bound: bound, analysis: clear(),
+                              passwordFilled: session.refusesPassword(personChoseLogin: false)) == .refused(.alreadyFilled))
+}

@@ -128,7 +128,11 @@ submits:** nothing clicks, presses Enter or submits a form.
   filled, a login form that appears again is not filled: an empty password
   field after the fill records the attempt as unknown, which stops the
   entry, and the bar offers Log In As…. The core also opens the picker
-  (`already-filled`) for auto on that connection. A page without a password
+  (`already-filled`) for auto on that connection, and `fill_web` refuses an
+  attempt of auto made before the first fill (`AlreadyFilled`). Fill Here
+  with auto's login is refused too; a login the person chooses with Log In
+  As… fills again, also through Fill Here when the form is unclear
+  (ADR 0004: a person's own choice may fill again). A page without a password
   field after the fill records the login as accepted; closing the tab first
   records it as unknown.
 - **HTTP authentication** over HTTPS at the bound origin fills Leyline's own
@@ -167,8 +171,8 @@ cannot be known, is refused before any connection. Website data is in
 ### Not tested yet
 
 The fill steps of `ui-web.sh` (12 to 19) have not run: they were written
-without a GUI session, the parts of steps 17 and 19 for the M3 review's S1
-on 2026-12-04. Also opening from Open Quickly with Option-Return
+without a GUI session, the parts of steps 14, 17 and 19 for the M3
+review's S1 and S2 on 2026-12-04. Also opening from Open Quickly with Option-Return
 and from the sidebar with Option (the menu command is tested), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,

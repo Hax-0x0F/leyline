@@ -165,8 +165,10 @@ final class WebTabFiller: NSObject {
             tab.showMessage(LW("Click in a user name or password field first, then choose Fill Here."))
             return
         }
+        // A login chosen with Log In As… is the person's own choice, which
+        // may fill again after an earlier fill (ADR 0004).
         let plan = WebFillRules.fillHere(page: web.url.flatMap(WebOrigin.init(url:)), bound: tab.origin, field: field,
-                                         passwordFilled: session.passwordFilled)
+                                         passwordFilled: session.refusesPassword(personChoseLogin: staged != nil))
         DebugBridge.log("web fill here plan=\(Self.debugName(plan))")
         switch plan {
         case .userField, .passwordField:
@@ -198,14 +200,16 @@ final class WebTabFiller: NSObject {
         guard let chosen = await chooseLogin(logInAs: true, auto: false), let web = tab.webView else { return }
         let page = web.url.flatMap(WebOrigin.init(url:))
         if let analysis = await analyse() {
-            let plan = WebFillRules.auto(page: page, bound: tab.origin, analysis: analysis, passwordFilled: false)
+            let plan = WebFillRules.auto(page: page, bound: tab.origin, analysis: analysis,
+                                         passwordFilled: session.refusesPassword(personChoseLogin: true))
             if case .form = plan {
                 await put(plan, token: chosen.token, info: chosen.info, frame: nil)
                 return
             }
         }
         if let (field, frame) = focus {
-            let plan = WebFillRules.fillHere(page: page, bound: tab.origin, field: field, passwordFilled: false)
+            let plan = WebFillRules.fillHere(page: page, bound: tab.origin, field: field,
+                                             passwordFilled: session.refusesPassword(personChoseLogin: true))
             if plan == .userField || plan == .passwordField {
                 await put(plan, token: chosen.token, info: chosen.info, frame: frame)
                 return

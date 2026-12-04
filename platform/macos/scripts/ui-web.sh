@@ -37,7 +37,8 @@
 #      changes the password before the person submits): unknown, the entry
 #      stops, and Log In As… fills only after the person chooses;
 #  14. unclear fields: auto does not fill, Fill Here does, into the field
-#      the person clicked in;
+#      the person clicked in; when the form comes back, Fill Here alone is
+#      refused, and a login chosen with Log In As… fills it again;
 #  15. a form that posts to another origin is refused, by auto and Fill
 #      Here; a frame of the same origin takes Fill Here, a sandboxed frame
 #      (another, opaque origin) is refused;
@@ -566,6 +567,29 @@ confirm_binding "$n"
 wait_log "$n" "web fill filled=true user=false password=true"
 [ "$(field_hash "document.getElementById('pw').value")" = "$vault_hash" ] || fail "Fill Here did not fill the password"
 [ "$(js "return document.getElementById('pw2').value")" = '""' ] || fail "Fill Here filled another field"
+# Review S2: the ambiguous form comes back. Fill Here with auto's login is
+# refused; the person's own choice with Log In As… fills it again.
+n=$(lines)
+js "location.reload(); return 1" >/dev/null
+wait_log "$n" "logins recorded result=unknown stopped=true"
+"$ui" web-focus pw | grep -q "focused=true" || fail "the field did not take focus"
+wait_log "$n" "web fill focus type=password main=true"
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=refused reason=already-filled"
+n=$(lines)
+js "location.reload(); return 1" >/dev/null
+sleep 1
+"$ui" web-log-in-as >/dev/null
+wait_log "$n" 'alert shown title="Log In As… · vaultweb"'
+"$ui" logins-picker "entry:$vault_entry" | grep -q "selected=" || fail "the picker has no vault entry"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "web fill staged"
+"$ui" web-focus pw | grep -q "focused=true" || fail "the field did not take focus"
+wait_log "$n" "web fill focus type=password main=true"
+"$ui" web-fill-here >/dev/null
+wait_log "$n" "web fill here plan=password-field"
+wait_log "$n" "web fill filled=true user=false password=true"
+[ "$(field_hash "document.getElementById('pw').value")" = "$vault_hash" ] || fail "Log In As… then Fill Here did not fill"
 "$ui" close-tab >/dev/null
 
 echo "== 15. other origins: a form that posts elsewhere, frames"

@@ -315,13 +315,20 @@ enum SSHLoginFlow {
     /// this target (decided on 2026-12-02).
     static func confirmBinding(_ s: BindingSummary, resourceName: String, accessName: String, web: Bool = false,
                                window: NSWindow?) async -> Bool {
+        let alert = bindingAlert(s, resourceName: resourceName, accessName: accessName, web: web)
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// The binding screen. Its lines go in the accessory view, never
+    /// hyphenated, since they hold ids and fingerprints (issue #4, F5).
+    static func bindingAlert(_ s: BindingSummary, resourceName: String, accessName: String, web: Bool = false) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = LLf("Use this login for %@?", resourceName)
         if s.emergency { alert.alertStyle = .critical }
-        alert.informativeText = bindingLines(s, accessName: accessName).joined(separator: "\n")
+        alert.accessoryView = AlertFacts.view(bindingLines(s, accessName: accessName).map(AlertFacts.Line.text))
         alert.addButton(withTitle: web ? LL("Use and Fill") : LL("Use and Connect"))
         alert.addButton(withTitle: LL("Cancel"))
-        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+        return alert
     }
 
     /// The binding screen's text, one fact per line.
@@ -354,16 +361,25 @@ enum SSHLoginFlow {
     /// confirms, so there is one screen instead of three (issue #5).
     static func confirmEmergency(target: String, account: ShownText, accessName: String, binding: BindingSummary?,
                                  resourceName: String, window: NSWindow?) async -> Bool {
+        let alert = emergencyAlert(target: target, account: account, accessName: accessName, binding: binding,
+                                   resourceName: resourceName)
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// The emergency screen, its lines in the accessory view like the
+    /// binding screen's.
+    static func emergencyAlert(target: String, account: ShownText, accessName: String, binding: BindingSummary?,
+                               resourceName: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = LLf("Use emergency access to %@?", resourceName)
-        alert.informativeText = emergencyLines(target: target, account: account, accessName: accessName, binding: binding)
-            .joined(separator: "\n")
+        alert.accessoryView = AlertFacts.view(emergencyLines(target: target, account: account, accessName: accessName,
+                                                             binding: binding).map(AlertFacts.Line.text))
         let use = alert.addButton(withTitle: LL("Use Emergency Access"))
         let cancel = alert.addButton(withTitle: LL("Cancel"))
         use.keyEquivalent = ""
         cancel.keyEquivalent = "\r"
-        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+        return alert
     }
 
     /// The emergency screen's text, one fact per line, so VoiceOver reads

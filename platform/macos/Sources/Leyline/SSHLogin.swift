@@ -129,23 +129,53 @@ enum SSHHostKeyAlerts {
     /// the key is trusted only by a deliberate click.
     static func confirmFirstUse(key: SSHPublicKey, matchesExpected: Bool?, addressChanged: Bool, resourceName: String,
                                 target: String, window: NSWindow?) async -> Bool {
+        let alert = firstUseAlert(key: key, matchesExpected: matchesExpected, addressChanged: addressChanged,
+                                  resourceName: resourceName, target: target)
+        return Alerts.index(await Alerts.run(alert, in: window)) == 1
+    }
+
+    /// The first-use alert. The first sentence is the informative text; the
+    /// key, its fingerprint and the rest follow in the accessory view, in
+    /// reading order, so the fingerprint is never hyphenated (issue #4, F5).
+    static func firstUseAlert(key: SSHPublicKey, matchesExpected: Bool?, addressChanged: Bool, resourceName: String,
+                              target: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = addressChanged ? .critical : .warning
         // A changed host or port is not a first connection: say what changed.
         alert.messageText = addressChanged ? LSf("The address of %@ changed", resourceName) : LSf("Trust the host key of %@?", resourceName)
-        let intro = addressChanged
+        alert.informativeText = addressChanged
             ? LSf("You confirmed a host key for this access entry at another address. The workspace now points it to %@. Trust this key only if you know why the address changed, and compare the fingerprint with the device itself.", target)
             : LSf("This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.", target)
-        var text = [intro, keyLines(key).joined(separator: "\n") + "\n" + key.fingerprint]
+        var facts = keyLines(key).map(AlertFacts.Line.text)
+        facts.append(.exact(key.fingerprint, label: LS("Fingerprint")))
         switch matchesExpected {
-        case true?: text.append(LS("It is one of the fingerprints that the workspace expects. That alone does not prove which device answers."))
-        case false?, nil: text.append(LS("The workspace lists no expected fingerprint for this access entry."))
+        case true?: facts.append(.text(LS("It is one of the fingerprints that the workspace expects. That alone does not prove which device answers.")))
+        case false?, nil: facts.append(.text(LS("The workspace lists no expected fingerprint for this access entry.")))
         }
-        text.append(LS("Leyline keeps the key in its own list on this computer, never in your ~/.ssh/known_hosts, and stops if it ever changes."))
-        alert.informativeText = text.joined(separator: "\n\n")
+        facts.append(.text(LS("Leyline keeps the key in its own list on this computer, never in your ~/.ssh/known_hosts, and stops if it ever changes.")))
+        alert.accessoryView = AlertFacts.view(facts)
         alert.addButton(withTitle: LS("Cancel"))
         alert.addButton(withTitle: LS("Trust and Connect"))
-        return Alerts.index(await Alerts.run(alert, in: window)) == 1
+        return alert
+    }
+
+    /// The facts of a changed key: each key's type and size, and its
+    /// fingerprint on its own line.
+    static func changedFacts(confirmed: SSHPublicKey, offered: SSHPublicKey) -> [AlertFacts.Line] {
+        keyLines(confirmed, title: "Confirmed key: %@").map(AlertFacts.Line.text)
+            + [.exact(confirmed.fingerprint, label: LS("Fingerprint of the confirmed key"))]
+            + keyLines(offered, title: "Offered key: %@").map(AlertFacts.Line.text)
+            + [.exact(offered.fingerprint, label: LS("Fingerprint of the offered key"))]
+    }
+
+    /// The facts of a key that the workspace does not expect: the key, and
+    /// each expected fingerprint on its own line. Expected values are shared
+    /// data, so they are made safe first.
+    static func notExpectedFacts(key: SSHPublicKey, expected: [String], confirmedBefore: Bool) -> [AlertFacts.Line] {
+        keyLines(key, title: confirmedBefore ? "Confirmed key: %@" : "Offered key: %@").map(AlertFacts.Line.text)
+            + [.exact(key.fingerprint, label: confirmedBefore ? LS("Fingerprint of the confirmed key") : LS("Fingerprint of the offered key")),
+               .text(LS("Fingerprints that the workspace expects:"))]
+            + expected.map { .exact(D($0), label: LS("Expected fingerprint")) }
     }
 
     /// The key's type and size, then a note for a weak key (issue #48).
@@ -172,14 +202,81 @@ enum SSHHostKeyAlerts {
         }
     }
 
-    /// A hard stop: only OK.
-    static func stop(title: String, text: String, window: NSWindow?) async {
+    /// A hard stop: only OK. `facts` go in the accessory view, never
+    /// hyphenated.
+    static func stop(title: String, text: String, facts: [AlertFacts.Line] = [], window: NSWindow?) async {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = title
         alert.informativeText = text
+        if !facts.isEmpty { alert.accessoryView = AlertFacts.view(facts) }
         alert.addButton(withTitle: LS("OK"))
         _ = await Alerts.run(alert, in: window)
+    }
+}
+
+/// Lines in an alert that a person compares character by character, such as
+/// fingerprints and item ids (issue #4, F5). NSAlert hyphenates its
+/// informative text when it is narrow, so `SHA256:…` showed a `-` that is
+/// not in the key. These lines go in the accessory view instead, with
+/// hyphenation off: a line breaks only at a space or between characters,
+/// never with an added mark, and an exact value has its own monospaced line.
+/// The accessory is wide enough for a fingerprint on one line, which also
+/// makes the alert as wide as the web certificate alert. HIG, Alerts: an
+/// accessory view only if necessary; here exact text needs it.
+@MainActor
+enum AlertFacts {
+    enum Line: Equatable {
+        /// A sentence or a fact.
+        case text(String)
+        /// A value compared character by character, and what it is, for
+        /// VoiceOver.
+        case exact(String, label: String)
+    }
+
+    /// Fits a 50-character fingerprint in the small monospaced font.
+    static let width: CGFloat = 400
+
+    /// One line as it is drawn: the same characters, hyphenation off.
+    static func attributed(_ line: Line) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.hyphenationFactor = 0
+        style.usesDefaultHyphenation = false
+        let size = NSFont.smallSystemFontSize
+        switch line {
+        case let .text(text):
+            style.lineBreakMode = .byWordWrapping
+            return NSAttributedString(string: text, attributes: [
+                .font: NSFont.systemFont(ofSize: size), .paragraphStyle: style, .foregroundColor: NSColor.labelColor,
+            ])
+        case let .exact(value, _):
+            // Between any two characters if it must wrap, never at a mark.
+            style.lineBreakMode = .byCharWrapping
+            return NSAttributedString(string: value, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), .paragraphStyle: style,
+                .foregroundColor: NSColor.labelColor,
+            ])
+        }
+    }
+
+    /// The accessory view: one selectable label per line, so VoiceOver
+    /// reads each fact on its own and a person can copy a fingerprint.
+    static func view(_ lines: [Line]) -> NSView {
+        let labels = lines.map { line -> NSTextField in
+            let label = NSTextField(wrappingLabelWithString: "")
+            label.attributedStringValue = attributed(line)
+            label.isSelectable = true
+            label.preferredMaxLayoutWidth = width
+            label.widthAnchor.constraint(equalToConstant: width).isActive = true
+            if case let .exact(_, name) = line { label.setAccessibilityLabel(name) }
+            return label
+        }
+        let stack = NSStackView(views: labels)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.setFrameSize(NSSize(width: width, height: stack.fittingSize.height))
+        return stack
     }
 }
 

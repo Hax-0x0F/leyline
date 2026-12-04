@@ -194,6 +194,12 @@ are the safe behaviour of version 1, not its rules. They are marked
   signatures, for web and RDP certificates later. SSH shows neither:
   Leyline confirms no DSA host key and accepts RSA only with SHA-2
   signatures ([crypto findings](../../../docs/findings/crypto.md#weak-keys-and-signatures)).
+- **Exact text in alerts** (issue #4, F5): NSAlert hyphenates its narrow
+  informative text, which put a `-` into fingerprints and ids. The host key
+  alerts and the binding and emergency screens give such lines in an
+  accessory view (`AlertFacts`) with hyphenation off. A fingerprint has its
+  own monospaced, selectable line, 400 pt wide, so it fits on one line; a
+  longer line breaks only at a space or between characters, with no mark.
 - **No answer is not a changed key:** when the device does not answer or
   offers no key (it is off, the VPN is down, the scan times out after 10 s),
   the tab says that it cannot be reached and **Reconnect…** works again.

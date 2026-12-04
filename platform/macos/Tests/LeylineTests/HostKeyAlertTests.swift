@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LeylineFFI
 import LeylineKit
 import Testing
 @testable import Leyline
@@ -60,5 +61,75 @@ func sshString(_ key: String, language: String) -> String {
         }
         #expect(size("en", 3072) == "3072-bit RSA")
         #expect(size("pl", 15360) == "RSA 15360-bitowy")
+    }
+
+    // MARK: Exact text (issue #4, F5)
+
+    /// The labels of an alert's accessory view, in order.
+    private func facts(_ alert: NSAlert) -> [NSTextField] {
+        (alert.accessoryView as? NSStackView)?.arrangedSubviews.compactMap { $0 as? NSTextField } ?? []
+    }
+
+    /// The fingerprint is never in the hyphenated informative text: it has
+    /// its own monospaced line in the accessory view, with its label for
+    /// VoiceOver, and the line is exactly the fingerprint.
+    @Test func theFirstUseFingerprintHasItsOwnUnhyphenatedLine() {
+        let key = syntheticRSAKey(bits: 2048)
+        for addressChanged in [false, true] {
+            let alert = SSHHostKeyAlerts.firstUseAlert(key: key, matchesExpected: nil, addressChanged: addressChanged,
+                                                       resourceName: "lab router", target: "192.0.2.10, port 22")
+            #expect(!alert.informativeText.contains("SHA256"))
+            let lines = facts(alert)
+            let fingerprint = lines.first { $0.stringValue == key.fingerprint }
+            #expect(fingerprint?.accessibilityLabel() == LS("Fingerprint"))
+            #expect(lines.first?.stringValue == SSHHostKeyAlerts.keyLines(key)[0])
+            #expect(alert.accessoryView?.frame.width == AlertFacts.width)
+            #expect(lines.allSatisfy { $0.isSelectable })
+        }
+    }
+
+    @Test func aChangedKeyShowsBothKeysOnTheirOwnLines() {
+        let old = syntheticRSAKey(bits: 2048), new = syntheticRSAKey(bits: 1024)
+        let lines = SSHHostKeyAlerts.changedFacts(confirmed: old, offered: new)
+        #expect(lines.contains(.exact(old.fingerprint, label: LS("Fingerprint of the confirmed key"))))
+        #expect(lines.contains(.exact(new.fingerprint, label: LS("Fingerprint of the offered key"))))
+        #expect(lines.contains(.text(SSHHostKeyAlerts.noteTexts(new.strength!)[0])))
+        let expected = SSHHostKeyAlerts.notExpectedFacts(key: new, expected: ["SHA256:one", "SHA256:two"], confirmedBefore: false)
+        #expect(expected.filter { if case .exact = $0 { true } else { false } }.count == 3)
+    }
+
+    /// Hyphenation is off on every line, an exact value wraps only between
+    /// characters in a monospaced font, and no character is added.
+    @Test func factsAreNeverHyphenated() {
+        let value = "SHA256:Oyv7SD9xUNZOtuBLUoyFWOtuUZ85IErfzm95v3EXdag"
+        for line in [AlertFacts.Line.text("Uses: lab / aaaaaaaa-0000-4000-8000-000000000001"), .exact(value, label: "x")] {
+            let text = AlertFacts.attributed(line)
+            let style = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+            #expect(style?.hyphenationFactor == 0 && style?.usesDefaultHyphenation == false)
+            if case .exact = line {
+                #expect(text.string == value)
+                #expect(style?.lineBreakMode == .byCharWrapping)
+                #expect((text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.isFixedPitch == true)
+            }
+        }
+    }
+
+    /// The binding and emergency screens: every line in the accessory view,
+    /// exactly as `bindingLines` gives it, and no informative text to
+    /// hyphenate. The UUID stays whole in EN and in the longer PL lines.
+    @Test func theBindingScreenKeepsIdsWhole() {
+        let root = ShownText(text: "root", cut: false, suspicious: false)
+        let binding = BindingSummary(access: "a", address: "192.0.2.21", port: 22, account: root, method: "password",
+                                     credential: "kdbx:lab / aaaaaaaa-0000-4000-8000-000000000001",
+                                     unverifiedTarget: false, emergency: false)
+        let alert = SSHLoginFlow.bindingAlert(binding, resourceName: "lab router", accessName: "SSH as admin")
+        #expect(alert.informativeText.isEmpty)
+        #expect(facts(alert).map(\.stringValue) == SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin"))
+        #expect(facts(alert).contains { $0.stringValue.contains("aaaaaaaa-0000-4000-8000-000000000001") })
+        let emergency = SSHLoginFlow.emergencyAlert(target: "192.0.2.21", account: root, accessName: "SSH as admin",
+                                                    binding: binding, resourceName: "lab router")
+        #expect(emergency.informativeText.isEmpty)
+        #expect(facts(emergency).map(\.stringValue)
+            == SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: binding))
     }
 }

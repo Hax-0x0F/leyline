@@ -465,6 +465,86 @@
         }
       }
     },
+    "Expected fingerprint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected fingerprint"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oczekiwany odcisk klucza"
+          }
+        }
+      }
+    },
+    "Fingerprint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk klucza"
+          }
+        }
+      }
+    },
+    "Fingerprint of the confirmed key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the confirmed key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk potwierdzonego klucza"
+          }
+        }
+      }
+    },
+    "Fingerprint of the offered key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the offered key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk podawanego klucza"
+          }
+        }
+      }
+    },
+    "Fingerprints that the workspace expects:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprints that the workspace expects:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odciski klucza, których oczekuje obszar roboczy:"
+          }
+        }
+      }
+    },
     "It is one of the fingerprints that the workspace expects. That alone does not prove which device answers.": {
       "localizations": {
         "en": {
@@ -609,6 +689,22 @@
         }
       }
     },
+    "Leyline stopped: the device offers a host key that is not one that the workspace expects. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the device offers a host key that is not one that the workspace expects. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: urządzenie podaje klucz hosta, którego obszar roboczy nie oczekuje. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
     "Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent.": {
       "localizations": {
         "en": {
@@ -625,6 +721,22 @@
         }
       }
     },
+    "Leyline stopped: the host key changed. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the host key changed. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz hosta się zmienił. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
     "Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
       "localizations": {
         "en": {
@@ -637,6 +749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zatrzymał się: klucz hosta się zmienił. Potwierdzono %1$@; urządzenie podaje teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the host key that you confirmed earlier is not one that the workspace expects now. The key you confirmed may belong to another device that answered at this address. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the host key that you confirmed earlier is not one that the workspace expects now. The key you confirmed may belong to another device that answered at this address. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz hosta potwierdzony wcześniej nie jest jednym z tych, których obszar roboczy teraz oczekuje. Potwierdzony klucz może należeć do innego urządzenia, które odpowiedziało pod tym adresem. Nic nie zostało wysłane."
           }
         }
       }

@@ -530,15 +530,22 @@ final class SSHTabController: NSViewController {
                 : LSf("Leyline stopped: the device offers host key %@, which is not one that the workspace expects (%@). Nothing was sent.",
                       key.fingerprint, expected.map(D).joined(separator: ", "))
             state = .stopped(text, hard: true)
-            await SSHHostKeyAlerts.stop(title: LS("The host key is not the expected one"), text: text, window: view.window)
+            // The alert gives the keys on their own lines, never hyphenated.
+            let short = confirmedBefore
+                ? LS("Leyline stopped: the host key that you confirmed earlier is not one that the workspace expects now. The key you confirmed may belong to another device that answered at this address. Nothing was sent.")
+                : LS("Leyline stopped: the device offers a host key that is not one that the workspace expects. Nothing was sent.")
+            await SSHHostKeyAlerts.stop(title: LS("The host key is not the expected one"), text: short,
+                                        facts: SSHHostKeyAlerts.notExpectedFacts(key: key, expected: expected,
+                                                                                  confirmedBefore: confirmedBefore),
+                                        window: view.window)
             return nil
         case let .changed(confirmedKey, offeredKey):
             let text = LSf("Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
                            confirmedKey.fingerprint, offeredKey.fingerprint)
             state = .stopped(text, hard: true)
-            let keys = SSHHostKeyAlerts.keyLines(confirmedKey, title: "Confirmed key: %@")
-                + SSHHostKeyAlerts.keyLines(offeredKey, title: "Offered key: %@")
-            await SSHHostKeyAlerts.stop(title: LS("The host key changed"), text: text + "\n\n" + keys.joined(separator: "\n"),
+            await SSHHostKeyAlerts.stop(title: LS("The host key changed"),
+                                        text: LS("Leyline stopped: the host key changed. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."),
+                                        facts: SSHHostKeyAlerts.changedFacts(confirmed: confirmedKey, offered: offeredKey),
                                         window: view.window)
             return nil
         case .unreachable:

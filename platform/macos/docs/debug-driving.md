@@ -39,7 +39,9 @@ $S quit
   only in [scripts/signing.sh](../scripts/signing.sh).
   **The channel only keeps checkouts apart; it is not access control:** any
   process of this user can post to it. The app answers in
-  `.build/ui/bridge.log`, and `ui.sh` prints the lines.
+  `.build/ui/bridge.log`, and `ui.sh` prints the lines. An answer that
+  starts with `error` ends a command that waits for a line of its own, such
+  as `web-focus`, at once: `ui.sh` prints it and exits with status 1.
 - **The bridge answers Leyline's own questions as a person would.**
   `alert-press`, `alert-field`, `logins-picker`, `ssh-login` and `web-login`
   confirm bindings and emergency access, type into a vault's unlock field,
@@ -239,6 +241,9 @@ $S quit
   after a fill; no password in the bridge's log.
   It needs the Local Network permission for the Debug app (it says so when
   the app cannot connect), removes the container, its stores and files at the
-  end, also after a failure, and prints `PASS: web tab`. It activates the
-  Debug app's window to paste, and tries again while another app stays in
-  front.
+  end, also after a failure, and prints `PASS: web tab`. **Step 5 (paste)
+  needs a person:** macOS does not let the app take focus from the terminal
+  that runs the loop, so the step asks for a click on the Debug app's window
+  and waits `LEYLINE_UI_WEB_PASTE_WAIT` seconds (30 by default). Without a
+  click it is skipped, the run goes on, and the last line names the skipped
+  step.

@@ -36,10 +36,26 @@ OpenSSH 10.0 uses `mlkem768x25519-sha256` by default and removed DSA. Since
 10.1 the client warns on each connection whose key exchange is not
 post-quantum (`WarnWeakCrypto`). Old devices that a person cannot change will
 show this warning in every terminal. The macOS 27.2.1 system client is
-OpenSSH 10.5p1, so Leyline's SSH tabs get both without any setting.
+OpenSSH 10.5p1, so Leyline's SSH tabs negotiate post-quantum key exchange
+without any setting. They do not show the warning: see the next finding.
 
 - Evidence: [OpenSSH release notes](https://www.openssh.org/releasenotes.html), checked on 2026-12-04; `ssh -V` on macOS 27.2.1 printed `OpenSSH_10.5p1, LibreSSL 3.3.6`.
 - Confidence: confirmed (2026-12-04)
+
+## Leyline's tabs never show the post-quantum warning
+
+OpenSSH logs the warning at level INFO. Leyline's SSH tab starts `ssh` with
+`-E <log file>` and `LogLevel=VERBOSE`, so the three warning lines go to
+that log file and never reach the terminal. The SFTP tab runs with
+`LogLevel=ERROR`, which drops the warning. So a person never learns from
+Leyline that a connection lacks post-quantum key exchange. A setting that
+silences the warning for one resource (#51) would change nothing today.
+`WarnWeakCrypto=no-pq-kex` turns off only this warning, and `no` turns off
+all of them. The user decided on 2026-12-05 to record this and build no
+setting for now.
+
+- Evidence: a throwaway `sshd` of OpenSSH 10.5p1 on 127.0.0.1 with `KexAlgorithms curve25519-sha256`, on 2026-12-05. `ssh` printed the warning on standard error with the default level and wrote it to the `-E` file instead with `-E`. With `LogLevel=ERROR`, `ssh` and `sftp` printed nothing, and with `WarnWeakCrypto=no-pq-kex` the warning was gone. `man ssh_config` of OpenSSH 10.5p1 on macOS 27.2.1 describes `WarnWeakCrypto` and its `no-pq-kex` flag. `SSHCommand.arguments` and `SSHCommand.sftpArguments` hold the options.
+- Confidence: confirmed (2026-12-05)
 
 ## Weak keys and signatures
 

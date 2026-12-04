@@ -127,6 +127,15 @@ import Testing
             #expect(!DebugBridge.isSafeName(bad))
         }
     }
+
+    /// A request's name comes from the app's bundle id, so an app built
+    /// with another id listens on its own name.
+    @Test func requestNamesFollowTheBundleID() {
+        #expect(DebugBridge.requestName(bundleID: "com.example.leyline.debug", channel: "0123456789ab").rawValue
+            == "com.example.leyline.debug.0123456789ab.request")
+        #expect(DebugBridge.requestName(bundleID: "org.example.other.debug", channel: "0123456789ab").rawValue
+            == "org.example.other.debug.0123456789ab.request")
+    }
 }
 #endif
 

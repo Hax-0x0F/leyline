@@ -4,7 +4,8 @@
 //
 //   uitool env                       permissions and session state, as key=value
 //   uitool pid <app bundle path>     the PID of the running app at exactly that path
-//   uitool post <channel> k=v ...    sends one request to that channel's Debug app
+//   uitool post <app bundle path> <channel> k=v ...
+//                                    sends one request to that app on that channel
 //   uitool windows <pid>             on-screen window ids of that PID (windows and panels)
 //   uitool ax-tree <pid> [depth]     the accessibility tree of that PID
 //   uitool ax-press <pid> <id>       AXPress on the element with that identifier
@@ -68,13 +69,18 @@ case "pid":
     print(match.processIdentifier)
 
 case "post":
-    guard args.count >= 2 else { fail("usage: uitool post <channel> key=value …") }
+    guard args.count >= 3 else { fail("usage: uitool post <app bundle path> <channel> key=value …") }
+    // The app's bundle id, from its own Info.plist, so it is defined only by
+    // scripts/signing.sh. DebugBridge.requestName builds the same name.
+    guard let bundleID = Bundle(url: URL(fileURLWithPath: args[1]))?.bundleIdentifier else {
+        fail("no bundle id in \(args[1])")
+    }
     var info: [String: String] = [:]
-    for pair in args.dropFirst(2) {
+    for pair in args.dropFirst(3) {
         guard let eq = pair.firstIndex(of: "=") else { fail("not key=value: \(pair)") }
         info[String(pair[..<eq])] = String(pair[pair.index(after: eq)...])
     }
-    let name = Notification.Name("com.example.leyline.debug.\(args[1]).request")
+    let name = Notification.Name("\(bundleID).\(args[2]).request")
     DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: info, deliverImmediately: true)
 
 case "windows":

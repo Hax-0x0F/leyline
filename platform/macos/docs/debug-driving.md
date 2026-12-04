@@ -31,9 +31,12 @@ $S ax press toolbar.check      # AXPress by identifier
 $S quit
 ```
 
-- **Requests** are distributed notifications whose name carries a channel
-  made from this checkout's path. `run.sh --debug` writes the channel into the
-  Debug bundle's `Info.plist`, so two checkouts never drive each other's app.
+- **Requests** are distributed notifications named after the Debug app's
+  bundle id and a channel made from this checkout's path
+  (`<bundle id>.<channel>.request`). `run.sh --debug` writes the channel into
+  the Debug bundle's `Info.plist`, so two checkouts never drive each other's
+  app, and `uitool post` reads the bundle id from that app, so it is defined
+  only in [scripts/signing.sh](../scripts/signing.sh).
   **The channel only keeps checkouts apart; it is not access control:** any
   process of this user can post to it. The app answers in
   `.build/ui/bridge.log`, and `ui.sh` prints the lines.

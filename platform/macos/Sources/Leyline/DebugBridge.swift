@@ -24,13 +24,21 @@ enum DebugBridge {
 
     static var channel: String? { Bundle.main.object(forInfoDictionaryKey: "LeylineDebugChannel") as? String }
 
+    /// The name of a request on a channel: the app's bundle id, which
+    /// scripts/signing.sh defines once, then the channel. uitool's `post`
+    /// reads the bundle id from the app it names and builds the same name.
+    nonisolated static func requestName(bundleID: String, channel: String) -> Notification.Name {
+        Notification.Name("\(bundleID).\(channel).request")
+    }
+
     static func start(main: MainWindowController) {
         self.main = main
-        guard let channel, let output = Bundle.main.object(forInfoDictionaryKey: "LeylineDebugOutput") as? String else { return }
+        guard let channel, let bundleID = Bundle.main.bundleIdentifier,
+              let output = Bundle.main.object(forInfoDictionaryKey: "LeylineDebugOutput") as? String else { return }
         outputFolder = URL(fileURLWithPath: output, isDirectory: true)
         try? FileManager.default.createDirectory(at: outputFolder!, withIntermediateDirectories: true)
         try? Data().write(to: outputFolder!.appendingPathComponent("bridge.log"))
-        let name = Notification.Name("com.example.leyline.debug.\(channel).request")
+        let name = requestName(bundleID: bundleID, channel: channel)
         observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { note in
             let info = (note.userInfo as? [String: String]) ?? [:]
             MainActor.assumeIsolated { handle(info) }

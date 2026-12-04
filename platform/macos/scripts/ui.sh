@@ -83,7 +83,7 @@ request() {
   id="$(date +%s)-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
   : "${done_pattern:=req=$id }"
   start=$(wc -l <"$log" 2>/dev/null || echo 0)
-  "$tool" post "$channel" "id=$id" "$@"
+  "$tool" post "$app" "$channel" "id=$id" "$@"
   i=0
   while [ $i -lt 100 ]; do
     if tail -n +"$((start + 1))" "$log" 2>/dev/null | grep -q -- "$done_pattern"; then

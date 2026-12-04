@@ -63,37 +63,65 @@ impl VaultMapping {
     /// hexadecimal characters.
     #[must_use]
     pub fn quick_unlock_key(&self) -> String {
-        let mut hash = Sha256::new();
-        let mut part = |text: Option<&str>| match text {
+        match self {
+            VaultMapping::Kdbx(db) => digest(&[
+                Some(QUICK_UNLOCK_KEY_FORMAT),
+                Some("kdbx"),
+                Some(&db.path),
+                db.key_file.as_deref(),
+            ]),
+            VaultMapping::Vaultwarden(account) => digest(&[
+                Some(QUICK_UNLOCK_KEY_FORMAT),
+                Some("vaultwarden"),
+                Some(&account.server),
+                Some(&account.email),
+            ]),
+        }
+    }
+}
+
+impl VaultwardenAccount {
+    /// The name of this account's own folder for `bw`'s data, inside the
+    /// app's `bw` folder: a digest of the server and account. `bw` stays
+    /// logged in to one account in its folder, so a remapped vault gets
+    /// another folder, where `bw` is logged out and logs in to the new
+    /// account (review C2). The CA file is left out. 64 lowercase
+    /// hexadecimal characters.
+    #[must_use]
+    pub fn bw_folder(&self) -> String {
+        digest(&[
+            Some(BW_FOLDER_FORMAT),
+            Some(&self.server),
+            Some(&self.email),
+        ])
+    }
+}
+
+/// SHA-256 of `parts`, each with its length, or a marker for none, as 64
+/// lowercase hexadecimal characters.
+fn digest(parts: &[Option<&str>]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        match part {
             None => hash.update([0u8]),
             Some(text) => {
                 hash.update([1u8]);
                 hash.update((text.len() as u64).to_be_bytes());
                 hash.update(text.as_bytes());
             }
-        };
-        part(Some(QUICK_UNLOCK_KEY_FORMAT));
-        match self {
-            VaultMapping::Kdbx(db) => {
-                part(Some("kdbx"));
-                part(Some(&db.path));
-                part(db.key_file.as_deref());
-            }
-            VaultMapping::Vaultwarden(account) => {
-                part(Some("vaultwarden"));
-                part(Some(&account.server));
-                part(Some(&account.email));
-            }
         }
-        let digest: [u8; 32] = hash.finalize().into();
-        digest
-            .iter()
-            .fold(String::with_capacity(64), |mut text, byte| {
-                let _ = write!(text, "{byte:02x}");
-                text
-            })
     }
+    let digest: [u8; 32] = hash.finalize().into();
+    digest
+        .iter()
+        .fold(String::with_capacity(64), |mut text, byte| {
+            let _ = write!(text, "{byte:02x}");
+            text
+        })
 }
+
+/// What [`VaultwardenAccount::bw_folder`] hashes first.
+const BW_FOLDER_FORMAT: &str = "leyline.bw-folder/1";
 
 /// What [`VaultMapping::quick_unlock_key`] hashes first, so a later change
 /// of what it covers gives other names.
@@ -583,6 +611,50 @@ mod tests {
     }
 
     #[test]
+    fn each_vaultwarden_account_has_its_own_bw_folder() {
+        let account = |server: &str, email: &str, ca: Option<&str>| VaultwardenAccount {
+            server: server.to_owned(),
+            email: email.to_owned(),
+            ca_file: ca.map(str::to_owned),
+        };
+        let ops = account("https://vault.example.com", "ops@example.com", None);
+        let folder = ops.bw_folder();
+        assert_eq!(folder.len(), 64);
+        assert!(
+            folder
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        assert_eq!(
+            folder,
+            account(
+                "https://vault.example.com",
+                "ops@example.com",
+                Some("/ca/lab.pem")
+            )
+            .bw_folder(),
+            "the CA file is left out"
+        );
+        assert_ne!(
+            folder,
+            account("https://vault.example.com", "dev@example.com", None).bw_folder()
+        );
+        assert_ne!(
+            folder,
+            account("https://other.example.com", "ops@example.com", None).bw_folder()
+        );
+        let VaultMapping::Vaultwarden(same) = vw("https://vault.example.com", "ops@example.com")
+        else {
+            unreachable!()
+        };
+        assert_ne!(
+            folder,
+            VaultMapping::Vaultwarden(same).quick_unlock_key(),
+            "not the quick unlock item's name"
+        );
+    }
+
+    #[test]
     fn the_quick_unlock_key_names_the_place_not_the_alias() {
         let key = kdbx("/v/lab.kdbx", None).quick_unlock_key();
         assert_eq!(key.len(), 64);
@@ -591,6 +663,15 @@ mod tests {
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         );
         assert_eq!(key, kdbx("/v/lab.kdbx", None).quick_unlock_key(), "stable");
+        // Pinned: items already in the Keychain keep their names.
+        assert_eq!(
+            key,
+            "c1d896addea9422fd6e0322ff464f07452c99918346fe79cefd10b23eeb69b29"
+        );
+        assert_eq!(
+            vw("https://a.example.com", "b@example.com").quick_unlock_key(),
+            "9cff06e4f54d76181e1b16909b957b58605ae041a87ee266d7d7cbdd239055e2"
+        );
         // Another file, key file or account is another item.
         let others = [
             kdbx("/v/other.kdbx", None),

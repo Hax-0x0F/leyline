@@ -139,7 +139,8 @@ pub struct HelperPaths {
     pub vault_helper: String,
     /// The `bw` program, from the settings (O4); `None` if not set.
     pub bw_program: Option<String>,
-    /// A private folder for `bw`'s data, one per Vaultwarden account.
+    /// The app's private folder for `bw`'s data. Each Vaultwarden account
+    /// gets its own folder inside it (`VaultwardenAccount::bw_folder`).
     pub bw_data: String,
 }
 
@@ -1381,7 +1382,15 @@ impl Logins {
                 return Err(UnlockFailure::MappingChanged);
             }
             let program = PathBuf::from(&state.paths.vault_helper);
-            let bw_root = PathBuf::from(&state.paths.bw_data);
+            // Each account has its own `bw` folder: `bw` stays logged in to
+            // one account there, so a remapped vault never opens the old
+            // one (review C2).
+            let bw_root = match &plan {
+                Plan::Vaultwarden(account, _) => {
+                    PathBuf::from(&state.paths.bw_data).join(account.bw_folder())
+                }
+                Plan::Kdbx(..) => PathBuf::from(&state.paths.bw_data),
+            };
             let epoch = state.mapping_epoch;
             (
                 plan,

@@ -13,6 +13,8 @@ use leyline_ffi::logins::{
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
+mod support;
+
 const ALICE_KEY: &str = "SHA256:YWxpY2Uta2V5LXN5bnRoZXRpYy0wMDAwMDAwMDAwMDAwMDA";
 
 fn fixture() -> PathBuf {
@@ -1074,6 +1076,59 @@ fn changing_a_mapping_cancels_an_unlock_in_progress() {
         .expect("remap");
     assert_eq!(unlock.join().expect("join"), Err(UnlockFailure::Cancelled));
     assert!(logins.vault_statuses().iter().all(|v| !v.unlocked));
+}
+
+/// The `root` that each `bw-start` request named, in order.
+fn bw_roots(dir: &std::path::Path) -> Vec<String> {
+    support::requests(dir)
+        .iter()
+        .filter(|op| op.contains(r#""op": "bw-start""#))
+        .map(|op| {
+            let at = op.find(r#""root": ""#).expect("root") + 9;
+            op[at..at + op[at..].find('"').expect("end")].to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn each_vaultwarden_account_has_its_own_bw_data() {
+    // Review C2: one `bw` folder for every account kept `bw` logged in to
+    // the old account after a remap, so the next unlock opened it.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut helper_paths = paths();
+    helper_paths.vault_helper = support::fake_vault_helper(dir.path());
+    helper_paths.bw_data = dir.path().join("bw").to_string_lossy().into_owned();
+    let logins = open_logins(
+        workspace(),
+        LOCATION.to_owned(),
+        keychain(),
+        helper_paths,
+        15,
+    )
+    .expect("logins");
+    logins.set_bw_program(Some("/synthetic/bw".to_owned()));
+    let account = |email: &str| VaultMappingValue::Vaultwarden {
+        server: "https://vault.example.com".to_owned(),
+        email: email.to_owned(),
+        ca_file: None,
+    };
+    for email in ["alice@example.com", "ops@example.com", "alice@example.com"] {
+        logins
+            .set_vault_mapping("vaultwarden".to_owned(), account(email))
+            .expect("map");
+        logins
+            .unlock_vaultwarden(b"synthetic-master".to_vec())
+            .expect("unlock");
+    }
+    let roots = bw_roots(dir.path());
+    assert_eq!(roots.len(), 3, "{roots:?}");
+    let base = dir.path().join("bw").to_string_lossy().into_owned();
+    assert!(
+        roots.iter().all(|r| r.starts_with(&base) && *r != base),
+        "{roots:?}"
+    );
+    assert_ne!(roots[0], roots[1], "another account, another folder");
+    assert_eq!(roots[0], roots[2], "the same account, the same folder");
 }
 
 #[test]

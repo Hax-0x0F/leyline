@@ -15,6 +15,8 @@ use leyline_ffi::logins::{
 };
 use leyline_ffi::{default_limits, open_workspace};
 
+mod support;
+
 const WEB: &str = "spaces/lab/resources/srv-web.yml";
 const HOST: &str = "srv-web.example.com";
 const KEY: &str = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -253,54 +255,18 @@ fn an_ssh_attempt_never_goes_into_a_page() {
     logins.cancel_attempt(token);
 }
 
-/// A synthetic vault helper: it speaks the helper protocol, unlocks with any
-/// password, reports every item as readable for `ops`, and reads
-/// `VAULT_VALUE`. Python 3 from `/usr/bin`, as the helper's own `PATH` is.
-const FAKE_HELPER: &str = r#"#!/usr/bin/env python3
-import json, struct, sys
-r, w = sys.stdin.buffer, sys.stdout.buffer
-def frame():
-    head = r.read(5)
-    if len(head) < 5:
-        sys.exit(0)
-    return head[0], r.read(struct.unpack(">I", head[1:])[0])
-def send(kind, body):
-    w.write(bytes([kind]) + struct.pack(">I", len(body)) + body)
-    w.flush()
-while True:
-    kind, body = frame()
-    request = json.loads(body)
-    op = request["op"]
-    if op["op"] in ("kdbx-open", "bw-login", "bw-unlock"):
-        frame()
-    outcome = {"outcome": "done"}
-    if op["op"] == "bw-status":
-        outcome = {"outcome": "status", "status": "locked"}
-    elif op["op"] == "state":
-        outcome = {"outcome": "state", "state": {"state": "ok", "user": "ops"}}
-    elif op["op"] == "read":
-        outcome = {"outcome": "value"}
-    answer = {"id": request["id"], "reference": op.get("reference"), "outcome": outcome}
-    send(1, json.dumps(answer).encode())
-    if op["op"] == "read":
-        send(2, b"vault-synthetic-not-a-secret")
-"#;
-
 const VAULT_VALUE: &[u8] = b"vault-synthetic-not-a-secret";
 
 /// Logins with the default Vaultwarden account mapped and unlocked through
 /// the synthetic helper.
 fn unlocked(dir: &std::path::Path) -> Arc<Logins> {
-    use std::os::unix::fs::PermissionsExt;
-    let helper = dir.join("fake-vault-helper");
-    std::fs::write(&helper, FAKE_HELPER).expect("write");
-    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    let helper = support::fake_vault_helper(dir);
     let fixture =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../leyline-core/tests/fixtures/logins");
     let workspace =
         open_workspace(fixture.to_string_lossy().into_owned(), default_limits()).expect("open");
     let paths = HelperPaths {
-        vault_helper: helper.to_string_lossy().into_owned(),
+        vault_helper: helper,
         bw_program: Some("/synthetic/bw".to_owned()),
         bw_data: dir.join("bw").to_string_lossy().into_owned(),
     };

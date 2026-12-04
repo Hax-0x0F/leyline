@@ -1,5 +1,7 @@
 # Leyline
 
+![Leyline app icon: a white node joined by three lines to three smaller nodes](docs/images/icon-512.png)
+
 A native connection manager for macOS, GNOME and KDE that keeps connections next to
 the knowledge of how to work on them, and opens Claude Code with that context.
 A workspace is a git repository, a folder or a single `.leyline` file, and

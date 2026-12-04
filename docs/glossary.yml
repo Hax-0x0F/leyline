@@ -123,8 +123,9 @@ forbidden:
     allowed_if: ['\bkerberos\b', '\btrackers?\b', '\bticket cache', '\bservice tickets?\b']
   - id: ticket-pl
     lang: pl
-    patterns: ['\bzgłosze(?:nie|nia|niu|niem|ń|niom|niami|niach)\b', '\b(?:ticket|tiket)\w*']
-    reason: Rozmowa z Claude'em to wątek, nie zgłoszenie. Bilet Kerberos to „bilet”.
+    # "zgłoszenie" is an Avoid (pl) line on the Thread entry (docs/glossary/claude.md).
+    patterns: ['\b(?:ticket|tiket)\w*']
+    reason: Rozmowa z Claude'em to wątek, nie ticket. Bilet Kerberos to „bilet”.
     instead: wątek
     allowed_if: ['\bkerberos\b', '\btracker\w*']
   - id: job-en
@@ -132,11 +133,7 @@ forbidden:
     patterns: ['\bjobs?\b']
     reason: A conversation with Claude is a thread, not a job.
     instead: thread
-  - id: job-pl
-    lang: pl
-    patterns: ['\bzlece(?:nie|nia|niu|niem|ń|niom|niami|niach)\b']
-    reason: Rozmowa z Claude'em to wątek, nie zlecenie.
-    instead: wątek
+  # job-pl ("zlecenie") is an Avoid (pl) line on the Thread entry (docs/glossary/claude.md).
   - id: work-en
     lang: en
     # Only "work" as the name of a thread. The verb ("Keep working without me",

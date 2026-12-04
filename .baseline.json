@@ -7,7 +7,7 @@
     "host-github": 1
   },
   "host": "github",
-  "release": "112f3a8",
+  "release": "38f9a9c",
   "applied": "2026-12-04",
   "claude_settings": true,
   "stack": [
@@ -29,12 +29,10 @@
   "config": {
     "neutral": "public",
     "allow_polish": [
-      "docs/glossary.md",
       "AGENTS.md",
       ".claude/skills/leyline-ui-macos/SKILL.md",
       "prototypes/16-terminal/README.md",
       "docs/prototypes/12-to-16.md",
-      "docs/glossary/*.md",
       "docs/adr/0004-secrets.md"
     ],
     "budgets": [
@@ -67,10 +65,10 @@
   },
   "managed": {
     ".baseline/README.md": "c9fa18f74bd0b55108be8f055d64aa5048503648beb57f8884452fbf45d46e6f",
-    ".baseline/check_repo.py": "2c7c3eceb89886ef81df17b678e1895a1155b858a278839a022ca8005baee40d",
+    ".baseline/check_repo.py": "1d488c6e3b2c1d16bf4cd46064d84c28dbd1331a05b3d5d527d51ce3a64bf7e7",
     ".baseline/claude_hook.py": "234bfc9ca38b979657826d8d78e8a8eb2db9c698b69307c8ebd410b6ff9a4121",
     ".baseline/commit_lint.py": "f95990b1a3abbe2a07a3b2a6a696d81bdcaaf31d24c8440487b026b05a2fe830",
-    ".baseline/common.py": "e969218590b0160bcd8d74071de3df943b345e5e54413e14ec44e71db57af221",
+    ".baseline/common.py": "34f11e20932fff23d5fcd2092d4dcf0fe47724013abbe8ec1e4bb2b4865fdc7b",
     ".baseline/docs_lint.py": "588b1548365c3c541aeca0a9cf4a6193b8c43ece5480259df05c6b9d1a416029",
     ".claude/skills/humanizer/LICENSE": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
     ".claude/skills/humanizer/SKILL.md": "3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc",

@@ -9,6 +9,7 @@ Part of [Glossary](../glossary.md).
 - **PL:** Wątek (decided). For example: "New thread" / "Nowy wątek", "Add to thread" / "Dodaj do wątku", "1 thread with Claude" / "1 wątek z Claude'em".
 - **Is:** a conversation with Claude about one matter, with its goal, scope and grants. It can start from a resource, a request or a task in a tracker. Several can run at once, and only one at a time can change a given resource.
 - **Is not:** a task, ticket, job or "work" (PL: *zadanie*, *zgłoszenie*, *zlecenie*, *praca*). It has no assignee, due date or board. Do not confuse it with a [task in a task tracker](outside-leyline.md#task-in-a-task-tracker) that it may start from, or with a [session](working-on-connections.md#session).
+- **Avoid (pl):** zgłoszenie, zgłoszenia, zgłoszeniu, zgłoszeniem, zgłoszeń, zgłoszeniom, zgłoszeniami, zgłoszeniach, zlecenie, zlecenia, zleceniu, zleceniem, zleceń, zleceniom, zleceniami, zleceniach
 - **ADR:** [0006](../adr/0006-gateway-and-plans.md#threads)
 
 ### Scope

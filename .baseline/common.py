@@ -66,6 +66,8 @@ def load():
     cfg = json.loads(json.dumps(DEFAULTS))
     cfg.update(manifest.get("config", {}))
     cfg["budgets"] = list(cfg.get("budgets") or []) + DEFAULT_BUDGETS
+    # Defaults name baseline files (the glossary), so a project list adds to them instead of replacing them.
+    cfg["allow_polish"] = list(dict.fromkeys(DEFAULTS["allow_polish"] + list(cfg.get("allow_polish") or [])))
     return manifest, cfg
 
 

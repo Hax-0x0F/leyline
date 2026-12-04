@@ -6,6 +6,7 @@ Usage:
   check_repo.py --managed   # only that the managed files are unchanged
   check_repo.py --staged    # content checks on staged files only (pre-commit)
 """
+import html
 import json
 import re
 import sys
@@ -144,8 +145,21 @@ def check_content(files, cfg):
 GLOSSARY = "docs/glossary.md"
 GLOSSARY_PAGES = "docs/glossary/"  # optional pages linked from the index, one per area
 TERM = re.compile(r"^###\s+(.+?)\s*$")
-AVOID = re.compile(r"^- \*\*Avoid:\*\*\s*(.+?)\s*$")
+# "- **Avoid:** a, b" is English; "- **Avoid (pl):** a, b" names the interface language it applies to.
+AVOID = re.compile(r"^- \*\*Avoid(?: \(([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8})*)\))?:\*\*\s*(.+?)\s*$")
 STRING_FILES = (".xcstrings", ".po", ".pot", ".strings", ".ts")
+# printf and Foundation formats (%@, %d, %lld, %1$@, %.2f, %%) and Qt markers (%1, %L1, %n).
+PLACEHOLDER = re.compile(r"%(?:\d+\$)?[-+ #0']*\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|j|t)?[@dDiuUxXoOfFeEgGcCsSpaA%]|%L?\d+|%n")
+
+
+def lang_tag(tag):
+    """Normalized language tag: pt_BR and pt-br both become pt-br."""
+    return (tag or "en").strip().replace("_", "-").lower()
+
+
+def lang_matches(rule, text):
+    """A rule for pl applies to pl and pl-PL; a rule for pt-BR does not apply to pt."""
+    return text == rule or text.startswith(rule + "-")
 
 
 def is_glossary(rel):
@@ -153,45 +167,136 @@ def is_glossary(rel):
 
 
 def glossary_rules():
-    """[(term, word, regex)] from the Avoid lines of docs/glossary.md and docs/glossary/**/*.md."""
+    """[(term, word, regex, lang)] from the Avoid lines of docs/glossary.md and docs/glossary/**/*.md."""
     pages = ROOT / GLOSSARY_PAGES
     paths = [ROOT / GLOSSARY] + (sorted(pages.rglob("*.md")) if pages.is_dir() else [])
     rules = []
     for path in paths:
-        term = None
+        term, fence = None, False
         for line in (common.read_text(path) or "").splitlines():
+            if line.lstrip().startswith(("```", "~~~")):
+                fence = not fence
+            if fence:
+                continue
             m = TERM.match(line)
             if m:
                 term = m.group(1)
                 continue
             m = AVOID.match(line)
             if m and term:
-                for word in (w.strip().strip("`") for w in m.group(1).split(",")):
+                lang = lang_tag(m.group(1))
+                for word in (w.strip().strip("`") for w in m.group(2).split(",")):
                     if word:
-                        rules.append((term, word, re.compile(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", re.I)))
+                        pattern = re.compile(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", re.I)
+                        rules.append((term, word, pattern, lang))
     return rules
 
 
+def line_of(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def xcstrings_strings(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    source = lang_tag(data.get("sourceLanguage"))
+
+    def values(node):
+        if isinstance(node, dict):
+            unit = node.get("stringUnit")
+            if isinstance(unit, dict) and isinstance(unit.get("value"), str):
+                yield unit["value"]
+            for key, child in node.items():
+                if key != "stringUnit":
+                    yield from values(child)
+
+    def line(value):
+        at = text.find(json.dumps(value, ensure_ascii=False)[1:-1])
+        return line_of(text, at) if at >= 0 else 1
+
+    out = []
+    for key, entry in (data.get("strings") or {}).items():
+        out.append((line(key), source, key))
+        for lang, loc in ((entry or {}).get("localizations") or {}).items():
+            out.extend((line(v), lang_tag(lang), v) for v in values(loc))
+    return out
+
+
+def po_strings(rel, text):
+    """msgid (English source) and, in a translated .po, msgstr in the file's language."""
+    entries, cur, field = [], None, None
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        m = re.match(r'^(msgid|msgid_plural|msgstr(?:\[\d+\])?)\s+"(.*)"$', line)
+        if m:
+            if m.group(1) == "msgid":
+                cur = {}
+                entries.append(cur)
+            field = m.group(1)
+            if cur is not None:
+                cur[field] = [n, m.group(2)]
+        elif line.startswith('"') and line.endswith('"') and cur is not None and field in cur:
+            cur[field][1] += line[1:-1]
+        elif not line or line.startswith("#"):
+            field = None
+    unescape = lambda s: s.replace('\\"', '"').replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\")
+    lang = None
+    for e in entries:
+        if e.get("msgid", [0, None])[1] == "" and "msgstr" in e:
+            m = re.search(r"Language:\s*([A-Za-z0-9_-]+)", unescape(e["msgstr"][1]))
+            lang = m.group(1) if m else None
+    if not lang and rel.endswith(".po"):
+        stem = Path(rel).stem
+        lang = stem if re.fullmatch(r"[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*", stem) else None
+    out = []
+    for e in entries:
+        if e.get("msgid", [0, ""])[1] == "":
+            continue
+        for field, (n, value) in e.items():
+            if field.startswith("msgid"):
+                out.append((n, "en", unescape(value)))
+            elif lang and value:
+                out.append((n, lang_tag(lang), unescape(value)))
+    return out
+
+
+def strings_strings(rel, text):
+    """Values of a .strings file; its language is the <lang>.lproj folder, English outside one or in Base."""
+    m = re.search(r"(?:^|/)([^/]+)\.lproj/", rel)
+    lang = lang_tag(None if not m or m.group(1) == "Base" else m.group(1))
+    return [(n, lang, m.group(1)) for n, l in enumerate(text.splitlines(), 1)
+            if (m := re.match(r'^\s*".*?"\s*=\s*"(.*)";', l))]
+
+
+def ts_strings(text):
+    """Qt Linguist: <source> in the source language, <translation> in the language of <TS>."""
+    head = re.search(r"<TS\b[^>]*>", text)
+    if not head:
+        return []
+    attr = lambda name: (m.group(1) if (m := re.search(name + r'="([^"]*)"', head.group(0))) else None)
+    source, target = lang_tag(attr("sourcelanguage")), attr("language")
+    out = []
+    for m in re.finditer(r"<source>(.*?)</source>", text, re.S):
+        out.append((line_of(text, m.start()), source, html.unescape(m.group(1))))
+    if target:
+        for m in re.finditer(r"<translation\b[^>]*>(.*?)</translation>", text, re.S):
+            body = m.group(1)
+            forms = re.findall(r"<numerusform\b[^>]*>(.*?)</numerusform>", body, re.S) or [body]
+            out.extend((line_of(text, m.start()), lang_tag(target), html.unescape(f)) for f in forms)
+    return out
+
+
 def interface_strings(rel, text):
-    """(line, English source string) pairs from an interface string file."""
+    """(line, language, text) for each string of an interface string file."""
     if rel.endswith(".xcstrings"):
-        try:
-            data = json.loads(text)
-        except ValueError:
-            return []
-        out = []
-        for key, entry in data.get("strings", {}).items():
-            out.append((1, key))
-            unit = entry.get("localizations", {}).get("en", {}).get("stringUnit", {})
-            if unit.get("value"):
-                out.append((1, unit["value"]))
-        return out
-    lines = text.splitlines()
+        return xcstrings_strings(text)
     if rel.endswith((".po", ".pot")):
-        return [(n, m.group(1)) for n, l in enumerate(lines, 1) if (m := re.match(r'^msgid(?:_plural)? "(.*)"$', l))]
+        return po_strings(rel, text)
     if rel.endswith(".strings"):
-        return [(n, m.group(1)) for n, l in enumerate(lines, 1) if (m := re.match(r'^\s*".*?"\s*=\s*"(.*)";', l))]
-    return [(n, m.group(1)) for n, l in enumerate(lines, 1) if (m := re.search(r"<source>(.*?)</source>", l))]
+        return strings_strings(rel, text)
+    return ts_strings(text)
 
 
 def check_glossary(files, cfg):
@@ -209,20 +314,21 @@ def check_glossary(files, cfg):
             if not common.selected(rel, cfg["glossary_paths"]):
                 continue
             text = common.read_text(path) or ""
-            pairs, fence = [], False
+            strings, fence = [], False
             for n, line in enumerate(text.splitlines(), 1):
                 if line.lstrip().startswith(("```", "~~~")):
                     fence = not fence
                 elif not fence and "glossary: allow" not in line:
-                    pairs.append((n, re.sub(r"`[^`]*`|\]\([^)]*\)", "", line)))
+                    strings.append((n, "en", re.sub(r"`[^`]*`|\]\([^)]*\)", "", line)))
         elif rel.endswith(STRING_FILES):
-            pairs = interface_strings(rel, common.read_text(path) or "")
+            strings = [(n, lang, PLACEHOLDER.sub(" ", s)) for n, lang, s in
+                       interface_strings(rel, common.read_text(path) or "")]
         else:
             continue
-        for n, line in pairs:
-            for term, word, pattern in rules:
-                if pattern.search(line):
-                    out.append(f"{rel}:{n}: '{word}'; the glossary term is '{term}'")
+        for n, lang, line in strings:
+            for term, word, pattern, rule_lang in rules:
+                if lang_matches(rule_lang, lang) and (m := pattern.search(line)):
+                    out.append(f"{rel}:{n}: [{lang}] '{m.group(0)}'; the glossary term is '{term}'")
     return out
 
 

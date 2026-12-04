@@ -36,8 +36,7 @@ class GlossaryFileTest(unittest.TestCase):
         rules, _, found = load_glossary(YML, MD)
         self.assertEqual(found, [])
         self.assertTrue(
-            {"task-en", "task-pl", "ticket-en", "ticket-pl", "job-en", "job-pl", "work-en", "work-pl"}
-            <= {r.id for r in rules}
+            {"task-en", "task-pl", "ticket-en", "ticket-pl", "job-en", "work-en", "work-pl"} <= {r.id for r in rules}
         )
 
     def test_a_term_missing_from_the_markdown_is_found(self):
@@ -72,10 +71,9 @@ class ForbiddenWordsTest(unittest.TestCase):
             "Twoje zadanie",
             "Brak zadań",
             "W tym zadaniu",
-            "Zgłoszenie %@",
+            # "zgłoszenie" and "zlecenie" are Avoid (pl) lines in the glossary,
+            # checked by .baseline/check_repo.py, not by this script.
             "Nowy ticket",
-            "Zlecenie",
-            "%d zleceń",
             "Praca",
             "Praca: %@",
             "Nowa praca…",

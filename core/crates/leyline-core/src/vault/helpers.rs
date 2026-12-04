@@ -21,11 +21,13 @@
 //! `expire` never wait for a helper, and the shell may call them on its main
 //! thread.
 //!
-//! **Quick unlock** (Touch ID, a fingerprint) is not designed yet. Its seam
-//! is the `password` delivery of [`VaultHelpers::unlock_kdbx`] and
-//! [`VaultHelpers::unlock_vaultwarden`]: today the shell seals what the
-//! person types; quick unlock would seal a password it gets from the
-//! system keychain, and nothing here would change.
+//! **Quick unlock** (Touch ID, a fingerprint) is decided in
+//! [ADR 0004](../../../../../docs/adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)
+//! and built in the macOS shell. It uses the `password` delivery of
+//! [`VaultHelpers::unlock_kdbx`] and [`VaultHelpers::unlock_vaultwarden`]:
+//! the shell seals either what the person types or the password it reads
+//! from the system keychain after Touch ID, and nothing here changes. The
+//! core still holds no vault password after unlocking.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="ln" gradientUnits="userSpaceOnUse" x1="226" y1="730" x2="798" y2="235">
+    <linearGradient id="ln" gradientUnits="userSpaceOnUse" x1="289" y1="676" x2="735" y2="289">
       <stop offset="0" stop-color="#5EE7D0"/>
       <stop offset="1" stop-color="#9FD0FF"/>
     </linearGradient>
   </defs>
-  <g stroke="url(#ln)" stroke-width="72" stroke-linecap="round" fill="none">
-    <line x1="512" y1="565" x2="512" y2="235"/>
-    <line x1="512" y1="565" x2="226" y2="730"/>
-    <line x1="512" y1="565" x2="798" y2="730"/>
+  <g stroke="url(#ln)" stroke-width="61" stroke-linecap="round" fill="none">
+    <line x1="512" y1="547" x2="512" y2="289"/>
+    <line x1="512" y1="547" x2="289" y2="676"/>
+    <line x1="512" y1="547" x2="735" y2="676"/>
   </g>
 </svg>

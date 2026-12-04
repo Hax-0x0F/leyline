@@ -25,10 +25,11 @@ and tinted from the layers.
 ## Design choices
 
 - Equal outer nodes on a circle around the centre node (three at 120°), so the
-  mark is symmetric. The centre sits at y = 565, low enough that the
-  bounding box is optically centred.
-- Strokes are 72 px and nodes 88 px (centre 120 px). At 16 px the stroke is
-  1.1 px and the centre node is 3.8 px wide.
+  mark is symmetric. The centre sits at y = 547 and the arms are 258 px
+  long, so the bounding box (y 214 to 751) is centred at y = 482, a little
+  above the middle, which looks centred for a mark that points up.
+- Strokes are 61 px and nodes 75 px (centre 92 px). At 16 px the stroke is
+  0.95 px and the centre node is 2.9 px wide.
 - Filled shapes only, no text, no custom shadows, bevels or glows (*Visual effects*).
 - Colours in sRGB: background #2E3A8C to #121A45, routes #5EE7D0 to #9FD0FF,
   nodes #5EE7D0, #9FD0FF and white. The dark background stays visible on a

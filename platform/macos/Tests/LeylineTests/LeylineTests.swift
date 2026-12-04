@@ -764,3 +764,17 @@ extension NoteEditingTests {
         #expect(empty.outcome(exitCode: 1) == .other(code: 1))
     }
 }
+
+/// Open in New Tab for every entry that opens in a tab, and a connection id
+/// of its own for every connect, so two tabs of one entry never share one.
+@MainActor @Suite struct SecondTabTests {
+    @Test func everyEntryThatOpensInATabCanHaveAnother() {
+        for p in [AccessProtocol.ssh, .sftp, .telnet, .web] { #expect(SessionOpening.opensInTab(p)) }
+        for p in [AccessProtocol.vnc, .rdp, .winbox, .mcp] { #expect(!SessionOpening.opensInTab(p)) }
+    }
+
+    @Test func eachConnectDrawsItsOwnConnection() {
+        let ids = (0..<4).map { _ in LoginsHub.shared.newConnection() }
+        #expect(Set(ids).count == ids.count)
+    }
+}

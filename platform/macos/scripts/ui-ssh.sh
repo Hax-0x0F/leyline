@@ -15,6 +15,11 @@
 #      a changed key, and the tab connects again once it answers;
 #  5c. closing a connected tab: no OpenSSH left (not even a zombie), its
 #      connection folder removed and its record ended;
+#  5d. Open in New Tab gives the entry a second tab with its own login
+#      (the picker again, not the host key), its own connection folder and
+#      its own attempt on the server; the tabs side by side in two tab
+#      groups show their own text; plain Open goes to the tab active last;
+#      closing one ends only its session;
 #   6. a key from a synthetic agent that holds two keys, suggested by the
 #      workspace: one click confirms the binding, and only that key reaches
 #      the server;
@@ -396,6 +401,58 @@ sleep 1
 [ -z "$(app_ssh "$pid")" ] || fail "OpenSSH is left after the tab closed: $(app_ssh "$pid")"
 [ ! -e "$app_tmp/$folder" ] || fail "the connection folder is left after the tab closed"
 "$ui" sessions | grep "^session" | grep -q "end=-" && fail "a closed tab's session has no end"
+
+echo "== 5d. a second SSH tab of the same entry is its own session"
+n=$(lines)
+s=$(server_lines)
+"$ui" sidebar-open eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
+typed_in_terminal "$n" box
+wait_screen "password:"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+first_folder="$(new_folder "$n")"
+n=$(lines)
+"$ui" new-tab >/dev/null
+wait_log "$n" "ssh tab opened access=ssh"
+# Its own login flow: the picker again, but not the host key, which is
+# confirmed for this access entry.
+typed_in_terminal "$n" box
+wait_screen "password:"
+tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "the second tab asked for a confirmed host key"
+"$ui" ssh-type "$pw" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state connected
+second_folder="$(new_folder "$n")"
+[ -n "$second_folder" ] && [ "$second_folder" != "$first_folder" ] || fail "the second tab has no connection of its own"
+[ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 2 ] || fail "expected one attempt per tab: $(server_auth "$s")"
+[ "$("$ui" state | grep -o 'session:box' | wc -l | tr -d ' ')" = 2 ] || fail "expected two tabs of box: $("$ui" state)"
+# Side by side; Open goes to the tab that was active last.
+"$ui" group-move new | grep -q "count=2 focused=2" || fail "the second tab did not move to a new group: $("$ui" groups)"
+"$ui" ssh-type "echo second-tab-only" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "second-tab-only"
+"$ui" group-focus previous | grep -q "count=2 focused=1" || fail "focus did not move to the first group"
+"$ui" ssh-screen | grep -q "second-tab-only" && fail "the first tab shows the second tab's text"
+"$ui" group-focus next >/dev/null
+"$ui" ssh-open spaces/bench/resources/box.yml ssh >/dev/null
+"$ui" groups | grep -q "count=2 focused=2" || fail "Open did not go to the most recently active tab: $("$ui" groups)"
+[ "$("$ui" state | grep -o 'session:box' | wc -l | tr -d ' ')" = 2 ] || fail "plain Open added a tab"
+# Closing one tab ends only its session.
+n=$(lines)
+"$ui" close-tab >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from box?\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "ssh ended folder=$second_folder"
+"$ui" groups | grep -q "count=1 focused=1" || fail "the second group did not close with its last tab"
+wait_state connected
+[ -d "$app_tmp/$first_folder" ] || fail "closing the second tab removed the first tab's connection folder"
+[ "$("$ui" sessions | grep '^session' | grep -c 'end=-')" = 1 ] || fail "expected the first tab's session to run on"
+n=$(lines)
+"$ui" close-tab >/dev/null
+wait_log "$n" "alert shown title=\"Disconnect from box?\""
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "ssh ended folder=$first_folder"
 
 echo "== 6. a key from the agent"
 n=$(lines)

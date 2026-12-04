@@ -14,7 +14,20 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   the only access entry; with several, a menu lists them with the last one
   used on this computer preselected (kept in the app's local preferences,
   never in the workspace). The context menu, **Session › Open Access** (⌘↩)
-  and Open Quickly offer each entry directly.
+  and Open Quickly offer each entry directly. An entry that has tabs goes
+  to the one that was active last, in whichever tab group it is.
+- **A second tab:** **Session › Open in New Tab** (⌥⌘↩) opens another tab
+  of the selected SSH, SFTP or Telnet tab's entry, or of the selected
+  resource's. Option with double-click or Return in the sidebar, the
+  Option item in the context menu, and Option-Return in Open Quickly do
+  the same. **Each tab is its own session:** every connect draws its own
+  connection id (`LoginsHub.newConnection`), so the tab has its own login
+  flow, attempt, session record and connection folder, and a password typed
+  in one tab is never used in another (the core keeps it to its
+  connection). The core decides the host key question per connection: a
+  key already confirmed for the entry is not asked again. Closing one tab
+  ends only its session. Two tabs side by side are a matter of
+  [tab groups](../README.md#what-works).
 - **Login:** chosen by the core after the host key is confirmed
   ([below](#logins-from-vaults)): auto, the picker or manual entry. OpenSSH
   runs with the options of [prototype 5](../../../prototypes/05-logins/README.md),
@@ -53,7 +66,7 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   core has no local log yet, so they are kept in memory for this run
   (`SessionLog`, the seam for the core's log).
 - **Ending sessions:** closing a tab, closing its workspace, closing the
-  window and quitting ask first while a session runs. A closed tab's OpenSSH
+  window and quitting ask first while a session runs, in any tab group. A closed tab's OpenSSH
   gets a hang-up, and is killed if it has not ended after 3 s; it is reaped,
   its pseudo-terminal closed, its connection folder in `$TMPDIR` removed and
   its record ended, also after the tab is gone. On quit the folders are
@@ -226,6 +239,13 @@ The steps added later on 2026-12-03 have not run in a GUI session either:
 the slot sheet's Escape, Cancel and Save and the stepper's value in
 `ui-ssh.sh` steps 14 and 15, Log In As… and emergency access in its step 16,
 and the end of an SFTP session in the first step of `ui-terminal.sh`.
+`ui-ssh.sh` step 5d, a second SSH tab of one entry in its own tab group
+(added on 2026-12-04), has not run either: it was written in a herdr pane,
+where the loop tests do not run, and checked by `swift test`
+(`SessionTabsTests`, `SecondTabTests`, `TabGroupsTests`) and reading the
+code. Two SSH tabs of one entry confirming a first-use host key at the
+same moment, and a second tab while the first waits at the picker, have
+not been tried.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a

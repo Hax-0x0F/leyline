@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ in New Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in New Tab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ w nowej karcie"
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "localizations": {
         "en": {
@@ -733,6 +749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz dostęp"
+          }
+        }
+      }
+    },
+    "Open in New Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in New Tab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz w nowej karcie"
           }
         }
       }

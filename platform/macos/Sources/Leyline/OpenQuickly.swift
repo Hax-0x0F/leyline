@@ -206,7 +206,7 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         case #selector(NSResponder.moveDown(_:)): move(1); return true
         case #selector(NSResponder.moveUp(_:)): move(-1); return true
         case #selector(NSResponder.insertNewline(_:)): openSelected(); return true
-        // Option-Return opens a web entry in a new tab.
+        // Option-Return opens an access entry in a new tab.
         case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): openChosen(newTab: true); return true
         case #selector(NSResponder.cancelOperation(_:)): close(); return true
         default: return false

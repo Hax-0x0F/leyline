@@ -12,7 +12,8 @@ is proposed, and no routes.
 
 - **Opening** is the SSH tab's ([ADR 0020](../../../docs/adr/0020-main-window.md#opening-a-resource)):
   double-click, Return, the context menu, **Session › Open Access** (⌘↩) and
-  Open Quickly. Opening an entry that has a tab goes to that tab.
+  Open Quickly. Opening an entry that has tabs goes to the one that was
+  active last.
 - **Two views of one device:** **Session › Open in New Tab** (⌥⌘↩) opens
   another tab of the selected web tab's entry, or of the selected resource's.
   Option with double-click or Return in the sidebar, the Option item in the

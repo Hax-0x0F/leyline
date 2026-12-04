@@ -22,6 +22,7 @@
 #   ui.sh group-drop <group> leading|trailing|center|bar:<n>   drop the active tab there
 #   ui.sh sidebar-open <object id>   select a resource row and open it, as Return does
 #   ui.sh ssh-open <file> <access>   open an access entry
+#   ui.sh new-tab                    Session › Open in New Tab (any session or resource)
 #   ui.sh ssh-log-in-as <file> <access>  open it with Log In As… (the picker on request)
 #   ui.sh ssh-tab-log-in-as          Session › Log In As… on the selected tab
 #   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
@@ -181,6 +182,7 @@ group-focus) request action=group-focus "value=${1:-next}" ;;
 group-select) request action=group-select "group=${1:?group, from 1}" "tab=${2:?tab, from 1}" ;;
 group-drop) request action=group-drop "group=${1:?group, from 1}" "value=${2:?leading, trailing, center or bar:<n>}" ;;
 sidebar-open) request action=sidebar-open "id_value=${1:?object id}" ;;
+new-tab) request action=new-tab ;;
 ssh-open) request action=ssh-open "file=${1:?resource file}" "access=${2:?access id}" ;;
 ssh-log-in-as) request action=ssh-log-in-as "file=${1:?resource file}" "access=${2:?access id}" ;;
 ssh-tab-log-in-as) request action=ssh-tab-log-in-as ;;
@@ -239,5 +241,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,48p' "$0"; exit 2 ;;
+*) sed -n '2,50p' "$0"; exit 2 ;;
 esac

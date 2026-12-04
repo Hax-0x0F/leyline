@@ -113,6 +113,10 @@ enum DebugBridge {
         case "close-tab":
             main.closeTab(nil)
             log("closed tab", request: id)
+        case "new-tab":
+            // Session › Open in New Tab, as the menu item runs it.
+            main.openAccessInNewTab(nil)
+            log("new tab asked tabs=\(main.tabs.count)", request: id)
         case "groups":
             log("groups \(main.debugGroups)", request: id)
         case "group-move":

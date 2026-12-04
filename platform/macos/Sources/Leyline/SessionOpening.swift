@@ -59,17 +59,18 @@ extension SidebarViewController {
     }
 
     /// The resource row's context menu: one item per access entry. With
-    /// Option, a web entry's item opens it in a new tab (Session › Open in
-    /// New Tab is the visible way). Then Log In As… for SSH and SFTP entries.
+    /// Option, an entry that opens in a tab opens in a new tab (Session ›
+    /// Open in New Tab is the visible way). Then Log In As… for SSH and SFTP
+    /// entries.
     func accessMenu(row: Int) -> NSMenu? {
         guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return nil }
         let menu = NSMenu()
         for entry in entries {
             let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, false) }
             menu.addItem(item)
-            if entry.protocol == .web {
+            if SessionOpening.opensInTab(entry.protocol) {
                 let alternate = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, true) }
-                alternate.title = LWf("%@ in New Tab", alternate.title)
+                alternate.title = LSf("%@ in New Tab", alternate.title)
                 alternate.keyEquivalentModifierMask = .option
                 alternate.isAlternate = true
                 alternate.setAccessibilityIdentifier("access.\(entry.id).newTab")
@@ -134,6 +135,16 @@ enum SessionOpening {
             let item = ClosureMenuItem(title: title) { run(entry) }
             item.setAccessibilityIdentifier("access.\(entry.id).logInAs")
             menu.addItem(item)
+        }
+    }
+
+    /// Whether entries of this protocol open in a tab of Leyline's own, so
+    /// that Open in New Tab can give them another one. VNC opens in Screen
+    /// Sharing.
+    nonisolated static func opensInTab(_ p: AccessProtocol) -> Bool {
+        switch p {
+        case .ssh, .sftp, .telnet, .web: true
+        case .vnc, .rdp, .winbox, .mcp: false
         }
     }
 
@@ -211,7 +222,7 @@ enum SessionMenu {
     static func make() -> NSMenu {
         let menu = NSMenu(title: LS("Session"))
         menu.add(LS("Open Access"), #selector(MainWindowController.openAccessOfSelection(_:)), "\r", [.command])
-        menu.add(LW("Open in New Tab"), #selector(MainWindowController.openAccessInNewTab(_:)), "\r", [.command, .option])
+        menu.add(LS("Open in New Tab"), #selector(MainWindowController.openAccessInNewTab(_:)), "\r", [.command, .option])
         menu.separator()
         menu.add(LS("Reconnect…"), #selector(MainWindowController.reconnectSession(_:)), "r", [.command])
         menu.add(LL("Log In As…"), #selector(MainWindowController.logInAsSession(_:)), "", [])
@@ -272,10 +283,13 @@ extension MainWindowController {
     }
 
     /// Opens an access entry: an SSH or web session in a new tab, or a
-    /// refusal in words. An entry that already has a tab goes to it, unless
-    /// `newTab` asks for another tab of a web entry (Open in New Tab), which
-    /// shares the resource's store and logins. SSH entries always go to
-    /// their tab.
+    /// refusal in words. An entry that already has tabs goes to the one that
+    /// was active last, in whichever tab group it is, unless `newTab` asks
+    /// for another tab (Open in New Tab). Every tab is its own session: a
+    /// new SSH, SFTP or Telnet tab has its own connection, login, attempt
+    /// and session record (SSHTabController draws a new connection id from
+    /// LoginsHub for each connect); a new web tab shares the resource's
+    /// store and logins.
     /// `logInAs`: an SSH or SFTP entry connects with the picker opened on
     /// the person's request (Log In As…).
     func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String, newTab: Bool = false,
@@ -289,7 +303,10 @@ extension MainWindowController {
             openVNC(workspace, file: file, accessID: accessID, details: details)
             return
         }
-        if let existing = tabs.first(where: { $0.content == content }), !(newTab && isWeb) {
+        let open = tabs.filter { $0.content == content }
+        if case let .goTo(id) = SessionOpenRule.decide(existing: open.map(\.id), newTab: newTab,
+                                                       mostRecent: layout.mostRecent(among: open.map(\.id))),
+           let existing = open.first(where: { $0.id == id }) {
             select(existing)
             if let session = existing.controller as? SSHTabController, !session.state.isRunning {
                 session.connect(logInAs: logInAs && session.canLogInAs)
@@ -418,10 +435,11 @@ extension MainWindowController {
         openResource(workspace, node, access: nil)
     }
 
-    /// Session › Open in New Tab: another tab of the selected web tab's
-    /// entry, or the selected resource's entry in a new tab.
+    /// Session › Open in New Tab: another tab of the selected session's
+    /// entry (SSH, SFTP, Telnet or web), or the selected resource's entry in
+    /// a new tab.
     @objc func openAccessInNewTab(_ sender: Any?) {
-        if selectedWeb != nil, case let .session(id, file, access)? = selected?.content,
+        if selectedWeb != nil || selectedSession != nil, case let .session(id, file, access)? = selected?.content,
            let workspace = WorkspaceStore.shared.workspace(id) {
             openAccess(workspace, file: file, accessID: access, newTab: true)
             return
@@ -457,7 +475,7 @@ extension MainWindowController {
             return false
         case #selector(openAccessInNewTab(_:)):
             if case .resource? = selected?.content { return true }
-            return selectedWeb != nil
+            return selectedWeb != nil || selectedSession != nil
         case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
         case #selector(logInAsSession(_:)):
             if let web = selectedWeb { return web.filler.canLogInAs }

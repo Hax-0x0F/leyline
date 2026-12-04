@@ -91,7 +91,8 @@ $S quit
   this checkout first. It prints `PASS: editing notes` when every step
   passed.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
-  Return does, `ssh-open <file> <access>` opens an access entry,
+  Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
+  Open in New Tab for the selected session or resource,
   `ssh-login [user] [method]` fills in the manual login form (only shown
   when logins cannot be opened), `logins-picker <row> [user] [password]`
   chooses in the picker (`typed-terminal`, `typed-here`, `key:<fp>`,
@@ -137,7 +138,11 @@ $S quit
   one attempt; an agent key that the workspace suggests, confirmed with one
   click, where only that one of two keys reaches the server; a paused server after the key was confirmed, which says it cannot
   be reached and connects again once it answers; closing a connected tab,
-  which leaves no OpenSSH process, connection folder or open record; an
+  which leaves no OpenSSH process, connection folder or open record; a
+  second tab of the entry from Open in New Tab, with its own login, its own
+  connection folder and its own attempt, side by side in a second tab group,
+  plain Open going to the tab active last, and closing it ending only its
+  session; an
   expected fingerprint that does not match; a changed host key, a hard stop
   with no attempt; the session records, and no password in the bridge's log;
   Open Quickly opening the access entry, which connects with the bound key without asking (run after the agent key and before

@@ -292,3 +292,27 @@ import Testing
         #expect(SettingsLabels.remove(name) != SettingsLabels.remove("Vaultwarden"))
     }
 }
+
+/// GUI #4 F6: the bw path field commits on leaving it, and a path with no
+/// file says so.
+@MainActor
+@Suite struct BwPathCommitTests {
+    @Test func aPathWithNoFileSaysNoProgramWasFound() async {
+        let model = SettingsModel()
+        model.bwPath = "/nonexistent/example/bw"
+        model.fileExists = { _ in false }
+        await model.checkProgram()
+        guard case let .problem(text) = model.program else { Issue.record("expected a problem"); return }
+        #expect(text == VaultSettingsText.noProgram())
+        #expect(!text.contains("Io"))
+    }
+
+    @Test func leavingTheFieldUnchangedCommitsNothing() async {
+        let model = SettingsModel()
+        model.bwPath = "/opt/example/bw"
+        model.committedBw = "/opt/example/bw"
+        model.fileExists = { _ in Issue.record("nothing should be checked"); return true }
+        await model.commitProgramIfChanged()
+        #expect(model.program == .unset)
+    }
+}

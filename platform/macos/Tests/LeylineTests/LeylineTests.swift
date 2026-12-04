@@ -833,3 +833,19 @@ extension NoteEditingTests {
         }
     }
 }
+
+@MainActor @Suite struct TabAccentAndSSHBarTests {
+    @Test func onlyTheFocusedGroupsSelectedTabIsAccented() {
+        #expect(TabItemView.symbolColor(selected: true, focused: true, hovering: false) == .controlAccentColor)
+        #expect(TabItemView.symbolColor(selected: true, focused: false, hovering: false) == nil)
+        #expect(TabItemView.symbolColor(selected: true, focused: true, hovering: true) == nil)
+        #expect(TabItemView.symbolColor(selected: false, focused: true, hovering: false) == .secondaryLabelColor)
+    }
+
+    @Test func theStateKeepsTheRoomTheButtonsLeave() {
+        // A wide bar: 900 less 24 of insets, 40 of gaps and 316 of icon and buttons.
+        #expect(SSHTabController.statusWidth(bar: 900, fixed: [16, 100, 100, 100], spacing: 8, insets: 24) == CGFloat(520))
+        // A bar at half width never gives the state less than the minimum.
+        #expect(SSHTabController.statusWidth(bar: 300, fixed: [16, 100, 100, 100], spacing: 8, insets: 24) == CGFloat(120))
+    }
+}

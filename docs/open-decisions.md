@@ -21,7 +21,7 @@ Decisions that wait for a maintainer, and ideas that are not planned. Each needs
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.
 - **macOS:** a stable signing identity. The minimum version is macOS 26 ([ADR 0020](adr/0020-main-window.md), accepted on 2026-12-02).
 - **Claude Code terms** before the session feature is released ([ADR 0005](adr/0005-claude-code-sessions.md)).
-- **Local OCR on GNOME and KDE:** an equivalent of macOS Vision, such as Tesseract, PaddleOCR or ocrs, or leaving OCR macOS-only ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)).
+- **Local OCR on GNOME and KDE:** an equivalent of macOS Vision, such as Tesseract, PaddleOCR or ocrs, or leaving OCR macOS-only ([ADR 0012](adr/0012-shared-views.md#local-text-recognition-ocr)). Chosen once the Linux shells exist (decided 2026-12-04).
 - **Windows connector (MCP):** only an idea for later, to use RDP less. It is not designed, and is separate from PowerShell over WinRM ([ADR 0011](adr/0011-connector-hub.md)).
 
 ## Ideas for later

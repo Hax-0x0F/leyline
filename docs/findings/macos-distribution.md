@@ -1,8 +1,8 @@
 # macOS distribution
 
 What macOS needs to protect a Keychain item with Touch ID, and what it does
-with an app that is not notarized. [ADR 0007](../adr/0007-platforms-and-packaging.md#proposal-macos-distribution-before-developer-id)
-proposes how Leyline ships because of this.
+with an app that is not notarized. [ADR 0007](../adr/0007-platforms-and-packaging.md#decided-on-2026-12-04-macos-distribution-before-developer-id)
+says how Leyline ships because of this (decided on 2026-12-04).
 
 ## Biometry-protected items need a provisioning profile
 

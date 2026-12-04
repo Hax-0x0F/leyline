@@ -95,8 +95,8 @@ new one.
 
 ## Builds for other people
 
-Until the project has a Developer ID ([ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#proposal-macos-distribution-before-developer-id),
-proposed), a release is signed with a stable self-signed certificate of the
+Until the project has a Developer ID ([ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#decided-on-2026-12-04-macos-distribution-before-developer-id),
+decided on 2026-12-04), a release is signed with a stable self-signed certificate of the
 maintainer, has no provisioning profile and is not notarized. The person who
 downloads it removes the quarantine themselves. Quick unlock is off in it,
 and [the finding](../../../docs/findings/macos-distribution.md) says why.
@@ -166,5 +166,5 @@ upload its files.
 You publish the zip yourself, for example `gh release upload`. `release.sh
 publish` does not attach it.
 
-When you have a Developer ID, [ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#proposal-macos-distribution-before-developer-id)
+When you have a Developer ID, [ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#decided-on-2026-12-04-macos-distribution-before-developer-id)
 lists what changes.

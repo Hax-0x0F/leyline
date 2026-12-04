@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
-- Updated: 2026-12-02
+- Updated: 2026-12-02, 2026-12-04
 
 ## Context
 
@@ -61,10 +61,10 @@ in the other's toolkit.
 Linux can have two installation paths to maintain, and more to test. Security
 updates to libraries we bundle become our responsibility.
 
-## Proposal: macOS distribution before Developer ID
+## Decided on 2026-12-04: macOS distribution before Developer ID
 
-Proposed on 2026-12-04. It is a proposal, like the rest of this ADR, until
-the user accepts it. It changes one bullet of the Decision: "Builds for other
+Proposed and accepted by the maintainer on 2026-12-04. The rest of this ADR
+stays proposed. It changes one bullet of the Decision: "Builds for other
 people's Macs use Developer ID with notarization". That bullet stays as the
 target. This section says what ships until the Apple Developer Program is
 worth paying for. The maintainer chose to wait for it until the project takes
@@ -116,6 +116,6 @@ When Developer ID is bought:
 - **Questions for a maintainer:**
   1. How are packages distributed and updated on Silverblue and Bazzite? It is decided after prototype 7, and no store is assumed.
   2. Which Fedora releases, CPU architectures and Bazzite desktops are supported? The ADR names none.
-  3. Which stable signing identity does the macOS app use? The ADR names two kinds: a self-signed certificate for development builds, and Developer ID with notarization for builds on other people's Macs.
+  3. Which stable signing identity does the macOS app use? Answered on 2026-12-04: one stable self-signed certificate until Developer ID ([above](#decided-on-2026-12-04-macos-distribution-before-developer-id)).
 - **Other ADRs:** [ADR 0010](0010-qt-shell-for-kde.md) (proposed) makes the GNOME and KDE shells separate packages, which prototype 7 tests on their own desktops. [ADR 0008](0008-sessions-and-routes.md) (proposed) holds the libghostty-vt decision that the build rules rely on.
 - **Ready now?** No. It waits for prototype 7 and the questions above.

@@ -42,7 +42,7 @@ Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, 
 
 ## Glossary specifics
 
-A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, job or work in the UI. A task exists only in a tracker. Add new terms first to a `docs/glossary/` page and `docs/glossary.yml`. A term marked `undecided`: use the EN term, report it.
+A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, job or work in the UI. A task exists only in a tracker. New terms also go in `docs/glossary.yml`. Use the EN term while it is `undecided`, and report it.
 
 ## MikroTik documentation
 
@@ -53,7 +53,7 @@ A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, 
 Skill `leyline-herdr`, on top of `repo-herdr`.
 
 - Models, advisor, HIG copy: see the skill. Sonnet with advisor Opus for docs and fixes, Opus alone for `core/`, security and reviews.
-- **Differs from the block:** after its review the coordinator pushes a task branch so CI runs, without a request. Task agents never push. Merging into `main` needs the user ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
+- **Differs from the block:** after its review the coordinator pushes a task branch so CI runs, without a request. Merging into `main` needs the user ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
 - **Never in herdr:** besides the block's list, approvals, because a process that reaches herdr's socket can type into its panes. Prototypes that start Claude Code under test run outside it, except the socket test (a throwaway server) and prototype 1's SSH tests, which the coordinator may script with its own pseudo-terminal ([testing](docs/testing.md#a-separate-macos-account-for-prototype-1)). That account holds nothing real.
 
 ## Project skills
@@ -103,7 +103,7 @@ Search large files with `grep -n`; do not read them whole.
 
 ### Glossary and sources
 
-- `docs/glossary.md` names each idea once. Use its terms in docs, code and interface text, and add a term there before you use a new one. A term marked undecided waits for the user.
+- `docs/glossary.md`, or the pages it links, names each idea once. Use its terms in docs, code and interface text, and add a term there, on the page for its area if there are pages, before you use a new one. A term marked undecided waits for the user.
 - `check_repo.py` fails when interface strings or product docs use a word that a glossary entry lists under Avoid. Fix the text instead of adding an exception.
 - Facts about tools and vendors come from the current vendor documentation, preferring its Markdown or `llms.txt` copy, and are tested on the version in use. Record the page, the date and the version.
 

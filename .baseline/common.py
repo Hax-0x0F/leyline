@@ -46,7 +46,7 @@ DEFAULTS = {
     "require_updated": None,  # {"include": [...], "exclude": [...]}
     "index": {},  # {"docs/README.md": {"include": [...], "exclude": [...]}}
     "unverified_links": False,
-    "allow_polish": ["docs/glossary.md"],
+    "allow_polish": ["docs/glossary.md", "docs/glossary/**"],
     # Markdown that uses the product's terms; interface string files are always checked.
     "glossary_paths": {"include": ["docs/**", "**/README.md"],
                        "exclude": ["docs/roadmap.md", "**/CHANGELOG.md", ".claude/**", ".baseline/**"]},

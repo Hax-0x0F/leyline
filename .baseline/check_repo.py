@@ -142,25 +142,33 @@ def check_content(files, cfg):
 
 
 GLOSSARY = "docs/glossary.md"
+GLOSSARY_PAGES = "docs/glossary/"  # optional pages linked from the index, one per area
 TERM = re.compile(r"^###\s+(.+?)\s*$")
 AVOID = re.compile(r"^- \*\*Avoid:\*\*\s*(.+?)\s*$")
 STRING_FILES = (".xcstrings", ".po", ".pot", ".strings", ".ts")
 
 
+def is_glossary(rel):
+    return rel == GLOSSARY or (rel.startswith(GLOSSARY_PAGES) and rel.endswith(".md"))
+
+
 def glossary_rules():
-    """[(term, word, regex)] from the Avoid lines of docs/glossary.md."""
-    text = common.read_text(ROOT / GLOSSARY)
-    rules, term = [], None
-    for line in (text or "").splitlines():
-        m = TERM.match(line)
-        if m:
-            term = m.group(1)
-            continue
-        m = AVOID.match(line)
-        if m and term:
-            for word in (w.strip().strip("`") for w in m.group(1).split(",")):
-                if word:
-                    rules.append((term, word, re.compile(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", re.I)))
+    """[(term, word, regex)] from the Avoid lines of docs/glossary.md and docs/glossary/**/*.md."""
+    pages = ROOT / GLOSSARY_PAGES
+    paths = [ROOT / GLOSSARY] + (sorted(pages.rglob("*.md")) if pages.is_dir() else [])
+    rules = []
+    for path in paths:
+        term = None
+        for line in (common.read_text(path) or "").splitlines():
+            m = TERM.match(line)
+            if m:
+                term = m.group(1)
+                continue
+            m = AVOID.match(line)
+            if m and term:
+                for word in (w.strip().strip("`") for w in m.group(1).split(",")):
+                    if word:
+                        rules.append((term, word, re.compile(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", re.I)))
     return rules
 
 
@@ -192,7 +200,7 @@ def check_glossary(files, cfg):
         return []
     out = []
     for rel in files:
-        if rel == GLOSSARY or rel.startswith(common.MANAGED_DIRS):
+        if is_glossary(rel) or rel.startswith(common.MANAGED_DIRS):
             continue
         path = ROOT / rel
         if (path.parent / "VENDORED").exists():

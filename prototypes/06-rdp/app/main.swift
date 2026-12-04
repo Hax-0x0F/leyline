@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// A command to a helper that has just ended must not end the app.
+signal(SIGPIPE, SIG_IGN)
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let delegate = AppDelegate()

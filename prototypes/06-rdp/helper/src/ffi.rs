@@ -152,6 +152,11 @@ unsafe extern "C" {
     pub fn freerdp_register_addin_provider(provider: AddinProvider, flags: DWORD) -> c_int;
     pub fn freerdp_device_new(kind: u32, count: usize, args: *const *const c_char) -> *mut c_void;
     pub fn freerdp_device_free(device: *mut c_void);
+    pub fn freerdp_device_collection_add(settings: *mut Settings, device: *mut c_void) -> BOOL;
+    pub fn freerdp_device_collection_find(
+        settings: *mut Settings,
+        name: *const c_char,
+    ) -> *mut c_void;
     pub fn gdi_graphics_pipeline_init(gdi: *mut c_void, gfx: *mut c_void) -> BOOL;
     pub fn gdi_graphics_pipeline_uninit(gdi: *mut c_void, gfx: *mut c_void);
 }

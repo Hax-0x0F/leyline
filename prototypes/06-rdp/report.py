@@ -68,17 +68,34 @@ def main():
         detail = r["detail"].replace("|", "\\|")
         print(f"| {r['id']} | {r['area']} | {r['test']} | {r['result']} | {detail} |")
     print()
-    print("## Live run")
-    print()
-    print("Not run yet. The coordinator runs it outside herdr against the lab server:")
-    print()
-    print("```sh")
-    print("./run.sh live --host <host> --user <user>                        # first use")
-    print("./run.sh live --host <host> --user <user> --fingerprint <sha256> # session")
-    print("```")
-    print()
-    print("Record the date, the server, the output, and the logon attempts that")
-    print("the server counted (Security log events 4624 and 4625).")
+    # The live runs are written by hand: keep them from the last results.md.
+    old = ""
+    if len(sys.argv) > 2:
+        try:
+            with open(sys.argv[2]) as f:
+                text = f.read()
+            if "## Live run" in text:
+                old = text[text.index("## Live run") :].rstrip() + "\n"
+        except OSError:
+            pass
+    if not old:
+        old = (
+            "## Live run\n\n"
+            "Not run yet. The coordinator runs it outside herdr against the lab server:\n\n"
+            "```sh\n"
+            "./run.sh live --host <host> --user <user>                        # first use\n"
+            "./run.sh live --host <host> --user <user> --fingerprint <sha256> # session\n"
+            "```\n\n"
+            "Record the date, the server, the output, and the logon attempts that\n"
+            "the server counted (Security log events 4624 and 4625).\n"
+        )
+    if "## Live checks of the second slice" not in old:
+        old += (
+            "\n## Live checks of the second slice\n\n"
+            "Not run yet. The steps and what to check on the server are in\n"
+            'second-slice.md, "Live checks of the second slice". Record each check here.\n'
+        )
+    print(old, end="")
 
 
 if __name__ == "__main__":

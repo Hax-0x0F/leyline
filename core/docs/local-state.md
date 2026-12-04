@@ -51,7 +51,8 @@ preferred one. A slot is local state, so it is saved in the keychain and
 **never comes from shared data**: `named_login_slots(&workspace)` only lists
 the slots that the workspace's access entries name, inherited ones
 included, with the resources that name each, the methods that shared data
-names for it, and whether an emergency entry names it.
+names for it, in all and on each resource, and whether an emergency entry
+names it.
 
 - `LocalState::set_login_slot(name, SlotLogin)` and `remove_login_slot(name)` change the slot; its per-resource preferences, `sudo` item and separate logins stay when it is changed. `SlotLogin::check` refuses a name that is not the schema's slug, a user name that `ssh_user_is_valid` refuses, no method, two of one method; a preferred method the slot lacks, a fingerprint that is not `SHA256:` and 43 characters of base64, and a KDBX alias that is not a slug (`SlotProblem`). The same login again changes nothing.
 - **A resource's own login** (ADR 0004: "it can differ for one resource"): `set_separate_login(name, resource, SlotLogin)` and `remove_separate_login`. It replaces the whole slot on that resource, so its user name and methods are never combined with the slot's, and the slot's `sudo` item does not apply there (`LoginSlot::for_resource`). It needs the slot set up (`NotSetUp`). The per-resource preference of a method is still kept for the slot itself.

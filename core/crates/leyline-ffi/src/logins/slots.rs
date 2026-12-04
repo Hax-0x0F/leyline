@@ -140,12 +140,15 @@ pub struct SeparateLoginInfo {
 pub enum SlotStatus {
     /// Not set up on this computer: an entry that names it opens the picker.
     NotSetUp,
-    /// Set up, with every method that shared data names for it.
+    /// Set up, with every method that shared data names for it. On a
+    /// resource with its own login for the slot, that login is checked
+    /// instead of the slot's.
     SetUp,
     /// Set up, but without a method that shared data names: those entries
     /// open the picker and send nothing.
     MissingMethods {
-        /// The methods that shared data names and the slot lacks.
+        /// The methods that shared data names and the login a resource
+        /// uses lacks: the slot's, or the resource's own.
         methods: Vec<SlotMethodKind>,
     },
 }
@@ -461,12 +464,20 @@ impl Logins {
                 let status = match slot {
                     None => SlotStatus::NotSetUp,
                     Some(slot) => {
-                        let missing: Vec<SlotMethodKind> = uses
-                            .methods
+                        // Each resource uses its separate login, if it has
+                        // one, in place of the slot: a method is missing
+                        // when the login a resource uses lacks it there.
+                        let missing: BTreeSet<LoginMethod> = uses
+                            .methods_by_resource
                             .iter()
-                            .filter(|m| slot.method(**m).is_none())
-                            .map(|m| (*m).into())
+                            .flat_map(|(id, methods)| {
+                                let login = slot.for_resource(id);
+                                methods.iter().filter(move |m| login.method(**m).is_none())
+                            })
+                            .copied()
                             .collect();
+                        let missing: Vec<SlotMethodKind> =
+                            missing.into_iter().map(Into::into).collect();
                         if missing.is_empty() {
                             SlotStatus::SetUp
                         } else {

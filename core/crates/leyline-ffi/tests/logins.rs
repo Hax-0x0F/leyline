@@ -1507,6 +1507,54 @@ mod slots {
         assert_eq!(summary.account.text, "alice");
     }
 
+    /// Issue #10: a resource's separate login replaces the slot there, so
+    /// the slot's status follows what each resource uses.
+    #[test]
+    fn a_separate_login_counts_for_the_slots_status() {
+        const PW: &str = "spaces/lab/resources/srv-pw.yml";
+        let store = empty_keychain();
+        let logins = open(&store);
+        logins
+            .set_login_slot("admin".to_owned(), password_login("alice"))
+            .expect("saved");
+        let status = || logins.login_slots()[0].status.clone();
+        assert_eq!(
+            status(),
+            SlotStatus::MissingMethods {
+                methods: vec![SlotMethodKind::Key, SlotMethodKind::Kerberos]
+            }
+        );
+        // srv-personal names `key`: its own login with a key gives it.
+        logins
+            .set_separate_login(
+                "admin".to_owned(),
+                PERSONAL.to_owned(),
+                key_login("alice-adm", SLOT_KEY),
+            )
+            .expect("saved");
+        assert_eq!(
+            status(),
+            SlotStatus::MissingMethods {
+                methods: vec![SlotMethodKind::Kerberos]
+            }
+        );
+        // srv-pw names `password`: its own login with only a key lacks it,
+        // although the slot itself has one.
+        logins
+            .set_separate_login(
+                "admin".to_owned(),
+                PW.to_owned(),
+                key_login("alice-pw", SLOT_KEY),
+            )
+            .expect("saved");
+        assert_eq!(
+            status(),
+            SlotStatus::MissingMethods {
+                methods: vec![SlotMethodKind::Password, SlotMethodKind::Kerberos]
+            }
+        );
+    }
+
     #[test]
     fn a_slot_that_cannot_be_saved_is_not_used() {
         let store = empty_keychain();

@@ -120,6 +120,10 @@ pub struct NamedSlot {
     pub resources: BTreeSet<Id>,
     /// The methods that shared data names for it, if any.
     pub methods: BTreeSet<LoginMethod>,
+    /// The methods that shared data names for it on each resource, so a
+    /// resource's separate login, which replaces the slot there, is checked
+    /// for its own resource's methods.
+    pub methods_by_resource: BTreeMap<Id, BTreeSet<LoginMethod>>,
     /// Whether an emergency entry names it.
     pub emergency: bool,
 }
@@ -238,6 +242,11 @@ pub fn named_login_slots(workspace: &Workspace) -> BTreeMap<String, NamedSlot> {
                 let named = found.entry(slot.clone()).or_default();
                 named.resources.insert(resource.id.clone());
                 named.methods.extend(*method);
+                let on_resource = named
+                    .methods_by_resource
+                    .entry(resource.id.clone())
+                    .or_default();
+                on_resource.extend(*method);
                 named.emergency |= access.emergency;
             }
         }

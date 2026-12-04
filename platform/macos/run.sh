@@ -49,6 +49,7 @@ else
   id="$bundle_id"
 fi
 
+work_icon="$(mktemp -d)"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
@@ -65,6 +66,10 @@ printf '"NSLocalNetworkUsageDescription" = "Leyline opens the web panels of devi
   >"$app/Contents/Resources/en.lproj/InfoPlist.strings"
 printf '"NSLocalNetworkUsageDescription" = "Leyline otwiera panele WWW urządzeń w Twojej sieci lokalnej.";\n' \
   >"$app/Contents/Resources/pl.lproj/InfoPlist.strings"
+# The app icon: Icon/Leyline.icon compiled by Xcode's actool into the asset
+# catalogue (Liquid Glass, dark appearance) and an .icns for the Finder.
+Icon/build.sh "$work_icon"
+cp "$work_icon/Assets.car" "$work_icon/Leyline.icns" "$app/Contents/Resources/"
 # Licence notices of the terminal library and what is linked into it.
 cp -R "$here/.build/ghostty-vt/licenses" "$app/Contents/Resources/Licenses"
 
@@ -88,6 +93,8 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleExecutable</key><string>Leyline</string>
   <key>CFBundleIdentifier</key><string>$id</string>
+  <key>CFBundleIconFile</key><string>Leyline</string>
+  <key>CFBundleIconName</key><string>Leyline</string>
   <key>CFBundleName</key><string>$name</string>
   <key>CFBundleDisplayName</key><string>$name</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -126,7 +133,7 @@ PLIST
 # identifier, which goes with it. The helpers get none.
 # Local Network needs no entitlement, only NSLocalNetworkUsageDescription.
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$work_icon"' EXIT
 signing_profile_entitlements "$id" "$app" "$work"
 for helper in "$app/Contents/Helpers/"*; do signing_sign "$helper"; done
 signing_sign "$app" "$sign_entitlements"

@@ -25,7 +25,8 @@ library, writes its Swift bindings with UniFFI
 (`scripts/build-vt.sh`, see [SSH tab](docs/ssh-tab.md#ssh-tab)), builds the Swift package, wraps it in
 `.build/Leyline.app` (or `.build/Leyline Debug.app`) with the bundled example
 workspace, the vault helper and OpenSSH's askpass helper in
-`Contents/Helpers`, and a signature ([Signing](#signing)), and opens it.
+`Contents/Helpers`, the app icon ([Icon/README.md](Icon/README.md): `Icon/Leyline.icon`
+compiled by `actool`), and a signature ([Signing](#signing)), and opens it.
 
 It needs:
 
@@ -150,6 +151,7 @@ see other changes on disk.
 ```text
 Package.swift          the Swift package
 run.sh                 build and open
+Icon/                  the app icon: SVG layers, the Icon Composer document, build and render scripts
 local.env.example      the template for local.env (signing identity, bundle id)
 Sources/LeylineFFIC/   module map for the C header that UniFFI writes
 Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)

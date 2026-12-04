@@ -108,6 +108,8 @@ enum VaultSettingsText {
         }
     }
 
+    static func noProgram() -> String { LT("No program was found at this path.") }
+
     static func minutesProblem() -> String { LT("Type a whole number of minutes from 1 to 240.") }
 
     static func unavailable(_ error: LoginsError) -> String {
@@ -197,6 +199,13 @@ final class SettingsModel {
     var minutesProblem: String?
     var bwPath = LocalDefaults.store.string(forKey: LoginsHub.bwProgramKey) ?? ""
     var program: Program = .unset
+    /// The path that was last committed, so leaving the field commits only a
+    /// change.
+    var committedBw = LocalDefaults.store.string(forKey: LoginsHub.bwProgramKey) ?? ""
+
+    /// Whether anything is at a path. It only asks the file system. Tests
+    /// replace it.
+    var fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
 
     /// Whether a file is there that can be run. It only asks the file
     /// system; no process is started to decide it. Tests replace it.
@@ -409,8 +418,16 @@ final class SettingsModel {
     /// The `bw` program: kept as a local preference, given to every open
     /// workspace's logins, and checked by the vault helper, which refuses a
     /// file that other users can change and reports its version.
+    /// Commits the path when the person leaves the field with what they
+    /// typed changed (Tab, a click elsewhere), as Return does.
+    func commitProgramIfChanged() async {
+        guard bwPath != committedBw else { return }
+        await commitProgram()
+    }
+
     func commitProgram() async {
         let path = bwPath
+        committedBw = path
         if let problem = VaultSettingsRules.bwProgramProblem(path) {
             program = .problem(VaultSettingsText.program(problem))
             return
@@ -426,6 +443,12 @@ final class SettingsModel {
         }
         if let problem = VaultSettingsRules.bwProgramProblem(path) {
             program = .problem(VaultSettingsText.program(problem))
+            return
+        }
+        // A path with no file gets its own sentence, before the vault helper
+        // is asked, which would only answer "Io".
+        guard fileExists(path) else {
+            program = .problem(VaultSettingsText.noProgram())
             return
         }
         program = .checking
@@ -448,6 +471,7 @@ final class SettingsModel {
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    @FocusState private var bwFieldFocused: Bool
 
     var body: some View {
         Form {
@@ -521,14 +545,18 @@ struct SettingsView: View {
 
     private var programSection: some View {
         Section {
-            LabeledContent(LT("Path")) {
+            // One accessible name: the field's own; the visible label is for
+            // the eye only, or VoiceOver reads "Path, Path of the bw program".
+            LabeledContent {
                 HStack {
                     TextField(LT("Path"), text: $model.bwPath, prompt: Text(VaultSettingsRules.suggestedBwProgram))
                         .labelsHidden()
+                        .focused($bwFieldFocused)
                         .textFieldStyle(.roundedBorder)
                         .accessibilityLabel(LT("Path of the bw program"))
                         .accessibilityIdentifier("settings.bw.path")
                         .onSubmit { Task { await model.commitProgram() } }
+                        .onChange(of: bwFieldFocused) { if !bwFieldFocused { Task { await model.commitProgramIfChanged() } } }
                     Button(LT("Choose…")) {
                         Task {
                             if let path = await chooseFile(message: LT("Choose the bw program.")) {
@@ -538,6 +566,8 @@ struct SettingsView: View {
                         }
                     }
                 }
+            } label: {
+                Text(LT("Path")).accessibilityHidden(true)
             }
             if model.suggestsHomebrewBw {
                 Button(LTf("Use %@ (Homebrew)", VaultSettingsRules.suggestedBwProgram)) {

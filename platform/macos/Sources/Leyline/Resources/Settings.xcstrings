@@ -989,6 +989,22 @@
         }
       }
     },
+    "No program was found at this path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No program was found at this path."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pod tą ścieżką nie ma żadnego programu."
+          }
+        }
+      }
+    },
     "None": {
       "localizations": {
         "en": {

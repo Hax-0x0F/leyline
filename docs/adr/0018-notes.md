@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-02
+- Updated: 2026-12-04 (links)
 
 ## Context
 
@@ -47,6 +48,25 @@ As built: a note counts as moved to the Trash only if the file that was checked 
 - **Deleting a note.** Deleting a note in the interface moves it to the system Trash (the macOS Trash, the freedesktop trash in GNOME and KDE), after a confirmation. The version check stays: a changed note is not deleted. In a git workspace, the deletion reaches others only after a commit.
 - **Saving stays explicit** (Save and Cancel), because the check for secrets and the audience come before the write. In addition, unsaved text is kept as a [draft](../glossary/working-on-connections.md#draft) at short intervals. A draft lives only on this computer and outside the workspace, as local state ([ADR 0013](0013-repository-boundaries.md)), so that the text can be recovered after a crash or quit. **A draft is never written to the workspace without the person's Save.** Where local state is kept is left to the implementation.
 - **Conflict copies and git operations.** Conflict copies of sync tools are reported at the note they belong to, and a note is not written while a git merge, rebase, cherry-pick or revert is in progress or when it contains conflict markers. The rules are in [ADR 0003](0003-workspace-data.md#decided-on-2026-12-02).
+
+## Decided on 2026-12-04: links
+
+Not built yet. A workspace stays readable, with working links, in an ordinary
+Markdown editor and in a Git server's file view.
+
+- **Links to objects with an `id`** (resources, procedures, spaces, locations, events) are relative Markdown links to the object's file, with the id in the fragment (example below). An editor or a Git server follows the path and ignores the fragment. Leyline opens the object by its id, so the link still works in Leyline after the file is renamed. Leyline then shows that the path is out of date and offers to fix it.
+- **A link to one access entry** adds its id: `#id=<resource uuid>&access=<access uuid>`. If the entry is gone, Leyline opens the resource.
+- **Links between notes** are relative paths, with spaces written as `%20` (example below). Notes have no id. When a person renames or moves a note in Leyline, Leyline lists the notes that link to it and, after a confirmation, fixes those links in the same save. After a rename outside Leyline, Leyline shows the links that no longer lead to a file and offers a fix: a note with the same file name, or the rename that git recorded. Nothing is rewritten without a confirmation.
+- **Links to a heading** are not promised, because GitHub and other editors make different anchors from the same heading.
+- **A click opens a tab and never connects.** A link to a resource opens its details, one to a note opens the note. A web link goes to the default browser after its address is shown, as before. This follows the rule above that links run nothing.
+- **Checked on 2026-12-04:** GitHub's Markdown API (GFM) and Gitea 28.4 keep the fragment and the path of `router.yml#id=…&access=…` unchanged in the rendered link. Opening such a link in each server's file view is not checked yet. Obsidian has no note ids either; it fixes links only for renames made inside it ([Obsidian Help: Links](https://obsidian.md/help/links), checked on 2026-12-04).
+- **Rejected:** a `leyline:` URL scheme and wikilinks (`[[router]]`), because neither works in an ordinary editor or a Git server's file view; the id in a link's title, because it is hidden and easily lost when the text is edited.
+
+```text
+See [router](../resources/router.yml#id=<resource uuid>) and its
+[SSH entry](../resources/router.yml#id=<resource uuid>&access=<access uuid>),
+then [Backups](<note file>.md).
+```
 
 ## Consequences
 

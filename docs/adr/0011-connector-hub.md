@@ -130,6 +130,6 @@ the app is not in the MVP.
   - each connector: its readiness level, locally, starting at level 0,
   - the task tracker connector: its login, limits and terms are checked first,
   - Google Workspace administration: after the MVP, with a test organisation ([ADR 0021](0021-google-sign-in-and-workspace.md)).
-- **Questions for a maintainer:** which task tracker connector does Leyline use, the official server (after checking its login, limits and terms) or a small separate connector? The roadmap lists this as open.
+- **Questions for a maintainer:** none. The task tracker connector was decided on 2026-12-04: for each tracker, the vendor's official server, after its login, limits and terms are checked. A small separate connector is written only for a tracker whose official server fails those checks.
 - **Other ADRs:** it depends on [ADR 0005](0005-claude-code-sessions.md) (proposed) for the sessions that load only the gateway, and on [ADR 0006](0006-gateway-and-plans.md) (proposed) for approval, plans and delegation. It points to [ADR 0012](0012-shared-views.md) for views, [ADR 0019](0019-work-summaries.md) for work summaries and [ADR 0021](0021-google-sign-in-and-workspace.md) for the planned exception. ADRs 0019 and 0021 are accepted, except that Part 2 of ADR 0021 (Google Workspace administration) still needs its own decision. ADRs 0005, 0006 and 0012 are proposed.
 - **Ready now?** No. It waits for prototype 11.

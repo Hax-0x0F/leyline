@@ -182,6 +182,7 @@ is not legal advice. Later use of `claude -p` needs its own check.
   - how to confirm the seccomp filter, and what `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` changes.
 - **Parts that stay off until their own tests pass:** none. The ADR says what happens if prototype 1 fails ([above](#if-prototype-1-fails)).
 - **Questions for a maintainer:**
+  Questions 1 and 2 were answered on 2026-12-04: no replacement is chosen in advance. If prototype 1 fails either way, a new decision follows from what exactly failed, and until then the rules above hold (no gateway for any session, phases 4 and 5 wait, no fallback to the user's own setup).
   1. If prototype 1 cannot keep the user's global `CLAUDE.md` and the memory of other projects out of an isolated session, what replaces `--restricted` for this? The ADR says this needs a new decision. The only tool it names is `claudeMdExcludes`, which cannot leave out managed files.
   2. If the isolation itself fails, what replaces it? The ADR says that no session gets access to the gateway until there is a new decision, that phases 4 and 5 wait, and that Leyline does not fall back to the user's own setup.
   3. Which web search service does Leyline use? The ADR names no options. There are no searches until it is decided, and this does not hold back the rest of the ADR.

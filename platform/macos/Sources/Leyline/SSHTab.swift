@@ -536,7 +536,10 @@ final class SSHTabController: NSViewController {
             let text = LSf("Leyline stopped: the host key changed. You confirmed %@; the device now offers %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
                            confirmedKey.fingerprint, offeredKey.fingerprint)
             state = .stopped(text, hard: true)
-            await SSHHostKeyAlerts.stop(title: LS("The host key changed"), text: text, window: view.window)
+            let keys = SSHHostKeyAlerts.keyLines(confirmedKey, title: "Confirmed key: %@")
+                + SSHHostKeyAlerts.keyLines(offeredKey, title: "Offered key: %@")
+            await SSHHostKeyAlerts.stop(title: LS("The host key changed"), text: text + "\n\n" + keys.joined(separator: "\n"),
+                                        window: view.window)
             return nil
         case .unreachable:
             // No answer is not a changed key: a soft stop, and Reconnect

@@ -41,6 +41,22 @@ OpenSSH 10.5p1, so Leyline's SSH tabs get both without any setting.
 - Evidence: [OpenSSH release notes](https://www.openssh.org/releasenotes.html), checked on 2026-12-04; `ssh -V` on macOS 27.2.1 printed `OpenSSH_10.5p1, LibreSSL 3.3.6`.
 - Confidence: confirmed (2026-12-04)
 
+## Weak keys and signatures
+
+NIST SP 800-131A Rev. 2 (March 2019), Table 2, disallows signature
+generation below 112 bits of security strength: RSA with a modulus below
+2048 bits, and DSA outside its listed sizes. Such keys stay allowed only to
+verify old signatures. Section 9 disallows SHA-1 for signature generation,
+except where protocol guidance allows it. OpenSSH 10.5p1 still connects to
+an RSA host key from 1024 bits (`RequiredRSASize`, default 1024) and stops
+below that. Leyline asks OpenSSH for `rsa-sha2-512` or `rsa-sha2-256` with
+an RSA host key, so an SSH host key never brings a SHA-1 signature, and
+Leyline does not confirm DSA host keys at all. The note for RSA below 2048
+bits is the only one an SSH confirmation can show today (#48).
+
+- Evidence: [NIST SP 800-131A Rev. 2](https://doi.org/10.6028/NIST.SP.800-131Ar2), PDF read on 2026-12-05; `man ssh_config` of OpenSSH 10.5p1 on macOS 27.2.1, read on 2026-12-05; `SSHPublicKey.hostKeyAlgorithms` and `SSHPublicKey.types`.
+- Confidence: confirmed (2026-12-05)
+
 ## What each library tells Leyline
 
 - SSH: `ssh-keygen -lf` gives a host key's type and size, and `ssh -v` prints the negotiated key exchange (`debug1: kex: algorithm:`).

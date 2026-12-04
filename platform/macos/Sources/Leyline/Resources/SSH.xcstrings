@@ -81,6 +81,22 @@
         }
       }
     },
+    "%@-bit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@-bit %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ %1$@-bitowy"
+          }
+        }
+      }
+    },
     "Access entry": {
       "localizations": {
         "en": {
@@ -173,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zamknięcie obszaru roboczego kończy te sesje i każde polecenie, które jeszcze w nich działa."
+          }
+        }
+      }
+    },
+    "Confirmed key: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed key: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potwierdzony klucz: %@"
           }
         }
       }
@@ -321,6 +353,22 @@
         }
       }
     },
+    "DSA is an old algorithm that current standards no longer allow for new signatures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSA is an old algorithm that current standards no longer allow for new signatures."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSA to stary algorytm, którego obecne standardy nie dopuszczają już do nowych podpisów."
+          }
+        }
+      }
+    },
     "Disconnect": {
       "localizations": {
         "en": {
@@ -461,6 +509,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucz %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Key: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz: %@"
           }
         }
       }
@@ -721,6 +785,22 @@
         }
       }
     },
+    "Offered key: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offered key: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podawany klucz: %@"
+          }
+        }
+      }
+    },
     "Open %@ in Screen Sharing?": {
       "localizations": {
         "en": {
@@ -893,6 +973,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zakończenie Leyline kończy te sesje i każde polecenie, które jeszcze w nich działa."
+          }
+        }
+      }
+    },
+    "RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucze RSA krótsze niż 2048 bitów są według obecnych standardów słabe. Możesz się połączyć, a właściciel urządzenia może zastąpić klucz dłuższym."
           }
         }
       }
@@ -1373,6 +1469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj odcisk klucza z samym urządzeniem."
+          }
+        }
+      }
+    },
+    "This key is signed with SHA-1, which current standards no longer allow for signatures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This key is signed with SHA-1, which current standards no longer allow for signatures."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten klucz jest podpisany przy użyciu SHA-1, którego obecne standardy nie dopuszczają już do podpisów."
           }
         }
       }

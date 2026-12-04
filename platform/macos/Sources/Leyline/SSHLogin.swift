@@ -136,7 +136,7 @@ enum SSHHostKeyAlerts {
         let intro = addressChanged
             ? LSf("You confirmed a host key for this access entry at another address. The workspace now points it to %@. Trust this key only if you know why the address changed, and compare the fingerprint with the device itself.", target)
             : LSf("This is the first connection to %@ from this computer. Compare the fingerprint with the device itself before you trust it.", target)
-        var text = [intro, "\(key.type)\n\(key.fingerprint)"]
+        var text = [intro, keyLines(key).joined(separator: "\n") + "\n" + key.fingerprint]
         switch matchesExpected {
         case true?: text.append(LS("It is one of the fingerprints that the workspace expects. That alone does not prove which device answers."))
         case false?, nil: text.append(LS("The workspace lists no expected fingerprint for this access entry."))
@@ -146,6 +146,30 @@ enum SSHHostKeyAlerts {
         alert.addButton(withTitle: LS("Cancel"))
         alert.addButton(withTitle: LS("Trust and Connect"))
         return Alerts.index(await Alerts.run(alert, in: window)) == 1
+    }
+
+    /// The key's type and size, then a note for a weak key (issue #48).
+    /// The notes only inform: nothing here blocks a connection.
+    static func keyLines(_ key: SSHPublicKey, title: String = "Key: %@") -> [String] {
+        guard let strength = key.strength else { return [LSf(title, D(key.type))] }
+        return [LSf(title, strengthText(strength))] + noteTexts(strength)
+    }
+
+    /// "1024-bit RSA" ("RSA 1024-bitowy"): the size as plain digits, never
+    /// grouped by the locale, and the algorithm's name, which is the same in
+    /// every language. The adjective needs no plural form.
+    static func strengthText(_ strength: KeyStrength) -> String {
+        LSf("%@-bit %@", String(strength.bits), strength.algorithm.name)
+    }
+
+    static func noteTexts(_ strength: KeyStrength) -> [String] {
+        strength.notes.map {
+            switch $0 {
+            case .rsaBelow2048: LS("RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one.")
+            case .dsa: LS("DSA is an old algorithm that current standards no longer allow for new signatures.")
+            case .sha1Signature: LS("This key is signed with SHA-1, which current standards no longer allow for signatures.")
+            }
+        }
     }
 
     /// A hard stop: only OK.

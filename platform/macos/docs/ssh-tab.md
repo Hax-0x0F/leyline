@@ -186,6 +186,14 @@ are the safe behaviour of version 1, not its rules. They are marked
   connection: a key that is not one of them is a hard stop, also when a
   person confirmed it earlier (the team may have added the real key since). A
   match never grants trust by itself.
+- **Key type and size** (issue #48): the confirmation, and the alert of a
+  changed key for both keys, say the algorithm and size, such as "1024-bit
+  RSA" ("RSA 1024-bitowy"). The size of an RSA key comes from its modulus.
+  A short note follows an RSA key below 2048 bits; it informs and never
+  blocks. `KeyStrength` in LeylineKit also has notes for DSA and SHA-1
+  signatures, for web and RDP certificates later. SSH shows neither:
+  Leyline confirms no DSA host key and accepts RSA only with SHA-2
+  signatures ([crypto findings](../../../docs/findings/crypto.md#weak-keys-and-signatures)).
 - **No answer is not a changed key:** when the device does not answer or
   offers no key (it is off, the VPN is down, the scan times out after 10 s),
   the tab says that it cannot be reached and **Reconnect…** works again.

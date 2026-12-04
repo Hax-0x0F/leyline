@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
-- Updated: 2026-12-02
+- Updated: 2026-12-02, 2026-12-04
 
 ## Context
 
@@ -24,7 +24,7 @@ which *device* answers.
 
   Prototype 4 checks whether WebKitGTK and Qt WebEngine also bypass the proxy for loopback, and what replaces the content rule in Qt WebEngine.
 - **SSH:** OpenSSH, in the terminal chosen [below](#terminal). Host key checks are strict, the configuration is controlled, and only the chosen login method is tried, with its one key, certificate or ticket ([ADR 0004](0004-secrets.md)). Agent forwarding and Kerberos delegation are off.
-- **RDP** (decided on 2026-12-02): **FreeRDP 3 in a helper process**, written in Rust with Leyline's own binding to the part of FreeRDP's C API that it uses. H.264 comes from the same place as the package. If prototype 6 fails, RDP opens in an external program, **for a person only**: Claude neither sees nor controls it. IronRDP was compared and is not pursued. The facts and the decision are in [RDP clients](../rdp-clients.md).
+- **RDP** (decided on 2026-12-02): **FreeRDP 3 in a helper process**, written in Rust with Leyline's own binding to the part of FreeRDP's C API that it uses. H.264 comes from the same place as the package. If prototype 6 fails, RDP opens in an external program, **for a person only**: Claude neither sees nor controls it. IronRDP was compared and is not pursued. The facts and the decision are in [RDP clients](../rdp-clients.md). **The app opens the TCP connection to the RDP host and hands the connected socket to the helper**, which runs without network access (decided on 2026-12-04). The macOS sandbox profile cannot limit a process to one host. A helper with network access could reach any of them. [Prototype 6](../../prototypes/06-rdp/README.md) checked this on macOS.
 - **RouterOS:** WebFig in a web tab is the default, over HTTPS with a verified certificate. Plain HTTP follows the warning rule in [ADR 0004](0004-secrets.md). Leyline never enables a service on a router by itself.
 - **WinBox:** an installed copy opens in its own window, after the route and peer checks. Leyline never bundles or copies it. Leyline passes no password, and says that **the router's identity is not confirmed**. An optional SSH tunnel that **ends on the router itself**, with a checked host key, may be added after a prototype. A tunnel through a jump host only fixes the route. Embedding WinBox on Linux is an optional experiment.
 - WinBox's terms restrict reverse engineering and redistribution. Ask MikroTik before automating or embedding it, and do not inspect its binary.
@@ -181,7 +181,7 @@ restoring an earlier state.** There is no automatic restore for now.
 
 ## What acceptance waits for
 
-Loopback, RDP and the macOS terminal were decided on 2026-12-02. The rest of this ADR stays proposed.
+Loopback, RDP and the macOS terminal were decided on 2026-12-02, and the RDP socket hand-over on 2026-12-04. The rest of this ADR stays proposed.
 
 - **Prototypes that gate acceptance:** [prototype 3](../prototypes.md#3-two-devices-with-the-same-address) must show that the sources for the peer match the real traffic ([route checks](#route-checks)), and checks which permissions the peer check needs, to decide whether the small separate helper is used. Linux and macOS need separate results.
 - **Parts that stay off until their own tests pass:**

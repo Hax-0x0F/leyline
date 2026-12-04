@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Updated: 2026-12-02, accepted the same day
+- Updated: 2026-12-02, accepted the same day; 2026-12-04
 - Note: the `sudo` shortcut stays off until it passes its own test in a shell's terminal. Kerberos and SSH certificates stay off on each platform until they pass there. The `bw` tests must pass on Linux before a release for Linux.
 
 ## Context
@@ -231,6 +231,7 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
 - Only a helper process runs `bw`. The session key stays in its memory and reaches only `bw`. The master password is never an argument or a file.
 - Unlocking or locking Leyline must not disturb another `bw` session. Decided on 2026-12-02, after [prototype 5](../../prototypes/05-bw/README.md) passed on macOS 27.2.1 with `bw` 2026.11.1 and Vaultwarden 1.37.5:
   - **A separate `BITWARDENCLI_APPDATA_DIR` and `HOME`** for Leyline's `bw`, and an environment built from nothing, so that the person's own `BW_SESSION` and settings never reach it.
+  - **One `bw` folder for each Vaultwarden account**, inside Leyline's own, named by a digest of the server and the account (decided on 2026-12-04). `bw` stays logged in to one account in its folder, so two accounts never share a login or a cache, and a remapped vault starts logged out. A folder that is no longer mapped stays until the person removes it ([local state](../../core/docs/local-state.md)).
   - **The master password goes through a pipe** (`--passwordfile /dev/fd/N`), never `--passwordenv`.
   - **The session key goes only in `BW_SESSION`**, never in `--session`, because other local users can read a process's arguments. A process of the same user can still read the environment.
   - **Always `--nointeraction`**, with stdin closed, so that a locked vault or an invalid key fails instead of waiting for a password.

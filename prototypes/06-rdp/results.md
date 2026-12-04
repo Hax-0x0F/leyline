@@ -48,12 +48,24 @@ FreeRDP build options that matter here: WITH_APPLE_VIDEOTOOLBOX=ON, WITH_FFMPEG=
 
 ## Live run
 
-Not run yet. The coordinator runs it outside herdr against the lab server:
+Run on 2026-12-04 by the coordinator, outside herdr, from the macOS host
+above against a lab server: Windows 11 IoT Enterprise LTSC (build 26100),
+default RDP listener with its self-signed certificate, a temporary
+non-administrator account. The server's address and fingerprints are not
+recorded here.
 
 ```sh
 ./run.sh live --host <host> --user <user>                        # first use
 ./run.sh live --host <host> --user <user> --fingerprint <sha256> # session
 ```
 
-Record the date, the server, the output, and the logon attempts that
-the server counted (Security log events 4624 and 4625).
+| Step | What happened |
+|---|---|
+| First use | exit 10, outcome `first_use`, FreeRDP `ERRCONNECT_TLS_CONNECT_FAILED`; no password asked for or sent. The certificate SHA-256 printed matched the SHA-256 of the certificate in the server's `Remote Desktop` store, computed on the server. Server: no 4624 or 4625 for the user. |
+| Session | Pinned by the certificate hash, password on stdin. TCP handed to FreeRDP after 7.9 ms; the helper read the password after the identity matched; connected after 252.6 ms; picture 1024 x 768; first frame shown 358 ms after the helper started. One `logon_error_info` event (type `0xFFFFFFFE`, data 2) during logon. |
+| Frames | 26.4 and 28.5 frames per second in the first two 5 s windows while the desktop drew the first sign-in, then 3.7, 0.6 and 0 on the idle desktop. |
+| Server count | Security log for the user over the whole run: two 4624 (logon type 3, then type 10, from the client's address, 0.7 s apart), no 4625. One sign-in, no retry. |
+| End | The app was stopped after 40 s; the session stayed disconnected on the server and was logged off by hand. Ending a session cleanly from the app is not part of this slice. |
+
+Not checked live: wrong password, a changed certificate, gateway, clipboard,
+GFX/H.264. The local tests above cover the first two.

@@ -75,8 +75,9 @@ is proposed, and no routes.
   requests from memory, per protection space: a typed login for the open
   tabs of its access entry, never another entry of the resource, until the
   last of them closes; a login from a vault only for the tab it was filled
-  in (see below). Every lock clears both, and a vault that locks after its
-  idle time clears the vault ones. Only the resource's own origins get a
+  in (see below). The sheet says which of the two applies. Every lock and
+  closing the workspace clear both, and a vault that locks after its idle
+  time clears the vault ones. Only the resource's own origins get a
   login. A rejected login asks again. Client certificates, NTLM and Kerberos
   are refused.
 - **The bar:** Back, Forward, Reload or Stop, a lock that says how the
@@ -187,4 +188,6 @@ in step 18 (issue #5, 2026-12-04), a certificate that the system trusts
 (the lab has no CA that the system trusts), a private CA whose certificate
 changes but keeps its key, Digest authentication, the page's alerts, uploads,
 a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and
-Intel Macs.
+Intel Macs. The HTTP login sheet's sentence for a login from a vault
+(issue #10, 2026-12-04) is checked by `swift test` only; the loop's HTTP
+login step has not run with it.

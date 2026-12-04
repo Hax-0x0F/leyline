@@ -96,7 +96,7 @@ final class SSHTabController: NSViewController {
     init(workspace: LoadedWorkspace, file: String, target: SshTarget, resourceName: String, accessName: String) {
         self.workspace = workspace
         workspaceID = workspace.id
-        workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+        workspaceDataID = workspace.dataID
         self.file = file
         self.target = target
         self.resourceName = resourceName

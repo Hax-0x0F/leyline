@@ -433,6 +433,22 @@
         }
       }
     },
+    "Leyline keeps a login from your vault in memory for this tab only, and forgets it when the tab closes, when the vault locks or when Leyline locks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps a login from your vault in memory for this tab only, and forgets it when the tab closes, when the vault locks or when Leyline locks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje login z sejfu w pamięci tylko dla tej karty i zapomina go, gdy karta zostanie zamknięta, gdy sejf się zablokuje lub gdy Leyline się blokuje."
+          }
+        }
+      }
+    },
     "Leyline keeps the key on this computer, for this access entry only, and stops if the certificate ever changes to one that the system does not trust.": {
       "localizations": {
         "en": {

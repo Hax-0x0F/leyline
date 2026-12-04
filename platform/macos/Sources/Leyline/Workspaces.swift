@@ -35,6 +35,10 @@ final class LoadedWorkspace {
         if drafts == nil { drafts = read.drafts }
     }
 
+    /// The id that local state on this computer is kept under: the
+    /// workspace's id from `leyline.yml`, or its folder's path.
+    var dataID: String { tree.workspace.id ?? url.path }
+
     /// The name from `leyline.yml`, or the folder's name.
     var name: String { D(tree.workspace.name ?? url.lastPathComponent) }
 
@@ -179,7 +183,7 @@ final class WorkspaceStore {
     }
 
     func close(_ id: UUID) {
-        LoginsHub.shared.close(id)
+        if let workspace = workspace(id) { LoginsHub.shared.close(workspace) }
         workspaces.removeAll { $0.id == id }
         saveOpen()
         onChange?()

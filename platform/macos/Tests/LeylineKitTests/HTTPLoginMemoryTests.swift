@@ -71,3 +71,22 @@ private let space = "https\u{0}panel.example.com\u{0}443\u{0}lab\u{0}basic"
     memory.keep("typed-login", source: .typed, tab: 999, space: space)
     #expect(memory.login(tab: 999, space: space) == nil)
 }
+
+@Test func closingAWorkspaceDropsItsLoginsOnly() {
+    var memory = Memory()
+    let other = Memory.Entry(workspace: "w2", resource: "panel", access: "admin")
+    let typedTab = memory.open(ordinary)
+    let vaultTab = memory.open(emergency)
+    let otherTab = memory.open(other)
+    memory.keep("typed-login", source: .typed, tab: typedTab, space: space)
+    memory.keep("vault-login", source: .vault, tab: vaultTab, space: space)
+    memory.keep("other-login", source: .typed, tab: otherTab, space: space)
+    memory.closeWorkspace("w")
+    #expect(memory.login(tab: typedTab, space: space) == nil)
+    #expect(memory.login(tab: vaultTab, space: space) == nil)
+    #expect(memory.login(tab: otherTab, space: space) == "other-login")
+    // A tab of the closed workspace that is still open keeps nothing new as
+    // typed, and a new tab of the same entry starts empty.
+    memory.keep("late", source: .typed, tab: typedTab, space: space)
+    #expect(memory.login(tab: memory.open(ordinary), space: space) == nil)
+}

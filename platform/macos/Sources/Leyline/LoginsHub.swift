@@ -233,10 +233,12 @@ final class LoginsHub {
         return await task.value
     }
 
-    /// The workspace closed: its vaults lock and its helpers end.
-    func close(_ id: UUID) {
-        guard let task = opened.removeValue(forKey: id) else { return }
-        ready.removeValue(forKey: id)?.lockAll(event: .person)
+    /// The workspace closed: its HTTP logins go, its vaults lock and its
+    /// helpers end.
+    func close(_ workspace: LoadedWorkspace) {
+        WebLogins.memory.closeWorkspace(workspace.dataID)
+        guard let task = opened.removeValue(forKey: workspace.id) else { return }
+        ready.removeValue(forKey: workspace.id)?.lockAll(event: .person)
         Task {
             if case let .success(logins) = await task.value { logins.lockAll(event: .person) }
         }

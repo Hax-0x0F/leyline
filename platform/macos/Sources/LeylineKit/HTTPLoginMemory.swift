@@ -13,6 +13,7 @@ import Foundation
 /// - A login **the person typed** answers the open tabs of its own access
 ///   entry, never another entry of the same resource, and goes when the last
 ///   of them closes and on every lock, as a typed password does.
+/// - Closing a workspace drops every login of its tabs.
 ///
 /// Generic over the stored value so the rules can be tested without
 /// WebKit.
@@ -87,6 +88,17 @@ public struct HTTPLoginMemory<Value> {
     /// A vault locked: every login from a vault goes.
     public mutating func vaultsLocked() {
         vault.removeAll()
+    }
+
+    /// The workspace closed: every login of its tabs goes, typed or from a
+    /// vault, and its tabs are forgotten, so one still open asks again.
+    public mutating func closeWorkspace(_ workspace: String) {
+        let tabs = entryOf.filter { $0.value.workspace == workspace }.map(\.key)
+        for tab in tabs {
+            vault[tab] = nil
+            entryOf[tab] = nil
+        }
+        typed = typed.filter { $0.key.workspace != workspace }
     }
 
     /// Leyline locked (a person, screen lock, logout, sleep): every login

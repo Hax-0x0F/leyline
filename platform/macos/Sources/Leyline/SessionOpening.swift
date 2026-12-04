@@ -386,7 +386,7 @@ extension MainWindowController {
                 return
             }
             SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
-            let workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+            let workspaceDataID = workspace.dataID
             Task {
                 let alert = NSAlert()
                 alert.messageText = LSf("Open %@ in Screen Sharing?", resourceName)

@@ -108,7 +108,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     init(workspace: LoadedWorkspace, file: String, target: WebTarget, resourceName: String, accessName: String,
          consented: Bool = false) {
-        workspaceDataID = workspace.tree.workspace.id ?? workspace.url.path
+        workspaceDataID = workspace.dataID
         self.workspace = workspace
         self.file = file
         self.target = target
@@ -883,6 +883,18 @@ enum WebLoginSheet {
         let fill: (NSSecureTextField) async -> Bool
     }
 
+    /// How long Leyline keeps the login, by where it comes from
+    /// (`HTTPLoginMemory`): a typed one for the open tabs of the access
+    /// entry, one from a vault for this tab only.
+    static func keeping(_ source: HTTPLoginMemory<URLCredential>.Source) -> String {
+        switch source {
+        case .typed:
+            LW("Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks.")
+        case .vault:
+            LW("Leyline keeps a login from your vault in memory for this tab only, and forgets it when the tab closes, when the vault locks or when Leyline locks.")
+        }
+    }
+
     static func ask(space: URLProtectionSpace, origin: WebOrigin, resourceName: String, suggestedUser: String?,
                     rejected: Bool, prefill: Prefill? = nil, window: NSWindow?) async -> (String, String)? {
         let alert = NSAlert()
@@ -898,7 +910,7 @@ enum WebLoginSheet {
             alert.alertStyle = .warning
             text.append(LW("This login is sent without encryption, so anyone on the network can read it."))
         }
-        text.append(LW("Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks."))
+        text.append(keeping(prefill == nil ? .typed : .vault))
         alert.informativeText = text.joined(separator: "\n\n")
 
         let user = NSTextField(string: suggestedUser.map(D) ?? "")

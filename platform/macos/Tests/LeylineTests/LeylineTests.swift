@@ -740,6 +740,20 @@ extension NoteEditingTests {
         #expect(tab.debugWarning.contains("conflicted copy"))
     }
 
+    /// Closing a workspace drops its HTTP logins at once, without waiting
+    /// for its tabs to close.
+    @Test func closingAWorkspaceDropsItsHTTPLogins() async throws {
+        let (dir, workspace, _) = try await openNote()
+        let entry = HTTPLoginMemory<URLCredential>.Entry(workspace: workspace.dataID, resource: "r", access: "a")
+        let tab = WebLogins.memory.open(entry)
+        defer { WebLogins.memory.close(tab: tab) }
+        let login = URLCredential(user: "admin", password: "synthetic", persistence: .none)
+        WebLogins.memory.keep(login, source: .typed, tab: tab, space: "s")
+        #expect(WebLogins.memory.login(tab: tab, space: "s") != nil)
+        closeNote(dir, workspace)
+        #expect(WebLogins.memory.login(tab: tab, space: "s") == nil)
+    }
+
     /// Opening and closing a workspace keeps the lists of open and recent
     /// workspaces in the tests' own suite, never in the person's settings.
     @Test func aTestRunKeepsItsWorkspaceListsToItself() async throws {
@@ -798,5 +812,24 @@ extension NoteEditingTests {
     @Test func eachConnectDrawsItsOwnConnection() {
         let ids = (0..<4).map { _ in LoginsHub.shared.newConnection() }
         #expect(Set(ids).count == ids.count)
+    }
+}
+
+/// The HTTP login form says how long the login is kept, which depends on
+/// where it comes from (`HTTPLoginMemory`), in English and Polish.
+@MainActor @Suite struct WebLoginSheetTests {
+    static let typedKey = "Leyline keeps the login in memory while a tab of this access entry is open, and forgets it when Leyline locks."
+    static let vaultKey = "Leyline keeps a login from your vault in memory for this tab only, and forgets it when the tab closes, when the vault locks or when Leyline locks."
+
+    @Test func aVaultLoginIsKeptForThisTabOnly() throws {
+        #expect(WebLoginSheet.keeping(.typed) == LW(Self.typedKey))
+        #expect(WebLoginSheet.keeping(.vault) == LW(Self.vaultKey))
+        for language in ["en", "pl"] {
+            let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"))
+            let bundle = try #require(Bundle(path: path))
+            let typed = bundle.localizedString(forKey: Self.typedKey, value: "-", table: "Web")
+            let vault = bundle.localizedString(forKey: Self.vaultKey, value: "-", table: "Web")
+            #expect(typed != "-" && vault != "-" && typed != vault, "\(language)")
+        }
     }
 }

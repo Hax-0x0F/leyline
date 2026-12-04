@@ -83,6 +83,7 @@ What libghostty-vt does and does not do, checked on 2026-12-02, is in
 - The first time, the user confirms the fingerprint, and Leyline stores this trust **locally**. An expected value in shared data never grants trust. When it changes, Leyline stops and shows the change, and each user confirms it again.
 - Without an expected value, the user should compare the fingerprint with the device itself. Accepting it unseen can trust the wrong device.
 - A certificate renewal also needs a new confirmation, unless its key or the CA chosen for that resource is what is pinned.
+- **A CA for SSH host certificates** (decided on 2026-12-04, not built yet): shared data can suggest a CA's key fingerprint for a space, as it suggests an expected host key. It never grants trust. Each user confirms the CA locally, and that trust covers only the hosts of that space. OpenSSH checks each certificate's validity, principals and host name. A host without a certificate takes the usual path above. A changed CA key stops the connection and needs a new confirmation.
 
 ### Network context
 
@@ -192,7 +193,7 @@ Loopback, RDP and the macOS terminal were decided on 2026-12-02, and the RDP soc
   - the space web store in each web engine: [prototype 4](../prototypes.md#4-web-panels) and [prototype 9](../prototypes/6-to-11.md#9-qt-shell-for-kde-gates-adr-0010) for Qt WebEngine.
   - switching routes with NetBird: its own tests in prototype 3.
 - **Questions for a maintainer:**
-  1. Can a user trust a CA for SSH host certificates? The roadmap lists it as open. User certificates are in [ADR 0004](0004-secrets.md).
+  1. Can a user trust a CA for SSH host certificates? Answered on 2026-12-04: yes, locally and for one space ([First connection](#first-connection)). User certificates are in [ADR 0004](0004-secrets.md).
   2. How are jump hosts used for WinBox? The ADR says WinBox needs its own decision.
   3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Bad, Minimum and Outage) in prototype 6? They are proposed, and the maintainer must accept them before the test.
 - **Other ADRs:** it depends on [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the web engines, the fallbacks for the KDE terminal and Kwi. It points to [ADR 0021](0021-google-sign-in-and-workspace.md) (proposed) for the space web store, [ADR 0006](0006-gateway-and-plans.md) for what a plan or delegation may do with a jump host, and [ADR 0007](0007-platforms-and-packaging.md) for building libghostty-vt.

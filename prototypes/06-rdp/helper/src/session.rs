@@ -12,11 +12,23 @@
 //!   certificate (`ExternalCertificateManagement`), also one that a CA would
 //!   accept, and accepts only the expected fingerprint, for this session.
 //! - **NLA only**, so the password goes only into CredSSP, after TLS.
+//! - **Reconnection only with `--arc`**, and then only through the app: on
+//!   a lost connection the helper asks the app for a new socket over the
+//!   descriptor socket and calls `freerdp_reconnect` once. The password is
+//!   gone by then (cleared after the first connection), so NLA asks
+//!   `AuthenticateEx`, which refuses, unless the app passes the password
+//!   again (`--arc-password`, which a person would have to confirm).
+//! - **The person's input wins.** Input that the app marks as an agent's
+//!   (`agent ...`) is queued and sent at a typing pace; any input of the
+//!   person's drops what is left of the queue and refuses further agent
+//!   input until the app sends `agent resume`.
 use std::collections::VecDeque;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::channels;
+use crate::clip;
 use crate::errors::{self, Outcome};
 use crate::event::{emit, jnum, jstr};
 use crate::ffi::{self, BOOL, DWORD, HANDLE};
@@ -36,6 +48,15 @@ pub struct Options {
     pub height: u32,
     /// Send the surfaces to the port that the app registered.
     pub to_app: bool,
+    pub plan: channels::Plan,
+    /// none, auto, raw, avc420, avc444, progressive or rfx.
+    pub gfx: String,
+    pub software_gdi: bool,
+    pub keyboard_layout: Option<u32>,
+    pub arc: bool,
+    pub arc_password: bool,
+    pub fd_sock: Option<c_int>,
+    pub scale: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,6 +89,13 @@ struct State {
     frame_complete: bool,
     gdi_frame_marker: Option<ffi::FrameMarkerCallback>,
     frames: u64,
+    fd_sock: Option<c_int>,
+    arc: bool,
+    arc_password: bool,
+    /// Set while the helper itself calls freerdp_reconnect.
+    reconnecting: bool,
+    reconnect_tcp_used: bool,
+    tag: u32,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -116,6 +144,46 @@ unsafe extern "C" fn tcp_connect(
     _timeout: DWORD,
 ) -> c_int {
     let host = cstr(hostname);
+    // A reconnection that the helper started: the app opens the socket.
+    let ask = with_state(|s| {
+        if s.tcp_used && s.reconnecting && !s.reconnect_tcp_used && s.arc {
+            s.reconnect_tcp_used = true;
+            s.tag += 1;
+            s.fd_sock.map(|f| (f, s.tag))
+        } else {
+            None
+        }
+    });
+    if let Some((sock, tag)) = ask {
+        emit(
+            "socket_needed",
+            &[
+                ("tag", jnum(tag)),
+                ("host", jstr(&host)),
+                ("port", jnum(port)),
+            ],
+        );
+        return match crate::fdpass::recv(sock, tag, 15_000) {
+            Ok(fd) => {
+                with_state(|s| {
+                    emit(
+                        "tcp_connect",
+                        &[
+                            ("host", jstr(&host)),
+                            ("port", jnum(port)),
+                            ("reconnect", "true".into()),
+                            ("t_ms", ms(s.start)),
+                        ],
+                    )
+                });
+                fd
+            }
+            Err(e) => {
+                emit("error", &[("what", jstr(&e))]);
+                -1
+            }
+        };
+    }
     with_state(|s| {
         if s.tcp_used {
             s.second_tcp_refused = true;
@@ -296,12 +364,69 @@ unsafe extern "C" fn verify_changed_ex(
 unsafe extern "C" fn authenticate_ex(
     _instance: *mut c_void,
     _u: *mut *mut c_char,
-    _p: *mut *mut c_char,
+    p: *mut *mut c_char,
     _d: *mut *mut c_char,
     reason: c_int,
 ) -> BOOL {
+    // Only during the helper's own reconnection, and only if the app may
+    // pass the password again: it sends a new pipe that holds it.
+    let ask = with_state(|s| {
+        if s.reconnecting && s.arc_password {
+            s.tag += 1;
+            s.fd_sock.map(|f| (f, s.tag))
+        } else {
+            None
+        }
+    });
+    if let Some((sock, tag)) = ask {
+        emit(
+            "password_needed",
+            &[("tag", jnum(tag)), ("reason", jnum(reason))],
+        );
+        if let Ok(fd) = crate::fdpass::recv(sock, tag, 15_000)
+            && let Ok(pw) = Secret::read_fd(fd)
+            && !pw.is_empty()
+        {
+            let cs = pw.to_cstring();
+            // SAFETY: FreeRDP frees the returned string with free().
+            unsafe { *p = strdup(cs.as_ptr()) };
+            secret::wipe_cstring(cs);
+            emit("password_read", &[("again", "true".into())]);
+            return 1;
+        }
+    }
     emit("prompt_refused", &[("reason", jnum(reason))]);
     0
+}
+
+unsafe extern "C" {
+    fn strdup(s: *const c_char) -> *mut c_char;
+}
+
+/// The server's auto-reconnect cookie (Save Session Info, logon extended).
+unsafe extern "C" fn save_session_info(
+    _context: *mut c_void,
+    kind: u32,
+    data: *mut c_void,
+) -> BOOL {
+    if kind == ffi::INFO_TYPE_LOGON_EXTENDED_INF && !data.is_null() {
+        // SAFETY: FreeRDP passes a logon_info_ex for this type.
+        let (have, id) = unsafe {
+            (
+                *(data
+                    .cast::<u8>()
+                    .add(ffi::OFF_LOGON_INFO_EX_HAVE_COOKIE as usize)
+                    as *const BOOL),
+                *(data
+                    .cast::<u8>()
+                    .add(ffi::OFF_LOGON_INFO_EX_LOGON_ID as usize) as *const u32),
+            )
+        };
+        if have != 0 {
+            emit("arc_cookie", &[("logon_id", jnum(id))]);
+        }
+    }
+    1
 }
 
 unsafe extern "C" fn retry_dialog(
@@ -409,6 +534,12 @@ unsafe extern "C" fn post_connect(instance: *mut c_void) -> BOOL {
             update,
             ffi::OFF_UPDATE_DESKTOP_RESIZE,
             resize as *const c_void,
+        );
+        let ssi: unsafe extern "C" fn(*mut c_void, u32, *mut c_void) -> BOOL = save_session_info;
+        ffi::write_ptr(
+            update,
+            ffi::OFF_UPDATE_SAVE_SESSION_INFO,
+            ssi as *const c_void,
         );
         if let Err(e) = new_surfaces(context) {
             emit("error", &[("what", jstr(&e))]);
@@ -561,24 +692,75 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
     st.bool(ffi::KEY_EXTERNAL_CERT_MGMT, true)?;
     st.bool(ffi::KEY_IGNORE_CERTIFICATE, false)?;
     st.bool(ffi::KEY_AUTO_ACCEPT_CERTIFICATE, false)?;
-    // No reconnection by FreeRDP; the helper refuses a second connection too.
-    st.bool(ffi::KEY_AUTO_RECONNECTION_ENABLED, false)?;
+    // No reconnection by FreeRDP; the helper refuses a second connection,
+    // except its own reconnection with --arc (see the top of this file).
+    st.bool(ffi::KEY_AUTO_RECONNECTION_ENABLED, o.arc)?;
     st.u32(ffi::KEY_AUTO_RECONNECT_MAX_RETRIES, 0)?;
-    // Picture: software GDI at 32 bpp, no GFX pipeline in this slice.
-    st.bool(ffi::KEY_SUPPORT_GRAPHICS_PIPELINE, false)?;
-    st.bool(ffi::KEY_SOFTWARE_GDI, true)?;
+    // Picture: GDI at 32 bpp; GFX and its codecs as asked.
+    let gfx = o.gfx.as_str();
+    let (h264, avc444, progressive, rfx) = match gfx {
+        "auto" => (true, true, true, true),
+        "avc420" => (true, false, false, false),
+        "avc444" => (true, true, false, false),
+        "progressive" => (false, false, true, false),
+        "rfx" => (false, false, false, true),
+        _ => (false, false, false, false),
+    };
+    st.bool(ffi::KEY_SUPPORT_GRAPHICS_PIPELINE, gfx != "none")?;
+    st.bool(ffi::KEY_GFX_H264, h264)?;
+    st.bool(ffi::KEY_GFX_AVC444, avc444)?;
+    st.bool(ffi::KEY_GFX_AVC444V2, avc444)?;
+    st.bool(ffi::KEY_GFX_PROGRESSIVE, progressive)?;
+    st.bool(ffi::KEY_GFX_PROGRESSIVE_V2, progressive)?;
+    st.bool(ffi::KEY_REMOTE_FX_CODEC, rfx)?;
+    st.bool(ffi::KEY_GFX_PLANAR, gfx == "auto")?;
+    st.bool(ffi::KEY_NS_CODEC, false)?;
+    // FreeRDP passes this to its H.264 decoder as "hardware off"; with
+    // VideoToolbox it has no effect (h264.c, H264_CONTEXT_OPTION_HW_ACCEL).
+    st.bool(ffi::KEY_SOFTWARE_GDI, o.software_gdi)?;
+    st.bool(ffi::KEY_SUPPORT_DISPLAY_CONTROL, o.plan.disp)?;
+    st.bool(ffi::KEY_DYNAMIC_RESOLUTION_UPDATE, o.plan.disp)?;
+    st.bool(ffi::KEY_SUPPORT_DYNAMIC_CHANNELS, o.plan.gfx || o.plan.disp)?;
+    if o.scale > 100 {
+        st.u32(ffi::KEY_DESKTOP_SCALE_FACTOR, o.scale)?;
+        st.u32(
+            ffi::KEY_DEVICE_SCALE_FACTOR,
+            if o.scale >= 200 { 180 } else { 140 },
+        )?;
+    }
+    if let Some(layout) = o.keyboard_layout {
+        st.u32(ffi::KEY_KEYBOARD_LAYOUT, layout)?;
+    }
+    // Channel callbacks run in the helper's own loop, so the picture is
+    // never read while a channel thread writes it.
+    st.bool(ffi::KEY_SYNCHRONOUS_STATIC_CHANNELS, true)?;
+    st.bool(ffi::KEY_SYNCHRONOUS_DYNAMIC_CHANNELS, true)?;
+    // UDP would need its own socket, which the helper cannot open.
+    st.bool(ffi::KEY_SUPPORT_MULTITRANSPORT, false)?;
     st.u32(ffi::KEY_COLOR_DEPTH, 32)?;
     st.u32(ffi::KEY_DESKTOP_WIDTH, o.width)?;
     st.u32(ffi::KEY_DESKTOP_HEIGHT, o.height)?;
     st.bool(ffi::KEY_SURFACE_COMMANDS_ENABLED, true)?;
     st.bool(ffi::KEY_SURFACE_FRAME_MARKER_ENABLED, true)?;
     st.bool(ffi::KEY_FRAME_MARKER_COMMAND_ENABLED, true)?;
-    // No redirection. No channel is loaded at all: the instance has no
-    // LoadChannels callback.
-    st.bool(ffi::KEY_REDIRECT_CLIPBOARD, false)?;
-    st.bool(ffi::KEY_DEVICE_REDIRECTION, false)?;
-    st.bool(ffi::KEY_AUDIO_PLAYBACK, false)?;
-    st.bool(ffi::KEY_AUDIO_CAPTURE, false)?;
+    // Redirection: only what the plan names, loaded by the helper's own
+    // LoadChannels (channels.rs). Everything else stays off.
+    st.bool(ffi::KEY_REDIRECT_CLIPBOARD, o.plan.clipboard)?;
+    st.bool(ffi::KEY_DEVICE_REDIRECTION, o.plan.drive.is_some())?;
+    for key in [
+        ffi::KEY_AUDIO_PLAYBACK,
+        ffi::KEY_AUDIO_CAPTURE,
+        ffi::KEY_REDIRECT_DRIVES,
+        ffi::KEY_REDIRECT_HOME_DRIVE,
+        ffi::KEY_REDIRECT_PRINTERS,
+        ffi::KEY_REDIRECT_SMART_CARDS,
+        ffi::KEY_REDIRECT_SERIAL_PORTS,
+        ffi::KEY_REDIRECT_PARALLEL_PORTS,
+        ffi::KEY_REDIRECT_WEBAUTHN,
+        ffi::KEY_MULTI_TOUCH_INPUT,
+    ] {
+        st.bool(key, false)?;
+    }
     Ok(())
 }
 
@@ -624,60 +806,257 @@ fn start_control() -> Arc<Control> {
     ctl
 }
 
-/// Handles one command. Returns false to end the session.
-fn command(context: *mut c_void, cmd: &str) -> bool {
-    // SAFETY: a live context during the session.
-    let input = unsafe { ffi::read_ptr(context, ffi::OFF_CONTEXT_INPUT) };
-    let mut parts = cmd.splitn(2, ' ');
-    let verb = parts.next().unwrap_or("");
-    let rest = parts.next().unwrap_or("");
+/// One input action. Scan codes carry the extended bit as 0x100 (KBDEXT).
+#[derive(Clone, Debug, PartialEq)]
+enum Action {
+    Move(u16, u16),
+    Click(u16, u16),
+    Unicode(u16, bool),
+    Scan(u32, bool),
+}
+
+fn parse_scan(s: &str) -> Option<u32> {
+    let s = s.trim();
+    s.strip_prefix("0x")
+        .map_or_else(|| s.parse().ok(), |h| u32::from_str_radix(h, 16).ok())
+        .filter(|&c| c & !0x1FF == 0)
+}
+
+/// Parses an input command: move X Y, click X Y, text STRING, scan CODE
+/// down|up. Text becomes Unicode key presses and releases.
+fn parse_input(verb: &str, rest: &str) -> Option<Vec<Action>> {
     let xy = || -> Option<(u16, u16)> {
         let mut it = rest.split(' ').map(|v| v.parse::<u16>().ok());
         Some((it.next()??, it.next()??))
     };
     match verb {
+        "move" => xy().map(|(x, y)| vec![Action::Move(x, y)]),
+        "click" => xy().map(|(x, y)| vec![Action::Click(x, y)]),
+        "text" => Some(
+            rest.encode_utf16()
+                .flat_map(|u| [Action::Unicode(u, true), Action::Unicode(u, false)])
+                .collect(),
+        ),
+        "scan" => {
+            let mut it = rest.split(' ');
+            let code = parse_scan(it.next()?)?;
+            let down = match it.next()? {
+                "down" => true,
+                "up" => false,
+                _ => return None,
+            };
+            Some(vec![Action::Scan(code, down)])
+        }
+        _ => None,
+    }
+}
+
+fn send_action(context: *mut c_void, a: &Action) {
+    // SAFETY: a live context during the session.
+    let input = unsafe { ffi::read_ptr(context, ffi::OFF_CONTEXT_INPUT) };
+    // SAFETY: a live input object for each call below.
+    unsafe {
+        match *a {
+            Action::Move(x, y) => {
+                ffi::freerdp_input_send_mouse_event(input, ffi::PTR_FLAGS_MOVE as u16, x, y);
+            }
+            Action::Click(x, y) => {
+                let b = ffi::PTR_FLAGS_BUTTON1 as u16;
+                ffi::freerdp_input_send_mouse_event(input, b | ffi::PTR_FLAGS_DOWN as u16, x, y);
+                ffi::freerdp_input_send_mouse_event(input, b, x, y);
+            }
+            Action::Unicode(u, down) => {
+                let flags = if down {
+                    0
+                } else {
+                    ffi::KBD_FLAGS_RELEASE as u16
+                };
+                ffi::freerdp_input_send_unicode_keyboard_event(input, flags, u);
+            }
+            Action::Scan(code, down) => {
+                ffi::freerdp_input_send_keyboard_event_ex(input, down as BOOL, 0, code);
+            }
+        }
+    }
+}
+
+/// Input from the app on behalf of an agent, and the person's priority.
+#[derive(Default)]
+struct Agent {
+    queue: VecDeque<Action>,
+    blocked: bool,
+    next: Option<Instant>,
+    sent: u64,
+}
+
+/// The pace of agent input: one action every 15 ms.
+const AGENT_STEP: std::time::Duration = std::time::Duration::from_millis(15);
+
+impl Agent {
+    /// The person's input arrived: whatever the agent had queued is dropped.
+    fn person_acted(&mut self) {
+        if !self.queue.is_empty() || !self.blocked {
+            let dropped = self.queue.len();
+            self.queue.clear();
+            if dropped > 0 || self.sent > 0 {
+                self.blocked = true;
+                emit(
+                    "agent_stopped",
+                    &[
+                        ("reason", jstr("person_input")),
+                        ("dropped", jnum(dropped)),
+                        ("sent", jnum(self.sent)),
+                    ],
+                );
+            }
+        }
+    }
+
+    fn due(&self) -> Option<std::time::Duration> {
+        if self.queue.is_empty() {
+            return None;
+        }
+        Some(self.next.map_or(std::time::Duration::ZERO, |n| {
+            n.saturating_duration_since(Instant::now())
+        }))
+    }
+
+    fn step(&mut self, context: *mut c_void) {
+        if self.due() != Some(std::time::Duration::ZERO) {
+            return;
+        }
+        if let Some(a) = self.queue.pop_front() {
+            send_action(context, &a);
+            self.sent += 1;
+            self.next = Some(Instant::now() + AGENT_STEP);
+        }
+    }
+}
+
+/// Handles one command. Returns false to end the session.
+fn command(context: *mut c_void, agent: &mut Agent, cmd: &str) -> bool {
+    let mut parts = cmd.splitn(2, ' ');
+    let verb = parts.next().unwrap_or("");
+    let rest = parts.next().unwrap_or("");
+    match verb {
         "quit" => return false,
         // For the crash test: an abnormal end, as a parser bug would cause.
         "crash" => std::process::abort(),
-        "move" => {
-            if let Some((x, y)) = xy() {
-                // SAFETY: a live input object.
-                unsafe {
-                    ffi::freerdp_input_send_mouse_event(input, ffi::PTR_FLAGS_MOVE as u16, x, y)
-                };
-            }
-        }
-        "click" => {
-            if let Some((x, y)) = xy() {
-                let b = ffi::PTR_FLAGS_BUTTON1 as u16;
-                // SAFETY: as above.
-                unsafe {
-                    ffi::freerdp_input_send_mouse_event(
-                        input,
-                        b | ffi::PTR_FLAGS_DOWN as u16,
-                        x,
-                        y,
-                    );
-                    ffi::freerdp_input_send_mouse_event(input, b, x, y);
+        "move" | "click" | "text" | "scan" => match parse_input(verb, rest) {
+            Some(actions) => {
+                // The person's input: it goes first, and ends the agent's.
+                agent.person_acted();
+                for a in &actions {
+                    send_action(context, a);
                 }
             }
-        }
-        "text" => {
-            for unit in rest.encode_utf16() {
-                // SAFETY: as above.
-                unsafe {
-                    ffi::freerdp_input_send_unicode_keyboard_event(input, 0, unit);
-                    ffi::freerdp_input_send_unicode_keyboard_event(
-                        input,
-                        ffi::KBD_FLAGS_RELEASE as u16,
-                        unit,
-                    );
-                }
+            None => emit("bad_command", &[("command", jstr(verb))]),
+        },
+        "agent" => {
+            let mut p = rest.splitn(2, ' ');
+            let v = p.next().unwrap_or("");
+            let r = p.next().unwrap_or("");
+            if v == "resume" {
+                // Only after the person handed control back.
+                agent.blocked = false;
+                agent.sent = 0;
+                emit("agent_resumed", &[]);
+            } else if agent.blocked {
+                emit("agent_refused", &[("why", jstr("the person took over"))]);
+            } else if let Some(actions) = parse_input(v, r) {
+                agent.queue.extend(actions);
+            } else {
+                emit("bad_command", &[("command", jstr(v))]);
             }
         }
+        "resize" => {
+            let n: Vec<u32> = rest.split(' ').filter_map(|v| v.parse().ok()).collect();
+            if n.len() >= 2 {
+                let r = channels::resize(n[0], n[1], n.get(2).copied().unwrap_or(100));
+                emit(
+                    "resize_sent",
+                    &[
+                        ("width", jnum(n[0])),
+                        ("height", jnum(n[1])),
+                        ("error", r.err().map_or("null".into(), |e| jstr(&e))),
+                    ],
+                );
+            }
+        }
+        "clip" => clip::command(rest),
+        "redirect" if rest == "off" => channels::redirection_off(),
+        // For the tests: can the helper itself open this path now?
+        "probe-path" => {
+            let r = std::fs::read_dir(rest).map(|d| d.count());
+            emit(
+                "probe_path",
+                &[
+                    ("allowed", (if r.is_ok() { "true" } else { "false" }).into()),
+                    (
+                        "detail",
+                        jstr(&match r {
+                            Ok(n) => format!("{n} entries"),
+                            Err(e) => e.to_string(),
+                        }),
+                    ),
+                ],
+            );
+        }
+        "stats" => emit(
+            "stats",
+            &[
+                ("clip_ignored", jnum(clip::ignored())),
+                (
+                    "redirection",
+                    (if channels::redirection_on() {
+                        "true"
+                    } else {
+                        "false"
+                    })
+                    .into(),
+                ),
+            ],
+        ),
         _ => emit("unknown_command", &[("command", jstr(verb))]),
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_scan_codes_with_the_extended_bit() {
+        assert_eq!(
+            parse_input("scan", "0x138 down"),
+            Some(vec![Action::Scan(0x138, true)])
+        );
+        assert_eq!(
+            parse_input("scan", "30 up"),
+            Some(vec![Action::Scan(30, false)])
+        );
+        assert_eq!(parse_input("scan", "0x400 down"), None);
+        assert_eq!(parse_input("scan", "0x1E sideways"), None);
+    }
+
+    #[test]
+    fn text_becomes_presses_and_releases() {
+        let a = parse_input("text", "ą").unwrap();
+        assert_eq!(
+            a,
+            vec![Action::Unicode(0x105, true), Action::Unicode(0x105, false)]
+        );
+    }
+
+    #[test]
+    fn the_person_stops_the_agent() {
+        let mut agent = Agent::default();
+        agent.queue.extend(parse_input("text", "abc").unwrap());
+        agent.person_acted();
+        assert!(agent.queue.is_empty());
+        assert!(agent.blocked);
+    }
 }
 
 // ---- the session -------------------------------------------------------------
@@ -704,7 +1083,18 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         frame_complete: false,
         gdi_frame_marker: None,
         frames: 0,
+        fd_sock: o.fd_sock,
+        arc: o.arc,
+        arc_password: o.arc_password,
+        reconnecting: false,
+        reconnect_tcp_used: false,
+        tag: 0x5243_0000,
     });
+    channels::set_plan(o.plan.clone());
+    if let Err(e) = channels::consume_extension() {
+        emit("error", &[("what", jstr(&e))]);
+        return 14;
+    }
     with_state(|s| {
         emit(
             "start",
@@ -739,7 +1129,11 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
             emit("error", &[("what", jstr("freerdp_new failed"))]);
             return 14;
         }
-        let cb: [(u32, *const c_void); 8] = [
+        let cb: [(u32, *const c_void); 9] = [
+            (
+                ffi::OFF_INSTANCE_LOAD_CHANNELS,
+                channels::load_channels as *const c_void,
+            ),
             (ffi::OFF_INSTANCE_PRE_CONNECT, pre_connect as *const c_void),
             (
                 ffi::OFF_INSTANCE_POST_CONNECT,
@@ -857,6 +1251,9 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         let mut handles: Vec<HANDLE> = vec![std::ptr::null_mut(); 66];
         let mut reason = "server";
         let mut last_flush = Instant::now() - FRAME_INTERVAL;
+        let mut agent = Agent::default();
+        let mut reconnect_tried = false;
+        let mut reconnect_result = "none";
         'session: loop {
             let n = ffi::freerdp_get_event_handles(context, handles.as_mut_ptr(), 64);
             if n == 0 {
@@ -868,11 +1265,14 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
             // allowed copy; otherwise wait for the network or the app.
             let dirty = with_state(|s| s.dirty && (!s.markers || s.frame_complete));
             let since = last_flush.elapsed();
-            let timeout = if dirty {
+            let mut timeout = if dirty {
                 FRAME_INTERVAL.saturating_sub(since).as_millis() as DWORD
             } else {
                 1000
             };
+            if let Some(d) = agent.due() {
+                timeout = timeout.min(d.as_millis() as DWORD);
+            }
             let r = ffi::WaitForMultipleObjects(n + 1, handles.as_ptr(), 0, timeout);
             if r == ffi::WAIT_FAILED {
                 reason = "wait_failed";
@@ -880,12 +1280,57 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
             }
             let cmds: Vec<String> = ctl.lines.lock().unwrap().drain(..).collect();
             for cmd in cmds {
-                if !command(context, &cmd) {
+                if !command(context, &mut agent, &cmd) {
                     reason = "app";
                     break 'session;
                 }
             }
+            agent.step(context);
             if ffi::freerdp_check_event_handles(context) == 0 {
+                // A lost connection. With --arc, one reconnection through
+                // the app; FreeRDP sends the server's cookie with it.
+                if o.arc && !reconnect_tried && ffi::freerdp_shall_disconnect_context(context) == 0
+                {
+                    reconnect_tried = true;
+                    let code = ffi::freerdp_get_last_error(context);
+                    emit(
+                        "connection_lost",
+                        &[
+                            (
+                                "freerdp_error_name",
+                                jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
+                            ),
+                            ("t_ms", ms(start)),
+                        ],
+                    );
+                    with_state(|s| {
+                        s.reconnecting = true;
+                        s.reconnect_tcp_used = false;
+                    });
+                    let ok = ffi::freerdp_reconnect(instance) != 0;
+                    with_state(|s| s.reconnecting = false);
+                    let code = ffi::freerdp_get_last_error(context);
+                    emit(
+                        if ok {
+                            "reconnected"
+                        } else {
+                            "reconnect_failed"
+                        },
+                        &[
+                            (
+                                "freerdp_error_name",
+                                jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
+                            ),
+                            ("t_ms", ms(start)),
+                        ],
+                    );
+                    let _ = st.string(ffi::KEY_PASSWORD, None);
+                    if ok {
+                        reconnect_result = "reconnected";
+                        continue;
+                    }
+                    reconnect_result = "failed";
+                }
                 break;
             }
             if last_flush.elapsed() >= FRAME_INTERVAL && flush_frame(context) {
@@ -909,6 +1354,7 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
                     jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
                 ),
                 ("frames", jnum(frames)),
+                ("reconnect", jstr(reconnect_result)),
                 (
                     "second_connection_refused",
                     (if refused { "true" } else { "false" }).into(),

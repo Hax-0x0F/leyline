@@ -277,10 +277,13 @@ fn log_in_as_opens_the_picker_on_a_persons_request() {
 }
 
 #[test]
-fn an_emergency_item_chosen_for_another_entry_needs_the_emergency_screen() {
+fn an_emergency_item_chosen_for_another_entry_is_never_an_ordinary_login() {
     // The picker lists an emergency account's vault item
     // apart on every resource, and the core keeps it emergency access
-    // whatever entry it is chosen for.
+    // whatever entry it is chosen for (the screen itself:
+    // `emergency_rules.rs`). The emergency screen is the last step before
+    // an attempt, so here, with no vault set up, the vault is asked for
+    // first, and nothing offers an ordinary binding or attempt.
     let logins =
         open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
     host_key(&logins, 1, "192.0.2.16");
@@ -296,19 +299,13 @@ fn an_emergency_item_chosen_for_another_entry_needs_the_emergency_screen() {
         },
         true,
     );
-    let LoginStep::ConfirmEmergency { token, access, .. } = step else {
-        panic!("expected the emergency screen, got {step:?}");
-    };
-    assert_eq!(access, "ssh");
-    // Confirmed for this connection, the next step is never a ready
-    // ordinary attempt: the vault is not set up here, so it is asked for.
-    let next = logins.confirm_emergency_connection(token).expect("token");
-    assert!(
-        !matches!(
-            next,
-            LoginStep::Ready { .. } | LoginStep::ConfirmEmergency { .. }
-        ),
-        "{next:?}"
+    assert_eq!(
+        step,
+        LoginStep::Picker {
+            reason: "vault-not-mapped".to_owned(),
+            prefill_user: None,
+            slot: None,
+        }
     );
 }
 

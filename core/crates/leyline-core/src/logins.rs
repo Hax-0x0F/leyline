@@ -264,12 +264,16 @@ pub enum Next {
         /// The account, as it can be shown.
         account: MetadataText,
     },
-    /// A person confirms a connection with emergency access.
+    /// A person confirms a connection with emergency access. On the first
+    /// use the same screen shows the binding, and one click confirms both,
+    /// so emergency access is asked once per connection (issue #5).
     ConfirmEmergency {
         /// The login.
         login: UsableLogin,
         /// What the screen shows.
         screen: EmergencyScreen,
+        /// The binding to confirm with it, when this use is not bound yet.
+        binding: Option<Binding>,
     },
     /// The vault must be unlocked first.
     Unlock {
@@ -692,21 +696,17 @@ impl LoginChooser {
             return Next::Refused(RefusedReason::WebIdentityNotConfirmed);
         }
 
-        // 9. Emergency access, by the entry or by the account.
+        // 9. Emergency access, by the entry or by the account. Every caller
+        // but a person's pick or a plan that shows the account is refused
+        // here; a pick not yet confirmed is asked after rule 10, as the last
+        // step before the attempt, so that nothing between the screen and
+        // the attempt calls again without the confirmation (issue #5).
         let emergency = marked || account_marked;
+        let mut ask_emergency = false;
         if emergency {
             match caller {
                 Caller::Person(PersonAction::Pick(p)) if p.emergency_confirmed => {}
-                Caller::Person(PersonAction::Pick(_)) => {
-                    return Next::ConfirmEmergency {
-                        screen: EmergencyScreen {
-                            target: target.address.clone(),
-                            account: MetadataText::new(&login.user),
-                            access: access.id.clone(),
-                        },
-                        login,
-                    };
-                }
+                Caller::Person(PersonAction::Pick(_)) => ask_emergency = true,
                 Caller::Plan(plan) if plan.shows_emergency_account => {}
                 _ => return Next::Refused(RefusedReason::EmergencyNeverAutomatic),
             }
@@ -776,9 +776,21 @@ impl LoginChooser {
             purpose,
             emergency,
         });
-        if let Some(binding) = &binding
-            && !local.is_bound(binding)
-        {
+        let unbound = binding.as_ref().filter(|b| !local.is_bound(b));
+        // 9, asked. One screen shows the emergency access and, on its first
+        // use, the binding, which the same click confirms.
+        if ask_emergency {
+            return Next::ConfirmEmergency {
+                screen: EmergencyScreen {
+                    target: target.address.clone(),
+                    account: MetadataText::new(&login.user),
+                    access: access.id.clone(),
+                },
+                binding: unbound.cloned(),
+                login,
+            };
+        }
+        if let Some(binding) = unbound {
             return Next::Confirm {
                 account: MetadataText::new(&login.user),
                 binding: binding.clone(),

@@ -67,14 +67,75 @@ fn picker_shows_the_emergency_screen() {
     // E4
     let w = World::alice();
     let next = w.next("srv-emerg", "break-glass", pick(true, false));
-    let Next::ConfirmEmergency { login, screen } = next else {
+    let Next::ConfirmEmergency {
+        login,
+        screen,
+        binding,
+    } = next
+    else {
         panic!("expected the emergency screen, got {next:?}");
     };
     assert_eq!(login.user, "root");
     assert_eq!(screen.target, "192.0.2.21");
     assert_eq!(screen.account.text, "root");
     assert_eq!(screen.access, "break-glass");
+    let binding = binding.expect("the first use shows its binding");
+    assert!(binding.emergency, "the binding carries the emergency mark");
+    assert_eq!(binding.account, "root");
     assert_eq!(w.vault.reads, 0);
+}
+
+#[test]
+fn the_first_use_confirms_emergency_access_and_its_binding_in_one_step() {
+    // Issue #5: the emergency screen, the binding, then the emergency
+    // screen again. Now one screen carries both; the shell confirms the
+    // binding with that click and calls again with the confirmation.
+    let mut w = World::alice();
+    let Next::ConfirmEmergency {
+        binding: Some(binding),
+        ..
+    } = w.next("srv-emerg", "break-glass", pick(false, false))
+    else {
+        panic!("expected the emergency screen with its binding");
+    };
+    w.local.confirm_binding(binding).expect("same workspace");
+    let next = w.next("srv-emerg", "break-glass", pick(false, true));
+    let Next::Ready(attempt) = &next else {
+        panic!("expected a ready attempt, got {next:?}");
+    };
+    assert!(attempt.emergency());
+    let (_, used) = w.attempt_logged(next, AttemptResult::Accepted);
+    assert!(used.is_some(), "the use is recorded once");
+    // The next connection asks again, without the binding, which is saved;
+    // the binding check itself stays.
+    let next = w.next("srv-emerg", "break-glass", pick(false, false));
+    assert!(
+        matches!(next, Next::ConfirmEmergency { binding: None, .. }),
+        "{next:?}"
+    );
+}
+
+#[test]
+fn a_locked_vault_is_unlocked_before_the_emergency_screen() {
+    // The screen is the last step before the attempt, so an unlock that
+    // makes the shell call again never asks for it a second time.
+    let mut w = World::alice();
+    w.vault.locked.insert("vaultwarden".to_owned());
+    let next = w.next("srv-emerg", "break-glass", pick(false, false));
+    assert!(matches!(next, Next::Unlock { .. }), "{next:?}");
+    assert_eq!(w.vault.reads, 0);
+    w.vault.locked.clear();
+    let next = w.next("srv-emerg", "break-glass", pick(false, false));
+    assert!(
+        matches!(
+            next,
+            Next::ConfirmEmergency {
+                binding: Some(_),
+                ..
+            }
+        ),
+        "{next:?}"
+    );
 }
 
 #[test]

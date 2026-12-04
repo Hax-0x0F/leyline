@@ -961,18 +961,18 @@
         }
       }
     },
-    "Target: %@, port %d, access entry %@": {
+    "Target: %@, port %@, access entry %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Target: %@, port %d, access entry %@"
+            "value": "Target: %@, port %@, access entry %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cel: %1$@, port %2$d, dostęp %3$@"
+            "value": "Cel: %1$@, port %2$@, dostęp %3$@"
           }
         }
       }

@@ -77,6 +77,9 @@ enum SSHLoginFlow {
         let pickerOnRequest: @Sendable () -> LoginStep = {
             logins.logInAs(resourceFile: r.resourceFile, access: r.access, connection: r.connection, target: r.target)
         }
+        // The screens name the access entry by its title. An id that is not
+        // this request's entry, which the core never sends, is shown as is.
+        let shownAccess: (String) -> String = { $0 == r.access ? accessName : D($0) }
         var call = logInAs ? pickerOnRequest : connect
         var given: LoginStep?
         // A few rounds are enough for unlock, confirm and the picker; more
@@ -96,7 +99,8 @@ enum SSHLoginFlow {
             case let .refused(reason):
                 return .refused(refusalText(reason))
             case let .confirm(token, summary):
-                guard await confirmBinding(summary, resourceName: resourceName, web: web, window: window) else {
+                guard await confirmBinding(summary, resourceName: resourceName, accessName: shownAccess(summary.access),
+                                           web: web, window: window) else {
                     return .cancelled
                 }
                 do { try await offMain { Result { try logins.confirmBinding(token: token) } }.get() } catch {
@@ -106,7 +110,7 @@ enum SSHLoginFlow {
                 // On the first use this one screen also shows the binding,
                 // and its click confirms both: the core returns the next
                 // step, so the screen is never asked again (issue #5).
-                guard await confirmEmergency(target: target, account: account, access: access, binding: binding,
+                guard await confirmEmergency(target: target, account: account, accessName: shownAccess(access), binding: binding,
                                              resourceName: resourceName, window: window) else {
                     return .cancelled
                 }
@@ -309,26 +313,37 @@ enum SSHLoginFlow {
 
     /// One screen and one click confirm the binding and the first use on
     /// this target (decided on 2026-12-02).
-    static func confirmBinding(_ s: BindingSummary, resourceName: String, web: Bool = false, window: NSWindow?) async -> Bool {
+    static func confirmBinding(_ s: BindingSummary, resourceName: String, accessName: String, web: Bool = false,
+                               window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.messageText = LLf("Use this login for %@?", resourceName)
+        if s.emergency { alert.alertStyle = .critical }
+        alert.informativeText = bindingLines(s, accessName: accessName).joined(separator: "\n")
+        alert.addButton(withTitle: web ? LL("Use and Fill") : LL("Use and Connect"))
+        alert.addButton(withTitle: LL("Cancel"))
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+    }
+
+    /// The binding screen's text, one fact per line.
+    static func bindingLines(_ s: BindingSummary, accessName: String) -> [String] {
         let method = s.method == "key" ? LL("Key from your SSH agent") : LL("Password")
         var lines = [
             LLf("Account: %@", shown(s.account)),
             LLf("Method: %@", method),
             LLf("Uses: %@", D(s.credential)),
-            LLf("Target: %@, port %d, access entry %@", D(s.address), Int(s.port), D(s.access)),
+            targetLine(s, accessName: accessName),
             LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."),
         ]
         if s.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
-        if s.emergency {
-            alert.alertStyle = .critical
-            lines.insert(LL("Emergency access."), at: 0)
-        }
-        alert.informativeText = lines.joined(separator: "\n")
-        alert.addButton(withTitle: web ? LL("Use and Fill") : LL("Use and Connect"))
-        alert.addButton(withTitle: LL("Cancel"))
-        return Alerts.index(await Alerts.run(alert, in: window)) == 0
+        if s.emergency { lines.insert(LL("Emergency access."), at: 0) }
+        return lines
+    }
+
+    /// The target line: the port as plain digits, never grouped by the
+    /// locale ("2222", not "2,222"), and the access entry by its title,
+    /// not its id.
+    static func targetLine(_ s: BindingSummary, accessName: String) -> String {
+        LLf("Target: %@, port %@, access entry %@", D(s.address), String(s.port), accessName)
     }
 
     /// Emergency access: a person confirms every new connection, on a
@@ -337,12 +352,12 @@ enum SSHLoginFlow {
     /// default that confirms what people did not choose deliberately). On
     /// the first use the screen also shows the binding, which the same click
     /// confirms, so there is one screen instead of three (issue #5).
-    static func confirmEmergency(target: String, account: ShownText, access: String, binding: BindingSummary?,
+    static func confirmEmergency(target: String, account: ShownText, accessName: String, binding: BindingSummary?,
                                  resourceName: String, window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = LLf("Use emergency access to %@?", resourceName)
-        alert.informativeText = emergencyLines(target: target, account: account, access: access, binding: binding)
+        alert.informativeText = emergencyLines(target: target, account: account, accessName: accessName, binding: binding)
             .joined(separator: "\n")
         let use = alert.addButton(withTitle: LL("Use Emergency Access"))
         let cancel = alert.addButton(withTitle: LL("Cancel"))
@@ -354,13 +369,13 @@ enum SSHLoginFlow {
     /// The emergency screen's text, one fact per line, so VoiceOver reads
     /// each one: what the access is first, then, on the first use, exactly
     /// what is bound.
-    static func emergencyLines(target: String, account: ShownText, access: String,
+    static func emergencyLines(target: String, account: ShownText, accessName: String,
                                binding: BindingSummary?) -> [String] {
         var lines = [LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")]
         if let b = binding {
             let method = b.method == "key" ? LL("Key from your SSH agent") : LL("Password")
             lines += [
-                LLf("Target: %@, port %d, access entry %@", D(b.address), Int(b.port), D(b.access)),
+                targetLine(b, accessName: accessName),
                 LLf("Account: %@", shown(account)),
                 LLf("Method: %@", method),
                 LLf("Uses: %@", D(b.credential)),
@@ -371,7 +386,7 @@ enum SSHLoginFlow {
             lines += [
                 LLf("Target: %@", D(target)),
                 LLf("Account: %@", shown(account)),
-                LLf("Access entry: %@", D(access)),
+                LLf("Access entry: %@", accessName),
             ]
         }
         lines.append(LL("Leyline records this use on this computer. Your rules may require changing the password after use."))

@@ -59,9 +59,9 @@ import Testing
         let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 22, account: root,
                                      method: "key", credential: "key SHA256:synthetic", unverifiedTarget: false,
                                      emergency: true)
-        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, access: "break-glass",
+        let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "Break-glass",
                                                 binding: binding)
-        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, access: "break-glass",
+        let again = SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "Break-glass",
                                                 binding: nil)
         let emergency = LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")
         #expect(first.first == emergency && again.first == emergency)
@@ -71,6 +71,24 @@ import Testing
         for line in first + again {
             #expect(!line.isEmpty && !line.contains("%") && !line.contains("\n"), "\(line)")
         }
+    }
+
+    /// Issue #10: the confirmations show the port as plain digits in every
+    /// language, and the access entry by its title, never its id.
+    @Test func theConfirmationsShowThePortAndTheEntryTitle() {
+        let root = ShownText(text: "root", cut: false, suspicious: false)
+        let id = "aaaaaaaa-0000-4000-8000-000000002222"
+        let binding = BindingSummary(access: id, address: "192.0.2.21", port: 2222, account: root,
+                                     method: "password", credential: "lab / router", unverifiedTarget: false,
+                                     emergency: false)
+        let lines = SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin")
+            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: binding)
+            + SSHLoginFlow.emergencyLines(target: "192.0.2.21", account: root, accessName: "SSH as admin", binding: nil)
+        let text = lines.joined(separator: "\n")
+        #expect(SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin").contains { $0.contains("port 2222") })
+        #expect(!text.contains("2,222") && !text.contains("2 222") && !text.contains("2\u{A0}222"))
+        #expect(!text.contains(id))
+        #expect(lines.filter { $0.contains("SSH as admin") }.count == 3)
     }
 
     @Test func vaultNamesSayWhichVault() {

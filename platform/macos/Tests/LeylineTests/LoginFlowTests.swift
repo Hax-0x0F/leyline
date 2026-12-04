@@ -151,6 +151,28 @@ import Testing
         #expect(!model.password.isEnabled)
         #expect(model.password.stringValue.isEmpty)
     }
+
+    /// Issue #10: VoiceOver could choose a section header, and Connect then
+    /// cancelled without a word. Headers are disabled, and a header that is
+    /// selected anyway gives way to the next usable row.
+    @Test func pickerHeadersAreNeverTheChoice() {
+        let model = PickerModel(popup: NSPopUpButton(), user: NSTextField(), password: NSSecureTextField(),
+                                remember: NSButton(checkboxWithTitle: "", target: nil, action: nil))
+        let results = PickerResults(entries: [entry("1", user: "ops")], emergency: [entry("3", user: "breakglass")])
+        model.fill(results: results, keys: [], locked: [])
+        let headers = model.rows.indices.filter { model.rows[$0] == nil }
+        #expect(headers.count == 3)
+        for index in headers {
+            #expect(model.popup.item(at: index)?.isEnabled == false)
+            model.popup.selectItem(at: index)
+            model.choiceChanged(nil)
+            #expect(model.selected != nil)
+        }
+        // The emergency header gives way to the emergency entry below it.
+        model.popup.selectItem(at: headers[1])
+        model.choiceChanged(nil)
+        #expect(model.selected == .entry(entry("3", user: "breakglass"), emergency: true))
+    }
 }
 
 /// Log In As…, the emergency refusal, the picker's layout.

@@ -626,7 +626,8 @@ enum SSHLoginFlow {
             case .typedInTerminal? where valid(name):
                 return .typedInTerminal(user: name)
             case nil:
-                return .cancel
+                // Not a choice; never a silent cancel. The picker stays.
+                continue
             default:
                 let problem = NSAlert()
                 problem.messageText = LS("This user name cannot be used")
@@ -670,8 +671,14 @@ final class PickerModel: NSObject {
     func fill(results: PickerResults, keys: [SSHPublicKey], locked: [String]) {
         let menu = NSMenu()
         rows = []
+        // A section header is enabled by default, and with
+        // `autoenablesItems` off it stays so: VoiceOver could choose it.
+        // Disabled, it is read as a heading and cannot be chosen (HIG,
+        // Pop-up buttons; Menus: group related items).
         func header(_ title: String) {
-            menu.addItem(NSMenuItem.sectionHeader(title: title))
+            let item = NSMenuItem.sectionHeader(title: title)
+            item.isEnabled = false
+            menu.addItem(item)
             rows.append(nil)
         }
         func add(_ title: String, _ row: SSHLoginFlow.PickerRow, enabled: Bool = true) {
@@ -707,15 +714,23 @@ final class PickerModel: NSObject {
         if terminal { add(LL("Password, typed in the terminal"), .typedInTerminal) }
         menu.autoenablesItems = false
         popup.menu = menu
-        if let first = rows.firstIndex(where: { $0 != nil }), let item = menu.item(at: first), item.isEnabled {
-            popup.selectItem(at: first)
-        } else if let first = rows.indices.first(where: { rows[$0] != nil && menu.item(at: $0)?.isEnabled == true }) {
-            popup.selectItem(at: first)
-        }
+        if let first = usableRow(near: 0) { popup.selectItem(at: first) }
         choiceChanged(nil)
     }
 
+    /// The first usable row at or after `index`, else before it.
+    func usableRow(near index: Int) -> Int? {
+        let usable = { (i: Int) in self.rows[i] != nil && self.popup.menu?.item(at: i)?.isEnabled == true }
+        return rows.indices.first { $0 >= index && usable($0) } ?? rows.indices.last { $0 < index && usable($0) }
+    }
+
     @objc func choiceChanged(_ sender: Any?) {
+        // A header or a disabled row is never the choice: the next usable
+        // row is, so Connect always has one.
+        if selected == nil || popup.selectedItem?.isEnabled == false,
+           let usable = usableRow(near: max(popup.indexOfSelectedItem, 0)) {
+            popup.selectItem(at: usable)
+        }
         let row = selected
         // A vault entry is used with its own user name only (decided on
         // 2026-12-02); manual entry is for another name.

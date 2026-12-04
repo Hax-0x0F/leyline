@@ -247,6 +247,31 @@ import Testing
     }
 }
 
+/// Issue #10: Homebrew's bw is offered only when its file is there.
+@MainActor
+@Suite struct BwSuggestionTests {
+    @Test func offeredWhenTheFileIsThere() {
+        let model = SettingsModel()
+        model.bwPath = ""
+        model.isExecutable = { $0 == VaultSettingsRules.suggestedBwProgram }
+        #expect(model.suggestsHomebrewBw)
+    }
+
+    @Test func notOfferedWhenTheFileIsMissing() {
+        let model = SettingsModel()
+        model.bwPath = ""
+        model.isExecutable = { _ in false }
+        #expect(!model.suggestsHomebrewBw)
+    }
+
+    @Test func notOfferedWhenAlreadySet() {
+        let model = SettingsModel()
+        model.bwPath = VaultSettingsRules.suggestedBwProgram
+        model.isExecutable = { _ in true }
+        #expect(!model.suggestsHomebrewBw)
+    }
+}
+
 /// Issue #10: VoiceOver reads each row's buttons with the row they act on,
 /// and each row is a group named after it.
 @Suite struct SettingsLabelsTests {

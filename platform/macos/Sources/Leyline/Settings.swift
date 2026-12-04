@@ -198,6 +198,17 @@ final class SettingsModel {
     var bwPath = LocalDefaults.store.string(forKey: LoginsHub.bwProgramKey) ?? ""
     var program: Program = .unset
 
+    /// Whether a file is there that can be run. It only asks the file
+    /// system; no process is started to decide it. Tests replace it.
+    var isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+
+    /// Homebrew's bw is offered only when it is not the path already set
+    /// and the file is there. The full check stays in `commitProgram`.
+    var suggestsHomebrewBw: Bool {
+        let suggested = VaultSettingsRules.suggestedBwProgram
+        return bwPath != suggested && isExecutable(suggested)
+    }
+
     // Quick unlock (ADR 0004, decided on 2026-12-03).
     var quickSupport: QuickUnlock.Support = .noTouchID
     var quickNotice: String?
@@ -528,7 +539,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            if model.bwPath != VaultSettingsRules.suggestedBwProgram {
+            if model.suggestsHomebrewBw {
                 Button(LTf("Use %@ (Homebrew)", VaultSettingsRules.suggestedBwProgram)) {
                     model.bwPath = VaultSettingsRules.suggestedBwProgram
                     Task { await model.commitProgram() }

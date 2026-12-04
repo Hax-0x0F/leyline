@@ -429,6 +429,22 @@
         }
       }
     },
+    "Change the separate login on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the separate login on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień logowanie odrębne na %@"
+          }
+        }
+      }
+    },
     "Change…": {
       "localizations": {
         "en": {
@@ -1277,6 +1293,38 @@
         }
       }
     },
+    "Remove %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń: %@"
+          }
+        }
+      }
+    },
+    "Remove the separate login on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the separate login on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń logowanie odrębne na %@"
+          }
+        }
+      }
+    },
     "Remove the setup of %@?": {
       "localizations": {
         "en": {
@@ -1517,6 +1565,38 @@
         }
       }
     },
+    "Separate Login for a Resource: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate Login for a Resource: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie odrębne dla zasobu: %@"
+          }
+        }
+      }
+    },
+    "Separate login on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate login on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie odrębne na %@"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "en": {
@@ -1705,6 +1785,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ustawienia…"
+          }
+        }
+      }
+    },
+    "Slot %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce logowania %@"
           }
         }
       }

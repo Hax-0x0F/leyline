@@ -656,6 +656,22 @@ struct QuickUnlockRow: View {
     }
 }
 
+/// VoiceOver labels for the rows of Settings: each button names its row,
+/// and each row is a group named after its vault, slot or resource, so
+/// "Remove…" is never read without saying what it removes (HIG,
+/// Accessibility: VoiceOver; describe what a control does in its context).
+enum SettingsLabels {
+    static func remove(_ name: String) -> String { LTf("Remove %@", name) }
+    static func setUp(_ name: String) -> String { LTf("Set Up %@", name) }
+    static func change(_ name: String) -> String { LTf("Change %@", name) }
+    static func edit(_ name: String, setUp: Bool) -> String { setUp ? change(name) : self.setUp(name) }
+    static func slot(_ name: String) -> String { LTf("Slot %@", name) }
+    static func separateLoginMenu(_ slot: String) -> String { LTf("Separate Login for a Resource: %@", slot) }
+    static func separateLogin(_ resource: String) -> String { LTf("Separate login on %@", resource) }
+    static func removeSeparateLogin(_ resource: String) -> String { LTf("Remove the separate login on %@", resource) }
+    static func changeSeparateLogin(_ resource: String) -> String { LTf("Change the separate login on %@", resource) }
+}
+
 /// One vault: what it is, where it is on this computer, and its state.
 struct VaultRow: View {
     let row: VaultSetting
@@ -663,9 +679,10 @@ struct VaultRow: View {
 
     var body: some View {
         let status = VaultSettingsRules.status(row)
+        let name = SSHLoginFlow.vaultName(row.vault)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(SSHLoginFlow.vaultName(row.vault)).fontWeight(.medium)
+                Text(name).fontWeight(.medium)
                 Spacer()
                 Label(VaultSettingsText.status(status), systemImage: VaultSettingsText.symbol(status))
                     .foregroundStyle(status == .notSetUp ? .orange : .secondary)
@@ -683,14 +700,17 @@ struct VaultRow: View {
                 Spacer()
                 if VaultSettingsRules.canRemove(row) {
                     Button(LT("Remove…")) { model.removing = row }
+                        .accessibilityLabel(SettingsLabels.remove(name))
                         .accessibilityIdentifier("settings.vault.\(row.vault).remove")
                 }
                 Button(row.mapping == nil ? LT("Set Up…") : LT("Change…")) { model.edit(row) }
+                    .accessibilityLabel(SettingsLabels.edit(name, setUp: row.mapping != nil))
                     .accessibilityIdentifier("settings.vault.\(row.vault).edit")
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
         .accessibilityIdentifier("settings.vault.\(row.vault)")
     }
 }

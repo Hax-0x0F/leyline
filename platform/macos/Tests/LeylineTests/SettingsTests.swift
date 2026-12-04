@@ -246,3 +246,24 @@ import Testing
         #expect(preferred.wrappedValue == nil)
     }
 }
+
+/// Issue #10: VoiceOver reads each row's buttons with the row they act on,
+/// and each row is a group named after it.
+@Suite struct SettingsLabelsTests {
+    @Test func everyRowLabelNamesItsRow() {
+        let name = "KeePassXC (lab)"
+        let labels = [
+            SettingsLabels.remove(name), SettingsLabels.setUp(name), SettingsLabels.change(name),
+            SettingsLabels.edit(name, setUp: true), SettingsLabels.edit(name, setUp: false),
+            SettingsLabels.slot(name), SettingsLabels.separateLoginMenu(name), SettingsLabels.separateLogin(name),
+            SettingsLabels.removeSeparateLogin(name), SettingsLabels.changeSeparateLogin(name),
+        ]
+        for label in labels {
+            #expect(label.contains(name) && !label.contains("%"), "\(label)")
+        }
+        #expect(SettingsLabels.edit(name, setUp: true) == SettingsLabels.change(name))
+        #expect(SettingsLabels.edit(name, setUp: false) == SettingsLabels.setUp(name))
+        #expect(Set(labels).count == labels.count - 2)
+        #expect(SettingsLabels.remove(name) != SettingsLabels.remove("Vaultwarden"))
+    }
+}

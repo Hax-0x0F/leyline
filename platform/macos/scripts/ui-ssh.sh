@@ -702,6 +702,9 @@ app_pid >/dev/null || fail "the app ended when Cancel closed the slot's sheet"
 "$ui" settings-slots-state | grep -q '\[admin status=setUp workspace=true login=user="alice" methods=key preferred=key' ||
   fail "Settings do not show the slot set up"
 "$ui" snapshot settings-slot-set >/dev/null
+# VoiceOver reads the row's buttons with the slot's name (issue #10).
+"$ui" ax tree 30 | grep "id=settings.slot.admin.edit" | grep -q 'label=".*admin' ||
+  fail "the slot's Change button does not name the slot for VoiceOver"
 # The sheet's own Save, with the login as it is: saved, closed, and the app
 # keeps running.
 n=$(lines)

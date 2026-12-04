@@ -398,9 +398,10 @@ struct SlotRow: View {
 
     var body: some View {
         let status = SlotSettingsRules.status(row)
+        let name = D(row.name)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(D(row.name)).fontWeight(.medium)
+                Text(name).fontWeight(.medium)
                 Spacer()
                 Label(SlotSettingsText.status(status), systemImage: SlotSettingsText.symbol(status))
                     .foregroundStyle(status == .setUp ? .secondary : Color.orange)
@@ -430,18 +431,22 @@ struct SlotRow: View {
                     }
                     .fixedSize()
                     .disabled(SlotSettingsRules.withoutSeparateLogin(row).isEmpty)
+                    .accessibilityLabel(SettingsLabels.separateLoginMenu(name))
                     .accessibilityIdentifier("settings.slot.\(row.name).separate")
                 }
                 if SlotSettingsRules.canRemove(row) {
                     Button(LT("Remove…")) { model.slotRemoving = row }
+                        .accessibilityLabel(SettingsLabels.remove(name))
                         .accessibilityIdentifier("settings.slot.\(row.name).remove")
                 }
                 Button(row.login == nil ? LT("Set Up…") : LT("Change…")) { Task { await model.editSlot(row.name) } }
+                    .accessibilityLabel(SettingsLabels.edit(name, setUp: row.login != nil))
                     .accessibilityIdentifier("settings.slot.\(row.name).edit")
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(SettingsLabels.slot(name))
         .accessibilityIdentifier("settings.slot.\(row.name)")
     }
 }
@@ -453,21 +458,25 @@ struct SeparateLoginRow: View {
     let model: SettingsModel
 
     var body: some View {
+        let resource = D(own.resource?.name.text ?? own.resourceId)
         VStack(alignment: .leading, spacing: 2) {
-            Text(LTf("On %@:", D(own.resource?.name.text ?? own.resourceId))).font(.callout)
+            Text(LTf("On %@:", resource)).font(.callout)
             ForEach(SlotSettingsText.details(own.login), id: \.self) { line in
                 Text(line).font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
             }
             HStack {
                 Spacer()
                 Button(LT("Remove…")) { model.separateLoginRemoving = (slot, own) }
-                if let resource = own.resource {
-                    Button(LT("Change…")) { Task { await model.editSlot(slot, resource: resource) } }
+                    .accessibilityLabel(SettingsLabels.removeSeparateLogin(resource))
+                if let target = own.resource {
+                    Button(LT("Change…")) { Task { await model.editSlot(slot, resource: target) } }
+                        .accessibilityLabel(SettingsLabels.changeSeparateLogin(resource))
                 }
             }
         }
         .padding(.leading, 12)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(SettingsLabels.separateLogin(resource))
     }
 }
 

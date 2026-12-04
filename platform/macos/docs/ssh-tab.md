@@ -263,7 +263,9 @@ by `swift test` only: the picker's section headers can no longer be chosen
 (`pickerHeadersAreNeverTheChoice`), and the binding and emergency screens
 show the port as plain digits and the access entry by its title
 (`theConfirmationsShowThePortAndTheEntryTitle`). VoiceOver in the picker's
-pop-up and both screens in a GUI session are still to check.
+pop-up and both screens in a GUI session are still to check. The Settings
+rows' VoiceOver labels (`SettingsLabelsTests`) have a check in `ui-ssh.sh`
+step 15 that has not run yet.
 Manual terminal checks (input method candidates, dead keys, VoiceOver
 reading, two displays, `fs_usage` for files the library touches), the access
 menu with several entries driven by the UI loop (NSMenu tracking), closing a

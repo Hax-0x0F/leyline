@@ -14,8 +14,9 @@ $EDITOR platform/macos/local.env
 
 An environment variable of the same name wins over the file, and
 `LEYLINE_SIGN_IDENTITY=-` gives an ad hoc signature for one build. The file
-is read as data, not run, and only its three keys are accepted
-(`LEYLINE_PROVISIONING_PROFILE` is [below](#quick-unlock-and-the-provisioning-profile)). `run.sh`
+is read as data, not run, and only its four keys are accepted
+(`LEYLINE_PROVISIONING_PROFILE` is [below](#quick-unlock-and-the-provisioning-profile),
+`LEYLINE_RELEASE_SIGN_IDENTITY` [further down](#builds-for-other-people)). `run.sh`
 stops with a message when the identity is not listed (or is listed twice:
 use its hash) or the bundle id is not a reverse-DNS name. It prints only the
 kind of identity and the first characters of its hash.
@@ -27,11 +28,12 @@ needs no network. A release build also fails if it contains the Debug
 automation. Without a provisioning profile the app has no entitlements; `run.sh` says
 why next to the signing step.
 
-`scripts/release.sh package` is the signing step of a release. It needs a
-Developer ID Application identity. Without one it stops before the build with
-exit code 3. With one it builds and signs with a timestamp, then stops with
-exit code 3 again: notarisation is not wired yet, so the build is not for
-distribution.
+`scripts/release.sh package` is the signing step of a release with Developer
+ID. It needs a Developer ID Application identity. Without one it stops before
+the build with exit code 3. With one it builds and signs with a timestamp,
+then stops with exit code 3 again: notarisation is not wired yet, so the
+build is not for distribution. The release for other people today is
+`package --unnotarized`, [below](#builds-for-other-people).
 
 ## What changes when you start signing
 
@@ -90,3 +92,79 @@ The app checks its own application identifier at start. Without it,
 behind Touch ID, and unlocking takes the password. A profile expires after
 a year; macOS then refuses to open the app until `run.sh` signs it with a
 new one.
+
+## Builds for other people
+
+Until the project has a Developer ID ([ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#proposal-macos-distribution-before-developer-id),
+proposed), a release is signed with a stable self-signed certificate of the
+maintainer, has no provisioning profile and is not notarized. The person who
+downloads it removes the quarantine themselves. Quick unlock is off in it,
+and [the finding](../../../docs/findings/macos-distribution.md) says why.
+
+### Make the certificate once
+
+Leyline's scripts never create a certificate or touch a keychain beyond
+`security find-identity`. You do it, on the Mac that makes releases, and you
+keep it: a new certificate is a new identity to every Mac that trusted the
+old one, so the Keychain asks again.
+
+1. Open **Keychain Access**, then **Keychain Access › Certificate Assistant ›
+   Create a Certificate…**.
+2. Name it, for example `Leyline Release`. Choose **Self Signed Root** as the
+   identity type and **Code Signing** as the certificate type. Create it in
+   the **login** keychain. Pick a long validity, such as 10 years.
+3. Open the certificate (double-click), expand **Trust** and set **Code
+   Signing** to **Always Trust**. Without it `security find-identity -v`
+   does not list the certificate, and the scripts refuse it.
+4. Check: `security find-identity -v -p codesigning` lists it with its name
+   and a 40-character hash.
+5. Back it up: export the certificate with its private key as a `.p12` file
+   with a strong password, and keep it somewhere safe and off this
+   repository. If the key is lost, the next release has a new identity.
+
+`security create-keychain` and `security import` can do the same from a
+script. Use them only if you know why you want to.
+
+### Name it and build
+
+Add the name, or the 40-character hash when two certificates share a name,
+to `platform/macos/local.env`:
+
+```sh
+LEYLINE_RELEASE_SIGN_IDENTITY="Leyline Release"
+```
+
+Then, on `main`, with the working tree clean and HEAD on the commit that
+`scripts/release.sh finish` tagged:
+
+```sh
+scripts/release.sh package --unnotarized
+```
+
+It builds the release app with `run.sh` and that identity, with
+`LEYLINE_PROVISIONING_PROFILE=-` so that no profile from `local.env` is
+embedded, and stops if the app carries a profile or entitlements or lacks
+Hardened Runtime. It checks the signature with `codesign --verify --deep
+--strict`, and records `spctl --assess`, which is expected to reject the app.
+Then it writes into `dist/`, which Git ignores:
+
+| File | Content |
+|---|---|
+| `Leyline-<version>-macos.zip` | the app, made by `ditto -c -k --keepParent` |
+| `Leyline-<version>-macos.zip.sha256` | its SHA-256, in the form `shasum -a 256 -c` reads |
+| `Leyline-<version>-macos-release-notes.md` | a draft from [the template](../../../scripts/release-notes-unnotarized.tmpl): the check of the SHA-256 and the quarantine steps. Add the changelog section, then edit |
+| `Leyline-<version>-macos-spctl.txt` | the verdict of `spctl` |
+
+Without `LEYLINE_RELEASE_SIGN_IDENTITY` it stops before the build with exit
+code 3, and so it does when the certificate is not listed as valid. The app's
+bundle id is `LEYLINE_BUNDLE_ID`, so set the id you mean to ship.
+
+`package --unnotarized --dry-run` signs ad hoc, runs on any branch, and
+names its files `...-dry-run`. It tests the script, not a release. Never
+upload its files.
+
+You publish the zip yourself, for example `gh release upload`. `release.sh
+publish` does not attach it.
+
+When you have a Developer ID, [ADR 0007](../../../docs/adr/0007-platforms-and-packaging.md#proposal-macos-distribution-before-developer-id)
+lists what changes.

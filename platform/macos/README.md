@@ -44,12 +44,13 @@ the computer that built it, as `com.example.leyline` (Debug:
 
 ## Signing
 
-Four values, each named in one place:
+Five values, each named in one place:
 
 | Value | Where |
 |---|---|
 | Application ID | `LEYLINE_BUNDLE_ID`, read by [scripts/signing.sh](scripts/signing.sh); default `com.example.leyline`; Debug adds `.debug` |
 | Signing identity | `LEYLINE_SIGN_IDENTITY`, read by the same script; default ad hoc |
+| Release identity | `LEYLINE_RELEASE_SIGN_IDENTITY`, read by the same script and used only by `scripts/release.sh package --unnotarized` ([Builds for other people](docs/signing.md#builds-for-other-people)) |
 | Provisioning profile | `LEYLINE_PROVISIONING_PROFILE`, read by the same script; optional, for quick unlock ([Signing](docs/signing.md#quick-unlock-and-the-provisioning-profile)) |
 | Version | `VERSION`, `core/Cargo.toml` and `run.sh` (`Info.plist`); `scripts/release.sh` writes them |
 

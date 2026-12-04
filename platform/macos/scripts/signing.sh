@@ -9,20 +9,28 @@
 #   2. platform/macos/local.env, which Git ignores (see local.env.example)
 #   3. the default: an ad hoc signature, com.example.leyline and no profile
 # LEYLINE_SIGN_IDENTITY=- asks for the ad hoc signature even when local.env
-# names an identity.
+# names an identity. LEYLINE_PROVISIONING_PROFILE=- asks for no profile even
+# when local.env names one: scripts/release.sh package --unnotarized sets it,
+# so a distributed build never carries a development profile.
+#
+# A fourth key, LEYLINE_RELEASE_SIGN_IDENTITY, is the identity of builds for
+# other people (docs/signing.md#builds-for-other-people). Only
+# scripts/release.sh reads it, through release_identity.
 #
 # After signing_load these are set:
 #   sign_identity   "-" (ad hoc) or the 40-character hash of a listed identity
-#   sign_kind       "adhoc", or the text before the colon in the identity's
-#                   name, for example "Apple Development"
+#   sign_kind       "adhoc", the text before the colon in the identity's
+#                   name, for example "Apple Development", or "self-signed"
+#                   for a name without a colon
 #   sign_label      a short line for messages: never the full name
 #   bundle_id       the release bundle id; the Debug one is "$bundle_id.debug"
 #   sign_profile    the provisioning profile's path, or empty
+#   release_identity  LEYLINE_RELEASE_SIGN_IDENTITY as written, or empty
 #
 # After signing_profile_entitlements (run.sh calls it for each build):
 #   sign_entitlements  an entitlements file for the app, or empty
 #
-# The file is read as data, never run: only the three keys above are accepted.
+# The file is read as data, never run: only the four keys above are accepted.
 # Nothing here reads a keychain beyond `security find-identity` and nothing
 # exports a certificate or a key.
 
@@ -46,12 +54,16 @@ signing_load() {
   # Reject keys that nothing reads: a typo would otherwise be ignored and the
   # build would be signed ad hoc without a word.
   if [ -f "$env_file" ]; then
-    bad="$(grep -v -E '^[[:space:]]*(#.*)?$|^[[:space:]]*(LEYLINE_SIGN_IDENTITY|LEYLINE_BUNDLE_ID|LEYLINE_PROVISIONING_PROFILE)[[:space:]]*=' "$env_file" | head -n 1 || true)"
-    [ -z "$bad" ] || signing_fail "$env_file: only LEYLINE_SIGN_IDENTITY, LEYLINE_BUNDLE_ID and LEYLINE_PROVISIONING_PROFILE are accepted (see local.env.example)"
+    bad="$(grep -v -E '^[[:space:]]*(#.*)?$|^[[:space:]]*(LEYLINE_SIGN_IDENTITY|LEYLINE_RELEASE_SIGN_IDENTITY|LEYLINE_BUNDLE_ID|LEYLINE_PROVISIONING_PROFILE)[[:space:]]*=' "$env_file" | head -n 1 || true)"
+    [ -z "$bad" ] || signing_fail "$env_file: only LEYLINE_SIGN_IDENTITY, LEYLINE_RELEASE_SIGN_IDENTITY, LEYLINE_BUNDLE_ID and LEYLINE_PROVISIONING_PROFILE are accepted (see local.env.example)"
   fi
 
   sign_profile="${LEYLINE_PROVISIONING_PROFILE-}"
   [ -n "$sign_profile" ] || sign_profile="$(signing_file_value "$env_file" LEYLINE_PROVISIONING_PROFILE)"
+  # "-" means no profile, whatever local.env says.
+  [ "$sign_profile" != "-" ] || sign_profile=""
+  release_identity="${LEYLINE_RELEASE_SIGN_IDENTITY-}"
+  [ -n "$release_identity" ] || release_identity="$(signing_file_value "$env_file" LEYLINE_RELEASE_SIGN_IDENTITY)"
   if [ -n "$sign_profile" ] && [ ! -f "$sign_profile" ]; then
     signing_fail "LEYLINE_PROVISIONING_PROFILE is not a file: $sign_profile"
   fi
@@ -92,7 +104,12 @@ signing_load() {
     [ "$count" -eq 1 ] || signing_fail "LEYLINE_SIGN_IDENTITY matches $count identities: use the 40-character hash of one of them"
     sign_identity="$hashes"
     name="$(printf '%s\n' "$listing" | grep -F " $sign_identity " | sed -n 's/^[^"]*"\([^"]*\)".*/\1/p' | head -n 1)"
-    sign_kind="${name%%:*}"
+    # Apple's identities are named "Kind: Name (TEAM)". A self-signed
+    # certificate has no colon, and its name stays out of messages.
+    case "$name" in
+    *:*) sign_kind="${name%%:*}" ;;
+    *) sign_kind="self-signed" ;;
+    esac
     sign_label="$sign_kind identity $(printf '%s' "$sign_identity" | cut -c1-8)"
     ;;
   esac

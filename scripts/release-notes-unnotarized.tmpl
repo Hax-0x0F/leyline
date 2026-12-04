@@ -1,0 +1,42 @@
+## Leyline @VERSION@ for macOS
+
+This build is signed but not notarized by Apple. macOS blocks it the first
+time you open it. The steps below remove that block for this app only.
+Needs macOS @MACOS@ or later.
+
+### Check the download
+
+Put `@ZIP@` and `@ZIP@.sha256` in one folder and run:
+
+    shasum -a 256 -c @ZIP@.sha256
+
+It must print `@ZIP@: OK`. If it does not, delete the file and do not open
+it. The SHA-256 of the zip is:
+
+    @SHA256@
+
+### Open it
+
+1. Unzip, and move `Leyline.app` to `/Applications`.
+2. Open it. macOS says it cannot verify the app. Close that message.
+3. Open **System Settings › Privacy & Security**, scroll to **Security**,
+   find the message about Leyline and click **Open Anyway**. Confirm with
+   your password or Touch ID.
+
+Or, in Terminal, remove the quarantine mark that the download added, then
+open the app as usual:
+
+    xattr -dr com.apple.quarantine /Applications/Leyline.app
+
+This tells macOS that you trust this app. Do it only for a zip whose
+SHA-256 matched.
+
+### What this build does not have
+
+- **Quick unlock with Touch ID is off.** It needs a provisioning profile,
+  which a build for other people does not carry. Vault passwords are typed.
+- **No automatic updates.** Download the next release the same way.
+
+### Changes
+
+(Copy this release's section of `CHANGELOG.md` here.)

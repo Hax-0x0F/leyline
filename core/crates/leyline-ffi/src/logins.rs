@@ -111,7 +111,7 @@ impl std::fmt::Display for KeychainError {
 
 impl std::error::Error for KeychainError {}
 
-struct Keychain(Arc<dyn KeychainStore>);
+pub(crate) struct Keychain(pub(crate) Arc<dyn KeychainStore>);
 
 impl LocalStateStore for Keychain {
     fn load(&self, key: &StoreKey) -> Result<Option<Vec<u8>>, StoreError> {
@@ -1362,6 +1362,33 @@ impl Plan {
 }
 
 impl Logins {
+    /// The `bw` folders this load keeps: every Vaultwarden account its
+    /// local state maps, under any alias, and the folders of its unlocked
+    /// Vaultwarden vaults. `unlock_vaultwarden` opens the default account,
+    /// and a change of a mapping locks the vault, so an unlocked vault's
+    /// folder is its default account's.
+    pub(crate) fn kept_bw_folders(&self) -> (BTreeSet<String>, BTreeSet<String>) {
+        let unlocked_ids = self.vaults.unlocked();
+        let state = self.lock();
+        let local = &state.opened.local;
+        let in_use = local
+            .vaultwarden
+            .values()
+            .map(VaultwardenAccount::bw_folder)
+            .collect();
+        let default_folder = local
+            .default_vaultwarden
+            .as_ref()
+            .and_then(|alias| local.vaultwarden.get(alias))
+            .map(VaultwardenAccount::bw_folder);
+        let unlocked = unlocked_ids
+            .iter()
+            .filter(|id| matches!(id, VaultId::Vaultwarden(_)))
+            .filter_map(|_| default_folder.clone())
+            .collect();
+        (in_use, unlocked)
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         // A poisoned lock still holds consistent state: every change is a
         // single insert or remove.

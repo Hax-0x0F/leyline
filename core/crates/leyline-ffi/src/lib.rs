@@ -14,6 +14,7 @@
 //! Files identify objects in this API: an id can be missing or shared by two
 //! files in a broken workspace, but a path is unique.
 
+pub mod bw_folders;
 mod convert;
 pub mod links;
 pub mod logins;

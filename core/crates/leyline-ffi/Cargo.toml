@@ -37,6 +37,10 @@ leyline-vault-protocol = { path = "../leyline-vault-protocol" }
 # for the settings' Homebrew suggestion (`check_bw_program`). The same rule
 # as the vault helper's; it holds no secret.
 leyline-program-check = { path = "../leyline-program-check" }
+# Only the `bw` folders that no mapped account uses, for the settings:
+# without `reading`, so the app links no vault reader and no way to run
+# `bw` (ADR 0004).
+leyline-vault = { path = "../leyline-vault", default-features = false }
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
 
 [lints]

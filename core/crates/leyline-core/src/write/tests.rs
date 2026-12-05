@@ -449,3 +449,48 @@ fn new_names() {
     assert_eq!(clean_name("CON"), "CON note");
     assert_eq!(clean_name("aux.txt"), "aux.txt note");
 }
+
+#[test]
+fn a_move_never_replaces_a_file_with_or_without_flags() {
+    both_ways(|| {
+        let (dir, folder, workspace) = setup();
+        let version = Version::of(OLD.as_bytes());
+        let limits = Limits::default();
+        fs::write(dir.path().join("spaces/lab/notes/b.md"), "other\n").expect("write");
+        let taken =
+            workspace.move_note_file(&folder, NOTE, "spaces/lab/notes/b.md", version, &limits);
+        assert!(matches!(
+            taken,
+            Err(WriteError::Conflict(c)) if c.kind == ConflictKind::Exists
+        ));
+        assert_eq!(names(dir.path()), vec!["a.md", "b.md"]);
+        workspace
+            .move_note_file(&folder, NOTE, "spaces/lab/notes/sub/c.md", version, &limits)
+            .expect("moved");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("spaces/lab/notes/sub/c.md")).expect("read"),
+            OLD
+        );
+        assert_eq!(names(dir.path()), vec!["b.md", "sub"]);
+    });
+}
+
+#[test]
+fn a_move_refuses_a_protected_note_and_a_similar_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, folder, workspace) = setup();
+    let version = Version::of(OLD.as_bytes());
+    let limits = Limits::default();
+    // Only the case differs: some systems would see the same file.
+    assert!(matches!(
+        workspace.move_note_file(&folder, NOTE, "spaces/lab/notes/A.md", version, &limits),
+        Err(WriteError::Conflict(c)) if c.kind == ConflictKind::SimilarName
+    ));
+    let path = dir.path().join(NOTE);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).expect("chmod");
+    assert!(matches!(
+        workspace.move_note_file(&folder, NOTE, "spaces/lab/notes/d.md", version, &limits),
+        Err(WriteError::Unsafe(super::Unsafe::ReadOnlyFile))
+    ));
+    assert_eq!(names(dir.path()), vec!["a.md"]);
+}

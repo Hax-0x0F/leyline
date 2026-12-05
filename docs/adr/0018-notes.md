@@ -54,6 +54,8 @@ As built: a note counts as moved to the Trash only if the file that was checked 
 Not built yet. A workspace stays readable, with working links, in an ordinary
 Markdown editor and in a Git server's file view.
 
+As built on 2026-12-05 in the core ([core: Links in notes](../../core/docs/note-links.md#links-in-notes)); the shells do not use it yet. A link to an access entry names the entry's `id`, which the schema makes a slug such as `ssh`, not a UUID. The rename that git recorded is not suggested yet, because finding it needs git's objects.
+
 - **Links to objects with an `id`** (resources, procedures, spaces, locations, events) are relative Markdown links to the object's file, with the id in the fragment (example below). An editor or a Git server follows the path and ignores the fragment. Leyline opens the object by its id, so the link still works in Leyline after the file is renamed. Leyline then shows that the path is out of date and offers to fix it.
 - **A link to one access entry** adds its id: `#id=<resource uuid>&access=<access uuid>`. If the entry is gone, Leyline opens the resource.
 - **Links between notes** are relative paths, with spaces written as `%20` (example below). Notes have no id. When a person renames or moves a note in Leyline, Leyline lists the notes that link to it and, after a confirmation, fixes those links in the same save. After a rename outside Leyline, Leyline shows the links that no longer lead to a file and offers a fix: a note with the same file name, or the rename that git recorded. Nothing is rewritten without a confirmation.

@@ -7,7 +7,8 @@ The core's own API stays free of UniFFI
 UniFFI is in [DEPENDENCIES.md](../../DEPENDENCIES.md#uniffi).
 
 It copies what the shell shows into plain data types (`src/types.rs`). The
-only thing it writes in a workspace is a note, through the core's
+only thing it writes in a workspace is a note, which it can also rename or
+move, through the core's
 [write API](../../docs/writing-notes.md#writing-notes), and outside it the drafts of
 notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in
@@ -37,6 +38,12 @@ password, which only the shell can put into a page (`fill_web`).
 | `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
 | `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
 | `suggest_note_path(folder, title)` | a free path for a new note in `spaces/<space>/notes` or a folder below it |
+| `note_links(note)`, `links_in_text(note, text)` | the links of a saved note, or of unsaved text, resolved: where each is in UTF-8 bytes and UTF-16 units, what it names and what it leads to ([core: Links in notes](../../docs/note-links.md#links-in-notes)) |
+| `links_to_fix()` | every link in the notes that is broken, or whose path to an object is out of date |
+| `link_to_object(from, id, access)`, `note_link_destination(from, to)`, `markdown_link(text, destination)` | the text of a new link |
+| `propose_stale_fixes(note)`, `propose_link_fix(note, destination_start, to)` | a `LinkEdit` that fixes out-of-date paths, or points a broken link at a suggested note; writes nothing |
+| `propose_note_move(from, to)` | a `NoteMoveProposal`: the notes that link to the note, with those links fixed, and the note's own links fixed for its new folder; writes nothing |
+| `save_link_edits(edits, accept_suspected_secrets)`, `move_note(proposal, accept_suspected_secrets)` | after the person confirms: saves the edits, or moves the note and then saves them, each as an ordinary note save. Returns `LinksSaved`: the notes saved, those that failed, and the workspace read again |
 | `ssh_target(file, access_id)` | what the shell needs to open an SSH access entry (`SshTargetOutcome`): host, port and suggested login after inheritance, or why version 1 refuses it (`SshRefusal`, such as a route) |
 | `ssh_user_is_valid(user)` | whether a user name that a person typed can be given to the OpenSSH client |
 
@@ -103,7 +110,9 @@ documents, saving and the workspace read again, new notes, conflicts,
 suspected secrets, read-only workspaces, a git working tree and a folder
 renamed while it is open; moving a note to the Trash, a merge in progress, a
 change before the move that is put back, conflict markers and conflict
-copies, and drafts outside the workspace.
+copies, and drafts outside the workspace. `tests/links.rs` resolves links with
+UTF-8 and UTF-16 positions, writes new ones, and saves the fixes for a renamed
+resource, a broken link and a moved note, with suspected secrets.
 
 ## Logins
 

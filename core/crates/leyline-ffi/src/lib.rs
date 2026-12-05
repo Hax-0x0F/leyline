@@ -15,6 +15,7 @@
 //! files in a broken workspace, but a path is unique.
 
 mod convert;
+pub mod links;
 pub mod logins;
 mod notes;
 pub mod ssh;

@@ -19,7 +19,7 @@ Each term has one entry, on the page for its area:
 
 - [Data](glossary/data.md): workspace, space, location, network, route, resource, access entry, logins, vaults and connectors.
 - [Main window](glossary/main-window.md): sidebar, tab group, right panel, command palette, reading layout and Leyline help.
-- [Working on connections](glossary/working-on-connections.md): sessions, tabs, host keys, notes, procedures, conflicts and drafts.
+- [Working on connections](glossary/working-on-connections.md): sessions, tabs, host keys, notes and their links, procedures, conflicts and drafts.
 - [Claude](glossary/claude.md): thread, scope, grant, plans, approval and delegated work.
 - [Outside Leyline](glossary/outside-leyline.md): task trackers, publishing, and the terms the interface does not name.
 

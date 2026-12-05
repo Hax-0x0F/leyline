@@ -5,7 +5,9 @@ This first slice reads a workspace folder or a `.leyline` file, checks it agains
 [schema v0](../schema/v0/leyline.schema.json) and the rules in the
 [data model](../docs/data-model.md), searches it, and resolves the values that
 access entries inherit. **The only thing it writes in a workspace is a note
-in a workspace folder** ([Writing notes](docs/writing-notes.md#writing-notes)); outside workspaces
+in a workspace folder**, which it can also rename or move with the links to it
+fixed after a confirmation ([Writing notes](docs/writing-notes.md#writing-notes),
+[Links in notes](docs/note-links.md#links-in-notes)); outside workspaces
 it writes only the drafts of notes, in a folder that the shell chooses
 ([Drafts](docs/writing-notes.md#drafts)).
 
@@ -127,6 +129,7 @@ read (`Code::refuses_archive`).
 |---|---|
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
+| [Links in notes](docs/note-links.md) | finding, resolving and writing links in notes; proposals that fix them; renaming or moving a note |
 | [Bindings](docs/bindings.md) | what a binding holds and when it stops being valid |
 | [Local state](docs/local-state.md) | vault mappings and personal login slots kept on this computer |
 | [Logins](docs/logins.md) | choosing a login, vault helpers, handing a password to OpenSSH, emergency memory, secrets in memory |

@@ -2,7 +2,8 @@
 //!
 //! This crate has no UI code and starts no programs. It reads files through
 //! a [`Source`], which a platform can replace. The only thing it writes is a
-//! note in a workspace folder ([`Workspace::save_note`]). A
+//! note in a workspace folder ([`Workspace::save_note`]), which it can also
+//! rename or move ([`Workspace::move_note`]). A
 //! workspace is a folder ([`FolderSource`]) or a `.leyline` file
 //! ([`ArchiveSource`]), which is read in memory and never extracted.
 //!
@@ -29,6 +30,7 @@ mod emergency;
 mod git;
 mod layout;
 mod limits;
+mod links;
 mod local;
 mod logins;
 mod mapping;
@@ -62,6 +64,11 @@ pub use emergency::{EmergencyMemory, EmergencyUse, Observed, OpenError, Opened, 
 pub use git::{GitOperation, conflict_markers};
 pub use layout::Expected;
 pub use limits::Limits;
+pub use links::{
+    Broken, EditsSaved, LinkChange, LinkEdit, LinkForm, LinkSaveError, LinkState, LinkTarget,
+    MAX_LINKS, MAX_SUGGESTIONS, NoteLink, NoteMove, NoteSecrets, ResolvedLink, markdown_link,
+    note_link, note_links, object_link,
+};
 pub use local::{
     AccessKey, EmergencyAccount, EmergencyRecord, KdbxDatabase, KeySlot, LOCAL_STATE_FORMAT,
     Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore, LoginSlot, MAX_LOCAL_STATE,

@@ -406,7 +406,7 @@ pub(crate) fn refusal(reason: &core::NotWritable) -> WriteRefusal {
     }
 }
 
-fn secret_kind(kind: core::SecretKind) -> SecretKind {
+pub(crate) fn secret_kind(kind: core::SecretKind) -> SecretKind {
     match kind {
         core::SecretKind::PrivateKey => SecretKind::PrivateKey,
         core::SecretKind::Assignment => SecretKind::Assignment,

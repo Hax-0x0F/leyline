@@ -130,6 +130,27 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a private note, a saved file or a [task draft](outside-leyline.md#task-draft).
 - **ADR:** [0018](../adr/0018-notes.md#decided-on-2026-12-02)
 
+### Note link
+
+- **PL:** undecided. Candidates: *Odnośnik*, the usual word in Polish text; *Link w notatce*, which keeps it apart from a resource's links. The PL interface shows the EN term until one is chosen.
+- **Is:** a relative Markdown link in a [note](#note) to an object's file with its id (`#id=…`), or to another note by its path. A click opens a tab and never connects.
+- **Is not:** a resource's `links` field, which records a relation to a resource in another space, or a web link.
+- **ADR:** [0018](../adr/0018-notes.md#decided-on-2026-12-04-links)
+
+### Out-of-date path
+
+- **PL:** undecided. Candidates: *Nieaktualna ścieżka*; *Stara ścieżka*. The PL interface shows the EN term until one is chosen.
+- **Is:** the path of a [note link](#note-link) to an object whose file was renamed or moved. The link still opens the object by its id, and Leyline offers to fix the path.
+- **Is not:** a [broken link](#broken-link).
+- **ADR:** [0018](../adr/0018-notes.md#decided-on-2026-12-04-links)
+
+### Broken link
+
+- **PL:** undecided. Candidates: *Zerwany odnośnik*; *Niedziałający link*. The PL interface shows the EN term until one is chosen.
+- **Is:** a [note link](#note-link) that leads nowhere in the workspace: no object with its id, no note at its path, or a path outside the workspace. Leyline suggests notes with the same file name, and fixes it only after a confirmation.
+- **Is not:** an [out-of-date path](#out-of-date-path), which still opens its object.
+- **ADR:** [0018](../adr/0018-notes.md#decided-on-2026-12-04-links)
+
 ### Check for secrets
 
 - **PL:** Sprawdzenie sekretów (in use)

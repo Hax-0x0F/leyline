@@ -247,7 +247,7 @@ pub struct Conflict {
 }
 
 impl Conflict {
-    fn new(kind: ConflictKind, current: Option<Version>) -> Conflict {
+    pub(crate) fn new(kind: ConflictKind, current: Option<Version>) -> Conflict {
         Conflict {
             kind,
             current,
@@ -462,7 +462,7 @@ fn to_crlf(text: &str) -> String {
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
 /// A note's place, checked against the layout.
-struct NotePath<'a> {
+pub(crate) struct NotePath<'a> {
     /// `spaces/<space>`.
     space: [&'a str; 2],
     /// Folders below `spaces/<space>/`, starting with `notes`.
@@ -611,7 +611,7 @@ impl Workspace {
 
     /// Checks `path` against the layout, exactly as reading decides what a
     /// file is. A new note's folders and name follow stricter rules.
-    fn note_path<'a>(
+    pub(crate) fn note_path<'a>(
         &self,
         path: &'a str,
         limits: &Limits,
@@ -1496,6 +1496,7 @@ fn delete_in(
     Err(WriteError::Conflict(conflict))
 }
 
+mod moving;
 mod trash;
 pub use trash::TrashCheck;
 

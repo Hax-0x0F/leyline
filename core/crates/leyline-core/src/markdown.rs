@@ -76,7 +76,7 @@ fn indent(line: &str) -> usize {
 
 /// An opening or closing code fence: its character and length, and the text
 /// after it.
-fn code_fence(line: &str) -> Option<(char, usize, &str)> {
+pub(crate) fn code_fence(line: &str) -> Option<(char, usize, &str)> {
     if indent(line) > 3 {
         return None;
     }

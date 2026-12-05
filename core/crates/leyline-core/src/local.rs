@@ -813,6 +813,31 @@ pub fn load_local_state(store: &dyn LocalStateStore, place: &WorkspacePlace) -> 
     }
 }
 
+/// The Vaultwarden accounts that the state saved for `location` maps,
+/// under any alias, so their `bw` folders are kept (ADR 0004). The state
+/// is read as it is stored, whatever workspace it names, and never
+/// carried over or saved. No item maps nothing.
+///
+/// # Errors
+///
+/// If the item cannot be read, or is damaged or newer: then which accounts
+/// it maps is unknown, and callers keep every `bw` folder.
+pub fn stored_vaultwarden_accounts(
+    store: &dyn LocalStateStore,
+    location: &str,
+) -> Result<Vec<VaultwardenAccount>, LocalStateError> {
+    match store
+        .load(&StoreKey::for_location(location))
+        .map_err(LocalStateError::Store)?
+    {
+        None => Ok(Vec::new()),
+        Some(bytes) => Ok(LocalState::decode_stored(&bytes)?
+            .vaultwarden
+            .into_values()
+            .collect()),
+    }
+}
+
 /// The state of the same workspace id at the location where it was last
 /// opened, if that is another one and still holds it.
 ///

@@ -9,7 +9,7 @@ use std::fs;
 use leyline_core::{
     KdbxDatabase, Limits, LocalState, LocalStateStore, MappingField, MappingProblem, MemoryStore,
     Next, StoreKey, VaultId, VaultMapping, VaultwardenAccount, Workspace, load_local_state,
-    named_vaults, open_for_logins, save_local_state,
+    named_vaults, open_for_logins, save_local_state, stored_vaultwarden_accounts,
 };
 use support::{World, connect, place};
 
@@ -262,6 +262,51 @@ fn a_path_is_stored_as_the_person_chose_it() {
         "the path is kept byte for byte"
     );
     assert_eq!(loaded.kdbx["own"].path.as_bytes(), chosen.as_bytes());
+}
+
+#[test]
+fn stored_vaultwarden_accounts_are_read_by_location_under_any_alias() {
+    // The `bw` folders of these accounts are kept (ADR 0004).
+    let mut local = LocalState::new(place());
+    local
+        .set_mapping(
+            &default_vw(),
+            account("https://vault.example.com", "alice@example.com"),
+        )
+        .expect("map default");
+    local
+        .set_mapping(
+            &VaultId::Vaultwarden(Some("ops".to_owned())),
+            account("https://other.example.com", "ops@example.com"),
+        )
+        .expect("map ops");
+    local
+        .set_mapping(&own(), kdbx("/synthetic/vaults/own.kdbx", None))
+        .expect("map own");
+    let mut store = MemoryStore::new();
+    save_local_state(&mut store, &local, leyline_core::StoredVersion::Absent).expect("save");
+
+    let mut emails: Vec<String> = stored_vaultwarden_accounts(&store, &place().location)
+        .expect("read")
+        .into_iter()
+        .map(|a| a.email)
+        .collect();
+    emails.sort();
+    assert_eq!(emails, ["alice@example.com", "ops@example.com"]);
+    assert_eq!(
+        stored_vaultwarden_accounts(&store, "/synthetic/workspaces/never-opened"),
+        Ok(Vec::new()),
+        "no item maps nothing"
+    );
+
+    // A damaged item: unknown, so the caller keeps every folder.
+    store
+        .save(&StoreKey::for_location("/synthetic/damaged"), b"{\"format\":")
+        .expect("save");
+    assert_eq!(
+        stored_vaultwarden_accounts(&store, "/synthetic/damaged"),
+        Err(leyline_core::LocalStateError::Damaged)
+    );
 }
 
 /// A copy of the fixture whose `srv-space` names a KDBX alias `lab` and

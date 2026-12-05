@@ -74,6 +74,7 @@ pub use local::{
     Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore, LoginSlot, MAX_LOCAL_STATE,
     MemoryStore, MethodMapping, OtherWorkspace, SeparateLogin, SlotForResource, StoreError,
     StoreKey, StoredVersion, VaultwardenAccount, load_local_state, save_local_state,
+    stored_vaultwarden_accounts,
 };
 pub use logins::{
     ApprovedPlan, AttemptResult, Caller, ConnectionId, EmergencyScreen, LoginChooser, LoginOrigin,

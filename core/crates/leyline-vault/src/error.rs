@@ -104,6 +104,7 @@ impl fmt::Display for VaultError {
 
 impl std::error::Error for VaultError {}
 
+#[cfg(feature = "reading")]
 impl From<leyline_program_check::ProgramProblem> for VaultError {
     fn from(problem: leyline_program_check::ProgramProblem) -> Self {
         match problem {

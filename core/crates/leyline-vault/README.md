@@ -8,7 +8,9 @@ references, not a workspace. A value leaves only as a `Delivery` under a
 permit ([`leyline-sealed`](../leyline-sealed/README.md)).
 
 It reads KDBX databases and Vaultwarden through `bw`. The helper process is
-`leyline-vault-helper`.
+`leyline-vault-helper`. Reading is the default feature `reading`. Without it
+the crate has only [the `bw` folders](#the-bw-folders), which the app's FFI
+uses, so the app links neither keepass-rs nor a way to run `bw`.
 
 ## KDBX
 
@@ -65,6 +67,21 @@ decided after prototype 5 (macOS 27.2.1, `bw` 2026.11.1, Vaultwarden 1.37.5):
 - **Output and time:** every command has a time limit (two minutes by default) and is stopped when it is over the limit or prints more than 16 MiB. `bw`'s own messages are thrown away, and every error is a fixed `VaultError`.
 - `sync` runs after unlocking and when asked, never in a loop; the caller decides.
 
+## The `bw` folders
+
+`bw_folders` lists the folders in Leyline's `bw` folder that the caller does
+not name as in use or as the folder of an unlocked vault, and removes one on
+a person's request. A folder of an account that is no longer mapped stays
+until then ([ADR 0004](../../../docs/adr/0004-secrets.md#vaultwarden)). The
+caller decides what is in use ([local state](../../docs/local-state.md#vault-mappings)).
+It never runs `bw` and never removes anything by itself.
+
+- **What it lists:** each account folder, named by 64 lowercase hexadecimal characters, and the earlier shared folder, whose `home`, `tmp` and `data` sit directly in Leyline's `bw` folder. It is listed and removed as one, by the name `shared`. Any other entry is not Leyline's and is left alone. Each folder comes with the size of its files and its latest change.
+- **By descriptor, no link followed:** Leyline's `bw` folder is opened with `O_NOFOLLOW` and must be a folder of this user. Every step below it is relative to a descriptor, with `O_NOFOLLOW` or `AT_SYMLINK_NOFOLLOW`.
+- **A plain tree only:** a folder that is or holds a link, anything but folders and regular files, an item of another user, or more than 32 levels is listed with its `FolderProblem` and never removed. The whole tree is checked before anything goes, and each entry again as it goes.
+- **Checked again at removal:** a name in use or of an unlocked vault is refused.
+- **A failure part of the way** stops: what went stays gone, the rest stays, and the folder is listed again.
+
 ## Limits
 
 - keepass-rs keeps the whole database, values included, in the helper's memory until the helper exits; some of its buffers are not cleared (#391). `Sealed` clears the copy that leaves.
@@ -78,4 +95,5 @@ decided after prototype 5 (macOS 27.2.1, `bw` 2026.11.1, Vaultwarden 1.37.5):
 - `tests/kdbx.rs`, on the committed fixtures: KDBX 4.1 and 3.1 open (R1); a wrong password and a missing or wrong key file (R2, R4, R5); a failed unlock leaves only the error kind; a delivery for another target never unlocks; reading leaves the bytes, inode and modification time unchanged (R3); by UUID only, and only the shared-data form (R6, R7, R9, R10); the recycle bin and a group inside it (R8, R12); protected fields read and every refused kind of field (R11, O2); search on metadata only, where a query equal to a password, protected field, note or TOTP secret matches nothing (S5); a generated database (G1, G2); truncated and half-written files are never `Missing`; a missing file, a folder and a pipe; a file over the limit; runaway KDF settings patched into a real header refused within two seconds; errors of damaged files hold no value (S4); and 2 000 random byte changes in a child process.
 - `tests/bw.rs`, against a fake `bw` (`tests/fixtures/fake-bw/bw`, a shell script that records each call and answers from files): the master password only through the pipe, exactly (B1, P1); the session key only in `BW_SESSION` (B2); the environment is exactly the listed variables, and the folders are 0700 (L1); the CA file; the closed command set; a delivery for another target never starts `bw`; by id with the id checked, hidden fields read and every refused field (B9, B10); the trash, a missing item, duplicate ids, an item without a login; the query never in an argument, and a value never matched or shown (S5); wrong value types, broken JSON and `bw`'s error text give fixed errors with no marker (S4); output over the limit and a hang are stopped; lock forgets the key; a bad session key; a wrong password fails at once; a `bw` whose file or folder others can write, or that a link points into such a folder, is refused; the version. Markers are made when the test runs.
 - **Not ported yet:** the rows that need a real `bw` and a Vaultwarden server (B3 to B8, B11 to B16, C1, F1 to F3, L2, L3, P0, P2, P3) stay in [prototype 5's kit](../../../prototypes/05-bw/README.md), which runs them against a disposable server. They must pass on Linux before a release for Linux.
+- `tests/bw_folders.rs`, on synthetic folders in a temporary folder: a folder in use is kept and one not in use is listed with its size and removed; a folder of an unlocked vault is neither listed nor removed; the earlier shared folder goes as one and leaves account folders; other names are left alone; a link in place of a folder, a link inside one, and Leyline's folder given as a link are never followed or removed; a file where a folder belongs; a folder that cannot be written stops the removal part of the way and is listed again; a missing folder.
 - `tests/kdbx_fixtures.rs` builds the KDBX 4.1 fixtures when it is run by hand ([fixtures README](tests/fixtures/kdbx/README.md)).

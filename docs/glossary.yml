@@ -68,9 +68,9 @@ terms:
   - {id: conflict, en: Conflict, pl: Konflikt, status: in-use}
   - {id: conflict-copy, en: Conflict copy, pl: Kopia konfliktu, status: decided}
   - {id: draft, en: Draft, pl: Szkic, status: decided}
-  - {id: note-link, en: Note link, status: undecided, candidates: [Odnośnik, Link w notatce]}
-  - {id: out-of-date-path, en: Out-of-date path, status: undecided, candidates: [Nieaktualna ścieżka, Stara ścieżka]}
-  - {id: broken-link, en: Broken link, status: undecided, candidates: [Zerwany odnośnik, Niedziałający link]}
+  - {id: note-link, en: Note link, pl: Odnośnik, status: decided}
+  - {id: out-of-date-path, en: Out-of-date path, pl: Nieaktualna ścieżka, status: decided}
+  - {id: broken-link, en: Broken link, pl: Zerwany odnośnik, status: decided}
   - {id: check-for-secrets, en: Check for secrets, pl: Sprawdzenie sekretów, status: in-use}
   - {id: overview, en: Overview, pl: Przegląd, status: in-use}
   - {id: procedure, en: Procedure, pl: Procedura, status: in-use}

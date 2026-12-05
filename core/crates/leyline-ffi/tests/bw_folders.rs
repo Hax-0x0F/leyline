@@ -202,7 +202,15 @@ fn folders_of_open_and_remembered_workspaces_are_kept_and_others_listed() {
     );
     assert!(bw.join(folder("team@example.com")).exists());
     assert!(bw.join(folder("alice@example.com")).exists());
-    assert!(names(&unused_bw_folders(bw_data, keychain, vec![logins], locations())).is_empty());
+    assert_eq!(
+        names(&unused_bw_folders(
+            bw_data,
+            keychain,
+            vec![logins],
+            locations()
+        )),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -225,7 +233,7 @@ fn an_unreadable_state_keeps_every_folder() {
         locations(),
         vec![folder("old@example.com")],
     );
-    assert!(removal.removed.is_empty());
+    assert_eq!(removal.removed, Vec::<String>::new());
     assert_eq!(removal.failed[0].failure, BwRemoveFailure::Unsure);
     assert!(bw.join(folder("old@example.com")).exists());
 }

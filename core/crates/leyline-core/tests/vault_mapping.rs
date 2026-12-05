@@ -301,7 +301,10 @@ fn stored_vaultwarden_accounts_are_read_by_location_under_any_alias() {
 
     // A damaged item: unknown, so the caller keeps every folder.
     store
-        .save(&StoreKey::for_location("/synthetic/damaged"), b"{\"format\":")
+        .save(
+            &StoreKey::for_location("/synthetic/damaged"),
+            b"{\"format\":",
+        )
         .expect("save");
     assert_eq!(
         stored_vaultwarden_accounts(&store, "/synthetic/damaged"),

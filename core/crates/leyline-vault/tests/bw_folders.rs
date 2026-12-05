@@ -61,7 +61,7 @@ fn a_folder_in_use_is_kept_and_one_not_in_use_is_listed_with_its_size() {
     remove_bw_folder(dir.path(), &old, &in_use, &none()).expect("remove");
     assert!(!dir.path().join(&old).exists());
     assert!(dir.path().join(&used).join("data/data.json").exists());
-    assert!(listed(dir.path(), &in_use, &none()).is_empty());
+    assert_eq!(listed(dir.path(), &in_use, &none()), Vec::<String>::new());
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn a_folder_of_an_unlocked_vault_is_never_listed_or_removed() {
     let open = digest('c');
     account(dir.path(), &open, b"cache");
     let unlocked = set(&[&open]);
-    assert!(listed(dir.path(), &none(), &unlocked).is_empty());
+    assert_eq!(listed(dir.path(), &none(), &unlocked), Vec::<String>::new());
     assert_eq!(
         remove_bw_folder(dir.path(), &open, &none(), &unlocked),
         Err(FolderError::Unlocked)
@@ -104,7 +104,7 @@ fn other_entries_are_not_leylines_and_are_left_alone() {
     fs::create_dir(dir.path().join("notes")).expect("mkdir");
     fs::create_dir(dir.path().join(digest('A'))).expect("mkdir");
     fs::write(dir.path().join("readme.txt"), b"x").expect("write");
-    assert!(listed(dir.path(), &none(), &none()).is_empty());
+    assert_eq!(listed(dir.path(), &none(), &none()), Vec::<String>::new());
     for name in ["notes", "readme.txt", "..", "../x", "", &digest('A')] {
         assert_eq!(
             remove_bw_folder(dir.path(), name, &none(), &none()),
@@ -217,7 +217,7 @@ fn a_failure_part_of_the_way_stops_and_the_folder_is_listed_again() {
 fn a_missing_folder_has_nothing_to_list_or_remove() {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().join("bw");
-    assert!(listed(&root, &none(), &none()).is_empty());
+    assert_eq!(listed(&root, &none(), &none()), Vec::<String>::new());
     assert_eq!(
         remove_bw_folder(&root, &digest('3'), &none(), &none()),
         Err(FolderError::Missing)

@@ -842,10 +842,110 @@ extension NoteEditingTests {
         #expect(TabItemView.symbolColor(selected: false, focused: true, hovering: false) == .secondaryLabelColor)
     }
 
-    @Test func theStateKeepsTheRoomTheButtonsLeave() {
-        // A wide bar: 900 less 24 of insets, 40 of gaps and 316 of icon and buttons.
-        #expect(SSHTabController.statusWidth(bar: 900, fixed: [16, 100, 100, 100], spacing: 8, insets: 24) == CGFloat(520))
-        // A bar at half width never gives the state less than the minimum.
-        #expect(SSHTabController.statusWidth(bar: 300, fixed: [16, 100, 100, 100], spacing: 8, insets: 24) == CGFloat(120))
+    @Test func theTextsKeepTheRoomTheIconAndButtonsLeave() {
+        // A wide bar: 900 less 24 of insets, 16 of gaps and 316 of icon and buttons.
+        #expect(ConnectionBar.textWidth(bar: 900, fixed: 316, gaps: 16, insets: 24) == CGFloat(544))
+        // A bar at half width never gives the texts less than the minimum.
+        #expect(ConnectionBar.textWidth(bar: 300, fixed: 316, gaps: 16, insets: 24) == CGFloat(120))
+    }
+
+    // MARK: The connection bar's fitting height (F-BAR1, F-BAR2)
+
+    private static func lineHeight(_ font: NSFont) -> CGFloat {
+        ceil(font.ascender - font.descender + font.leading)
+    }
+
+    private static let longStates = [
+        "Nie udało się odczytać klucza hosta 192.0.2.10: nic się nie połączyło, więc Leyline nie zna jego klucza ani tego, czy sieć działa. Sprawdź host i sieć, potem połącz ponownie.",
+        "Connected without encryption: what you type, including any password, can be read on the network.",
+        "The server rejected the login. Leyline stopped after one attempt and will not try again by itself.",
+        "Nie połączono",
+    ]
+
+    private func makeBar(width: CGFloat, state: String, buttons titles: [String], target: String = "192.0.2.10 · Telnet (telnet)")
+        -> (ConnectionBar, NSWindow)
+    {
+        let buttons = titles.map { title -> NSButton in
+            let button = NSButton(title: title, target: nil, action: nil)
+            button.bezelStyle = .push
+            button.controlSize = .small
+            return button
+        }
+        let bar = ConnectionBar(buttons: buttons)
+        bar.icon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+        bar.set(state: state, target: target)
+        // The bar sits in a window the way the tab puts it: pinned top,
+        // leading and trailing, with its height from its contents.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 600),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        let root = NSView()
+        window.contentView = root
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+        window.setContentSize(NSSize(width: width, height: 600))
+        root.layoutSubtreeIfNeeded()
+        return (bar, window)
+    }
+
+    @Test func theBarGrowsToHoldTheWholeStateAndTheTargetAtEveryWidth() {
+        for state in Self.longStates {
+            for buttons in [[], ["Rozłącz"], ["Rozłącz", "Zaloguj jako…", "Połącz ponownie…"]] {
+                for width in [420, 700, 1000, 1400, 2560] as [CGFloat] {
+                    let (bar, window) = makeBar(width: width, state: state, buttons: buttons)
+                    _ = window
+                    let room = bar.textWidth(forBarWidth: width)
+                    let needState = ceil(bar.stateLabel.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: room, height: .greatestFiniteMagnitude)).height)
+                    let needTarget = ceil(bar.targetLabel.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: room, height: .greatestFiniteMagnitude)).height)
+                    let context = "\(width) pt, \(buttons.count) buttons: \(state.prefix(20))"
+                    // The bar is as high as its contents at its width.
+                    #expect(abs(bar.frame.height - bar.fittingHeight(forWidth: width)) < 1, Comment(rawValue: context))
+                    #expect(bar.frame.height >= needState + needTarget + 12, Comment(rawValue: context))
+                    // Each label has the height of every line of its text, and sits inside the bar.
+                    #expect(bar.stateLabel.frame.height >= needState, Comment(rawValue: context))
+                    #expect(bar.targetLabel.frame.height >= needTarget, Comment(rawValue: context))
+                    #expect(bar.stateLabel.frame.minY >= 0 && bar.stateLabel.frame.maxY <= bar.targetLabel.frame.minY, Comment(rawValue: context))
+                    #expect(bar.targetLabel.frame.maxY <= bar.bounds.height, Comment(rawValue: context))
+                    // Nothing runs into the buttons or past the bar.
+                    let shown = bar.buttons.filter { !$0.isHidden }
+                    if let first = shown.first {
+                        #expect(bar.stateLabel.frame.maxX <= first.frame.minX || room == 120, Comment(rawValue: context))
+                        #expect(shown.map(\.frame.maxX).max()! <= width, Comment(rawValue: context))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func aLongStateWrapsToMoreLinesWhenTheBarIsNarrower() {
+        let state = Self.longStates[0]
+        let (wide, w1) = makeBar(width: 1400, state: state, buttons: ["Połącz ponownie…"])
+        let (narrow, w2) = makeBar(width: 700, state: state, buttons: ["Połącz ponownie…"])
+        _ = (w1, w2)
+        #expect(narrow.frame.height > wide.frame.height)
+        #expect(narrow.stateLabel.frame.height > wide.stateLabel.frame.height)
+        // More than one line, so it is not cut at the first.
+        #expect(narrow.stateLabel.frame.height > Self.lineHeight(.systemFont(ofSize: NSFont.systemFontSize)) * 1.5)
+    }
+
+    @Test func aShortStateKeepsAWholeTargetLineUnderIt() {
+        // The idle Telnet bar of F-BAR2: one line of state, the target under it.
+        let (bar, window) = makeBar(width: 700, state: "Nie połączono", buttons: ["Połącz…"])
+        _ = window
+        #expect(bar.targetLabel.frame.height >= Self.lineHeight(bar.targetLabel.font!) - 1)
+        #expect(bar.targetLabel.frame.maxY <= bar.bounds.height)
+        #expect(bar.targetLabel.frame.minY >= bar.stateLabel.frame.maxY)
+    }
+
+    @Test func theStateAndTheTargetHaveAnAccessibilityValue() {
+        let (bar, window) = makeBar(width: 700, state: "Nie połączono", buttons: [])
+        _ = window
+        #expect(bar.stateLabel.accessibilityValue() as? String == "Nie połączono")
+        #expect(bar.targetLabel.accessibilityValue() as? String == "192.0.2.10 · Telnet (telnet)")
+        #expect(bar.stateLabel.accessibilityIdentifier() == "ssh.state")
     }
 }

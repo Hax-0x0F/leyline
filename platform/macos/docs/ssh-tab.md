@@ -61,6 +61,14 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   menu after its entries (one item, or one per SSH and SFTP entry, named).
   It is the way to use an emergency access entry, which auto refuses with a
   text that names this command. Telnet has none: Leyline gives it no login.
+- **The bar** (`ConnectionBar`) says the state in words, with its symbol, and
+  the target (`user@host:port · access`) under it. It lays out its parts by
+  hand and is as high as its contents at its width: the state and the target
+  wrap inside the room the icon and the buttons leave (never below 120 pt) and
+  the bar grows by a line for each wrap, at any window width, for SSH, SFTP,
+  Telnet and VNC, in EN and PL. Nothing is cut with an ellipsis or clipped.
+  Both texts carry their words as the accessibility value (`ssh.state`,
+  `ssh.target`). Tests lay the bar out in a window at several widths.
 - **Session records:** start, end, resource, access entry, account, method,
   the key's fingerprint and the outcome; never the content or a secret. The
   core has no local log yet, so they are kept in memory for this run

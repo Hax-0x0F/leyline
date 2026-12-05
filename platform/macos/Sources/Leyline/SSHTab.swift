@@ -62,15 +62,10 @@ final class SSHTabController: NSViewController {
 
     let engine = TerminalEngine(cols: 80, rows: 24)
     private(set) var terminal: TerminalView!
-    /// The bar gives way to the buttons first: the state's text resists
-    /// shrinking more than they do (they keep their label's start and shrink
-    /// below the bar's width).
-    static let statusResistance = NSLayoutConstraint.Priority(760)
-    static let buttonResistance = NSLayoutConstraint.Priority(740)
-    private let statusIcon = NSImageView()
-    private let statusLabel = NSTextField(wrappingLabelWithString: "")
-    private var bar: NSStackView?
-    private let targetLabel = NSTextField(labelWithString: "")
+    private var statusIcon: NSImageView { bar.icon }
+    private var statusLabel: NSTextField { bar.stateLabel }
+    private var targetLabel: NSTextField { bar.targetLabel }
+    private(set) lazy var bar = ConnectionBar(buttons: [disconnectButton, logInAsButton, actionButton])
     private let actionButton = NSButton(title: "", target: nil, action: nil)
     /// Log In As…: the picker on request, beside Connect, Reconnect and Log
     /// In Again (not for Telnet, which gets no login from Leyline).
@@ -138,19 +133,6 @@ final class SSHTabController: NSViewController {
         // replies to terminal queries: only the locked slot is touched.
         terminal.output = { [slot] bytes in slot.write(bytes) }
 
-        statusIcon.setContentHuggingPriority(.required, for: .horizontal)
-        statusIcon.setAccessibilityElement(false)
-        statusLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
-        statusLabel.setAccessibilityIdentifier("ssh.state")
-        // The state keeps its width before the buttons do, and wraps inside
-        // the room the bar has (see `viewDidLayout`), so a long sentence
-        // (the Telnet warning, a stopped connection) is never cut.
-        statusLabel.setContentCompressionResistancePriority(Self.statusResistance, for: .horizontal)
-        targetLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        targetLabel.textColor = .secondaryLabelColor
-        targetLabel.lineBreakMode = .byTruncatingMiddle
-        targetLabel.setAccessibilityIdentifier("ssh.target")
-        targetLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         actionButton.bezelStyle = .push
         actionButton.controlSize = .small
         actionButton.target = self
@@ -168,26 +150,9 @@ final class SSHTabController: NSViewController {
         disconnectButton.target = self
         disconnectButton.action = #selector(disconnect(_:))
         disconnectButton.setAccessibilityIdentifier("ssh.disconnect")
-        for button in [disconnectButton, logInAsButton, actionButton] {
-            button.setContentCompressionResistancePriority(Self.buttonResistance, for: .horizontal)
-        }
-
-        let texts = NSStackView(views: [statusLabel, targetLabel])
-        texts.orientation = .vertical
-        texts.alignment = .leading
-        texts.spacing = 1
-        let bar = NSStackView(views: [statusIcon, texts, NSView(), disconnectButton, logInAsButton, actionButton])
-        bar.orientation = .horizontal
-        bar.alignment = .centerY
-        bar.spacing = 8
-        bar.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        // The bar's height follows its contents at the width it has (see
+        // `ConnectionBar`); the terminal takes the rest.
         bar.translatesAutoresizingMaskIntoConstraints = false
-        // The bar keeps the height of its contents; the terminal takes the rest.
-        // Without this the vertical layout is ambiguous and the terminal can
-        // end up with no height at all.
-        self.bar = bar
-        bar.setHuggingPriority(.defaultHigh, for: .vertical)
-        bar.setClippingResistancePriority(.required, for: .vertical)
         bar.setAccessibilityElement(true)
         bar.setAccessibilityRole(.group)
         bar.setAccessibilityLabel(LS("Connection"))
@@ -214,30 +179,6 @@ final class SSHTabController: NSViewController {
         ])
         view = root
         stateChanged()
-    }
-
-    /// Room for the state: the bar's width less the icon, the buttons that
-    /// show and the gaps, never below `minimum`.
-    static func statusWidth(bar: CGFloat, fixed: [CGFloat], spacing: CGFloat, insets: CGFloat, minimum: CGFloat = 120) -> CGFloat {
-        let gaps = spacing * CGFloat(fixed.count + 1)
-        return max(minimum, bar - insets - gaps - fixed.reduce(0, +))
-    }
-
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        guard let bar else { return }
-        // A wrapping label's height follows its preferred width: without
-        // this it kept the one-line height and clipped a second line, and
-        // its intrinsic width let the buttons take the room.
-        let buttons = [disconnectButton, logInAsButton, actionButton].filter { !$0.isHidden }
-        let fixed = [statusIcon.fittingSize.width] + buttons.map { $0.fittingSize.width }
-        let width = Self.statusWidth(bar: bar.bounds.width, fixed: fixed, spacing: bar.spacing,
-                                     insets: bar.edgeInsets.left + bar.edgeInsets.right)
-        if abs(statusLabel.preferredMaxLayoutWidth - width) > 0.5 {
-            statusLabel.preferredMaxLayoutWidth = width
-            statusLabel.invalidateIntrinsicContentSize()
-            view.needsLayout = true
-        }
     }
 
     override func viewDidAppear() {
@@ -275,11 +216,8 @@ final class SSHTabController: NSViewController {
         case let .ended(outcome): Self.describe(outcome, kind: kind)
         case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", hard ? .systemRed : .systemOrange)
         }
-        statusLabel.stringValue = text
         statusIcon.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         statusIcon.contentTintColor = tint
-        targetLabel.stringValue = LSf("%@ · %@", targetText, accessName)
-        targetLabel.isHidden = false
         disconnectButton.isHidden = !state.isRunning
         switch state {
         case .idle: actionButton.title = LS("Connect…")
@@ -288,6 +226,8 @@ final class SSHTabController: NSViewController {
         }
         actionButton.isHidden = !canConnect
         logInAsButton.isHidden = !canLogInAs
+        // After the buttons: the bar's height depends on which of them show.
+        bar.set(state: text, target: LSf("%@ · %@", targetText, accessName))
         terminal.acceptsInput = state.isRunning
         view.setAccessibilityLabel(text)
         onStateChange?()

@@ -830,6 +830,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func moveNoteToTrash(_ sender: Any?) { selectedDocument?.moveToTrash(sender) }
     @objc func newNote(_ sender: Any?) { Task { await createNote() } }
     @objc func moveNoteCommand(_ sender: Any?) { selectedDocument?.moveNote(sender) }
+    @objc func insertLink(_ sender: Any?) { selectedDocument?.insertLink(sender) }
     @objc func showLinksToFixCommand(_ sender: Any?) {
         if let w = currentWorkspace { LinksToFixWindows.shared.show(w, main: self) }
     }
@@ -980,6 +981,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
         case #selector(moveNoteToTrash(_:)):
             return selectedDocument?.canMoveToTrash ?? false
+        case #selector(insertLink(_:)):
+            return selectedDocument?.canInsertLink ?? false
         case #selector(moveNoteCommand(_:)):
             return selectedDocument?.canMove ?? false
         case #selector(showLinksToFixCommand(_:)):

@@ -246,6 +246,17 @@ actor NoteWrites {
 final class NoteTextView: ReadingTextView {
     var onCancel: (() -> Void)?
 
+    /// Insert Link… is also in the editor's context menu, so it is found
+    /// where the text is.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        let item = NSMenuItem(title: LN("Insert Link…"), action: #selector(MainWindowController.insertLink(_:)), keyEquivalent: "")
+        item.target = nil
+        menu?.insertItem(item, at: 0)
+        menu?.insertItem(.separator(), at: 1)
+        return menu
+    }
+
     override func cancelOperation(_ sender: Any?) {
         if let onCancel { onCancel() } else { super.cancelOperation(sender) }
     }
@@ -570,6 +581,50 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// workspace read again replaces this one, so the tab does not close.
     func moved(to newPath: String, in read: ReadWorkspace) {
         if let latest = read.core.document(path: newPath) { document = latest }
+    }
+
+    // MARK: Inserting a link
+
+    /// Asks for a resource, an access entry or a note in this workspace, and
+    /// inserts a standard Markdown link to it at the selection (ADR 0018).
+    /// The selection is kept for the choice, which a panel makes key.
+    @objc func insertLink(_ sender: Any?) {
+        guard editing, !saving, let editor, let workspace else { return }
+        let range = editor.selectedRange()
+        OpenQuickly.shared.pick(in: workspace, from: path) { [weak self] pick in
+            self?.insert(pick, replacing: range)
+        }
+    }
+
+    var canInsertLink: Bool { editing && !saving }
+
+    /// Puts the link in the editor as typing would, so Undo takes it back and
+    /// the draft follows. A selection of one line becomes the link's text.
+    func insert(_ pick: LinkPick, replacing range: NSRange) {
+        guard editing, let editor, let core = workspace?.core else { return }
+        let text = editor.string as NSString
+        let selected = NSIntersectionRange(range, NSRange(location: 0, length: text.length))
+        let selection = text.substring(with: selected)
+        let note = path
+        guard let markdown = LinkInsertion.markdown(pick, from: note, selection: selection, destination: { id, access in
+            core.linkToObject(from: note, id: id, access: access)
+        }) else {
+            let alert = NSAlert()
+            alert.messageText = LN("This link cannot be inserted")
+            alert.informativeText = LN("The workspace has no single object with this id, or the resource no longer has this access entry.")
+            alert.addButton(withTitle: LN("OK"))
+            Task { _ = await Alerts.run(alert, in: view.window) }
+            return
+        }
+        let target = LinkInsertion.replacesSelection(selection) ? selected : NSRange(location: NSMaxRange(selected), length: 0)
+        if editor.shouldChangeText(in: target, replacementString: markdown) {
+            editor.replaceCharacters(in: target, with: markdown)
+            editor.didChangeText()
+        }
+        editor.setSelectedRange(NSRange(location: target.location + (markdown as NSString).length, length: 0))
+        view.window?.makeKeyAndOrderFront(nil)
+        view.window?.makeFirstResponder(editor)
+        DebugBridge.log("link inserted path=\(note.debugDescription) markdown=\(markdown.debugDescription)")
     }
 
     // MARK: Editing

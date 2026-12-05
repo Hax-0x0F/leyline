@@ -334,3 +334,49 @@ public extension LinkFlow {
         }
     }
 }
+
+// MARK: - Inserting a link
+
+/// What a person chose in the workspace to link to.
+public enum LinkPick: Equatable, Sendable {
+    case resource(id: String, name: String)
+    case access(id: String, name: String, access: String)
+    case note(path: String, title: String)
+}
+
+public enum LinkInsertion {
+    /// The Markdown to insert for `pick` in the note at `note`: the standard
+    /// inline link, with no new syntax. `selection` becomes the link's text
+    /// when it is one line; otherwise the chosen name is the text. `nil` if
+    /// the core cannot give a destination, such as a resource that has no id
+    /// or an access entry it no longer has.
+    public static func markdown(
+        _ pick: LinkPick, from note: String, selection: String,
+        destination: (_ id: String, _ access: String?) -> String?
+    ) -> String? {
+        let chosen: String
+        let target: String?
+        switch pick {
+        case let .resource(id, name):
+            chosen = name
+            target = destination(id, nil)
+        case let .access(id, name, access):
+            chosen = "\(name) (\(access))"
+            target = destination(id, access)
+        case let .note(path, title):
+            chosen = title
+            target = noteLinkDestination(from: note, to: path)
+        }
+        guard let target else { return nil }
+        let typed = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = typed.isEmpty || typed.contains("\n") || typed.contains("\r") ? SafeText.line(chosen) : typed
+        return markdownLink(text: text, destination: target)
+    }
+
+    /// Whether `selection` can be the link's text. A selection over several
+    /// lines is kept, and the link goes after it.
+    public static func replacesSelection(_ selection: String) -> Bool {
+        let typed = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !typed.isEmpty && !typed.contains("\n") && !typed.contains("\r")
+    }
+}

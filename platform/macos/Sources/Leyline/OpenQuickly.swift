@@ -25,6 +25,17 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         var accessScore = 0
     }
 
+    /// Open Quickly asked to choose something to link to, instead of opening
+    /// it: only this workspace, and only what a link can name.
+    struct PickRequest {
+        let workspaceID: UUID
+        /// The note being edited, which is not offered.
+        let note: String
+        let handler: (LinkPick) -> Void
+    }
+
+    private var pickRequest: PickRequest?
+
     private var panel: NSPanel?
     private let field = NSTextField()
     private let table = NSTableView()
@@ -43,8 +54,18 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         if isVisible { close() } else { show(query: nil) }
     }
 
+    /// Asks for a resource, an access entry or a note in `workspace` to link
+    /// to. The handler runs after the panel closes, and not at all if it
+    /// closes without a choice.
+    func pick(in workspace: LoadedWorkspace, from note: String, handler: @escaping (LinkPick) -> Void) {
+        pickRequest = PickRequest(workspaceID: workspace.id, note: note, handler: handler)
+        show(query: nil)
+    }
+
     func show(query: String?) {
         let p = panel ?? makePanel()
+        field.placeholderString = pickRequest == nil ? L("Find a resource, space, procedure or note") : LN("Find a resource, access entry or note to link to")
+        field.setAccessibilityLabel(pickRequest == nil ? L("Open Quickly") : LN("Insert Link"))
         panel = p
         field.stringValue = query ?? ""
         update()
@@ -59,7 +80,10 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
     }
 
-    func close() { panel?.orderOut(nil) }
+    func close() {
+        pickRequest = nil
+        panel?.orderOut(nil)
+    }
 
     var resultTitles: [String] { rows.map { title(of: $0) } }
 
@@ -140,7 +164,8 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         generation += 1
         let current = generation
         let query = field.stringValue
-        let workspaces = WorkspaceStore.shared.workspaces
+        let request = pickRequest
+        let workspaces = WorkspaceStore.shared.workspaces.filter { request == nil || $0.id == request?.workspaceID }
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else {
             rows = []
             table.reloadData()
@@ -179,6 +204,14 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
                 guard let w = WorkspaceStore.shared.workspace(id) else { continue }
                 truncated = truncated || outcome.truncated
                 for item in PaletteRanking.rank(outcome.hits, query: query) {
+                    // Linking: only what a link can name, and not the note itself.
+                    if let request {
+                        switch item.target {
+                        case .resource: break
+                        case let .document(path): guard item.hit.kind == .note, path != request.note else { continue }
+                        default: continue
+                        }
+                    }
                     all.append(Row(workspace: w, item: item))
                     guard case let .resource(file) = item.target else { continue }
                     for entry in entries[file] ?? [] {
@@ -228,11 +261,31 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         let row = table.selectedRow
         guard row >= 0, row < rows.count else { return }
         let chosen = rows[row]
+        let request = pickRequest
         close()
+        if let request {
+            if let pick = linkPick(chosen) { request.handler(pick) }
+            return
+        }
         if let entry = chosen.access, case let .resource(file) = chosen.item.target {
             main?.openAccess(chosen.workspace, file: file, accessID: entry.id, newTab: newTab)
         } else {
             main?.open(chosen.item.target, in: chosen.workspace)
+        }
+    }
+
+    /// What a row names for a link: a resource or its access entry, with the
+    /// id from the core, or a note.
+    private func linkPick(_ row: Row) -> LinkPick? {
+        switch row.item.target {
+        case let .resource(file):
+            guard let details = row.workspace.core.resource(file: file), let fields = details.fields else { return nil }
+            let name = D(details.name)
+            return row.access.map { .access(id: fields.id, name: name, access: $0.id) } ?? .resource(id: fields.id, name: name)
+        case let .document(path):
+            return .note(path: path, title: D(row.item.hit.kind == .note ? (row.item.hit.name ?? Format.stem(path)) : Format.stem(path)))
+        default:
+            return nil
         }
     }
 

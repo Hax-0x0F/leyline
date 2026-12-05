@@ -205,6 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         edit.add(L("Paste"), #selector(NSText.paste(_:)), "v")
         edit.add(L("Select All"), #selector(NSText.selectAll(_:)), "a")
         edit.separator()
+        // No shortcut: ⌘K is Open Quickly. Only while a note is edited.
+        edit.add(LN("Insert Link…"), #selector(MainWindowController.insertLink(_:)))
+        edit.separator()
         let find = NSMenu(title: L("Find"))
         find.add(L("Filter Sidebar"), #selector(MainWindowController.filterSidebar(_:)), "f", [.command, .option])
         edit.addItem(submenu(find, L("Find")))

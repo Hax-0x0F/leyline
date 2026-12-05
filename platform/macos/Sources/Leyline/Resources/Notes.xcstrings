@@ -945,6 +945,22 @@
         }
       }
     },
+    "Find a resource, access entry or note to link to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a resource, access entry or note to link to"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znajdź zasób, wpis dostępu lub notatkę, do której ma prowadzić odnośnik"
+          }
+        }
+      }
+    },
     "Fix Links": {
       "localizations": {
         "en": {
@@ -1069,6 +1085,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeśli ich nie przejrzysz, wszystkie zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "Insert Link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wstaw odnośnik"
+          }
+        }
+      }
+    },
+    "Insert Link…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Link…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wstaw odnośnik…"
           }
         }
       }
@@ -2609,6 +2657,22 @@
         }
       }
     },
+    "The workspace has no single object with this id, or the resource no longer has this access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace has no single object with this id, or the resource no longer has this access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W obszarze roboczym nie ma jednego obiektu o tym identyfikatorze albo zasób nie ma już tego wpisu dostępu."
+          }
+        }
+      }
+    },
     "There is no note at this path.": {
       "localizations": {
         "en": {
@@ -2653,6 +2717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Te notatki nie zostały zapisane, więc ich odnośniki nadal są w „Odnośniki do poprawy”."
+          }
+        }
+      }
+    },
+    "This link cannot be inserted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link cannot be inserted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można wstawić tego odnośnika"
           }
         }
       }

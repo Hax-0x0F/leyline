@@ -371,3 +371,46 @@ private func proposal(own: Bool = true, others: [String] = ["n.md"], unfixed: [S
         #expect(prompts.refusals == [.NotText])
     }
 }
+
+// MARK: - Inserting a link
+
+@Suite struct LinkInsertionTests {
+    @Test func aChosenResourceBecomesAStandardMarkdownLink() throws {
+        let (core, folder) = try exampleCopy()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let note = "spaces/lab/notes/backups.md"
+        let destination: (String, String?) -> String? = { core.linkToObject(from: note, id: $0, access: $1) }
+
+        let plain = try #require(LinkInsertion.markdown(.resource(id: routerID, name: "router01"), from: note, selection: "", destination: destination))
+        #expect(plain == "[router01](../resources/router01.yml#id=\(routerID))")
+
+        // A selection of one line is the link's text; the access entry is in the destination.
+        let access = try #require(LinkInsertion.markdown(.access(id: routerID, name: "router01", access: "ssh"), from: note, selection: " the router ", destination: destination))
+        #expect(access == "[the router](../resources/router01.yml#id=\(routerID)&access=ssh)")
+
+        // The text of a link that was written reads back as the same target.
+        let text = "See \(access) and \(try #require(LinkInsertion.markdown(.note(path: "spaces/lab/notes/router01.md", title: "Router [old]"), from: note, selection: "", destination: destination))).\n"
+        let links = core.linksInText(note: note, text: text)
+        #expect(links.count == 2)
+        #expect(links[0].target == .object(path: "../resources/router01.yml", id: routerID, access: "ssh"))
+        #expect(links[1].target == .note(path: "router01.md", fragment: nil))
+        #expect(links.allSatisfy { !$0.needsFix })
+    }
+
+    @Test func aNoteInAnotherFolderGetsARelativePathWithEscapedSpaces() {
+        let markdown = LinkInsertion.markdown(.note(path: "spaces/lab/notes/wifi/guest network.md", title: "Guest"), from: "spaces/lab/notes/backups.md", selection: "", destination: { _, _ in nil })
+        #expect(markdown == "[Guest](wifi/guest%20network.md)")
+    }
+
+    @Test func aSelectionOverSeveralLinesIsKeptAndTheNameIsTheText() {
+        let markdown = LinkInsertion.markdown(.resource(id: routerID, name: "router01"), from: "spaces/lab/notes/backups.md", selection: "one\ntwo", destination: { _, _ in "x.yml#id=a" })
+        #expect(markdown == "[router01](x.yml#id=a)")
+        #expect(LinkInsertion.replacesSelection("one line"))
+        #expect(!LinkInsertion.replacesSelection("one\ntwo"))
+        #expect(!LinkInsertion.replacesSelection("   "))
+    }
+
+    @Test func nothingIsInsertedWhenTheCoreHasNoDestination() {
+        #expect(LinkInsertion.markdown(.access(id: routerID, name: "router01", access: "gone"), from: "spaces/lab/notes/backups.md", selection: "", destination: { _, _ in nil }) == nil)
+    }
+}

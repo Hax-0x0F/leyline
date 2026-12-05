@@ -1033,6 +1033,28 @@ extension NoteEditingTests {
         #expect(plain.text.attribute(.link, at: (plain.text.string as NSString).range(of: "router01 over SSH").location, effectiveRange: nil) == nil)
     }
 
+    @Test func anInsertedLinkReplacesTheSelectionAndUndoTakesItBack() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        // In a window, where the text view has an undo manager.
+        let window = NSWindow(contentViewController: tab)
+        defer { window.close() }
+        let editor = try #require(tab.editor)
+        let before = editor.string
+        let word = (before as NSString).range(of: "Edited")
+        editor.setSelectedRange(word)
+        tab.insert(.access(id: Self.routerID, name: "router01", access: "ssh"), replacing: word)
+        #expect(editor.string.contains("[Edited](../resources/router01.yml#id=\(Self.routerID)&access=ssh)"))
+        #expect(tab.isDirty)
+        // The text in the editor reads back as links to the router.
+        #expect(workspace.core.linksInText(note: Self.note, text: editor.string).first?.target == .object(path: "../resources/router01.yml", id: Self.routerID, access: "ssh"))
+        // One undo group in a test, which does not turn the run loop: the
+        // link is gone after Undo, whatever else was typed in that group.
+        editor.undoManager?.undo()
+        #expect(!editor.string.contains("](../resources/router01.yml"))
+        _ = before
+    }
+
     @Test func aMovedNoteKeepsItsTabAndFixesTheLinksToIt() async throws {
         let (dir, workspace, _) = try await open()
         defer { close(dir, workspace) }

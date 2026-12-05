@@ -1,3 +1,4 @@
+import AppKit
 import LeylineFFI
 import LeylineKit
 import SwiftUI
@@ -8,6 +9,63 @@ struct ViewActions {
     var openResource: (String) -> Void = { _ in }
     var openOverview: (_ space: String, _ locationFile: String?) -> Void = { _, _ in }
     var showReport: () -> Void = {}
+    /// The core's links of a saved note, for reading it. Memory only.
+    var noteLinks: (String) -> [NoteLink] = { _ in [] }
+    /// A click on an object or note link in a note: it opens a tab, or says
+    /// why it cannot, and never connects. `anchor` is where it was clicked.
+    var followLink: (_ link: NoteLink, _ note: String, _ anchor: LinkAnchor?) -> Void = { _, _, _ in }
+    /// Shows the out-of-date paths of a note and fixes them after a confirmation.
+    var fixOutOfDate: (_ note: String) -> Void = { _ in }
+    /// The list of every link that needs a fix in the workspace.
+    var showLinksToFix: () -> Void = {}
+    /// Renames or moves a note, with the links that point at it.
+    var moveNote: (_ note: String) -> Void = { _ in }
+}
+
+/// Where a link was clicked, so a menu can open there.
+struct LinkAnchor {
+    let view: NSView
+    let point: NSPoint
+}
+
+/// A line above an object's view that says what a link from a note found:
+/// its path is out of date, or the access entry it names is gone.
+struct LinkNoticeModel {
+    let id = UUID()
+    let text: String
+    var fixTitle: String?
+    var fix: (() -> Void)?
+}
+
+struct LinkNoticeBar: View {
+    let notice: LinkNoticeModel
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            Text(notice.text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let title = notice.fixTitle, let fix = notice.fix {
+                Button(title, action: fix).accessibilityIdentifier("links.notice.fix")
+            }
+            Button(LN("Dismiss"), action: dismiss).accessibilityIdentifier("links.notice.dismiss")
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(LN("Link notice") + ": " + notice.text)
+        .accessibilityIdentifier("links.notice")
+    }
+}
+
+/// The links of a note that a Markdown view shows, tied to the core's.
+private struct NoteLinksKey: EnvironmentKey { static let defaultValue: LinkedMarkdown? = nil }
+extension EnvironmentValues {
+    var noteLinks: LinkedMarkdown? {
+        get { self[NoteLinksKey.self] }
+        set { self[NoteLinksKey.self] = newValue }
+    }
 }
 
 /// A section with a header and no box around it.

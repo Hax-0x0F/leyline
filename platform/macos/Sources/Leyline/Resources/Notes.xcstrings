@@ -49,6 +49,38 @@
         }
       }
     },
+    "%lld broken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld broken"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zerwane: %lld"
+          }
+        }
+      }
+    },
+    "%lld with an out-of-date path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld with an out-of-date path"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "z nieaktualną ścieżką: %lld"
+          }
+        }
+      }
+    },
     "A device, socket or other special file is in the way.": {
       "localizations": {
         "en": {
@@ -125,6 +157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Na dysku pojawił się plik „%@”"
+          }
+        }
+      }
+    },
+    "A file or a note with this name, or one that differs only in case or accents, is already there. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file or a note with this name, or one that differs only in case or accents, is already there. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest tam już plik lub notatka o tej nazwie albo różniąca się tylko wielkością liter lub akcentami. Wybierz inną nazwę."
           }
         }
       }
@@ -221,6 +269,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "W repozytorium tego obszaru roboczego trwa operacja git %@. Notatki nie są zapisywane, dopóki nie zostanie zakończona lub przerwana w gicie."
+          }
+        }
+      }
+    },
+    "A link in “%@” names the access entry “%@”, which this resource no longer has. The resource opened instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link in “%@” names the access entry “%@”, which this resource no longer has. The resource opened instead."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik w „%@” wskazuje wpis dostępu „%@”, którego ten zasób już nie ma. Zamiast niego otwarto zasób."
+          }
+        }
+      }
+    },
+    "A link in “%@” reaches this by an out-of-date path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link in “%@” reaches this by an out-of-date path."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik w „%@” prowadzi tu nieaktualną ścieżką."
+          }
+        }
+      }
+    },
+    "A link with an out-of-date path still opens its object. A broken link leads nowhere. Leyline shows each change and saves it only after you confirm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link with an out-of-date path still opens its object. A broken link leads nowhere. Leyline shows each change and saves it only after you confirm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik z nieaktualną ścieżką nadal otwiera swój obiekt. Zerwany odnośnik nie prowadzi nigdzie. Leyline pokazuje każdą zmianę i zapisuje ją dopiero po potwierdzeniu."
+          }
+        }
+      }
+    },
+    "A note may contain a secret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note may contain a secret"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka może zawierać sekret"
           }
         }
       }
@@ -465,6 +577,38 @@
         }
       }
     },
+    "Broken link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broken link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zerwany odnośnik"
+          }
+        }
+      }
+    },
+    "Broken link: nothing is at %@. Click to see what Leyline suggests.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broken link: nothing is at %@. Click to see what Leyline suggests."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zerwany odnośnik: w %@ nic nie ma. Kliknij, aby zobaczyć propozycje Leyline."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -497,6 +641,22 @@
         }
       }
     },
+    "Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany"
+          }
+        }
+      }
+    },
     "Check the Trash for “%@”": {
       "localizations": {
         "en": {
@@ -509,6 +669,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprawdź notatkę „%@” w Koszu"
+          }
+        }
+      }
+    },
+    "Choose the new file name and folder. The next step shows what happens to the links to this note before anything is saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the new file name and folder. The next step shows what happens to the links to this note before anything is saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz nową nazwę pliku i folder. Następny krok pokaże, co stanie się z odnośnikami do tej notatki, zanim cokolwiek zostanie zapisane."
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalej"
           }
         }
       }
@@ -589,6 +781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odrzucić zmiany w notatce „%@”?"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknij"
           }
         }
       }
@@ -721,6 +929,134 @@
         }
       }
     },
+    "Every link to an object or a note in the notes of this workspace leads where it should.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every link to an object or a note in the notes of this workspace leads where it should."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy odnośnik do obiektu lub notatki w notatkach tego obszaru roboczego prowadzi tam, gdzie powinien."
+          }
+        }
+      }
+    },
+    "Fix Links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Links"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw odnośniki"
+          }
+        }
+      }
+    },
+    "Fix Paths…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Paths…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw ścieżki…"
+          }
+        }
+      }
+    },
+    "Fix Path…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Path…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw ścieżkę…"
+          }
+        }
+      }
+    },
+    "Fix paths in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix paths in %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw ścieżki w %@"
+          }
+        }
+      }
+    },
+    "Fix these links?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix these links?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poprawić te odnośniki?"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
+    "Folder:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder:"
+          }
+        }
+      }
+    },
     "If you don’t review them, all your changes are lost.": {
       "localizations": {
         "en": {
@@ -733,6 +1069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeśli ich nie przejrzysz, wszystkie zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "It changed on disk after Leyline read it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It changed on disk after Leyline read it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniła się na dysku po tym, jak Leyline ją odczytał."
           }
         }
       }
@@ -833,6 +1185,54 @@
         }
       }
     },
+    "Leyline does not change procedures. Their links to this note will break:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not change procedures. Their links to this note will break:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zmienia procedur. Ich odnośniki do tej notatki się zerwą:"
+          }
+        }
+      }
+    },
+    "Leyline found no note with the same file name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline found no note with the same file name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie znalazł notatki o tej samej nazwie pliku."
+          }
+        }
+      }
+    },
+    "Line %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz %lld"
+          }
+        }
+      }
+    },
     "Line %lld: %@": {
       "localizations": {
         "en": {
@@ -849,6 +1249,150 @@
         }
       }
     },
+    "Line %lld: %@  →  %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld: %@  →  %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz %lld: %@  →  %@"
+          }
+        }
+      }
+    },
+    "Link notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link notice"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uwaga o odnośniku"
+          }
+        }
+      }
+    },
+    "Linked from a note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked from a note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wskazany z notatki"
+          }
+        }
+      }
+    },
+    "Links in this note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in this note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki w tej notatce"
+          }
+        }
+      }
+    },
+    "Links in this note that need a fix:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in this note that need a fix:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki w tej notatce do poprawy:"
+          }
+        }
+      }
+    },
+    "Links to Fix — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to Fix — %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki do poprawy — %@"
+          }
+        }
+      }
+    },
+    "Links to Fix…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to Fix…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki do poprawy…"
+          }
+        }
+      }
+    },
+    "Links to fix in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to fix in %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki do poprawy w %@"
+          }
+        }
+      }
+    },
+    "Links to this note, and its own links, can be fixed in the same save. With Move Only they are left as they are, so some links break, and they are listed under Links to Fix.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to this note, and its own links, can be fixed in the same save. With Move Only they are left as they are, so some links break, and they are listed under Links to Fix."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki do tej notatki i jej własne odnośniki można poprawić tym samym zapisem. Przy „Tylko przenieś” zostają bez zmian, więc część odnośników się zerwie. Znajdziesz je w „Odnośniki do poprawy”."
+          }
+        }
+      }
+    },
     "Markdown text of %@": {
       "localizations": {
         "en": {
@@ -861,6 +1405,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tekst Markdown notatki %@"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś"
+          }
+        }
+      }
+    },
+    "Move Only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Only"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko przenieś"
+          }
+        }
+      }
+    },
+    "Move and Fix Links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move and Fix Links"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś i popraw odnośniki"
           }
         }
       }
@@ -913,6 +1505,54 @@
         }
       }
     },
+    "Move “%@” to “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” to “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieść „%@” do „%@”?"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa"
+          }
+        }
+      }
+    },
+    "Name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa:"
+          }
+        }
+      }
+    },
     "New Note": {
       "localizations": {
         "en": {
@@ -941,6 +1581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nowa notatka…"
+          }
+        }
+      }
+    },
+    "No links to fix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No links to fix"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak odnośników do poprawy"
           }
         }
       }
@@ -977,6 +1633,38 @@
         }
       }
     },
+    "No object in the workspace has the id in this link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No object in the workspace has the id in this link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden obiekt w obszarze roboczym nie ma identyfikatora z tego odnośnika."
+          }
+        }
+      }
+    },
+    "No other note links to it, and its own links need no change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other note links to it, and its own links need no change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna inna notatka nie odwołuje się do niej, a jej własne odnośniki nie wymagają zmian."
+          }
+        }
+      }
+    },
     "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. If this is a false alarm, save anyway. Otherwise choose Cancel: the draft is kept on this computer, and nothing is saved in the workspace.": {
       "localizations": {
         "en": {
@@ -989,6 +1677,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notatki nie służą do sekretów: każdy, kto ma dostęp do obszaru roboczego, może je czytać, a zapisany sekret może zostać w kopiach i historii. Jeśli to fałszywy alarm, zapisz mimo to. W przeciwnym razie wybierz Anuluj: szkic zostanie na tym komputerze, a w obszarze roboczym nic nie zostanie zapisane."
+          }
+        }
+      }
+    },
+    "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Nothing was changed. Save anyway only if this is a false alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Nothing was changed. Save anyway only if this is a false alarm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki nie służą do przechowywania sekretów: każdy z dostępem do obszaru roboczego może je czytać, a zapisany sekret może zostać w kopiach i historii. Nic nie zostało zmienione. Zapisz mimo to tylko wtedy, gdy to fałszywy alarm."
           }
         }
       }
@@ -1041,6 +1745,22 @@
         }
       }
     },
+    "Notes that link to it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes that link to it"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki z odnośnikami do niej"
+          }
+        }
+      }
+    },
     "Nothing was moved to the Trash.": {
       "localizations": {
         "en": {
@@ -1089,6 +1809,54 @@
         }
       }
     },
+    "Only the destination of each link changes. Everything else in the notes stays as it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the destination of each link changes. Everything else in the notes stays as it is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmienia się tylko cel każdego odnośnika. Reszta notatek zostaje bez zmian."
+          }
+        }
+      }
+    },
+    "Opens %@ in Leyline. It never connects.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens %@ in Leyline. It never connects."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera %@ w Leyline. Nigdy się nie łączy."
+          }
+        }
+      }
+    },
+    "Opens the note %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the note %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera notatkę %@."
+          }
+        }
+      }
+    },
     "Others get it after a commit and push.": {
       "localizations": {
         "en": {
@@ -1121,6 +1889,38 @@
         }
       }
     },
+    "Point the link to:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the link to:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skieruj odnośnik do:"
+          }
+        }
+      }
+    },
+    "Point to…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point to…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skieruj do…"
+          }
+        }
+      }
+    },
     "Reload and Discard My Changes": {
       "localizations": {
         "en": {
@@ -1133,6 +1933,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wczytaj ponownie i odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Rename or Move…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or Move…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę lub przenieś…"
+          }
+        }
+      }
+    },
+    "Rename or move this note, and fix the links to it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or move this note, and fix the links to it"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę lub przenieś tę notatkę i popraw odnośniki do niej"
+          }
+        }
+      }
+    },
+    "Rename or move “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or move “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę lub przenieś „%@”"
           }
         }
       }
@@ -1249,6 +2097,86 @@
         }
       }
     },
+    "Several objects in the workspace have the id in this link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several objects in the workspace have the id in this link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilka obiektów w obszarze roboczym ma identyfikator z tego odnośnika."
+          }
+        }
+      }
+    },
+    "Show %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż %@"
+          }
+        }
+      }
+    },
+    "Show Links to Fix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Links to Fix"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż odnośniki do poprawy"
+          }
+        }
+      }
+    },
+    "Show Note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż notatkę"
+          }
+        }
+      }
+    },
+    "Some notes were not changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some notes were not changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Część notatek nie została zmieniona"
+          }
+        }
+      }
+    },
     "Space": {
       "localizations": {
         "en": {
@@ -1357,6 +2285,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "W folderze jest już notatka „%@”, która różni się tylko wielkością liter lub znakami diakrytycznymi. Wybierz inny tytuł."
+          }
+        }
+      }
+    },
+    "The link leads to %@. Leyline does not show this kind of object on its own in this version, so nothing was opened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link leads to %@. Leyline does not show this kind of object on its own in this version, so nothing was opened."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik prowadzi do %@. Ta wersja Leyline nie pokazuje osobno tego rodzaju obiektów, więc nic nie otwarto."
+          }
+        }
+      }
+    },
+    "The links were not changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links were not changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośniki nie zostały zmienione"
           }
         }
       }
@@ -1553,6 +2513,54 @@
         }
       }
     },
+    "The path is out of date.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path is out of date."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka jest nieaktualna."
+          }
+        }
+      }
+    },
+    "The path leaves the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path leaves the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka wychodzi poza obszar roboczy."
+          }
+        }
+      }
+    },
+    "The path should be %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path should be %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka powinna być %@."
+          }
+        }
+      }
+    },
     "The space of this note is not in the workspace any more.": {
       "localizations": {
         "en": {
@@ -1601,6 +2609,54 @@
         }
       }
     },
+    "There is no note at this path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no note at this path."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pod tą ścieżką nie ma notatki."
+          }
+        }
+      }
+    },
+    "These notes have unsaved changes in another tab. Saving them afterwards will report a conflict:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes have unsaved changes in another tab. Saving them afterwards will report a conflict:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te notatki mają niezapisane zmiany w innej karcie. Ich późniejszy zapis zgłosi konflikt:"
+          }
+        }
+      }
+    },
+    "These notes were not saved, so their links are still listed under Links to Fix.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes were not saved, so their links are still listed under Links to Fix."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te notatki nie zostały zapisane, więc ich odnośniki nadal są w „Odnośniki do poprawy”."
+          }
+        }
+      }
+    },
     "This note cannot be edited.": {
       "localizations": {
         "en": {
@@ -1629,6 +2685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ta notatka może zawierać sekret"
+          }
+        }
+      }
+    },
+    "This object has no view yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This object has no view yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obiekt nie ma jeszcze widoku"
           }
         }
       }
@@ -1937,6 +3009,22 @@
         }
       }
     },
+    "broken link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "broken link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zerwany odnośnik"
+          }
+        }
+      }
+    },
     "macOS could not move it to the Trash. Nothing was deleted.": {
       "localizations": {
         "en": {
@@ -1949,6 +3037,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS nie mógł przenieść jej do Kosza. Nic nie zostało usunięte."
+          }
+        }
+      }
+    },
+    "path out of date": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "path out of date"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nieaktualna ścieżka"
+          }
+        }
+      }
+    },
+    "“%@” cannot be moved there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be moved there"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nie można tam przenieść"
           }
         }
       }

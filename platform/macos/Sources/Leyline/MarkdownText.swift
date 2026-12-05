@@ -9,10 +9,20 @@ final class InternalLink: NSObject {
     init(file: String) { self.file = file }
 }
 
+/// A link in a note that Leyline opens itself: an object or another note.
+/// It is the number of the core's link in `LinkedMarkdown.links`, never a
+/// URL, so a click can only ever open something inside Leyline.
+final class NoteLinkRef: NSObject {
+    let index: Int
+    init(index: Int) { self.index = index }
+}
+
 /// An attributed string that is built off the main thread and handed to it.
 struct BuiltText: @unchecked Sendable {
     let text: NSAttributedString
     let truncated: Bool
+    /// The note's links as the core resolved them, which a `NoteLinkRef` names.
+    var links: [NoteLink] = []
 }
 
 /// Markdown blocks as one attributed string for a reading tab's text view.
@@ -60,16 +70,26 @@ enum MarkdownText {
         return p
     }
 
-    /// Inline Markdown with a base font and colour.
-    static func inline(_ markdown: String, font: NSFont, color: NSColor = .labelColor, paragraph: NSParagraphStyle) -> NSAttributedString {
+    /// Inline Markdown with a base font and colour. With `linked`, an object
+    /// or note link is a `NoteLinkRef`, and a link that needs a fix says so in
+    /// words after its text, so colour is never the only sign.
+    static func inline(_ markdown: String, font: NSFont, color: NSColor = .labelColor, paragraph: NSParagraphStyle, linked: LinkedMarkdown? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        for run in Inline.runs(markdown) {
+        let runs = Inline.runs(markdown, linked: linked)
+        for (position, run) in runs.enumerated() {
             var f = font
             if run.code { f = .monospacedSystemFont(ofSize: font.pointSize * 0.95, weight: .regular) }
             f = styled(f, bold: run.strong, italic: run.emphasis)
             var attributes: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: color, .paragraphStyle: paragraph]
             if run.strikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            if let url = run.link {
+            var mark = LinkMark.plain
+            if let n = run.noteLink, let linked {
+                let link = linked.links[n]
+                mark = LinkMark(link)
+                attributes[.link] = NoteLinkRef(index: n)
+                attributes[.toolTip] = NoteLinkText.tooltip(link)
+                if mark == .broken { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            } else if let url = run.link {
                 attributes[.link] = url
                 attributes[.toolTip] = url.absoluteString
             } else if let blocked = run.blockedLink {
@@ -79,6 +99,11 @@ enum MarkdownText {
             if run.showsDestination, let url = run.link {
                 out.append(NSAttributedString(string: " (\(SafeText.line(url.absoluteString)))", attributes: [
                     .font: font, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph,
+                ]))
+            }
+            if mark != .plain, runs.indices.contains(position + 1) == false || runs[position + 1].noteLink != run.noteLink {
+                out.append(NSAttributedString(string: " (" + NoteLinkText.markWords(mark) + ")", attributes: [
+                    .font: font, .foregroundColor: mark == .broken ? NSColor.systemRed : NSColor.systemOrange, .paragraphStyle: paragraph,
                 ]))
             }
         }
@@ -104,24 +129,24 @@ enum MarkdownText {
         return s
     }
 
-    static func append(_ blocks: [MarkdownBlock], to out: NSMutableAttributedString, level: Int = 0, color: NSColor = .labelColor) {
+    static func append(_ blocks: [MarkdownBlock], to out: NSMutableAttributedString, level: Int = 0, color: NSColor = .labelColor, linked: LinkedMarkdown? = nil) {
         let indent = CGFloat(level) * indentStep
         for block in blocks {
             switch block {
             case let .heading(lvl, text):
                 let p = paragraph(indent: indent, before: lvl <= 2 ? 14 : 8, after: 6)
-                out.append(inline(text, font: font(forHeading: lvl), color: color, paragraph: p))
+                out.append(inline(text, font: font(forHeading: lvl), color: color, paragraph: p, linked: linked))
                 out.append(plain("\n", font: body, paragraph: p))
             case let .paragraph(text):
                 let p = paragraph(indent: indent)
-                out.append(inline(text, font: body, color: color, paragraph: p))
+                out.append(inline(text, font: body, color: color, paragraph: p, linked: linked))
                 out.append(plain("\n", font: body, paragraph: p))
             case let .code(_, text):
                 let p = paragraph(indent: indent + 16, after: 8)
                 let mono = NSFont.monospacedSystemFont(ofSize: body.pointSize * 0.95, weight: .regular)
                 out.append(plain(text + "\n", font: mono, color: color, paragraph: p))
             case let .quote(inner):
-                append(inner, to: out, level: level + 1, color: .secondaryLabelColor)
+                append(inner, to: out, level: level + 1, color: .secondaryLabelColor, linked: linked)
             case let .list(ordered, start, items):
                 let content = indent + indentStep
                 for (i, item) in items.enumerated() {
@@ -134,12 +159,12 @@ enum MarkdownText {
                     let p = paragraph(indent: content, first: indent, after: 4, tabs: [content])
                     out.append(plain(marker + "\t", font: body, color: .secondaryLabelColor, paragraph: p))
                     if case let .paragraph(first)? = item.blocks.first {
-                        out.append(inline(first, font: body, color: color, paragraph: p))
+                        out.append(inline(first, font: body, color: color, paragraph: p, linked: linked))
                         out.append(plain("\n", font: body, paragraph: p))
-                        append(Array(item.blocks.dropFirst()), to: out, level: level + 1, color: color)
+                        append(Array(item.blocks.dropFirst()), to: out, level: level + 1, color: color, linked: linked)
                     } else {
                         out.append(plain("\n", font: body, paragraph: p))
-                        append(item.blocks, to: out, level: level + 1, color: color)
+                        append(item.blocks, to: out, level: level + 1, color: color, linked: linked)
                     }
                 }
             case let .table(header, rows):
@@ -161,7 +186,7 @@ enum MarkdownText {
                 for (r, row) in ([header] + rows).enumerated() {
                     for (c, cell) in row.enumerated() {
                         if c > 0 { out.append(plain("\t", font: body, paragraph: p)) }
-                        out.append(inline(cell, font: r == 0 ? bold : body, color: color, paragraph: p))
+                        out.append(inline(cell, font: r == 0 ? bold : body, color: color, paragraph: p, linked: linked))
                     }
                     out.append(plain("\n", font: body, paragraph: p))
                 }
@@ -172,7 +197,10 @@ enum MarkdownText {
     }
 
     /// The whole reading tab: what the document is, its problems, and its text.
-    static func document(_ document: ReadingDocument, maxBlocks: Int) -> BuiltText {
+    static func document(_ document: ReadingDocument, maxBlocks: Int, links: [NoteLink] = []) -> BuiltText {
+        // A note's object and note links are tied to the core's, which read
+        // the same bytes; other documents have no such links.
+        let linked = links.isEmpty ? nil : LinkedMarkdown(source: document.markdown, links: links)
         let out = NSMutableAttributedString()
         let small = NSFont.preferredFont(forTextStyle: .caption1)
         let mono = NSFont.monospacedSystemFont(ofSize: small.pointSize, weight: .regular)
@@ -222,7 +250,7 @@ enum MarkdownText {
                 out.append(plain(where_ + "\n", font: mono, color: .secondaryLabelColor, paragraph: paragraph(indent: 16, after: 8)))
             }
         }
-        let parsed = Markdown.parse(document.markdown, maxBlocks: maxBlocks)
+        let parsed = Markdown.parse(linked?.text ?? document.markdown, maxBlocks: maxBlocks)
         if parsed.columnsCut {
             out.append(plain(Lf("A table has more than %lld columns, so only its first %lld are shown.", Markdown.maxColumns, Markdown.maxColumns) + "\n",
                              font: body, color: .systemOrange, paragraph: paragraph(indent: 0, before: 6, after: 10)))
@@ -235,8 +263,8 @@ enum MarkdownText {
             let text = document.problems.isEmpty ? L("This file is empty.") : L("The text cannot be shown, because the file has errors.")
             out.append(plain(text + "\n", font: body, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, before: 8)))
         } else {
-            append(parsed.blocks, to: out)
+            append(parsed.blocks, to: out, linked: linked)
         }
-        return BuiltText(text: out, truncated: parsed.truncated)
+        return BuiltText(text: out, truncated: parsed.truncated, links: links)
     }
 }

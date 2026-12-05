@@ -1,6 +1,7 @@
 import AppKit
 import LeylineFFI
 import LeylineKit
+import SwiftUI
 
 /// Text of the note editor. These strings live in their own catalogue,
 /// Resources/Notes.xcstrings (table "Notes"), so that other work on the shell
@@ -284,9 +285,18 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private let saveButton = NSButton(title: "", target: nil, action: nil)
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
     private let trashButton = NSButton(title: "", target: nil, action: nil)
+    private let moveButton = NSButton(title: "", target: nil, action: nil)
     /// Warnings at the note: conflict copies, a git operation in progress.
     private let warningRow = NSStackView()
     private let warningLabel = NSTextField(wrappingLabelWithString: "")
+    /// Links of the note that need a fix, with the actions.
+    private let linkRow = NSStackView()
+    private let linkLabel = NSTextField(wrappingLabelWithString: "")
+    private let fixPathsButton = NSButton(title: "", target: nil, action: nil)
+    private let linksListButton = NSButton(title: "", target: nil, action: nil)
+    /// What a link from another note found here, for a procedure.
+    private let noticeRow = NSStackView()
+    private(set) var links: [NoteLink] = []
     private let content = NSView()
     private var reading: ReadingViewController?
     private var editorScroll: NSScrollView?
@@ -354,8 +364,19 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         trashButton.setAccessibilityLabel(LN("Move to Trash"))
         trashButton.setAccessibilityIdentifier("note.trash")
         trashButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        moveButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        moveButton.imagePosition = .imageOnly
+        moveButton.bezelStyle = .push
+        moveButton.controlSize = .small
+        moveButton.target = self
+        moveButton.action = #selector(moveNote(_:))
+        moveButton.toolTip = LN("Rename or move this note, and fix the links to it")
+        moveButton.setAccessibilityLabel(LN("Rename or Move…"))
+        moveButton.setAccessibilityIdentifier("note.move")
+        moveButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.addArrangedSubview(placeLabel)
         bar.addArrangedSubview(NSView())
+        bar.addArrangedSubview(moveButton)
         bar.addArrangedSubview(trashButton)
         bar.addArrangedSubview(editButton)
         bar.addArrangedSubview(cancelButton)
@@ -375,7 +396,36 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         warningRow.addArrangedSubview(warningIcon)
         warningRow.addArrangedSubview(warningLabel)
         warningRow.isHidden = true
-        let top = NSStackView(views: [bar, warningRow])
+        linkLabel.font = .preferredFont(forTextStyle: .subheadline)
+        linkLabel.isSelectable = true
+        linkLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        linkLabel.setAccessibilityIdentifier("note.links")
+        for (button, title, id, action) in [
+            (fixPathsButton, LN("Fix Paths…"), "note.links.fix", #selector(fixOutOfDatePaths(_:))),
+            (linksListButton, LN("Links to Fix…"), "note.links.list", #selector(showLinksToFix(_:))),
+        ] {
+            button.title = title
+            button.bezelStyle = .push
+            button.controlSize = .small
+            button.target = self
+            button.action = action
+            button.setAccessibilityIdentifier(id)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        let linkIcon = NSImageView(image: NSImage(systemSymbolName: "link.badge.plus", accessibilityDescription: nil) ?? NSImage())
+        linkIcon.contentTintColor = .systemOrange
+        linkIcon.setContentHuggingPriority(.required, for: .horizontal)
+        linkIcon.setAccessibilityElement(false)
+        linkRow.orientation = .horizontal
+        linkRow.alignment = .firstBaseline
+        linkRow.spacing = 6
+        linkRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        for v in [linkIcon, linkLabel, fixPathsButton, linksListButton] as [NSView] { linkRow.addArrangedSubview(v) }
+        linkRow.isHidden = true
+        noticeRow.orientation = .horizontal
+        noticeRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        noticeRow.isHidden = true
+        let top = NSStackView(views: [bar, warningRow, linkRow, noticeRow])
         top.orientation = .vertical
         top.alignment = .leading
         top.spacing = 0
@@ -383,6 +433,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         top.translatesAutoresizingMaskIntoConstraints = false
         bar.translatesAutoresizingMaskIntoConstraints = false
         warningRow.translatesAutoresizingMaskIntoConstraints = false
+        linkRow.translatesAutoresizingMaskIntoConstraints = false
+        noticeRow.translatesAutoresizingMaskIntoConstraints = false
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
@@ -396,6 +448,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             top.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             bar.widthAnchor.constraint(equalTo: top.widthAnchor),
             warningRow.widthAnchor.constraint(equalTo: top.widthAnchor),
+            linkRow.widthAnchor.constraint(equalTo: top.widthAnchor),
+            noticeRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             line.topAnchor.constraint(equalTo: top.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -423,7 +477,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     }
 
     private func showReading() {
-        let controller = ReadingViewController(document: document, actions: actions)
+        links = isNote ? (workspace?.core.noteLinks(note: path) ?? []) : []
+        let controller = ReadingViewController(document: document, actions: actions, links: links)
         reading = controller
         editor = nil
         editorScroll = nil
@@ -440,6 +495,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         editButton.isHidden = editing || !document.editable
         trashButton.isHidden = editing || !document.editable
         trashButton.isEnabled = !saving
+        moveButton.isHidden = editing || !document.editable
+        moveButton.isEnabled = !saving
         var warnings: [String] = []
         if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
         if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
@@ -448,6 +505,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         warningLabel.stringValue = warnings.joined(separator: "\n")
         warningLabel.setAccessibilityLabel(LN("Warning") + ": " + warningLabel.stringValue)
         warningRow.isHidden = warnings.isEmpty
+        updateLinkRow()
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
         saveButton.keyEquivalent = editing ? "s" : ""
@@ -461,6 +519,57 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         } else {
             placeLabel.stringValue = LN("This note cannot be edited.")
         }
+    }
+
+    // MARK: Links
+
+    /// How many links of the note need a fix, by kind.
+    var linkCounts: (outOfDate: Int, broken: Int) {
+        (links.filter { LinkMark($0) == .outOfDate }.count, links.filter { LinkMark($0) == .broken }.count)
+    }
+
+    /// Says how many links need a fix. Shown while reading; the reading text
+    /// marks each one in words.
+    private func updateLinkRow() {
+        let counts = linkCounts
+        let visible = isNote && !editing && (counts.outOfDate + counts.broken) > 0
+        linkRow.isHidden = !visible
+        guard visible else { return }
+        var parts: [String] = []
+        if counts.outOfDate > 0 { parts.append(LNf("%lld with an out-of-date path", Int64(counts.outOfDate))) }
+        if counts.broken > 0 { parts.append(LNf("%lld broken", Int64(counts.broken))) }
+        linkLabel.stringValue = LN("Links in this note that need a fix:") + " " + parts.joined(separator: ", ") + "."
+        linkLabel.setAccessibilityLabel(LN("Warning") + ": " + linkLabel.stringValue)
+        fixPathsButton.isHidden = counts.outOfDate == 0
+        fixPathsButton.isEnabled = document.editable && !saving
+    }
+
+    @objc func fixOutOfDatePaths(_ sender: Any?) { actions.fixOutOfDate(path) }
+    @objc func showLinksToFix(_ sender: Any?) { actions.showLinksToFix() }
+
+    /// Moves the note: a command of the bar's menu and the File menu.
+    @objc func moveNote(_ sender: Any?) { actions.moveNote(path) }
+
+    /// Whether the note can be renamed or moved now.
+    var canMove: Bool { isNote && document.editable && !editing && !saving }
+
+    /// What a link from another note found here, above the text.
+    func setNotice(_ model: LinkNoticeModel?) {
+        guard isViewLoaded else { return }
+        for v in noticeRow.arrangedSubviews { v.removeFromSuperview() }
+        guard let model else {
+            noticeRow.isHidden = true
+            return
+        }
+        let host = NSHostingView(rootView: LinkNoticeBar(notice: model) { [weak self] in self?.setNotice(nil) })
+        noticeRow.addArrangedSubview(host)
+        noticeRow.isHidden = false
+    }
+
+    /// The note was moved: show the same note at its new path, before the
+    /// workspace read again replaces this one, so the tab does not close.
+    func moved(to newPath: String, in read: ReadWorkspace) {
+        if let latest = read.core.document(path: newPath) { document = latest }
     }
 
     // MARK: Editing
@@ -706,7 +815,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             onGone?()
             return
         }
-        if latest != document {
+        // Links resolve against the whole workspace, so they can change
+        // while the note's own text does not.
+        let latestLinks = isNote ? (workspace.core.noteLinks(note: path) ?? []) : []
+        if latest != document || latestLinks != links {
             document = latest
             showReading()
         } else {

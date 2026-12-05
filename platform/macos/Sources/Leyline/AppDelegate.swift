@@ -189,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // ⌘⌫, as in the Finder. Only while not editing, so that it never
         // takes ⌘⌫ from the editor: a disabled item lets the key through.
         file.add(LN("Move to Trash"), #selector(MainWindowController.moveNoteToTrash(_:)), "\u{8}")
+        file.add(LN("Rename or Move…"), #selector(MainWindowController.moveNoteCommand(_:)))
         file.separator()
         file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
         file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
@@ -212,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let view = NSMenu(title: L("View"))
         view.add(L("Hide Sidebar"), #selector(MainWindowController.toggleSidebarPanel(_:)), "s", [.command, .control])
         view.add(L("Show Check Report"), #selector(MainWindowController.showCheckReport(_:)), "r", [.command, .shift])
+        view.add(LN("Show Links to Fix"), #selector(MainWindowController.showLinksToFixCommand(_:)))
         view.separator()
         view.add(L("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
         bar.addItem(submenu(view, L("View")))

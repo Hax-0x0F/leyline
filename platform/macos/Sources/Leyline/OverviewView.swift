@@ -13,10 +13,18 @@ struct OverviewView: View {
     @State private var allEvents: [EventSummary]?
     /// The front page, parsed off the main thread.
     @State private var frontPage: MarkdownDocument?
+    /// Its links, tied to the core's.
+    @State private var frontLinked: LinkedMarkdown?
+    /// What a link from a note found here.
+    var notice: LinkNoticeModel?
+    @State private var dismissedNotice: UUID?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if let notice, dismissedNotice != notice.id {
+                    LinkNoticeBar(notice: notice) { dismissedNotice = notice.id }
+                }
                 header
                 if !overview.problems.isEmpty { warnings }
                 if let front = overview.frontPage {
@@ -24,7 +32,9 @@ struct OverviewView: View {
                         Text(Lf("Front page · %@", D(front.reference.path)))
                             .font(.caption).foregroundStyle(.secondary)
                         if let frontPage {
-                            MarkdownView(document: frontPage)
+                            MarkdownView(document: frontPage, linked: frontLinked) { link in
+                                actions.followLink(link, front.reference.path, nil)
+                            }
                             if frontPage.truncated || frontPage.columnsCut {
                                 HStack {
                                     Text(L("The front page continues."))
@@ -41,9 +51,12 @@ struct OverviewView: View {
                     .accessibilityIdentifier("overview.frontPage")
                     .task(id: front.reference.path) {
                         let markdown = front.markdown
+                        let links = actions.noteLinks(front.reference.path)
+                        let linked = links.isEmpty ? nil : LinkedMarkdown(source: markdown, links: links)
                         frontPage = await Task.detached(priority: .userInitiated) {
-                            Markdown.parse(markdown, maxBlocks: MarkdownView.maxBlocks)
+                            Markdown.parse(linked?.text ?? markdown, maxBlocks: MarkdownView.maxBlocks)
                         }.value
+                        frontLinked = linked
                     }
                 }
                 HStack(alignment: .top, spacing: 32) {

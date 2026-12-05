@@ -26,6 +26,16 @@ enum LinkOpener {
     }
 }
 
+/// The handle of an object or note link in SwiftUI text, which only this
+/// app makes: a link in a note that uses it is never a URL (`Inline`).
+enum NoteLinkOpen {
+    static let scheme = "leyline-open"
+    static func index(of url: URL) -> Int? {
+        guard url.scheme == scheme else { return nil }
+        return Int(url.absoluteString.dropFirst(scheme.count + 1))
+    }
+}
+
 // MARK: - Reading tab (AppKit)
 
 /// A text view that keeps the reading column about 70 characters wide and
@@ -52,13 +62,16 @@ final class ReadingViewController: NSViewController, NSTextViewDelegate {
 
     let document: ReadingDocument
     let actions: ViewActions
+    /// The note's links as the core resolved them; a `NoteLinkRef` names one.
+    private(set) var links: [NoteLink]
     private let textView = ReadingTextView(frame: .zero)
     private(set) var truncated = false
     private(set) var loaded = false
 
-    init(document: ReadingDocument, actions: ViewActions) {
+    init(document: ReadingDocument, actions: ViewActions, links: [NoteLink] = []) {
         self.document = document
         self.actions = actions
+        self.links = links
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -94,10 +107,11 @@ final class ReadingViewController: NSViewController, NSTextViewDelegate {
 
     private func load() {
         let document = self.document
+        let links = self.links
         let started = Date()
         Task {
             let built = await Task.detached(priority: .userInitiated) {
-                MarkdownText.document(document, maxBlocks: Self.maxBlocks)
+                MarkdownText.document(document, maxBlocks: Self.maxBlocks, links: links)
             }.value
             self.textView.textStorage?.setAttributedString(built.text)
             self.truncated = built.truncated
@@ -110,6 +124,15 @@ final class ReadingViewController: NSViewController, NSTextViewDelegate {
         switch link {
         case let inside as InternalLink:
             actions.openResource(inside.file)
+        case let ref as NoteLinkRef:
+            guard links.indices.contains(ref.index) else { break }
+            // The place of the click; touching `layoutManager` would drop
+            // the text view out of TextKit 2. A key press has no place.
+            var point = NSPoint(x: textView.bounds.midX, y: textView.visibleRect.midY)
+            if let event = NSApp.currentEvent, event.window === textView.window, event.type == .leftMouseUp || event.type == .leftMouseDown {
+                point = textView.convert(event.locationInWindow, from: nil)
+            }
+            actions.followLink(links[ref.index], document.reference.path, LinkAnchor(view: textView, point: point))
         case let url as URL:
             LinkOpener.confirmAndOpen(url, from: view.window)
         default:
@@ -123,9 +146,10 @@ final class ReadingViewController: NSViewController, NSTextViewDelegate {
 // MARK: - Front page in the overview (SwiftUI)
 
 /// Inline Markdown for SwiftUI, from the same safe runs as the reading tab.
-func inline(_ text: String) -> AttributedString {
+func inline(_ text: String, linked: LinkedMarkdown? = nil) -> AttributedString {
     var out = AttributedString()
-    for run in Inline.runs(text) {
+    let runs = Inline.runs(text, linked: linked)
+    for (position, run) in runs.enumerated() {
         var piece = AttributedString(run.text)
         var intent: InlinePresentationIntent = []
         if run.strong { intent.insert(.stronglyEmphasized) }
@@ -133,8 +157,21 @@ func inline(_ text: String) -> AttributedString {
         if run.code { intent.insert(.code) }
         if run.strikethrough { intent.insert(.strikethrough) }
         if !intent.isEmpty { piece.inlinePresentationIntent = intent }
-        if let url = run.link { piece.link = url }
+        var mark = LinkMark.plain
+        if let n = run.noteLink, let linked {
+            // Opened by Leyline itself: the URL is only a handle for the click.
+            piece.link = URL(string: "\(NoteLinkOpen.scheme):\(n)")
+            mark = LinkMark(linked.links[n])
+            if mark == .broken { piece.strikethroughStyle = .single }
+        } else if let url = run.link {
+            piece.link = url
+        }
         out += piece
+        if mark != .plain, !runs.indices.contains(position + 1) || runs[position + 1].noteLink != run.noteLink {
+            var words = AttributedString(" (" + NoteLinkText.markWords(mark) + ")")
+            words.foregroundColor = mark == .broken ? .red : .orange
+            out += words
+        }
         if run.showsDestination, let url = run.link {
             var destination = AttributedString(" (\(SafeText.line(url.absoluteString)))")
             destination.foregroundColor = .secondary
@@ -149,6 +186,9 @@ func inline(_ text: String) -> AttributedString {
 struct MarkdownView: View {
     nonisolated static let maxBlocks = 80
     let document: MarkdownDocument
+    /// The note's links, tied to the core's, and what a click on one does.
+    var linked: LinkedMarkdown?
+    var follow: ((NoteLink) -> Void)?
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 10) {
@@ -157,7 +197,12 @@ struct MarkdownView: View {
             }
         }
         .textSelection(.enabled)
+        .environment(\.noteLinks, linked)
         .environment(\.openURL, OpenURLAction { url in
+            if let n = NoteLinkOpen.index(of: url), let linked, linked.links.indices.contains(n) {
+                follow?(linked.links[n])
+                return .handled
+            }
             LinkOpener.confirmAndOpen(url, from: NSApp.keyWindow)
             return .handled
         })
@@ -166,16 +211,17 @@ struct MarkdownView: View {
 
 private struct BlockView: View {
     let block: MarkdownBlock
+    @Environment(\.noteLinks) private var linked
 
     var body: some View {
         switch block {
         case let .heading(level, text):
-            Text(inline(text))
+            Text(inline(text, linked: linked))
                 .font(level == 1 ? .title : level == 2 ? .title2 : level == 3 ? .title3 : .headline)
                 .padding(.top, level <= 2 ? 6 : 2)
                 .accessibilityAddTraits(.isHeader)
         case let .paragraph(text):
-            Text(inline(text)).fixedSize(horizontal: false, vertical: true)
+            Text(inline(text, linked: linked)).fixedSize(horizontal: false, vertical: true)
         case let .code(_, text):
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text).font(.system(.body, design: .monospaced)).fixedSize()
@@ -203,10 +249,10 @@ private struct BlockView: View {
             .padding(.leading, 4)
         case let .table(header, rows):
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow { ForEach(Array(header.enumerated()), id: \.offset) { _, h in Text(inline(h)).bold() } }
+                GridRow { ForEach(Array(header.enumerated()), id: \.offset) { _, h in Text(inline(h, linked: linked)).bold() } }
                 Divider()
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, c in Text(inline(c)) } }
+                    GridRow { ForEach(Array(row.enumerated()), id: \.offset) { _, c in Text(inline(c, linked: linked)) } }
                 }
             }
         case .rule:

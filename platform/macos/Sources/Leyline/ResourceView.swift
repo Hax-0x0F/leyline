@@ -9,10 +9,18 @@ struct ResourceView: View {
     let details: ResourceDetails
     let spaceName: String
     let actions: ViewActions
+    /// What a link from a note found here, and the access entry it names.
+    var notice: LinkNoticeModel?
+    var linkedAccess: String?
+    @State private var dismissedNotice: UUID?
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if let notice, dismissedNotice != notice.id {
+                    LinkNoticeBar(notice: notice) { dismissedNotice = notice.id }
+                }
                 header
                 if !details.problems.isEmpty {
                     DetailSection(title: L("Problems from the check")) {
@@ -47,6 +55,14 @@ struct ResourceView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("resource.details")
+        .onAppear { scroll(to: linkedAccess, proxy) }
+        .onChange(of: linkedAccess) { _, access in scroll(to: access, proxy) }
+        }
+    }
+
+    private func scroll(to access: String?, _ proxy: ScrollViewProxy) {
+        guard let access else { return }
+        proxy.scrollTo("access.\(access)", anchor: .center)
     }
 
     // MARK: Header
@@ -107,13 +123,14 @@ struct ResourceView: View {
                     EmptyNote(text: L("No access entries"))
                 }
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
-                    AccessEntryView(entry: entry, names: { level in
+                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, names: { level in
                         switch level {
                         case .location: location.flatMap { $0.name.map(D) }
                         case .space: space.name.map(D)
                         default: nil
                         }
                     })
+                    .id("access.\(entry.id)")
                 }
                 Text(L("Values are suggestions from the workspace. Leyline makes no connection from this view."))
                     .font(.caption).foregroundStyle(.secondary)
@@ -205,6 +222,9 @@ struct ResourceView: View {
 /// it comes from.
 struct AccessEntryView: View {
     let entry: AccessDetails
+    /// A link in a note names this entry: it is selected, and says so in
+    /// words, not only by its background.
+    var linked = false
     let names: (Level) -> String?
 
     var body: some View {
@@ -212,6 +232,11 @@ struct AccessEntryView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: Format.protocolSymbol(entry.protocol)).accessibilityHidden(true)
                 Text(title).font(.body.weight(.semibold))
+                if linked {
+                    Label(LN("Linked from a note"), systemImage: "link")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if entry.emergency {
                 Label(L("Emergency access: never used automatically, and a person confirms each new connection."), systemImage: "exclamationmark.shield")
@@ -248,7 +273,10 @@ struct AccessEntryView: View {
             }
             .padding(.leading, 22)
         }
+        .padding(linked ? 8 : 0)
+        .background(linked ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(linked ? .isSelected : [])
         .accessibilityIdentifier("resource.access.\(entry.id)")
     }
 

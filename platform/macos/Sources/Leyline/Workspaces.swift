@@ -166,6 +166,7 @@ final class WorkspaceStore {
         guard let workspace = workspace(id) else { return }
         workspace.replace(with: read)
         onReplace?(id)
+        NotificationCenter.default.post(name: .workspaceReplaced, object: id)
     }
 
     /// Reads a workspace again from its folder, off the main thread, for

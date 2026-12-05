@@ -949,3 +949,142 @@ extension NoteEditingTests {
         #expect(bar.stateLabel.accessibilityIdentifier() == "ssh.state")
     }
 }
+
+// MARK: - Links in notes (ADR 0018, decided on 2026-12-04)
+
+/// The shell's part of links: a fix is saved only after the person confirms
+/// it, and a note that moves keeps its tab. In the serialized suite because
+/// the alerts are answered through `Alerts.answer`, which is shared.
+extension NoteEditingTests {
+    private static let router = "spaces/lab/resources/router01.yml"
+    private static let routerID = "eeeeeeee-0000-4000-8000-000000000020"
+
+    /// A copy of the example workspace whose note links to the router, after
+    /// the router's file was renamed on disk: an out-of-date path.
+    private func openWithStaleLink() async throws -> (URL, LoadedWorkspace) {
+        Self.useTestDrafts()
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir),
+              let destination = workspace.core.linkToObject(from: Self.note, id: Self.routerID, access: "ssh"),
+              let document = workspace.core.document(path: Self.note)
+        else { throw CocoaError(.fileReadUnknown) }
+        let text = document.markdown + "\nSee \(markdownLink(text: "router01 over SSH", destination: destination)).\n"
+        guard case let .saved(_, _, read) = await NoteWrites.shared.save(workspace.core, path: Self.note, text: text, base: document.version, accept: false) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        WorkspaceStore.shared.replace(workspace.id, with: read)
+        try FileManager.default.moveItem(at: dir.appendingPathComponent(Self.router), to: dir.appendingPathComponent("spaces/lab/resources/router-main.yml"))
+        _ = await WorkspaceStore.shared.reload(workspace.id)
+        return (dir, workspace)
+    }
+
+    @Test func anOutOfDatePathIsFixedOnlyAfterTheChangeIsConfirmed() async throws {
+        let (dir, workspace) = try await openWithStaleLink()
+        defer { Alerts.answer = nil; WorkspaceStore.shared.close(workspace.id); try? FileManager.default.removeItem(at: dir) }
+        let link = try #require(workspace.core.noteLinks(note: Self.note)?.first { LinkMark($0) == .outOfDate })
+        guard case let .object(_, _, stale?, _) = link.state else { Issue.record("the path should be out of date"); return }
+        #expect(LinkClick(link) == .object(.resource(file: "spaces/lab/resources/router-main.yml"), access: "ssh", notice: .outOfDate(destination: stale)))
+        let before = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+
+        // Cancel: the change was shown, and nothing was written.
+        var shown: [String] = []
+        Alerts.answer = { alert in
+            shown.append(alert.informativeText)
+            #expect(alert.buttons.map(\.title) == [LN("Fix Links"), LN("Cancel")])
+            #expect(((alert.accessoryView as? NSScrollView)?.documentView as? NSTextView)?.string.contains("router-main.yml") == true)
+            return 1
+        }
+        #expect(await NoteLinkActions.fix([try #require(workspace.core.proposeStaleFixes(note: Self.note))], in: workspace, window: nil) == false)
+        #expect(try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8) == before)
+        #expect(shown.count == 1)
+
+        // Fix Links: saved, and the workspace read again has no link to fix.
+        Alerts.answer = { _ in 0 }
+        #expect(await NoteLinkActions.fix([try #require(workspace.core.proposeStaleFixes(note: Self.note))], in: workspace, window: nil))
+        let after = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
+        #expect(after.contains("router-main.yml#id=\(Self.routerID)&access=ssh"))
+        #expect(!after.contains("router01.yml"))
+        #expect(workspace.core.linksToFix().isEmpty)
+    }
+
+    @Test func theReadingTextTiesLinksToTheCoreAndSaysWhatIsWrongInWords() async throws {
+        let (dir, workspace) = try await openWithStaleLink()
+        defer { WorkspaceStore.shared.close(workspace.id); try? FileManager.default.removeItem(at: dir) }
+        let document = try #require(workspace.core.document(path: Self.note))
+        let links = try #require(workspace.core.noteLinks(note: Self.note))
+        let built = MarkdownText.document(document, maxBlocks: 100, links: links)
+        let text = built.text.string as NSString
+        let at = text.range(of: "router01 over SSH")
+        #expect(at.location != NSNotFound)
+        // A click on it is the core's link, never a URL.
+        let ref = built.text.attribute(.link, at: at.location, effectiveRange: nil) as? NoteLinkRef
+        let index = try #require(ref).index
+        #expect(links[index].target == .object(path: "../resources/router01.yml", id: Self.routerID, access: "ssh"))
+        // The state is in words after the link, not only a colour.
+        #expect(text.contains("(" + NoteLinkText.markWords(.outOfDate) + ")"))
+        // The Markdown in the file is untouched: plain, readable text.
+        #expect(document.markdown.contains("](../resources/router01.yml#id=\(Self.routerID)&access=ssh)"))
+        // Without the core's links, nothing is a handle.
+        let plain = MarkdownText.document(document, maxBlocks: 100)
+        #expect(plain.text.attribute(.link, at: (plain.text.string as NSString).range(of: "router01 over SSH").location, effectiveRange: nil) == nil)
+    }
+
+    @Test func aMovedNoteKeepsItsTabAndFixesTheLinksToIt() async throws {
+        let (dir, workspace, _) = try await open()
+        defer { close(dir, workspace) }
+        // Another note links to this one, and procedures are not written.
+        let other = "spaces/lab/notes/router01.md"
+        let otherDoc = try #require(workspace.core.document(path: other))
+        let linkText = otherDoc.markdown + "\nBack to [backups](backups.md).\n"
+        guard case let .saved(_, _, read) = await NoteWrites.shared.save(workspace.core, path: other, text: linkText, base: otherDoc.version, accept: false) else {
+            Issue.record("the linking note was not saved")
+            return
+        }
+        WorkspaceStore.shared.replace(workspace.id, with: read)
+        let document = try #require(workspace.core.document(path: Self.note))
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        var gone = false
+        tab.onGone = { gone = true }
+        let target = "spaces/lab/notes/archive/backups.md"
+        let proposal = try workspace.core.proposeNoteMove(from: Self.note, to: target)
+        let sheet = NoteMoveSheet(proposal)
+        #expect(sheet.rows.map(\.path) == [other])
+        #expect(sheet.rows[0].changes.first?.after == "archive/backups.md")
+        // Move and Fix Links.
+        let step = await NoteWrites.shared.moveNote(workspace.core, proposal: sheet.proposal(fixing: true), accept: false)
+        guard case let .saved(report) = step, let moved = report.prepared as? ReadWorkspace else {
+            Issue.record("the move did not save: \(step)")
+            return
+        }
+        tab.moved(to: target, in: moved)
+        WorkspaceStore.shared.replace(workspace.id, with: moved)
+        tab.workspaceReplaced()
+        #expect(!gone)
+        #expect(tab.path == target)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(Self.note).path))
+        #expect(try String(contentsOf: dir.appendingPathComponent(other), encoding: .utf8).contains("[backups](archive/backups.md)"))
+        #expect(workspace.core.linksToFix().isEmpty)
+    }
+
+    @Test func notesThatWereNotSavedAreNamedAfterAFix() async throws {
+        let (dir, workspace, _) = try await open()
+        defer { close(dir, workspace) }
+        var text = ""
+        Alerts.answer = { alert in
+            text = alert.informativeText
+            return 0
+        }
+        let report = LinkSaveReport(saved: [], failed: [
+            FailedLinkNote(path: "spaces/lab/notes/a.md", error: .Conflict(kind: .changed, currentVersion: nil, otherName: nil, otherIsFolder: false, keptFile: nil, written: false)),
+            FailedLinkNote(path: "spaces/lab/notes/b.md", error: .NoSpace),
+        ])
+        await NoteLinkActions.finish(report, in: workspace, window: nil)
+        #expect(text.contains("spaces/lab/notes/a.md") && text.contains("spaces/lab/notes/b.md"))
+        #expect(text.contains(LN("It changed on disk after Leyline read it.")))
+    }
+}

@@ -407,6 +407,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             showReport: { [weak self] in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 CheckReportWindows.shared.show(w, main: self)
+            },
+            noteLinks: { path in WorkspaceStore.shared.workspace(id)?.core.noteLinks(note: path) ?? [] },
+            followLink: { [weak self] link, note, anchor in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                self.followLink(link, in: note, workspace: w, anchor: anchor)
+            },
+            fixOutOfDate: { [weak self] note in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await NoteLinkActions.fixOutOfDate(note: note, in: w, window: self.window) }
+            },
+            showLinksToFix: { [weak self] in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                LinksToFixWindows.shared.show(w, main: self)
+            },
+            moveNote: { [weak self] note in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.moveNote(note, in: w) }
             }
         )
     }
@@ -812,6 +829,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     @objc func cancelNoteEditing(_ sender: Any?) { selectedDocument?.cancelEditing(sender) }
     @objc func moveNoteToTrash(_ sender: Any?) { selectedDocument?.moveToTrash(sender) }
     @objc func newNote(_ sender: Any?) { Task { await createNote() } }
+    @objc func moveNoteCommand(_ sender: Any?) { selectedDocument?.moveNote(sender) }
+    @objc func showLinksToFixCommand(_ sender: Any?) {
+        if let w = currentWorkspace { LinksToFixWindows.shared.show(w, main: self) }
+    }
 
     /// The space that a new note goes to by default: the active tab's, or
     /// the selected row's.
@@ -940,6 +961,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         Task {
             guard await reviewBeforeClosing(in: w.id) else { return }
             CheckReportWindows.shared.close(w.id)
+            LinksToFixWindows.shared.close(w.id)
             WorkspaceStore.shared.close(w.id)
         }
     }
@@ -958,6 +980,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
         case #selector(moveNoteToTrash(_:)):
             return selectedDocument?.canMoveToTrash ?? false
+        case #selector(moveNoteCommand(_:)):
+            return selectedDocument?.canMove ?? false
+        case #selector(showLinksToFixCommand(_:)):
+            return currentWorkspace != nil
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
             return selectedDocument?.editing ?? false
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return focusedTabs.count > 1

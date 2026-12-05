@@ -15,9 +15,12 @@ public struct InlineRun: Equatable, Sendable {
     /// The link's text looks like a web address or domain other than where
     /// the link goes, so the destination is shown after it.
     public var showsDestination = false
+    /// The number of a note's link that this text is, from `LinkedMarkdown`:
+    /// an object or a note that Leyline opens itself, never through a URL.
+    public var noteLink: Int?
 
     public init(text: String, strong: Bool = false, emphasis: Bool = false, code: Bool = false, strikethrough: Bool = false,
-                link: URL? = nil, blockedLink: URL? = nil, showsDestination: Bool = false) {
+                link: URL? = nil, blockedLink: URL? = nil, showsDestination: Bool = false, noteLink: Int? = nil) {
         self.text = text
         self.strong = strong
         self.emphasis = emphasis
@@ -26,6 +29,7 @@ public struct InlineRun: Equatable, Sendable {
         self.link = link
         self.blockedLink = blockedLink
         self.showsDestination = showsDestination
+        self.noteLink = noteLink
     }
 }
 
@@ -35,7 +39,9 @@ public struct InlineRun: Equatable, Sendable {
 /// character references such as `&#x202E;`. The text is therefore made safe
 /// after parsing, run by run (`SafeText.block`), never only before it.
 public enum Inline {
-    public static func runs(_ markdown: String) -> [InlineRun] {
+    /// With `linked`, a destination that is one of its markers gives the
+    /// run a `noteLink`, and no URL.
+    public static func runs(_ markdown: String, linked: LinkedMarkdown? = nil) -> [InlineRun] {
         let options = AttributedString.MarkdownParsingOptions(
             allowsExtendedAttributes: false,
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
@@ -54,7 +60,13 @@ public enum Inline {
                 item.strikethrough = intent.contains(.strikethrough)
             }
             if let url = run.link {
-                if SafeText.mayOpen(url) { item.link = url } else { item.blockedLink = url }
+                if let linked, let index = linked.index(of: url) {
+                    item.noteLink = index
+                } else if SafeText.mayOpen(url) {
+                    item.link = url
+                } else {
+                    item.blockedLink = url
+                }
             }
             runs.append(item)
         }

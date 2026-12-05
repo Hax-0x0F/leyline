@@ -1,4 +1,6 @@
 import AppKit
+import LeylineFFI
+import LeylineKit
 
 /// Lets scripts on this computer drive and look at a Debug build without a
 /// person: platform/macos/scripts/ui.sh. Release builds contain none of it:
@@ -176,6 +178,55 @@ enum DebugBridge {
             default: break
             }
             log("editor \(action) \(document.debugState)", request: id)
+        case "links":
+            // The links of the selected note as the core resolved them.
+            guard let document = main.selectedDocument else { return log("error the selected tab is not a document", request: id) }
+            let rows = document.links.enumerated().map { i, l in
+                "\(i) line=\(l.line) \(l.form) \(LinkClick(l)) mark=\(LinkMark(l))"
+            }
+            log("links count=\(rows.count) counts=\(document.linkCounts) [\(rows.joined(separator: " | "))]", request: id)
+        case "link-click":
+            // A click on link N of the selected note; a broken link opens a
+            // menu, which waits for the pointer, so it is not driven here.
+            guard let document = main.selectedDocument, let w = main.currentWorkspace,
+                  let index = Int(info["value"] ?? ""), document.links.indices.contains(index)
+            else { return log("error no such link in the selected note", request: id) }
+            if case .broken = LinkClick(document.links[index]) { return log("error a broken link opens a menu", request: id) }
+            main.followLink(document.links[index], in: document.path, workspace: w, anchor: nil)
+            log("link followed \(index) selected=\(main.selected?.title ?? "-")", request: id)
+        case "insert-link":
+            // kind resource | access | note, value the file or path, and
+            // access the entry, at the end of the text being edited.
+            guard let document = main.selectedDocument, let editor = document.editor, let w = main.currentWorkspace else {
+                return log("error the selected note is not being edited", request: id)
+            }
+            let value = info["value"] ?? ""
+            let pick: LinkPick?
+            switch info["kind"] {
+            case "resource", "access":
+                if let fields = w.core.resource(file: value)?.fields {
+                    let name = D(w.core.resource(file: value)?.name ?? value)
+                    pick = info["kind"] == "access" ? .access(id: fields.id, name: name, access: info["access"] ?? "") : .resource(id: fields.id, name: name)
+                } else { pick = nil }
+            case "note": pick = .note(path: value, title: Format.stem(value))
+            default: pick = nil
+            }
+            guard let pick else { return log("error nothing to link to", request: id) }
+            let end = (editor.string as NSString).length
+            document.insert(pick, replacing: NSRange(location: end, length: 0))
+            log("insert-link done \(document.debugState)", request: id)
+        case "fix-paths":
+            guard let document = main.selectedDocument else { return log("error the selected tab is not a document", request: id) }
+            document.fixOutOfDatePaths(nil)
+            log("fix-paths asked", request: id)
+        case "links-window":
+            guard let w = main.currentWorkspace else { return log("error no workspace", request: id) }
+            LinksToFixWindows.shared.show(w, main: main)
+            log("links window count=\(w.core.linksToFix().count)", request: id)
+        case "move-note":
+            guard let document = main.selectedDocument else { return log("error the selected tab is not a document", request: id) }
+            main.moveNoteCommand(nil)
+            log("move-note asked canMove=\(document.canMove)", request: id)
         case "alert":
             guard let alert = Alerts.current else { return log("alert none", request: id) }
             log("alert title=\(alert.messageText.debugDescription) text=\(alert.informativeText.debugDescription) buttons=\(alert.buttons.map(\.title))", request: id)

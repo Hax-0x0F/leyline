@@ -13,6 +13,9 @@
 #   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
 #   ui.sh trash | drafts             move the note to the Trash; list drafts
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
+#   ui.sh links | link-click <n>     the selected note's links; click link n (not a broken one)
+#   ui.sh insert-link resource|access|note <file or path> [access]   at the end of the text being edited
+#   ui.sh fix-paths | links-window | move-note   fix out-of-date paths, list links to fix, rename or move the note
 #   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
 #   ui.sh ax tree [depth] | ax press <identifier>
 #   ui.sh groups                     the tab groups, each group's tabs, * on its selected tab
@@ -177,6 +180,12 @@ save) request action=save ;;
 trash) request action=trash ;;
 drafts) request action=drafts ;;
 cancel-edit) request action=cancel-edit ;;
+links) request action=links ;;
+link-click) request action=link-click "value=${1:?link number, from 0}" ;;
+insert-link) request action=insert-link "kind=${1:?resource, access or note}" "value=${2:?file or path}" "access=${3:-}" ;;
+fix-paths) request action=fix-paths ;;
+links-window) request action=links-window ;;
+move-note) request action=move-note ;;
 alert) request action=alert ;;
 alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
 alert-field) request action=alert-field "value=${1?text}" ;;

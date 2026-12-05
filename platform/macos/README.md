@@ -89,12 +89,14 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   the core's 1 MiB limit opens in about half a second; a longer note says that
   it is cut. The front page in an overview shows its first 80 parts, with
   **Read All**.
-- **Links in notes:** only web and mail links are links. A click asks first,
-  naming the full destination, and says when a link is not HTTPS. A link whose
-  text looks like another address shows its destination after it. Other
-  links, such as `file:` or `ssh:`, are plain text. Images and HTML are never
-  loaded. Text is made safe after character references are decoded, so
-  `&#x202E;` and similar characters cannot reorder or hide text.
+- **Links in notes** ([editing notes](docs/editing-notes.md#links-in-notes)):
+  a link to an object or a note opens a tab on a click, and never connects.
+  Out-of-date paths and broken links are marked in words and fixed after a
+  confirmation. **Insert Link…**, **Rename or Move…** and **Show Links to
+  Fix** are in the menus. A click on a web or mail link asks first, naming the
+  full destination. Other links, such as `file:` or `ssh:`, are plain text,
+  and images and HTML are never loaded. Text is made safe after character
+  references are decoded.
 - **Open Quickly** (⌘K) searches every open workspace through the core and
   opens a resource, overview, note or procedure. Several words must all match.
   Each resource found is followed by its access entries, and an entry named in
@@ -142,7 +144,9 @@ workspace without spaces opens with its check report.
 RDP, WinBox and connector sessions, routes, editing other objects and
 procedures, filling web logins over plain HTTP, Claude, git operations and `.leyline`
 workspaces, the right panel, favourites, tab groups above and below each
-other, and the reading layout. Their menu items are not shown. A
+other, and the reading layout. Their menu items are not shown. Reference-style
+links and links in procedures are not clickable, and Insert Link has no shortcut
+(⌘K is Open Quickly). A
 workspace is read once when it opens, and again after a save; reopen it to
 see other changes on disk.
 

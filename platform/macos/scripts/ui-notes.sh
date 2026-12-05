@@ -14,7 +14,11 @@
 #      app being killed, opens again in the editor, and is saved only by
 #      Save, which removes the draft;
 #   9. closing the window with unsaved changes asks; Cancel keeps the app
-#      running, and Don't Save quits.
+#      running, and Don't Save quits;
+#  10. (run first, before 9) links in notes: a click on an object link opens
+#      its tab; out-of-date and broken links are listed and fixed only after a
+#      confirmation; renaming a note fixes the links to it; Insert Link writes
+#      a standard Markdown link.
 #
 # Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
 # (run.sh --debug --build-only). It never opens a real workspace.
@@ -201,6 +205,71 @@ wait_log "$n" "note saved path=\"$note\""
 wait_log "$n" "draft discarded path=\"$note\""
 contains "$note" "Draft line."
 if grep -rqF "Draft line." "$drafts"; then fail "the draft was not removed after Save"; fi
+
+echo "== 10. links in notes"
+front="spaces/lab/notes/README.md"
+"$ui" open document "$front"
+"$ui" links | grep -q "count=" || fail "the front page has no links"
+"$ui" links | grep -q "mark=plain" || fail "the links are not resolved"
+"$ui" links | grep -q "mark=outOfDate\|mark=broken" && fail "a link of the example needs a fix"
+# A click opens the object's tab, and never connects.
+"$ui" link-click 0 | grep -q "link followed 0" || fail "the click did nothing"
+"$ui" state | grep -q "resource:nas01" || fail "the link did not open nas01"
+"$ui" snapshot notes-link-opened >/dev/null
+
+# Rename a resource's file and a note on disk, then read the workspace again:
+# one path is out of date, one link is broken.
+stop_app
+mv "$ws/spaces/lab/resources/nas01.yml" "$ws/spaces/lab/resources/nas01-renamed.yml"
+mv "$ws/spaces/lab/notes/wifi/guest-network.md" "$ws/spaces/lab/notes/wifi/guest.md"
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$front"
+"$ui" links | grep -q "mark=outOfDate" || fail "no out-of-date path is shown"
+"$ui" links | grep -q "mark=broken" || fail "no broken link is shown"
+"$ui" snapshot notes-links-marked >/dev/null
+"$ui" links-window | grep -q "count=[2-9]" || fail "the list of links to fix is short"
+"$ui" snapshot notes-links-list >/dev/null
+n=$(lines)
+"$ui" fix-paths
+wait_log "$n" "alert shown title=\"Fix these links?\""
+"$ui" snapshot notes-links-confirm >/dev/null
+# Cancel: nothing is written.
+"$ui" alert-press 1
+sleep 0.5
+lacks "$front" "nas01-renamed.yml"
+n=$(lines)
+"$ui" fix-paths
+wait_log "$n" "alert shown title=\"Fix these links?\""
+"$ui" alert-press 0
+wait_log "$n" "links fixed notes="
+contains "$front" "nas01-renamed.yml#id=eeeeeeee-0000-4000-8000-000000000024"
+
+# Rename a note: the links to it are fixed in the same save.
+"$ui" open document "$note"
+n=$(lines)
+"$ui" move-note
+wait_log "$n" "alert shown title=.*Rename or move"
+"$ui" alert-field "backups-old.md"
+"$ui" alert-press 0
+wait_log "$n" "alert shown title=.*Move .*backups.md.* to "
+"$ui" snapshot notes-move >/dev/null
+"$ui" alert-press 0
+wait_log "$n" "note moved from="
+[ -e "$ws/spaces/lab/notes/backups-old.md" ] || fail "the note was not moved"
+[ ! -e "$ws/$note" ] || fail "the note is still at its old path"
+contains "$front" "(backups-old.md)"
+lacks "$front" "(backups.md)"
+"$ui" state | grep -q "document:Backups" || fail "the tab of the moved note closed"
+note="spaces/lab/notes/backups-old.md"
+
+# Insert Link writes a standard Markdown link, at the end of the text.
+"$ui" edit
+n=$(lines)
+"$ui" insert-link resource spaces/lab/resources/switch01.yml
+wait_log "$n" "link inserted"
+n=$(lines)
+"$ui" save
+wait_log "$n" "note saved path=\"$note\""
+contains "$note" "](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)"
 
 echo "== 9. closing the window with unsaved changes"
 "$ui" open document "$note"

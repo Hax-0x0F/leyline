@@ -84,6 +84,16 @@ $S quit
   `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert,
   `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
   fills its text field.
+- **Links in notes:** `ui.sh links` lists the selected note's links as the
+  core resolved them (line, form, what a click does, mark), `link-click <n>`
+  follows link `n` (not a broken one: its menu waits for the pointer),
+  `insert-link resource|access|note <file or path> [access]` inserts a link
+  at the end of the text being edited, `fix-paths` asks to fix the note's
+  out-of-date paths, `links-window` opens the list of links to fix, and
+  `move-note` starts Rename or Move…, whose name field `alert-field` fills.
+  Identifiers: `note.links`, `note.links.fix`, `note.links.list`,
+  `note.move`, `links.notice`, `links.changes`, `links.list`, `links.window`,
+  `moveNote.name` and `moveNote.folder`.
 - **The notes loop test,** `scripts/ui-notes.sh`, copies the example
   workspace to `.build/ui/notes-test`, launches the app in English, and
   checks the files on disk while it edits and saves a note, makes a conflict
@@ -91,7 +101,9 @@ $S quit
   with unsaved changes, moves a note to the Trash, refuses to move a note
   that changed on disk, kills the app while a draft is kept and checks that
   it is recovered and written only by Save, and closes the window with
-  unsaved changes. Its drafts go to `.build/ui/notes-test/drafts`. macOS
+  unsaved changes. Its step 10 also follows a link, shows an out-of-date path
+  and a broken link, fixes them only after a confirmation, renames a note and
+  checks that the links to it were fixed, and inserts a link. Its drafts go to `.build/ui/notes-test/drafts`. macOS
   protects the Trash, so the note which the test moves there may stay in it. It stops an earlier Debug app of
   this checkout first. It prints `PASS: editing notes` when every step
   passed.

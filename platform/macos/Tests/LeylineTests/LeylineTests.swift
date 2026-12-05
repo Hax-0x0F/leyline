@@ -1075,8 +1075,9 @@ extension NoteEditingTests {
         let target = "spaces/lab/notes/archive/backups.md"
         let proposal = try workspace.core.proposeNoteMove(from: Self.note, to: target)
         let sheet = NoteMoveSheet(proposal)
-        #expect(sheet.rows.map(\.path) == [other])
-        #expect(sheet.rows[0].changes.first?.after == "archive/backups.md")
+        // The front page of the example also links to the note.
+        #expect(Set(sheet.rows.map(\.path)) == [other, "spaces/lab/notes/README.md"])
+        #expect(sheet.rows.first { $0.path == other }?.changes.first?.after == "archive/backups.md")
         // Move and Fix Links.
         let step = await NoteWrites.shared.moveNote(workspace.core, proposal: sheet.proposal(fixing: true), accept: false)
         guard case let .saved(report) = step, let moved = report.prepared as? ReadWorkspace else {

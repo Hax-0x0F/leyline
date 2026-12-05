@@ -123,6 +123,8 @@ if ! full_only "the test builds a crate"; then
   uv run --quiet scripts/test_check_boundaries.py
 fi
 uv run --quiet scripts/check_boundaries.py
+step "Release version bump"
+uv run --quiet scripts/test_release_bump.py
 step "Schema examples"
 uv run --quiet scripts/test_validate_schema.py
 uv run --quiet scripts/validate_schema.py

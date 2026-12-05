@@ -286,6 +286,80 @@ import Testing
     }
 }
 
+/// Issue #10: Settings shows the old `bw` folders that the core lists,
+/// removes only what a person chose, through the core, and lists again.
+/// The FFI is replaced.
+@MainActor
+@Suite struct BwFoldersSettingsTests {
+    private let old = BwFolderRow(name: String(repeating: "c", count: 64), shared: false, bytes: 2048,
+                                  modified: 1_800_000_000, problem: nil)
+    private let shared = BwFolderRow(name: "shared", shared: true, bytes: 10, modified: nil, problem: nil)
+    private let linked = BwFolderRow(name: String(repeating: "d", count: 64), shared: false, bytes: 0,
+                                     modified: nil, problem: .link)
+
+    @Test func theLineShowsOnlyWhatTheCoreListed() async {
+        let model = SettingsModel()
+        let listed = BwFolders.listed(folders: [old, shared])
+        model.listBwFolders = { listed }
+        model.removeBwFoldersInCore = { _ in Issue.record("nothing is removed by itself"); return BwRemoval(removed: [], failed: []) }
+        await model.reloadBwFolders()
+        #expect(BwFolderRules.showsLine(model.bwFolders))
+        let line = BwFolderText.summary(model.bwFolderRows)
+        #expect(line.contains("2") && !line.contains("%"))
+        model.listBwFolders = { .unsure }
+        await model.reloadBwFolders()
+        #expect(!BwFolderRules.showsLine(model.bwFolders))
+        #expect(model.bwFolderRows.isEmpty)
+    }
+
+    @Test func removingAsksTheCoreForTheChosenFoldersAndListsAgain() async {
+        let model = SettingsModel()
+        var listed = [old, shared, linked]
+        var asked: [[String]] = []
+        model.listBwFolders = { .listed(folders: listed) }
+        model.removeBwFoldersInCore = { names in
+            asked.append(names)
+            listed.removeAll { names.contains($0.name) }
+            return BwRemoval(removed: names, failed: [])
+        }
+        await model.reloadBwFolders()
+        await model.removeBwFolders([old])
+        #expect(asked == [[old.name]])
+        #expect(model.bwFolderRows.map(\.name) == [shared.name, linked.name])
+        #expect(model.bwFolderNotice == nil)
+
+        await model.removeBwFolders(BwFolderRules.removable(model.bwFolderRows))
+        #expect(asked.last == [shared.name], "a folder the core refuses is not asked for")
+        #expect(model.bwFolderRows.map(\.name) == [linked.name])
+    }
+
+    @Test func aRefusalIsShown() async {
+        let model = SettingsModel()
+        model.listBwFolders = { .listed(folders: [self.old]) }
+        model.removeBwFoldersInCore = { names in
+            BwRemoval(removed: [], failed: names.map { BwFolderFailed(name: $0, failure: .inUse) })
+        }
+        await model.removeBwFolders([old])
+        let notice = model.bwFolderNotice ?? ""
+        #expect(notice.contains("1") && notice.contains(BwFolderText.failure(.inUse)) && !notice.contains("%"))
+    }
+
+    @Test func everyFolderTextIsItsOwn() {
+        let problems: [BwFolderProblem] = [.link, .notPlain, .otherOwner, .tooDeep, .unreadable]
+        let texts = problems.map(BwFolderText.problem)
+        #expect(Set(texts).count == texts.count)
+        let failures: [BwRemoveFailure] = [.unsure, .inUse, .unlocked, .missing, .notABwFolder, .failed]
+        #expect(Set(failures.map(BwFolderText.failure)).count == failures.count)
+        #expect(BwFolderText.name(old).contains("cccccccc"))
+        #expect(BwFolderText.name(shared) == LT("Earlier shared folder"))
+        #expect(BwFolderText.detail(linked) == BwFolderText.problem(.link))
+        #expect(!BwFolderText.detail(old).contains("%"))
+        for title in [BwFolderText.title(.one(old)), BwFolderText.title(.all([old, shared]))] {
+            #expect(!title.contains("%") && title.hasSuffix("?"))
+        }
+    }
+}
+
 /// Issue #10: VoiceOver reads each row's buttons with the row they act on,
 /// and each row is a group named after it.
 @Suite struct SettingsLabelsTests {

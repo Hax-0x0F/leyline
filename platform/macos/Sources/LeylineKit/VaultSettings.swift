@@ -80,3 +80,32 @@ public enum VaultSettingsRules {
         checkVaultMapping(mapping: mapping)
     }
 }
+
+/// The Settings rule for the `bw` folders that no mapped Vaultwarden account
+/// uses (ADR 0004: such a folder "stays until the person removes it"). The
+/// core decides which folders are in use and removes them; these only read
+/// its answer.
+public enum BwFolderRules {
+    /// The folders that Settings shows: only from a list that the core is
+    /// sure of. When a local state cannot be read (`unsure`) or Leyline's
+    /// `bw` folder cannot (`unreadable`), nothing is shown and every folder
+    /// stays.
+    public static func shown(_ found: BwFolders?) -> [BwFolderRow] {
+        guard case let .listed(folders)? = found else { return [] }
+        return folders
+    }
+
+    /// Whether the Vaults pane shows its short line about old folders.
+    public static func showsLine(_ found: BwFolders?) -> Bool { !shown(found).isEmpty }
+
+    /// The folders that Remove All asks the core to remove: those it does
+    /// not refuse already.
+    public static func removable(_ rows: [BwFolderRow]) -> [BwFolderRow] { rows.filter { $0.problem == nil } }
+
+    /// The size of all the folders, in bytes.
+    public static func totalBytes(_ rows: [BwFolderRow]) -> UInt64 { rows.reduce(0) { $0 &+ $1.bytes } }
+
+    /// A short name for an account folder, the start of its digest; `nil`
+    /// for the earlier shared folder.
+    public static func shortName(_ row: BwFolderRow) -> String? { row.shared ? nil : String(row.name.prefix(8)) }
+}

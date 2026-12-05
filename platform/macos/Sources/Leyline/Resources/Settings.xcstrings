@@ -97,6 +97,22 @@
         }
       }
     },
+    "%@, changed %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, changed %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, zmieniony %@"
+          }
+        }
+      }
+    },
     "%lld bindings of its entries were removed, so each use asks you again.": {
       "localizations": {
         "en": {
@@ -201,6 +217,110 @@
         }
       }
     },
+    "%lld folders were not removed.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld folder was not removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld folders were not removed."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nie usunięto %lld folderu."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nie usunięto %lld folderów."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nie usunięto %lld folderów."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nie usunięto %lld folderów."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld old bw folders, %@, are not used by any vault set up here.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld old bw folder, %@, is not used by any vault set up here."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld old bw folders, %@, are not used by any vault set up here."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stary folder bw (%@) nie jest używany przez żaden sejf skonfigurowany tutaj."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stare foldery bw (%@) nie są używane przez żaden sejf skonfigurowany tutaj."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld starych folderów bw (%@) nie jest używanych przez żaden sejf skonfigurowany tutaj."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stare foldery bw (%@) nie są używane przez żaden sejf skonfigurowany tutaj."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld remembered choices that used it were removed.": {
       "localizations": {
         "en": {
@@ -285,6 +405,22 @@
         }
       }
     },
+    "A vault set up here uses it now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A vault set up here uses it now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używa go teraz sejf skonfigurowany tutaj."
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "en": {
@@ -297,6 +433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto"
+          }
+        }
+      }
+    },
+    "Account folder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account folder %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder konta %@"
           }
         }
       }
@@ -717,6 +869,102 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gotowe"
+          }
+        }
+      }
+    },
+    "Each folder can hold the bw login and an encrypted copy of a vault. This cannot be undone. If you set up that account again, you type its password to log in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each folder can hold the bw login and an encrypted copy of a vault. This cannot be undone. If you set up that account again, you type its password to log in again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy folder może zawierać logowanie bw i zaszyfrowaną kopię sejfu. Tego nie można cofnąć. Jeśli znowu skonfigurujesz to konto, wpiszesz jego hasło, aby zalogować się ponownie."
+          }
+        }
+      }
+    },
+    "Earlier shared folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier shared folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dawny wspólny folder"
+          }
+        }
+      }
+    },
+    "It is no longer there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is no longer there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Już go nie ma."
+          }
+        }
+      }
+    },
+    "It is not a bw folder that Leyline can remove.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not a bw folder that Leyline can remove."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To nie jest folder bw, który Leyline może usunąć."
+          }
+        }
+      }
+    },
+    "Its vault is unlocked now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its vault is unlocked now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego sejf jest teraz odblokowany."
+          }
+        }
+      }
+    },
     "Kerberos ticket": {
       "localizations": {
         "en": {
@@ -777,6 +1025,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik klucza: %@"
+          }
+        }
+      }
+    },
+    "Leyline cannot read its settings for every workspace on this computer, so it removed nothing. Check that the keychain is unlocked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot read its settings for every workspace on this computer, so it removed nothing. Check that the keychain is unlocked."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może odczytać swoich ustawień każdego obszaru roboczego na tym komputerze, więc nic nie usunął. Sprawdź, czy pęk kluczy jest odblokowany."
           }
         }
       }
@@ -857,6 +1121,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline nie zna tego sejfu."
+          }
+        }
+      }
+    },
+    "Leyline does not remove this folder, because another user of this Mac owns part of it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not remove this folder, because another user of this Mac owns part of it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie usuwa tego folderu, bo część z niego należy do innego użytkownika tego Maca."
+          }
+        }
+      }
+    },
+    "Leyline does not remove this folder, because it has too many levels.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not remove this folder, because it has too many levels."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie usuwa tego folderu, bo ma on zbyt wiele poziomów."
+          }
+        }
+      }
+    },
+    "Leyline does not remove this folder, because it holds a link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not remove this folder, because it holds a link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie usuwa tego folderu, bo zawiera on dowiązanie."
+          }
+        }
+      }
+    },
+    "Leyline does not remove this folder, because it holds something other than folders and files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not remove this folder, because it holds something other than folders and files."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie usuwa tego folderu, bo zawiera on coś innego niż foldery i pliki."
+          }
+        }
+      }
+    },
+    "Leyline does not remove this folder, because part of it cannot be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not remove this folder, because part of it cannot be read."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie usuwa tego folderu, bo części z niego nie da się odczytać."
           }
         }
       }
@@ -989,6 +1333,22 @@
         }
       }
     },
+    "No old bw folders are left.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No old bw folders are left."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma już starych folderów bw."
+          }
+        }
+      }
+    },
     "No program was found at this path.": {
       "localizations": {
         "en": {
@@ -1001,6 +1361,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pod tą ścieżką nie ma żadnego programu."
+          }
+        }
+      }
+    },
+    "No vault set up in an open or recent workspace uses these folders. Leyline never removes them by itself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vault set up in an open or recent workspace uses these folders. Leyline never removes them by itself."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tych folderów nie używa żaden sejf skonfigurowany w otwartym lub ostatnio używanym obszarze roboczym. Leyline nigdy nie usuwa ich sam."
           }
         }
       }
@@ -1085,6 +1461,22 @@
         }
       }
     },
+    "Old bw Folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old bw Folders"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stare foldery bw"
+          }
+        }
+      }
+    },
     "On %@:": {
       "localizations": {
         "en": {
@@ -1161,6 +1553,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz obszar roboczy, aby skonfigurować sejfy, których używa."
+          }
+        }
+      }
+    },
+    "Part of it could not be removed. What was removed stays removed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of it could not be removed. What was removed stays removed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Części z niego nie udało się usunąć. To, co usunięto, pozostaje usunięte."
           }
         }
       }
@@ -1321,6 +1729,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usuń: %@"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć: %@?"
+          }
+        }
+      }
+    },
+    "Remove %lld old bw folders?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove %lld old bw folder?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove %lld old bw folders?"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunąć %lld stary folder bw?"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunąć %lld stare foldery bw?"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunąć %lld starych folderów bw?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Usunąć %lld stare foldery bw?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Remove All…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove All…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń wszystkie…"
           }
         }
       }
@@ -1801,6 +2293,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ustawienia…"
+          }
+        }
+      }
+    },
+    "Show the old bw folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the old bw folders"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż stare foldery bw"
+          }
+        }
+      }
+    },
+    "Show…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż…"
           }
         }
       }

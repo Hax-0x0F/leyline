@@ -241,6 +241,48 @@ final class SettingsModel {
     var slotRemoving: LoginSlotRow?
     var separateLoginRemoving: (slot: String, resource: SeparateLoginInfo)?
 
+    // The `bw` folders that no mapped account uses (ADR 0004, issue #10).
+    // Listed and removed only through the core, and only when a person
+    // asks; nothing is removed by itself.
+    var bwFolders: BwFolders?
+    var bwFoldersShown = false
+    var bwFolderRemoving: BwFolderRemoval?
+    var bwFolderNotice: String?
+    /// The core's list. Tests replace it.
+    var listBwFolders: @MainActor () async -> BwFolders = SettingsModel.coreListBwFolders
+    /// The core's removal. Tests replace it.
+    var removeBwFoldersInCore: @MainActor ([String]) async -> BwRemoval = SettingsModel.coreRemoveBwFolders
+
+    var bwFolderRows: [BwFolderRow] { BwFolderRules.shown(bwFolders) }
+
+    func reloadBwFolders() async {
+        bwFolders = await listBwFolders()
+    }
+
+    /// Removes the folders after the person confirmed, then lists again.
+    func removeBwFolders(_ rows: [BwFolderRow]) async {
+        let removal = await removeBwFoldersInCore(rows.map(\.name))
+        bwFolderNotice = BwFolderText.removal(removal)
+        DebugBridge.log("settings bw folders removed=\(removal.removed.count) failed=\(removal.failed.count)")
+        await reloadBwFolders()
+    }
+
+    static func coreListBwFolders() async -> BwFolders {
+        let (open, remembered) = await LoginsHub.shared.bwFolderContext()
+        let bwData = LoginsHub.helperPaths.bwData
+        let keychain = LoginsHub.keychain
+        return await offMain { LeylineFFI.unusedBwFolders(bwData: bwData, keychain: keychain, open: open, remembered: remembered) }
+    }
+
+    static func coreRemoveBwFolders(_ names: [String]) async -> BwRemoval {
+        let (open, remembered) = await LoginsHub.shared.bwFolderContext()
+        let bwData = LoginsHub.helperPaths.bwData
+        let keychain = LoginsHub.keychain
+        return await offMain {
+            LeylineFFI.removeBwFolders(bwData: bwData, keychain: keychain, open: open, remembered: remembered, names: names)
+        }
+    }
+
     var rows: [VaultSetting] {
         if case let .ready(rows) = vaults { return rows }
         return []
@@ -253,6 +295,7 @@ final class SettingsModel {
         selectWorkspace(preferring: current)
         await reloadVaults()
         await reloadSlots()
+        await reloadBwFolders()
     }
 
     /// Lists the open workspaces and selects one, without reading anything
@@ -313,6 +356,7 @@ final class SettingsModel {
             DebugBridge.log("settings mapped vault=\(vault) changed=\(saved.changed) dropped=\(saved.droppedBindings)")
         }
         await reloadVaults()
+        await reloadBwFolders()
         return result
     }
 
@@ -349,6 +393,7 @@ final class SettingsModel {
         }
         DebugBridge.log("settings removed vault=\(vault) ok=\((try? result.get()) != nil)")
         await reloadVaults()
+        await reloadBwFolders()
         return result
     }
 
@@ -496,6 +541,9 @@ struct SettingsView: View {
         .sheet(item: $model.editing) { _ in
             VaultEditorView(model: model)
         }
+        .sheet(isPresented: $model.bwFoldersShown) {
+            BwFoldersView(model: model)
+        }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible, presenting: model.removing) { row in
             Button(LT("Remove"), role: .destructive) { Task { _ = await model.remove(row) } }
             Button(LT("Cancel"), role: .cancel) {}
@@ -588,6 +636,19 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings.bw.suggested")
             }
             programStatus
+            if BwFolderRules.showsLine(model.bwFolders) {
+                LabeledContent {
+                    Button(LT("Show…")) {
+                        model.bwFolderNotice = nil
+                        model.bwFoldersShown = true
+                    }
+                    .accessibilityLabel(LT("Show the old bw folders"))
+                    .accessibilityIdentifier("settings.bw.folders.show")
+                } label: {
+                    Text(BwFolderText.summary(model.bwFolderRows))
+                        .accessibilityIdentifier("settings.bw.folders.line")
+                }
+            }
         } header: {
             Text(LT("The bw program"))
         } footer: {

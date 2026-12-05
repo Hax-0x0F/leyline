@@ -233,6 +233,23 @@ final class LoginsHub {
         return await task.value
     }
 
+    /// What the core needs to tell which `bw` folders are in use: the logins
+    /// of every open workspace, and the locations of the open and recent
+    /// workspaces, named as `prepare` names them (core/docs/local-state.md,
+    /// *Vault mappings*).
+    func bwFolderContext() async -> (open: [Logins], remembered: [String]) {
+        var open: [Logins] = []
+        for task in opened.values {
+            if case let .success(logins) = await task.value { open.append(logins) }
+        }
+        var remembered: [String] = []
+        let store = WorkspaceStore.shared
+        for path in store.workspaces.map(\.url.path) + store.recent.map(\.path) where !remembered.contains(path) {
+            remembered.append(path)
+        }
+        return (open, remembered)
+    }
+
     /// The workspace closed: its HTTP logins go, its vaults lock and its
     /// helpers end.
     func close(_ workspace: LoadedWorkspace) {

@@ -82,3 +82,30 @@ import Testing
         #expect(VaultSettingsRules.bwProgram("/opt/my tools/bw") == "/opt/my tools/bw")
     }
 }
+
+/// Issue #10: the old `bw` folders that Settings shows come only from a
+/// list the core is sure of.
+@Suite struct BwFolderRulesTests {
+    private func row(_ name: String, bytes: UInt64 = 10, problem: BwFolderProblem? = nil, shared: Bool = false) -> BwFolderRow {
+        BwFolderRow(name: name, shared: shared, bytes: bytes, modified: 1_800_000_000, problem: problem)
+    }
+
+    @Test func onlyAListedAnswerIsShown() {
+        let digest = String(repeating: "ab", count: 32)
+        let listed = BwFolders.listed(folders: [row(digest), row("shared", bytes: 5, shared: true)])
+        #expect(BwFolderRules.shown(listed).count == 2)
+        #expect(BwFolderRules.showsLine(listed))
+        for nothing in [nil, BwFolders.unsure, .unreadable, .listed(folders: [])] {
+            #expect(BwFolderRules.shown(nothing).isEmpty)
+            #expect(!BwFolderRules.showsLine(nothing), "when unsure, keep: nothing is offered")
+        }
+        #expect(BwFolderRules.totalBytes(BwFolderRules.shown(listed)) == 15)
+        #expect(BwFolderRules.shortName(row(digest)) == "abababab")
+        #expect(BwFolderRules.shortName(row("shared", shared: true)) == nil)
+    }
+
+    @Test func removeAllLeavesOutWhatTheCoreRefuses() {
+        let rows = [row("a"), row("b", problem: .link), row("c", problem: .otherOwner), row("d")]
+        #expect(BwFolderRules.removable(rows).map(\.name) == ["a", "d"])
+    }
+}

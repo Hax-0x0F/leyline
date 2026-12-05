@@ -370,7 +370,7 @@ fn saved(change: SlotChange) -> SlotSaved {
 
 impl State {
     /// The id of the resource in `file`, if it is one of this workspace.
-    fn resource_id(&self, file: &str) -> Option<Id> {
+    pub(super) fn resource_id(&self, file: &str) -> Option<Id> {
         let core = self.workspace.view.workspace();
         core.documents()
             .iter()

@@ -207,7 +207,10 @@ fn no_value_ever_comes_back() {
             marker.clone().into_bytes(),
         )
     ));
-    seen.push(format!("{:?}", logins.picker_search(marker.clone(), 10)));
+    seen.push(format!(
+        "{:?}",
+        logins.picker_search(None, marker.clone(), 10)
+    ));
     seen.push(format!("{:?}", logins.vault_statuses()));
     seen.push(format!("{:?}", logins.pending_emergency_changes()));
     logins.lock_all(LockEvent::ScreenLocked);
@@ -276,37 +279,111 @@ fn log_in_as_opens_the_picker_on_a_persons_request() {
     );
 }
 
-#[test]
-fn an_emergency_item_chosen_for_another_entry_is_never_an_ordinary_login() {
-    // The picker lists an emergency account's vault item
-    // apart on every resource, and the core keeps it emergency access
-    // whatever entry it is chosen for (the screen itself:
-    // `emergency_rules.rs`). The emergency screen is the last step before
-    // an attempt, so here, with no vault set up, the vault is asked for
-    // first, and nothing offers an ordinary binding or attempt.
+const EMERG: &str = "spaces/lab/resources/srv-emerg.yml";
+const PW: &str = "spaces/lab/resources/srv-pw.yml";
+const OPS_ITEM: &str = "33333333-3333-4333-8333-3333333333a1";
+/// srv-emerg's emergency account `root` uses this Vaultwarden item.
+const ROOT_ITEM: &str = "33333333-3333-4333-8333-3333333333a4";
+
+/// alice's logins with Vaultwarden mapped and unlocked through the
+/// synthetic helper in `dir`.
+fn unlocked_vaultwarden(dir: &std::path::Path) -> Arc<Logins> {
+    let paths = HelperPaths {
+        vault_helper: support::fake_vault_helper(dir),
+        bw_program: Some("/synthetic/bw".to_owned()),
+        bw_data: dir.join("bw").to_string_lossy().into_owned(),
+    };
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
-    host_key(&logins, 1, "192.0.2.16");
-    let step = logins.choose(
-        "spaces/lab/resources/srv-pw.yml".to_owned(),
+        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths, 15).expect("logins");
+    logins
+        .set_vault_mapping(
+            "vaultwarden".to_owned(),
+            VaultMappingValue::Vaultwarden {
+                server: "https://vault.example.com".to_owned(),
+                email: "ops@example.com".to_owned(),
+                ca_file: None,
+            },
+        )
+        .expect("map");
+    logins
+        .unlock_vaultwarden(b"synthetic-master".to_vec())
+        .expect("unlock");
+    logins
+}
+
+fn ids(entries: &[leyline_ffi::logins::PickerEntry]) -> Vec<&str> {
+    entries.iter().map(|e| e.id.as_str()).collect()
+}
+
+fn choose_root(logins: &Logins, file: &str, connection: u64, address: &str) -> LoginStep {
+    logins.choose(
+        file.to_owned(),
         "ssh".to_owned(),
-        1,
-        target("192.0.2.16"),
+        connection,
+        target(address),
         Choice::VaultEntry {
             vault: "vaultwarden".to_owned(),
-            id: "33333333-3333-4333-8333-3333333333a4".to_owned(),
+            id: ROOT_ITEM.to_owned(),
             field: "password".to_owned(),
         },
-        true,
-    );
-    assert_eq!(
-        step,
-        LoginStep::Picker {
-            reason: "vault-not-mapped".to_owned(),
-            prefill_user: None,
-            slot: None,
-        }
-    );
+        false,
+    )
+}
+
+#[test]
+fn the_picker_lists_an_emergency_secret_apart_on_its_own_resource_only() {
+    // ADR 0004 recognises an emergency account by its resource. The picker
+    // for srv-emerg lists `root`'s item under emergency access; the picker
+    // for srv-pw lists it as an ordinary entry.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let logins = unlocked_vaultwarden(dir.path());
+
+    let own = logins.picker_search(Some(EMERG.to_owned()), String::new(), 10);
+    assert_eq!(ids(&own.emergency), vec![ROOT_ITEM]);
+    assert_eq!(ids(&own.entries), vec![OPS_ITEM]);
+
+    let other = logins.picker_search(Some(PW.to_owned()), String::new(), 10);
+    assert!(other.emergency.is_empty(), "{other:?}");
+    assert_eq!(ids(&other.entries), vec![OPS_ITEM, ROOT_ITEM]);
+
+    // Without a resource, as for a slot's everyday login: any resource.
+    let none = logins.picker_search(None, String::new(), 10);
+    assert_eq!(ids(&none.emergency), vec![ROOT_ITEM]);
+    assert_eq!(ids(&none.entries), vec![OPS_ITEM]);
+}
+
+#[test]
+fn an_emergency_secret_chosen_for_its_own_resource_takes_the_emergency_path() {
+    // The synthetic helper gives every item the user `ops`, so the account
+    // does not match by user name: the item alone, on its own resource,
+    // takes the emergency path (`EmergencyRecord::names_item`).
+    let dir = tempfile::tempdir().expect("tempdir");
+    let logins = unlocked_vaultwarden(dir.path());
+    host_key(&logins, 1, "192.0.2.21");
+    let step = choose_root(&logins, EMERG, 1, "192.0.2.21");
+    let LoginStep::ConfirmEmergency { account, .. } = &step else {
+        panic!("expected the emergency screen, got {step:?}");
+    };
+    assert_eq!(account.text, "ops");
+}
+
+#[test]
+fn an_emergency_secret_of_another_resource_is_an_ordinary_choice() {
+    // The same item chosen for srv-pw: the ordinary binding and attempt,
+    // without the emergency screen or mark.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let logins = unlocked_vaultwarden(dir.path());
+    host_key(&logins, 1, "192.0.2.16");
+    let seen = follow(&logins, &|| choose_root(&logins, PW, 1, "192.0.2.16"));
+    let [
+        LoginStep::Confirm { summary, .. },
+        LoginStep::Ready { attempt, .. },
+    ] = seen.as_slice()
+    else {
+        panic!("expected a binding, then a ready attempt, got {seen:?}");
+    };
+    assert!(!summary.emergency);
+    assert!(!attempt.emergency);
 }
 
 /// What a person saw, step by step, following the shell's loop
@@ -404,7 +481,7 @@ fn vaults_start_locked_and_report_unlock_failures() {
         logins.unlock_kdbx("other".to_owned(), b"synthetic".to_vec()),
         Err(UnlockFailure::NotMapped)
     );
-    let found = logins.picker_search("router".to_owned(), 10);
+    let found = logins.picker_search(None, "router".to_owned(), 10);
     assert_eq!(found.entries.len() + found.emergency.len(), 0);
     assert!(!logins.tick());
 }

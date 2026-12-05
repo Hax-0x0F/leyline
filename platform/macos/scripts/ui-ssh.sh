@@ -54,10 +54,10 @@
 #      is chosen after unlocking; on its first use one emergency screen
 #      also shows the binding, and one click confirms both (issue #5: no
 #      second emergency screen, no separate binding screen); the record says
-#      emergency=true. The same vault entry, listed under Emergency access
-#      in the picker of an ordinary entry (Log In As… from the entry's
-#      menu), also takes the emergency path, with one screen; a second use
-#      shows the screen again, without the binding.
+#      emergency=true; a second use shows the screen again, without the
+#      binding. The same vault entry in another resource's picker (Log In
+#      As… from the entry's menu) is an ordinary row: the ordinary binding,
+#      no emergency screen, emergency=false (ADR 0004: on its resource only).
 #
 # Logins use a store in memory (--logins-state with no file), never the
 # person's keychain; every vault starts locked and empty on each launch.
@@ -814,8 +814,21 @@ echo "$auth" | grep -q "Accepted password for ops" || fail "the emergency login 
 wait_state "ended:ended"
 "$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000c8" | grep -q "emergency=true" ||
   fail "the emergency use is not recorded as emergency=true: $("$ui" sessions)"
-# The same vault entry, under Emergency access in the picker of an ordinary
-# entry, opened with the entry's Log In As…: the emergency path as well.
+# Never remembered: Log In As… again on emerbox asks for the emergency
+# screen again; the binding is saved, so it shows the access without it.
+n=$(lines)
+"$ui" ssh-tab-log-in-as >/dev/null
+wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+"$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step confirm-emergency binding=false"
+wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
+"$ui" alert | grep -qF "Uses: " && fail "a second use shows the binding again"
+"$ui" alert-press 1 >/dev/null
+wait_state idle
+# An emergency account is recognised on its resource only (ADR 0004): the
+# same vault entry in plainbox's picker is an ordinary row, and it fills
+# with the ordinary binding, without the emergency screen or record.
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-log-in-as spaces/bench/resources/plainbox.yml ssh >/dev/null
@@ -823,37 +836,24 @@ wait_log "$n" "alert shown title=\"Trust the host key of plainbox?\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "logins step picker reason=person-asked"
 wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
-"$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
+picked="$("$ui" logins-picker "entry:$router")"
+echo "$picked" | grep -q "selected=" || fail "the picker has no vault entry: $picked"
+echo "$picked" | grep -qF "$emergency_row" && fail "plainbox's picker lists emerbox's emergency entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
-wait_log "$n" "logins step confirm-emergency binding=true"
-wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
+wait_log "$n" "alert shown title=\"Use this login for plainbox?\""
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"
-[ "$(count_log "$n" 'alert shown title="Use emergency access to plainbox?"')" = 1 ] ||
-  fail "the emergency screen was shown more than once (issue #5)"
-[ "$(count_log "$n" 'alert shown title="Use this login for plainbox?"')" = 0 ] ||
-  fail "the binding had its own screen after the emergency screen (issue #5)"
+[ "$(count_log "$n" 'alert shown title="Use emergency access to plainbox?"')" = 0 ] ||
+  fail "an emergency secret of another resource took the emergency path"
 wait_state connected
-wait_log "$n" "alert shown title=\"You used emergency access to plainbox\""
-"$ui" alert-press 0 >/dev/null
 [ "$(server_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $(server_auth "$s")"
 "$ui" ssh-type "exit" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state "ended:ended"
-"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000c9" | grep -q "emergency=true" ||
-  fail "the emergency row was recorded as an ordinary login: $("$ui" sessions)"
-# Never remembered: Log In As… again asks for the emergency screen again.
-n=$(lines)
-"$ui" ssh-tab-log-in-as >/dev/null
-wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
-"$ui" logins-picker "entry:$router" >/dev/null
-"$ui" alert-press 0 >/dev/null
-# The binding is saved, so this screen shows the access without it.
-wait_log "$n" "logins step confirm-emergency binding=false"
-wait_log "$n" "alert shown title=\"Use emergency access to plainbox?\""
-"$ui" alert | grep -qF "Uses: " && fail "a second use shows the binding again"
-"$ui" alert-press 1 >/dev/null
-wait_state idle
+"$ui" sessions | grep "resource=eeeeeeee-0000-4000-8000-0000000000c9" | grep -q "emergency=false" ||
+  fail "the ordinary row was recorded as emergency access: $("$ui" sessions)"
+[ "$(count_log "$n" 'alert shown title="You used emergency access to plainbox"')" = 0 ] ||
+  fail "the ordinary row showed the emergency reminder"
 "$ui" settings-remove kdbx:lab >/dev/null
 grep -qF -- "$fixture_pw" "$log" && fail "the vault's password is in the bridge's log"
 

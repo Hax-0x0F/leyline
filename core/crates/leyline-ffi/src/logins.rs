@@ -2005,15 +2005,32 @@ impl Logins {
         state.filled.remove(&connection);
     }
 
-    /// Searches the unlocked vaults' metadata; emergency accounts are listed
-    /// apart. Never a value. Worker-only.
-    pub fn picker_search(&self, query: String, limit: u32) -> PickerResults {
+    /// Searches the unlocked vaults' metadata. Never a value. Worker-only.
+    ///
+    /// `resource_file` is the resource the picker is for, as `connect`
+    /// names it. An entry that is the secret of an emergency account on
+    /// that resource is listed apart, and `choose` for that resource takes
+    /// the emergency path: the core applies the same rule
+    /// (`EmergencyRecord::names_item`). An emergency secret of another
+    /// resource is an ordinary entry here (ADR 0004 recognises an account on
+    /// its resource only). Without a resource, as for a slot's everyday
+    /// login, or for a file that names no resource, an emergency secret of
+    /// any resource is listed apart.
+    pub fn picker_search(
+        &self,
+        resource_file: Option<String>,
+        query: String,
+        limit: u32,
+    ) -> PickerResults {
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        // Only the emergency marks are read under `state`'s lock; the
-        // search itself holds only each helper's own lock. An entry listed
-        // apart here is emergency access wherever a person chooses it: the
-        // core applies the same rule (`EmergencyRecord::names_item`).
-        let emergency = self.lock().opened.local.emergency.clone();
+        // Only the emergency marks and the resource are read under
+        // `state`'s lock; the search itself holds only each helper's own
+        // lock.
+        let (emergency, resource) = {
+            let state = self.lock();
+            let resource = resource_file.and_then(|file| state.resource_id(&file));
+            (state.opened.local.emergency.clone(), resource)
+        };
         let mut results = PickerResults {
             entries: Vec::new(),
             emergency: Vec::new(),
@@ -2034,8 +2051,10 @@ impl Logins {
                         field: None,
                     },
                 };
-                let is_emergency =
-                    VaultItem::new(reference).is_ok_and(|v| emergency.names_item(&v));
+                let is_emergency = VaultItem::new(reference).is_ok_and(|v| match &resource {
+                    Some(resource) => emergency.names_item(resource, &v),
+                    None => emergency.names_item_on_any_resource(&v),
+                });
                 let entry = PickerEntry {
                     vault: vault_name(&vault),
                     id: item.id,

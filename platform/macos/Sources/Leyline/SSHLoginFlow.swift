@@ -134,7 +134,8 @@ enum SSHLoginFlow {
             case let .picker(reason, prefill, slot):
                 if autoOnly { return .pickerNeeded(pickerText(reason)) }
                 switch await picker(reason: reason, prefill: prefill, slot: slot, logins: logins, agentKeys: agentKeys,
-                                    resourceName: resourceName, accessName: accessName, web: web, window: window) {
+                                    resourceFile: r.resourceFile, resourceName: resourceName, accessName: accessName,
+                                    web: web, window: window) {
                 case .cancel: return .cancelled
                 case let .setUpSlot(slot):
                     // Nothing was sent. The person connects again after
@@ -555,13 +556,14 @@ enum SSHLoginFlow {
     }
 
     /// The picker (glossary: Log In As…): the unlocked vaults' entries, with
-    /// emergency access apart, the agent's keys, and manual entry. Its
-    /// search asks the core, off the main thread; locked vaults are offered
-    /// for unlocking.
+    /// emergency access on this resource apart, the agent's keys, and
+    /// manual entry. Its search asks the core, off the main thread; locked
+    /// vaults are offered for unlocking.
     static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
-                       resourceName: String, accessName: String, web: Bool = false, window: NSWindow?) async -> PickerChoice {
+                       resourceFile: String, resourceName: String, accessName: String, web: Bool = false,
+                       window: NSWindow?) async -> PickerChoice {
         let statuses = await offMain { logins.vaultStatuses() }
-        let results = await offMain { logins.pickerSearch(query: "", limit: 50) }
+        let results = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: "", limit: 50) }
         let alert = NSAlert()
         alert.messageText = LLf("Log In As… · %@", resourceName)
         alert.informativeText = pickerText(reason) + "\n\n"
@@ -591,7 +593,7 @@ enum SSHLoginFlow {
         search.target = model
         search.action = #selector(PickerModel.searchChanged(_:))
         model.search = { query in
-            let found = await offMain { logins.pickerSearch(query: query, limit: 50) }
+            let found = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: query, limit: 50) }
             model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
         }
 

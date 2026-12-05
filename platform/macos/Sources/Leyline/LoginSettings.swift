@@ -236,7 +236,9 @@ extension SettingsModel {
     func refreshChoices() async {
         guard let editor = slotEditing, let logins = await currentLogins() else { return }
         let query = editor.query
-        let results = await offMain { logins.pickerSearch(query: query, limit: 50) }
+        // No resource: an emergency account's entry on any resource is
+        // listed apart, and so never offered here.
+        let results = await offMain { logins.pickerSearch(resourceFile: nil, query: query, limit: 50) }
         let statuses = await offMain { logins.vaultStatuses() }
         let socket = SSHLocal.agentSocket
         let usable = socket.map(SSHCommand.agentSocketIsUsable) ?? true

@@ -4,7 +4,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 /// It speaks the helper protocol, unlocks with any password, reports every
-/// item as readable for `ops`, reads `vault-synthetic-not-a-secret`, and
+/// item as readable for `ops`, finds the logins fixture's Vaultwarden items
+/// `ops` (…a1) and `root` (…a4) for any search, reads
+/// `vault-synthetic-not-a-secret`, and
 /// appends each request's operation, as JSON, to `requests.log` next to
 /// itself. Python 3 is found on the helper's own `PATH`, `/usr/bin:/bin`.
 const SCRIPT: &str = r#"#!/usr/bin/env python3
@@ -32,6 +34,11 @@ while True:
         outcome = {"outcome": "status", "status": "locked"}
     elif op["op"] == "state":
         outcome = {"outcome": "state", "state": {"state": "ok", "user": "ops"}}
+    elif op["op"] == "search":
+        outcome = {"outcome": "items", "items": [
+            {"id": "33333333-3333-4333-8333-3333333333" + end, "title": title, "user": title,
+             "urls": [], "deleted": False, "secret_fields": ["password"]}
+            for end, title in (("a1", "ops"), ("a4", "root"))]}
     elif op["op"] == "read":
         outcome = {"outcome": "value"}
     answer = {"id": request["id"], "reference": op.get("reference"), "outcome": outcome}

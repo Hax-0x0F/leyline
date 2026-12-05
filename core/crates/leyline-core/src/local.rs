@@ -277,17 +277,30 @@ pub struct EmergencyRecord {
 }
 
 impl EmergencyRecord {
-    /// Whether `item` is the secret of a remembered emergency account, on
-    /// any resource, whichever field of the entry or item it names. The
-    /// picker lists such an entry under emergency access, and a person who
-    /// chooses it gets the emergency path wherever they use it (ADR 0004:
-    /// the mark only adds limits).
+    /// Whether `item` is the secret of a remembered emergency account on
+    /// `resource`, whichever field of the entry or item it names. An
+    /// account is recognised on its resource only (ADR 0004): the picker
+    /// lists such an entry under emergency access for a connection to that
+    /// resource, and a person who chooses it there gets the emergency path.
+    /// The same entry on another resource is an ordinary login.
     #[must_use]
-    pub fn names_item(&self, item: &VaultItem) -> bool {
-        self.accounts.iter().any(|account| {
-            matches!(&account.credential, Some(Credential::Vault { item: other }) if same_entry(other, item))
-        })
+    pub fn names_item(&self, resource: &Id, item: &VaultItem) -> bool {
+        self.accounts
+            .iter()
+            .any(|account| &account.resource == resource && names(account, item))
     }
+
+    /// Whether `item` is the secret of a remembered emergency account on
+    /// any resource. For a login that is not for one resource, such as a
+    /// slot's everyday login, which never offers such an entry.
+    #[must_use]
+    pub fn names_item_on_any_resource(&self, item: &VaultItem) -> bool {
+        self.accounts.iter().any(|account| names(account, item))
+    }
+}
+
+fn names(account: &EmergencyAccount, item: &VaultItem) -> bool {
+    matches!(&account.credential, Some(Credential::Vault { item: other }) if same_entry(other, item))
 }
 
 /// The same KDBX entry or Vaultwarden item, whatever field.

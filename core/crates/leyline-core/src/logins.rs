@@ -652,12 +652,14 @@ impl LoginChooser {
         };
 
         // 6. A former emergency login waits until a person chooses it again.
-        // A vault entry that is an emergency account's secret anywhere is
-        // listed apart in the picker (`EmergencyRecord::names_item`), so
-        // choosing it there takes the emergency path here too, on any
-        // resource: the shell's choice cannot make it an ordinary login.
+        // A vault entry that is an emergency account's secret on this
+        // resource is listed apart in the picker
+        // (`EmergencyRecord::names_item`), so choosing it there takes the
+        // emergency path here too: the shell's choice cannot make it an
+        // ordinary login. On another resource it is an ordinary login (ADR
+        // 0004 recognises an account on its resource only).
         let account_marked = is_emergency_account(local, &resource.id, &login)
-            || picked_emergency_item(local, &login);
+            || picked_emergency_item(local, &resource.id, &login);
         if picked.is_none() && is_waiting_for_rechoice(local, &resource.id, &login) {
             return picker(PickerReason::ChooseAgain, None);
         }
@@ -1151,10 +1153,10 @@ fn is_emergency_account(local: &LocalState, resource: &Id, login: &UsableLogin) 
 }
 
 /// A vault entry chosen in the picker that is the secret of an emergency
-/// account, on any resource: the picker lists it apart.
-fn picked_emergency_item(local: &LocalState, login: &UsableLogin) -> bool {
+/// account on this resource: the picker lists it apart.
+fn picked_emergency_item(local: &LocalState, resource: &Id, login: &UsableLogin) -> bool {
     login.origin == LoginOrigin::Picker
-        && matches!(&login.mapping, Some(MethodMapping::Password { item }) if local.emergency.names_item(item))
+        && matches!(&login.mapping, Some(MethodMapping::Password { item }) if local.emergency.names_item(resource, item))
 }
 
 fn is_waiting_for_rechoice(local: &LocalState, resource: &Id, login: &UsableLogin) -> bool {

@@ -170,10 +170,11 @@ $S quit
   emergency entry refused for auto with a text that names Session › Log In
   As…, which opens the picker, the KDBX entry chosen after unlocking, the
   emergency screen, the confirmation with the mark, one attempt, the
-  reminder and a record with `emergency=true`; then the same entry, listed
-  under Emergency access in the picker of an entry without a login (opened
-  with its Log In As…), which takes the emergency path too and is never
-  remembered. It removes the
+  reminder and a record with `emergency=true`, and a second use that
+  shows the emergency screen again without the binding; then the same
+  entry in the picker of another resource's entry (opened with its Log In
+  As…), which is an ordinary row there: the ordinary binding, no
+  emergency screen and `emergency=false`. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`.
 - **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts

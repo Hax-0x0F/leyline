@@ -247,14 +247,22 @@ fn log_in_as_is_still_refused_for_protocols_without_a_login() {
     );
 }
 
+fn emerg_id(w: &World) -> leyline_core::model::Id {
+    w.resource("srv-emerg").id
+}
+
+fn pw_id(w: &World) -> leyline_core::model::Id {
+    w.resource("srv-pw").id
+}
+
 #[test]
-fn an_emergency_account_picked_for_another_resource_stays_emergency_access() {
-    // The picker lists the emergency account's vault item
-    // apart on every resource; choosing it on srv-pw must take the
-    // emergency path, not the ordinary one.
+fn an_emergency_item_picked_on_its_own_resource_takes_the_emergency_path() {
+    // srv-emerg's emergency account `root` uses vw(ROOT). Picked for
+    // srv-emerg's ordinary entry, it is still emergency access: the
+    // screen, a binding with the mark, never remembered.
     let mut w = World::alice();
-    assert!(w.local.emergency.names_item(&vw(ROOT)));
-    let next = w.next("srv-pw", "ssh", pick(true, false));
+    assert!(w.local.emergency.names_item(&emerg_id(&w), &vw(ROOT)));
+    let next = w.next("srv-emerg", "ssh", pick(true, false));
     let Next::ConfirmEmergency { screen, .. } = &next else {
         panic!("expected the emergency screen, got {next:?}");
     };
@@ -266,12 +274,12 @@ fn an_emergency_account_picked_for_another_resource_stays_emergency_access() {
     );
     assert_eq!(w.vault.reads, 0);
 
-    let next = w.next("srv-pw", "ssh", pick(true, true));
+    let next = w.next("srv-emerg", "ssh", pick(true, true));
     let Next::Confirm { binding, .. } = &next else {
         panic!("expected the binding confirmation, got {next:?}");
     };
     assert!(binding.emergency, "the binding carries the emergency mark");
-    let next = w.next_confirmed("srv-pw", "ssh", pick(true, true));
+    let next = w.next_confirmed("srv-emerg", "ssh", pick(true, true));
     let Next::Ready(attempt) = &next else {
         panic!("expected a ready attempt, got {next:?}");
     };
@@ -284,9 +292,36 @@ fn an_emergency_account_picked_for_another_resource_stays_emergency_access() {
     );
     // The next connection with it needs the screen again.
     assert!(matches!(
-        w.next("srv-pw", "ssh", pick(false, false)),
+        w.next("srv-emerg", "ssh", pick(false, false)),
         Next::ConfirmEmergency { .. }
     ));
+}
+
+#[test]
+fn an_emergency_item_of_another_resource_is_an_ordinary_login_here() {
+    // ADR 0004 recognises an emergency account on its resource only. The
+    // picker for srv-pw lists vw(ROOT) as an ordinary entry, and choosing
+    // it there fills without the emergency path, as any other entry.
+    let mut w = World::alice();
+    assert!(!w.local.emergency.names_item(&pw_id(&w), &vw(ROOT)));
+    let next = w.next("srv-pw", "ssh", pick(true, false));
+    let Next::Confirm { binding, .. } = &next else {
+        panic!("expected the ordinary binding confirmation, got {next:?}");
+    };
+    assert!(!binding.emergency, "no emergency mark on srv-pw");
+    let next = w.next_confirmed("srv-pw", "ssh", pick(true, false));
+    let Next::Ready(attempt) = &next else {
+        panic!("expected a ready attempt, got {next:?}");
+    };
+    assert!(!attempt.emergency());
+    let (_, used) = w.attempt_logged(next, AttemptResult::Accepted);
+    assert!(used.is_none(), "not an emergency use");
+    assert!(
+        !w.local.choices.is_empty(),
+        "remembered, as an ordinary choice"
+    );
+    // srv-emerg's own entry is still never automatic.
+    assert_never_automatic(&w.next("srv-emerg", "break-glass", connect()));
 }
 
 #[test]
@@ -297,9 +332,20 @@ fn the_emergency_item_is_recognised_whatever_field_is_chosen() {
         field: Some("password".to_owned()),
     })
     .expect("item");
-    assert!(w.local.emergency.names_item(&other_field));
-    assert!(!w.local.emergency.names_item(&vw(OPS)));
-    assert!(!w.local.emergency.names_item(&kdbx("own", ROOT)));
+    let emerg = emerg_id(&w);
+    assert!(w.local.emergency.names_item(&emerg, &other_field));
+    assert!(!w.local.emergency.names_item(&emerg, &vw(OPS)));
+    assert!(!w.local.emergency.names_item(&emerg, &kdbx("own", ROOT)));
+}
+
+#[test]
+fn the_emergency_item_is_recognised_on_its_own_resource_only() {
+    let w = World::alice();
+    assert!(w.local.emergency.names_item(&emerg_id(&w), &vw(ROOT)));
+    assert!(!w.local.emergency.names_item(&pw_id(&w), &vw(ROOT)));
+    // Without a resource, for a slot's everyday login: any resource.
+    assert!(w.local.emergency.names_item_on_any_resource(&vw(ROOT)));
+    assert!(!w.local.emergency.names_item_on_any_resource(&vw(OPS)));
 }
 
 #[test]

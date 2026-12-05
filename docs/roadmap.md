@@ -8,13 +8,19 @@ Leyline is a native connection manager for macOS and Linux. Manual work comes fi
 
 ## Current focus
 
-Decided on 2026-12-02: a macOS app that is useful for manual work and connects to devices, in this order:
+Decided on 2026-12-02: a macOS app that is useful for manual work and connects to devices, in this order: SSH with a login from a vault, web panels ([prototype 4](prototypes.md#4-web-panels)), then RDP.
 
-1. SSH with a login from a vault.
-2. Web panels ([prototype 4](prototypes.md#4-web-panels), WebKit on macOS first).
-3. RDP.
+A prototype goes only as far as the decision it gates needs. Tests of the two promises, such as prototype 1 and the review of secrets, keep their full depth.
 
-A prototype goes only as far as the decision it gates needs. The GNOME shell and the Linux engines follow the first useful macOS app. Tests of the two promises, such as prototype 1 and the review of secrets, keep their full depth.
+## Releases
+
+Decided on 2026-12-05. One theme per release, on macOS. A release ships when its theme works; small items move to the next one. The tracker labels `release/vX.Y.0` hold what goes in.
+
+- **v0.1.0:** SSH and web panels with logins from vaults, Telnet, SFTP, VNC, notes with links.
+- **v0.2.0:** RDP.
+- **v0.3.0:** editing resources, access entries and spaces in the app; `.leyline` and git workspaces.
+- **Later, as direction:** routes and jump hosts; device knowledge (scan, RouterOS state); the phase 3 pilot; Claude reads, then Claude changes.
+- **Last, before 1.0:** the GNOME shell and the Linux engines, then the KDE shell ([ADR 0010](adr/0010-qt-shell-for-kde.md)).
 
 ## Non-goals
 

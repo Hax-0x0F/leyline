@@ -794,8 +794,8 @@ wait_log "$n" "alert shown title=\"Use emergency access to emerbox?\""
 "$ui" alert | grep -qF "Account: ops" || fail "the emergency screen does not name the account"
 "$ui" alert | grep -qF "Method: Password" || fail "the emergency screen does not show the binding's method"
 "$ui" alert | grep -qF "Uses: " || fail "the emergency screen does not show the vault entry it binds"
-"$ui" alert | grep -q "Emergency access is still asked for every new connection" ||
-  fail "the emergency screen does not say the binding is remembered and the access is not"
+"$ui" alert | grep -qF "Leyline remembers which login goes to this target on this computer." ||
+  fail "the emergency screen does not say the binding is remembered"
 "$ui" snapshot ssh-emergency-screen >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"

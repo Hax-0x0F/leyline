@@ -594,14 +594,16 @@ wait_log "$n" "logins recorded result=unknown stopped=true"
 "$ui" snapshot web-form-again >/dev/null
 [ "$(js "return document.getElementById('pw').value")" = '""' ] || fail "the form that came back was filled"
 [ "$(tail -n +"$((n + 1))" "$log" | grep -c "web fill filled=true")" = 1 ] || fail "the form that came back was filled"
-# Log In As…: the person chooses, and only then it fills.
+# Log In As…: the person chooses, and only then it fills. A fresh line count,
+# so "logins step ready" below is the pick's and not the new tab's.
+n=$(lines)
 "$ui" web-log-in-as >/dev/null
 wait_log "$n" 'alert shown title="Log In As… · vaultweb"'
 "$ui" logins-picker "entry:$vault_entry" | grep -q "selected=" || fail "the picker has no vault entry"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"
 i=0
-until [ "$(tail -n +"$((n + 1))" "$log" | grep -c "web fill filled=true")" = 2 ]; do
+until [ "$(tail -n +"$((n + 1))" "$log" | grep -c "web fill filled=true")" = 1 ]; do
   i=$((i + 1)); [ $i -lt 100 ] || fail "the chosen login was not filled"; sleep 0.1
 done
 js "document.getElementById('go').click(); return 1" >/dev/null

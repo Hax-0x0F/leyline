@@ -262,10 +262,14 @@ enum DebugBridge {
 
     /// The text of the labels in an alert's accessory view, in the order they
     /// are shown (host key, fingerprints and binding facts live there, not in
-    /// the informative text). Fields that a person types into are left out.
+    /// the informative text). Fields that a person types into, and secure fields, are left out.
     static func accessoryFacts(of alert: NSAlert) -> [String] {
         func labels(in view: NSView) -> [String] {
-            if let field = view as? NSTextField, !field.isEditable {
+            if let field = view as? NSTextField {
+                // Facts are labels. A secure field (a vault password filled in
+                // and made read-only) or a bezeled field is never a fact, and
+                // its value must not reach the log.
+                guard !(field is NSSecureTextField), !field.isBezeled, !field.isEditable else { return [] }
                 return field.stringValue.isEmpty ? [] : [field.stringValue]
             }
             return view.subviews.flatMap(labels(in:))

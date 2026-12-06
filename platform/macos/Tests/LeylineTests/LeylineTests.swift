@@ -138,6 +138,16 @@ import Testing
         let field = NSTextField(string: "typed")
         alert.accessoryView = field
         #expect(DebugBridge.accessoryFacts(of: alert).isEmpty)
+        // A vault password filled into the HTTP login sheet: read-only, but secure.
+        let secret = NSSecureTextField(string: "fake-password-router")
+        secret.isEditable = false
+        let bezeled = NSTextField(string: "bezeled value")
+        bezeled.isEditable = false
+        bezeled.isBezeled = true
+        let label = NSTextField(labelWithString: "Account: ops")
+        let box = NSStackView(views: [label, secret, bezeled])
+        alert.accessoryView = box
+        #expect(DebugBridge.accessoryFacts(of: alert) == ["Account: ops"])
         alert.accessoryView = nil
         #expect(DebugBridge.accessoryFacts(of: alert).isEmpty)
     }

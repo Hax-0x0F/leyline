@@ -206,10 +206,6 @@ struct AlertLinkPrompts: MovePrompts {
 /// thread, and replaces the open workspace with the one read again.
 @MainActor
 enum NoteLinkActions {
-    /// Replaces a save that touches the disk, in tests.
-    static var fixSave: ((OpenWorkspace, [LinkEdit], Bool) async -> LinkSaveStep)?
-    static var moveSave: ((OpenWorkspace, NoteMoveProposal, Bool) async -> LinkSaveStep)?
-
     /// Shows every change and saves only after the person confirms. Returns
     /// whether something was saved.
     @discardableResult
@@ -217,7 +213,6 @@ enum NoteLinkActions {
         let core = workspace.core
         let prompts = AlertLinkPrompts(window: window, workspace: workspace)
         let outcome = await LinkFlow.fix(edits, prompts: prompts) { edits, accept in
-            if let fixSave { return await fixSave(core, edits, accept) }
             return await NoteWrites.shared.saveLinkEdits(core, edits: edits, accept: accept)
         }
         guard case let .saved(report) = outcome else { return false }

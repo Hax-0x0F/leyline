@@ -139,7 +139,6 @@ extension MainWindowController {
             var prompts = AlertLinkPrompts(window: window, workspace: workspace, unsaved: unsaved)
             prompts.title = controller.noteTitle
             let outcome = await LinkFlow.move(NoteMoveSheet(proposal), prompts: prompts) { proposal, accept in
-                if let save = NoteLinkActions.moveSave { return await save(core, proposal, accept) }
                 return await NoteWrites.shared.moveNote(core, proposal: proposal, accept: accept)
             }
             guard case let .moved(report, fixed) = outcome else { return }

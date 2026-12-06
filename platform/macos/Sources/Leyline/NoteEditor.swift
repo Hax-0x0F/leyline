@@ -603,7 +603,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     func insert(_ pick: LinkPick, replacing range: NSRange) {
         guard editing, let editor, let core = workspace?.core else { return }
         let text = editor.string as NSString
-        let selected = NSIntersectionRange(range, NSRange(location: 0, length: text.length))
+        let selected = LinkInsertion.clamped(range, toLength: text.length)
         let selection = text.substring(with: selected)
         let note = path
         guard let markdown = LinkInsertion.markdown(pick, from: note, selection: selection, destination: { id, access in

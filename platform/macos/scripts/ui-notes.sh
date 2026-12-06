@@ -263,6 +263,12 @@ note="spaces/lab/notes/backups-old.md"
 
 # Insert Link writes a standard Markdown link, at the end of the text.
 "$ui" edit
+first_line=$(head -n 1 "$ws/$note")
+# Text typed first, so the end is not the start: the link must land after it,
+# not at offset 0 (F-LINK2).
+"$ui" editor-append "
+Tail line.
+"
 n=$(lines)
 "$ui" insert-link resource spaces/lab/resources/switch01.yml
 wait_log "$n" "link inserted"
@@ -270,6 +276,9 @@ n=$(lines)
 "$ui" save
 wait_log "$n" "note saved path=\"$note\""
 contains "$note" "](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)"
+[ "$(head -n 1 "$ws/$note")" = "$first_line" ] || fail "the link broke the first line of $note"
+[ "$(tail -n 2 "$ws/$note" | head -n 1)" = "Tail line." ] || fail "the text typed before the link is not the line above it"
+case "$(tail -n 1 "$ws/$note")" in "["*"](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)") ;; *) fail "the link is not at the end of $note" ;; esac
 
 echo "== 9. closing the window with unsaved changes"
 "$ui" open document "$note"

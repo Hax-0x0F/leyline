@@ -375,6 +375,16 @@ private func proposal(own: Bool = true, others: [String] = ["n.md"], unfixed: [S
 // MARK: - Inserting a link
 
 @Suite struct LinkInsertionTests {
+    /// F-LINK2: a caret at the end of the text is still at the end.
+    @Test func aRangeAtTheEndStaysAtTheEnd() {
+        #expect(LinkInsertion.clamped(NSRange(location: 12, length: 0), toLength: 12) == NSRange(location: 12, length: 0))
+        #expect(LinkInsertion.clamped(NSRange(location: 0, length: 0), toLength: 0) == NSRange(location: 0, length: 0))
+        #expect(LinkInsertion.clamped(NSRange(location: 5, length: 3), toLength: 12) == NSRange(location: 5, length: 3))
+        // Past the end, or running past it: cut to the text.
+        #expect(LinkInsertion.clamped(NSRange(location: 20, length: 4), toLength: 12) == NSRange(location: 12, length: 0))
+        #expect(LinkInsertion.clamped(NSRange(location: 10, length: 9), toLength: 12) == NSRange(location: 10, length: 2))
+    }
+
     @Test func aChosenResourceBecomesAStandardMarkdownLink() throws {
         let (core, folder) = try exampleCopy()
         defer { try? FileManager.default.removeItem(at: folder) }

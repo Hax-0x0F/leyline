@@ -373,6 +373,15 @@ public enum LinkInsertion {
         return markdownLink(text: text, destination: target)
     }
 
+    /// `range` limited to a text of `length` UTF-16 units. A range that
+    /// starts at the end stays there. `NSIntersectionRange` would move such
+    /// an empty range to location 0, which put a link at the start of the
+    /// note whenever the caret stood at its end (F-LINK2).
+    public static func clamped(_ range: NSRange, toLength length: Int) -> NSRange {
+        let location = min(max(range.location, 0), length)
+        return NSRange(location: location, length: min(max(range.length, 0), length - location))
+    }
+
     /// Whether `selection` can be the link's text. A selection over several
     /// lines is kept, and the link goes after it.
     public static func replacesSelection(_ selection: String) -> Bool {

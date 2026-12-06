@@ -1141,3 +1141,47 @@ extension NoteEditingTests {
         #expect(text.contains(LN("It changed on disk after Leyline read it.")))
     }
 }
+
+// MARK: - Links to fix (F-LINK1)
+
+/// The list of links to fix groups rows by note and gives each row an
+/// identity of its own. The core is replaced by a closure, so the data
+/// changes between readings as it does after a fix.
+@MainActor @Suite struct LinksToFixModelTests {
+    private func item(_ note: String, _ target: String, line: UInt32, stale: String? = nil) -> LinkToFix {
+        let state: LinkState = stale == nil
+            ? .broken(reason: .noFile, suggestions: [])
+            : .object(path: "spaces/lab/resources/nas01.yml", kind: "resource", staleDestination: stale, accessMissing: false)
+        let link = NoteLink(start: 0, end: 0, destinationStart: 0, destinationEnd: 0, utf16Start: 0, utf16End: 0, line: line,
+                            form: .inline, target: .note(path: target, fragment: nil), state: state, needsFix: true)
+        return LinkToFix(note: note, link: link)
+    }
+
+    @Test func eachNoteHasItsOwnRowsWithIdentitiesThatDoNotCollide() {
+        var data = [
+            item("README.md", "wifi/guest-network.md", line: 18),
+            item("spaces/lab/notes/backups.md", "../resources/nas01.yml", line: 3, stale: "nas01.yml"),
+            item("spaces/lab/notes/router01.md", "wifi/guest-network.md", line: 7),
+        ]
+        let model = LinksToFixModel(workspaceID: UUID(), load: { data })
+        #expect(model.notes.map(\.path) == ["README.md", "spaces/lab/notes/backups.md", "spaces/lab/notes/router01.md"])
+        #expect(model.notes.map { $0.rows.map(\.item.link.line) } == [[18], [3], [7]])
+        // Every first row has index 0 under its note: the identities must still differ.
+        let ids = model.notes.flatMap { $0.rows.map(\.id) }
+        #expect(Set(ids).count == ids.count)
+        let before = model.revision
+        // After a fix the list is read again: the fixed note's rows go, the others keep theirs.
+        data.remove(at: 1)
+        model.reload()
+        #expect(model.revision == before + 1)
+        #expect(model.notes.map(\.path) == ["README.md", "spaces/lab/notes/router01.md"])
+        #expect(model.notes[1].rows.map(\.item.link.line) == [7])
+    }
+
+    @Test func twoLinksOnOneLineOfOneNoteKeepDistinctRows() {
+        let data = [item("a.md", "x.md", line: 2), item("a.md", "x.md", line: 2)]
+        let model = LinksToFixModel(workspaceID: UUID(), load: { data })
+        let ids = model.notes[0].rows.map(\.id)
+        #expect(Set(ids).count == 2)
+    }
+}

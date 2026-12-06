@@ -14,27 +14,53 @@ extension Notification.Name {
 @MainActor
 @Observable
 final class LinksToFixModel {
-    let workspaceID: UUID
-    private(set) var items: [LinkToFix] = []
+    /// One row. Its identity names the note, the line and the link, so a row
+    /// under one note can never be taken for the row at the same place under
+    /// another (F-LINK1: reused cells showed one item under every note).
+    struct Row: Identifiable, Equatable {
+        let id: String
+        let item: LinkToFix
+    }
 
-    init(workspaceID: UUID) {
+    struct Note: Identifiable, Equatable {
+        let path: String
+        let rows: [Row]
+        var id: String { path }
+    }
+
+    let workspaceID: UUID
+    private let load: () -> [LinkToFix]
+    private(set) var items: [LinkToFix] = []
+    /// Counts the readings. The list is rebuilt for each, so no cell outlives
+    /// the data it was drawn from.
+    private(set) var revision = 0
+
+    /// `load` reads the core's list; tests give their own.
+    init(workspaceID: UUID, load: (() -> [LinkToFix])? = nil) {
         self.workspaceID = workspaceID
+        self.load = load ?? { [workspaceID] in WorkspaceStore.shared.workspace(workspaceID)?.core.linksToFix() ?? [] }
         reload()
     }
 
     func reload() {
-        items = WorkspaceStore.shared.workspace(workspaceID)?.core.linksToFix() ?? []
+        items = load()
+        revision += 1
     }
 
     /// The notes with links to fix, in the core's order.
-    var notes: [(path: String, links: [LinkToFix])] {
+    var notes: [Note] {
         var order: [String] = []
         var by: [String: [LinkToFix]] = [:]
         for item in items {
             if by[item.note] == nil { order.append(item.note) }
             by[item.note, default: []].append(item)
         }
-        return order.map { ($0, by[$0] ?? []) }
+        return order.map { path in
+            let rows = (by[path] ?? []).enumerated().map { index, item in
+                Row(id: "\(path)\u{1F}\(index)\u{1F}\(item.link.line)\u{1F}\(item.link.summary)", item: item)
+            }
+            return Note(path: path, rows: rows)
+        }
     }
 }
 
@@ -62,16 +88,16 @@ struct LinksToFixView: View {
                 ContentUnavailableView(LN("No links to fix"), systemImage: "checkmark.circle", description: Text(LN("Every link to an object or a note in the notes of this workspace leads where it should.")))
             } else {
                 List {
-                    ForEach(model.notes, id: \.path) { note in
+                    ForEach(model.notes) { note in
                         Section {
-                            ForEach(Array(note.links.enumerated()), id: \.offset) { _, item in
-                                row(item)
+                            ForEach(note.rows) { row in
+                                self.row(row.item)
                             }
                         } header: {
                             HStack {
                                 Text(D(note.path)).font(.body.monospaced())
                                 Spacer()
-                                if note.links.contains(where: { LinkMark($0.link) == .outOfDate }) {
+                                if note.rows.contains(where: { LinkMark($0.item.link) == .outOfDate }) {
                                     Button(LN("Fix Paths…")) { fixPaths(note.path) }
                                         .accessibilityLabel(LNf("Fix paths in %@", D(note.path)))
                                 }
@@ -81,6 +107,7 @@ struct LinksToFixView: View {
                         }
                     }
                 }
+                .id(model.revision)
                 .accessibilityIdentifier("links.list")
             }
         }
@@ -157,7 +184,11 @@ final class LinksToFixWindows {
                 Task { await NoteLinkActions.fixBroken(note: note, link: link, to: target, in: w, window: main.window) }
             }
         )
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        // The window keeps the size set below: a hosting controller that
+        // sizes the window from the list's first, empty layout drew it blank.
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = []
+        let window = NSWindow(contentViewController: host)
         window.title = LNf("Links to Fix — %@", workspace.name)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 680, height: 460))

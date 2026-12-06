@@ -40,9 +40,11 @@ final class ConnectionBar: NSView {
         stateLabel.setAccessibilityIdentifier("ssh.state")
         targetLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         targetLabel.textColor = .secondaryLabelColor
-        // A long address wraps too (it has no spaces, so it breaks by
-        // character) rather than being cut in the middle.
-        targetLabel.lineBreakMode = .byCharWrapping
+        // A long address wraps too (it has no spaces, so AppKit breaks it by
+        // character when one word is wider than the line) rather than being
+        // cut in the middle. Word wrapping, not character wrapping, so a line
+        // never starts with a space (F-BAR3).
+        targetLabel.lineBreakMode = .byWordWrapping
         targetLabel.setAccessibilityIdentifier("ssh.target")
         for label in [stateLabel, targetLabel] {
             label.isSelectable = true
@@ -61,9 +63,20 @@ final class ConnectionBar: NSView {
     func set(state: String, target: String) {
         stateLabel.stringValue = state
         stateLabel.setAccessibilityValue(state)
-        targetLabel.stringValue = target
+        targetLabel.stringValue = Self.wrappable(target)
         targetLabel.setAccessibilityValue(target)
         invalidateLayoutForContent()
+    }
+
+    /// The target line for display: the space before a final "(protocol)"
+    /// cannot break, so "SSH (ssh)" stays whole and a line breaks before the
+    /// word that goes with it. A person who selects the line copies that
+    /// space as a no-break space; the address itself is untouched.
+    static func wrappable(_ target: String) -> String {
+        guard target.hasSuffix(")"), let open = target.range(of: " (", options: .backwards) else { return target }
+        var text = target
+        text.replaceSubrange(open, with: "\u{00A0}(")
+        return text
     }
 
     func invalidateLayoutForContent() {

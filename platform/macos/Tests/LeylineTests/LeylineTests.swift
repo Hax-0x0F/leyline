@@ -869,6 +869,11 @@ extension NoteEditingTests {
         ceil(font.ascender - font.descender + font.leading)
     }
 
+    /// An accessibility value with no-break spaces read as spaces.
+    private static func plain(_ value: Any?) -> String? {
+        (value as? String)?.replacingOccurrences(of: "\u{00A0}", with: " ")
+    }
+
     private static let longStates = [
         "Nie udało się odczytać klucza hosta 192.0.2.10: nic się nie połączyło, więc Leyline nie zna jego klucza ani tego, czy sieć działa. Sprawdź host i sieć, potem połącz ponownie.",
         "Connected without encryption: what you type, including any password, can be read on the network.",
@@ -959,8 +964,36 @@ extension NoteEditingTests {
         let (bar, window) = makeBar(width: 700, state: "Nie połączono", buttons: [])
         _ = window
         #expect(bar.stateLabel.accessibilityValue() as? String == "Nie połączono")
-        #expect(bar.targetLabel.accessibilityValue() as? String == "192.0.2.10 · Telnet (telnet)")
+        #expect(Self.plain(bar.targetLabel.accessibilityValue()) == "192.0.2.10 · Telnet (telnet)")
         #expect(bar.stateLabel.accessibilityIdentifier() == "ssh.state")
+    }
+
+    /// F-BAR3: at the narrowest width the target line breaks between its
+    /// parts, never inside "SSH (ssh)", and no line starts with a space.
+    @Test func theTargetLineNeverBreaksInsideTheProtocolOrStartsWithASpace() {
+        #expect(ConnectionBar.wrappable("192.0.2.10 · SSH (ssh)") == "192.0.2.10 · SSH\u{00A0}(ssh)")
+        #expect(ConnectionBar.wrappable("192.0.2.10, port 22 · Telnet") == "192.0.2.10, port 22 · Telnet")
+        #expect(ConnectionBar.wrappable("192.0.2.10") == "192.0.2.10")
+        let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        for target in ["192.0.2.10 · SSH (ssh)", "192.0.2.10, port 22 · Telnet (telnet)", "router01.example.com · SSH as admin (ssh)"] {
+            for width in stride(from: 120, through: 260, by: 4) as StrideThrough<Int> {
+                let storage = NSTextStorage(string: ConnectionBar.wrappable(target), attributes: [.font: font])
+                let layout = NSLayoutManager()
+                let container = NSTextContainer(size: NSSize(width: CGFloat(width), height: .greatestFiniteMagnitude))
+                container.lineFragmentPadding = 0
+                layout.addTextContainer(container)
+                storage.addLayoutManager(layout)
+                layout.ensureLayout(for: container)
+                let string = storage.string as NSString
+                layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, _, _, glyphs, _ in
+                    let first = string.substring(with: layout.characterRange(forGlyphRange: NSRange(location: glyphs.location, length: 1), actualGlyphRange: nil))
+                    #expect(first != " " && first != "\u{00A0}", Comment(rawValue: "\(target) at \(width)"))
+                }
+            }
+        }
+        let (bar, window) = makeBar(width: 420, state: "x", buttons: [], target: "192.0.2.10 · SSH (ssh)")
+        _ = window
+        #expect(Self.plain(bar.targetLabel.accessibilityValue()) == "192.0.2.10 · SSH (ssh)")
     }
 
     /// F-AX1: a long, wrapped state keeps its whole text as the value, also

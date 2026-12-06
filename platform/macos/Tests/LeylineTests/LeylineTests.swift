@@ -128,6 +128,20 @@ import Testing
         }
     }
 
+    /// `ui.sh alert` must report the accessory view's facts (account,
+    /// fingerprint) in the order shown, and leave out typed fields (F-BR1).
+    @Test func alertFactsFollowTheAccessoryViewInOrder() {
+        let alert = NSAlert()
+        alert.informativeText = "first sentence"
+        alert.accessoryView = AlertFacts.view([.text("Account: ops"), .exact("SHA256:abc", label: "Fingerprint"), .text("last")])
+        #expect(DebugBridge.accessoryFacts(of: alert) == ["Account: ops", "SHA256:abc", "last"])
+        let field = NSTextField(string: "typed")
+        alert.accessoryView = field
+        #expect(DebugBridge.accessoryFacts(of: alert).isEmpty)
+        alert.accessoryView = nil
+        #expect(DebugBridge.accessoryFacts(of: alert).isEmpty)
+    }
+
     /// A request's name comes from the app's bundle id, so an app built
     /// with another id listens on its own name.
     @Test func requestNamesFollowTheBundleID() {

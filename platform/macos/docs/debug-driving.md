@@ -81,8 +81,10 @@ $S quit
   driven. `ui-web.sh` step 6 uses them.
 - **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
   `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit`,
-  `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert,
-  `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
+  `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert: its title, `text=` (the informative
+  text) and `facts=[…]`, the labels of the accessory view in the order shown
+  (host key and binding facts, fingerprints; typed fields are left out), then
+  the buttons. Loops that look for a fact grep the whole line. `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
   fills its text field.
 - **Links in notes:** `ui.sh links` lists the selected note's links as the
   core resolved them (line, form, what a click does, mark), `link-click <n>`

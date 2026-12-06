@@ -229,7 +229,7 @@ enum DebugBridge {
             log("move-note asked canMove=\(document.canMove)", request: id)
         case "alert":
             guard let alert = Alerts.current else { return log("alert none", request: id) }
-            log("alert title=\(alert.messageText.debugDescription) text=\(alert.informativeText.debugDescription) buttons=\(alert.buttons.map(\.title))", request: id)
+            log("alert title=\(alert.messageText.debugDescription) text=\(alert.informativeText.debugDescription) facts=\(accessoryFacts(of: alert).debugDescription) buttons=\(alert.buttons.map(\.title))", request: id)
         case "alert-press":
             guard let alert = Alerts.current, let index = Int(info["value"] ?? ""), alert.buttons.indices.contains(index) else {
                 return log("error no alert or no such button", request: id)
@@ -258,6 +258,19 @@ enum DebugBridge {
             if SettingsDebug.handle(action, info, request: id, main: main) { return }
             log("error unknown action \(action)", request: id)
         }
+    }
+
+    /// The text of the labels in an alert's accessory view, in the order they
+    /// are shown (host key, fingerprints and binding facts live there, not in
+    /// the informative text). Fields that a person types into are left out.
+    static func accessoryFacts(of alert: NSAlert) -> [String] {
+        func labels(in view: NSView) -> [String] {
+            if let field = view as? NSTextField, !field.isEditable {
+                return field.stringValue.isEmpty ? [] : [field.stringValue]
+            }
+            return view.subviews.flatMap(labels(in:))
+        }
+        return alert.accessoryView.map(labels(in:)) ?? []
     }
 
     private static func firstTextField(in view: NSView) -> NSTextField? {

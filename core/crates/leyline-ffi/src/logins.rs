@@ -2396,6 +2396,10 @@ impl Logins {
     }
 }
 
+/// The folder in Leyline's `bw` folder where `bw_program_version` runs
+/// `bw --version`.
+const BW_PROGRAM_CHECK_FOLDER: &str = "program-check";
+
 /// The version of the `bw` program at `program`, for the settings, after
 /// checking that other users cannot change it (decided on 2026-12-02).
 /// Starts a vault helper for the check. Worker-only.
@@ -2405,6 +2409,7 @@ impl Logins {
 /// [`UnlockFailure::ProgramUnsafe`], [`UnlockFailure::Unavailable`], or a
 /// refusal.
 #[uniffi::export]
+#[allow(clippy::needless_pass_by_value)] // UniFFI passes owned values.
 pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String, UnlockFailure> {
     use leyline_vault_protocol::{Op, Outcome};
     let mut channel = start_vault_helper(
@@ -2413,9 +2418,17 @@ pub fn bw_program_version(paths: HelperPaths, program: String) -> Result<String,
         HELPER_DEADLINE,
     )
     .map_err(|_| UnlockFailure::Unavailable)?;
+    // A folder of its own, never Leyline's `bw` folder itself: `BwStart`
+    // makes `home`, `tmp` and `data` in its root, which in the `bw` folder
+    // are the earlier shared folder that Settings offers to remove
+    // (`bw_folders`). This name is neither an account folder nor a part of
+    // the shared one, so that listing leaves it alone.
     let start = Op::BwStart {
         program,
-        root: paths.bw_data,
+        root: PathBuf::from(&paths.bw_data)
+            .join(BW_PROGRAM_CHECK_FOLDER)
+            .to_string_lossy()
+            .into_owned(),
         ca_file: None,
     };
     let code = |outcome: Outcome| match outcome {

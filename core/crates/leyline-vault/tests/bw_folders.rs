@@ -228,3 +228,34 @@ fn a_missing_folder_has_nothing_to_list_or_remove() {
         Err(FolderError::Missing)
     );
 }
+
+/// Settings check the `bw` program in a folder of its own inside Leyline's
+/// `bw` folder (`bw_program_version` in the FFI). Starting a vault there
+/// must not make the earlier shared folder, which is offered for removal.
+#[test]
+fn a_program_check_folder_is_not_listed_as_the_earlier_shared_folder() {
+    use leyline_sealed::TargetId;
+    use leyline_vault::bw::{BwConfig, BwVault};
+
+    let tmp = tempfile::tempdir().expect("tmp");
+    let root = tmp.path().join("bw");
+    let start = |folder: &Path| {
+        BwVault::new(BwConfig {
+            program: "/bin/sh".into(),
+            root: folder.to_owned(),
+            ca_file: None,
+            timeout: std::time::Duration::from_secs(1),
+            unlock_target: TargetId::from_digest([1; 32]),
+            session_target: TargetId::from_digest([2; 32]),
+        })
+        .expect("vault");
+    };
+    start(&root.join("program-check"));
+    assert_eq!(listed(&root, &none(), &none()), Vec::<String>::new());
+    // Started at the root itself, as the check did before, it is.
+    start(&root);
+    assert_eq!(
+        listed(&root, &none(), &none()),
+        vec![SHARED_NAME.to_owned()]
+    );
+}

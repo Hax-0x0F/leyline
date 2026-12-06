@@ -186,6 +186,16 @@ final class SettingsModel {
         case checking
         case version(String)
         case problem(String)
+
+        /// The status as words, also the accessibility value of the status
+        /// row (`settings.bw.status`): a warning is read as a value too.
+        var statusText: String? {
+            switch self {
+            case let .version(version): LTf("Version %@", D(version))
+            case let .problem(text): text
+            case .unset, .checking: nil
+            }
+        }
     }
 
     var workspaces: [WorkspaceChoice] = []
@@ -666,10 +676,12 @@ struct SettingsView: View {
             HStack { ProgressView().controlSize(.small); Text(LT("Checking the program…")) }
         case let .version(version):
             Label(LTf("Version %@", D(version)), systemImage: "checkmark.circle")
+                .accessibilityValue(model.program.statusText ?? "")
                 .accessibilityIdentifier("settings.bw.status")
         case let .problem(text):
             Label(text, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
+                .accessibilityValue(text)
                 .accessibilityIdentifier("settings.bw.status")
         }
     }

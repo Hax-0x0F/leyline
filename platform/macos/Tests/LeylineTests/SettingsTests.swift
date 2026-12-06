@@ -404,3 +404,15 @@ import Testing
         #expect(model.program == .unset)
     }
 }
+
+@MainActor @Suite struct BwStatusTextTests {
+    /// `settings.bw.status` gets its text as the accessibility value, for a
+    /// warning too (GUI round 5).
+    @Test func theProgramStatusIsWordsForEveryShownState() {
+        #expect(SettingsModel.Program.problem("The program can be changed by other users of this Mac.").statusText
+            == "The program can be changed by other users of this Mac.")
+        #expect(SettingsModel.Program.version("2025.1.0").statusText?.contains("2025.1.0") == true)
+        #expect(SettingsModel.Program.unset.statusText == nil)
+        #expect(SettingsModel.Program.checking.statusText == nil)
+    }
+}

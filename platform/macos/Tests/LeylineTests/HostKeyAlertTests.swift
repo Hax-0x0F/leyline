@@ -70,6 +70,35 @@ func sshString(_ key: String, language: String) -> String {
         (alert.accessoryView as? NSStackView)?.arrangedSubviews.compactMap { $0 as? NSTextField } ?? []
     }
 
+    /// The facts start where the informative text starts (or the title, when
+    /// there is no informative text), on the laid-out alert.
+    @Test func theFactsAlignWithTheTextAbove() throws {
+        let key = syntheticRSAKey(bits: 2048)
+        let alert = SSHHostKeyAlerts.firstUseAlert(key: key, matchesExpected: nil, addressChanged: false,
+                                                   resourceName: "lab router", target: "192.0.2.10, port 22")
+        alert.layout()
+        let content = try #require(alert.window.contentView)
+        func find(_ text: String, in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.stringValue == text { return field }
+            for sub in view.subviews { if let found = find(text, in: sub) { return found } }
+            return nil
+        }
+        let info = try #require(find(alert.informativeText, in: content))
+        let first = try #require(facts(alert).first)
+        let infoX = info.convert(info.bounds, to: nil).minX
+        let factX = first.convert(first.bounds, to: nil).minX
+        #expect(abs(infoX - factX) < 0.5, Comment(rawValue: "informative \(infoX), facts \(factX)"))
+        let binding = SSHLoginFlow.bindingAlert(
+            BindingSummary(access: "a", address: "192.0.2.21", port: 22, account: ShownText(text: "root", cut: false, suspicious: false),
+                           method: "password", credential: "kdbx:lab / x", unverifiedTarget: false, emergency: false),
+            resourceName: "lab router", accessName: "SSH as admin")
+        binding.layout()
+        let bindingContent = try #require(binding.window.contentView)
+        let title = try #require(find(binding.messageText, in: bindingContent))
+        let firstFact = try #require(facts(binding).first)
+        #expect(abs(title.convert(title.bounds, to: nil).minX - firstFact.convert(firstFact.bounds, to: nil).minX) < 0.5)
+    }
+
     /// The fingerprint is never in the hyphenated informative text: it has
     /// its own monospaced line in the accessory view, with its label for
     /// VoiceOver, and the line is exactly the fingerprint.
@@ -83,7 +112,7 @@ func sshString(_ key: String, language: String) -> String {
             let fingerprint = lines.first { $0.stringValue == key.fingerprint }
             #expect(fingerprint?.accessibilityLabel() == LS("Fingerprint"))
             #expect(lines.first?.stringValue == SSHHostKeyAlerts.keyLines(key)[0])
-            #expect(alert.accessoryView?.frame.width == AlertFacts.width)
+            #expect(alert.accessoryView?.frame.width == AlertFacts.width + AlertFacts.leadingInset)
             #expect(lines.allSatisfy { $0.isSelectable })
         }
     }

@@ -275,9 +275,18 @@ enum AlertFacts {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
-        stack.setFrameSize(NSSize(width: width, height: stack.fittingSize.height))
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: leadingInset, bottom: 0, right: 0)
+        stack.setFrameSize(NSSize(width: width + leadingInset, height: stack.fittingSize.height))
         return stack
     }
+
+    /// NSAlert centres its accessory view 16 points from the window's edge,
+    /// and a label's text sits 2 points inside its frame, while the informative
+    /// text starts 20 points in: 6 points of padding on the left bring the
+    /// facts to the same edge (measured on the laid-out alert in
+    /// HostKeyAlertTests; before it they started 6 to 12 points left of it).
+    /// HIG, Alerts: keep the content aligned.
+    static let leadingInset: CGFloat = 6
 }
 
 /// What the Debug bridge can reach in the login form while it is open.

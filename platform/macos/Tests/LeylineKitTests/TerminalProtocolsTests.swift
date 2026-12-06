@@ -161,6 +161,15 @@ private func contains(_ hay: [UInt8], _ needle: [UInt8]) -> Bool {
 }
 
 @Suite(.serialized) struct TelnetChannelTests {
+    /// The person's own Disconnect while connecting is a stop, not an
+    /// unreachable device, and carries no system word (GUI round 5).
+    @Test func aCloseByThePersonBeforeTheConnectionOpensIsNotUnreachable() {
+        #expect(TelnetChannel.endAfterCancel(ready: false, closedByPerson: true) == .cancelled)
+        #expect(TelnetChannel.endAfterCancel(ready: true, closedByPerson: true) == .closed)
+        #expect(TelnetChannel.endAfterCancel(ready: true, closedByPerson: false) == .closed)
+        #expect(TelnetChannel.endAfterCancel(ready: false, closedByPerson: false) == .unreachable("Cancelled"))
+    }
+
     @Test func negotiatesShowsThePromptAndEnds() async throws {
         let lab = try TelnetLab()
         let port = try await lab.start()

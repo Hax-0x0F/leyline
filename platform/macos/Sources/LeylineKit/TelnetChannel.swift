@@ -9,6 +9,8 @@ public enum TelnetEnd: Equatable, Sendable {
     /// It never opened: refused, timed out, no route, a name that does not
     /// resolve, or the Local Network permission is missing.
     case unreachable(String)
+    /// The person closed it before it opened. Not a failure of the network.
+    case cancelled
 }
 
 /// One Telnet connection of a terminal tab: the shell's adapter for the
@@ -33,6 +35,7 @@ public final class TelnetChannel: @unchecked Sendable {
     private let lock = NSLock()
     private var isReady = false
     private var hasEnded = false
+    private var closedByPerson = false
 
     /// A connection to `host` (checked by the core) on `port`, or 23.
     /// `onData` gets bytes for the terminal, `onReady` runs once when the
@@ -80,7 +83,7 @@ public final class TelnetChannel: @unchecked Sendable {
                 finish(readyNow ? .closed : .unreachable(Self.reason(error)))
                 connection.cancel()
             case .cancelled:
-                finish(readyNow ? .closed : .unreachable("Cancelled"))
+                finish(Self.endAfterCancel(ready: readyNow, closedByPerson: personClosed))
                 connection.stateUpdateHandler = nil
             default:
                 break
@@ -109,7 +112,24 @@ public final class TelnetChannel: @unchecked Sendable {
 
     /// Closes the connection. `onEnd` follows.
     public func close() {
+        lock.lock()
+        closedByPerson = true
+        lock.unlock()
         connection.cancel()
+    }
+
+    private var personClosed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closedByPerson
+    }
+
+    /// What a cancelled connection means: once open, a close; before that,
+    /// the person's own stop if `close()` asked for it (never "unreachable"
+    /// with the system's word for it), otherwise the network's doing.
+    static func endAfterCancel(ready: Bool, closedByPerson: Bool) -> TelnetEnd {
+        if ready { return .closed }
+        return closedByPerson ? .cancelled : .unreachable("Cancelled")
     }
 
     private var readyNow: Bool {

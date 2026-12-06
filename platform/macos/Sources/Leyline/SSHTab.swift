@@ -416,6 +416,9 @@ final class SSHTabController: NSViewController {
                 let outcome: SSHOutcome = switch end {
                 case .closed: .authenticated
                 case let .unreachable(reason): .unreachable(reason)
+                // As OpenSSH ended by the person before the login: "The
+                // connection ended.", recorded as ended-before-login.
+                case .cancelled: .other(code: nil)
                 }
                 Task { @MainActor in
                     // The record ends here, also when the tab is gone.

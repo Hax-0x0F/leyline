@@ -962,6 +962,22 @@ extension NoteEditingTests {
         #expect(bar.targetLabel.accessibilityValue() as? String == "192.0.2.10 · Telnet (telnet)")
         #expect(bar.stateLabel.accessibilityIdentifier() == "ssh.state")
     }
+
+    /// F-AX1: a long, wrapped state keeps its whole text as the value, also
+    /// after the bar was laid out at a narrow width and its state changed.
+    /// (`uitool ax-tree` used to print only values shorter than 80
+    /// characters, which hid it.)
+    @Test func aLongWrappedStateKeepsItsAccessibilityValue() {
+        for state in Self.longStates {
+            let (bar, window) = makeBar(width: 420, state: state, buttons: ["Rozłącz", "Zaloguj jako…"])
+            _ = window
+            #expect(bar.stateLabel.accessibilityValue() as? String == state)
+            bar.set(state: state + " ", target: "192.0.2.10")
+            bar.layoutSubtreeIfNeeded()
+            #expect(bar.stateLabel.accessibilityValue() as? String == state + " ")
+        }
+        #expect(Self.longStates[0].count > 80)
+    }
 }
 
 // MARK: - Links in notes (ADR 0018, decided on 2026-12-04)

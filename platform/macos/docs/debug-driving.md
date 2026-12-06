@@ -62,7 +62,8 @@ $S quit
   captures the whole screen or another app. Without the permission it falls
   back to rendering, and says so.
 - **Accessibility:** `ax` reads and presses elements of this app only, by its
-  PID, found by the exact bundle path. It never posts keyboard or mouse
+  PID, found by the exact bundle path. `ax tree` prints a value shorter than
+  600 characters (a wrapped state, a warning); a text area's, shorter than 80. It never posts keyboard or mouse
   events. Important controls have stable identifiers: `sidebar.tree`,
   `sidebar.filter`, `tabs.bar`, `tab.<n>` (the first tab group's; a later
   group `g`, from 0, has `tabgroup.<g>`, `tabs.bar.<g>` and `tab.<g>.<n>`),

@@ -102,7 +102,11 @@ case "ax-tree":
         if let id = text(attribute(e, kAXIdentifierAttribute)) { parts.append("id=\(id)") }
         if let t = text(attribute(e, kAXTitleAttribute)) { parts.append("title=\(t.debugDescription)") }
         if let d = text(attribute(e, kAXDescriptionAttribute)) { parts.append("label=\(d.debugDescription)") }
-        if let v = text(attribute(e, kAXValueAttribute)), v.count < 80 { parts.append("value=\(v.debugDescription)") }
+        // A long value is a wrapped state or a warning (ssh.state, settings.bw.status):
+        // print it whole up to 600 characters. A text area holds a whole
+        // document, so it keeps the short limit (issue #4, F-AX1).
+        let valueLimit = role == kAXTextAreaRole as String ? 80 : 600
+        if let v = text(attribute(e, kAXValueAttribute)), v.count < valueLimit { parts.append("value=\(v.debugDescription)") }
         print(String(repeating: "  ", count: depth) + parts.joined(separator: " "))
         // The menu bar includes system menus with this person's recent items.
         if role == kAXMenuBarRole as String { return }

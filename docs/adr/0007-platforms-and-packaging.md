@@ -49,7 +49,7 @@ or Claude Code's sandbox work from a Flatpak.
 - **macOS:** no App Sandbox, Hardened Runtime on, and a **stable signing identity**, because an ad hoc identity can make the Keychain ask again after updates. Development builds start by testing a self-signed certificate. Builds for other people's Macs use Developer ID with notarization.
 - **libghostty-vt**, if prototype 16 chooses it ([ADR 0008](0008-sessions-and-routes.md#terminal)): each release needs one exact Zig minor version, 0.17 for 1.0. Fedora does not package libghostty-vt, and ships Zig 0.16.0 in Fedora 43 and Rawhide (checked 2026-12-02). Leyline would therefore build it from the signed source and dependency tarballs, offline, with a pinned Zig, and bundle it on every platform. Its security updates then become ours.
 - Releases are published with checksums. The app does not update itself in the MVP.
-- The application ID is the placeholder `dev.leyline.spike`, defined once per platform when the shells are created.
+- The application ID is defined once per platform. On macOS it is `LEYLINE_BUNDLE_ID` in the person's `local.env`, read by `scripts/signing.sh`, with the placeholder `com.example.leyline` for CI and local builds ([macOS shell](../../platform/macos/README.md#signing)); `scripts/release.sh package` stops at the placeholder.
 
 The GNOME and KDE shells are separate packages in every format, on a shared base
 ([ADR 0010](0010-qt-shell-for-kde.md)). Prototype 7 tests each on its own

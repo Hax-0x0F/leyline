@@ -333,11 +333,13 @@ echo "== 3. unicode and resize"
 wait_screen "zażółć 日本語 ok"
 "$ui" ssh-resize 1000 560 >/dev/null
 size="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ -n "$size" ] || fail "the session state has no size"
 "$ui" ssh-type "stty size" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_screen "$size"
 "$ui" ssh-resize 760 420 >/dev/null
 size2="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ -n "$size2" ] || fail "the session state has no size after the resize"
 [ "$size" != "$size2" ] || fail "the size did not change ($size, $size2)"
 "$ui" ssh-type "clear; stty size" >/dev/null
 "$ui" ssh-key enter >/dev/null

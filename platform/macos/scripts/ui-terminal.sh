@@ -299,11 +299,13 @@ wait_lab "$t" '"user": "operator", "accepted": true'
 "$ui" snapshot terminal-telnet >/dev/null
 "$ui" ssh-resize 1000 560 >/dev/null
 size="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ -n "$size" ] || fail "the session state has no size"
 "$ui" ssh-type "size" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_screen "size $size"
 "$ui" ssh-resize 760 420 >/dev/null
 size2="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
+[ -n "$size2" ] || fail "the session state has no size after the resize"
 [ "$size" != "$size2" ] || fail "the size did not change ($size, $size2)"
 "$ui" ssh-type "size" >/dev/null
 "$ui" ssh-key enter >/dev/null

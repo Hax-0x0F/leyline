@@ -91,7 +91,8 @@ $S quit
   core resolved them (line, form, what a click does, mark), `link-click <n>`
   follows link `n` (not a broken one: its menu waits for the pointer),
   `insert-link resource|access|note <file or path> [access]` inserts a link
-  at the end of the text being edited, `fix-paths` asks to fix the note's
+  at the end of the text being edited (also when the caret is there: the range
+  is clamped, not intersected, so it never lands at offset 0), `fix-paths` asks to fix the note's
   out-of-date paths, `links-window` opens the list of links to fix, and
   `move-note` starts Rename or Move…, whose name field `alert-field` fills.
   Identifiers: `note.links`, `note.links.fix`, `note.links.list`,

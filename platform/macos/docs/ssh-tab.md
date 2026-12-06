@@ -208,7 +208,9 @@ are the safe behaviour of version 1, not its rules. They are marked
   alerts and the binding and emergency screens give such lines in an
   accessory view (`AlertFacts`) with hyphenation off. A fingerprint has its
   own monospaced, selectable line, 400 pt wide, so it fits on one line; a
-  longer line breaks only at a space or between characters, with no mark.
+  longer line breaks only at a space or between characters, with no mark. The
+  lines start at the left edge of the informative text (6 pt of padding in the
+  accessory view; checked on the laid-out alert in `HostKeyAlertTests`).
 - **No answer is not a changed key:** when the device does not answer or
   offers no key (it is off, the VPN is down, the scan times out after 10 s),
   the tab says that it cannot be reached and **Reconnect…** works again.

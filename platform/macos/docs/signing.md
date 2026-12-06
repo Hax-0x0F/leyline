@@ -157,7 +157,8 @@ Then it writes into `dist/`, which Git ignores:
 
 Without `LEYLINE_RELEASE_SIGN_IDENTITY` it stops before the build with exit
 code 3, and so it does when the certificate is not listed as valid. The app's
-bundle id is `LEYLINE_BUNDLE_ID`, so set the id you mean to ship.
+bundle id is `LEYLINE_BUNDLE_ID`, so set the id you mean to ship: with the
+placeholder `com.example.leyline` it stops with exit code 3 as well.
 
 `package --unnotarized --dry-run` signs ad hoc, runs on any branch, and
 names its files `...-dry-run`. It tests the script, not a release. Never

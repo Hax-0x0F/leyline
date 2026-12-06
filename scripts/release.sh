@@ -112,6 +112,15 @@ package)
             echo "release: (platform/macos/docs/signing.md#builds-for-other-people)." >&2
             exit 3
         fi
+        # The placeholder bundle id is for CI and local builds. A build for
+        # other people keeps its id: a later change empties their local state
+        # (platform/macos/docs/signing.md).
+        if [ "$bundle_id" = com.example.leyline ]; then
+            echo "release: LEYLINE_BUNDLE_ID is the placeholder com.example.leyline." >&2
+            echo "release: stopping before the build. Set the id you mean to ship in platform/macos/local.env" >&2
+            echo "release: (platform/macos/docs/signing.md#builds-for-other-people)." >&2
+            exit 3
+        fi
         export LEYLINE_SIGN_IDENTITY="$release_identity"
         # signing_load refuses an identity that `security find-identity -v` does
         # not list. A self-signed certificate is listed only once it is trusted

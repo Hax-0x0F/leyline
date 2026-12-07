@@ -382,6 +382,19 @@ public enum LinkInsertion {
         return NSRange(location: location, length: min(max(range.length, 0), length - location))
     }
 
+    /// The text to insert at `location` in `text`: `markdown`, with a space
+    /// before it when the character before `location` is not whitespace, so
+    /// a link after "first." does not run into it (GUI round 5b). Nothing is
+    /// added at the start of the text or after a space or a line break.
+    public static func spaced(_ markdown: String, at location: Int, in text: NSString) -> String {
+        guard location > 0, location <= text.length else { return markdown }
+        // A lone surrogate (nil) ends a character that is not whitespace,
+        // such as an emoji.
+        let before = UnicodeScalar(text.character(at: location - 1))
+        if let before, CharacterSet.whitespacesAndNewlines.contains(before) { return markdown }
+        return " " + markdown
+    }
+
     /// Whether `selection` can be the link's text. A selection over several
     /// lines is kept, and the link goes after it.
     public static func replacesSelection(_ selection: String) -> Bool {

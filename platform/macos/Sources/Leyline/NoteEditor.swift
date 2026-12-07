@@ -617,11 +617,12 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             return
         }
         let target = LinkInsertion.replacesSelection(selection) ? selected : NSRange(location: NSMaxRange(selected), length: 0)
-        if editor.shouldChangeText(in: target, replacementString: markdown) {
-            editor.replaceCharacters(in: target, with: markdown)
+        let inserted = LinkInsertion.spaced(markdown, at: target.location, in: text)
+        if editor.shouldChangeText(in: target, replacementString: inserted) {
+            editor.replaceCharacters(in: target, with: inserted)
             editor.didChangeText()
         }
-        editor.setSelectedRange(NSRange(location: target.location + (markdown as NSString).length, length: 0))
+        editor.setSelectedRange(NSRange(location: target.location + (inserted as NSString).length, length: 0))
         view.window?.makeKeyAndOrderFront(nil)
         view.window?.makeFirstResponder(editor)
         DebugBridge.log("link inserted path=\(note.debugDescription) markdown=\(markdown.debugDescription)")

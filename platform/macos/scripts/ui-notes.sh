@@ -18,7 +18,7 @@
 #  10. (run first, before 9) links in notes: a click on an object link opens
 #      its tab; out-of-date and broken links are listed and fixed only after a
 #      confirmation; renaming a note fixes the links to it; Insert Link writes
-#      a standard Markdown link.
+#      a standard Markdown link, with a space after a word.
 #
 # Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
 # (run.sh --debug --build-only). It never opens a real workspace.
@@ -265,10 +265,10 @@ note="spaces/lab/notes/backups-old.md"
 "$ui" edit
 first_line=$(head -n 1 "$ws/$note")
 # Text typed first, so the end is not the start: the link must land after it,
-# not at offset 0 (F-LINK2).
+# not at offset 0 (F-LINK2). The text ends in "line.", so the link gets a
+# space before it and does not run into the word (GUI round 5b).
 "$ui" editor-append "
-Tail line.
-"
+Tail line."
 n=$(lines)
 "$ui" insert-link resource spaces/lab/resources/switch01.yml
 wait_log "$n" "link inserted"
@@ -277,8 +277,7 @@ n=$(lines)
 wait_log "$n" "note saved path=\"$note\""
 contains "$note" "](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)"
 [ "$(head -n 1 "$ws/$note")" = "$first_line" ] || fail "the link broke the first line of $note"
-[ "$(tail -n 2 "$ws/$note" | head -n 1)" = "Tail line." ] || fail "the text typed before the link is not the line above it"
-case "$(tail -n 1 "$ws/$note")" in "["*"](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)") ;; *) fail "the link is not at the end of $note" ;; esac
+case "$(tail -n 1 "$ws/$note")" in "Tail line. ["*"](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)") ;; *) fail "the link is not at the end of $note, after the typed text and one space" ;; esac
 
 echo "== 9. closing the window with unsaved changes"
 "$ui" open document "$note"

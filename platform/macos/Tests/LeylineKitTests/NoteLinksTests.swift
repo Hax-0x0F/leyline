@@ -420,6 +420,20 @@ private func proposal(own: Bool = true, others: [String] = ["n.md"], unfixed: [S
         #expect(!LinkInsertion.replacesSelection("   "))
     }
 
+    /// GUI round 5b: a link after "first." gets a space before it; at the
+    /// start of the text, or after a space or a line break, it does not.
+    @Test func aLinkAfterAWordGetsASpaceBeforeIt() {
+        let link = "[router01](../resources/router01.yml#id=\(routerID))"
+        let text = "See first.\nNext \tline 🙂" as NSString
+        #expect(LinkInsertion.spaced(link, at: 10, in: text) == " " + link)
+        #expect(LinkInsertion.spaced(link, at: 0, in: text) == link)
+        #expect(LinkInsertion.spaced(link, at: 11, in: text) == link)
+        #expect(LinkInsertion.spaced(link, at: 16, in: text) == link)
+        #expect(LinkInsertion.spaced(link, at: 17, in: text) == link)
+        #expect(LinkInsertion.spaced(link, at: text.length, in: text) == " " + link)
+        #expect(LinkInsertion.spaced(link, at: 0, in: "") == link)
+    }
+
     @Test func nothingIsInsertedWhenTheCoreHasNoDestination() {
         #expect(LinkInsertion.markdown(.access(id: routerID, name: "router01", access: "gone"), from: "spaces/lab/notes/backups.md", selection: "", destination: { _, _ in nil }) == nil)
     }

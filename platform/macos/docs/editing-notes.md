@@ -143,7 +143,10 @@ shows, asks and saves.
   editing) opens Open Quickly for this workspace: a resource, one of its
   access entries, or a note. It writes the core's `markdown_link` at the
   selection; a one-line selection becomes the link text, and a selection over
-  several lines is kept, with the link after it. Undo takes it back. It has no
+  several lines is kept, with the link after it. When the character before
+  the link is not whitespace, a space goes before it, so a link after
+  "first." does not run into the word; at the start of the text or after a
+  space or line break nothing is added. Undo takes it back. It has no
   shortcut, because ⌘K is Open Quickly.
 - **Rename or Move…** (File menu, or the folder button in a note's bar; not
   while the note is edited) asks for a file name and a folder, then shows the

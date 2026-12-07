@@ -22,6 +22,19 @@ func syntheticRSAKey(bits: Int) -> SSHPublicKey {
     return SSHPublicKey(type: "ssh-rsa", base64: blob.base64EncodedString())!
 }
 
+/// A synthetic `ssh-ed25519` key: the type string and 32 bytes.
+func syntheticEd25519Key() -> SSHPublicKey {
+    var blob = Data()
+    func put(_ d: Data) {
+        var len = UInt32(d.count).bigEndian
+        blob.append(Data(bytes: &len, count: 4))
+        blob.append(d)
+    }
+    put(Data("ssh-ed25519".utf8))
+    put(Data(repeating: 0x2a, count: 32))
+    return SSHPublicKey(type: "ssh-ed25519", base64: blob.base64EncodedString())!
+}
+
 /// A string of the SSH catalogue in one language, whatever the system's.
 func sshString(_ key: String, language: String) -> String {
     let path = Bundle.module.path(forResource: language, ofType: "lproj")!
@@ -50,6 +63,7 @@ func sshString(_ key: String, language: String) -> String {
     @Test func theKeyStringsAreInBothLanguages() {
         let keys = ["Key: %@", "Confirmed key: %@", "Offered key: %@", "%@-bit %@",
                     "RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one.",
+                    "RSA keys shorter than 2048 bits are weak by current standards. The device’s owner can replace the key with a longer one.",
                     "DSA is an old algorithm that current standards no longer allow for new signatures.",
                     "This key is signed with SHA-1, which current standards no longer allow for signatures."]
         for key in keys {
@@ -117,14 +131,56 @@ func sshString(_ key: String, language: String) -> String {
         }
     }
 
-    @Test func aChangedKeyShowsBothKeysOnTheirOwnLines() {
-        let old = syntheticRSAKey(bits: 2048), new = syntheticRSAKey(bits: 1024)
+    /// GUI round 5b, F-HK2: on the changed-key stop each key line sits
+    /// directly above its fingerprint, and the weak-key note comes after the
+    /// fingerprint, without saying that the person can still connect.
+    @Test func aChangedKeyWithAWeakRSAKeyKeepsEachLineAboveItsFingerprint() {
+        let old = syntheticEd25519Key(), new = syntheticRSAKey(bits: 1024)
         let lines = SSHHostKeyAlerts.changedFacts(confirmed: old, offered: new)
-        #expect(lines.contains(.exact(old.fingerprint, label: LS("Fingerprint of the confirmed key"))))
-        #expect(lines.contains(.exact(new.fingerprint, label: LS("Fingerprint of the offered key"))))
-        #expect(lines.contains(.text(SSHHostKeyAlerts.noteTexts(new.strength!)[0])))
-        let expected = SSHHostKeyAlerts.notExpectedFacts(key: new, expected: ["SHA256:one", "SHA256:two"], confirmedBefore: false)
-        #expect(expected.filter { if case .exact = $0 { true } else { false } }.count == 3)
+        let stopNote = LS("RSA keys shorter than 2048 bits are weak by current standards. The device’s owner can replace the key with a longer one.")
+        #expect(lines == [
+            .text(LSf("Confirmed key: %@", LSf("%@-bit %@", "256", "Ed25519"))),
+            .exact(old.fingerprint, label: LS("Fingerprint of the confirmed key")),
+            .text(LSf("Offered key: %@", LSf("%@-bit %@", "1024", "RSA"))),
+            .exact(new.fingerprint, label: LS("Fingerprint of the offered key")),
+            .text(stopNote),
+        ])
+        #expect(!lines.contains(.text(SSHHostKeyAlerts.noteTexts(new.strength!)[0])))
+        for language in ["en", "pl"] {
+            let note = sshString("RSA keys shorter than 2048 bits are weak by current standards. The device’s owner can replace the key with a longer one.", language: language)
+            #expect(!note.contains("connect") && !note.contains("połącz"), "\(language): \(note)")
+        }
+    }
+
+    /// The not-expected stop: the same order, then the expected fingerprints.
+    @Test func aNotExpectedWeakRSAKeyKeepsItsLineAboveItsFingerprint() {
+        let key = syntheticRSAKey(bits: 1024)
+        let stopNote = LS("RSA keys shorter than 2048 bits are weak by current standards. The device’s owner can replace the key with a longer one.")
+        for confirmedBefore in [false, true] {
+            let lines = SSHHostKeyAlerts.notExpectedFacts(key: key, expected: ["SHA256:one", "SHA256:two"], confirmedBefore: confirmedBefore)
+            #expect(lines == [
+                .text(LSf(confirmedBefore ? "Confirmed key: %@" : "Offered key: %@", LSf("%@-bit %@", "1024", "RSA"))),
+                .exact(key.fingerprint, label: confirmedBefore ? LS("Fingerprint of the confirmed key") : LS("Fingerprint of the offered key")),
+                .text(stopNote),
+                .text(LS("Fingerprints that the workspace expects:")),
+                .exact("SHA256:one", label: LS("Expected fingerprint")),
+                .exact("SHA256:two", label: LS("Expected fingerprint")),
+            ])
+        }
+    }
+
+    /// First use is unchanged: key line, the note that says the person can
+    /// still connect, then the fingerprint.
+    @Test func theFirstUseWeakRSAKeyKeepsItsOrderAndNote() {
+        let key = syntheticRSAKey(bits: 1024)
+        let alert = SSHHostKeyAlerts.firstUseAlert(key: key, matchesExpected: nil, addressChanged: false,
+                                                   resourceName: "lab router", target: "192.0.2.10, port 22")
+        let shown = facts(alert).map(\.stringValue)
+        #expect(Array(shown.prefix(3)) == [
+            LSf("Key: %@", LSf("%@-bit %@", "1024", "RSA")),
+            LS("RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one."),
+            key.fingerprint,
+        ])
     }
 
     /// Hyphenation is off on every line, an exact value wraps only between

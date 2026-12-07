@@ -199,7 +199,10 @@ are the safe behaviour of version 1, not its rules. They are marked
   changed key for both keys, say the algorithm and size, such as "1024-bit
   RSA" ("RSA 1024-bitowy"). The size of an RSA key comes from its modulus.
   A short note follows an RSA key below 2048 bits; it informs and never
-  blocks. `KeyStrength` in LeylineKit also has notes for DSA and SHA-1
+  blocks. On the confirmation it follows the key line and says that the
+  person can still connect. On the stops (changed key, not expected) each
+  key line sits directly above its fingerprint, and the note comes after the
+  fingerprint, worded without connecting, since the stop offers only OK. `KeyStrength` in LeylineKit also has notes for DSA and SHA-1
   signatures, for web and RDP certificates later. SSH shows neither:
   Leyline confirms no DSA host key and accepts RSA only with SHA-2
   signatures ([crypto findings](../../../docs/findings/crypto.md#weak-keys-and-signatures)).

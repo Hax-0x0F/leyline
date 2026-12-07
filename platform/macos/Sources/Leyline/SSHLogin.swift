@@ -159,23 +159,31 @@ enum SSHHostKeyAlerts {
         return alert
     }
 
-    /// The facts of a changed key: each key's type and size, and its
-    /// fingerprint on its own line.
+    /// The facts of a changed key: each key's type and size directly above
+    /// its fingerprint, then the key's weak-key notes, worded for a stop.
     static func changedFacts(confirmed: SSHPublicKey, offered: SSHPublicKey) -> [AlertFacts.Line] {
-        keyLines(confirmed, title: "Confirmed key: %@").map(AlertFacts.Line.text)
-            + [.exact(confirmed.fingerprint, label: LS("Fingerprint of the confirmed key"))]
-            + keyLines(offered, title: "Offered key: %@").map(AlertFacts.Line.text)
-            + [.exact(offered.fingerprint, label: LS("Fingerprint of the offered key"))]
+        stopKeyFacts(confirmed, title: "Confirmed key: %@", fingerprintLabel: LS("Fingerprint of the confirmed key"))
+            + stopKeyFacts(offered, title: "Offered key: %@", fingerprintLabel: LS("Fingerprint of the offered key"))
     }
 
     /// The facts of a key that the workspace does not expect: the key, and
     /// each expected fingerprint on its own line. Expected values are shared
     /// data, so they are made safe first.
     static func notExpectedFacts(key: SSHPublicKey, expected: [String], confirmedBefore: Bool) -> [AlertFacts.Line] {
-        keyLines(key, title: confirmedBefore ? "Confirmed key: %@" : "Offered key: %@").map(AlertFacts.Line.text)
-            + [.exact(key.fingerprint, label: confirmedBefore ? LS("Fingerprint of the confirmed key") : LS("Fingerprint of the offered key")),
-               .text(LS("Fingerprints that the workspace expects:"))]
+        stopKeyFacts(key, title: confirmedBefore ? "Confirmed key: %@" : "Offered key: %@",
+                     fingerprintLabel: confirmedBefore ? LS("Fingerprint of the confirmed key") : LS("Fingerprint of the offered key"))
+            + [.text(LS("Fingerprints that the workspace expects:"))]
             + expected.map { .exact(D($0), label: LS("Expected fingerprint")) }
+    }
+
+    /// One key on a hard stop (issue #4, GUI round 5b F-HK2): its type and
+    /// size, its fingerprint right below, and only then its notes, so the
+    /// line and the value it describes stay together. The notes never
+    /// suggest connecting: the stop offers only OK.
+    static func stopKeyFacts(_ key: SSHPublicKey, title: String, fingerprintLabel: String) -> [AlertFacts.Line] {
+        let label = key.strength.map { LSf(title, strengthText($0)) } ?? LSf(title, D(key.type))
+        let notes = key.strength.map { noteTexts($0, onStop: true) } ?? []
+        return [.text(label), .exact(key.fingerprint, label: fingerprintLabel)] + notes.map(AlertFacts.Line.text)
     }
 
     /// The key's type and size, then a note for a weak key (issue #48).
@@ -192,9 +200,14 @@ enum SSHHostKeyAlerts {
         LSf("%@-bit %@", String(strength.bits), strength.algorithm.name)
     }
 
-    static func noteTexts(_ strength: KeyStrength) -> [String] {
+    /// `onStop`: the note sits on a hard stop, so it does not say that the
+    /// person can still connect. DSA and SHA-1 notes say nothing about
+    /// connecting and read the same in both places.
+    static func noteTexts(_ strength: KeyStrength, onStop: Bool = false) -> [String] {
         strength.notes.map {
             switch $0 {
+            case .rsaBelow2048 where onStop:
+                LS("RSA keys shorter than 2048 bits are weak by current standards. The device’s owner can replace the key with a longer one.")
             case .rsaBelow2048: LS("RSA keys shorter than 2048 bits are weak by current standards. You can still connect, and the device’s owner can replace the key with a longer one.")
             case .dsa: LS("DSA is an old algorithm that current standards no longer allow for new signatures.")
             case .sha1Signature: LS("This key is signed with SHA-1, which current standards no longer allow for signatures.")

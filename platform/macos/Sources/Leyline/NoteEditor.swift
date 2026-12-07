@@ -184,21 +184,53 @@ enum NoteText {
 
 // MARK: - Alerts
 
-/// Shows alerts as sheets and keeps the one that is open, so the Debug
-/// bridge can read and answer it.
+/// Shows alerts as sheets and keeps every one that is open or waits for its
+/// window, so the Debug bridge can read and answer them. A window shows one
+/// sheet at a time: a second alert for it waits until the first one ends, so
+/// two tabs can each have an alert open (GUI round 5b, O1).
 @MainActor
 enum Alerts {
-    private(set) static var current: NSAlert?
+    /// One alert that `run` shows or that waits for its window.
+    struct Entry {
+        let alert: NSAlert
+        /// The window it is a sheet of, or nil when it runs app-modal.
+        weak var window: NSWindow?
+        /// What asked: a tab's resource and access entry, when the flow
+        /// that asked set `owner`.
+        let owner: String?
+    }
+
+    /// Oldest first. Each `run` removes only its own entry, so a newer
+    /// alert that ends never hides an older one that is still open.
+    private(set) static var open: [Entry] = []
+
+    /// The tab whose flow asks, for the Debug bridge. Set with
+    /// `Alerts.$owner.withValue(_:operation:)` where a tab starts a flow.
+    @TaskLocal static var owner: String?
 
     #if DEBUG
     /// Tests answer alerts with the index of a button, without showing them.
     static var answer: ((NSAlert) -> Int)?
     #endif
 
+    /// Starts a task whose alerts name `owner`, the tab that asks.
+    @discardableResult
+    static func task(owner: String, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        Task { @MainActor in await $owner.withValue(owner) { await operation() } }
+    }
+
+    static func track(_ alert: NSAlert, in window: NSWindow?) {
+        open.append(Entry(alert: alert, window: window, owner: owner))
+    }
+
+    static func untrack(_ alert: NSAlert) {
+        open.removeAll { $0.alert === alert }
+    }
+
     static func run(_ alert: NSAlert, in window: NSWindow?) async -> NSApplication.ModalResponse {
-        current = alert
+        track(alert, in: window)
         DebugBridge.log("alert shown title=\(alert.messageText.debugDescription) buttons=\(alert.buttons.map(\.title))")
-        defer { current = nil }
+        defer { untrack(alert) }
         #if DEBUG
         if let answer {
             return NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + answer(alert))

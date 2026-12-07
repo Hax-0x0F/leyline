@@ -16,7 +16,8 @@
 #   ui.sh links | link-click <n>     the selected note's links; click link n (not a broken one)
 #   ui.sh insert-link resource|access|note <file or path> [access]   at the end of the text being edited
 #   ui.sh fix-paths | links-window | move-note   fix out-of-date paths, list links to fix, rename or move the note
-#   ui.sh alert | alert-press <n> | alert-field <text> read and answer an alert
+#   ui.sh alert                      every open alert and sheet, one line each, with its sheet number
+#   ui.sh alert-press <n> [sheet] | alert-field <text> [sheet]   answer the shown alert, or sheet <sheet>
 #   ui.sh ax tree [depth] | ax press <identifier>
 #   ui.sh groups                     the tab groups, each group's tabs, * on its selected tab
 #   ui.sh group-move new|next|previous   Move Tab to New, Next or Previous Group
@@ -107,6 +108,39 @@ request() {
   return 1
 }
 
+# Quit and Close end the app, or ask a question first (unsaved notes, open
+# sessions). Waits for one of them, or for the app's error, such as a sheet
+# that blocks it, and fails with a message after 10 s, so a loop never
+# waits on a quit that did nothing.
+request_ending() {
+  need_app
+  action="$1"
+  id="$(date +%s)-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+  start=$(wc -l <"$log" 2>/dev/null || echo 0)
+  "$tool" post "$app" "$channel" "id=$id" "action=$action"
+  i=0
+  while [ $i -lt 100 ]; do
+    answer="$(tail -n +"$((start + 1))" "$log" 2>/dev/null | grep -- "req=$id " | sed 's/^[^ ]* req=[^ ]* //')"
+    if printf '%s\n' "$answer" | grep -q '^error '; then
+      printf '%s\n' "$answer" >&2
+      return 1
+    fi
+    if printf '%s\n' "$answer" | grep -q "^$action asked: "; then
+      printf '%s\n' "$answer"
+      return 0
+    fi
+    if ! app_pid >/dev/null; then
+      [ -z "$answer" ] || printf '%s\n' "$answer"
+      echo "$action done: the app ended"
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  echo "$action: the app neither ended nor asked within 10 s" >&2
+  return 1
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -186,12 +220,12 @@ insert-link) request action=insert-link "kind=${1:?resource, access or note}" "v
 fix-paths) request action=fix-paths ;;
 links-window) request action=links-window ;;
 move-note) request action=move-note ;;
-alert) request action=alert ;;
-alert-press) request action=alert-press "value=${1:?button index, from 0}" ;;
-alert-field) request action=alert-field "value=${1?text}" ;;
-window-close) request action=window-close ;;
+alert) done_pattern="alert none\|alert done count=" request action=alert ;;
+alert-press) request action=alert-press "value=${1:?button index, from 0}" ${2+"sheet=$2"} ;;
+alert-field) request action=alert-field "value=${1?text}" ${2+"sheet=$2"} ;;
+window-close) request_ending window-close ;;
 close-workspace) request action=close-workspace ;;
-quit) request action=quit ;;
+quit) request_ending quit ;;
 groups) request action=groups ;;
 group-move) request action=group-move "value=${1:?new, next or previous}" ;;
 group-focus) request action=group-focus "value=${1:-next}" ;;
@@ -257,5 +291,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,50p' "$0"; exit 2 ;;
+*) sed -n '2,55p' "$0"; exit 2 ;;
 esac

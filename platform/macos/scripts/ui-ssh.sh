@@ -280,7 +280,8 @@ typed_in_terminal() {
 
 # Quits with no session open, waits until the app is gone, and starts it.
 relaunch() {
-  "$ui" quit >/dev/null 2>&1 || true
+  # A sheet left open blocks Quit: say which instead of waiting.
+  if ! said="$("$ui" quit 2>&1)"; then fail "the app did not quit: $said"; fi
   i=0
   while app_pid >/dev/null; do i=$((i + 1)); [ $i -lt 50 ] || fail "the app did not quit"; sleep 0.2; done
   launch

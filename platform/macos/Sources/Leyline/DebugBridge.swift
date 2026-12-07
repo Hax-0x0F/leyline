@@ -228,30 +228,46 @@ enum DebugBridge {
             main.moveNoteCommand(nil)
             log("move-note asked canMove=\(document.canMove)", request: id)
         case "alert":
-            guard let alert = Alerts.current else { return log("alert none", request: id) }
-            log("alert title=\(alert.messageText.debugDescription) text=\(alert.informativeText.debugDescription) facts=\(accessoryFacts(of: alert).debugDescription) buttons=\(alert.buttons.map(\.title))", request: id)
+            // Every open alert and sheet of every window (GUI round 5b, O1, O2).
+            for line in DebugSheets.lines(DebugSheets.all()) { log(line, request: id) }
         case "alert-press":
-            guard let alert = Alerts.current, let index = Int(info["value"] ?? ""), alert.buttons.indices.contains(index) else {
-                return log("error no alert or no such button", request: id)
+            guard let index = Int(info["value"] ?? "") else { return log("error no button index", request: id) }
+            switch DebugSheets.target(DebugSheets.all(), number: info["sheet"].flatMap { Int($0) }) {
+            case let .failure(refusal): log(refusal.message, request: id)
+            case let .success(sheet):
+                guard sheet.buttons.indices.contains(index) else {
+                    return log("error no button \(index) in \(sheet.title.debugDescription): \(sheet.buttons)", request: id)
+                }
+                sheet.press(index)
+                log("alert pressed \(sheet.buttons[index].debugDescription)", request: id)
             }
-            let title = alert.buttons[index].title
-            alert.buttons[index].performClick(nil)
-            log("alert pressed \(title.debugDescription)", request: id)
         case "alert-field":
-            guard let field = Alerts.current?.accessoryView.flatMap(firstTextField) else {
-                return log("error no text field in an alert", request: id)
+            switch DebugSheets.target(DebugSheets.all(), number: info["sheet"].flatMap { Int($0) }) {
+            case let .failure(refusal): log(refusal.message, request: id)
+            case let .success(sheet):
+                guard let field = sheet.field else { return log("error no text field in \(sheet.title.debugDescription)", request: id) }
+                field.stringValue = info["value"] ?? ""
+                log("alert field set", request: id)
             }
-            field.stringValue = info["value"] ?? ""
-            log("alert field set", request: id)
         case "window-close":
-            main.window?.performClose(nil)
+            // A window with a sheet ignores Close, and AppKit says nothing:
+            // name what blocks it instead (GUI round 5b, O1).
+            if let blockers = DebugSheets.blockers(DebugSheets.all(), window: main.window) {
+                return log("error window-close blocked by: \(blockers)", request: id)
+            }
             log("window close asked", request: id)
+            main.window?.performClose(nil)
+            reportAfterQuitAsked("window-close", request: id)
         case "close-workspace":
             main.closeWorkspace(nil)
             log("close workspace asked", request: id)
         case "quit":
+            if let blockers = DebugSheets.blockers(DebugSheets.all()) {
+                return log("error quit blocked by: \(blockers)", request: id)
+            }
             log("quitting", request: id)
             NSApp.terminate(nil)
+            reportAfterQuitAsked("quit", request: id)
         default:
             if SSHDebug.handle(action, info, request: id, main: main) { return }
             if WebDebug.handle(action, info, request: id, main: main) { return }
@@ -277,10 +293,18 @@ enum DebugBridge {
         return alert.accessoryView.map(labels(in:)) ?? []
     }
 
-    private static func firstTextField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.isEditable { return field }
-        for sub in view.subviews { if let found = firstTextField(in: sub) { return found } }
-        return nil
+    /// After Quit or Close: the app ends, or it asks a question first (unsaved
+    /// notes, open sessions). Says which within 3 s, so a loop never waits on
+    /// a quit that did nothing.
+    private static func reportAfterQuitAsked(_ action: String, request id: String) {
+        Task {
+            for _ in 0 ..< 15 {
+                try? await Task.sleep(for: .milliseconds(200))
+                let sheets = DebugSheets.all()
+                if !sheets.isEmpty { return log("\(action) asked: \(DebugSheets.summary(sheets))", request: id) }
+            }
+            log("error \(action) did nothing: no question is shown and the app still runs", request: id)
+        }
     }
 
     /// Renders each visible window of the app into a PNG file. The window

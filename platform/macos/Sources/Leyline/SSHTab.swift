@@ -263,6 +263,9 @@ final class SSHTabController: NSViewController {
     /// (ADR 0004), the way to choose an emergency login.
     @objc func logInAs(_ sender: Any?) { connect(logInAs: true) }
 
+    /// Names this tab in the Debug bridge's list of open alerts.
+    var alertOwner: String { "\(resourceName) / \(accessName)" }
+
     /// Checks the host key, chooses the login through the core, and
     /// connects. Every connection, including a reconnection, starts here
     /// with a person's click (ADR 0004: nothing is tried again by itself).
@@ -271,7 +274,7 @@ final class SSHTabController: NSViewController {
     func connect(logInAs: Bool = false) {
         guard canConnect else { return }
         if kind == .telnet {
-            Task {
+            Alerts.task(owner: alertOwner) { [self] in
                 guard await confirmPlainText() else {
                     DebugBridge.log("telnet consent cancelled")
                     return
@@ -280,7 +283,7 @@ final class SSHTabController: NSViewController {
             }
             return
         }
-        Task {
+        Alerts.task(owner: alertOwner) { [self] in
             guard let (alias, key) = await checkHostKey() else { return }
             guard let workspace else { return }
             switch await LoginsHub.shared.logins(for: workspace) {

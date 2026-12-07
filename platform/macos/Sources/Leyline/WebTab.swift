@@ -281,6 +281,9 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         stateChanged()
     }
 
+    /// Names this tab in the Debug bridge's list of open alerts.
+    var alertOwner: String { "\(resourceName) / \(accessName)" }
+
     /// Opens the entry: the warning first, if it needs one, then the page.
     func open() {
         guard state == .preparing || state.isStopped, !state.isHardStop else { return }
@@ -288,7 +291,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
             state = .waitingForConsent
             return
         }
-        Task { await load() }
+        Alerts.task(owner: alertOwner) { [self] in await load() }
     }
 
     private func load() async {
@@ -419,9 +422,9 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         case .waitingForConsent:
             consentGiven = true
             DebugBridge.log("web consent given")
-            Task { await load() }
+            Alerts.task(owner: alertOwner) { [self] in await load() }
         case .stopped(_, false):
-            Task { await load() }
+            Alerts.task(owner: alertOwner) { [self] in await load() }
         default: break
         }
     }
@@ -487,7 +490,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     @objc func reloadPage(_ sender: Any?) {
         guard !state.isHardStop, state != .waitingForConsent else { return }
         if state.isStopped || webView?.url == nil {
-            Task { await load() }
+            Alerts.task(owner: alertOwner) { [self] in await load() }
             return
         }
         hideMessage(nil)
@@ -726,7 +729,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
                 asking = true
                 awaitingCertificate = true
                 state = .stopped(LWf("Waiting for you to confirm the certificate of %@.", place), hard: false)
-                Task {
+                Alerts.task(owner: alertOwner) { [self] in
                     defer { asking = false }
                     let confirmed = await confirmCertificate(key: key, matchesExpected: matches, place: place)
                     awaitingCertificate = false

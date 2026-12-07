@@ -126,6 +126,22 @@ case "ax-press":
     }
     guard let element = find(app, 0) else { fail("no element with identifier \(args[2])", 1) }
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+    if result == .cannotComplete {
+        // -25205: the AX call got no usable answer from the app. Seen on
+        // the Settings bw confirm (GUI round 5b, O2): the removal ran, yet
+        // AXPress reported this. Likely, not proven: the press closes the
+        // confirmation, and the element that took the call is gone before
+        // the app replies. Only a button that is gone afterwards counts as
+        // pressed; one that is still there fails as before.
+        for _ in 0 ..< 20 {
+            if find(app, 0) == nil {
+                print("pressed \(args[2]) (it closed; AX answered -25205, kAXErrorCannotComplete)")
+                exit(0)
+            }
+            usleep(100_000)
+        }
+        fail("AXPress failed: -25205 (kAXErrorCannotComplete), and \(args[2]) is still there", 1)
+    }
     guard result == .success else { fail("AXPress failed: \(result.rawValue)", 1) }
     print("pressed \(args[2])")
 

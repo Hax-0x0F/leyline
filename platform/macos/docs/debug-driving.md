@@ -27,7 +27,7 @@ $S snapshot overview           # the app renders its own windows to PNG
 $S snapshot overview --window  # real captures of this app's windows
 $S state                       # or: reading (whether a reading tab has loaded)
 $S ax tree 8                   # the app's accessibility tree
-$S ax press toolbar.check      # AXPress by identifier
+$S ax press toolbar.check      # AXPress by identifier (see below for -25205)
 $S quit
 ```
 
@@ -72,6 +72,15 @@ $S quit
   `resource.access.<id>`, `reading.document`, `note.place`, `note.edit`,
   `note.save`, `note.cancel`, `note.editor`, `note.trash`, `note.warning`, `newNote.space`, `newNote.title`,
   `welcome.open` and `welcome.example`.
+- **`ax press` and -25205:** AXPress on the Settings bw folder confirmation
+  (`settings.bw.folders.confirm`) answered -25205
+  (`kAXErrorCannotComplete`), yet the removal ran (`settings bw folders
+  removed=1 failed=0`; GUI round 5b, O2). Likely, not proven: the press
+  closes the confirmation, and the element that took the call is gone
+  before the app replies. On -25205 `ax press` looks for the element again
+  for up to 2 s: when it is gone, it prints `pressed <id> (it closed; …)` and
+  exits 0; when it is still there, it fails as before. Check the app's own
+  log line for what the press did.
 - **Tab groups:** `ui.sh groups` lists the groups, left to right, with
   each group's tabs and a `*` on its selected tab, and which group has focus.
   `group-move new|next|previous` runs Move Tab to New, Next or Previous
@@ -82,11 +91,29 @@ $S quit
   driven. `ui-web.sh` step 6 uses them.
 - **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
   `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit`,
-  `trash`, `drafts` and `window-close` drive the editor. `ui.sh alert` reads the open alert: its title, `text=` (the informative
-  text) and `facts=[…]`, the labels of the accessory view in the order shown
-  (host key and binding facts, fingerprints; typed fields are left out), then
-  the buttons. Loops that look for a fact grep the whole line. `alert-press <n>` presses its button `n` (from 0) and `alert-field <text>`
-  fills its text field.
+  `trash`, `drafts` and `window-close` drive the editor.
+- **Alerts and sheets:** `ui.sh alert` prints one line for every open
+  alert and sheet of every window, then `alert done count=<n>`, or `alert
+  none`. A line gives the title, `text=` (the informative text) and
+  `facts=[…]`, the labels of the accessory view in the order shown (host key
+  and binding facts, fingerprints; typed fields are left out), the buttons,
+  then `sheet=<number> window=<identifier>`, `tab=` when the flow that asked
+  named its tab (SSH and web connections), and `state=`: `shown` (it can be
+  answered), `covered` (a sheet of its own is on top) or `waiting` (its
+  window shows another sheet first: a window shows one sheet at a time, so
+  each tab's question waits its turn). Settings' SwiftUI confirmations and
+  sheets shown without `Alerts.run` are read from their views: title and
+  labels, no informative text. Loops that look for a fact grep the whole
+  output. `alert-press <n> [sheet]` presses button `n` (from 0) and
+  `alert-field <text> [sheet]` fills the text field, of the one shown sheet
+  or of the sheet named; with several shown, or none, they answer `error`
+  with the list.
+- **Quit and Close:** `ui.sh quit` and `window-close` first check for open
+  sheets (every window for `quit`, the main window and app-modal alerts for
+  `window-close`). A window with a sheet ignores Close without a word, so
+  they answer `error … blocked by: <list>` and exit 1 instead. Otherwise they
+  wait until the app ends, or until it asks (`quit asked: <list>`), and fail
+  after 10 s with a message if neither happens.
 - **Links in notes:** `ui.sh links` lists the selected note's links as the
   core resolved them (line, form, what a click does, mark), `link-click <n>`
   follows link `n` (not a broken one: its menu waits for the pointer),

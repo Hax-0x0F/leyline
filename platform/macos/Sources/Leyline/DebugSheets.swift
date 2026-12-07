@@ -48,7 +48,9 @@ enum DebugSheets {
         var covered = Set<ObjectIdentifier>()
         func visit(_ sheet: NSWindow, root: NSWindow) {
             covered.insert(ObjectIdentifier(sheet))
-            let state: State = sheet.attachedSheet != nil ? .covered : .shown
+            // A sheet that AppKit holds back until the window's current one
+            // ends is not on screen yet, whether or not it is listed.
+            let state: State = !sheet.isVisible ? .waiting : sheet.attachedSheet != nil ? .covered : .shown
             if let entry = Alerts.open.first(where: { $0.alert.window === sheet }) {
                 result.append(describe(entry, state: state, root: root))
             } else {

@@ -62,9 +62,9 @@ cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Worksp
 # The text of the system's question about the local network, in English and
 # Polish (Info.plist's own strings are localised here, not in a catalogue).
 mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/pl.lproj"
-printf '"NSLocalNetworkUsageDescription" = "Leyline opens the web panels of devices on your local network.";\n' \
+printf '"NSLocalNetworkUsageDescription" = "Leyline opens the web panels of devices on your local network.";\n"Leyline Workspace File" = "Leyline Workspace File";\n' \
   >"$app/Contents/Resources/en.lproj/InfoPlist.strings"
-printf '"NSLocalNetworkUsageDescription" = "Leyline otwiera panele WWW urządzeń w Twojej sieci lokalnej.";\n' \
+printf '"NSLocalNetworkUsageDescription" = "Leyline otwiera panele WWW urządzeń w Twojej sieci lokalnej.";\n"Leyline Workspace File" = "Plik obszaru roboczego Leyline";\n' \
   >"$app/Contents/Resources/pl.lproj/InfoPlist.strings"
 # The app icon: Icon/Leyline.icon compiled by Xcode's actool into the asset
 # catalogue (Liquid Glass, dark appearance) and an .icns for the Finder.
@@ -81,6 +81,11 @@ if [ "$config" = debug ]; then
   debug_keys="<key>LeylineDebugChannel</key><string>$channel</string>
   <key>LeylineDebugOutput</key><string>$here/.build/ui</string>"
 fi
+
+# A .leyline file (ADR 0015) is a document that Leyline edits, so the Finder
+# and the Dock open it here. Its type is exported under the bundle id, which
+# is defined only in scripts/signing.sh.
+uti="$id.workspace-file"
 
 # NSAllowsArbitraryLoadsInWebContent lets the web tab's own trust rules
 # decide: without it, WebKit refuses a certificate that Leyline accepted and
@@ -108,6 +113,18 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key><string>Leyline opens the web panels of devices on your local network.</string>
+  <key>UTExportedTypeDeclarations</key><array><dict>
+    <key>UTTypeIdentifier</key><string>$uti</string>
+    <key>UTTypeDescription</key><string>Leyline Workspace File</string>
+    <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>leyline</string></array></dict>
+  </dict></array>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeName</key><string>Leyline Workspace File</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Owner</string>
+    <key>LSItemContentTypes</key><array><string>$uti</string></array>
+  </dict></array>
   $debug_keys
 </dict>
 </plist>

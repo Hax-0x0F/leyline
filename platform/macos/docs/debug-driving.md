@@ -139,6 +139,36 @@ $S quit
   protects the Trash, so the note which the test moves there may stay in it. It stops an earlier Debug app of
   this checkout first. It prints `PASS: editing notes` when every step
   passed.
+- **Editing spaces and resources:** `ui.sh object-edit`, `object-state`
+  (the form's path, whether it is editing, has changes or is saving, the
+  pointers of changed fields, problems and suspected secrets, the access
+  entries' ids, and the tab's title and edited mark), `object-set <pointer>
+  <value>` (a login is `none`, `personal:<slot>` or `shared:<user>`),
+  `object-add-access <protocol>`, `object-remove-access <n>`,
+  `object-add-defaults <protocol>`, `object-save`, `object-cancel`,
+  `object-new-space`, `object-new-resource`, `object-menu <object id>` and
+  `object-menu-run <object id> <n>` (a sidebar row's New and Edit items), and
+  `object-validate <command>` (whether File › New Space…, New Resource…,
+  Edit Space or Edit Resource is enabled, and its tooltip). The log names
+  pointers, never field values. Identifiers: `object.place`, `object.edit`,
+  `object.save`, `object.cancel`, `object.form`, `object.notice`,
+  `object.problems`, `object.field.<pointer>`, `object.problem.<pointer>`,
+  `object.secret.<pointer>`, `object.access.<n>`, `object.access.<n>.remove`,
+  `object.access.add`, `object.defaults.add`, `object.login.<pointer>.*`,
+  `newObject.space`, `newObject.name` and `sidebar.newSpace`,
+  `sidebar.newResource`, `sidebar.editSpace`, `sidebar.editResource`.
+- **The spaces and resources loop test,** `scripts/ui-objects.sh`, copies the
+  example workspace to `.build/ui/objects-test`, adds a synthetic generated
+  resource and one that does not pass its checks, launches the app in
+  English, and checks the files on disk while it changes a resource (one
+  changed line), adds an access entry, creates a resource from the sidebar's
+  context menu and a space from the File menu, is refused a form for the
+  generated and the unchecked file, places invalid values at their field,
+  asks about a suspected secret at each save without saving it, reloads and
+  reapplies after a change on disk, keeps a form's tab when the sidebar
+  selects another row, asks when a tab with changes closes, and, after a
+  relaunch with a file that schema v0 does not know, dims the commands with
+  the reason. It prints `PASS: editing spaces and resources`.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
   Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
   Open in New Tab for the selected session or resource,

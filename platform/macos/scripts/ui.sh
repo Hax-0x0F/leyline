@@ -42,6 +42,11 @@
 #   ui.sh settings-slot-entry <slot> <user> <vault> <id> <field> [resource file]  the same, with a vault entry
 #   ui.sh settings-slot-remove <slot> [resource file]
 #   ui.sh settings-slot-edit <slot> | settings-slot-escape  open a slot's sheet; send Escape to the open sheet
+#   ui.sh object-new-space | object-new-resource | object-edit | object-state | object-save | object-cancel
+#   ui.sh object-set <pointer> <value>   set a field of the open form, e.g. /address or /access/0/port
+#   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
+#   ui.sh object-menu <object id> | object-menu-run <object id> <n>   the sidebar row's New and Edit items
+#   ui.sh object-validate new-space|new-resource|edit-space|edit-resource   whether the File menu item is enabled, and why not
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
@@ -260,6 +265,19 @@ settings-slot-entry)
 settings-slot-remove) request action=settings-slot-remove "slot=${1:?slot}" "resource=${2:-}" ;;
 settings-slot-edit) request action=settings-slot-edit "slot=${1:?slot}" ;;
 settings-slot-escape) request action=settings-slot-escape ;;
+object-new-space) request action=object-new-space ;;
+object-new-resource) request action=object-new-resource ;;
+object-edit) request action=object-edit ;;
+object-state) request action=object-state ;;
+object-save) request action=object-save ;;
+object-cancel) request action=object-cancel ;;
+object-set) request action=object-set "pointer=${1:?pointer}" "value=${2?value}" ;;
+object-add-access) request action=object-add-access "value=${1:?protocol}" ;;
+object-remove-access) request action=object-remove-access "value=${1:?index, from 0}" ;;
+object-add-defaults) request action=object-add-defaults "value=${1:?protocol}" ;;
+object-menu) request action=object-menu "id_value=${1:?object id}" ;;
+object-menu-run) request action=object-menu-run "id_value=${1:?object id}" "value=${2:?item, from 0}" ;;
+object-validate) request action=object-menu-validate "value=${1:?new-space, new-resource, edit-space or edit-resource}" ;;
 ssh-state) request action=ssh-state ;;
 ssh-screen) request action=ssh-screen ;;
 ssh-type) request action=ssh-type "value=${1?text}" ;;
@@ -291,5 +309,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,55p' "$0"; exit 2 ;;
+*) sed -n '2,60p' "$0"; exit 2 ;;
 esac

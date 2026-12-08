@@ -48,7 +48,9 @@ Entering and leaving the form works as for notes
   removes it. There is no reordering, because the core refuses it. A space:
   name, description, tags, and the defaults of each protocol (port, route and
   login, without a login for `web`). The core keeps every other field of the
-  file as it is.
+  file as it is. Outer spaces of typed text are dropped, but a value written
+  by hand with outer spaces is neither a change nor rewritten until the
+  person changes it.
 - **Logins are references.** A login is none (the space's defaults or the
   person decide), a personal account with a slot and an optional method, or
   a shared account with a user name, a secret and a key. The slot comes from

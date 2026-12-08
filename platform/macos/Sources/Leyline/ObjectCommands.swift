@@ -5,8 +5,8 @@ import LeylineKit
 // Adding and changing spaces and resources (ADR 0023). Edit shows the form
 // in the object's own tab, as a note's editor is shown (ADR 0018). New… asks
 // for a name and opens the form in a new tab; its file is made at the first
-// Save, so Cancel leaves nothing on disk, because objects cannot be deleted. Commands are in the File menu and
-// in the sidebar's context menu (ADR 0020).
+// Save, so Cancel leaves nothing on disk, because objects cannot be deleted.
+// Commands are in the File menu and in the sidebar's context menu (ADR 0020).
 
 extension MainWindowController {
     /// The space's or resource's tab, if the selected tab is one.
@@ -148,7 +148,8 @@ extension MainWindowController {
 
     // MARK: New space
 
-    /// Asks for a name, saves the space at once, and opens it for editing.
+    /// Asks for a name and opens the new space's form. Its folder and file
+    /// are made at the first Save.
     func createSpace(in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil else { return }
         let field = NSTextField(string: "")
@@ -181,8 +182,9 @@ extension MainWindowController {
 
     // MARK: New resource
 
-    /// Asks for a space and a name, saves the resource at once, and opens it
-    /// for editing. The space is preset from the active tab or the row.
+    /// Asks for a space and a name and opens the new resource's form. Its
+    /// file is made at the first Save. The space is preset from the active
+    /// tab or the row.
     func createResource(space preset: String?, in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
         let spaces = workspace.tree.spaces

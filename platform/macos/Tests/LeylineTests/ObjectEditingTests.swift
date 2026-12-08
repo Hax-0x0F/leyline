@@ -54,6 +54,26 @@ extension NoteEditingTests {
         #expect(WorkspaceStore.shared.workspace(workspace.id)?.resourceNode(Self.switchFile)?.address == "192.0.2.12")
     }
 
+    /// The form trims what is typed. A value written by hand with outer
+    /// spaces is not a change when the form opens, and a save of another
+    /// field leaves it as it is.
+    @Test func aHandQuotedValueWithOuterSpacesIsNotAChange() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile)) { dir in
+            let url = dir.appendingPathComponent(Self.switchFile)
+            let text = try String(contentsOf: url, encoding: .utf8)
+                .replacingOccurrences(of: "platform: swos", with: "platform: swos\nmodel: \" CSS610 \"")
+                .replacingOccurrences(of: "name: switch01", with: "name: ' switch01'")
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        defer { closeObject(dir, workspace) }
+        let before = text(dir)
+        #expect(await tab.beginEditing())
+        #expect(!tab.isDirty)
+        tab.model?.address = "192.0.2.14"
+        #expect(await tab.save() == .saved)
+        #expect(text(dir) == before.replacingOccurrences(of: "192.0.2.2", with: "192.0.2.14"))
+    }
+
     @Test func anAccessEntryIsAddedAndRemoved() async throws {
         let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
         defer { closeObject(dir, workspace) }

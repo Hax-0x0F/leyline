@@ -3,6 +3,66 @@ import LeylineKit
 import Observation
 import SwiftUI
 
+// MARK: - Values as read
+
+/// The value read where the typed one equals it once both are trimmed.
+private func untouched(_ typed: String?, _ read: String?) -> String? {
+    typed == read.flatMap(FormText.optional) ? read : typed
+}
+
+private func untouchedName(_ typed: String, _ read: String) -> String {
+    typed == read.trimmingCharacters(in: .whitespacesAndNewlines) ? read : typed
+}
+
+private func untouchedTags(_ typed: [String], _ read: [String]) -> [String] {
+    typed == FormText.tags(FormText.tagsText(read)) ? read : typed
+}
+
+extension ResourceForm {
+    /// This form with every text that the person did not change as `read`
+    /// has it.
+    func keepingUntouched(_ read: ResourceForm) -> ResourceForm {
+        var form = self
+        form.name = untouchedName(name, read.name)
+        form.category = untouched(category, read.category)
+        form.platform = untouched(platform, read.platform)
+        form.version = untouched(version, read.version)
+        form.model = untouched(model, read.model)
+        form.serial = untouched(serial, read.serial)
+        form.address = untouched(address, read.address)
+        form.tags = untouchedTags(tags, read.tags)
+        form.access = access.map { entry in
+            guard let id = entry.id, let old = read.access.first(where: { $0.id == id }) else { return entry }
+            var kept = entry
+            kept.label = untouched(entry.label, old.label)
+            kept.host = untouched(entry.host, old.host)
+            kept.url = untouched(entry.url, old.url)
+            kept.route = untouched(entry.route, old.route)
+            kept.connector = untouched(entry.connector, old.connector)
+            return kept
+        }
+        return form
+    }
+}
+
+extension SpaceForm {
+    /// This form with every text that the person did not change as `read`
+    /// has it.
+    func keepingUntouched(_ read: SpaceForm) -> SpaceForm {
+        var form = self
+        form.name = untouchedName(name, read.name)
+        form.description = untouched(description, read.description)
+        form.tags = untouchedTags(tags, read.tags)
+        form.defaults = defaults.map { row in
+            guard let old = read.defaults.first(where: { $0.protocol == row.protocol }) else { return row }
+            var kept = row
+            kept.route = untouched(row.route, old.route)
+            return kept
+        }
+        return form
+    }
+}
+
 // MARK: - Rows the form edits
 
 /// An access entry while it is edited. `uid` keeps SwiftUI's rows stable
@@ -179,8 +239,20 @@ final class ObjectFormModel {
         }
     }
 
-    /// The form as it would be saved.
+    /// The form as it would be saved. A text that is the one read once
+    /// outer white space is dropped on both sides is sent as read: the form
+    /// trims what is typed, and a value written by hand with outer spaces
+    /// must not count as a change or be rewritten (ADR 0023).
     var form: ObjectFormValue {
+        switch (typed, base) {
+        case let (.resource(r), .resource(read)): .resource(r.keepingUntouched(read))
+        case let (.space(s), .space(read)): .space(s.keepingUntouched(read))
+        default: typed
+        }
+    }
+
+    /// The form as typed, trimmed.
+    private var typed: ObjectFormValue {
         switch kind {
         case .resource:
             .resource(ResourceForm(

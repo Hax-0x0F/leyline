@@ -44,12 +44,12 @@ pub struct Plan {
     pub drive: Option<(String, CString)>,
     pub gfx: bool,
     pub disp: bool,
-    /// A diagnostic, off by default: join the static `rdpsnd` channel with
-    /// FreeRDP's fake audio backend, which plays nothing. FreeRDP's own
-    /// clients always add it with rdpdr (`client/common/cmdline.c`,
-    /// lines 6874 to 6890, 3.34.1); whether Windows starts drive
-    /// redirection without it is open (docs/findings/rdp.md).
-    pub audio_fake: bool,
+    /// Join the static `rdpsnd` channel with FreeRDP's fake audio backend,
+    /// which plays nothing: on whenever the drive is, never otherwise
+    /// (decision of 2026-12-09). Windows Server 2025 sends rdpdr's Server
+    /// Announce only to a client that also joined rdpsnd
+    /// (docs/findings/rdp.md#windows-starts-drive-redirection-only-with-rdpsnd).
+    pub fake_audio: bool,
     pub fd_sock: Option<RawFd>,
 }
 
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
         ok &= load(channels, settings, c"rdpdr");
         loaded.push("rdpdr");
     }
-    if plan.audio_fake {
+    if plan.fake_audio {
         // rdpsnd reads its arguments as ADDIN_ARGV from the entry's data;
         // without "sys:fake" it would pick the Mac's audio backend. The
         // argv lives as long as the channel, so it is not freed.

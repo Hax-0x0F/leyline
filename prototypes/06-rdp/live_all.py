@@ -305,8 +305,12 @@ try {
     ForEach-Object { $_.Name })
 } catch { $r.printers_error = "$_" }
 $root = '\\tsclient\Leyline'
-$r.tsclient = (net view '\\tsclient' 2>&1 | Out-String).Trim()
 $r.before_exists = Test-Path $root
+# cmd redirects net's error output itself: in Windows PowerShell 5.1, 2>&1
+# on a native command under $ErrorActionPreference = 'Stop' turns its
+# error text into an exception, which ended this task before the drive was
+# checked in the third to fifth live runs on 2026-12-08.
+$r.tsclient = (cmd /c 'net view \\tsclient 2>&1' | Out-String).Trim()
 try {
   $doc = [IO.File]::Open("$root\doc.txt", 'Open', 'Read', 'ReadWrite')
   $buf = New-Object byte[] 65536
@@ -441,12 +445,6 @@ $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $r.screen = "$($screen.Width)x$($screen.Height)"
 $r.input_languages = @([System.Windows.Forms.InputLanguage]::InstalledInputLanguages |
   ForEach-Object { $_.Culture.Name + ' ' + $_.LayoutName })
-"""
-
-# Whether the session sees the Mac's drive.
-SESSION_TSCLIENT = r"""
-$r.tsclient = (net view '\\tsclient' 2>&1 | Out-String).Trim()
-$r.exists = Test-Path '\\tsclient\Leyline'
 """
 
 # The server's own test tree, with hashes (by relative path).
@@ -2147,33 +2145,6 @@ class Run(GatewayChecks):
         lines = [a.get("line", "") for a in p.app("freerdp_log")]
         self.res.add(
             "V15b", "redirection", "rdpdr in the switch session, from FreeRDP's log", None, rdpdr_summary(lines)
-        )
-        if after.get("before_exists") is not True:
-            self.drive_with_fake_audio(drive)
-
-    def drive_with_fake_audio(self, drive):
-        """V15c, a diagnostic when the drive did not appear: one session
-        with the same drive and the fake rdpsnd channel that FreeRDP's own
-        clients add next to rdpdr (channels.rs, audio_fake)."""
-        w = self.win
-        w.logoff_rdp()
-        p = self.probe("switch-audio", ["--check", "redirection", "--drive", drive, "--audio-fake"])
-        got = {}
-        try:
-            if not p.connected():
-                raise RuntimeError("no session")
-            time.sleep(5)
-            got = w.in_session("tsclient", SESSION_TSCLIENT, 60)
-        finally:
-            p.finish()
-        lines = [a.get("line", "") for a in p.app("freerdp_log")]
-        self.res.add(
-            "V15c",
-            "redirection",
-            "Diagnostic: the drive with the fake audio channel joined",
-            None,
-            f"\\\\tsclient\\Leyline present: {got.get('exists')}; net view: {got.get('tsclient')!r}; "
-            f"channels: {(p.ev('channels_loaded') or [{}])[0].get('names')}; {rdpdr_summary(lines)}",
         )
 
     # -- picture

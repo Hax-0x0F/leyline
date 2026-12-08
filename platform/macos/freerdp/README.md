@@ -55,12 +55,12 @@ FreeRDP, CMake with Ninja, `Release`, install names `@rpath`, rpath `@loader_pat
 |---|---|
 | `WITH_CLIENT_COMMON=ON`, `WITH_CLIENT=OFF`, `WITH_CLIENT_SDL=OFF`, `WITH_X11=OFF` | `libfreerdp-client3` only: the helper calls `freerdp_client_add_dynamic_channel` and the static add-in table. No SDL, X11 or Mac client |
 | `WITH_SERVER=OFF`, `WITH_SAMPLE=OFF`, `WITH_WINPR_TOOLS=OFF` | no server library, sample or `winpr-hash` in the shipped prefix |
-| `WITH_CHANNELS=ON` and `CHANNEL_<name>_CLIENT=ON` for cliprdr, rdpdr, drive, drdynvc, rdpgfx, disp | what [channels.rs](../../../prototypes/06-rdp/helper/src/channels.rs) loads. Drive is the device that `add_drive` puts into rdpdr |
+| `WITH_CHANNELS=ON` and `CHANNEL_<name>_CLIENT=ON` for cliprdr, rdpdr, drive, drdynvc, rdpgfx, disp, rdpsnd | what [channels.rs](../../../prototypes/06-rdp/helper/src/channels.rs) loads. Drive is the device that `add_drive` puts into rdpdr. rdpsnd is loaded with its `fake` backend, which plays nothing, only with the drive: Windows Server 2025 starts drive redirection only for a client that joined rdpsnd ([finding](../../../docs/findings/rdp.md#windows-starts-drive-redirection-only-with-rdpsnd)) |
 | `CHANNEL_RAIL` on | not loaded; 3.34.1 does not compile without it ([finding](#freerdp-3341-needs-the-rail-channel-to-compile)) |
-| `CHANNEL_<name>=OFF` for the other 23 channels | ainput, audin, echo, encomsp, geometry, gfxredir, location, parallel, printer, rdp2tcp, rdpear, rdpecam, rdpei, rdpemsc, rdpewa, rdpsnd, remdesk, serial, smartcard, sshagent, telemetry, tsmf, urbdrc, video: not built at all |
+| `CHANNEL_<name>=OFF` for the other 23 channels | ainput, audin, echo, encomsp, geometry, gfxredir, location, parallel, printer, rdp2tcp, rdpear, rdpecam, rdpei, rdpemsc, rdpewa, remdesk, serial, smartcard, sshagent, telemetry, tsmf, urbdrc, video: not built at all |
 | `WITH_APPLE_VIDEOTOOLBOX=ON` | H.264 (AVC420, AVC444) through `libfreerdp/codec/h264_videotoolbox.m`. `WITH_GFX_H264` follows from it. GFX, progressive and RemoteFX are always built |
 | `WITH_FFMPEG=OFF`, `WITH_SWSCALE=OFF`, `WITH_OPENH264=OFF` | no codec needs FFmpeg; the helper draws at the server's size |
-| `WITH_CAIRO`, `WITH_JPEG`, `WITH_OPUS`, `WITH_FDK_AAC`, `WITH_MACAUDIO` off | no scaling library, no audio |
+| `WITH_CAIRO`, `WITH_JPEG`, `WITH_OPUS`, `WITH_FDK_AAC`, and `WITH_MACAUDIO`, `WITH_ALSA`, `WITH_PULSE`, `WITH_OSS`, `WITH_SNDIO`, `WITH_SDL_AUDIO` off | no scaling library and no audio: rdpsnd gets only its `fake` backend, which FreeRDP always builds (`channels/rdpsnd/client/CMakeLists.txt`, line 70, 3.34.1) |
 | `WITH_KRB5`, `WITH_PCSC`, `WITH_SMARTCARD_PCSC`, `WITH_PKCS11`, `WITH_SMARTCARD_EMULATE` off | no Kerberos yet; no smart cards. With `WITH_SMARTCARD_PCSC` on, WinPR loads `PCSC.framework` at run time |
 | `WITH_FUSE`, `WITH_CLIPRDR_FILE_APPLE`, `WITH_CUPS` off | the helper's own clipboard passes files as descriptors; no printers |
 | `WITH_URIPARSER=OFF`, `WITH_JSON_DISABLED=ON`, `WITH_AAD=OFF` | no Azure AD sign-in, so no JSON or URI library |

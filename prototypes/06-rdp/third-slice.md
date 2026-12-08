@@ -71,22 +71,27 @@ are public in `<freerdp/channels/rdpdr.h>` (3.34.0, Homebrew, read on
 Without the switch, a reconnection announces the drive again (R11):
 FreeRDP's rdpdr sends its drives once the server sends User Logged On
 (`rdpdr_main.c`, `device_announce`, 3.34.1, read on 2026-12-08). The helper
-needs nothing for that. In the third live run on 2026-12-08, Windows
-dropped a connection 0.85 s after it was up and had no `\\tsclient` after
-the reconnection. In the fourth run, a clean session never got the drive.
+needs nothing for that.
+
+### The drive needs rdpsnd (decision of 2026-12-09)
+
+Against Windows Server 2025 the drive never appeared in the live runs of
+2026-12-08: Windows sent rdpdr no Server Announce. With the static `rdpsnd`
+channel joined, as FreeRDP's own clients always do next to rdpdr, it did
+([finding](../../docs/findings/rdp.md#windows-starts-drive-redirection-only-with-rdpsnd)).
+So the helper joins `rdpsnd` with FreeRDP's `fake` backend, which plays
+nothing, whenever the drive is on, and never otherwise (`channels.rs`,
+`fake_audio`). The app's FreeRDP build keeps rdpsnd with only that backend
+([platform/macos/freerdp](../../platform/macos/freerdp/README.md)). Tests:
+R13, a session with the drive names `rdpdr` and `rdpsnd` in its MCS
+Connect Initial (the synthetic server logs it); R14, one without it names
+no `rdpsnd`; R12, the drive is still announced with it.
 
 FreeRDP's log goes to the helper's standard error (`main.rs`,
 `log_to_stderr`). Through standard output, WLog's default for INFO and
 DEBUG, a buffered pipe held its lines until the helper exited, so the app
 missed them (R12 failed). The live run keeps rdpdr's and rdpsnd's lines in
-the events file and sums them up: V15b for the switch session; when the
-drive did not appear, V15c for a second session with `--audio-fake`, the
-fake `rdpsnd` channel that FreeRDP's own clients always add next to rdpdr.
-R12 checks that the drive is still announced with it. R13 checks, through
-the synthetic server's log of the MCS Connect Initial, that a session with
-the drive names `rdpdr` alone: the `rdpsnd` channel that Windows opened and
-closed at once in the fourth run is Windows' own attempt, which it also
-made for sessions without `rdpdr`.
+the events file and sums them up in V15b.
 
 The offsets come from the headers through `build.rs`, and `ffi.rs` checks
 the struct sizes. The stand-in relies on FreeRDP's layout of
@@ -267,6 +272,8 @@ Sharing, and keep the session open.
   identity matched again; the helper checks the same.
 - A removed drive gets a stand-in in rdpdr's device manager instead of a
   FreeRDP change.
+- The drive comes with the static rdpsnd channel and its fake backend
+  (2026-12-09).
 - `FREERDP_PREFIX` is fixed at build time and names the sandbox's library
   folder.
 - The unattended run drives RdpProbe through standard input and output, and

@@ -153,8 +153,6 @@ enum Live {
         if reconnect { spawn.arguments.append("--reconnect") }
         if let d = argValue("--reconnect-delay-ms") { spawn.arguments += ["--reconnect-delay-ms", d] }
         if checks.contains("hardware-off") { spawn.arguments.append("--hardware-gdi") }
-        // A diagnostic: the fake audio channel next to rdpdr (channels.rs).
-        if CommandLine.arguments.contains("--audio-fake") { spawn.arguments.append("--audio-fake") }
         if let d = argValue("--drive") {
             let real = URL(fileURLWithPath: d).resolvingSymlinksInPath().path
             guard let t = sandbox_extension_issue_file("leyline.prototype6.drive", real, 0) else { fail("no extension for \(real)") }

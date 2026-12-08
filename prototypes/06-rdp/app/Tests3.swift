@@ -228,20 +228,21 @@ extension Tests {
             server.events.filter { $0["conn"] as? Int == n && $0["event"] as? String == "device_announced" }.count
         }
         // What the helper named in its MCS Connect Initial (the server's
-        // log): Windows opened rdpsnd next to rdpdr in the fourth live run.
+        // log): Windows starts rdpdr only for a client that also joined
+        // rdpsnd (decision of 2026-12-09).
         let named = server.events.first { $0["event"] as? String == "client_channels" }?["channels"] as? [String] ?? []
         let names = named.map { String($0.split(separator: ":").first ?? "") }
-        record("R13", "redirection", "A session with the drive names exactly rdpdr as a static channel, with no rdpsnd",
-               names == ["rdpdr"], "static channels in the MCS Connect Initial: \(named)")
+        record("R13", "redirection", "A session with the drive names rdpdr and rdpsnd (fake audio) as static channels",
+               names == ["rdpdr", "rdpsnd"], "static channels in the MCS Connect Initial: \(named)")
         record("R11", "redirection", "Without the switch, a reconnection announces the drive again",
                s.helper.first("reconnected") != nil && byConn(1) == 1 && byConn(2) == 1,
                "reconnected: \(s.helper.first("reconnected") != nil); drives announced in the first connection \(byConn(1)), in the second \(byConn(2))")
     }
 
     /// The rdpdr log that the live run keeps shows the channel's states and
-    /// the drive's registration, and the diagnostic fake audio channel
-    /// joins without stopping the drive. In the fourth live run on
-    /// 2026-12-08 that log showed nothing from the server at all.
+    /// the drive's registration, and the fake audio channel that comes with
+    /// the drive does not stop it. In the fourth live run on 2026-12-08
+    /// that log showed nothing from the server at all.
     func driveLogAndFakeAudio(_ fx: Fixtures) throws {
         let name = "drive-log"
         let server = try Server(lab: lab, mode: "static", name: name)
@@ -250,7 +251,7 @@ extension Tests {
         let sock = try tcpConnect(host: "127.0.0.1", port: server.port)
         let pw = try SecretPipe(lab.password)
         var sp = spawn(name, port: server.port, fingerprint: lab.certSha256, socket: sock, password: pw)
-        sp.arguments += ["--drive", fx.shared, "--audio-fake"]
+        sp.arguments += ["--drive", fx.shared]
         sp.driveToken = String(cString: ext)
         free(ext)
         sp.extraEnv = ["WLOG_FILTER=com.freerdp.channels.rdpdr.client:DEBUG"]
@@ -270,6 +271,18 @@ extension Tests {
                announced && names.contains("rdpsnd") && loaded?["ok"] as? Bool == true && transitions > 0 && registered
                    && onStdout == 0 && s.helper.exited == nil,
                "drive announced: \(announced); channels: \(names), ok: \(str(loaded?["ok"])); rdpdr log: \(log.count) lines, \(transitions) state transitions, drive registered: \(registered); rdpdr lines on standard output: \(onStdout); helper running: \(s.helper.exited == nil)")
+    }
+
+    /// Without the drive, no rdpsnd: the fake audio channel comes only with
+    /// drive redirection.
+    func noAudioWithoutDrive() throws {
+        let (server, s, pw) = try startEx("no-drive-audio", args: ["--clipboard"])
+        defer { s.close(); server.stop(); pw.closeAll() }
+        _ = server.wait("client_channels", timeout: 15)
+        let named = server.events.first { $0["event"] as? String == "client_channels" }?["channels"] as? [String] ?? []
+        let names = named.map { String($0.split(separator: ":").first ?? "") }
+        record("R14", "redirection", "A session without the drive names no rdpsnd",
+               names == ["cliprdr"], "static channels in the MCS Connect Initial: \(named)")
     }
 
     // MARK: ending a session
@@ -311,6 +324,7 @@ extension Tests {
             ("switch then reconnect", { try self.switchThenReconnect(fx) }),
             ("drive after reconnect", { try self.driveAfterReconnect(fx) }),
             ("drive log", { try self.driveLogAndFakeAudio(fx) }),
+            ("drive no audio", noAudioWithoutDrive),
             ("end from the app", endFromApp),
         ]
     }

@@ -59,9 +59,13 @@ FREERDP_DIR=/var/empty/leyline-freerdp
 # README. Rail is built but never loaded: 3.34.1 does not compile without it
 # (client/common/client.c uses railIpc, which client.h declares only with
 # CHANNEL_RAIL_CLIENT).
-KEEP_CHANNELS="cliprdr disp drdynvc drive rdpdr rdpgfx rail"
+# rdpsnd is joined with its fake backend, which plays nothing, whenever the
+# drive is redirected: Windows Server 2025 starts drive redirection only for
+# a client that joined rdpsnd (docs/findings/rdp.md). Every real audio
+# backend stays off below.
+KEEP_CHANNELS="cliprdr disp drdynvc drive rdpdr rdpgfx rdpsnd rail"
 OFF_CHANNELS="ainput audin echo encomsp geometry gfxredir location parallel printer
-rdp2tcp rdpear rdpecam rdpei rdpemsc rdpewa rdpsnd remdesk serial smartcard sshagent
+rdp2tcp rdpear rdpecam rdpei rdpemsc rdpewa remdesk serial smartcard sshagent
 telemetry tsmf urbdrc video"
 FREERDP_OPTIONS="
 -DBUILD_SHARED_LIBS=ON
@@ -86,6 +90,11 @@ FREERDP_OPTIONS="
 -DWITH_OPUS=OFF
 -DWITH_FDK_AAC=OFF
 -DWITH_MACAUDIO=OFF
+-DWITH_ALSA=OFF
+-DWITH_PULSE=OFF
+-DWITH_OSS=OFF
+-DWITH_SNDIO=OFF
+-DWITH_SDL_AUDIO=OFF
 -DWITH_KRB5=OFF
 -DWITH_PCSC=OFF
 -DWITH_SMARTCARD_PCSC=OFF

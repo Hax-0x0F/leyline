@@ -23,7 +23,7 @@
 //!            --config-dir DIR [--sandbox PROFILE] [--size WxH] [--to-app]
 //!            [--gfx none|auto|raw|avc420|avc444|progressive|rfx] [--disp]
 //!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
-//!            [--clipboard] [--drive PATH --drive-token-fd N] [--audio-fake]
+//!            [--clipboard] [--drive PATH --drive-token-fd N]
 //!            [--fd-socket N] [--reconnect [--reconnect-attempts 1..5]
 //!            [--reconnect-delay-ms MS]]
 //!            [--gateway HOST [--gateway-port P] --gateway-transport
@@ -64,8 +64,7 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
-            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use"
-            | "--audio-fake" => {
+            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use" => {
                 flags.push(a)
             }
             k if k.starts_with("--") => {
@@ -226,12 +225,13 @@ fn main() {
         }
     };
     let gfx = get("--gfx").unwrap_or_else(|| "none".into());
+    let fake_audio = drive.is_some();
     let plan = channels::Plan {
         clipboard: has("--clipboard"),
         drive,
         gfx: gfx != "none",
         disp: has("--disp"),
-        audio_fake: has("--audio-fake"),
+        fake_audio,
         fd_sock: get("--fd-socket").map(|s| s.parse().unwrap_or_else(|_| usage("--fd-socket"))),
     };
     let opts = session::Options {

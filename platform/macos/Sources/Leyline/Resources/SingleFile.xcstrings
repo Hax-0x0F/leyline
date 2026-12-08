@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ as a whole": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ as a whole"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ w całości"
+          }
+        }
+      }
+    },
+    "%@ changed in Leyline while this change was checked. Save again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed in Leyline while this change was checked. Save again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zmienił się w Leyline podczas sprawdzania tej zmiany. Zapisz ponownie."
+          }
+        }
+      }
+    },
+    "%@ copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ copy"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kopia"
+          }
+        }
+      }
+    },
+    "%@, field %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, field %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, pole %@"
+          }
+        }
+      }
+    },
+    "%@, the path of its file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, the path of its file"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ścieżka jego pliku"
+          }
+        }
+      }
+    },
+    "A .leyline file has no Trash, so the note cannot be put back from the Finder. Only the last %lld backups of the file on this computer keep it, until newer saves replace them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A .leyline file has no Trash, so the note cannot be put back from the Finder. Only the last %lld backups of the file on this computer keep it, until newer saves replace them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik .leyline nie ma Kosza, więc notatki nie da się przywrócić z Findera. Zostaje tylko w backupach pliku na tym komputerze (zachowywanych: %lld), dopóki nowsze zapisy ich nie zastąpią."
+          }
+        }
+      }
+    },
+    "A copy was saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy was saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisano kopię"
+          }
+        }
+      }
+    },
     "A save of “%@” did not finish": {
       "localizations": {
         "en": {
@@ -13,6 +125,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapis pliku „%@” się nie zakończył"
+          }
+        }
+      }
+    },
+    "An older version of “%@” is on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An older version of “%@” is on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku jest starsza wersja pliku „%@”"
+          }
+        }
+      }
+    },
+    "Another copy of Leyline is saving this file now. Save again in a moment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another copy of Leyline is saving this file now. Save again in a moment."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna kopia Leyline właśnie zapisuje ten plik. Zapisz ponownie za chwilę."
+          }
+        }
+      }
+    },
+    "Another program, a sync tool or another computer changed the file after you opened it. Nothing was saved and nothing was overwritten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program, a sync tool or another computer changed the file after you opened it. Nothing was saved and nothing was overwritten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inny program, narzędzie synchronizacji albo inny komputer zmienił plik po jego otwarciu. Nic nie zapisano i nic nie zostało nadpisane."
           }
         }
       }
@@ -49,6 +209,86 @@
         }
       }
     },
+    "Delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń"
+          }
+        }
+      }
+    },
+    "Delete Note…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Note…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń notatkę…"
+          }
+        }
+      }
+    },
+    "Delete this note from the file for good. A .leyline file has no Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this note from the file for good. A .leyline file has no Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń tę notatkę z pliku na stałe. Plik .leyline nie ma Kosza."
+          }
+        }
+      }
+    },
+    "Delete “%@” for good?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” for good?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć „%@” na stałe?"
+          }
+        }
+      }
+    },
+    "File %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik %@"
+          }
+        }
+      }
+    },
     "In a .leyline file, notes are not renamed or moved, and links are not fixed, yet. Edit the text of each note instead.": {
       "localizations": {
         "en": {
@@ -81,6 +321,22 @@
         }
       }
     },
+    "Keep Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Editing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj dalej"
+          }
+        }
+      }
+    },
     "Leyline compares every change made elsewhere and never overwrites a conflict it finds. When others use the same data, a git workspace is safer.": {
       "localizations": {
         "en": {
@@ -97,6 +353,22 @@
         }
       }
     },
+    "Leyline could not keep a backup of the file on this computer, so it did not replace it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not keep a backup of the file on this computer, so it did not replace it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł zachować backup pliku na tym komputerze, więc go nie podmienił."
+          }
+        }
+      }
+    },
     "Leyline could not open its folder for the backups of .leyline files on this computer.": {
       "localizations": {
         "en": {
@@ -109,6 +381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline nie może otworzyć na tym komputerze swojego folderu na backup plików .leyline."
+          }
+        }
+      }
+    },
+    "Leyline does not know the version you opened, so every difference needs your choice:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not know the version you opened, so every difference needs your choice:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zna otwartej wersji, więc każda różnica wymaga Twojego wyboru:"
           }
         }
       }
@@ -145,6 +433,134 @@
         }
       }
     },
+    "Leyline never replaces a file with a copy. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline never replaces a file with a copy. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nigdy nie zastępuje pliku kopią. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "Leyline opened the file again as it is on disk. Your text is still here: check it and save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline opened the file again as it is on disk. Your text is still here: check it and save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline otworzył plik ponownie w wersji z dysku. Twój tekst jest nadal tutaj: sprawdź go i zapisz."
+          }
+        }
+      }
+    },
+    "Leyline’s folder for backups is inside the file’s folder, where a sync tool could copy it, so nothing was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline’s folder for backups is inside the file’s folder, where a sync tool could copy it, so nothing was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder Leyline na backup jest w folderze pliku, skąd narzędzie synchronizacji mogłoby go skopiować, więc nic nie zapisano."
+          }
+        }
+      }
+    },
+    "No file is at its path now: it was moved, renamed or removed. Nothing was saved. Save your version as a copy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file is at its path now: it was moved, renamed or removed. Nothing was saved. Save your version as a copy."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pod jego ścieżką nie ma teraz pliku: został przeniesiony, przemianowany lub usunięty. Nic nie zapisano. Zapisz swoją wersję jako kopię (Save a Copy)."
+          }
+        }
+      }
+    },
+    "No object or note differs. The change is in the bytes of the file only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No object or note differs. The change is in the bytes of the file only."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden obiekt ani notatka się nie różni. Zmiana jest tylko w bajtach pliku."
+          }
+        }
+      }
+    },
+    "Note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka %@"
+          }
+        }
+      }
+    },
+    "Note %@, section “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note %@, section “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka %@, sekcja „%@”"
+          }
+        }
+      }
+    },
+    "Note %@, the text before the first heading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note %@, the text before the first heading"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka %@, tekst przed pierwszym nagłówkiem"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "en": {
@@ -177,6 +593,22 @@
         }
       }
     },
+    "Open the Copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the Copy"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz kopię"
+          }
+        }
+      }
+    },
     "Part of it was refused when it was checked.": {
       "localizations": {
         "en": {
@@ -189,6 +621,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Część pliku została odrzucona podczas sprawdzania."
+          }
+        }
+      }
+    },
+    "Reapply My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reapply My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nanieś moje zmiany ponownie"
+          }
+        }
+      }
+    },
+    "Reload and Discard My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload and Discard My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytaj ponownie i odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Save a Copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a Copy"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a Copy"
+          }
+        }
+      }
+    },
+    "Save a Copy…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a Copy…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a Copy…"
           }
         }
       }
@@ -273,6 +769,166 @@
         }
       }
     },
+    "Something other than a file is at its path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something other than a file is at its path."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pod jego ścieżką jest coś innego niż plik."
+          }
+        }
+      }
+    },
+    "The copy is on the same volume, so it too can only be saved as a copy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is on the same volume, so it too can only be saved as a copy."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopia jest na tym samym woluminie, więc ją też można zapisać tylko jako kopię."
+          }
+        }
+      }
+    },
+    "The copy was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano kopii"
+          }
+        }
+      }
+    },
+    "The disk is full. Free some space and save again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk is full. Free some space and save again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dysk jest pełny. Zwolnij miejsce i zapisz ponownie."
+          }
+        }
+      }
+    },
+    "The file has more than one hard link, so saving could change another file too.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has more than one hard link, so saving could change another file too."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik ma więcej niż jedno twarde dowiązanie, więc zapis mógłby zmienić też inny plik."
+          }
+        }
+      }
+    },
+    "The file is a symbolic link. Leyline never saves through links.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is a symbolic link. Leyline never saves through links."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest dowiązaniem symbolicznym. Leyline nigdy nie zapisuje przez dowiązania."
+          }
+        }
+      }
+    },
+    "The file is locked. If it should be changed, unlock it in its Get Info window in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is locked. If it should be changed, unlock it in its Get Info window in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest zablokowany. Jeśli ma być zmieniany, odblokuj go w oknie informacji Findera (Pokaż informacje, ⌘I)."
+          }
+        }
+      }
+    },
+    "The file is read-only. If it should be changed, allow writing in its Get Info window in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is read-only. If it should be changed, allow writing in its Get Info window in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest tylko do odczytu. Jeśli ma być zmieniany, zezwól na zapis w oknie informacji Findera (Pokaż informacje, ⌘I)."
+          }
+        }
+      }
+    },
+    "The file on disk could not be read, so Leyline could not compare the two versions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file on disk could not be read, so Leyline could not compare the two versions."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odczytać pliku z dysku, więc Leyline nie mógł porównać obu wersji."
+          }
+        }
+      }
+    },
+    "The file on disk is a version that this computer saved earlier. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file on disk is a version that this computer saved earlier. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik na dysku to wersja zapisana wcześniej na tym komputerze. Prawdopodobnie przywróciło ją narzędzie synchronizacji albo ktoś ręcznie. Nic nie zostało nadpisane. Ponowne wczytanie albo ponowne naniesienie zmiany cofnęłoby zmiany, które już zapisano, więc zapisz swoją wersję jako kopię (Save a Copy) i porównaj oba pliki."
+          }
+        }
+      }
+    },
     "The file was refused, and nothing in it was opened:": {
       "localizations": {
         "en": {
@@ -301,6 +957,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik został odrzucony. Nic z niego nie otwarto."
+          }
+        }
+      }
+    },
+    "The file would not pass its checks after this change, so it was not saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file would not pass its checks after this change, so it was not saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po tej zmianie plik nie przeszedłby sprawdzenia, więc go nie zapisano."
+          }
+        }
+      }
+    },
+    "The file would open read-only, so Leyline does not save it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file would open read-only, so Leyline does not save it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik otwierałby się tylko do odczytu, więc Leyline go nie zapisuje."
+          }
+        }
+      }
+    },
+    "The links were not fixed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links were not fixed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie poprawiono linków"
+          }
+        }
+      }
+    },
+    "The new file did not read back as it was written, so the file was not replaced.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new file did not read back as it was written, so the file was not replaced."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy plik odczytany ponownie różnił się od zapisanego, więc pliku nie podmieniono."
+          }
+        }
+      }
+    },
+    "The note changed after you read it, so it was not deleted. Nothing was deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed after you read it, so it was not deleted. Nothing was deleted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatka zmieniła się po jej odczytaniu, więc jej nie usunięto. Nic nie zostało usunięte."
+          }
+        }
+      }
+    },
+    "The note was not deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was not deleted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie usunięto notatki"
+          }
+        }
+      }
+    },
+    "The other version was kept in %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other version was kept in %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Druga wersja została zachowana w %@."
+          }
+        }
+      }
+    },
+    "The volume it is on (%@) cannot replace a file in one step, so Leyline does not overwrite the file. Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The volume it is on (%@) cannot replace a file in one step, so Leyline does not overwrite the file. Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wolumin, na którym jest (%@), nie potrafi podmienić pliku w jednym kroku, więc Leyline nie nadpisuje pliku. Nic nie zmieniono. Zapisz zmianę jako kopię w nowym pliku (Save a Copy); otwarty plik zostanie bez zmian."
           }
         }
       }
@@ -385,6 +1169,22 @@
         }
       }
     },
+    "What differs:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What differs:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co się różni:"
+          }
+        }
+      }
+    },
     "You can read it, but Leyline does not change or save it.": {
       "localizations": {
         "en": {
@@ -397,6 +1197,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Możesz go czytać, ale Leyline go nie zmienia ani nie zapisuje."
+          }
+        }
+      }
+    },
+    "Your change is in “%@”. The file you opened did not change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change is in “%@”. The file you opened did not change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja zmiana jest w pliku „%@”. Otwarty plik się nie zmienił."
+          }
+        }
+      }
+    },
+    "Your change is saved in a new file. The file you opened stays as it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change is saved in a new file. The file you opened stays as it is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiana zostanie zapisana w nowym pliku. Otwarty plik zostanie bez zmian."
+          }
+        }
+      }
+    },
+    "Your change is still here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change is still here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja zmiana nadal tu jest."
+          }
+        }
+      }
+    },
+    "Your change was saved. Another program changed the file at the same moment, and Leyline could not put its version back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change was saved. Another program changed the file at the same moment, and Leyline could not put its version back."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja zmiana została zapisana. Inny program zmienił plik w tej samej chwili, a Leyline nie mógł przywrócić jego wersji."
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "i %lld więcej"
+          }
+        }
+      }
+    },
+    "changed by you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed by you"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmienione przez Ciebie"
+          }
+        }
+      }
+    },
+    "changed differently in both, so it needs your choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed differently in both, so it needs your choice"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmienione inaczej w obu, więc wymaga Twojego wyboru"
+          }
+        }
+      }
+    },
+    "changed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmienione na dysku"
+          }
+        }
+      }
+    },
+    "changed the same way in both": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed the same way in both"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmienione tak samo w obu"
+          }
+        }
+      }
+    },
+    "deleted in one and changed in the other, so it needs your choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deleted in one and changed in the other, so it needs your choice"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usunięte w jednej i zmienione w drugiej, więc wymaga Twojego wyboru"
+          }
+        }
+      }
+    },
+    "differs, and needs your choice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "differs, and needs your choice"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "różni się i wymaga Twojego wyboru"
           }
         }
       }
@@ -417,6 +1393,54 @@
         }
       }
     },
+    "“%@” cannot be replaced on this volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be replaced on this volume"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym woluminie nie można podmienić pliku „%@”"
+          }
+        }
+      }
+    },
+    "“%@” changed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” changed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik „%@” zmienił się na dysku"
+          }
+        }
+      }
+    },
+    "“%@” is already there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already there"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” już tam jest"
+          }
+        }
+      }
+    },
     "“%@” is in a synced folder": {
       "localizations": {
         "en": {
@@ -429,6 +1453,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@” jest w synced folder"
+          }
+        }
+      }
+    },
+    "“%@” is no longer on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliku „%@” nie ma już na dysku"
           }
         }
       }
@@ -461,6 +1501,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@” otwiera się tylko do odczytu"
+          }
+        }
+      }
+    },
+    "“%@” was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano pliku „%@”"
+          }
+        }
+      }
+    },
+    "“%@” was saved, but changed on disk at the same time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was saved, but changed on disk at the same time"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik „%@” został zapisany, ale w tej samej chwili zmienił się na dysku"
           }
         }
       }

@@ -122,7 +122,7 @@ extension MainWindowController {
     /// edited, as for the Trash.
     func moveNote(_ path: String, in workspace: LoadedWorkspace) async {
         let content = TabContent.document(workspace: workspace.id, path: path)
-        guard workspace.writing.refusal == nil,
+        guard workspace.writing.refusal == nil, !workspace.isFile,
               let tab = tabs.first(where: { $0.content == content }),
               let controller = tab.controller as? DocumentTabController,
               controller.canMove,

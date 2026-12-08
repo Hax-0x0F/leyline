@@ -114,6 +114,10 @@ enum NoteTrashResult: Sendable {
     case failed(NoteWriteError, moved: Bool)
     /// The system could not move the file to the Trash; nothing changed.
     case notMoved(String)
+    /// The note was removed from a `.leyline` file for good.
+    case removed(read: ReadWorkspace)
+    /// A `.leyline` file could not be saved in place.
+    case fileFailed(FileFailure)
 }
 
 extension NoteWrites {
@@ -123,6 +127,9 @@ extension NoteWrites {
     /// what landed in the Trash. A note that changed in between is put back
     /// or left in the Trash, and the result says so.
     func trash(_ core: OpenWorkspace, path: String, version: String) -> NoteTrashResult {
+        // A file has no Trash: the note is removed from it for good, after
+        // the person confirmed that.
+        if let file = core.file() { return removeNote(in: file, path: path, version: version) }
         let target: TrashTarget
         do {
             target = try core.checkForTrash(path: path, baseVersion: version)

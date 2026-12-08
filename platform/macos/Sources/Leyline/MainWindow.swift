@@ -285,6 +285,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             var accept = false
             while true {
                 switch await NoteWrites.shared.save(workspace.core, path: path, text: draft.text, base: nil, accept: accept) {
+                case let .fileFailed(failure):
+                    // The draft stays unless its text is saved somewhere.
+                    switch await FileSaveFlow.resolve(failure, in: workspace, window: window) {
+                    case .reapply:
+                        _ = await WorkspaceStore.shared.reload(workspace.id)
+                        continue
+                    case .copied:
+                        await DraftWrites.shared.remove(drafts, note: draft.note, generation: DraftGeneration.nextRemoval())
+                        return
+                    case .written:
+                        await DraftWrites.shared.remove(drafts, note: draft.note, generation: DraftGeneration.nextRemoval())
+                        _ = await WorkspaceStore.shared.reload(workspace.id)
+                        return
+                    case .reload:
+                        _ = await WorkspaceStore.shared.reload(workspace.id)
+                        return
+                    case .keepEditing:
+                        return
+                    }
                 case let .saved(path, _, read):
                     // A removal with the next generation: drafts kept after
                     // it, of this path too, are kept as usual.
@@ -987,6 +1006,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         var accept = false
         while true {
             switch await NoteWrites.shared.save(workspace.core, path: path, text: "# \(title)\n\n", base: nil, accept: accept) {
+            case let .fileFailed(failure):
+                // A new note holds only its title: reapplying opens the
+                // file again and creates it there.
+                switch await FileSaveFlow.resolve(failure, in: workspace, window: window) {
+                case .reapply:
+                    _ = await WorkspaceStore.shared.reload(workspace.id)
+                    continue
+                case .reload, .written:
+                    _ = await WorkspaceStore.shared.reload(workspace.id)
+                    return
+                case .copied, .keepEditing:
+                    return
+                }
             case let .saved(path, _, read):
                 WorkspaceStore.shared.replace(workspace.id, with: read)
                 show(.document(workspace: workspace.id, path: path))
@@ -1079,10 +1111,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(editNote(_:)):
             return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
         case #selector(moveNoteToTrash(_:)):
+            // A `.leyline` file has no Trash: the same command deletes the
+            // note for good, after a confirmation that says so (ADR 0015).
+            let inFile = selectedDocument.flatMap { WorkspaceStore.shared.workspace($0.workspaceID) }?.isFile ?? false
+            item.title = inFile ? LF("Delete Note…") : LN("Move to Trash")
             return selectedDocument?.canMoveToTrash ?? false
         case #selector(insertLink(_:)):
             return selectedDocument?.canInsertLink ?? false
         case #selector(moveNoteCommand(_:)):
+            // A dimmed item says why in its tooltip (HIG, Menus).
+            let inFile = selectedDocument.flatMap { WorkspaceStore.shared.workspace($0.workspaceID) }?.isFile ?? false
+            item.toolTip = inFile ? NoteText.refusal(.archive) : nil
             return selectedDocument?.canMove ?? false
         case #selector(showLinksToFixCommand(_:)):
             return currentWorkspace != nil

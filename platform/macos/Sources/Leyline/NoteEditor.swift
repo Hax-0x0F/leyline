@@ -270,6 +270,9 @@ enum Alerts {
 enum NoteSaveResult: Sendable {
     case saved(path: String, version: String, read: ReadWorkspace)
     case failed(NoteWriteError)
+    /// A `.leyline` file could not be saved in place: the volume cannot
+    /// exchange the file, or it changed on disk (ADR 0015).
+    case fileFailed(FileFailure)
 }
 
 /// Saves notes one at a time, off the main thread, so the workspaces that
@@ -278,6 +281,7 @@ actor NoteWrites {
     static let shared = NoteWrites()
 
     func save(_ core: OpenWorkspace, path: String, text: String, base: String?, accept: Bool) -> NoteSaveResult {
+        if let file = core.file() { return saveNote(in: file, path: path, text: text, base: base, accept: accept) }
         do {
             let saved = try core.saveNote(path: path, text: text, baseVersion: base, acceptSuspectedSecrets: accept)
             return .saved(path: saved.path, version: saved.version, read: ReadWorkspace(saved.workspace))
@@ -336,6 +340,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// When the text in the editor was recovered from a draft, as the
     /// draft's time; `nil` otherwise.
     private(set) var recoveredAt: UInt64?
+    /// The `.leyline` file was opened again after a conflict, and the text
+    /// in the editor waits for the person to check it and save.
+    private(set) var reapplied = false
     /// How long the editor waits after a change before it keeps a draft.
     static var draftInterval: Duration = .seconds(2)
     private var draftTask: Task<Void, Never>?
@@ -557,9 +564,23 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         trashButton.isHidden = editing || !document.editable
         trashButton.isEnabled = !saving
         moveButton.isHidden = editing || !document.editable
-        moveButton.isEnabled = !saving
+        moveButton.isEnabled = !saving && !(workspace?.isFile ?? false)
+        // In a `.leyline` file a note is deleted for good, and is not
+        // renamed or moved yet: the bar says so (ADR 0015).
+        if workspace?.isFile == true {
+            trashButton.toolTip = LF("Delete this note from the file for good. A .leyline file has no Trash.")
+            trashButton.setAccessibilityLabel(LF("Delete Note…"))
+            moveButton.toolTip = NoteText.refusal(.archive)
+            moveButton.setAccessibilityHelp(NoteText.refusal(.archive))
+        } else {
+            trashButton.toolTip = LN("Move this note to the Trash")
+            trashButton.setAccessibilityLabel(LN("Move to Trash"))
+            moveButton.toolTip = LN("Rename or move this note, and fix the links to it")
+            moveButton.setAccessibilityHelp(nil)
+        }
         var warnings: [String] = []
         if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
+        if editing, reapplied { warnings.append(LF("Leyline opened the file again as it is on disk. Your text is still here: check it and save.")) }
         if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
         if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
         if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
@@ -602,7 +623,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         linkLabel.stringValue = LN("Links in this note that need a fix:") + " " + parts.joined(separator: ", ") + "."
         linkLabel.setAccessibilityLabel(LN("Warning") + ": " + linkLabel.stringValue)
         fixPathsButton.isHidden = counts.outOfDate == 0
-        fixPathsButton.isEnabled = document.editable && !saving
+        fixPathsButton.isEnabled = document.editable && !saving && !(workspace?.isFile ?? false)
+        fixPathsButton.toolTip = workspace?.isFile == true ? NoteText.refusal(.archive) : nil
     }
 
     @objc func fixOutOfDatePaths(_ sender: Any?) { actions.fixOutOfDate(path) }
@@ -612,7 +634,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     @objc func moveNote(_ sender: Any?) { actions.moveNote(path) }
 
     /// Whether the note can be renamed or moved now.
-    var canMove: Bool { isNote && document.editable && !editing && !saving }
+    var canMove: Bool { isNote && document.editable && !editing && !saving && !(workspace?.isFile ?? false) }
 
     /// What a link from another note found here, above the text.
     func setNotice(_ model: LinkNoticeModel?) {
@@ -834,6 +856,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         // The version the person sees when they confirm. If the workspace is
         // read again while the alert is open, a newer version is not moved.
         let version = document.version
+        if workspace.isFile { return await removeFromFile(workspace, version: version) }
         let alert = NSAlert()
         alert.messageText = LNf("Move “%@” to the Trash?", noteTitle)
         alert.informativeText = LN("You can put it back from the Trash in the Finder.") + " "
@@ -866,6 +889,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             case .Conflict, .LeftInTrash, .NotTrashed: _ = await WorkspaceStore.shared.reload(workspaceID)
             default: break
             }
+            return false
+        case .removed, .fileFailed:
+            // Only a `.leyline` file gives these, in `removeFromFile`.
             return false
         case let .notMoved(message):
             DebugBridge.log("note not trashed path=\(path.debugDescription) system refused")
@@ -901,6 +927,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// Leaves edit mode and shows the document as the workspace has it.
     private func endEditing() {
         editing = false
+        reapplied = false
         discardDraft()
         base = nil
         original = ""
@@ -1031,7 +1058,98 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
                 DebugBridge.log("note not saved path=\(path.debugDescription) error=\(error)")
                 await fail(error)
                 return .notSaved
+            case let .fileFailed(failure):
+                return await fileFailed(failure)
             }
+        }
+    }
+
+    /// A `.leyline` file could not be saved in place. The person saved a
+    /// copy, reloads, or reapplies: the file is opened again as it is on
+    /// disk and the text stays in the editor, based on the version it was
+    /// based on, for the person to check and save (ADR 0015, Conflicts).
+    private func fileFailed(_ failure: FileFailure) async -> SaveOutcome {
+        guard let workspace else { return .notSaved }
+        switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+        case .copied:
+            // The text is in the copy; this tab shows the note as it is.
+            editing = false
+            endEditing()
+            return .saved
+        case .written:
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            endEditing()
+            return .saved
+        case .reload:
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            endEditing()
+            if self.workspace?.core.document(path: path) == nil { onGone?() }
+            DebugBridge.log("note reloaded path=\(path.debugDescription)")
+            return .discarded
+        case .reapply:
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            reapplied = true
+            updateBar()
+            DebugBridge.log("note reapplied path=\(path.debugDescription)")
+            return .notSaved
+        case .keepEditing:
+            return .notSaved
+        }
+    }
+
+    /// Asks, then removes the note from a `.leyline` file for good: a file
+    /// has no Trash (ADR 0015). The core checks the version first, so a
+    /// note that changed in the meantime is not removed.
+    private func removeFromFile(_ workspace: LoadedWorkspace, version: String) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = LFf("Delete “%@” for good?", noteTitle)
+        alert.informativeText = LFf("A .leyline file has no Trash, so the note cannot be put back from the Finder. Only the last %lld backups of the file on this computer keep it, until newer saves replace them.", Int64(FilePlace.backups))
+            + " " + FileText.audience
+        // Deleting for good, which nothing in the app can undo: destructive,
+        // and no default, so Return does not delete (HIG, Alerts).
+        let delete = alert.addButton(withTitle: LF("Delete"))
+        delete.hasDestructiveAction = true
+        delete.keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: LN("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }
+        saving = true
+        updateBar()
+        defer {
+            saving = false
+            updateBar()
+        }
+        switch await NoteWrites.shared.trash(workspace.core, path: path, version: version) {
+        case let .removed(read):
+            discardDraft()
+            DebugBridge.log("note deleted from file path=\(path.debugDescription)")
+            WorkspaceStore.shared.replace(workspaceID, with: read)
+            return true
+        case let .fileFailed(failure):
+            switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+            case .copied, .keepEditing: return false
+            case .written:
+                _ = await WorkspaceStore.shared.reload(workspaceID)
+                return true
+            case .reload, .reapply:
+                // Delete Note… can be chosen again on the note as it is now.
+                _ = await WorkspaceStore.shared.reload(workspaceID)
+                return false
+            }
+        case let .failed(error, _):
+            DebugBridge.log("note not deleted path=\(path.debugDescription) error=\(error)")
+            let info: String = if case .Conflict = error {
+                LF("The note changed after you read it, so it was not deleted. Nothing was deleted.")
+            } else {
+                NoteText.reason(error)
+            }
+            await tell(NoteText.Conflict(title: LF("The note was not deleted"), info: info, primary: "", destructive: ""))
+            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
+            return false
+        case .trashed, .notMoved:
+            return false
         }
     }
 
@@ -1039,6 +1157,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// editor's text changed meanwhile, editing goes on from the version
     /// that was written; otherwise the tab shows the saved note.
     private func saved(text: String, version: String, read: ReadWorkspace) {
+        reapplied = false
         let current = editor?.string ?? text
         if current != text {
             original = text
@@ -1159,6 +1278,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
                     await fail(error)
                 }
                 return false
+            case let .fileFailed(failure):
+                // The copy of the note is a change of the file too.
+                return await fileFailed(failure) == .saved
             }
         }
     }
@@ -1206,6 +1328,6 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     var debugWarning: String { warningRow.isHidden ? "" : warningLabel.stringValue }
 
     var debugState: String {
-        "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) recovered=\(recoveredAt != nil) copies=\(document.conflictCopies.count) version=\(document.version)"
+        "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) recovered=\(recoveredAt != nil) reapplied=\(reapplied) copies=\(document.conflictCopies.count) version=\(document.version)"
     }
 }

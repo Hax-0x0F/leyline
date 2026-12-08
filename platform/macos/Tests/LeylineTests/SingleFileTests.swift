@@ -157,3 +157,180 @@ extension NoteEditingTests {
         }
     }
 }
+
+/// Notes in a `.leyline` file: saved through the file, conflicts that are
+/// never overwritten, Save a Copy, and deleting for good.
+extension NoteEditingTests {
+    /// Opens the test file with a tab on its note.
+    private func openFileNote() async throws -> (URL, URL, LoadedWorkspace, DocumentTabController) {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url),
+              let document = workspace.core.document(path: Self.fileNote)
+        else { throw CocoaError(.fileReadUnknown) }
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        return (root, url, workspace, tab)
+    }
+
+    /// A file's entry, read from the archive on disk; `nil` if it has none.
+    static func entry(_ url: URL, _ path: String) -> String? {
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unzip.arguments = ["-p", url.path, path]
+        let pipe = Pipe()
+        unzip.standardOutput = pipe
+        unzip.standardError = Pipe()
+        guard (try? unzip.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        unzip.waitUntilExit()
+        return unzip.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+    }
+
+    /// Another computer changes the file on disk: a second open of the same
+    /// path, with a store of its own, adds a note and saves. With this
+    /// computer's store, its save would be a version this computer kept,
+    /// which a conflict reports as an older version put back.
+    static func changeElsewhere(_ url: URL, note: String = "spaces/lab/notes/elsewhere.md") throws {
+        let store = url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("other-store")
+        let other = try openFile(path: url.path, storePath: store.path, backups: 5, limits: defaultLimits())
+        let change = try other.noteChange(path: note, text: "# Elsewhere\n\nSynthetic.\n", baseVersion: nil, acceptSuspectedSecrets: false)
+        _ = try other.save(change: change)
+    }
+
+    @Test func aNoteIsSavedInTheFile() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nSaved in the file.\n", append: false)
+        #expect(await tab.save() == .saved)
+        #expect(!tab.editing)
+        #expect(Self.entry(url, Self.fileNote) == "# Backups\n\nSaved in the file.\n")
+        // A second save goes through the same open file.
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nSaved again.\n", append: false)
+        #expect(await tab.save() == .saved)
+        #expect(Self.entry(url, Self.fileNote) == "# Backups\n\nSaved again.\n")
+    }
+
+    @Test func aChangeOnDiskIsNeverOverwrittenAndReapplyKeepsTheText() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nMine.\n", append: false)
+        try Self.changeElsewhere(url)
+        let onDisk = try Data(contentsOf: url)
+        var asked: [String] = []
+        Alerts.answer = { alert in
+            asked.append(alert.messageText + "\n" + alert.informativeText + "\n" + alert.buttons.map(\.title).joined(separator: "|"))
+            return 0 // Reapply My Changes
+        }
+        #expect(await tab.save() == .notSaved)
+        // Nothing was overwritten; the comparison names the note added on
+        // disk and the note changed here, in words.
+        #expect(try Data(contentsOf: url) == onDisk)
+        let text = asked.first ?? ""
+        #expect(text.contains(LFf("“%@” changed on disk", "lab.leyline")))
+        #expect(text.contains(LFf("Note %@", "spaces/lab/notes/elsewhere.md") + ": " + LF("changed on disk")))
+        #expect(text.contains(LF("changed by you")))
+        #expect(text.contains(LF("Reapply My Changes")) && text.contains(LF("Save a Copy…")) && text.contains(LF("Keep Editing")))
+        // Reapply: the file is open again as it is on disk, the text waits
+        // in the editor, and only Save writes it.
+        #expect(tab.editing && tab.reapplied)
+        #expect(tab.editor?.string == "# Backups\n\nMine.\n")
+        #expect(Self.entry(url, Self.fileNote) != "# Backups\n\nMine.\n")
+        #expect(await tab.save() == .saved)
+        #expect(Self.entry(url, Self.fileNote) == "# Backups\n\nMine.\n")
+        #expect(Self.entry(url, "spaces/lab/notes/elsewhere.md") != nil)
+    }
+
+    @Test func reloadDiscardsTheChangeAndShowsTheFileOnDisk() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nDiscarded.\n", append: false)
+        try Self.changeElsewhere(url)
+        Alerts.answer = { _ in 2 } // Reload and Discard My Changes
+        #expect(await tab.save() == .discarded)
+        #expect(!tab.editing)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.core.document(path: "spaces/lab/notes/elsewhere.md") != nil)
+        #expect(Self.entry(url, Self.fileNote)?.contains("Discarded.") == false)
+    }
+
+    @Test func aConflictCanBeSavedAsACopyThatNeverReplacesAFile() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nIn the copy.\n", append: false)
+        try Self.changeElsewhere(url)
+        let onDisk = try Data(contentsOf: url)
+        let copy = url.deletingLastPathComponent().appendingPathComponent("lab copy.leyline")
+        // A file at the chosen place is refused, then another name is asked
+        // for (here: none, so nothing is saved).
+        try Data("synthetic".utf8).write(to: copy)
+        FileSaveFlow.nextCopy = copy
+        var titles: [String] = []
+        Alerts.answer = { alert in
+            titles.append(alert.messageText)
+            return alert.messageText == LFf("“%@” changed on disk", "lab.leyline") ? 1 : 0
+        }
+        #expect(await tab.save() == .notSaved)
+        #expect(titles.contains(LFf("“%@” is already there", "lab copy.leyline")))
+        #expect(try Data(contentsOf: copy) == Data("synthetic".utf8))
+        try FileManager.default.removeItem(at: copy)
+        FileSaveFlow.nextCopy = copy
+        Alerts.answer = { alert in
+            if alert.messageText == LFf("“%@” changed on disk", "lab.leyline") { return 1 } // Save a Copy…
+            return 1 // OK, not Open the Copy
+        }
+        #expect(await tab.save() == .saved)
+        #expect(!tab.editing)
+        #expect(Self.entry(copy, Self.fileNote) == "# Backups\n\nIn the copy.\n")
+        #expect(try Data(contentsOf: url) == onDisk)
+    }
+
+    @Test func anOlderVersionPutBackIsSaidAndOnlyACopyIsOffered() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        let original = try Data(contentsOf: url)
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nFirst save.\n", append: false)
+        #expect(await tab.save() == .saved)
+        // A sync tool puts the version from before the save back.
+        try original.write(to: url)
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nSecond save.\n", append: false)
+        var asked: [NSAlert] = []
+        Alerts.answer = { alert in
+            asked.append(alert)
+            return 1 // Keep Editing
+        }
+        #expect(await tab.save() == .notSaved)
+        #expect(asked.first?.messageText == LFf("An older version of “%@” is on disk", "lab.leyline"))
+        #expect(asked.first?.buttons.map(\.title) == [LF("Save a Copy…"), LF("Keep Editing")])
+        #expect(try Data(contentsOf: url) == original)
+        #expect(tab.editing)
+    }
+
+    @Test func deletingANoteInAFileIsFinalAndSaysSo() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        #expect(!tab.canMove)
+        var asked: [NSAlert] = []
+        Alerts.answer = { alert in
+            asked.append(alert)
+            return 1 // Cancel
+        }
+        #expect(await tab.trash() == false)
+        #expect(Self.entry(url, Self.fileNote) != nil)
+        let alert = try #require(asked.first)
+        #expect(alert.messageText == LFf("Delete “%@” for good?", tab.noteTitle))
+        #expect(alert.informativeText.contains(LFf("A .leyline file has no Trash, so the note cannot be put back from the Finder. Only the last %lld backups of the file on this computer keep it, until newer saves replace them.", Int64(FilePlace.backups))))
+        #expect(alert.buttons.first?.title == LF("Delete"))
+        #expect(alert.buttons.first?.hasDestructiveAction == true)
+        #expect(alert.buttons.first?.keyEquivalent == "")
+        Alerts.answer = { _ in 0 }
+        #expect(await tab.trash())
+        #expect(Self.entry(url, Self.fileNote) == nil)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.core.document(path: Self.fileNote) == nil)
+    }
+}

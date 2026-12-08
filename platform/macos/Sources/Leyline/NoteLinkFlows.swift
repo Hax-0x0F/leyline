@@ -210,6 +210,12 @@ enum NoteLinkActions {
     /// whether something was saved.
     @discardableResult
     static func fix(_ edits: [LinkEdit], in workspace: LoadedWorkspace, window: NSWindow?) async -> Bool {
+        // Links are fixed with the folder's calls, which a `.leyline` file
+        // does not take yet: say so before anything is shown.
+        guard !workspace.isFile else {
+            await FileSaveFlow.tell(LF("The links were not fixed"), NoteText.refusal(.archive), window: window)
+            return false
+        }
         let core = workspace.core
         let prompts = AlertLinkPrompts(window: window, workspace: workspace)
         let outcome = await LinkFlow.fix(edits, prompts: prompts) { edits, accept in

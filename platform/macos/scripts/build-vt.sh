@@ -13,8 +13,11 @@
 # the system. Versions and licences: DEPENDENCIES.md.
 #
 # Downloads and unpacked trees go to $LEYLINE_VT_WORK, by default
-# $TMPDIR/leyline-macos-vt, outside the checkout: scripts/check.sh also scans
-# files that Git ignores, and third-party sources hold YAML and test keys.
+# $TMPDIR/leyline-macos-vt-<digest of this checkout's path>, outside the
+# checkout: scripts/check.sh also scans files that Git ignores, and
+# third-party sources hold YAML and test keys. One folder per checkout,
+# because two worktrees that built at the same time in one shared folder
+# removed each other's unpacked trees (Zig failed with FileNotFound).
 # A build whose stamp matches the pins is reused. macOS on arm64 only.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -57,7 +60,8 @@ if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
   exit 2
 fi
 
-work="${LEYLINE_VT_WORK:-${TMPDIR:-/tmp}/leyline-macos-vt}"
+checkout="$(printf '%s' "$here" | shasum -a 256 | cut -c 1-12)"
+work="${LEYLINE_VT_WORK:-${TMPDIR:-/tmp}/leyline-macos-vt-$checkout}"
 mkdir -p "$work/downloads"
 # A physical path: with a symlink in it (macOS /var -> /private/var), Zig
 # 0.17.1 computes a wrong relative path to a generated tool and the build fails.

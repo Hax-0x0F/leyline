@@ -1035,6 +1035,11 @@ pub enum ReadOnlyReason {
     NewerSchema,
     /// A `.leyline` file holds a file that was not read.
     NotRead,
+    /// A `.leyline` file in Leyline's own store of bases and backups, such
+    /// as a backup that a person opened. Saving it there would leave the
+    /// change where old backups are pruned: save a copy elsewhere
+    /// (`OpenFile::save_whole_copy`).
+    InStore,
 }
 
 /// Why nothing can be written in a workspace (`leyline_core::NotWritable`).

@@ -61,6 +61,9 @@ pub struct OpenFile {
     store: SaveStore,
     limits: core::Limits,
     leftovers: Vec<FileLeftover>,
+    /// The file is in the store, such as a backup that was opened: it opens
+    /// read-only, and only a copy of it can be saved.
+    in_store: bool,
 }
 
 /// Why a `.leyline` file did not open.
@@ -404,11 +407,17 @@ pub fn open_file(
         },
     })?;
     share_history(&mut file);
-    // A base that cannot be kept only means that leftovers of a save that
-    // did not finish are compared with one version less.
-    let _ = store.keep_base(file.path(), file.source().bytes());
-    let leftovers = file
-        .clean_leftovers(&store, &limits)
+    // A file in the store is one of its own: it gets no base of its own
+    // there, and the store's files are not cleaned up as its leftovers.
+    let in_store = file.in_store(&store);
+    if !in_store {
+        // A base that cannot be kept only means that leftovers of a save
+        // that did not finish are compared with one version less.
+        let _ = store.keep_base(file.path(), file.source().bytes());
+    }
+    let leftovers = in_store
+        .then(Vec::new)
+        .map_or_else(|| file.clean_leftovers(&store, &limits), Ok)
         .unwrap_or_default()
         .into_iter()
         .map(|l| FileLeftover {
@@ -423,6 +432,7 @@ pub fn open_file(
         store,
         limits,
         leftovers,
+        in_store,
     }))
 }
 
@@ -491,6 +501,8 @@ impl OpenFile {
         base_version: Option<String>,
         accept_suspected_secrets: bool,
     ) -> Result<Arc<PendingChange>, NoteWriteError> {
+        self.writable()
+            .map_err(|refusal| NoteWriteError::NotWritable { refusal })?;
         let base = base(base_version).ok_or(NoteWriteError::BadVersion)?;
         let change = NoteChange {
             path: &path,
@@ -514,6 +526,8 @@ impl OpenFile {
         path: String,
         base_version: String,
     ) -> Result<Arc<PendingChange>, NoteWriteError> {
+        self.writable()
+            .map_err(|refusal| NoteWriteError::NotWritable { refusal })?;
         let base = Version::parse(&base_version).ok_or(NoteWriteError::BadVersion)?;
         let inner = self.lock().note_removal(&path, base, &self.limits)?;
         Ok(Arc::new(PendingChange { inner }))
@@ -600,10 +614,27 @@ impl OpenFile {
         change: Arc<PendingChange>,
         to: String,
     ) -> Result<String, FileSaveError> {
-        self.lock()
-            .save_copy(&change.inner.edits(), Path::new(&to), &self.limits)
-            .map(|v| v.to_string())
-            .map_err(save_error)
+        self.copy(&change.inner.edits(), &to)
+    }
+
+    /// Saves the file as it was opened as a new file at `to`, which must
+    /// not exist: for a file that opens read-only because it is in the
+    /// store ([`ReadOnlyReason::InStore`]), so that the copy can be opened
+    /// and changed.
+    ///
+    /// # Errors
+    ///
+    /// As [`OpenFile::save_copy`].
+    pub fn save_whole_copy(&self, to: String) -> Result<String, FileSaveError> {
+        self.copy(&[], &to)
+    }
+
+    /// Whether the file is in Leyline's store of bases and backups, such
+    /// as a backup that a person opened. It opens read-only
+    /// ([`ReadOnlyReason::InStore`]).
+    #[must_use]
+    pub fn in_store(&self) -> bool {
+        self.in_store
     }
 
     /// The drafts of this file in `drafts`, by a key made from its path and
@@ -623,6 +654,34 @@ impl OpenFile {
 }
 
 impl OpenFile {
+    /// Saves a copy with `edits` at `to`. A copy in the store is refused
+    /// (`StoreInside`), where pruning could remove it.
+    fn copy(&self, edits: &[core::FileEdit<'_>], to: &str) -> Result<String, FileSaveError> {
+        let to = Path::new(to);
+        let parent = match to.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        if self.store.holds_folder(parent).unwrap_or(false) {
+            return Err(FileSaveError::StoreInside);
+        }
+        self.lock()
+            .save_copy(edits, to, &self.limits)
+            .map(|v| v.to_string())
+            .map_err(save_error)
+    }
+
+    /// Refuses a change of a file in the store before it is checked. Other
+    /// reasons are the core's, which each check gives.
+    fn writable(&self) -> Result<(), WriteRefusal> {
+        if self.in_store {
+            return Err(WriteRefusal::ReadOnly {
+                reasons: vec![ReadOnlyReason::InStore],
+            });
+        }
+        Ok(())
+    }
+
     fn lock(&self) -> MutexGuard<'_, SingleFile> {
         // A panic while the lock was held leaves the file as the last save
         // left it, which is still a consistent state.
@@ -632,7 +691,7 @@ impl OpenFile {
     }
 
     fn wrap(self: Arc<Self>, workspace: core::Workspace) -> Arc<OpenWorkspace> {
-        let editable = workspace.writable_as_file().is_ok();
+        let editable = !self.in_store && workspace.writable_as_file().is_ok();
         Arc::new(OpenWorkspace {
             view: view::View::new(self.path.clone(), workspace, editable),
             folder: None,
@@ -648,6 +707,8 @@ impl OpenFile {
         base_version: Option<String>,
         accept_suspected_secrets: bool,
     ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        self.writable()
+            .map_err(|refusal| ObjectWriteError::NotWritable { refusal })?;
         let base = base(base_version).ok_or(ObjectWriteError::BadVersion)?;
         let change = ObjectChange {
             path,
@@ -661,11 +722,20 @@ impl OpenFile {
 }
 
 /// Why a workspace read from a file cannot be changed, if it cannot.
-pub(crate) fn file_refusal(workspace: &core::Workspace) -> Option<WriteRefusal> {
-    workspace
+pub(crate) fn file_refusal(file: &OpenFile, workspace: &core::Workspace) -> Option<WriteRefusal> {
+    let refusal = workspace
         .writable_as_file()
         .err()
-        .map(|reason| convert::refusal(&reason))
+        .map(|reason| convert::refusal(&reason));
+    if !file.in_store {
+        return refusal;
+    }
+    let mut reasons = match refusal {
+        Some(WriteRefusal::ReadOnly { reasons }) => reasons,
+        _ => Vec::new(),
+    };
+    reasons.push(ReadOnlyReason::InStore);
+    Some(WriteRefusal::ReadOnly { reasons })
 }
 
 fn base(version: Option<String>) -> Option<Base> {

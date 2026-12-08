@@ -190,7 +190,9 @@ pub enum SaveError {
     /// The backup could not be kept, so nothing was replaced.
     Backup(io::Error),
     /// The store is the file's folder or inside it, where a sync tool would
-    /// pick backups up.
+    /// pick backups up; or the file is in the store, such as a backup that
+    /// was opened, where a change saved in place would later be pruned.
+    /// [`SingleFile::save_copy`] saves it elsewhere.
     StoreInside,
     /// An error from the system.
     Io(io::Error),
@@ -212,7 +214,9 @@ impl std::fmt::Display for SaveError {
             SaveError::NoSpace => f.write_str("the disk is full"),
             SaveError::ReadBack => f.write_str("the new file did not read back as written"),
             SaveError::Backup(e) => write!(f, "no backup could be kept: {e}"),
-            SaveError::StoreInside => f.write_str("the backup folder is inside the file's folder"),
+            SaveError::StoreInside => {
+                f.write_str("the file and the folder of backups are one inside the other")
+            }
             SaveError::Io(e) => e.fmt(f),
         }
     }
@@ -395,6 +399,14 @@ impl SingleFile {
         volume::of(&self.dir, &self.path)
     }
 
+    /// Whether the file is in `store`, such as a backup that a person
+    /// opened. It is never saved in place ([`SaveError::StoreInside`]); the
+    /// shell opens it read-only and offers [`SingleFile::save_copy`].
+    #[must_use]
+    pub fn in_store(&self, store: &SaveStore) -> bool {
+        store.holds(&self.dir).unwrap_or(false)
+    }
+
     /// The folder that holds the file, opened when the file was.
     pub(crate) fn folder(&self) -> &OwnedFd {
         &self.dir
@@ -491,7 +503,7 @@ impl SingleFile {
         if self.linked {
             return Err(SaveError::Unsafe(Unsafe::Link));
         }
-        if store.inside(&self.dir)? {
+        if store.inside(&self.dir)? || store.holds(&self.dir)? {
             return Err(SaveError::StoreInside);
         }
         let (bytes, source) = self.build(edits, limits)?;

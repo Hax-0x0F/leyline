@@ -30,6 +30,13 @@ pub const DEFAULT_BACKUPS: usize = 5;
 const BASE: &str = "base.leyline";
 const PREFIX: &str = "backup-";
 const SUFFIX: &str = ".leyline";
+/// The end of the name of a file that [`SaveStore::put`] writes before it
+/// renames it.
+const TEMP_SUFFIX: &str = ".tmp";
+/// How old a temporary file in the store must be before it counts as left
+/// by a crash. A running save renames its own within moments; another copy
+/// of Leyline may be in the middle of one.
+const STALE_TEMP: Duration = Duration::from_hours(1);
 
 /// Private local storage for the base and backups of `.leyline` files.
 #[derive(Debug)]
@@ -133,11 +140,57 @@ impl SaveStore {
         }
     }
 
+    /// Whether the folder `dir` is the store or inside it, by device and
+    /// inode up to the top of the file system. A `.leyline` file there is
+    /// one of the store's own, such as a backup that a person opened: saving
+    /// it in place would leave a change where the store prunes.
+    pub(crate) fn holds(&self, dir: &OwnedFd) -> io::Result<bool> {
+        let root = rustix::fs::stat(&self.root)?;
+        let mut here = rustix::fs::openat(
+            dir,
+            ".",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        loop {
+            let stat = rustix::fs::fstat(&here)?;
+            if stat.st_dev == root.st_dev && stat.st_ino == root.st_ino {
+                return Ok(true);
+            }
+            let parent = rustix::fs::openat(
+                &here,
+                "..",
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?;
+            let up = rustix::fs::fstat(&parent)?;
+            if up.st_dev == stat.st_dev && up.st_ino == stat.st_ino {
+                return Ok(false);
+            }
+            here = parent;
+        }
+    }
+
+    /// Whether the folder at `dir` is the store or inside it, for a path
+    /// that is not open yet, such as where a copy goes.
+    ///
+    /// # Errors
+    ///
+    /// If the folder cannot be opened.
+    pub fn holds_folder(&self, dir: &Path) -> io::Result<bool> {
+        let fd = rustix::fs::open(
+            dir,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        self.holds(&fd)
+    }
+
     /// Writes a private file in the folder in one step: a temporary file,
     /// synced, then renamed.
     fn put(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let temp = folder.join(format!(".{}-{n}.tmp", std::process::id()));
+        let temp = folder.join(format!(".{}-{n}{TEMP_SUFFIX}", std::process::id()));
         let result = (|| {
             let mut file = OpenOptions::new()
                 .write(true)
@@ -207,9 +260,16 @@ impl SaveStore {
         let hex = hex.strip_prefix("sha256:").unwrap_or(&hex);
         let name = format!("{PREFIX}{nanos:020}-{hex}{SUFFIX}");
         let path = Self::put(&folder, &name, bytes)?;
+        Self::remove_stale(&folder);
         let backups = self.backups(file)?;
         for old in backups.iter().skip(self.keep) {
-            if old.path != path {
+            // Only a backup that still has the version its name says: one
+            // that was changed since, by a person or a program, is kept.
+            if old.path != path
+                && self
+                    .read_backup(old, u64::MAX)
+                    .is_ok_and(|bytes| bytes.is_some())
+            {
                 let _ = fs::remove_file(&old.path);
             }
         }
@@ -218,6 +278,39 @@ impl SaveStore {
             version,
             made,
         })
+    }
+
+    /// Removes the store's own temporary files in `folder` that a crash
+    /// left: named `.<pid>-<n>.tmp` and older than [`STALE_TEMP`]. They only
+    /// ever hold a copy of a base or backup, so nothing is lost.
+    fn remove_stale(folder: &Path) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        let now = SystemTime::now();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let Some(middle) = name
+                .strip_prefix('.')
+                .and_then(|n| n.strip_suffix(TEMP_SUFFIX))
+            else {
+                continue;
+            };
+            let Some((pid, n)) = middle.split_once('-') else {
+                continue;
+            };
+            if pid.parse::<u32>().is_err() || n.parse::<u64>().is_err() {
+                continue;
+            }
+            let stale = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > STALE_TEMP));
+            if stale && entry.file_type().is_ok_and(|t| t.is_file()) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// The backups of the file at `file`, the newest first.

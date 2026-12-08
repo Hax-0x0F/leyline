@@ -302,3 +302,72 @@ fn a_read_only_file_and_an_encrypted_one_are_refused() {
     };
     assert_eq!(problems[0].code, "archive-age-encrypted");
 }
+
+#[test]
+fn a_backup_opened_from_the_store_is_read_only_and_only_copied() {
+    let setup = Setup::new(&[]);
+    let file = setup.open();
+    let change = file
+        .note_change(
+            NOTE.to_owned(),
+            "# Plan\n\nNew.\n".to_owned(),
+            Some(note_version(&file)),
+            false,
+        )
+        .expect("checked");
+    Arc::clone(&file).save(change).expect("saved");
+    let store = setup.dir.path().join("store");
+    let backup = walk(&store)
+        .into_iter()
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("backup-"))
+        })
+        .expect("a backup");
+    let opened = open_file(
+        backup.display().to_string(),
+        store.display().to_string(),
+        3,
+        default_limits(),
+    )
+    .expect("opens");
+    assert!(opened.in_store());
+    assert_eq!(
+        Arc::clone(&opened).workspace().note_writing().refusal,
+        Some(WriteRefusal::ReadOnly {
+            reasons: vec![ReadOnlyReason::InStore]
+        })
+    );
+    assert!(matches!(
+        opened.note_change(NOTE.to_owned(), "x".to_owned(), None, false),
+        Err(NoteWriteError::NotWritable { .. })
+    ));
+    // A copy in the store is refused; one elsewhere is the backup as it is.
+    let in_store = backup.with_file_name("copy.leyline");
+    assert!(matches!(
+        opened.save_whole_copy(in_store.display().to_string()),
+        Err(FileSaveError::StoreInside)
+    ));
+    let copy = setup.dir.path().join("files/recovered.leyline");
+    let version = opened
+        .save_whole_copy(copy.display().to_string())
+        .expect("copied");
+    assert_eq!(version, opened.version());
+    assert_eq!(
+        std::fs::read(&copy).expect("copy"),
+        std::fs::read(&backup).expect("backup")
+    );
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("list").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walk(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}

@@ -702,6 +702,61 @@ fn a_store_inside_the_files_folder_is_refused() {
 }
 
 #[test]
+fn a_backup_that_was_opened_is_read_only_in_place_and_never_pruned_once_changed() {
+    let s = setup();
+    let mut file = s.open();
+    file.save(&[edit(&file, A, "# A\n\nfirst\n")], &s.store, &s.limits)
+        .expect("saves");
+    let backup = s.store.backups(file.path()).expect("backups")[0]
+        .path
+        .clone();
+    let mut opened = SingleFile::open(&backup, &s.limits).expect("opens");
+    assert!(opened.in_store(&s.store));
+    assert!(!file.in_store(&s.store));
+    let error = opened
+        .save(&[edit(&opened, A, "# A\n\nedited\n")], &s.store, &s.limits)
+        .expect_err("in the store");
+    assert!(matches!(error, SaveError::StoreInside), "{error:?}");
+    // Another program changes the backup anyway: pruning keeps it.
+    fs::write(&backup, b"changed by hand").expect("write");
+    for text in ["# A\n\n1\n", "# A\n\n2\n", "# A\n\n3\n", "# A\n\n4\n"] {
+        file.save(&[edit(&file, A, text)], &s.store, &s.limits)
+            .expect("saves");
+    }
+    assert!(backup.exists());
+    assert_eq!(s.store.backups(file.path()).expect("backups").len(), 4);
+}
+
+#[test]
+fn the_store_removes_its_own_temporary_files_that_a_crash_left() {
+    let s = setup();
+    let mut file = s.open();
+    file.save(&[edit(&file, A, "# A\n\nfirst\n")], &s.store, &s.limits)
+        .expect("saves");
+    let folder = s.store.backups(file.path()).expect("backups")[0]
+        .path
+        .parent()
+        .expect("folder")
+        .to_path_buf();
+    let stale = folder.join(".99999-7.tmp");
+    let fresh = folder.join(".99999-8.tmp");
+    let other = folder.join("notes.tmp");
+    for path in [&stale, &fresh, &other] {
+        fs::write(path, b"x").expect("write");
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    fs::File::options()
+        .write(true)
+        .open(&stale)
+        .and_then(|f| f.set_modified(old))
+        .expect("age");
+    file.save(&[edit(&file, A, "# A\n\nsecond\n")], &s.store, &s.limits)
+        .expect("saves");
+    assert!(!stale.exists());
+    assert!(fresh.exists() && other.exists());
+}
+
+#[test]
 fn cleaning_up_never_touches_a_save_that_is_running() {
     let s = setup();
     let mut file = s.open();

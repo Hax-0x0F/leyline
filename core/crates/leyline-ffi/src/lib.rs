@@ -141,8 +141,8 @@ impl OpenWorkspace {
     }
 
     fn refusal(&self) -> Option<WriteRefusal> {
-        if self.file.is_some() {
-            return single_file::file_refusal(self.view.workspace());
+        if let Some(file) = &self.file {
+            return single_file::file_refusal(file, self.view.workspace());
         }
         let Some(folder) = &self.folder else {
             return Some(WriteRefusal::NotFromFolder);

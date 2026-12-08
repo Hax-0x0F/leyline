@@ -20,7 +20,8 @@ with the problem.
 | `volume()` | `FileVolume`: `Local`, `Network`, `Synced` or `Unknown`, the file system, and whether it can replace the file in one step (`ExchangeSupport`) |
 | `note_change(path, text, base_version, accept_suspected_secrets)`, `note_removal(path, base_version)`, `space_change(…)`, `resource_change(…)` | a `PendingChange` checked as in a folder, with the errors of a folder write (`NoteWriteError`, `ObjectWriteError`); writes nothing |
 | `save(change)` | `SavedFile`: the file's version, the changed file's version and the workspace in the saved file |
-| `save_copy(change, to)` | saves the change as a new file at `to` and gives its version; the opened file stays as it was |
+| `save_copy(change, to)` | saves the change as a new file at `to` and gives its version; the opened file stays as it was. A copy into the store is `StoreInside` |
+| `in_store()`, `save_whole_copy(to)` | whether the file is in the store, such as an opened backup; it opens read-only with `ReadOnlyReason::InStore`, and only a copy of it as it is can be saved |
 | `drafts(folder)` | the file's drafts, outside the file's folder; `OpenWorkspace::drafts` on its workspace gives the same |
 
 `save` fails with `FileSaveError`. `NoExchange` means that the volume cannot

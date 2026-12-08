@@ -79,6 +79,12 @@ saves use, so the workspaces that come back replace each other in order.
   file is unmerged and the merged objects pass Leyline's check; the core's
   problems are listed otherwise. **Abort Merge…** asks first: resolved text
   is lost and no commit is. Abort is destructive and never the default.
+- **Broken links** (issue #54): in a git workspace with git chosen, a broken
+  link to a note first offers the new name that git recorded for the
+  missing note, as "(renamed, as git recorded)". Links to Fix says it
+  too. The mark is shown only when it is certain: when git's note is also
+  the first note with the same file name, the two lists are the same and
+  nothing is marked.
 - Strings are in their own catalogue,
   [Git.xcstrings](../Sources/Leyline/Resources/Git.xcstrings). Fetch and
   Merge are undecided terms, so the Polish text uses the English words.
@@ -124,7 +130,8 @@ transport through a stand-in `ssh` script, as in the core's two-person
 test. It covers the status, the allow list, a commit of only the checked
 file with the author asked once, the key and host key asked at the first
 fetch, a first push asked twice and a second one not, a pull refused with
-uncommitted changes, and a conflict resolved and finished. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
+uncommitted changes, a conflict resolved and finished, and the rename git
+recorded. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
 markers, shown URLs, the first line and the mark for git's rename.
 
 Debug launch flags: `--git-program`, `--git-ssh-program` and
@@ -138,8 +145,8 @@ Debug launch flags: `--git-program`, `--git-ssh-program` and
 `git-key-remove`, `git-audience <text>`, `git-author <name> <email>`,
 `git-merge-open`, `git-merge-state`, `git-merge-side base|ours|theirs`,
 `git-merge-select <path>`, `git-merge-choose <n> ours|theirs|both`,
-`git-merge-save`, `git-merge-delete`, `git-merge-finish` and
-`git-merge-abort`. The log names paths, counts and hosts, never a
+`git-merge-save`, `git-merge-delete`, `git-merge-finish`, `git-merge-abort`
+and `git-renames <link>`. The log names paths, counts and hosts, never a
 commit message; `git-merge-side` writes a version's text. Identifiers:
 `toolbar.git`, `git.window`, `git.program`, `git.securityWarning`,
 `git.refusal`, `git.remote.url`, `git.remote.refusal`, `git.key.choose`,

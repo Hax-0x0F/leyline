@@ -45,6 +45,24 @@ final class LinksToFixModel {
     func reload() {
         items = load()
         revision += 1
+        Task { await loadGitSuggestions() }
+    }
+
+    /// For broken links to notes in a git workspace: the rename git
+    /// recorded, first and marked (#54). Read off the main thread after the
+    /// list; until then a row offers the notes with the same file name.
+    private(set) var gitSuggestions: [String: NoteSuggestions] = [:]
+
+    private func loadGitSuggestions() async {
+        guard let workspace = WorkspaceStore.shared.workspace(workspaceID), GitWorkspaceModel.isGitWorkspace(workspace) else { return }
+        var found: [String: NoteSuggestions] = [:]
+        for note in notes {
+            for row in note.rows {
+                guard case let .broken(_, plain) = row.item.link.state, case .note = row.item.link.target else { continue }
+                found[row.id] = await GitRenames.suggestions(note: note.path, link: row.item.link, plain: plain, in: workspace)
+            }
+        }
+        gitSuggestions = found
     }
 
     /// The notes with links to fix, in the core's order.
@@ -91,7 +109,7 @@ struct LinksToFixView: View {
                     ForEach(model.notes) { note in
                         Section {
                             ForEach(note.rows) { row in
-                                self.row(row.item)
+                                self.row(row.item, git: model.gitSuggestions[row.id])
                             }
                         } header: {
                             HStack {
@@ -118,7 +136,7 @@ struct LinksToFixView: View {
     }
 
     @ViewBuilder
-    private func row(_ item: LinkToFix) -> some View {
+    private func row(_ item: LinkToFix, git: NoteSuggestions?) -> some View {
         let mark = LinkMark(item.link)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: mark == .broken ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
@@ -128,15 +146,20 @@ struct LinksToFixView: View {
                 Text("\(NoteLinkText.markWords(mark).capitalizedFirst): \(item.link.summary)")
                     .fixedSize(horizontal: false, vertical: true)
                 Text(LNf("Line %lld", Int64(item.link.line))).font(.caption).foregroundStyle(.secondary)
-                if case let .broken(reason, suggestions) = item.link.state {
+                if case let .broken(reason, plain) = item.link.state {
+                    let suggestions = git ?? NoteSuggestions(paths: plain, fromGit: nil)
                     Text(NoteLinkText.why(reason)).font(.callout).foregroundStyle(.secondary)
-                    if !suggestions.isEmpty {
+                    if !suggestions.paths.isEmpty {
                         Menu(LN("Point to…")) {
-                            ForEach(suggestions, id: \.self) { path in
-                                Button(D(path)) { pointTo(item.note, item.link, path) }
+                            ForEach(suggestions.paths, id: \.self) { path in
+                                Button(GitRenames.title(path, in: suggestions)) { pointTo(item.note, item.link, path) }
                             }
                         }
                         .fixedSize()
+                    }
+                    if let renamed = suggestions.fromGit {
+                        Text(LGf("Git recorded that the note was renamed to %@.", D(renamed)))
+                            .font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 if case let .object(_, _, stale?, _) = item.link.state {

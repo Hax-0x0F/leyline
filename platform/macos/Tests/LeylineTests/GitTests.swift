@@ -415,4 +415,28 @@ extension NoteEditingTests {
         #expect(try lab.run(lab.workspace, "rev-list", "--count", "HEAD^@").isEmpty == false)
         #expect(model.status?.notPushedCount == 2)
     }
+
+    @Test func aBrokenLinkOffersTheRenameGitRecordedMarkedAsFromGit() async throws {
+        let (lab, workspace, model) = try await openGit()
+        defer { closeGit(lab, workspace) }
+        let linking = "spaces/lab/notes/linking.md"
+        try lab.write(linking, "# Linking\n\nSee [backups](backups.md).\n")
+        try lab.run(lab.workspace, "add", linking)
+        try lab.run(lab.workspace, "commit", "-q", "-m", "Link")
+        try lab.run(lab.workspace, "mv", GitLab.note, "spaces/lab/notes/backup-plan.md")
+        try lab.run(lab.workspace, "commit", "-q", "-m", "Rename")
+        #expect(await WorkspaceStore.shared.reload(workspace.id))
+        await model.refresh()
+        let link = try #require(workspace.core.noteLinks(note: linking)?.first)
+        guard case let .broken(_, plain) = link.state else {
+            Issue.record("the link is not broken: \(link.state)")
+            return
+        }
+        #expect(plain.isEmpty)
+        let found = await GitRenames.suggestions(note: linking, link: link, plain: plain, in: workspace)
+        #expect(found.paths == ["spaces/lab/notes/backup-plan.md"])
+        #expect(found.fromGit == "spaces/lab/notes/backup-plan.md")
+        #expect(GitRenames.title("spaces/lab/notes/backup-plan.md", in: found)
+            == LGf("%@ (renamed, as git recorded)", "spaces/lab/notes/backup-plan.md"))
+    }
 }

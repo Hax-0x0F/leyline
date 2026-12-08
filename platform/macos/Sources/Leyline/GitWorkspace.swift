@@ -173,6 +173,10 @@ final class GitWorkspaceModel {
         }
     }
 
+    /// The repository for a read that shows nothing on failure, such as
+    /// a broken link's suggestions.
+    func openRepoQuietly() async -> GitRepo? { await openRepo() }
+
     private func logins() async -> Logins? {
         guard let workspace else { return nil }
         switch await LoginsHub.shared.logins(for: workspace) {

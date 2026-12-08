@@ -148,6 +148,17 @@ enum GitDebug {
                 }
                 log("git merge step done \(action) \(merge.debugState)")
             }
+        case "git-renames":
+            guard let document = main.selectedDocument, let index = Int(value), document.links.indices.contains(index),
+                  case let .broken(_, plain) = document.links[index].state else {
+                log("error no such broken link in the selected note")
+                return true
+            }
+            let link = document.links[index]
+            Task {
+                let found = await GitRenames.suggestions(note: document.path, link: link, plain: plain, in: workspace)
+                log("git renames \(index) paths=\(found.paths) fromGit=\(found.fromGit ?? "-") titles=\(found.paths.map { GitRenames.title($0, in: found) })")
+            }
         default:
             log("error unknown action \(action)")
         }

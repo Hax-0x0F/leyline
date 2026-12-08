@@ -18,7 +18,12 @@ extension MainWindowController {
         case let .note(path):
             show(.document(workspace: workspace.id, path: path))
         case let .broken(reason, suggestions):
-            showBrokenMenu(link, reason: reason, suggestions: suggestions, note: note, workspace: workspace, anchor: anchor)
+            // A git workspace adds the rename that git recorded (#54),
+            // read off the main thread before the menu opens.
+            Task {
+                let found = await GitRenames.suggestions(note: note, link: link, plain: suggestions, in: workspace)
+                showBrokenMenu(link, reason: reason, suggestions: found, note: note, workspace: workspace, anchor: anchor)
+            }
         case .none:
             break
         }
@@ -81,7 +86,8 @@ extension MainWindowController {
     /// What a broken link offers: why, the notes with the same file name,
     /// and the list of all links to fix. Every fix is confirmed before it is
     /// saved.
-    private func showBrokenMenu(_ link: NoteLink, reason: BrokenLink, suggestions: [String], note: String, workspace: LoadedWorkspace, anchor: LinkAnchor?) {
+    private func showBrokenMenu(_ link: NoteLink, reason: BrokenLink, suggestions found: NoteSuggestions, note: String, workspace: LoadedWorkspace, anchor: LinkAnchor?) {
+        let suggestions = found.paths
         let menu = NSMenu(title: LN("Broken link"))
         menu.autoenablesItems = false
         let why = NSMenuItem(title: LN("Broken link") + ": " + NoteLinkText.why(reason), action: nil, keyEquivalent: "")
@@ -89,7 +95,9 @@ extension MainWindowController {
         menu.addItem(why)
         menu.addItem(.separator())
         if suggestions.isEmpty {
-            let none = NSMenuItem(title: LN("Leyline found no note with the same file name."), action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: GitWorkspaceModel.isGitWorkspace(workspace) && GitPlace.git != nil
+                ? LG("Leyline found no note with the same file name, and git recorded no rename.")
+                : LN("Leyline found no note with the same file name."), action: nil, keyEquivalent: "")
             none.isEnabled = false
             menu.addItem(none)
         } else {
@@ -97,7 +105,7 @@ extension MainWindowController {
             head.isEnabled = false
             menu.addItem(head)
             for path in suggestions {
-                menu.addItem(ClosureMenuItem(title: "  " + D(path) + "…") { [weak self] in
+                menu.addItem(ClosureMenuItem(title: "  " + GitRenames.title(path, in: found) + "…") { [weak self] in
                     guard let self else { return }
                     Task { await NoteLinkActions.fixBroken(note: note, link: link, to: path, in: workspace, window: self.window) }
                 })

@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (renamed, as git recorded)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (renamed, as git recorded)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (nowa nazwa zapisana przez git)"
+          }
+        }
+      }
+    },
     "%@ and %lld more": {
       "localizations": {
         "en": {
@@ -1705,6 +1721,22 @@
         }
       }
     },
+    "Git recorded that the note was renamed to %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git recorded that the note was renamed to %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git zapisał, że notatka dostała nową nazwę: %@."
+          }
+        }
+      }
+    },
     "Git records a name and an e-mail address with each commit, and everyone who can read the remote sees them. Leyline keeps them for this workspace on this computer only.": {
       "localizations": {
         "en": {
@@ -2025,6 +2057,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik Leyline"
+          }
+        }
+      }
+    },
+    "Leyline found no note with the same file name, and git recorded no rename.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline found no note with the same file name, and git recorded no rename."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie znalazł notatki o tej samej nazwie pliku, a git nie zapisał zmiany nazwy."
           }
         }
       }

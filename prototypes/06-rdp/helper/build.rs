@@ -184,6 +184,31 @@ const VALUES: &[(&str, &str)] = &[
         "offsetof(RdpdrClientContext, RdpdrUnregisterDevice)",
     ),
     ("RDPDR_DTYP_FILESYSTEM", "RDPDR_DTYP_FILESYSTEM"),
+    // The removed drive's stand-in (channels.rs): devman, device, IRP and
+    // the output stream.
+    ("SIZEOF_DEVICE", "sizeof(DEVICE)"),
+    ("OFF_DEVICE_IRP_REQUEST", "offsetof(DEVICE, IRPRequest)"),
+    ("OFF_DEVICE_FREE", "offsetof(DEVICE, Free)"),
+    ("SIZEOF_IRP", "sizeof(IRP)"),
+    ("OFF_IRP_FILE_ID", "offsetof(IRP, FileId)"),
+    ("OFF_IRP_MAJOR", "offsetof(IRP, MajorFunction)"),
+    ("OFF_IRP_IO_STATUS", "offsetof(IRP, IoStatus)"),
+    ("OFF_IRP_OUTPUT", "offsetof(IRP, output)"),
+    ("OFF_IRP_COMPLETE", "offsetof(IRP, Complete)"),
+    ("SIZEOF_DEVMAN", "sizeof(DEVMAN)"),
+    ("OFF_DEVMAN_DEVICES", "offsetof(DEVMAN, devices)"),
+    (
+        "SIZEOF_DEVICE_SERVICE_ENTRY_POINTS",
+        "sizeof(DEVICE_SERVICE_ENTRY_POINTS)",
+    ),
+    ("OFF_STREAM_POINTER", "offsetof(wStream, pointer)"),
+    ("IRP_MJ_CREATE", "IRP_MJ_CREATE"),
+    ("IRP_MJ_CLOSE", "IRP_MJ_CLOSE"),
+    ("IRP_MJ_READ", "IRP_MJ_READ"),
+    ("IRP_MJ_WRITE", "IRP_MJ_WRITE"),
+    ("IRP_MJ_DEVICE_CONTROL", "IRP_MJ_DEVICE_CONTROL"),
+    ("IRP_MJ_LOCK_CONTROL", "IRP_MJ_LOCK_CONTROL"),
+    ("STATUS_ACCESS_DENIED", "(unsigned)STATUS_ACCESS_DENIED"),
     // channel add-ins
     ("ADDIN_CHANNEL_STATIC", "FREERDP_ADDIN_CHANNEL_STATIC"),
     ("ADDIN_CHANNEL_ENTRYEX", "FREERDP_ADDIN_CHANNEL_ENTRYEX"),
@@ -435,6 +460,7 @@ fn main() {
          #include <freerdp/event.h>\n#include <freerdp/session.h>\n#include <freerdp/scancode.h>\n\
          #include <freerdp/client/cliprdr.h>\n#include <freerdp/client/disp.h>\n\
          #include <freerdp/client/rdpdr.h>\n#include <freerdp/channels/disp.h>\n\
+         #include <freerdp/channels/rdpdr.h>\n#include <winpr/stream.h>\n\
          int main(void) {\n",
     );
     for (name, expr) in VALUES {

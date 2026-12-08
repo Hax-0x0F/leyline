@@ -17,16 +17,20 @@ and the live checks that the coordinator runs. The last automated run is in
   `DEVICELIST_REMOVE` and frees FreeRDP's drive and its open files. It also
   releases the shared folder's Seatbelt extension, after which the kernel
   refuses the helper every new open under the folder (R5).
-- **What fails (R9):** a server request for the removed drive after the
-  switch, as a running copy or an open file makes, ends the whole session
-  in FreeRDP 3.34.0. `rdpdr_process_irp` fails with error 55
-  (`ERROR_DEV_NOT_EXIST`) and the channel error stops the connection. So
-  the switch works without reconnecting only while the server does not use
-  the drive. Otherwise the session ends, and the fallback of
-  [ADR 0012](../../docs/adr/0012-shared-views.md#using-a-web-panel-or-console)
-  applies: a new connection without redirection. A FreeRDP change that
-  answers such requests with an error, instead of failing the channel,
-  would remove this limit. It was not tried.
+- **Requests for the removed drive (R9):** in FreeRDP 3.34.0 a server
+  request for a device id that rdpdr no longer knows ends the whole
+  session: `rdpdr_process_irp` fails with error 55 (`ERROR_DEV_NOT_EXIST`)
+  and the channel error stops the connection. A running copy or a file
+  open on the server makes such requests. Since the third slice the helper
+  puts a stand-in under the removed id into rdpdr's device manager
+  (`DEVMAN` and `DEVICE` are public in `<freerdp/channels/rdpdr.h>`). It
+  answers every request with `STATUS_ACCESS_DENIED`, and a close with
+  success. The helper reaches the device manager through its own add-in
+  provider, which wraps the drive's `DeviceServiceEntry` and keeps its
+  entry points. The session goes on, and a running copy fails on the
+  server. The drive also leaves the settings' device list, so a
+  reconnection does not announce it again (R10). FreeRDP itself is
+  unchanged.
 - **Never opened (R7):** the client joins only `cliprdr`, `rdpdr` and
   `drdynvc`, announces one file system device, and refuses the dynamic
   channels for audio input, USB (`URBDRC`), cameras and touch input that
@@ -108,8 +112,8 @@ Run the PowerShell commands in the session, as the test user.
    ways and open a file from `\\tsclient\Leyline`. Start a copy from the
    drive in Explorer, then type `off`. On the server, `Get-Clipboard`
    returns nothing, pasting gives nothing, `Test-Path \\tsclient\Leyline` is
-   false, and the copy stops. Record whether the session survives (R9 says
-   that FreeRDP ends it). On the Mac, `paste text` must be refused.
+   false, and the copy stops. The session must survive (R9, since the
+   third slice). On the Mac, `paste text` must be refused.
    `Get-PnpDevice -PresentOnly` and the printers list show no redirected
    printer, smart card, serial port, USB device or microphone.
 3. **Picture** (`--gfx avc444`, then `avc420`, `progressive`, `rfx` and

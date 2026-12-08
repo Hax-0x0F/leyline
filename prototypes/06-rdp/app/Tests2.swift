@@ -256,6 +256,12 @@ extension Tests {
         s.helper.send("clip paste files")
         _ = s.helper.wait(30) { $0.all("clip_file_done").count > 2 }
         let formatsBefore = server.all("clip_client_formats").count
+        // A file open on the drive, and a drive copy running, at the switch.
+        server.send("drive-open \\doc.txt")
+        let opened = server.wait("drive_open") ?? [:]
+        let progress = server.all("drive_progress").count
+        server.send("drive-copy \\big.bin")
+        _ = server.wait("drive_progress", after: progress + 2)
 
         s.helper.send("redirect off")
         let off = s.helper.wait(5) { $0.first("redirection_off") != nil } ? s.helper.first("redirection_off")!.json : [:]
@@ -298,13 +304,21 @@ extension Tests {
             && probes.allSatisfy { $0["opened"] as? Bool == false }
         record("R7", "redirection", "Printers, smart cards, serial and parallel ports, USB, camera and audio input are never opened", never,
                "static channels the client joined: \(joinedChannels); devices announced: types \(devices) (8 = file system); dynamic channels the server tried: \(probes.map { "\($0["name"] ?? "?")=\($0["opened"] ?? "?")" }); helper loaded: \(loaded)")
-        // A server that still uses the drive after the switch, as a running
-        // copy or an open file would.
+        // The server still uses the drive after the switch, as a running
+        // copy or an open file does.
+        let copyEnd = server.wait("drive_copy", after: 1, timeout: 5)
+        server.send("drive-read-open")
+        let read = server.wait("drive_read", timeout: 5) ?? [:]
         server.send("drive-open \\doc.txt")
-        let e = s.helper.waitExit(5)
+        let reopen = server.wait("drive_open", after: 1, timeout: 5) ?? [:]
+        usleep(500_000)
+        let alive = s.helper.exited == nil
+        let denied = 0xC000_0022  // STATUS_ACCESS_DENIED
         let log = (try? String(contentsOfFile: "\(lab.work)/helper-switch.log", encoding: .utf8)) ?? ""
-        record("R9", "redirection", "A server request for the removed drive (a running copy, an open file) is refused and the session goes on", e == nil,
-               e == nil ? "session still running" : "FreeRDP 3.34 ended the session: \(e!.text), outcome \(str(ended(s.helper)["outcome"])) (\(str(ended(s.helper)["freerdp_error_name"]))); rdpdr: device not found: \(log.contains("could not find device ID")), irp_new failed with 55 (ERROR_DEV_NOT_EXIST): \(log.contains("irp_new failed with 55"))")
+        let answered = s.helper.all("removed_drive_request").map { str($0.json["major"]) }
+        record("R9", "redirection", "A server request for the removed drive (a running copy, an open file) is refused and the session goes on",
+               alive && read["status"] as? Int == denied && reopen["status"] as? Int == denied,
+               "session still running: \(alive)\(alive ? "" : " (\(s.helper.exited!.text), \(str(ended(s.helper)["outcome"])))"); file opened before the switch: status \(str(opened["status"])), read after it: status \(str(read["status"])); a new open after it: status \(str(reopen["status"])) (\(denied) = access denied); the copy running at the switch: \(copyEnd.map { "\(str($0["result"])), status \(str($0["status"])) after \(str($0["bytes"])) bytes" } ?? "no reply within 5 s"); requests the stand-in answered, by major function: \(answered); stand-in in place: \(str(off["stand_in"])); FreeRDP's \"irp_new failed with 55\" in the log: \(log.contains("irp_new failed with 55"))")
         record("R8", "redirection", "The switch is one way: the helper has no command to turn redirection back on", true,
                "a new connection without the switch is the only way back; the app decides who may open it")
     }

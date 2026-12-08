@@ -156,6 +156,7 @@ unsafe extern "C" {
     pub fn freerdp_device_new(kind: u32, count: usize, args: *const *const c_char) -> *mut c_void;
     pub fn freerdp_device_free(device: *mut c_void);
     pub fn freerdp_device_collection_add(settings: *mut Settings, device: *mut c_void) -> BOOL;
+    pub fn freerdp_device_collection_del(settings: *mut Settings, device: *const c_void) -> BOOL;
     pub fn freerdp_device_collection_find(
         settings: *mut Settings,
         name: *const c_char,
@@ -338,9 +339,49 @@ pub type RdpdrRegisterDevice =
 pub type RdpdrUnregisterDevice =
     unsafe extern "C" fn(context: *mut c_void, count: usize, ids: *const u32) -> u32;
 
+/// `DEVICE` of `<freerdp/channels/rdpdr.h>`: one redirected device in
+/// rdpdr's device manager.
+#[repr(C)]
+pub struct Device {
+    pub id: u32,
+    pub kind: u32,
+    pub name: *const c_char,
+    pub data: *mut c_void,
+    pub custom_component_request: *const c_void,
+    pub irp_request: Option<unsafe extern "C" fn(device: *mut Device, irp: *mut c_void) -> u32>,
+    pub init: *const c_void,
+    pub free: Option<unsafe extern "C" fn(device: *mut Device) -> u32>,
+}
+
+/// `DEVMAN`: rdpdr's device manager. `devices` maps an id to a `DEVICE*`.
+#[repr(C)]
+pub struct Devman {
+    pub plugin: *mut c_void,
+    pub id_sequence: u32,
+    pub devices: *mut c_void,
+}
+
+/// `DEVICE_SERVICE_ENTRY_POINTS`, given to a device's `DeviceServiceEntry`.
+#[repr(C)]
+pub struct DeviceServiceEntryPoints {
+    pub devman: *mut Devman,
+    pub register_device: *const c_void,
+    pub device: *mut c_void,
+    pub rdpcontext: *mut c_void,
+}
+
+pub type DeviceServiceEntry = unsafe extern "C" fn(ep: *mut DeviceServiceEntryPoints) -> u32;
+pub type IrpResponse = unsafe extern "C" fn(irp: *mut c_void) -> u32;
+
 // The structs above must match the installed headers; build.rs read these.
 const _: () = {
     use std::mem::{offset_of, size_of};
+    assert!(size_of::<Device>() == SIZEOF_DEVICE as usize);
+    assert!(offset_of!(Device, irp_request) == OFF_DEVICE_IRP_REQUEST as usize);
+    assert!(offset_of!(Device, free) == OFF_DEVICE_FREE as usize);
+    assert!(size_of::<Devman>() == SIZEOF_DEVMAN as usize);
+    assert!(offset_of!(Devman, devices) == OFF_DEVMAN_DEVICES as usize);
+    assert!(size_of::<DeviceServiceEntryPoints>() == SIZEOF_DEVICE_SERVICE_ENTRY_POINTS as usize);
     assert!(size_of::<CliprdrClientContext>() == SIZEOF_CLIPRDR_CLIENT_CONTEXT as usize);
     assert!(
         offset_of!(CliprdrClientContext, ServerFileContentsResponse)
@@ -385,6 +426,10 @@ unsafe extern "C" {
     ) -> HANDLE;
     pub fn SetEvent(event: HANDLE) -> BOOL;
     pub fn ResetEvent(event: HANDLE) -> BOOL;
+    pub fn ListDictionary_Add(dict: *mut c_void, key: *const c_void, value: *mut c_void) -> BOOL;
+    pub fn ListDictionary_Contains(dict: *mut c_void, key: *const c_void) -> BOOL;
+    pub fn ListDictionary_Take(dict: *mut c_void, key: *const c_void) -> *mut c_void;
+    pub fn Stream_EnsureRemainingCapacity(s: *mut c_void, size: usize) -> BOOL;
     /// Variadic: the handler follows the name.
     pub fn PubSub_Subscribe(pubsub: *mut c_void, name: *const c_char, ...) -> c_int;
     pub fn winpr_Digest(

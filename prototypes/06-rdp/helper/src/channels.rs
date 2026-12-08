@@ -16,9 +16,21 @@
 //! removes the device from the session (`RdpdrUnregisterDevice`, which also
 //! closes FreeRDP's open files of it) and releases the extension, after
 //! which the kernel refuses every new open under the folder.
+//!
+//! In FreeRDP 3.34, a server request for a device id that rdpdr no longer
+//! knows ends the whole session (`irp_new` fails with 55,
+//! `ERROR_DEV_NOT_EXIST`, and the channel error stops the connection). A
+//! running copy or an open file on the server makes such requests. So after
+//! the removal the helper puts a stand-in under the same id into rdpdr's
+//! device manager (`DEVMAN`, a public struct), which answers every request
+//! with access denied, and a close with success. The helper reaches the
+//! device manager through its own add-in provider, which wraps the drive's
+//! `DeviceServiceEntry`. The drive also leaves the settings' device list,
+//! so a reconnection does not announce it again.
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::os::fd::RawFd;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use crate::clip;
 use crate::event::{emit, jnum, jstr};
@@ -105,9 +117,7 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
     // helper uses freerdp_new, so it does it here. Without it, FreeRDP
     // looks for channel plugins as files, which the sandbox refuses.
     // SAFETY: FreeRDP's own lookup function.
-    unsafe {
-        ffi::freerdp_register_addin_provider(ffi::freerdp_channels_load_static_addin_entry, 0)
-    };
+    unsafe { ffi::freerdp_register_addin_provider(addin_provider, 0) };
     let plan = with(|l| l.plan.clone()).unwrap_or_default();
     // SAFETY: a live instance and context.
     let (context, channels, settings) = unsafe {
@@ -277,17 +287,152 @@ fn add_drive(settings: *mut c_void, path: &str) -> bool {
     true
 }
 
-/// The id that rdpdr gave the drive: the first field of RDPDR_DEVICE.
-fn drive_id() -> Option<u32> {
+/// The drive in the settings' device list, and the id that rdpdr gave it
+/// (the first field of RDPDR_DEVICE).
+fn drive_in_settings() -> Option<(*mut c_void, u32)> {
     let settings = with(|l| l.settings).unwrap_or(0);
     if settings == 0 {
         return None;
     }
-    // SAFETY: live settings; the device stays in them for the session.
+    // SAFETY: live settings; the device stays in them until the switch.
     unsafe {
         let d = ffi::freerdp_device_collection_find(settings as *mut c_void, c"Leyline".as_ptr());
-        (!d.is_null()).then(|| *(d as *const u32))
+        (!d.is_null()).then(|| (d, *(d as *const u32)))
     }
+}
+
+// ---- the removed drive's stand-in ------------------------------------------
+
+/// rdpdr's device manager, from the drive's entry points.
+static DEVMAN: AtomicUsize = AtomicUsize::new(0);
+/// FreeRDP's own `DeviceServiceEntry` of the drive.
+static DRIVE_ENTRY: AtomicUsize = AtomicUsize::new(0);
+/// Server requests that the stand-in answered.
+static REFUSED: AtomicU32 = AtomicU32::new(0);
+
+/// The add-in provider: FreeRDP's built-in table, except that the drive's
+/// `DeviceServiceEntry` goes through [`drive_entry`].
+unsafe extern "C" fn addin_provider(
+    name: *const c_char,
+    subsystem: *const c_char,
+    kind: *const c_char,
+    flags: ffi::DWORD,
+) -> *const c_void {
+    // SAFETY: FreeRDP's own lookup, with its arguments.
+    let entry =
+        unsafe { ffi::freerdp_channels_load_static_addin_entry(name, subsystem, kind, flags) };
+    // SAFETY: FreeRDP passes NUL-terminated names or null.
+    let is = |p: *const c_char, v: &CStr| !p.is_null() && unsafe { CStr::from_ptr(p) } == v;
+    if !entry.is_null() && is(name, c"drive") && is(kind, c"DeviceServiceEntry") {
+        DRIVE_ENTRY.store(entry as usize, Ordering::SeqCst);
+        let ours: ffi::DeviceServiceEntry = drive_entry;
+        return ours as *const c_void;
+    }
+    entry
+}
+
+/// Notes rdpdr's device manager, then runs FreeRDP's drive entry unchanged.
+unsafe extern "C" fn drive_entry(ep: *mut ffi::DeviceServiceEntryPoints) -> u32 {
+    // SAFETY: rdpdr passes live entry points; the real entry was stored
+    // before this function was handed out.
+    unsafe {
+        DEVMAN.store((*ep).devman as usize, Ordering::SeqCst);
+        let real: ffi::DeviceServiceEntry =
+            std::mem::transmute(DRIVE_ENTRY.load(Ordering::SeqCst) as *const c_void);
+        let rc = real(ep);
+        emit(
+            "drive_entry",
+            &[("rc", jnum(rc)), ("devman", "true".into())],
+        );
+        rc
+    }
+}
+
+/// Answers a request for the removed drive. A close succeeds (FreeRDP
+/// closed the file already); everything else is access denied, with the
+/// fields that MS-RDPEFS gives each reply (its device I/O responses), all
+/// zero.
+unsafe extern "C" fn stand_in_irp(_device: *mut ffi::Device, irp: *mut c_void) -> u32 {
+    REFUSED.fetch_add(1, Ordering::SeqCst);
+    // SAFETY: rdpdr passes a live IRP whose output stream holds the reply
+    // header; the offsets come from the headers (build.rs).
+    unsafe {
+        let major = ffi::read_u32(irp, ffi::OFF_IRP_MAJOR);
+        let output = ffi::read_ptr(irp, ffi::OFF_IRP_OUTPUT);
+        let fields: usize = match major {
+            ffi::IRP_MJ_CREATE => 5,                           // FileId, Information
+            ffi::IRP_MJ_CLOSE | ffi::IRP_MJ_LOCK_CONTROL => 5, // padding
+            ffi::IRP_MJ_DEVICE_CONTROL => 4,                   // OutputBufferLength
+            _ => 5,                                            // Length, padding
+        };
+        if ffi::Stream_EnsureRemainingCapacity(output, fields) != 0 {
+            let p = ffi::read_ptr(output, ffi::OFF_STREAM_POINTER) as *mut u8;
+            std::ptr::write_bytes(p, 0, fields);
+            ffi::write_ptr(
+                output,
+                ffi::OFF_STREAM_POINTER,
+                p.add(fields) as *const c_void,
+            );
+        }
+        let status = if major == ffi::IRP_MJ_CLOSE {
+            0
+        } else {
+            ffi::STATUS_ACCESS_DENIED
+        };
+        *(irp.cast::<u8>().add(ffi::OFF_IRP_IO_STATUS as usize) as *mut u32) = status;
+        emit(
+            "removed_drive_request",
+            &[("major", jnum(major)), ("status", jnum(status))],
+        );
+        let complete: ffi::IrpResponse =
+            std::mem::transmute(ffi::read_ptr(irp, ffi::OFF_IRP_COMPLETE));
+        complete(irp)
+    }
+}
+
+unsafe extern "C" fn stand_in_free(device: *mut ffi::Device) -> u32 {
+    // SAFETY: made by Box::into_raw in put_stand_in; rdpdr frees it once.
+    drop(unsafe { Box::from_raw(device) });
+    0
+}
+
+/// Puts the stand-in under the removed drive's id. Returns whether it is
+/// in place.
+fn put_stand_in(id: u32) -> bool {
+    let devman = DEVMAN.load(Ordering::SeqCst) as *mut ffi::Devman;
+    if devman.is_null() {
+        return false;
+    }
+    let device = Box::into_raw(Box::new(ffi::Device {
+        id,
+        kind: ffi::RDPDR_DTYP_FILESYSTEM,
+        name: c"Leyline".as_ptr(),
+        data: std::ptr::null_mut(),
+        custom_component_request: std::ptr::null(),
+        irp_request: Some(stand_in_irp),
+        init: std::ptr::null(),
+        free: Some(stand_in_free),
+    }));
+    // The key is the id itself, as devman_register_device stores it.
+    let key = id as usize as *const c_void;
+    // SAFETY: the live device manager of this session's rdpdr.
+    unsafe {
+        let devices = (*devman).devices;
+        if ffi::ListDictionary_Contains(devices, key) != 0 {
+            drop(Box::from_raw(device));
+            return false;
+        }
+        if ffi::ListDictionary_Add(devices, key, device.cast()) == 0 {
+            drop(Box::from_raw(device));
+            return false;
+        }
+    }
+    true
+}
+
+/// Requests for the removed drive that the stand-in answered.
+pub fn refused_drive_requests() -> u32 {
+    REFUSED.load(Ordering::SeqCst)
 }
 
 /// The redirection switch. One way: the helper never turns it back on in
@@ -295,18 +440,31 @@ fn drive_id() -> Option<u32> {
 pub fn redirection_off() {
     let was_on = with(|l| std::mem::replace(&mut l.redirection_on, false)).unwrap_or(false);
     let clipboard = clip::off();
-    let id = drive_id();
-    let (ctx, ext) = with(|l| (l.rdpdr, l.extension.take())).unwrap_or((0, None));
+    let drive = drive_in_settings();
+    let (ctx, ext, settings) =
+        with(|l| (l.rdpdr, l.extension.take(), l.settings)).unwrap_or((0, None, 0));
     let mut drive_rc: i64 = -1;
-    if let (true, Some(id)) = (ctx != 0, id) {
-        // SAFETY: a live RdpdrClientContext and the id it gave us.
-        unsafe {
-            let f = ffi::read_ptr(ctx as *const c_void, ffi::OFF_RDPDR_UNREGISTER_DEVICE);
-            if !f.is_null() {
-                let unregister: ffi::RdpdrUnregisterDevice = std::mem::transmute(f);
-                drive_rc = i64::from(unregister(ctx as *mut c_void, 1, &id));
+    let mut stand_in = false;
+    let mut left_settings = false;
+    if let Some((d, id)) = drive {
+        if ctx != 0 {
+            // SAFETY: a live RdpdrClientContext and the id it gave us.
+            unsafe {
+                let f = ffi::read_ptr(ctx as *const c_void, ffi::OFF_RDPDR_UNREGISTER_DEVICE);
+                if !f.is_null() {
+                    let unregister: ffi::RdpdrUnregisterDevice = std::mem::transmute(f);
+                    drive_rc = i64::from(unregister(ctx as *mut c_void, 1, &id));
+                }
+            }
+            if drive_rc == 0 {
+                stand_in = put_stand_in(id);
             }
         }
+        // Out of the settings, so that a reconnection does not announce it
+        // again. The device is not freed: rdpdr may still point at it.
+        // SAFETY: live settings and the device found in them.
+        left_settings =
+            unsafe { ffi::freerdp_device_collection_del(settings as *mut c_void, d) } != 0;
     }
     let mut released: c_int = -1;
     if let Some(h) = ext {
@@ -322,6 +480,11 @@ pub fn redirection_off() {
                 (if clipboard { "true" } else { "false" }).into(),
             ),
             ("drive_removed_rc", jnum(drive_rc)),
+            ("stand_in", (if stand_in { "true" } else { "false" }).into()),
+            (
+                "drive_left_settings",
+                (if left_settings { "true" } else { "false" }).into(),
+            ),
             (
                 "extension_released",
                 (if released == 0 { "true" } else { "false" }).into(),

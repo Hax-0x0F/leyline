@@ -93,7 +93,7 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Crash (C1, C2) | SIGABRT and SIGKILL of the helper during a session |
 | Sandbox (S0 to S17) | each probe runs once in the sandbox and once without it, as a control |
 | Clipboard and files (K1 to K11) | text with Polish, Greek, Japanese and an emoji, HTML and a DIB image, both ways, byte for byte; one file, folders three deep, 1,000 small files and non-ASCII names, both ways; a cancel on each side; a dropped connection during a copy |
-| Redirection switch (R1 to R9) | see [second-slice.md](second-slice.md#the-redirection-switch) |
+| Redirection switch (R1 to R10) | see [second-slice.md](second-slice.md#the-redirection-switch) |
 | Picture (G, D) | no GFX, AVC420, AVC444, progressive and RemoteFX: frames per second, input to picture, the helper's CPU and memory, a pixel; FreeRDP's hardware option off; a window resize with AVC420 and progressive |
 | Input (I2, I3) | scan codes with Shift, AltGr and Ctrl and the Polish layout; the person's input against an agent's |
 | Frames (F1) | frames read while the window is visible, covered, hidden and minimised |
@@ -179,10 +179,8 @@ else.
 The live checks above, against Windows. In code: RD Gateway, the link
 profiles with `netem`, Kerberos, the Linux shells, a packaged helper whose
 sandbox does not depend on `/opt/homebrew`, and a decision on the
-deprecated `sandbox_init` and the undocumented extension API. The drive
-switch needs FreeRDP to survive requests for a removed device (R9); until
-then, turning drives off means a new connection. Which H.264 decoder
-VideoToolbox picks, and why it needs trustd, are open.
+deprecated `sandbox_init` and the undocumented extension API. Which H.264 decoder VideoToolbox picks, and
+why it needs trustd, are open.
 
 ## Files
 

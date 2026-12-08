@@ -1,6 +1,6 @@
 // The third slice's tests: reconnection after a lost link as decided on
-// 2026-12-08 (A) and ending a session from the app (E). Each starts its
-// own synthetic server.
+// 2026-12-08 (A), the redirection switch across a reconnection (R10), and
+// ending a session from the app (E). Each starts its own synthetic server.
 import Darwin
 import Foundation
 
@@ -154,6 +154,51 @@ extension Tests {
                "helper: \(e?.text ?? "running"), outcome \(str(ended(s.helper)["outcome"])); \(reconnectEvents(s.helper)); passwords refused by the app: \(rc.passwordsRefused); server: \(server.connections) connections, \(server.logons) NLA logon")
     }
 
+    /// The switch, then a lost link: the new connection must not bring
+    /// the clipboard or the drive back.
+    func switchThenReconnect(_ fx: Fixtures) throws {
+        let name = "switch-reconnect"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let board = MemoryClipboard()
+        board.items = ["text": RdpFormats.unicodeText("local text")]
+        let bridge = ClipBridge(board: board, downloads: "\(lab.work)/downloads-switch-reconnect")
+        let ext = sandbox_extension_issue_file("leyline.prototype6.drive", fx.shared, 0)
+        guard let ext else { throw ProbeError("no extension") }
+        let sock = try tcpConnect(host: "127.0.0.1", port: server.port)
+        let pw = try SecretPipe(lab.password)
+        var sp = spawn(name, port: server.port, fingerprint: lab.certSha256, socket: sock, password: pw)
+        sp.arguments += fastReconnect + ["--fd-socket", "5", "--clipboard", "--drive", fx.shared]
+        sp.fdSocket = true
+        sp.driveToken = String(cString: ext)
+        free(ext)
+        let s = try Session(sp, title: "Prototype 6: \(name)", also: { ev in
+            bridge.handle(ev)
+            rc.handle(ev)
+        })
+        bridge.helper = s.helper
+        rc.helper = s.helper
+        rc.adopt(socket: sock)
+        close(sock); pw.closeAll()
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("clip_ready") != nil }
+        _ = server.wait("device_announced")
+        s.helper.send("redirect off")
+        _ = server.wait("device_removed", timeout: 5)
+        server.send("drop")
+        _ = s.helper.wait(15) { $0.first("reconnected") != nil || $0.exited != nil }
+        _ = server.wait("activated", after: 1)
+        usleep(2_000_000)
+        bridge.offer()
+        usleep(500_000)
+        let second = server.events.filter { $0["conn"] as? Int == 2 }
+        let devices = second.filter { $0["event"] as? String == "device_announced" }.count
+        let formats = second.filter { $0["event"] as? String == "clip_client_formats" }.map { $0["count"] as? Int ?? -1 }
+        record("R10", "redirection", "After the switch, a reconnection brings back neither the drive nor the clipboard",
+               s.helper.first("reconnected") != nil && devices == 0 && formats.allSatisfy { $0 == 0 },
+               "reconnected: \(s.helper.first("reconnected") != nil); in the new connection: drives announced \(devices), clipboard format lists from the client \(formats) (counts of formats)")
+    }
+
     // MARK: ending a session
 
     func endFromApp() throws {
@@ -182,13 +227,15 @@ extension Tests {
     }
 
     func thirdSlice() -> [(String, () throws -> Void)] {
-        [
+        let fx = makeFixtures()
+        return [
             ("reconnect", reconnectBack),
             ("reconnect after an outage", reconnectAfterOutage),
             ("reconnect gives up", reconnectGivesUp),
             ("reconnect refused", reconnectRefused),
             ("reconnect identity", reconnectIdentityChanged),
             ("reconnect without a password", reconnectWithoutPassword),
+            ("switch then reconnect", { try self.switchThenReconnect(fx) }),
             ("end from the app", endFromApp),
         ]
     }

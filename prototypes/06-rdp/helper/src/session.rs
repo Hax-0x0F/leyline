@@ -1022,6 +1022,10 @@ fn command(context: *mut c_void, agent: &mut Agent, cmd: &str) -> bool {
             &[
                 ("clip_ignored", jnum(clip::ignored())),
                 (
+                    "refused_drive_requests",
+                    jnum(channels::refused_drive_requests()),
+                ),
+                (
                     "redirection",
                     (if channels::redirection_on() {
                         "true"

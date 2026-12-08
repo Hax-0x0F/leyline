@@ -43,10 +43,10 @@ terms:
   - {id: vault-alias, en: Vault alias, pl: Nazwa sejfu, status: decided}
   - {id: automatic-lock, en: Automatic lock, pl: Automatyczna blokada, status: decided}
   - {id: quick-unlock, en: Quick unlock, pl: Szybkie odblokowanie, status: decided}
-  - {id: encrypted-file, en: Encrypted file, status: undecided, candidates: [Zaszyfrowany plik, Plik zaszyfrowany]}
-  - {id: passphrase, en: Passphrase, status: undecided, candidates: [Hasło pliku, Fraza hasła]}
-  - {id: recipient, en: Recipient, status: undecided, candidates: [Odbiorca, Osoba z dostępem]}
-  - {id: recovery-key, en: Recovery key, status: undecided, candidates: [Klucz odzyskiwania, Klucz zapasowy]}
+  - {id: encrypted-file, en: Encrypted file, pl: Zaszyfrowany plik, status: decided}
+  - {id: passphrase, en: Passphrase, pl: Hasło pliku, status: decided}
+  - {id: recipient, en: Recipient, pl: Odbiorca, status: decided}
+  - {id: recovery-key, en: Recovery key, pl: Klucz odzyskiwania, status: decided}
   - {id: connector, en: Connector, pl: Konektor, status: in-use}
   - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
   - {id: tab-group, en: Tab group, pl: Grupa kart, status: decided}

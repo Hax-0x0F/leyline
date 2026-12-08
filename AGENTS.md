@@ -37,7 +37,7 @@ Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, 
 - Write for any user: no organisation's names, tools or processes. Examples use `example.com`, the documentation IP ranges and made-up UUIDs.
 - Never read vaults, keychains, `~/.ssh` or real workspaces. No live devices without the responsible person's consent.
 - Royal TSX is analysed by behaviour only (UI, documentation, scripting dictionary, synthetic exports). Never decompile it or use its name or assets.
-- Shared data never gains a field that holds a command, an executable path, a secret value, or a policy that widens access.
+- Shared data never gains a field that holds a command, an executable path, a secret value, or a policy that widens access. Exception: an encrypted `.leyline` file's recipients ([ADR 0024](docs/adr/0024-encrypted-leyline-files.md)).
 - A schema change needs a valid example, an invalid one per new rule, and an update to `docs/data-model.md`.
 
 ## Glossary specifics
@@ -52,13 +52,13 @@ A conversation with Claude is a **thread** (PL *wątek*), never a task, ticket, 
 
 Skill `leyline-herdr`, on top of `repo-herdr`.
 
-- Models, advisor, HIG copy: see the skill. Sonnet with advisor Opus for docs and fixes, Opus alone for `core/`, security and reviews.
+- Models, advisor, HIG copy: see the skill.
 - **Differs from the block:** after its review the coordinator pushes a task branch so CI runs, without a request. Merging into `main` needs the user ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
 - **Never in herdr:** besides the block's list, approvals, because a process that reaches herdr's socket can type into its panes. Prototypes that start Claude Code under test run outside it, except the socket test (a throwaway server) and prototype 1's SSH tests, which the coordinator may script with its own pseudo-terminal ([testing](docs/testing.md#a-separate-macos-account-for-prototype-1)). That account holds nothing real.
 
 ## Project skills
 
-macOS shell UI: `leyline-ui-macos`. GNOME: the official [GNOME HIG](https://developer.gnome.org/hig). KDE: the official [KDE HIG](https://develop.kde.org/hig).
+macOS shell UI: `leyline-ui-macos`. GNOME and KDE: [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
 
 <!-- baseline:begin (managed: do not edit; see .baseline.json) -->
 ## Baseline rules

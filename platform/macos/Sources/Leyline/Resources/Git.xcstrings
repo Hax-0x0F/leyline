@@ -1,0 +1,1338 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ and %lld more": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ i %lld inne"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ i %lld innych"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ i %lld inny"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ i %lld innego"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ changed since it was read. Read it again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed since it was read. Read it again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zmienił się od odczytu. Odczytaj go ponownie."
+          }
+        }
+      }
+    },
+    "%@ has no change to commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no change to commit."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nie ma zmian do commitu."
+          }
+        }
+      }
+    },
+    "%@ has the attribute %@ in .gitattributes, which would resolve a conflict without you. Leyline did not pull. Change the attribute with another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has the attribute %@ in .gitattributes, which would resolve a conflict without you. Leyline did not pull. Change the attribute with another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ma w .gitattributes atrybut %@, który rozwiązałby konflikt bez Ciebie. Leyline nie zrobił pull. Zmień ten atrybut innym narzędziem."
+          }
+        }
+      }
+    },
+    "%@ is not a path in this workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not a path in this workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to nie ścieżka w tym obszarze roboczym."
+          }
+        }
+      }
+    },
+    "%@ is not an OpenSSH public key file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not an OpenSSH public key file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to nie plik klucza publicznego OpenSSH."
+          }
+        }
+      }
+    },
+    "%@ still has conflict markers at line %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ still has conflict markers at line %lld."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wciąż ma znaczniki konfliktu w wierszu %lld."
+          }
+        }
+      }
+    },
+    "%@ — %@, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@, %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@, %@"
+          }
+        }
+      }
+    },
+    "%lld changes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zmiany"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zmian"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zmiana"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zmiany"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld not pulled": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not pulled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not pulled"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez pull"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez pull"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez pull"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez pull"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld not pushed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not pushed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not pushed"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez push"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez push"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez push"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bez push"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A first push to this remote needs a second confirmation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A first push to this remote needs a second confirmation."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pierwszy push do tego remote wymaga drugiego potwierdzenia."
+          }
+        }
+      }
+    },
+    "A merge waits for its conflicts to be resolved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A merge waits for its conflicts to be resolved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge czeka na rozwiązanie konfliktów."
+          }
+        }
+      }
+    },
+    "A path in this repository is not UTF-8.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A path in this repository is not UTF-8."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka w tym repozytorium nie jest w UTF-8."
+          }
+        }
+      }
+    },
+    "Cancelled. Git and its ssh were stopped.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled. Git and its ssh were stopped."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulowano. Git i jego ssh zostały zatrzymane."
+          }
+        }
+      }
+    },
+    "Choose git to commit, pull and push git workspaces. Everything else works without it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose git to commit, pull and push git workspaces. Everything else works without it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz git, żeby robić commit, pull i push obszarów roboczych git. Wszystko inne działa bez niego."
+          }
+        }
+      }
+    },
+    "Choose the git program": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the git program"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz program git"
+          }
+        }
+      }
+    },
+    "Choose the git program.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the git program."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz program git."
+          }
+        }
+      }
+    },
+    "Choose the ssh program": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the ssh program"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz program ssh"
+          }
+        }
+      }
+    },
+    "Choose the ssh program.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the ssh program."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz program ssh."
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz…"
+          }
+        }
+      }
+    },
+    "Commits need an author: your name and e-mail address on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits need an author: your name and e-mail address on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commity potrzebują autora: Twojego imienia i adresu e-mail na tym komputerze."
+          }
+        }
+      }
+    },
+    "Each remote gets only the key bound to it in the workspace’s git window. Host keys are kept in Leyline’s own list for git on this computer, never in your ~/.ssh/known_hosts. Your ~/.ssh/config still applies.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each remote gets only the key bound to it in the workspace’s git window. Host keys are kept in Leyline’s own list for git on this computer, never in your ~/.ssh/known_hosts. Your ~/.ssh/config still applies."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy remote dostaje tylko klucz powiązany z nim w oknie Git obszaru roboczego. Klucze hosta są w osobnej liście Leyline dla git na tym komputerze, nigdy w Twoim ~/.ssh/known_hosts. Twój ~/.ssh/config nadal działa."
+          }
+        }
+      }
+    },
+    "Found on this Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found on this Mac"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znalezione na tym Macu"
+          }
+        }
+      }
+    },
+    "Git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        }
+      }
+    },
+    "Git could not start: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git could not start: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się uruchomić git: %@"
+          }
+        }
+      }
+    },
+    "Git failed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git failed: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git zgłosił błąd: %@"
+          }
+        }
+      }
+    },
+    "Git operations work only for a workspace folder, not a .leyline file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git operations work only for a workspace folder, not a .leyline file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operacje git działają tylko dla folderu obszaru roboczego, nie dla pliku .leyline."
+          }
+        }
+      }
+    },
+    "Git program": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git program"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program git"
+          }
+        }
+      }
+    },
+    "Git refuses this repository because another user of this Mac owns it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git refuses this repository because another user of this Mac owns it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git odrzuca to repozytorium, bo należy do innego użytkownika tego Maca."
+          }
+        }
+      }
+    },
+    "Git took longer than %lld seconds and was stopped.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git took longer than %lld second and was stopped."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git took longer than %lld seconds and was stopped."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git działał dłużej niż %lld sekundy i został zatrzymany."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git działał dłużej niż %lld sekund i został zatrzymany."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git działał dłużej niż %lld sekundę i został zatrzymany."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Git działał dłużej niż %lld sekundy i został zatrzymany."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Install git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or later, for example with Homebrew (brew install git), then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or later, for example with Homebrew (brew install git), then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zainstaluj git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 lub nowszy, na przykład przez Homebrew (brew install git), i wybierz go w Ustawienia › Git. Git dostawcy, na przykład Apple, może mieć poprawkę bez nowego numeru; Leyline nie umie tego sprawdzić."
+          }
+        }
+      }
+    },
+    "Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie łączy się jeszcze z remote przez HTTPS (%@): czeka to na własny pomocnik poświadczeń Leyline. Użyj remote przez SSH albo innego narzędzia."
+          }
+        }
+      }
+    },
+    "Leyline commits, pulls and pushes git workspaces with this program, with every way for a repository to start other programs turned off. It runs git --version before each operation, so an update of git needs no new choice.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline commits, pulls and pushes git workspaces with this program, with every way for a repository to start other programs turned off. It runs git --version before each operation, so an update of git needs no new choice."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline robi commit, pull i push obszarów roboczych git tym programem, z wyłączonymi wszystkimi sposobami, którymi repozytorium mogłoby uruchomić inne programy. Przed każdą operacją uruchamia git --version, więc aktualizacja git nie wymaga ponownego wyboru."
+          }
+        }
+      }
+    },
+    "Leyline could not keep this setting on this computer: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not keep this setting on this computer: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zachował tego ustawienia na tym komputerze: %@"
+          }
+        }
+      }
+    },
+    "Leyline could not read the remote’s host key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not read the remote’s host key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie odczytał klucza hosta remote."
+          }
+        }
+      }
+    },
+    "Leyline could not write the file: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not write the file: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zapisał pliku: %@"
+          }
+        }
+      }
+    },
+    "Leyline needs git 2.45.0 or later. This one says “%@”.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline needs git 2.45.0 or later. This one says “%@”."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline potrzebuje git 2.45.0 lub nowszego. Ten podaje „%@”."
+          }
+        }
+      }
+    },
+    "Leyline reaches only SSH remotes. This one is %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline reaches only SSH remotes. This one is %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline łączy się tylko z remote przez SSH. Ten to %@."
+          }
+        }
+      }
+    },
+    "Leyline refused to run git with %@. This is a bug in Leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline refused to run git with %@. This is a bug in Leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline odmówił uruchomienia git z %@. To błąd w Leyline."
+          }
+        }
+      }
+    },
+    "Merge conflicts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge conflicts"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikty git"
+          }
+        }
+      }
+    },
+    "Merged files do not pass Leyline’s check: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged files do not pass Leyline’s check: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki po merge nie przechodzą sprawdzenia Leyline: %@."
+          }
+        }
+      }
+    },
+    "No branch is checked out, so Leyline runs no git operations here. Check out a branch with another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No branch is checked out, so Leyline runs no git operations here. Check out a branch with another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna gałąź nie jest wybrana (checkout), więc Leyline nie wykonuje tu operacji git. Wybierz gałąź innym narzędziem."
+          }
+        }
+      }
+    },
+    "No key is bound to %@ on this computer. Choose its public key file first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key is bound to %@ on this computer. Choose its public key file first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z %@ nie jest powiązany żaden klucz na tym komputerze. Najpierw wybierz plik jego klucza publicznego."
+          }
+        }
+      }
+    },
+    "No merge is in progress.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No merge is in progress."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden merge nie trwa."
+          }
+        }
+      }
+    },
+    "Not chosen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not chosen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie wybrano"
+          }
+        }
+      }
+    },
+    "SSH remotes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH remotes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote przez SSH"
+          }
+        }
+      }
+    },
+    "The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gałąź %@ nie ma remote upstream, więc Leyline nie wykonuje tu operacji git. Ustaw go innym narzędziem."
+          }
+        }
+      }
+    },
+    "The branch changed since the sheet was shown.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch changed since the sheet was shown."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gałąź zmieniła się od pokazania arkusza."
+          }
+        }
+      }
+    },
+    "The git or ssh program in Settings › Git cannot be used. Choose it again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The git or ssh program in Settings › Git cannot be used. Choose it again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można użyć programu git lub ssh z Ustawienia › Git. Wybierz go ponownie."
+          }
+        }
+      }
+    },
+    "The key “%@” in %@ can make git start other programs, so Leyline runs no git operations here. Remove the key with another tool; Leyline never edits this file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key “%@” in %@ can make git start other programs, so Leyline runs no git operations here. Remove the key with another tool; Leyline never edits this file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz „%@” w %@ może sprawić, że git uruchomi inne programy, więc Leyline nie wykonuje tu operacji git. Usuń ten klucz innym narzędziem; Leyline nigdy nie zmienia tego pliku."
+          }
+        }
+      }
+    },
+    "The message is empty or too long.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message is empty or too long."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opis jest pusty albo za długi."
+          }
+        }
+      }
+    },
+    "The program chosen in Settings › Git is not git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program chosen in Settings › Git is not git."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program wybrany w Ustawienia › Git to nie git."
+          }
+        }
+      }
+    },
+    "The remote is not an SSH remote.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote is not an SSH remote."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten remote nie jest przez SSH."
+          }
+        }
+      }
+    },
+    "The remote refused the push: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote refused the push: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote odrzucił push: %@"
+          }
+        }
+      }
+    },
+    "The repository’s .git folder is not at the top of this workspace’s folder, so Leyline runs no git operations here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repository’s .git folder is not at the top of this workspace’s folder, so Leyline runs no git operations here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder .git repozytorium nie jest na górze folderu tego obszaru roboczego, więc Leyline nie wykonuje tu operacji git."
+          }
+        }
+      }
+    },
+    "There is nothing to push yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to push yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma jeszcze czego wysłać przez push."
+          }
+        }
+      }
+    },
+    "These files are still unmerged: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files are still unmerged: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pliki wciąż mają konflikt: %@."
+          }
+        }
+      }
+    },
+    "These files have changes that are not committed: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files have changes that are not committed: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pliki mają zmiany bez commitu: %@."
+          }
+        }
+      }
+    },
+    "This git (%@) does not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This git (%@) does not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten git (%@) nie ma poprawki GHSA-vp2w-7xxj-jvxr. Wrogi serwer może uruchomić kod na tym komputerze podczas pull lub checkout."
+          }
+        }
+      }
+    },
+    "This host key question is no longer open. Try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This host key question is no longer open. Try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To pytanie o klucz hosta jest już nieaktualne. Spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "This workspace has submodules (.gitmodules), so Leyline runs no git operations here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace has submodules (.gitmodules), so Leyline runs no git operations here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy ma submoduły (.gitmodules), więc Leyline nie wykonuje tu operacji git."
+          }
+        }
+      }
+    },
+    "Up to date": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to date"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualne"
+          }
+        }
+      }
+    },
+    "Use %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj %@"
+          }
+        }
+      }
+    },
+    "Use the System’s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the System’s"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj systemowego"
+          }
+        }
+      }
+    },
+    "changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmieniony"
+          }
+        }
+      }
+    },
+    "new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nowy"
+          }
+        }
+      }
+    },
+    "removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usunięty"
+          }
+        }
+      }
+    },
+    "renamed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renamed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przemianowany"
+          }
+        }
+      }
+    },
+    "ssh program": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ssh program"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program ssh"
+          }
+        }
+      }
+    },
+    "type changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "type changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmieniony typ"
+          }
+        }
+      }
+    },
+    "unmerged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unmerged"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "z konfliktem"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

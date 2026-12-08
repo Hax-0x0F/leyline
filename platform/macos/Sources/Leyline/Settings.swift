@@ -975,6 +975,7 @@ enum SettingsPane: String {
     case vaults
     case logins
     case files
+    case git
 }
 
 /// The Files pane: how many backups of each `.leyline` file this computer
@@ -1019,10 +1020,10 @@ final class SettingsTabs: NSTabViewController {
     }
 }
 
-/// The standard settings window (App menu, ⌘,), with three panes: Vaults
+/// The standard settings window (App menu, ⌘,), with four panes: Vaults
 /// (where vaults are, the bw program and the automatic lock), Logins (the
-/// person's own logins for personal login slots) and Files (backups of
-/// `.leyline` files). Minimise and zoom
+/// person's own logins for personal login slots), Files (backups of
+/// `.leyline` files) and Git (GitSettings.swift). Minimise and zoom
 /// are off.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
@@ -1036,6 +1037,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             (.vaults, LT("Vaults"), "lock.rectangle.stack", AnyView(SettingsView(model: model))),
             (.logins, LT("Logins"), "person.badge.key", AnyView(LoginsPaneView(model: model))),
             (.files, LT("Files"), "doc.on.doc", AnyView(FilesPaneView())),
+            (.git, LG("Git"), "arrow.triangle.branch", AnyView(GitSettingsPane())),
         ]
         for (pane, label, symbol, view) in panes {
             let host = NSHostingController(rootView: view)

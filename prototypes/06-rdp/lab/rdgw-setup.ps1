@@ -51,9 +51,16 @@ if (-not (Test-Path RDS:\GatewayServer\RAP\Lab-RAP)) {
     New-Item -Path RDS:\GatewayServer\RAP -Name Lab-RAP -UserGroups $principal -ComputerGroupType 2 | Out-Null
 }
 
-# Transports: HTTP and UDP on.
-Set-Item RDS:\GatewayServer\Transport\HTTP\EnableTransport -Value 1
-Set-Item RDS:\GatewayServer\Transport\UDP\EnableTransport -Value 1
+# Transports on. Windows Server 2025's RDS: drive has no Transport node; the
+# WMI class has. Types seen on 26100: 0 and 1 on TCP 443 (RPC over HTTP and
+# HTTP), 2 on UDP 3391.
+$gw = Get-CimInstance -Namespace root\CIMV2\TerminalServices -ClassName Win32_TSGatewayServerSettings
+foreach ($type in 0, 1, 2) {
+    Invoke-CimMethod -InputObject $gw -MethodName EnableTransport -Arguments @{ Enable = $true; TransportType = [uint16]$type } | Out-Null
+    $on = (Invoke-CimMethod -InputObject $gw -MethodName IsTransportEnabled -Arguments @{ TransportType = [uint16]$type }).Enabled
+    $at = Invoke-CimMethod -InputObject $gw -MethodName GetIPAndPort -Arguments @{ TransportType = [uint16]$type }
+    "transport $type enabled=$on on $($at.IPAddress):$($at.Port)"
+}
 Restart-Service TSGateway
 
 # Firewall: the role's rules and Remote Desktop's allow any address; narrow
@@ -71,6 +78,10 @@ Get-NetFirewallRule -Direction Inbound -Action Allow | Where-Object {
     Set-NetFirewallRule -InputObject $_ -RemoteAddress $Client
     "scoped: $($_.DisplayName) (enabled: $($_.Enabled))"
 }
+# Wi-Fi Direct's inbound rules allow the System process (which also serves
+# 443 through HTTP.sys) on any port from any address. The VM has no Wi-Fi.
+Get-NetFirewallRule -Direction Inbound | Where-Object Group -eq '@wlansvc.dll,-36865' |
+    Disable-NetFirewallRule
 Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue |
     Set-NetFirewallRule -RemoteAddress $Client
 

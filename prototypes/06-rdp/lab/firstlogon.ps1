@@ -46,7 +46,8 @@ $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 Set-ItemProperty $wl -Name AutoAdminLogon -Value '0'
 Remove-ItemProperty $wl -Name DefaultPassword -ErrorAction SilentlyContinue
 Remove-Item -Force -ErrorAction SilentlyContinue `
-    'C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\Unattend\unattend.xml', `
+    'C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', `
+    'C:\Windows\Panther\Unattend\unattend.xml', `
     'C:\Windows\Panther\Unattend\autounattend.xml', 'C:\Windows\System32\Sysprep\unattend.xml'
 Say 'done'
 New-Item -ItemType File -Force 'C:\lab-firstlogon.done' | Out-Null

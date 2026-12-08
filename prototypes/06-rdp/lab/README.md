@@ -93,10 +93,19 @@ delete `~/leyline-lab/rdgw`.
 
 - The evaluation runs for 180 days and must be activated online within the
   first 10, or it shuts down on its own. `slmgr /xpr` shows the date.
-- RD Gateway's UDP transport listens on UDP 3391, not 443.
+- RD Gateway's UDP transport listens on UDP 3391, not 443. On 26100 the
+  `RDS:` drive has no transport settings; `rdgw-setup.ps1` uses the WMI
+  class `Win32_TSGatewayServerSettings`, where types 0 and 1 (RPC over HTTP
+  and HTTP) share TCP 443 and type 2 is UDP 3391.
+- The firewall scope was checked from the allowed client only. No second
+  machine tested that other addresses are refused. Inbound rules that allow
+  any port from any address remain for Windows app packages and Remote
+  Desktop shadowing. `rdgw-setup.ps1` turns off Wi-Fi Direct's rules, which
+  allowed the System process, and with it HTTP.sys on 443.
 - The certificate is self-signed and names the VM's DHCP address. Reserve
   that address on the router, or rerun `rdgw-setup.ps1` after it changes.
 - Microsoft publishes no hash for the evaluation ISO. The virtio-win ISO's
   hash is checked against the copy inside the project's RPM, whose MD5 is
   published.
-- The firewall allows 443, 3391, 3389 and SSH from one client address only.
+- The scoped rules allow 443 (TCP, and UDP for IIS QUIC), 3391, 3389 and
+  SSH from one client address only.

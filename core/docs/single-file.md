@@ -117,5 +117,6 @@ data:
 3. When sync has settled: `save-on-shared-folders.sh check <folder>` on both. Record the counts, whether the file opens, any conflict copies of the sync tool, and whether the lines in `spaces/probe/notes/log.md` equal the `saved` lines of both computers. A missing line is a lost save.
 
 Run it on: iCloud Drive, Dropbox, Syncthing, an SMB share from macOS and
-Linux, and an NFS share from Linux. Two processes on one computer were run
-here: see the results.
+Linux, and an NFS share from Linux. The results of two processes on one
+computer are in
+[prototype 12](../../docs/prototypes/12-to-16.md#results-opening-again-saving-and-comparing-2026-12-08).

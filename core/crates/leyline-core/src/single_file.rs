@@ -120,7 +120,8 @@ pub struct FileConflict {
     pub other: Option<Vec<u8>>,
     /// The file on disk is a version that this computer kept earlier: a
     /// backup or the base. A sync tool or a person probably restored an
-    /// older version, and taking its changes would undo saved work.
+    /// older version, and taking its changes would undo saved work
+    /// (`docs/findings/single-file.md#an-older-version-that-a-sync-tool-restores-looks-like-a-change-made-elsewhere`).
     pub restored_older: bool,
     /// The differences between the version that was opened, the new one and
     /// the one on disk, when that one opens. Saving the new one needs a
@@ -922,6 +923,7 @@ impl<'a> Temp<'a> {
                     // a crash, in another copy of Leyline, leaves it alone.
                     // After the exchange this name holds the original, which
                     // the save has locked as well.
+                    // docs/findings/single-file.md#cleaning-up-after-a-crash-can-meet-another-copys-running-save
                     match rustix::fs::flock(&fd, FlockOperation::NonBlockingLockExclusive) {
                         Ok(()) => {}
                         Err(errno) if unsupported(errno) => {}

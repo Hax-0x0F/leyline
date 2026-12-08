@@ -242,6 +242,7 @@ fn sections(text: &str) -> Vec<(String, String)> {
     out.retain(|(key, text)| !(key.is_empty() && text.is_empty()));
     // Blank lines at the end of a section move to the one before when a
     // section is added after it; they are not a change of that section.
+    // docs/findings/single-file.md#comparing-by-field-and-section-misses-changes-that-only-the-bytes-show
     for (_, text) in &mut out {
         text.truncate(text.trim_end().len());
     }

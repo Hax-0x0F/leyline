@@ -1,0 +1,58 @@
+# Findings: single-file workspaces
+
+What prototype 12 found about `.leyline` files
+([ADR 0015](../adr/0015-single-file-workspace.md)) that the code alone does
+not show. The rules are in
+[core: saving `.leyline` files](../../core/docs/single-file.md).
+
+## Common file systems on macOS cannot exchange two files
+
+`renamex_np` with `RENAME_SWAP` works on APFS and fails with "not supported"
+on HFS+, exFAT and FAT32 (`MS-DOS`). On those volumes every save of a
+`.leyline` file ends with `NoExchange`, the file is never replaced, and the
+person can only save a copy. USB sticks often use exFAT or FAT32, and older
+external drives HFS+.
+
+- Evidence: `crates/leyline-core/tests/manual/save-on-shared-folders.sh` (`init`, then `run` with 50 saves) on 40 MB disk images made with `hdiutil create -fs <type>`: APFS and case-sensitive APFS saved 50 of 50; HFS+, ExFAT and MS-DOS gave `no-exchange` 50 of 50. macOS 27.2.1 (arm64), commit d6a5e48.
+- Confidence: confirmed (2026-12-08)
+
+## An older version that a sync tool restores looks like a change made elsewhere
+
+The base for comparing is the version that this computer opened or saved
+last. When a sync tool puts an older version back, every difference between
+the two is the other side's change, and none needs a choice. Taking them
+would undo saved work without a warning. The save therefore marks a conflict
+whose file on disk is a version this computer kept (a backup or the base) as
+`restored_older`. An older version that this computer never kept, such as one
+from another computer's history, is not recognised.
+
+- Evidence: `an_older_version_restored_by_a_sync_tool_is_a_conflict_that_says_so` in `core/crates/leyline-core/src/single_file/tests.rs`: after a save, the older bytes put back give a comparison with `needs_choice()` false and `restored_older` true.
+- Confidence: confirmed (2026-12-08)
+
+## Cleaning up after a crash can meet another copy's running save
+
+Two processes that saved one file at random times on APFS found each other's
+temporary files. Before the fix, cleaning up in one process listed the other
+process's file in the middle of its save. It was not removed, because its
+version was unknown. A temporary file that holds the old version after an
+exchange is a backup by then, so cleaning up could have removed it before the
+running save checked it. Each save now holds a `flock` on its temporary file,
+and cleaning up skips a file it cannot lock. Over a network share the lock
+may not reach another computer.
+
+- Evidence: `save-on-shared-folders.sh run` twice at once on one folder: before the fix, a `leftover … removed=false` line for the other process's file; after it, none, and 39 `saved` lines gave 39 lines in the note (no save lost). `cleaning_up_never_touches_a_save_that_is_running` covers it.
+- Confidence: confirmed (2026-12-08)
+
+## Comparing by field and section misses changes that only the bytes show
+
+A YAML comment, a change of formatting, or blank lines at the end of a note
+change the bytes of a file but no field or section. A comparison that looks
+only at fields would report no difference, and a person taking the other
+version whole would lose the change. Blank lines also move between sections:
+a section added after another takes the blank line before it, which looked
+like a change of the section above. The comparison now ignores spaces at the
+end of a section, and reports a change that only the bytes show for the whole
+object or note.
+
+- Evidence: `markdown_is_compared_by_section` and `a_change_that_no_field_or_section_shows_is_never_hidden` in `core/crates/leyline-core/tests/single_file.rs` failed before the fix.
+- Confidence: confirmed (2026-12-08)

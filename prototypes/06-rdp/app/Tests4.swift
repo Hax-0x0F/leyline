@@ -114,7 +114,11 @@ extension Tests {
     }
 
     func gwSummary(_ gw: StubGateway) -> String {
-        "gateway: \(gw.connections) connections, logins \(gw.logins.map { $0 ? "ok" : "refused" }) as \(Set(gw.loginUsers).sorted())"
+        // How the gateway's connections ended: a failed TLS handshake, or a
+        // closed connection with the reason the stub logged.
+        let early = gw.all("tls_failed").count + gw.all("closed").count
+        let why = Set(gw.all("closed").map { $0["why"] as? String ?? "?" }).sorted()
+        return "gateway: \(gw.connections) connections, logins \(gw.logins.map { $0 ? "ok" : "refused" }) as \(Set(gw.loginUsers).sorted()); ended \(early) (TLS failed \(gw.all("tls_failed").count)\(gw.all("tls_failed").first.map { ": \(str($0["error"]))" } ?? ""), ends \(why))"
     }
 
     // MARK: identity
@@ -265,6 +269,9 @@ extension Tests {
         defer { r.session.close(); gw.stop(); server.stop(); r.password.closeAll() }
         let h = r.session.helper
         _ = h.wait(15) { $0.first("arc_cookie") != nil }
+        // Let the first connection settle before the gateway drops it.
+        _ = h.wait(5) { $0.all("frame").count >= 1 }
+        usleep(500_000)
         gw.send("drop")
         _ = h.wait(20) { $0.first("reconnected") != nil || $0.exited != nil }
         usleep(1_000_000)
@@ -289,6 +296,9 @@ extension Tests {
         defer { r.session.close(); gw.stop(); server.stop(); r.password.closeAll(); r.gatewayPassword?.closeAll() }
         let h = r.session.helper
         _ = h.wait(15) { $0.first("arc_cookie") != nil }
+        // Let the first connection settle before the gateway drops it.
+        _ = h.wait(5) { $0.all("frame").count >= 1 }
+        usleep(500_000)
         // The gateway account's password changed meanwhile.
         rc.replaceGatewayPassword(with: Array("changed-\(UInt32.random(in: 0...UInt32.max))".utf8))
         gw.send("drop")
@@ -313,6 +323,9 @@ extension Tests {
         defer { r.session.close(); gw.stop(); server.stop(); r.password.closeAll() }
         let h = r.session.helper
         _ = h.wait(15) { $0.first("arc_cookie") != nil }
+        // Let the first connection settle before the gateway drops it.
+        _ = h.wait(5) { $0.all("frame").count >= 1 }
+        usleep(500_000)
         gw.send("cert \(lab.gatewayCertOther) \(lab.gatewayKeyOther)")
         usleep(200_000)
         gw.send("drop")

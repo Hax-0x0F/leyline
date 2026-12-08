@@ -95,15 +95,19 @@ final class Helper: @unchecked Sendable {
         var fa: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fa)
         // Each source goes to a high number first: a source may itself be
-        // 0 to 6, and a direct dup2 would overwrite it before it is moved.
+        // 0 to 7, and a direct dup2 would overwrite it before it is moved.
+        // The high numbers start above every source: with a fixed 200, a
+        // long test run whose app held a descriptor there lost it in the
+        // child (W11 and W12 failed after about 85 tests).
         var targets: [(Int32, Int32)] = [(inPipe[0], 0), (outPipe[1], 1), (errFd, 2)]
         if let p = s.passwordFd { targets.append((p, 3)) }
         if let k = s.socketFd { targets.append((k, 4)) }
         if s.fdSocket { targets.append((pair[1], 5)) }
         if tokenFd >= 0 { targets.append((tokenFd, 6)) }
         if let g = s.gatewayPasswordFd { targets.append((g, 7)) }
-        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, t.0, Int32(200 + i)) }
-        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, Int32(200 + i), t.1) }
+        let stage = max(targets.map(\.0).max() ?? 0, 7) + 1
+        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, t.0, stage + Int32(i)) }
+        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, stage + Int32(i), t.1) }
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         // Every descriptor that the file actions do not name is closed in

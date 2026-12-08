@@ -1397,6 +1397,32 @@ impl Logins {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// A copy of the git part of local state, for a git operation that
+    /// then runs without this lock.
+    pub(crate) fn git_local(&self) -> leyline_core::GitLocal {
+        self.lock().opened.local.git.clone()
+    }
+
+    /// Changes the git part of local state and saves it at once. Nothing
+    /// changes if `change` or the save fails.
+    pub(crate) fn change_git<E>(
+        &self,
+        change: impl FnOnce(&mut leyline_core::GitLocal) -> Result<(), E>,
+        save_failed: impl FnOnce(LoginsError) -> E,
+    ) -> Result<(), E> {
+        let mut state = self.lock();
+        let before = state.opened.local.git.clone();
+        change(&mut state.opened.local.git)?;
+        if state.opened.local.git == before {
+            return Ok(());
+        }
+        if let Err(error) = state.save() {
+            state.opened.local.git = before;
+            return Err(save_failed(error));
+        }
+        Ok(())
+    }
+
     /// Unlocks `vault` with `password`, sealed by the caller as its first
     /// step, so no early return leaves the typed bytes in a plain buffer
     /// (review S3). `state`'s lock is held only while the plan is made, never

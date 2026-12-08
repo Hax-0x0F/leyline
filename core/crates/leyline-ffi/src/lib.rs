@@ -5,7 +5,9 @@
 //! what the shell shows into plain data types ([`types`]). It writes notes,
 //! spaces and resources through the core: in a folder with
 //! [`OpenWorkspace::save_note`] and [`objects`], and in a `.leyline` file
-//! with [`single_file::OpenFile`]. It never connects or returns a secret;
+//! with [`single_file::OpenFile`]. In a git workspace it commits, pulls,
+//! pushes and saves merge resolutions after a person's click ([`git`]),
+//! which run the person's chosen git. It never returns a secret;
 //! [`logins`] starts vault helpers, which read vaults in their own
 //! processes, and keeps local state in the keychain the shell supplies. A workspace is read once,
 //! when it is opened, and never changes: a write returns a new one, read
@@ -17,6 +19,7 @@
 
 pub mod bw_folders;
 mod convert;
+pub mod git;
 pub mod links;
 pub mod logins;
 mod notes;

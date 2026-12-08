@@ -7,8 +7,11 @@ Part of [Leyline core](../README.md).
 A person commits, pulls and pushes a git workspace from the app with the
 `git` program they chose ([ADR 0025](../../docs/adr/0025-git-workspaces-in-the-app.md)).
 The core does it in `src/git_ops.rs`, behind the cargo feature `git`, which
-the app turns on. The `leyline` command builds the core without it, so
-Claude, which can run that command, has no way to commit, pull or push.
+the app turns on. The `leyline` command depends on the core without it
+and has no command that commits, pulls or pushes, so Claude, which can run
+that command, cannot do any of them. A release of the command is built
+alone (`cargo build -p leyline-cli`), as for the `vault` feature, so the
+module is not even in it.
 Shells never run git themselves.
 
 ```rust
@@ -142,6 +145,22 @@ paths and `file://`, give `UnsupportedRemote`.
 - **`GIT_SSH_COMMAND`** is the chosen `ssh` with `IdentitiesOnly=yes`, `IdentityFile` set to the public key file (the agent signs; a private key next to it is read by `ssh` only), `BatchMode=yes`, `StrictHostKeyChecking=yes`, `UserKnownHostsFile` set to Leyline's known hosts file, `GlobalKnownHostsFile /dev/null`, `KnownHostsCommand none`, `UpdateHostKeys=no`, no forwarding, `PermitLocalCommand=no`, and time limits. Paths are quoted for `sh` and for `ssh`, which expands `%`.
 - **Host keys:** when `ssh` refuses the host key, the core runs `ssh` once more against the host with an empty temporary known hosts file, `StrictHostKeyChecking=accept-new` and every way to log in turned off, so `ssh` records the key the host shows and then fails to log in. It returns `HostKey` with the host, port, key type, fingerprint and the fingerprints Leyline knew for that host before (none for a new host). After the person confirms, `confirm_host_key` writes exactly that line to Leyline's known hosts file, in place of other keys for the same names, through a temporary file readable only by this user.
 - The person's `~/.ssh/config` still applies, as ADR 0025 says.
+
+### For the shell
+
+`leyline-ffi`'s `git` module gives the same operations shaped for sheets.
+Every call runs git, so the shell calls it off its main thread, one at a
+time for a workspace.
+
+- `git_program_version(path)` for the settings: the version line, `lacks_security_fix` for the warning, `too_old`.
+- `OpenWorkspace::open_git(GitPaths)` returns a `GitRepo`, or the reason it cannot (`GitFailure`, with the config key and file, `NotAtTop`, `NoUpstream` and so on).
+- `GitRepo`: `status`, `commit(paths, message, logins)`, `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`. A commit, pull, finish or abort returns the workspace read again.
+- **Host keys:** a call that meets an unknown or changed host key fails with `GitFailure::HostKey` and a `HostKeyPrompt` (host, port, key type, fingerprint, earlier fingerprints, token). After the person confirms, `confirm_host_key(token)` keeps it, and the shell runs the call again. Each token works once.
+- **Local state** goes through `Logins`, which holds the workspace's local state: `git_settings`, `set_git_author`, `bind_git_key(url, key_file)` (the path must end in `.pub`, and the file must be a public key), `unbind_git_key`, `set_git_audience`. Each change is saved in the keychain at once. A successful push records itself there.
+
+`tests/git.rs` in `leyline-ffi` binds a key, refuses a file that is not a
+public key, commits, shows the push sheet, answers a host key prompt once,
+pushes, finds the push recorded in the keychain, and pulls with nothing new.
 
 ### Rename suggestions
 

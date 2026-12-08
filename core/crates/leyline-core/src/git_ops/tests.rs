@@ -292,6 +292,26 @@ fn fingerprints_match_ssh_keygen() {
 }
 
 #[test]
+fn only_a_public_key_file_is_read() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let public = dir.path().join("id.pub");
+    std::fs::write(
+        &public,
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHBm9gzgThkmHzSKF9aBG2fBZ4xEKkkF0r0SRt1oZpmd x@example.com\n",
+    )
+    .expect("write");
+    assert!(ssh::public_key_fingerprint(&public).is_ok());
+    // A file without `.pub` is never opened, whatever it holds.
+    let other = dir.path().join("id");
+    std::fs::write(&other, "ssh-ed25519 AAAA\n").expect("write");
+    assert!(ssh::public_key_fingerprint(&other).is_err());
+    let wrong = dir.path().join("wrong.pub");
+    std::fs::write(&wrong, "not a key\n").expect("write");
+    assert!(ssh::public_key_fingerprint(&wrong).is_err());
+    assert!(ssh::public_key_fingerprint(std::path::Path::new("relative.pub")).is_err());
+}
+
+#[test]
 fn ssh_command_quotes_paths() {
     let settings = GitSettings {
         git: PathBuf::from("/usr/bin/git"),

@@ -29,7 +29,8 @@ required-features = ["bindgen"]
 
 [dependencies]
 # The FFI of the native app chooses logins and unlocks vaults: `vault`.
-leyline-core = { workspace = true, features = ["vault"] }
+# And `git`: the app commits, pulls and pushes (ADR 0025).
+leyline-core = { workspace = true, features = ["vault", "git"] }
 leyline-helpers = { path = "../leyline-helpers" }
 leyline-sealed = { path = "../leyline-sealed" }
 leyline-vault-protocol = { path = "../leyline-vault-protocol" }

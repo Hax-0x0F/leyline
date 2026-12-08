@@ -1075,6 +1075,17 @@ impl GitWorkspace {
     }
 }
 
+/// The fingerprint (`SHA256:…`) of the OpenSSH public key file at `path`,
+/// for the settings that bind a key to a remote. Anything that is not one
+/// public key line is refused, and nothing of the file is returned.
+///
+/// # Errors
+///
+/// [`GitError::NotAPublicKey`].
+pub fn git_public_key_fingerprint(path: &Path) -> Result<String, GitError> {
+    ssh::public_key_fingerprint(path)
+}
+
 fn author(local: &GitLocal) -> Result<GitAuthor, GitError> {
     let author = local.author.clone().ok_or(GitError::NoAuthor)?;
     author.check().map_err(|_| GitError::NoAuthor)?;

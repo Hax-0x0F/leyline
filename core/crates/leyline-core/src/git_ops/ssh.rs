@@ -44,6 +44,15 @@ pub(crate) fn public_key_fingerprint(path: &Path) -> Result<String, GitError> {
     let refused = || GitError::NotAPublicKey {
         path: path.display().to_string(),
     };
+    // Only a `.pub` file is opened, so a private key chosen by mistake is
+    // never read.
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pub"))
+    {
+        return Err(refused());
+    }
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed())

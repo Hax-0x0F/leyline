@@ -95,8 +95,11 @@ const CORE_KEYS: &[&str] = &[
 const EXTENSIONS: &[&str] = &["objectformat", "refstorage"];
 
 /// Whether a key of the repository's config is on the allow list (ADR
-/// 0025, section 2, accepted on 2026-12-08). Section and key names come
-/// lower case from git; a subsection keeps its case.
+/// 0025, section 2, accepted on 2026-12-08, with `user.name` and
+/// `user.email` added by the user's decision on 2026-12-08: they start no
+/// program, and a commit's author comes from local state through `-c`
+/// anyway). Section and key names come lower case from git; a subsection
+/// keeps its case.
 pub(crate) fn allowed_key(key: &str) -> bool {
     let Some((section, rest)) = key.split_once('.') else {
         return false;
@@ -104,6 +107,7 @@ pub(crate) fn allowed_key(key: &str) -> bool {
     match section {
         "core" => CORE_KEYS.contains(&rest),
         "extensions" => EXTENSIONS.contains(&rest),
+        "user" => matches!(rest, "name" | "email"),
         "remote" => rest
             .rsplit_once('.')
             .is_some_and(|(name, k)| !name.is_empty() && matches!(k, "url" | "fetch")),

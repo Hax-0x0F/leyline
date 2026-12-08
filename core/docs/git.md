@@ -56,7 +56,7 @@ environment, and every operation runs it again first.
 1. The git version.
 2. **The repository is at the workspace's top:** the workspace was read with `GitRepository::AtTop`, and `.git` is a folder, not a link or a `.git` file. A repository above the workspace, a linked worktree and a bare repository get no git operations (`NotAtTop`).
 3. **No `.gitmodules`** in the workspace (`Submodules`).
-4. **The repository's config** (`git config --local --list --no-includes -z`), against the allow list accepted on 2026-12-08: `core.repositoryformatversion`, `filemode`, `bare`, `logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`, `autocrlf`, `eol`, `safecrlf`, `quotepath`, `checkstat`, `trustctime` and `untrackedcache`; `extensions.objectformat` and `refstorage`; `remote.<name>.url` and `.fetch`; `branch.<name>.remote` and `.merge`. Any other key, such as `include.path`, `filter.*`, `hook.*`, `credential.*`, `url.*`, `user.name` or `remote.<name>.pushurl`, gives `ConfigKey` with the key and `.git/config`. `extensions.worktreeConfig` is not allowed, so git never reads `config.worktree`. Leyline never edits the file; the person removes the key with another tool.
+4. **The repository's config** (`git config --local --list --no-includes -z`), against the allow list accepted on 2026-12-08: `core.repositoryformatversion`, `filemode`, `bare`, `logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`, `autocrlf`, `eol`, `safecrlf`, `quotepath`, `checkstat`, `trustctime` and `untrackedcache`; `extensions.objectformat` and `refstorage`; `remote.<name>.url` and `.fetch`; `branch.<name>.remote` and `.merge`; and `user.name` and `user.email`, added by the user on 2026-12-08 (they start no program, and the author of a commit comes from local state through `-c` anyway). Any other key, such as `include.path`, `filter.*`, `hook.*`, `credential.*`, `url.*`, `user.signingKey` or `remote.<name>.pushurl`, gives `ConfigKey` with the key and `.git/config`. `extensions.worktreeConfig` is not allowed, so git never reads `config.worktree`. Leyline never edits the file; the person removes the key with another tool.
 5. **A branch with an upstream:** `HEAD` names a branch (`Detached` otherwise), and the branch has `branch.<name>.remote` (a remote, not `.`) and `.merge` (`NoUpstream`). Git's own `safe.directory` check stays on: a repository of another user gives `NotSafe`.
 
 ### Status
@@ -197,7 +197,6 @@ descriptions and pushes, and drops every key binding.
 
 - **A bug in git** can still be reached by repository content. Only a fixed git protects against known ones, and Leyline warns about an old one without refusing it.
 - **A slow remote:** `ssh` stops after its time limits, but nothing else limits how long a fetch or push takes, and a call cannot be cancelled yet.
-- **`user.name` in `.git/config`** is a common key that the allow list refuses. ADR 0025 lists the allowed keys; adding it is for the user to decide.
 - **A conflict in a binary file, or one over the size limit,** has no text to show; the person resolves it with another tool, or by `Resolution::Delete`.
 - **Prototypes:** the two-person test uses a stand-in `ssh`, so a real `sshd`, an agent and `~/.ssh/config` are not tested here.
 

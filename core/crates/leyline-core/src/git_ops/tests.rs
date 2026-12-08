@@ -59,6 +59,8 @@ fn only_allowed_config_keys() {
         "remote.Up.Stream.url",
         "branch.main.remote",
         "branch.feature/x.merge",
+        "user.name",
+        "user.email",
     ] {
         assert!(parse::allowed_key(key), "{key}");
     }
@@ -91,7 +93,9 @@ fn only_allowed_config_keys() {
         "branch.main.pushremote",
         "branch.main.rebase",
         "remote..url",
-        "user.name",
+        "user.signingkey",
+        "user.useconfigonly",
+        "user.x.name",
         "extensions.worktreeconfig",
         "extensions.partialclone",
         "submodule.x.url",

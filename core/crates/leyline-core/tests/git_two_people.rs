@@ -635,6 +635,14 @@ fn https_remotes_and_unsafe_config_are_refused() {
         })
     );
     setup_git(&git, &root, &["config", "--unset", "filter.lfs.smudge"]);
+    // `user.name` and `user.email` are allowed (decided on 2026-12-08);
+    // `user.signingKey` is not.
+    setup_git(&git, &root, &["config", "user.name", "Ann"]);
+    setup_git(&git, &root, &["config", "user.email", "ann@example.com"]);
+    open().expect("user.name and user.email are allowed");
+    setup_git(&git, &root, &["config", "user.signingKey", "x"]);
+    assert!(matches!(open(), Err(GitError::ConfigKey { key, .. }) if key == "user.signingkey"));
+    setup_git(&git, &root, &["config", "--unset", "user.signingKey"]);
     setup_git(&git, &root, &["config", "core.hooksPath", ".githooks"]);
     assert!(matches!(open(), Err(GitError::ConfigKey { .. })));
     setup_git(&git, &root, &["config", "--unset", "core.hooksPath"]);
@@ -686,6 +694,10 @@ fn a_hook_in_the_repository_never_runs() {
         &root,
         &["config", "branch.main.merge", "refs/heads/main"],
     );
+    // The repository names its own author; the commit still carries the
+    // one from local state.
+    setup_git(&git, &root, &["config", "user.name", "Someone Else"]);
+    setup_git(&git, &root, &["config", "user.email", "else@example.com"]);
     let marker = base.join("hook-ran");
     let hook = root.join(".git/hooks/pre-commit");
     fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).expect("hook");

@@ -474,7 +474,7 @@ if (Test-Path $root) {
 
 LOGONS = r"""
 $since = [DateTime]::Parse((U '@SINCE@'), $null, 'RoundtripKind')
-$me = $env:USERNAME
+$me = U '@USER@'
 $r = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 4625; StartTime = $since } -ErrorAction Stop |
   ForEach-Object {
     $x = [xml]$_.ToXml(); $d = @{}
@@ -593,24 +593,75 @@ class Windows:
         )
         return self.ps(s, timeout + 60).splitlines()[-1].strip() == "True"
 
+    # The administrator's target on the same machine, when the run has one
+    # (--gateway-ssh to the lab's single VM): reads that do not need the
+    # test user go there, so they never race the test user's own logons.
+    admin = None
+    # The test user's account name, for reads made as the administrator.
+    account = ""
+
+    def reader(self):
+        return self.admin or self
+
     def now(self):
-        return self.ps("(Get-Date).ToUniversalTime().ToString('o')", 30, retries=3).splitlines()[-1].strip()
+        r = self.reader()
+        return r.ps("(Get-Date).ToUniversalTime().ToString('o')", 30, retries=3).splitlines()[-1].strip()
 
     def logons(self, since):
-        return self.ps_json(LOGONS.replace("@SINCE@", b64(since)), 60, retries=2) or []
+        body = LOGONS.replace("@SINCE@", b64(since)).replace("@USER@", b64(self.account))
+        return self.reader().ps_json(body, 60, retries=2) or []
 
     def sessions(self):
-        return self.ps("quser 2>&1 | Out-String", 30, retries=3)
+        who = self.account.replace("'", "")
+        return self.reader().ps(
+            f"quser 2>&1 | Where-Object {{ $_ -match 'USERNAME' -or $_ -match '\\b{who}\\b' }} | Out-String",
+            30,
+            retries=3,
+        )
+
+    # An SSH logon of the test user while its RDP logon runs can hang: in
+    # the third live run on 2026-12-08, sshd accepted one 0.4 s after the
+    # Local Session Manager's "Shell start notification" (event 22) and it
+    # never ended. So once a session connects, the run waits for event 22
+    # (a new logon) or 25 (a reconnection) of the user, read as the
+    # administrator, then `after_logon` seconds more; without an
+    # administrator's target it waits `logon_quiet` seconds.
+    after_logon = 10
+    logon_quiet = 20
+
+    def wait_logon(self, started):
+        """After a session that began at monotonic time `started`
+        connected; returns what it saw."""
+        if not self.admin:
+            time.sleep(self.logon_quiet)
+            return f"waited {self.logon_quiet} s (no administrator's target)"
+        head = f"$who = U '{b64(self.account)}'; "
+        body = (
+            "$r = @(Get-WinEvent -FilterHashtable @{ LogName = "
+            "'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'; Id = 22, 25; "
+            "StartTime = $since } -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Message -match ('\\\\' + [regex]::Escape($who) + '\\b') } | ForEach-Object { $_.Id })"
+        )
+        end = time.monotonic() + 60
+        seen = []
+        while time.monotonic() < end:
+            # The window grows with the wait; 5 s more for clock skew.
+            ago = int(time.monotonic() - started) + 5
+            seen = self.admin.ps_json(f"$since = (Get-Date).AddSeconds(-{ago}); " + head + body, 30, retries=2) or []
+            if seen:
+                break
+            time.sleep(2)
+        time.sleep(self.after_logon)
+        return f"logon events {seen}, then {self.after_logon} s"
 
     # The first SSH logon of the test user right after its RDP session
     # signed out can hang: in the second live run on 2026-12-08, sshd
-    # accepted it 0.2 s after "Session logoff succeeded" and it never ended,
-    # most likely while the user's profile was still unloading. In the third
-    # run a call 4 s after a good short one hung too, while a new RDP logon
-    # began. So after a sign-out the run waits `quiet` seconds with no SSH
-    # and no RDP logon, then makes one short, repeatable call, and every
-    # step starts with one too
-    # (docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang).
+    # accepted it 0.2 s after "Session logoff succeeded" and it never ended.
+    # In the third run one hung 0.4 s after a new RDP logon's shell start
+    # (wait_logon). So after a sign-out the run waits `quiet` seconds with
+    # no SSH and no RDP logon, then makes one short, repeatable call, and
+    # every step starts with one too
+    # (docs/findings/rdp.md#an-ssh-logon-during-an-rdp-logon-of-the-same-user-can-hang).
     settle_timeout = 20
     settle_retries = 4
     quiet = 15
@@ -802,8 +853,16 @@ class Probe:
     def wait_app(self, name, timeout, after=0):
         return self.wait(lambda: (self.app(name)[after:] or [None])[0], timeout)
 
+    # Called once, after the first connection: Run waits there for the
+    # server's logon to finish before any SSH call as the test user.
+    on_connected = None
+
     def connected(self, timeout=60):
-        return self.wait(lambda: self.ev("connected") or self.ev("ended"), timeout) and bool(self.ev("connected"))
+        ok = self.wait(lambda: self.ev("connected") or self.ev("ended"), timeout) and bool(self.ev("connected"))
+        if ok and self.on_connected:
+            hook, self.on_connected = self.on_connected, None
+            hook(self)
+        return ok
 
     def fps_since(self, t0):
         with self.lock:
@@ -1668,7 +1727,17 @@ class Run(GatewayChecks):
         self.res = res
 
     def probe(self, name, extra=(), gateway=None, passwords=None):
-        return Probe(self.cfg, self.password, name, extra, gateway=gateway, passwords=passwords)
+        p = Probe(self.cfg, self.password, name, extra, gateway=gateway, passwords=passwords)
+        if self.win:
+            started = time.monotonic()
+
+            def settle_logon(probe):
+                seen = self.win.wait_logon(started)
+                probe.logon_wait = seen
+                self.win.log.write(f"--- logon of {name}: {seen}\n")
+
+            p.on_connected = settle_logon
+        return p
 
     def logons_since(self, t):
         if not self.win:
@@ -2454,6 +2523,12 @@ def main():
     gwin = Windows(cfg.gateway_ssh, log, "gateway") if cfg.gateway_ssh else None
     run = Run(cfg, password, win, res)
     run.gwin = gwin
+    if win:
+        win.account = account(cfg.user)
+        # One machine for the gateway and the server: the administrator's
+        # target reads for the test user (Windows.admin).
+        if gwin and run.shared_log():
+            win.admin = gwin
     only = set(filter(None, cfg.only.split(",")))
     steps = [
         ("headless", run.headless),

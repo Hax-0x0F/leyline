@@ -180,6 +180,41 @@ class Ssh(unittest.TestCase):
         self.assertIn("$def.RegistrationInfo.Description = $nonce", scripts[0])
         self.assertNotIn("@NONCE@", scripts[0])
 
+    def test_reads_for_the_test_user_go_through_the_administrator(self):
+        targets = os.path.join(self.dir, "targets")
+        executable(
+            self.dir,
+            "ssh",
+            f'#!/bin/sh\nfor a; do case "$a" in *-target) echo "$a" >> "{targets}";; esac; done\n'
+            "cat >/dev/null\necho 2026-12-08T17:07:09Z\n",
+        )
+        w = live_all.Windows("user-target", self.log)
+        w.account = "tester"
+        self.assertEqual(w.now(), "2026-12-08T17:07:09Z")
+        w.admin = live_all.Windows("admin-target", self.log, "gateway")
+        self.assertEqual(w.now(), "2026-12-08T17:07:09Z")
+        with open(targets, encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["user-target", "admin-target"])
+
+    def test_the_run_waits_for_the_logon_event_as_the_administrator(self):
+        scripts = os.path.join(self.dir, "scripts")
+        # The answer: [22], the shell start notification, in Base64 JSON.
+        executable(self.dir, "ssh", f'#!/bin/sh\ncat >> "{scripts}"\necho WzIyXQ==\n')
+        w = live_all.Windows("user-target", self.log)
+        w.account = "tester"
+        w.after_logon = 0
+        w.admin = live_all.Windows("admin-target", self.log, "gateway")
+        self.assertEqual(w.wait_logon(time.monotonic()), "logon events [22], then 0 s")
+        with open(scripts, encoding="ascii") as f:
+            text = f.read()
+        self.assertIn("Id = 22, 25", text)
+        self.assertIn(base64.b64encode(b"tester").decode(), text)
+
+    def test_without_an_administrator_the_run_waits_a_fixed_time(self):
+        w = live_all.Windows("user-target", self.log)
+        w.logon_quiet = 0
+        self.assertIn("no administrator", w.wait_logon(time.monotonic()))
+
     def test_a_write_is_not_tried_again(self):
         executable(self.dir, "ssh", "#!/bin/sh\nexec sleep 30\n")
         w = live_all.Windows("lab", self.log)
@@ -250,6 +285,28 @@ class ProbeEvents(unittest.TestCase):
         self.assertIn('APP {"what":"ended"', text)
         self.assertNotIn('"event":"frame"', text)
         self.assertNotIn("secret", text)
+
+    def test_the_logon_hook_runs_once_after_the_first_connection(self):
+        work = tempfile.mkdtemp(prefix="leyline-p6-test.")
+        fake = FAKE_APP.replace("'APP {", '\'EVENT {"event":"connected"}\', \'APP {', 1)
+        cfg = types.SimpleNamespace(
+            work=work,
+            app=executable(work, "fake-app", f"#!{sys.executable}\n" + fake),
+            helper="h",
+            profile="p",
+            host="h",
+            port=3389,
+            user="u",
+            fingerprint="f",
+            gateway=None,
+        )
+        p = live_all.Probe(cfg, bytearray(b"x"), "hook")
+        calls = []
+        p.on_connected = calls.append
+        self.assertTrue(p.connected(10))
+        self.assertTrue(p.connected(10))
+        p.finish()
+        self.assertEqual(calls, [p])
 
 
 if __name__ == "__main__":

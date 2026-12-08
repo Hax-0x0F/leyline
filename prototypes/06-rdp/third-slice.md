@@ -113,11 +113,14 @@ until you remove them: each RdpProbe's event lines, without frames, in
 `probe-<name>.events`, its standard error in `probe-<name>.log`, and each
 SSH call with its start, length and exit code in `ssh.log`. A call that
 does not end in time fails with its name. Short reads and task starts are
-tried again (a start with the same nonce never runs a task twice). After
-a sign-out of the test user the run waits 15 s, then makes one short
-call, and each step starts with one, because an SSH logon right after a
-sign-out can hang
-([findings](../../docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang)).
+tried again (a start with the same nonce never runs a task twice). An
+SSH logon of the test user can hang while an RDP logon or sign-out of the
+same user runs. So after a session connects, the run waits for the
+user's logon event (22 or 25), read as the administrator, and 10 s more;
+after a sign-out it waits 15 s, then makes one short call; and each step
+starts with one. With `--gateway-ssh` to the same machine, the time,
+the logons and `quser` are read as the administrator
+([findings](../../docs/findings/rdp.md#an-ssh-logon-during-an-rdp-logon-of-the-same-user-can-hang)).
 A new session starts at least 5 s after the last one ended, and the
 switch step starts after a sign-out, so its drive comes with a fresh
 logon.

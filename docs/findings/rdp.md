@@ -278,17 +278,18 @@ from a `MemoryStream` and reads them through user32.
   unchanged and `RdpFormats.fragment` decodes UTF-8.
 - Confidence: likely; the next run records the server's bytes.
 
-## An SSH logon right after a sign-out can hang
+## An SSH logon during an RDP logon of the same user can hang
 
-On the lab's Windows Server 2025, sshd accepted the test user's next
-logon at 16:09:40 UTC, as the Local Session Manager logged "Session
-logoff succeeded" for its RDP session, and that logon never ended. The
-`logoff.exe` call before it took 2 s. In the third run, a task start 4 s
-after a good short call hung too, while a new RDP logon of the user
-began. The profile was most likely still unloading. The run now waits 15
-s after a sign-out and retries short reads and task starts.
+On the lab's Windows Server 2025, an OpenSSH logon of the test user that
+sshd accepted 0.4 s after the Local Session Manager's "Shell start
+notification" (event 22) of that user's new RDP logon never ended. In the
+run before, one accepted as its RDP session signed out hung the same way.
+The User Profile Service logged nothing in that window. The unattended run
+now waits after each connection for event 22 or 25 of the user, read as
+the administrator, and 10 s more (20 s without an administrator's target);
+it waits 15 s after a sign-out and retries short reads and task starts.
 
-- Evidence: the lab's OpenSSH, LocalSessionManager and RD Gateway
-  operational logs, 16:09 to 16:12 UTC on 2026-12-08, read by the
-  coordinator; `ssh.log` of the third run (17:07 UTC).
-- Confidence: likely. The hang is confirmed (2026-12-08); its cause is not.
+- Evidence: the lab's OpenSSH, LocalSessionManager and User Profile
+  Service operational logs, 16:09 UTC (second run) and 17:07 UTC (third
+  run) on 2026-12-08, read by the coordinator.
+- Confidence: confirmed that it hangs (2026-12-08); the cause is unknown.

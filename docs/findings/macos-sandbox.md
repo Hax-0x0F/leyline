@@ -4,7 +4,7 @@ How a helper inside an unsandboxed app can be confined on macOS. Most
 results come from the [sandbox spike](../../prototypes/06-rdp/sandbox/README.md)
 on macOS 27.2.1 (26B131) with the macOS 27.2 SDK, on 2026-12-08. Apple pages
 were read on the same day from developer.apple.com. The options and the
-proposal are in [ADR 0026](../adr/0026-rdp-helper-confinement.md). The
+decision are in [ADR 0026](../adr/0026-rdp-helper-confinement.md). The
 Seatbelt findings of the prototype itself are in [rdp.md](rdp.md).
 
 ## sandbox_init with a profile string is outside its documented contract

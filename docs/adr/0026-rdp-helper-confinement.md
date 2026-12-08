@@ -1,6 +1,6 @@
 # 0026: How the packaged macOS app confines the RDP helper
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 
 ## Context
@@ -124,7 +124,9 @@ own tools, and this ADR does not change them.
 
 ## Decision
 
-Proposed: **A for the packaged helper now, with C as the tested fallback.**
+**A for the packaged helper now, with C as the tested fallback.** The
+maintainer accepted this on 2026-12-08, without running the pasteboard
+probes in a GUI login: with A the helper has no pasteboard either way.
 
 A is the only option that keeps the pasteboard and the window server away
 from the helper. That matters for [promise 2](../../AGENTS.md#two-promises):
@@ -142,7 +144,7 @@ mechanism. Leyline switches to C when any of these happens:
 - Apple's notary service rejects the helper for the call;
 - the user prefers a supported mechanism over the narrower profile.
 
-B is not proposed: it puts every session into one process.
+B is not chosen: it puts every session into one process.
 
 ## Consequences
 
@@ -156,11 +158,3 @@ B is not proposed: it puts every session into one process.
 - Moving to C later means bookmarks for the shared folder, a container per
   helper bundle id, and accepting the wider default profile. The spike is
   the starting point.
-
-## What the user decides
-
-1. A now with C as the fallback (proposed), C now, or B.
-2. Whether the wider App Sandbox profile (pasteboard, window server) is
-   acceptable for the helper, which decides between A and C.
-3. Whether to run the spike's pasteboard probes in a GUI login to confirm
-   the profile text before deciding.

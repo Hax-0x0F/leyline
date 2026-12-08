@@ -1,6 +1,6 @@
 # Spike: confining the RDP helper inside the app bundle
 
-A throwaway test for issue #9 and the proposed
+A throwaway test for issue #9 and
 [ADR 0026](../../../docs/adr/0026-rdp-helper-confinement.md). It checks three
 ways for the packaged Leyline to confine its RDP helper, with the same probes
 for each. The results and the Apple documentation behind them are in

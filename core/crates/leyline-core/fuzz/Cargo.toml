@@ -1,0 +1,28 @@
+# Coverage-guided fuzzing of `ArchiveSource::from_bytes` with cargo-fuzz. It
+# needs a nightly Rust and is not part of the core workspace or of CI, which
+# pins one stable release: CI runs the bounded property tests in
+# tests/archive_properties.rs instead. How to run it: README.md here.
+[package]
+name = "leyline-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.12"
+leyline-core = { path = "..", default-features = false }
+
+# Its own workspace, so the core workspace never builds it.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "archive_from_bytes"
+path = "fuzz_targets/archive_from_bytes.rs"
+test = false
+doc = false
+bench = false

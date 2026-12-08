@@ -848,6 +848,202 @@ fn a_central_directory_that_disagrees_with_the_end_record_is_refused() {
     assert_eq!(refusal(bytes), Code::ArchiveDamaged);
 }
 
+/// An archive with ZIP64 end records and fields, and where they are.
+struct Zip64 {
+    bytes: Vec<u8>,
+    /// The ZIP64 end record, its locator and the end record.
+    record: usize,
+    locator: usize,
+    end: usize,
+}
+
+fn zip64() -> Zip64 {
+    let mut items = base();
+    for item in &mut items {
+        item.zip64 = true;
+    }
+    let bytes = Zip {
+        zip64_end: true,
+        ..Zip::new(items)
+    }
+    .build();
+    let end = bytes.len() - 22;
+    Zip64 {
+        record: end - 20 - 56,
+        locator: end - 20,
+        end,
+        bytes,
+    }
+}
+
+/// Bytes to write at offsets of an archive.
+type Patches = Vec<(usize, Vec<u8>)>;
+
+fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
+    bytes[at..at + value.len()].copy_from_slice(value);
+}
+
+#[test]
+fn zip64_end_records_that_disagree_are_refused() {
+    let valid = zip64();
+    assert!(!open(valid.bytes.clone()).check().refused());
+    let (record, locator, end) = (valid.record, valid.locator, valid.end);
+    let read64 = |at: usize| u64::from_le_bytes(valid.bytes[at..at + 8].try_into().unwrap());
+    let low32 = |v: u64| u32::try_from(v).unwrap().to_le_bytes().to_vec();
+    // An end record with real values instead of markers, which agree with
+    // the ZIP64 end record, is allowed.
+    let mut exact = valid.bytes.clone();
+    put(&mut exact, end + 8, &[3, 0, 3, 0]);
+    put(&mut exact, end + 12, &low32(read64(record + 40)));
+    put(&mut exact, end + 16, &low32(read64(record + 48)));
+    assert!(!open(exact).check().refused());
+
+    let max = u64::MAX.to_le_bytes().to_vec();
+    let n64 = |v: u64| v.to_le_bytes().to_vec();
+    let n32 = |v: u32| v.to_le_bytes().to_vec();
+    let (damaged, unsupported) = (Code::ArchiveDamaged, Code::ArchiveUnsupported);
+    #[rustfmt::skip]
+    let cases: Vec<(&str, Patches, Code)> = vec![
+        // The locator.
+        ("locator offset past the end", vec![(locator + 8, max.clone())], damaged),
+        ("locator offset one byte off", vec![(locator + 8, n64(record as u64 + 1))], damaged),
+        ("locator offset to the start", vec![(locator + 8, n64(0))], damaged),
+        ("locator with two disks", vec![(locator + 16, n32(2))], unsupported),
+        ("locator on another disk", vec![(locator + 4, n32(1))], unsupported),
+        // The ZIP64 end record.
+        ("record signature", vec![(record, n32(0))], damaged),
+        ("record with extensible data", vec![(record + 4, n64(52))], unsupported),
+        ("record size smaller than the fields", vec![(record + 4, n64(0))], unsupported),
+        ("record on another disk", vec![(record + 16, n32(1))], unsupported),
+        ("entries here differ from all", vec![(record + 24, n64(2))], unsupported),
+        ("too many entries", vec![(record + 24, max.clone()), (record + 32, max.clone())], Code::ArchiveTooManyEntries),
+        ("one entry more than written", vec![(record + 24, n64(4)), (record + 32, n64(4))], damaged),
+        ("one entry fewer than written", vec![(record + 24, n64(2)), (record + 32, n64(2))], damaged),
+        ("directory size overflows", vec![(record + 40, max.clone())], damaged),
+        ("directory offset overflows", vec![(record + 48, max.clone())], damaged),
+        ("directory offset one byte off", vec![(record + 48, n64(read64(record + 48) + 1))], damaged),
+        // The end record must agree with the ZIP64 end record.
+        ("end record with another entry count", vec![(end + 10, vec![7, 0])], damaged),
+        ("end record with another directory size", vec![(end + 12, n32(7))], damaged),
+        ("end record with a disk number", vec![(end + 4, vec![1, 0])], damaged),
+    ];
+    for (what, patches, code) in cases {
+        let mut bytes = valid.bytes.clone();
+        for (at, value) in patches {
+            put(&mut bytes, at, &value);
+        }
+        assert_eq!(refused(bytes).0, code, "{what}");
+    }
+}
+
+#[test]
+fn zip64_records_that_are_missing_are_refused() {
+    // A ZIP64 locator without a ZIP64 end record before it, and an end record
+    // that says 65 535 entries without any ZIP64 record.
+    let plain = Zip::new(base()).build();
+    let end = plain.len() - 22;
+    let mut no_record = plain[..end].to_vec();
+    no_record.extend_from_slice(&0x0706_4b50u32.to_le_bytes());
+    no_record.extend_from_slice(&0u32.to_le_bytes());
+    no_record.extend_from_slice(&0u64.to_le_bytes());
+    no_record.extend_from_slice(&1u32.to_le_bytes());
+    no_record.extend_from_slice(&plain[end..]);
+    assert_eq!(refusal(no_record), Code::ArchiveDamaged);
+    let mut markers = plain.clone();
+    put(&mut markers, end + 8, &u16::MAX.to_le_bytes());
+    put(&mut markers, end + 10, &u16::MAX.to_le_bytes());
+    assert_eq!(refusal(markers), Code::ArchiveDamaged);
+}
+
+#[test]
+fn zip64_fields_of_entries_that_disagree_are_refused() {
+    let valid = zip64();
+    let patched = |at: usize, value: &[u8]| {
+        let mut bytes = valid.bytes.clone();
+        put(&mut bytes, at, value);
+        bytes
+    };
+    // ZIP64 fields of entries. The central field holds size, compressed
+    // size and offset, in that order.
+    let field = [1u8, 0, 24, 0];
+    let central_fields = find_all(&valid.bytes, &field);
+    assert_eq!(central_fields.len(), 3);
+    let first = central_fields[0] + 4;
+    let cases: Vec<(&str, Vec<u8>, Code)> = vec![
+        (
+            "offset past the end",
+            patched(first + 16, &u64::MAX.to_le_bytes()),
+            Code::ArchiveDamaged,
+        ),
+        (
+            "offset to the second entry",
+            patched(
+                first + 16,
+                &{
+                    let at = central_fields[1] + 20;
+                    u64::from_le_bytes(valid.bytes[at..at + 8].try_into().unwrap())
+                }
+                .to_le_bytes(),
+            ),
+            Code::ArchiveDamaged,
+        ),
+        (
+            "size of u64::MAX",
+            patched(first, &u64::MAX.to_le_bytes()),
+            Code::ArchiveFileTooLarge,
+        ),
+        (
+            "size one byte larger",
+            patched(
+                first,
+                &{ u64::from_le_bytes(valid.bytes[first..first + 8].try_into().unwrap()) + 1 }
+                    .to_le_bytes(),
+            ),
+            Code::ArchiveDamaged,
+        ),
+        (
+            "compressed size of u64::MAX",
+            patched(first + 8, &u64::MAX.to_le_bytes()),
+            Code::ArchiveDamaged,
+        ),
+    ];
+    for (what, bytes, code) in cases {
+        assert_eq!(refused(bytes).0, code, "{what}");
+    }
+
+    // A ZIP64 field that is longer than its markers need, a field without
+    // markers, and a disk number taken from the field.
+    let mut long = Item::file("spaces/lab/notes/x.md", b"x");
+    long.central_extra = vec![1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(refusal(with(long)), Code::ArchiveDamaged);
+    let mut too_long = Item::file("spaces/lab/notes/x.md", b"x");
+    too_long.zip64 = true;
+    let mut bytes = with(too_long);
+    let at = *find_all(&bytes, &field).last().unwrap();
+    put(&mut bytes, at + 2, &28u16.to_le_bytes());
+    assert_eq!(refusal(bytes), Code::ArchiveDamaged);
+    let mut disk = Item::file("spaces/lab/notes/x.md", b"x");
+    disk.zip64 = true;
+    disk.disk = Some(u16::MAX);
+    let mut extra = vec![1u8, 0, 4, 0];
+    extra.extend_from_slice(&1u32.to_le_bytes());
+    disk.central_extra = extra;
+    // Two ZIP64 fields in one entry are refused before the disk is read.
+    assert_eq!(refusal(with(disk)), Code::ArchiveDamaged);
+
+    // A ZIP64 data descriptor (20 bytes) after an entry whose local header
+    // has no ZIP64 field, so its descriptor must be 12 bytes.
+    let mut wide = Item::file("spaces/lab/notes/x.md", b"x");
+    wide.descriptor = Descriptor::WithSignature;
+    wide.zip64 = true;
+    let mut bytes = with(wide);
+    let local = find_all(&bytes, b"spaces/lab/notes/x.md")[0];
+    // Rename the local ZIP64 field to an unknown id, so the local header
+    // reads as having none.
+    put(&mut bytes, local + 21, &0xcafeu16.to_le_bytes());
+    assert_eq!(refusal(bytes), Code::ArchiveDamaged);
+}
+
 #[test]
 fn mutated_archives_never_panic_and_never_leak_content() {
     // Fuzzing in miniature: change bytes of a valid archive at random, with

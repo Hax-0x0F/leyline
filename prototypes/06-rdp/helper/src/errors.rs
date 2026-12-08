@@ -27,6 +27,16 @@ pub enum Outcome {
     NoCredentials,
     /// The link was lost and every reconnection attempt failed.
     ReconnectFailed,
+    /// First use of a gateway: its fingerprint was shown and nothing was sent.
+    GatewayFirstUse,
+    /// The gateway's certificate did not match its confirmed identity.
+    GatewayIdentityMismatch,
+    /// RD Gateway refused the gateway's user name or password (HTTP 401
+    /// after the authentication exchange).
+    GatewayLogonFailed,
+    /// RD Gateway refused the connection by its policy (CAP, RAP, an
+    /// `E_PROXY_*` policy code).
+    GatewayDenied,
     Other,
 }
 
@@ -47,6 +57,10 @@ impl Outcome {
             Outcome::Network => "network",
             Outcome::NoCredentials => "no_credentials",
             Outcome::ReconnectFailed => "reconnect_failed",
+            Outcome::GatewayFirstUse => "gateway_first_use",
+            Outcome::GatewayIdentityMismatch => "gateway_identity_mismatch",
+            Outcome::GatewayLogonFailed => "gateway_logon_failed",
+            Outcome::GatewayDenied => "gateway_denied",
             Outcome::Other => "other",
         }
     }
@@ -72,6 +86,12 @@ impl Outcome {
             Outcome::Network => "The connection or its security negotiation failed.",
             Outcome::NoCredentials => "No password was given.",
             Outcome::ReconnectFailed => "The connection was lost, and reconnecting failed.",
+            Outcome::GatewayFirstUse => "First use: compare the fingerprint with the gateway.",
+            Outcome::GatewayIdentityMismatch => {
+                "The gateway's certificate does not match the confirmed identity. Nothing was sent."
+            }
+            Outcome::GatewayLogonFailed => "The gateway rejected the user name or password.",
+            Outcome::GatewayDenied => "The gateway's policy refused the connection to this server.",
             Outcome::Other => "The connection failed.",
         }
     }
@@ -79,8 +99,8 @@ impl Outcome {
     /// Exit code of the helper for this outcome.
     pub fn exit_code(self) -> i32 {
         match self {
-            Outcome::FirstUse => 10,
-            Outcome::IdentityMismatch => 11,
+            Outcome::FirstUse | Outcome::GatewayFirstUse => 10,
+            Outcome::IdentityMismatch | Outcome::GatewayIdentityMismatch => 11,
             Outcome::LogonFailed
             | Outcome::AccountLocked
             | Outcome::AccountDisabled
@@ -89,10 +109,12 @@ impl Outcome {
             | Outcome::PasswordExpired
             | Outcome::PasswordMustChange
             | Outcome::NtlmBlocked
-            | Outcome::NoCredentials => 12,
+            | Outcome::NoCredentials
+            | Outcome::GatewayLogonFailed => 12,
             Outcome::SecondConnectionRefused => 13,
             Outcome::Network | Outcome::Other => 14,
             Outcome::ReconnectFailed => 15,
+            Outcome::GatewayDenied => 16,
         }
     }
 
@@ -109,7 +131,15 @@ impl Outcome {
                 | Outcome::PasswordExpired
                 | Outcome::PasswordMustChange
                 | Outcome::NtlmBlocked
+                | Outcome::GatewayLogonFailed
         )
+    }
+
+    /// Reconnection stops at once: a refused login, or a gateway that
+    /// refused this connection by its policy, which another attempt cannot
+    /// change.
+    pub fn stops_reconnection(self) -> bool {
+        self.is_refused_login() || self == Outcome::GatewayDenied
     }
 }
 
@@ -130,6 +160,20 @@ pub fn from_freerdp(code: u32) -> Outcome {
         ffi::ERR_PASSWORD_MUST_CHANGE => Outcome::PasswordMustChange,
         ffi::ERR_NTLM_BLOCKED => Outcome::NtlmBlocked,
         ffi::ERR_NO_OR_MISSING_CREDENTIALS => Outcome::NoCredentials,
+        // rdg.c sets it on HTTP 401 after the exchange, rpc_client.c on 401
+        // on an RPC channel (3.34.1).
+        ffi::ERR_ACCESS_DENIED => Outcome::GatewayLogonFailed,
+        // rdg.c passes the gateway's HRESULT on as the last error. The
+        // E_PROXY_* codes are in libfreerdp/core/gateway/tsg.h, lines 78 to
+        // 98 (3.34.1; private, so not read by build.rs). Policy refusals:
+        // RAP, NAP, quarantine, the cookie, the authentication method and
+        // the capabilities. Another E_PROXY code, such as
+        // E_PROXY_TS_CONNECTFAILED (the gateway cannot reach the server), is
+        // a network failure that a later attempt may get past.
+        0x8007_59DA | 0x8007_59DB | 0x8007_59ED | 0x8007_59F8 | 0x8007_59F9 | 0x8007_59E9 => {
+            Outcome::GatewayDenied
+        }
+        c if c & 0xFFFF_FF00 == 0x8007_5900 => Outcome::Network,
         ffi::ERR_TLS_CONNECT_FAILED
         | ffi::ERR_CONNECT_FAILED
         | ffi::ERR_CONNECT_TRANSPORT_FAILED
@@ -189,6 +233,21 @@ mod tests {
         assert!(!from_freerdp(ffi::ERR_CONNECT_TRANSPORT_FAILED).is_refused_login());
         assert!(!from_freerdp(ffi::ERR_TLS_CONNECT_FAILED).is_refused_login());
         assert_eq!(Outcome::ReconnectFailed.exit_code(), 15);
+    }
+
+    #[test]
+    fn gateway_refusals_stop_reconnection() {
+        assert_eq!(
+            from_freerdp(ffi::ERR_ACCESS_DENIED),
+            Outcome::GatewayLogonFailed
+        );
+        assert!(Outcome::GatewayLogonFailed.is_refused_login());
+        // E_PROXY_RAP_ACCESSDENIED, then E_PROXY_TS_CONNECTFAILED
+        assert_eq!(from_freerdp(0x8007_59DA), Outcome::GatewayDenied);
+        assert_eq!(from_freerdp(0x8007_59DD), Outcome::Network);
+        assert!(Outcome::GatewayDenied.stops_reconnection());
+        assert!(!Outcome::Network.stops_reconnection());
+        assert_eq!(Outcome::GatewayDenied.exit_code(), 16);
     }
 
     #[test]

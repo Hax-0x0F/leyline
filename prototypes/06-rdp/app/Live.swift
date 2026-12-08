@@ -69,42 +69,77 @@ enum Live {
         machine = CommandLine.arguments.contains("--machine")
         guard let helperPath = argValue("--helper"), let profile = argValue("--profile"),
               let host = argValue("--host"), let user = argValue("--user")
-        else { fail("usage: --live --helper P --profile P --host H --user U [--port N] [--fingerprint F]") }
+        else { fail("usage: --live --helper P --profile P --host H --user U [--port N] [--fingerprint F] [--gateway G --gateway-transport T [--gateway-fingerprint F] [--gateway-user U]]") }
         let port = UInt16(argValue("--port") ?? "3389") ?? 3389
         let fingerprint = argValue("--fingerprint")
+        // RD Gateway (fourth-slice.md): every socket goes to the gateway.
+        let gateway = argValue("--gateway")
+        let gatewayPort = UInt16(argValue("--gateway-port") ?? "443") ?? 443
+        let transport = argValue("--gateway-transport") ?? "http"
+        let gatewayFingerprint = argValue("--gateway-fingerprint")
+        let gatewayUser = argValue("--gateway-user")
+        if gateway != nil && !["http", "websocket", "rpc"].contains(transport) {
+            fail("--gateway-transport: http, websocket or rpc")
+        }
         // Reconnection as decided on 2026-12-08, unless --no-reconnect.
         let reconnect = fingerprint != nil && !CommandLine.arguments.contains("--no-reconnect")
+            && (gateway == nil || gatewayFingerprint != nil)
+        // The gateway takes the session's password unless it has its own
+        // account; a gateway on first use gets none.
+        let gatewayFirstUse = gateway != nil && gatewayFingerprint == nil
+        let gatewayOwn = gateway != nil && gatewayUser != nil && !gatewayFirstUse
+        let needsPassword = !gatewayFirstUse && (fingerprint != nil || (gateway != nil && gatewayUser == nil))
 
         var password: [UInt8] = []
-        if fingerprint != nil {
+        var gatewayPassword: [UInt8] = []
+        if needsPassword {
             password = readPassword(prompt: "Password for \(user) on \(host): ")
             if password.isEmpty { fail("the password is empty") }
         } else {
             say("First use: no password is asked for and none is sent.")
+        }
+        if gatewayOwn, let g = gateway, let u = gatewayUser {
+            gatewayPassword = readPassword(prompt: "Password for \(u) on the gateway \(g): ")
+            if gatewayPassword.isEmpty { fail("the gateway's password is empty") }
         }
 
         var template = Array("\(NSTemporaryDirectory())leyline-p6-live.XXXXXX".utf8CString)
         guard let dirPtr = mkdtemp(&template) else { fail("mkdtemp") }
         let dir = String(cString: dirPtr)
 
-        say("Connecting to \(host):\(port) from the app (the helper has no network).")
+        let (connectHost, connectPort) = gateway.map { ($0, gatewayPort) } ?? (host, port)
+        say("Connecting to \(connectHost):\(connectPort) from the app (the helper has no network).")
         let sock: Int32
-        do { sock = try tcpConnect(host: host, port: port) } catch { fail("\(error)") }
+        do { sock = try tcpConnect(host: connectHost, port: connectPort) } catch { fail("\(error)") }
         let pipe: SecretPipe
         do { pipe = try SecretPipe(password) } catch { fail("\(error)") }
+        var gatewayPipe: SecretPipe?
+        if gatewayOwn { gatewayPipe = try? SecretPipe(gatewayPassword) }
         let length = password.count
-        // The app holds the password for this session only, to reconnect.
-        let rc = Reconnector(host: host, port: port, password: reconnect ? password : nil)
+        // The app holds the passwords for this session only, to reconnect.
+        let rc = Reconnector(host: connectHost, port: connectPort, password: reconnect ? password : nil,
+                             gatewayPassword: reconnect && gatewayOwn ? gatewayPassword : nil,
+                             perAttempt: gateway == nil || transport == "websocket" ? 1 : 2)
         password.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
+        gatewayPassword.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
 
         var args = ["--host", host, "--port", String(port), "--user", user, "--config-dir", dir,
                     "--sandbox", profile]
         args += fingerprint.map { ["--fingerprint", $0] } ?? ["--first-use"]
+        if let g = gateway {
+            args += ["--gateway", g, "--gateway-port", String(gatewayPort), "--gateway-transport", transport]
+            args += gatewayFingerprint.map { ["--gateway-fingerprint", $0] } ?? ["--gateway-first-use"]
+            if gatewayOwn, let u = gatewayUser { args += ["--gateway-user", u] }
+        }
+        // Link settings (fourth-slice.md, "Link profiles").
+        if let l = argValue("--link") { args += ["--link", l] }
+        if let d = argValue("--color-depth") { args += ["--color-depth", d] }
         // The live checks: see second-slice.md and README.md.
         let checks = Set((argValue("--check") ?? "").split(separator: ",").map(String.init))
         var spawn = Helper.Spawn(executable: helperPath, arguments: args, configDir: dir,
-                                 socketFd: sock, passwordFd: fingerprint == nil ? nil : pipe.readFd,
+                                 socketFd: sock, passwordFd: needsPassword ? pipe.readFd : nil,
                                  stderrPath: "\(dir)/helper.log")
+        spawn.gatewayPasswordFd = gatewayPipe?.readFd
         spawn.fdSocket = true
         spawn.arguments += ["--fd-socket", "5", "--gfx", argValue("--gfx") ?? "auto", "--disp"]
         spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG"]
@@ -142,6 +177,7 @@ enum Live {
         commands(session, bridge: bridge, board: board as? MemoryClipboard, rc: rc)
         close(sock)
         close(pipe.readFd)
+        if let g = gatewayPipe { close(g.readFd) }
 
         var printed = 0
         var lastCount = 0
@@ -168,13 +204,19 @@ enum Live {
             if let e = session.helper.exited {
                 if !machine { for ev in session.helper.snapshot()[printed...] where ev.name != "frame" { describe(ev) } }
                 say("The helper ended: \(e.text).")
-                let unread = fingerprint != nil ? pipe.unread() : 0
-                if fingerprint != nil { say("Password bytes the helper did not read: \(unread) of \(length).") }
+                let unread = needsPassword ? pipe.unread() : 0
+                if needsPassword { say("Password bytes the helper did not read: \(unread) of \(length).") }
+                let gatewayUnread = gatewayPipe?.unread() ?? 0
+                if gatewayPipe != nil { say("Gateway password bytes the helper did not read: \(gatewayUnread).") }
+                gatewayPipe?.closeAll()
                 let ended = session.helper.last("ended")?.json ?? [:]
                 if ended["needs_person"] as? Bool == true {
                     say("Reconnecting stopped: \(ended["message"] ?? ""). Connect again? Start the command again; the password was dropped.")
                 }
                 say("Count the logon attempts on the server for this user and time (Windows: Security log, events 4624 and 4625).")
+                if gateway != nil {
+                    say("And on the gateway: its Security log, and Microsoft-Windows-TerminalServices-Gateway/Operational.")
+                }
                 rc.drop()
                 bridge.removePartials()
                 // The helper's folder goes as soon as the helper has ended.
@@ -182,6 +224,7 @@ enum Live {
                 app("ended", ["exit": e.code.map { Int($0) } as Any, "signal": e.signal.map { Int($0) } as Any,
                               "outcome": ended["outcome"] ?? "", "needs_person": ended["needs_person"] ?? false,
                               "password_unread": unread, "password_length": length,
+                              "gateway_password_unread": gatewayUnread,
                               "folder_left": FileManager.default.fileExists(atPath: dir),
                               "partials": partials(downloads).count,
                               "window": session.onMain { $0.statusText }])
@@ -311,14 +354,18 @@ enum Live {
         case "sandboxed": say("Helper: in its sandbox.")
         case "tcp_connect": say("Helper: FreeRDP took the connection (\(v("t_ms")) ms).")
         case "certificate":
-            say("Server certificate SHA-256: \(v("certificate_sha256"))")
-            say("Server public key SHA-256:  \(v("public_key_sha256"))")
+            let side = v("peer") == "gateway" ? "Gateway" : "Server"
+            say("\(side) certificate SHA-256: \(v("certificate_sha256"))")
+            say("\(side) public key SHA-256:  \(v("public_key_sha256"))")
             switch v("result") {
-            case "first_use": say("Compare one of these with the server itself before you use it as --fingerprint.")
+            case "first_use":
+                let flag = side == "Gateway" ? "--gateway-fingerprint" : "--fingerprint"
+                say("Compare one of these with the \(side.lowercased()) itself before you use it as \(flag).")
             case "matched": say("It matches the expected \(v("by")).")
             default: say("It does NOT match the expected fingerprint \(v("expected")). Nothing was sent.")
             }
-        case "password_read": say("Helper: read the password after the identity matched.")
+        case "password_read": say("Helper: \(v("peer")) password given after the \(v("peer"))'s identity matched.")
+        case "gateway_message": say("Gateway message (consent needed: \(v("consent_mandatory"))): \(v("text"))")
         case "clip_data": say("Clipboard: \(v("format")) from the server, ok \(v("ok")), placed on the Mac's pasteboard.")
         case "clip_file_needed", "socket_needed", "password_needed": break
         case "connected": say("Connected (\(v("t_ms")) ms).")

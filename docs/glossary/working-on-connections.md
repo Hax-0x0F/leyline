@@ -46,6 +46,13 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a route, or the server redirecting a connection to another host.
 - **ADR:** [0012](../adr/0012-shared-views.md#using-a-web-panel-or-console); facts in [RDP clients](../rdp-clients.md#4-claudes-viewing-and-control)
 
+### RD Gateway
+
+- **PL:** undecided. Candidates: *Brama RD*, *RD Gateway*. Until it is decided, the PL interface uses the EN term.
+- **Is:** a Remote Desktop Gateway: a server that carries an RDP session over HTTPS to a server behind it, with its own certificate, login and access policies. Leyline checks its identity separately from the server's.
+- **Is not:** Leyline's [Gateway](outside-leyline.md#gateway), the MCP server for Claude, or a network's default gateway.
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#first-connection); the prototype is in [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation)
+
 ### Space web store
 
 - **PL:** Wspólne dane witryn przestrzeni (decided). It says what is stored, and does not mix with *Logowanie*, the term for a login.

@@ -6,6 +6,11 @@
 //! `--socket-fd` (default 4) a connected TCP socket to the server. The
 //! password never comes through arguments or the environment.
 //!
+//! With `--gateway`, the socket on `--socket-fd` goes to RD Gateway, and the
+//! app opens each further one on request over `--fd-socket`. Without
+//! `--gateway-user`, the gateway gets the session's account and password;
+//! with it, its own password comes on `--gateway-password-fd` (default 7).
+//!
 //! With `--fd-socket`, a UNIX socket from the app carries descriptors: files
 //! for the clipboard and, with `--arc`, a new TCP socket for a
 //! reconnection (`fdpass.rs`) and, after the identity matched again, the
@@ -21,6 +26,10 @@
 //!            [--clipboard] [--drive PATH --drive-token-fd N]
 //!            [--fd-socket N] [--reconnect [--reconnect-attempts 1..5]
 //!            [--reconnect-delay-ms MS]]
+//!            [--gateway HOST [--gateway-port P] --gateway-transport
+//!             http|websocket|rpc (--gateway-fingerprint SHA256 |
+//!             --gateway-first-use) [--gateway-user U --gateway-password-fd N]]
+//!            [--link default|minimum] [--color-depth 32|24|16|15]
 //! rdp-helper --sandbox-selftest --sandbox PROFILE --config-dir DIR
 //!            --home H --other FILE --other-port P [--socket-fd N]
 //! rdp-helper --version
@@ -55,7 +64,9 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
-            | "--disp" | "--hardware-gdi" | "--reconnect" => flags.push(a),
+            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use" => {
+                flags.push(a)
+            }
             k if k.starts_with("--") => {
                 let v = it
                     .next()
@@ -131,9 +142,49 @@ fn main() {
         (false, Some(f)) => Some(identity::parse_expected(&f).unwrap_or_else(|e| usage(&e))),
         _ => usage("give either --fingerprint or --first-use"),
     };
+    let gateway = get("--gateway").map(|host| {
+        let transport = get("--gateway-transport")
+            .and_then(|t| session::GwTransport::parse(&t))
+            .unwrap_or_else(|| usage("--gateway-transport: http, websocket or rpc"));
+        let expected = match (has("--gateway-first-use"), get("--gateway-fingerprint")) {
+            (true, None) => None,
+            (false, Some(f)) => Some(identity::parse_expected(&f).unwrap_or_else(|e| usage(&e))),
+            _ => usage("give either --gateway-fingerprint or --gateway-first-use"),
+        };
+        let (domain, user) = match get("--gateway-user") {
+            None => (None, None),
+            Some(u) => match u.split_once('\\') {
+                Some((d, u)) => (Some(d.to_string()), Some(u.to_string())),
+                None => (None, Some(u)),
+            },
+        };
+        let password_fd = user
+            .is_some()
+            .then(|| fd("--gateway-password-fd", 7))
+            .filter(|_| expected.is_some());
+        session::Gateway {
+            host,
+            port: get("--gateway-port").map_or(443, |s| {
+                s.parse()
+                    .unwrap_or_else(|_| usage("--gateway-port: a number"))
+            }),
+            transport,
+            expected,
+            user,
+            domain,
+            password_fd,
+        }
+    });
+    if gateway.is_some() && get("--fd-socket").is_none() {
+        usage("--gateway needs --fd-socket: the app opens the gateway's connections");
+    }
     // The password is read only once the server's certificate matched, so
-    // first use and a wrong server never even read it.
-    let password_fd = (!first_use).then(|| fd("--password-fd", 3));
+    // first use and a wrong server never even read it. With a gateway and
+    // the same credentials, it is read once the gateway's matched.
+    let same_for_gateway = gateway
+        .as_ref()
+        .is_some_and(|g| g.user.is_none() && g.expected.is_some());
+    let password_fd = (!first_use || same_for_gateway).then(|| fd("--password-fd", 3));
     let (w, h) = get("--size")
         .and_then(|s| {
             let (a, b) = s.split_once('x')?;
@@ -197,6 +248,18 @@ fn main() {
                 .unwrap_or_else(|_| usage("--reconnect-delay-ms: a number"))
         }),
         scale: get("--scale").map_or(100, |s| s.parse().unwrap_or_else(|_| usage("--scale"))),
+        gateway,
+        link: match get("--link").as_deref() {
+            None | Some("default") => "default".into(),
+            Some("minimum") => "minimum".into(),
+            Some(_) => usage("--link: default or minimum"),
+        },
+        color_depth: get("--color-depth").map_or(32, |s| {
+            s.parse()
+                .ok()
+                .filter(|d| [32, 24, 16, 15].contains(d))
+                .unwrap_or_else(|| usage("--color-depth: 32, 24, 16 or 15"))
+        }),
     };
     std::process::exit(session::run(opts, password_fd));
 }

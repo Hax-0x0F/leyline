@@ -52,6 +52,8 @@ final class Helper: @unchecked Sendable {
         var fdSocket = false
         /// The shared folder's Seatbelt extension, given as descriptor 6.
         var driveToken: String?
+        /// RD Gateway's own password, given as descriptor 7.
+        var gatewayPasswordFd: Int32?
         var extraEnv: [String] = []
     }
 
@@ -99,12 +101,13 @@ final class Helper: @unchecked Sendable {
         if let k = s.socketFd { targets.append((k, 4)) }
         if s.fdSocket { targets.append((pair[1], 5)) }
         if tokenFd >= 0 { targets.append((tokenFd, 6)) }
+        if let g = s.gatewayPasswordFd { targets.append((g, 7)) }
         for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, t.0, Int32(200 + i)) }
         for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, Int32(200 + i), t.1) }
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         // Every descriptor that the file actions do not name is closed in
-        // the helper: it gets 0 to 4 and nothing else of the app.
+        // the helper: it gets 0 to 7 at most and nothing else of the app.
         posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
 
         // A small environment of its own: no variable of the app's.

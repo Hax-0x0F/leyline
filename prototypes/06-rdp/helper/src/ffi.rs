@@ -68,6 +68,15 @@ pub type RetryDialog = unsafe extern "C" fn(
 ) -> isize;
 pub type LogonErrorInfo =
     unsafe extern "C" fn(instance: *mut Instance, data: u32, kind: u32) -> c_int;
+/// `PresentGatewayMessage`: a consent or service message from RD Gateway.
+pub type PresentGatewayMessage = unsafe extern "C" fn(
+    instance: *mut Instance,
+    kind: u32,
+    is_display_mandatory: BOOL,
+    is_consent_mandatory: BOOL,
+    length: usize,
+    message: *const u16,
+) -> BOOL;
 pub type PaintCallback = unsafe extern "C" fn(context: *mut Context) -> BOOL;
 /// `SURFACE_FRAME_MARKER` is `{ UINT32 frameAction; UINT32 frameId; }`.
 pub type FrameMarkerCallback =
@@ -145,6 +154,9 @@ unsafe extern "C" {
     /// as after a lost link.
     pub fn freerdp_error_info(instance: *const Instance) -> u32;
     pub fn freerdp_settings_get_bool(settings: *const Settings, id: u32) -> BOOL;
+    /// Sets GatewayUsageMethod and, for TSC_PROXY_MODE_DIRECT, GatewayEnabled
+    /// on and GatewayBypassLocal off (libfreerdp/common/settings.c, 3.34.1).
+    pub fn freerdp_set_gateway_usage_method(settings: *mut Settings, method: u32) -> BOOL;
 
     pub fn freerdp_channels_client_load_ex(
         channels: *mut c_void,
@@ -188,6 +200,9 @@ unsafe extern "C" {
         kind: *const c_char,
         flags: DWORD,
     ) -> *const c_void;
+    /// Sets ConnectionType and the performance flags that FreeRDP derives
+    /// from it (client/common/cmdline.c, 3.34.1).
+    pub fn freerdp_set_connection_type(settings: *mut Settings, kind: u32) -> BOOL;
     pub fn freerdp_client_add_dynamic_channel(
         settings: *mut Settings,
         count: usize,

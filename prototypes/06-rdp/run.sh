@@ -115,6 +115,21 @@ printf '%s\n' "$password" >"$run/password"
 # winpr-hash takes the synthetic password as an argument; it lives for
 # this run only.
 winpr-hash -u alice -p "$password" -f sam >"$run/SAM"
+# A synthetic RD Gateway (server/stub-gateway.py): its own identity, and an
+# account of its own (bob) for the tests with separate gateway credentials.
+# alice has the same password there as on the server.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=gateway.example.com \
+  -keyout "$run/gw-key.pem" -out "$run/gw-cert.pem" 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=gateway.example.com \
+  -keyout "$run/gw-key-other.pem" -out "$run/gw-cert-other.pem" 2>/dev/null
+gw_sha="$(openssl x509 -in "$run/gw-cert.pem" -outform der | shasum -a 256 | cut -d ' ' -f 1)"
+gw_password="$(openssl rand -hex 8)-brama-ąę"
+printf '%s\n' "$gw_password" >"$run/gw-password"
+{
+  winpr-hash -u alice -p "$password" -f sam
+  winpr-hash -u bob -p "$gw_password" -f sam
+} >"$run/SAM-gateway"
+unset gw_password
 # The reconnection tests: the account's password changed on the server, and
 # another server identity.
 winpr-hash -u alice -p "$(openssl rand -hex 8)-changed" -f sam >"$run/SAM-other"
@@ -137,7 +152,16 @@ cat >"$run/lab.json" <<JSON
   "key_sha256": "$key_sha",
   "sam_other": "$run/SAM-other",
   "cert_other": "$run/cert-other.pem",
-  "key_other": "$run/key-other.pem"
+  "key_other": "$run/key-other.pem",
+  "gateway_stub": "$(pwd)/server/stub-gateway.py",
+  "gateway_cert": "$run/gw-cert.pem",
+  "gateway_key": "$run/gw-key.pem",
+  "gateway_cert_sha256": "$gw_sha",
+  "gateway_cert_other": "$run/gw-cert-other.pem",
+  "gateway_key_other": "$run/gw-key-other.pem",
+  "gateway_sam": "$run/SAM-gateway",
+  "gateway_user": "bob",
+  "gateway_password_file": "$run/gw-password"
 }
 JSON
 

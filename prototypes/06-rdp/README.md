@@ -40,11 +40,12 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
                                          fd 4  the connected TCP socket
                                          fd 5  a UNIX socket for descriptors
                                          fd 6  the shared folder's extension
+                                         fd 7  RD Gateway's own password
   registered Mach port            <-     two IOSurfaces, once per size
   layer.contents = surface N      <-     "frame" event naming N
 ```
 
-- The helper has no network. Seatbelt can only name `localhost` or `*` as a remote host, so it cannot limit a process to one server. The app connects instead, and the helper's profile denies all network access. FreeRDP gets the socket through its `TCPConnect` transport callback.
+- The helper has no network. Seatbelt can only name `localhost` or `*` as a remote host, so it cannot limit a process to one server. The app connects instead, and the helper's profile denies all network access. FreeRDP gets the socket through its `TCPConnect` transport callback. With RD Gateway, every socket goes to the gateway, and the app opens each one ([fourth-slice.md](fourth-slice.md#rd-gateway)).
 - The helper makes one connection and one login attempt. Its `TCPConnect` hands over the socket once and refuses every later call. `AuthenticateEx` and `RetryDialog` always refuse. FreeRDP's auto-reconnect is off. In test L6, FreeRDP's own `freerdp_connect` asked for a second connection after a transport error, and this refusal stopped it.
 - Reconnection (`--reconnect`) follows the rule of 2026-12-08: up to 5 attempts, each with a new socket from the app, and the password that the app holds only after the identity matched again. See [third-slice.md](third-slice.md#reconnection).
 - The server's identity: with `ExternalCertificateManagement`, FreeRDP passes every certificate to `VerifyX509Certificate`, also one that a CA would accept. The helper accepts only the expected SHA-256 of the certificate or of its public key (SubjectPublicKeyInfo), for this session. First use prints both and ends.
@@ -98,6 +99,7 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Frames (F1) | frames read while the window is visible, covered, hidden and minimised |
 | Reconnect (A1 to A6) | a dropped link twice, the server unreachable for three attempts, five failures, a refused login, a changed identity and an app without the password; logins counted at the server |
 | End (E1) | the app ends the session: the helper exits, nothing is left in its folder, the password is dropped |
+| Gateway (W1 to W12) | RD Gateway through a synthetic gateway: see [fourth-slice.md](fourth-slice.md#the-synthetic-gateway) |
 | Crash (C3, C4) | abort during a file copy and during H.264 decoding |
 
 The server (`server/synth-server.c`) uses `libfreerdp-server3`. It listens
@@ -124,13 +126,12 @@ errors (FreeRDP's server only refuses), so the mapping to the helper's
 outcomes is a unit test. A real Windows server, codecs other than
 uncompressed bits, and the network between two machines.
 
-## The second and third slices
+## The later slices
 
-The redirection switch, the findings of the second slice and its live
-checks are in [second-slice.md](second-slice.md). Reconnection, ending a
-session, the removed drive, `FREERDP_PREFIX` and the unattended live run
-are in [third-slice.md](third-slice.md).
-The RD Gateway lab for slice 6d is in [lab/](lab/README.md).
+The redirection switch and its live checks: [second-slice.md](second-slice.md).
+Reconnection, ending a session, the removed drive, `FREERDP_PREFIX` and the
+unattended live run: [third-slice.md](third-slice.md). RD Gateway (W) and
+its lab ([lab/](lab/README.md)): [fourth-slice.md](fourth-slice.md).
 
 ## The live run
 
@@ -178,8 +179,7 @@ else.
 
 ## What is left
 
-The live checks above, against Windows. In code: RD Gateway, the link
-profiles with `netem`, Kerberos, the Linux shells, a packaged helper whose
+The live checks above, against Windows. In code: Kerberos, the Linux shells, a packaged helper whose
 sandbox does not depend on `/opt/homebrew`, and a decision on the
 deprecated `sandbox_init` and the undocumented extension API. Which H.264 decoder VideoToolbox picks, and
 why it needs trustd, are open.
@@ -192,7 +192,8 @@ why it needs trustd, are open.
 | `server/channels.c` | the server's channels and encoders |
 | `report.py` | writes results.md; standard library only |
 | `server/synth-server.c` | the synthetic NLA server |
+| `server/stub-gateway.py` | a synthetic RD Gateway (HTTP transport); standard library only |
 | `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP, input, ARC), `channels.rs` (channels, drive, switch), `clip.rs`, `fdpass.rs`, `b64.rs`, `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
-| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Reconnect.swift` (sockets and the password for reconnection), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift`, `Tests2.swift`, `Tests3.swift`, `Live.swift` |
+| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Reconnect.swift` (sockets and the password for reconnection), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift` to `Tests4.swift`, `Live.swift` |
 | `live_all.py` | the unattended live run; standard library only |
 | `results.md` | the last run, written by `run.sh --update` |

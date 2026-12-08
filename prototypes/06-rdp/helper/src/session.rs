@@ -7,6 +7,22 @@
 //!   call. FreeRDP's own retries (auto-reconnect, and the reconnect inside
 //!   `freerdp_connect` after a transport error) therefore cannot reach the
 //!   server again with the password.
+//! - **RD Gateway** (`--gateway`): FreeRDP opens the gateway's connections
+//!   through the same `TCPConnect` (`utils_tls_connect` with a layer, then
+//!   `transport_connect_layer`, `freerdp_tcp_connect_layer` and
+//!   `freerdp_tcp_connect`; libfreerdp/core/utils.c and tcp.c, 3.34.1).
+//!   The transport is chosen explicitly and fixes how many sockets one
+//!   connection may have: WebSocket 1, HTTP 2 (`RDG_OUT_DATA` and
+//!   `RDG_IN_DATA`), RPC over HTTP 2 (the IN and OUT channels). The first
+//!   comes from the app at the start; the helper asks the app for each
+//!   further one. One more is refused, so a fallback to another transport
+//!   or a retry with the password never reaches the gateway. The gateway's
+//!   certificate is checked against its own confirmed identity
+//!   (`VERIFY_CERT_FLAG_GATEWAY`), separately from the server's. Its
+//!   password is read only after that matched; the server's only after the
+//!   server's matched. With the same credentials for both, the one password
+//!   is read when the gateway matched and given to the server's login only
+//!   after the server matched.
 //! - **No prompt.** `AuthenticateEx` and `RetryDialog` always refuse.
 //! - **The server's identity.** `VerifyX509Certificate` is called for every
 //!   certificate (`ExternalCertificateManagement`), also one that a CA would
@@ -67,6 +83,67 @@ pub struct Options {
     pub reconnect_delay_ms: u32,
     pub fd_sock: Option<c_int>,
     pub scale: u32,
+    pub gateway: Option<Gateway>,
+    /// `minimum`: the link profile of docs/prototypes/6-to-11.md (every
+    /// performance flag off, `modem`); `default` keeps FreeRDP's.
+    pub link: String,
+    pub color_depth: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GwTransport {
+    Http,
+    Websocket,
+    Rpc,
+}
+
+impl GwTransport {
+    pub fn parse(s: &str) -> Option<GwTransport> {
+        match s {
+            "http" => Some(GwTransport::Http),
+            "websocket" => Some(GwTransport::Websocket),
+            "rpc" => Some(GwTransport::Rpc),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            GwTransport::Http => "http",
+            GwTransport::Websocket => "websocket",
+            GwTransport::Rpc => "rpc",
+        }
+    }
+    /// TCP connections in one connection attempt (rdg.c `rdg_connect`,
+    /// rpc.c `rpc_connect`, 3.34.1). RPC's OUT channel recycling would open
+    /// a third during the session; it is refused.
+    fn sockets(self) -> u32 {
+        match self {
+            GwTransport::Websocket => 1,
+            GwTransport::Http | GwTransport::Rpc => 2,
+        }
+    }
+}
+
+pub struct Gateway {
+    pub host: String,
+    pub port: u16,
+    pub transport: GwTransport,
+    /// None: first use of the gateway.
+    pub expected: Option<[u8; 32]>,
+    /// The gateway's own account; None: the session's.
+    pub user: Option<String>,
+    pub domain: Option<String>,
+    /// The gateway's own password; None: the session's.
+    pub password_fd: Option<c_int>,
+}
+
+struct GwState {
+    expected: Option<[u8; 32]>,
+    cert: Cert,
+    password_fd: Option<c_int>,
+    /// The gateway has its own account: the session's password never goes
+    /// to it.
+    separate: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,13 +177,19 @@ struct State {
     gdi_frame_marker: Option<ffi::FrameMarkerCallback>,
     frames: u64,
     fd_sock: Option<c_int>,
-    reconnect: bool,
     /// Set while the helper itself calls freerdp_reconnect.
     reconnecting: bool,
-    reconnect_tcp_used: bool,
     /// The app refused the password in this attempt (it holds none).
     app_declined: bool,
     tag: u32,
+    /// TCP connections that FreeRDP may still get in this attempt.
+    sockets_left: u32,
+    sockets_per_attempt: u32,
+    sockets_from_app: u32,
+    gw: Option<GwState>,
+    /// The session's password, read when the gateway matched (same
+    /// credentials), until the server's identity matched too.
+    held: Option<Secret>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -154,72 +237,101 @@ unsafe extern "C" fn tcp_connect(
     port: c_int,
     _timeout: DWORD,
 ) -> c_int {
-    let host = cstr(hostname);
-    // A reconnection that the helper started: the app opens the socket.
-    let ask = with_state(|s| {
-        if s.tcp_used && s.reconnecting && !s.reconnect_tcp_used && s.reconnect {
-            s.reconnect_tcp_used = true;
-            s.tag += 1;
-            s.fd_sock.map(|f| (f, s.tag))
-        } else {
-            None
-        }
-    });
-    if let Some((sock, tag)) = ask {
-        emit(
-            "socket_needed",
-            &[
-                ("tag", jnum(tag)),
-                ("host", jstr(&host)),
-                ("port", jnum(port)),
-            ],
-        );
-        return match crate::fdpass::recv(sock, tag, 15_000) {
-            Ok(fd) => {
-                with_state(|s| {
-                    emit(
-                        "tcp_connect",
-                        &[
-                            ("host", jstr(&host)),
-                            ("port", jnum(port)),
-                            ("reconnect", "true".into()),
-                            ("t_ms", ms(s.start)),
-                        ],
-                    )
-                });
-                fd
-            }
-            Err(e) => {
-                emit("error", &[("what", jstr(&e))]);
-                -1
-            }
-        };
+    enum Sock {
+        Given(c_int),
+        Ask(c_int, u32),
+        Refuse,
     }
-    with_state(|s| {
-        if s.tcp_used {
-            s.second_tcp_refused = true;
-            emit(
-                "second_connection_refused",
-                &[
-                    ("host", jstr(&host)),
-                    ("port", jnum(port)),
-                    ("t_ms", ms(s.start)),
-                ],
-            );
-            -1
-        } else {
+    let host = cstr(hostname);
+    let (what, peer, reconnecting) = with_state(|s| {
+        let peer = if s.gw.is_some() { "gateway" } else { "server" };
+        let what = if s.sockets_left == 0 {
+            Sock::Refuse
+        } else if !s.tcp_used && !s.reconnecting {
+            // The socket that the app opened before it started the helper.
             s.tcp_used = true;
+            s.sockets_left -= 1;
+            Sock::Given(s.socket_fd)
+        } else if let Some(f) = s.fd_sock {
+            // A gateway's further connection, or one for a reconnection:
+            // the app opens it.
+            s.sockets_left -= 1;
+            s.tag += 1;
+            Sock::Ask(f, s.tag)
+        } else {
+            Sock::Refuse
+        };
+        if matches!(what, Sock::Refuse) {
+            s.second_tcp_refused = true;
+        }
+        (what, peer, s.reconnecting)
+    });
+    match what {
+        Sock::Refuse => {
+            with_state(|s| {
+                emit(
+                    "second_connection_refused",
+                    &[
+                        ("host", jstr(&host)),
+                        ("port", jnum(port)),
+                        ("peer", jstr(peer)),
+                        ("t_ms", ms(s.start)),
+                    ],
+                )
+            });
+            -1
+        }
+        Sock::Given(fd) => {
+            with_state(|s| {
+                emit(
+                    "tcp_connect",
+                    &[
+                        ("host", jstr(&host)),
+                        ("port", jnum(port)),
+                        ("peer", jstr(peer)),
+                        ("t_ms", ms(s.start)),
+                    ],
+                )
+            });
+            fd
+        }
+        Sock::Ask(sock, tag) => {
             emit(
-                "tcp_connect",
+                "socket_needed",
                 &[
+                    ("tag", jnum(tag)),
                     ("host", jstr(&host)),
                     ("port", jnum(port)),
-                    ("t_ms", ms(s.start)),
+                    ("peer", jstr(peer)),
                 ],
             );
-            s.socket_fd
+            match crate::fdpass::recv(sock, tag, 15_000) {
+                Ok(fd) => {
+                    with_state(|s| {
+                        s.sockets_from_app += 1;
+                        emit(
+                            "tcp_connect",
+                            &[
+                                ("host", jstr(&host)),
+                                ("port", jnum(port)),
+                                ("peer", jstr(peer)),
+                                (
+                                    "reconnect",
+                                    (if reconnecting { "true" } else { "false" }).into(),
+                                ),
+                                ("t_ms", ms(s.start)),
+                            ],
+                        )
+                    });
+                    fd
+                }
+                Err(e) => {
+                    emit("error", &[("what", jstr(&e))]);
+                    -1
+                }
+            }
         }
-    })
+    }
 }
 
 unsafe extern "C" fn verify_x509(
@@ -255,13 +367,21 @@ unsafe extern "C" fn verify_x509(
         }
     });
     let host = cstr(hostname);
+    let gateway = flags & ffi::VERIFY_CERT_FLAG_GATEWAY != 0;
+    if gateway {
+        return verify_gateway(fingerprints, &host, port, flags);
+    }
     with_state(|s| {
         let Some(f) = fingerprints else {
             s.cert = Cert::Mismatch;
-            emit("certificate", &[("result", jstr("unreadable"))]);
+            emit(
+                "certificate",
+                &[("peer", jstr("server")), ("result", jstr("unreadable"))],
+            );
             return 0;
         };
         let common = [
+            ("peer", jstr("server")),
             ("host", jstr(&host)),
             ("port", jnum(port)),
             ("flags", jnum(flags)),
@@ -281,11 +401,6 @@ unsafe extern "C" fn verify_x509(
             Some(want) => match f.matches(&want) {
                 Some(which) => {
                     s.cert = Cert::Matched;
-                    if let Err(e) = take_password(s) {
-                        s.password_error = Some(e.clone());
-                        emit("error", &[("what", jstr(&e))]);
-                        return 0;
-                    }
                     emit(
                         "certificate",
                         &[
@@ -294,6 +409,11 @@ unsafe extern "C" fn verify_x509(
                         ]
                         .concat(),
                     );
+                    if let Err(e) = take_password(s) {
+                        s.password_error = Some(e.clone());
+                        emit("error", &[("what", jstr(&e))]);
+                        return 0;
+                    }
                     2 // accept for this session only; nothing is stored
                 }
                 None => {
@@ -316,9 +436,147 @@ unsafe extern "C" fn verify_x509(
     })
 }
 
+/// The gateway's certificate (`VERIFY_CERT_FLAG_GATEWAY`), against the
+/// gateway's own confirmed identity. Each of its connections is checked.
+fn verify_gateway(f: Option<Fingerprints>, host: &str, port: u16, flags: DWORD) -> c_int {
+    with_state(|s| {
+        let expected = match s.gw.as_ref() {
+            Some(g) => g.expected,
+            None => {
+                emit(
+                    "certificate",
+                    &[("peer", jstr("gateway")), ("result", jstr("unexpected"))],
+                );
+                return 0;
+            }
+        };
+        let set = |s: &mut State, c: Cert| {
+            if let Some(g) = s.gw.as_mut() {
+                g.cert = c;
+            }
+        };
+        let Some(f) = f else {
+            set(s, Cert::Mismatch);
+            emit(
+                "certificate",
+                &[("peer", jstr("gateway")), ("result", jstr("unreadable"))],
+            );
+            return 0;
+        };
+        let common = [
+            ("peer", jstr("gateway")),
+            ("host", jstr(host)),
+            ("port", jnum(port)),
+            ("flags", jnum(flags)),
+            ("certificate_sha256", jstr(&identity::hex(&f.certificate))),
+            ("public_key_sha256", jstr(&identity::hex(&f.public_key))),
+            ("t_ms", ms(s.start)),
+        ];
+        match expected {
+            None => {
+                set(s, Cert::FirstUse);
+                emit(
+                    "certificate",
+                    &[&common[..], &[("result", jstr("first_use"))]].concat(),
+                );
+                0
+            }
+            Some(want) => match f.matches(&want) {
+                Some(which) => {
+                    set(s, Cert::Matched);
+                    emit(
+                        "certificate",
+                        &[
+                            &common[..],
+                            &[("result", jstr("matched")), ("by", jstr(which))],
+                        ]
+                        .concat(),
+                    );
+                    if let Err(e) = take_gateway_password(s) {
+                        s.password_error = Some(e.clone());
+                        emit("error", &[("what", jstr(&e))]);
+                        return 0;
+                    }
+                    2
+                }
+                None => {
+                    set(s, Cert::Mismatch);
+                    emit(
+                        "certificate",
+                        &[
+                            &common[..],
+                            &[
+                                ("result", jstr("mismatch")),
+                                ("expected", jstr(&identity::hex(&want))),
+                            ],
+                        ]
+                        .concat(),
+                    );
+                    0
+                }
+            },
+        }
+    })
+}
+
+/// After the gateway's identity matched: its own password, or the session's
+/// (same credentials), which is then held for the server. Read once; later
+/// connections of the same attempt find it in FreeRDP's settings.
+fn take_gateway_password(s: &mut State) -> Result<(), String> {
+    let (own, separate) = match s.gw.as_mut() {
+        Some(g) => (g.password_fd.take(), g.separate),
+        None => return Ok(()),
+    };
+    let (pw, same) = match own {
+        Some(fd) => (Secret::read_fd(fd)?, false),
+        // Read already, by an earlier connection of this attempt.
+        None if separate => return Ok(()),
+        None => match s.password_fd.take() {
+            Some(fd) => {
+                s.password_taken = true;
+                (Secret::read_fd(fd)?, true)
+            }
+            None => return Ok(()),
+        },
+    };
+    if pw.is_empty() {
+        return Err("empty password".into());
+    }
+    let cs = pw.to_cstring();
+    let r = Settings(s.settings as *mut c_void).string(ffi::KEY_GATEWAY_PASSWORD, Some(&cs));
+    secret::wipe_cstring(cs);
+    emit(
+        "password_read",
+        &[
+            ("peer", jstr("gateway")),
+            ("same_as_server", (if same { "true" } else { "false" }).into()),
+            ("t_ms", ms(s.start)),
+        ],
+    );
+    if same {
+        s.held = Some(pw);
+    }
+    r
+}
+
 /// Reads the password from its descriptor (once) and gives it to FreeRDP,
-/// which copies it. The helper's own copies are zeroed here.
+/// which copies it. The helper's own copies are zeroed here. With the same
+/// credentials as the gateway, it was read when the gateway matched.
 fn take_password(s: &mut State) -> Result<(), String> {
+    if let Some(pw) = s.held.take() {
+        let cs = pw.to_cstring();
+        let r = Settings(s.settings as *mut c_void).string(ffi::KEY_PASSWORD, Some(&cs));
+        secret::wipe_cstring(cs);
+        emit(
+            "password_read",
+            &[
+                ("peer", jstr("server")),
+                ("held_since_gateway", "true".into()),
+                ("t_ms", ms(s.start)),
+            ],
+        );
+        return r;
+    }
     let Some(fd) = s.password_fd.take() else {
         return Ok(());
     };
@@ -331,7 +589,10 @@ fn take_password(s: &mut State) -> Result<(), String> {
     let r = Settings(s.settings as *mut c_void).string(ffi::KEY_PASSWORD, Some(&cs));
     secret::wipe_cstring(cs);
     drop(pw);
-    emit("password_read", &[("t_ms", ms(s.start))]);
+    emit(
+        "password_read",
+        &[("peer", jstr("server")), ("t_ms", ms(s.start))],
+    );
     r
 }
 
@@ -380,11 +641,20 @@ unsafe extern "C" fn authenticate_ex(
     reason: c_int,
 ) -> BOOL {
     // Only during the helper's own reconnection, and only after the
-    // server's certificate matched the confirmed identity in this attempt
-    // (TLS comes before CredSSP). The app sends a new pipe with the
-    // password that it holds for this session, or refuses.
+    // certificate of the side that asks matched its confirmed identity in
+    // this attempt (TLS comes before the login). The gateway asks with
+    // GW_AUTH_*, the server with AUTH_NLA. The app sends a new pipe with
+    // the password that it holds for that side, or refuses.
+    let r = reason as u32;
+    let gateway = r == ffi::GW_AUTH_HTTP || r == ffi::GW_AUTH_RDG || r == ffi::GW_AUTH_RPC;
+    let peer = if gateway { "gateway" } else { "server" };
     let ask = with_state(|s| {
-        if s.reconnecting && s.cert == Cert::Matched {
+        let matched = if gateway {
+            s.gw.as_ref().is_some_and(|g| g.cert == Cert::Matched)
+        } else {
+            s.cert == Cert::Matched
+        };
+        if s.reconnecting && matched {
             s.tag += 1;
             s.fd_sock.map(|f| (f, s.tag))
         } else {
@@ -394,7 +664,11 @@ unsafe extern "C" fn authenticate_ex(
     if let Some((sock, tag)) = ask {
         emit(
             "password_needed",
-            &[("tag", jnum(tag)), ("reason", jnum(reason))],
+            &[
+                ("tag", jnum(tag)),
+                ("reason", jnum(reason)),
+                ("peer", jstr(peer)),
+            ],
         );
         if let Ok(fd) = crate::fdpass::recv(sock, tag, 15_000)
             && let Ok(pw) = Secret::read_fd(fd)
@@ -404,13 +678,57 @@ unsafe extern "C" fn authenticate_ex(
             // SAFETY: FreeRDP frees the returned string with free().
             unsafe { *p = strdup(cs.as_ptr()) };
             secret::wipe_cstring(cs);
-            emit("password_read", &[("again", "true".into())]);
+            emit(
+                "password_read",
+                &[("again", "true".into()), ("peer", jstr(peer))],
+            );
             return 1;
         }
         with_state(|s| s.app_declined = true);
     }
-    emit("prompt_refused", &[("reason", jnum(reason))]);
+    emit(
+        "prompt_refused",
+        &[("reason", jnum(reason)), ("peer", jstr(peer))],
+    );
     0
+}
+
+/// A gateway's consent or service message. A message that needs consent is
+/// refused: the person would have to accept it, and this slice has no
+/// dialog for it. A message only to show is passed to the app.
+unsafe extern "C" fn present_gateway_message(
+    _instance: *mut c_void,
+    kind: u32,
+    display_mandatory: BOOL,
+    consent_mandatory: BOOL,
+    length: usize,
+    message: *const u16,
+) -> BOOL {
+    let text = if message.is_null() {
+        String::new()
+    } else {
+        // SAFETY: FreeRDP passes `length` bytes of UTF-16.
+        let units = unsafe { std::slice::from_raw_parts(message, length / 2) };
+        String::from_utf16_lossy(units)
+            .trim_end_matches('\0')
+            .to_string()
+    };
+    emit(
+        "gateway_message",
+        &[
+            ("type", jnum(kind)),
+            (
+                "display_mandatory",
+                (if display_mandatory != 0 { "true" } else { "false" }).into(),
+            ),
+            (
+                "consent_mandatory",
+                (if consent_mandatory != 0 { "true" } else { "false" }).into(),
+            ),
+            ("text", jstr(&text)),
+        ],
+    );
+    (consent_mandatory == 0) as BOOL
 }
 
 unsafe extern "C" {
@@ -560,7 +878,30 @@ unsafe extern "C" fn post_connect(instance: *mut c_void) -> BOOL {
             return 0;
         }
     }
-    with_state(|s| emit("connected", &[("t_ms", ms(s.start))]));
+    // What the server was told at connect: these change only with a new
+    // connection (the Client Info and core data PDUs, the GFX caps).
+    // SAFETY: a live context.
+    let (perf, kind, depth) = unsafe {
+        let context = ffi::read_ptr(instance, ffi::OFF_INSTANCE_CONTEXT);
+        let st = ffi::read_ptr(context, ffi::OFF_CONTEXT_SETTINGS);
+        (
+            ffi::freerdp_settings_get_uint32(st, ffi::KEY_PERFORMANCE_FLAGS),
+            ffi::freerdp_settings_get_uint32(st, ffi::KEY_CONNECTION_TYPE),
+            ffi::freerdp_settings_get_uint32(st, ffi::KEY_COLOR_DEPTH),
+        )
+    };
+    with_state(|s| {
+        emit(
+            "connected",
+            &[
+                ("t_ms", ms(s.start)),
+                ("performance_flags", jnum(perf)),
+                ("connection_type", jnum(kind)),
+                ("color_depth", jnum(depth)),
+                ("sockets_from_app", jnum(s.sockets_from_app)),
+            ],
+        )
+    });
     1
 }
 
@@ -752,9 +1093,40 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
     st.bool(ffi::KEY_SYNCHRONOUS_DYNAMIC_CHANNELS, true)?;
     // UDP would need its own socket, which the helper cannot open.
     st.bool(ffi::KEY_SUPPORT_MULTITRANSPORT, false)?;
-    st.u32(ffi::KEY_COLOR_DEPTH, 32)?;
+    st.u32(ffi::KEY_COLOR_DEPTH, o.color_depth)?;
     st.u32(ffi::KEY_DESKTOP_WIDTH, o.width)?;
     st.u32(ffi::KEY_DESKTOP_HEIGHT, o.height)?;
+    if let Some(g) = &o.gateway {
+        configure_gateway(st, o, g)?;
+    }
+    if o.link == "minimum" {
+        // The minimum profile: `modem`, every performance flag off, the
+        // small GFX cache. freerdp_set_connection_type sets the flags that
+        // FreeRDP derives from the type; the rest are set here.
+        // SAFETY: live settings.
+        if unsafe { ffi::freerdp_set_connection_type(st.0, ffi::CONNECTION_TYPE_MODEM) } == 0 {
+            return Err("freerdp_set_connection_type failed".into());
+        }
+        // The cursor's shadow and blinking never reach the server in
+        // 3.34.1: info.c (line 616) rebuilds PerformanceFlags with
+        // freerdp_performance_flags_make (common/settings.c, lines 1094 to
+        // 1120), which reads only the other six settings.
+        for key in [
+            ffi::KEY_DISABLE_WALLPAPER,
+            ffi::KEY_DISABLE_FULL_WINDOW_DRAG,
+            ffi::KEY_DISABLE_MENU_ANIMS,
+            ffi::KEY_DISABLE_THEMES,
+            ffi::KEY_DISABLE_CURSOR_SHADOW,
+            ffi::KEY_DISABLE_CURSOR_BLINKING,
+        ] {
+            st.bool(key, true)?;
+        }
+        st.bool(ffi::KEY_ALLOW_FONT_SMOOTHING, false)?;
+        st.bool(ffi::KEY_ALLOW_DESKTOP_COMPOSITION, false)?;
+        st.bool(ffi::KEY_GFX_SMALL_CACHE, true)?;
+    }
+    // Never a cache file: the helper's folder is temporary anyway.
+    st.bool(ffi::KEY_BITMAP_CACHE_PERSIST_ENABLED, false)?;
     st.bool(ffi::KEY_SURFACE_COMMANDS_ENABLED, true)?;
     st.bool(ffi::KEY_SURFACE_FRAME_MARKER_ENABLED, true)?;
     st.bool(ffi::KEY_FRAME_MARKER_COMMAND_ENABLED, true)?;
@@ -775,6 +1147,46 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
         ffi::KEY_MULTI_TOUCH_INPUT,
     ] {
         st.bool(key, false)?;
+    }
+    Ok(())
+}
+
+/// RD Gateway, with the transport that the app chose and no other.
+fn configure_gateway(st: &Settings, o: &Options, g: &Gateway) -> Result<(), String> {
+    // Direct: GatewayEnabled on, GatewayBypassLocal off. With bypass on,
+    // nego.c would connect to a "local" server without the gateway.
+    // SAFETY: live settings.
+    if unsafe { ffi::freerdp_set_gateway_usage_method(st.0, ffi::TSC_PROXY_MODE_DIRECT) } == 0 {
+        return Err("freerdp_set_gateway_usage_method failed".into());
+    }
+    st.bool(ffi::KEY_GATEWAY_ENABLED, true)?;
+    st.bool(ffi::KEY_GATEWAY_BYPASS_LOCAL, false)?;
+    st.string(ffi::KEY_GATEWAY_HOSTNAME, Some(&c(&g.host)?))?;
+    st.u32(ffi::KEY_GATEWAY_PORT, g.port.into())?;
+    let (http, ws, rpc) = match g.transport {
+        GwTransport::Http => (true, false, false),
+        GwTransport::Websocket => (true, true, false),
+        GwTransport::Rpc => (false, false, true),
+    };
+    st.bool(ffi::KEY_GATEWAY_HTTP_TRANSPORT, http)?;
+    st.bool(ffi::KEY_GATEWAY_HTTP_USE_WEBSOCKETS, ws)?;
+    st.bool(ffi::KEY_GATEWAY_RPC_TRANSPORT, rpc)?;
+    // UDP (port 3391) would need a socket that the helper cannot open, and
+    // FreeRDP 3.34.1 does not use it for RD Gateway (rdg.c logs the UDP
+    // port as "TODO").
+    st.bool(ffi::KEY_GATEWAY_UDP_TRANSPORT, false)?;
+    st.bool(ffi::KEY_GATEWAY_ARM_TRANSPORT, false)?;
+    st.bool(ffi::KEY_GATEWAY_HTTP_EXT_AUTH_SSPI_NTLM, false)?;
+    // FreeRDP's copy between the two (utils_sync_credentials) stays off:
+    // the helper gives each password itself, after each identity matched.
+    st.bool(ffi::KEY_GATEWAY_USE_SAME_CREDENTIALS, false)?;
+    let (user, domain) = match &g.user {
+        Some(u) => (u.as_str(), g.domain.as_deref()),
+        None => (o.user.as_str(), o.domain.as_deref()),
+    };
+    st.string(ffi::KEY_GATEWAY_USERNAME, Some(&c(user)?))?;
+    if let Some(d) = domain {
+        st.string(ffi::KEY_GATEWAY_DOMAIN, Some(&c(d)?))?;
     }
     Ok(())
 }
@@ -1066,11 +1478,19 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         gdi_frame_marker: None,
         frames: 0,
         fd_sock: o.fd_sock,
-        reconnect: o.reconnect,
         reconnecting: false,
-        reconnect_tcp_used: false,
         app_declined: false,
         tag: 0x5243_0000,
+        sockets_left: o.gateway.as_ref().map_or(1, |g| g.transport.sockets()),
+        sockets_per_attempt: o.gateway.as_ref().map_or(1, |g| g.transport.sockets()),
+        sockets_from_app: 0,
+        gw: o.gateway.as_ref().map(|g| GwState {
+            expected: g.expected,
+            cert: Cert::NotSeen,
+            password_fd: g.password_fd,
+            separate: g.user.is_some(),
+        }),
+        held: None,
     });
     channels::set_plan(o.plan.clone());
     if let Err(e) = channels::consume_extension() {
@@ -1099,6 +1519,11 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
                     })
                     .into(),
                 ),
+                (
+                    "gateway",
+                    jstr(o.gateway.as_ref().map_or("none", |g| g.transport.name())),
+                ),
+                ("link", jstr(&o.link)),
             ],
         )
     });
@@ -1111,7 +1536,11 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
             emit("error", &[("what", jstr("freerdp_new failed"))]);
             return 14;
         }
-        let cb: [(u32, *const c_void); 9] = [
+        let cb: [(u32, *const c_void); 10] = [
+            (
+                ffi::OFF_INSTANCE_PRESENT_GATEWAY_MESSAGE,
+                present_gateway_message as *const c_void,
+            ),
             (
                 ffi::OFF_INSTANCE_LOAD_CHANNELS,
                 channels::load_channels as *const c_void,
@@ -1180,10 +1609,14 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         let connected = ffi::freerdp_connect(instance) != 0;
         // FreeRDP frees its copy with winpr_zfree when the setting changes.
         let _ = st.string(ffi::KEY_PASSWORD, None);
+        let _ = st.string(ffi::KEY_GATEWAY_PASSWORD, None);
         let code = ffi::freerdp_get_last_error(context);
-        let (cert, refused, pw_err, taken) = with_state(|s| {
+        let (cert, gw_cert, refused, pw_err, taken) = with_state(|s| {
+            // A password held for a server that was never reached.
+            s.held = None;
             (
                 s.cert,
+                s.gw.as_ref().map(|g| g.cert),
                 s.second_tcp_refused,
                 s.password_error.clone(),
                 s.password_taken,
@@ -1191,44 +1624,16 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         });
 
         if !connected {
-            let outcome = match cert {
-                Cert::FirstUse => Outcome::FirstUse,
-                Cert::Mismatch => Outcome::IdentityMismatch,
-                _ if pw_err.is_some() => Outcome::NoCredentials,
-                _ => match errors::from_freerdp(code) {
-                    Outcome::Network | Outcome::Other if refused => {
-                        Outcome::SecondConnectionRefused
-                    }
-                    o => o,
-                },
+            let outcome = match (gw_cert, cert) {
+                (Some(Cert::FirstUse), _) => Outcome::GatewayFirstUse,
+                (Some(Cert::Mismatch), _) => Outcome::GatewayIdentityMismatch,
+                (_, c) => outcome_of(c, pw_err.is_some(), refused, code),
             };
-            emit(
-                "ended",
-                &[
-                    ("phase", jstr("connect")),
-                    ("outcome", jstr(outcome.name())),
-                    ("message", jstr(outcome.message())),
-                    ("freerdp_error", jnum(code)),
-                    (
-                        "freerdp_error_name",
-                        jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
-                    ),
-                    (
-                        "second_connection_refused",
-                        (if refused { "true" } else { "false" }).into(),
-                    ),
-                    (
-                        "password_read",
-                        (if taken { "true" } else { "false" }).into(),
-                    ),
-                    ("t_ms", ms(start)),
-                ],
-            );
+            emit_connect_failed(outcome, code, refused, taken, start);
             ffi::freerdp_context_free(instance);
             ffi::freerdp_free(instance);
             return outcome.exit_code();
         }
-
         let ctl = start_control();
         let mut handles: Vec<HANDLE> = vec![std::ptr::null_mut(); 66];
         let mut reason = "server";
@@ -1352,6 +1757,43 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
     }
 }
 
+/// Why the first connection failed, when no gateway identity decided it.
+fn outcome_of(cert: Cert, password_error: bool, refused: bool, code: u32) -> Outcome {
+    match cert {
+        Cert::FirstUse => Outcome::FirstUse,
+        Cert::Mismatch => Outcome::IdentityMismatch,
+        _ if password_error => Outcome::NoCredentials,
+        _ => match errors::from_freerdp(code) {
+            Outcome::Network | Outcome::Other if refused => Outcome::SecondConnectionRefused,
+            o => o,
+        },
+    }
+}
+
+fn emit_connect_failed(outcome: Outcome, code: u32, refused: bool, taken: bool, start: Instant) {
+    // SAFETY: FreeRDP returns a static string for any code.
+    let name = cstr(unsafe { ffi::freerdp_get_last_error_name(code) });
+    emit(
+        "ended",
+        &[
+            ("phase", jstr("connect")),
+            ("outcome", jstr(outcome.name())),
+            ("message", jstr(outcome.message())),
+            ("freerdp_error", jnum(code)),
+            ("freerdp_error_name", jstr(&name)),
+            (
+                "second_connection_refused",
+                (if refused { "true" } else { "false" }).into(),
+            ),
+            (
+                "password_read",
+                (if taken { "true" } else { "false" }).into(),
+            ),
+            ("t_ms", ms(start)),
+        ],
+    );
+}
+
 enum Reconnect {
     /// The session is back.
     Back,
@@ -1405,10 +1847,13 @@ unsafe fn reconnect(
         }
         let start = with_state(|s| {
             s.reconnecting = true;
-            s.reconnect_tcp_used = false;
+            s.sockets_left = s.sockets_per_attempt;
             s.app_declined = false;
-            // The identity is checked again in every attempt.
+            // Each identity is checked again in every attempt.
             s.cert = Cert::NotSeen;
+            if let Some(g) = s.gw.as_mut() {
+                g.cert = Cert::NotSeen;
+            }
             s.start
         });
         emit(
@@ -1420,9 +1865,12 @@ unsafe fn reconnect(
         // FreeRDP keeps a password that AuthenticateEx returned in its
         // settings; clear it (freed with winpr_zfree).
         let _ = st.string(ffi::KEY_PASSWORD, None);
-        let (cert, declined) = with_state(|s| {
+        let _ = st.string(ffi::KEY_GATEWAY_PASSWORD, None);
+        let (cert, gw_cert, declined) = with_state(|s| {
             s.reconnecting = false;
-            (s.cert, s.app_declined)
+            // No further socket until the next attempt (RPC recycling).
+            s.sockets_left = 0;
+            (s.cert, s.gw.as_ref().map(|g| g.cert), s.app_declined)
         });
         // SAFETY: as above.
         let code = unsafe { ffi::freerdp_get_last_error(context) };
@@ -1443,11 +1891,12 @@ unsafe fn reconnect(
         // Reasons to stop at once: no password goes to another server, a
         // refused password is never tried again, and an app without one
         // has nothing to try.
-        let stop = match cert {
-            Cert::Mismatch => Some(Outcome::IdentityMismatch),
+        let stop = match (gw_cert, cert) {
+            (Some(Cert::Mismatch), _) => Some(Outcome::GatewayIdentityMismatch),
+            (_, Cert::Mismatch) => Some(Outcome::IdentityMismatch),
             _ if declined => Some(Outcome::NoCredentials),
             _ => match errors::from_freerdp(code) {
-                outcome if outcome.is_refused_login() => Some(outcome),
+                outcome if outcome.stops_reconnection() => Some(outcome),
                 _ => None,
             },
         };

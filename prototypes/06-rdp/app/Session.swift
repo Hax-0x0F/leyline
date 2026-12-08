@@ -180,6 +180,17 @@ struct Lab: Decodable {
     let samOther: String
     let certOther: String
     let keyOther: String
+    /// The synthetic RD Gateway (slice 6d): its script, identity, another
+    /// identity, and a SAM with the session's account and one of its own.
+    let gatewayStub: String
+    let gatewayCert: String
+    let gatewayKey: String
+    let gatewayCertSha256: String
+    let gatewayCertOther: String
+    let gatewayKeyOther: String
+    let gatewaySam: String
+    let gatewayUser: String
+    let gatewayPasswordFile: String
 
     static func load(_ path: String) throws -> Lab {
         let d = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -190,6 +201,11 @@ struct Lab: Decodable {
 
     var password: [UInt8] {
         let s = (try? String(contentsOfFile: passwordFile, encoding: .utf8)) ?? ""
+        return Array(s.trimmingCharacters(in: .newlines).utf8)
+    }
+
+    var gatewayPassword: [UInt8] {
+        let s = (try? String(contentsOfFile: gatewayPasswordFile, encoding: .utf8)) ?? ""
         return Array(s.trimmingCharacters(in: .newlines).utf8)
     }
 

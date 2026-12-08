@@ -520,10 +520,16 @@ extension NoteEditingTests {
         let (dir, workspace, _) = try await openNote()
         defer { closeNote(dir, workspace) }
         let drafts = try #require(workspace.drafts)
-        await DraftWrites.shared.remove(drafts, note: Self.note, generation: 10)
-        #expect(!(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "late", generation: 9)))
+        // Generations from `DraftGeneration`, as the editor takes them, not
+        // fixed numbers: `DraftWrites` keys its removals by the drafts
+        // object's address, and an earlier test's drafts object at the same
+        // address left a higher removal there, which blocked a fixed newer
+        // generation (issue #53).
+        let removal = DraftGeneration.nextRemoval()
+        await DraftWrites.shared.remove(drafts, note: Self.note, generation: removal)
+        #expect(!(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "late", generation: removal - 1)))
         #expect(drafts.load(note: Self.note) == nil)
-        #expect(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "new", generation: 11))
+        #expect(await DraftWrites.shared.save(drafts, note: Self.note, base: nil, text: "new", generation: removal + 1))
         #expect(drafts.load(note: Self.note)?.text == "new")
     }
 

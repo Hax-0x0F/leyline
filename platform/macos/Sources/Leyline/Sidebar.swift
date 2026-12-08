@@ -53,6 +53,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onOpenResource: ((LoadedWorkspace, ResourceNode, String?, Bool) -> Void)?
     /// Log In As… on an SSH or SFTP entry of a resource (its context menu).
     var onLogInAs: ((LoadedWorkspace, ResourceNode, String) -> Void)?
+    /// New and Edit items for spaces and resources, for a row's context menu.
+    var objectItems: ((SidebarNode.Kind) -> [NSMenuItem])?
     private let filterField = NSSearchField()
     private let outline = SidebarOutlineView()
     private var roots: [SidebarNode] = []
@@ -86,7 +88,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.target = self
         outline.doubleAction = #selector(openClickedRow)
         outline.onReturn = { [weak self] option in self?.openSelectedRow(newTab: option) }
-        outline.menuForRow = { [weak self] row in self?.accessMenu(row: row) }
+        outline.menuForRow = { [weak self] row in self?.rowMenu(row: row) }
 
         let scroll = NSScrollView()
         scroll.documentView = outline
@@ -214,6 +216,18 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func focusTree() { view.window?.makeFirstResponder(outline) }
+
+    /// A row's context menu: a resource's access entries first, then New and
+    /// Edit for spaces and resources (ADR 0023).
+    private func rowMenu(row: Int) -> NSMenu? {
+        let access = accessMenu(row: row)
+        guard let node = outline.item(atRow: row) as? SidebarNode,
+              let items = objectItems?(node.kind), !items.isEmpty else { return access }
+        let menu = access ?? NSMenu()
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        for item in items { menu.addItem(item) }
+        return menu
+    }
     func focusFilter() { view.window?.makeFirstResponder(filterField) }
 
     /// The workspace of the selected row, if any.

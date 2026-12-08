@@ -1,0 +1,111 @@
+# macOS: editing spaces and resources
+
+Part of [Leyline for macOS](../README.md).
+
+## Editing spaces and resources
+
+A person adds and changes a space, or a resource with its access entries, in a
+form in the object's own tab. The core writes the file as a minimal edit and
+decides what is allowed
+([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md),
+[core: Writing spaces and resources](../../../core/docs/writing-objects.md#writing-spaces-and-resources)).
+Entering and leaving the form works as for notes
+([Editing notes](editing-notes.md#editing-notes)).
+
+- **Where it is saved:** a resource's tab and a space's overview have a bar
+  that says where the file is saved and who gets it, as a note's bar does.
+  In a workspace that cannot be written, such as a `.leyline` file or one
+  with a newer schema, the bar says why and has no **Edit**. The menu items
+  are dimmed, and their tooltip gives the same reason. A location's overview
+  has no bar: locations are not edited yet.
+- **Edit, Save, Cancel:** **Edit** in the bar, File › Edit Resource or Edit
+  Space, or **Edit Resource** and **Edit Space** in the sidebar's context
+  menu, show the form in the same tab. **Save** (⌘S) and **Cancel** (or Esc)
+  are in the bar and in the File menu, shared with notes. Cancel asks before
+  it discards changes. While the form has changes, the tab's symbol is a
+  filled pencil, the window's close button has a dot, and closing the tab,
+  the workspace or the window, or quitting, asks first. A tab with a form
+  stays open when the sidebar selects another row; that row opens in another
+  tab.
+- **New Space… and New Resource…** (File menu and the sidebar's context
+  menu) ask for a name, and for a resource its space. The space or resource
+  is saved at once and its form opens, as with New Note. A new resource is a
+  device without access entries. New Space… works in a workspace without
+  spaces too.
+- **The form** holds the fields of the core's form. A resource: name, type,
+  status, address, category, platform, version, model, serial number,
+  location and parent (pop-ups of the space's locations and resources), tags
+  (separated by commas), then each access entry: protocol, label, URL for
+  `web` or connector for `mcp`, host, port, route, login and the emergency
+  mark. **Add Access Entry** adds one at the end, and **Remove Access Entry**
+  removes it. There is no reordering, because the core refuses it. A space:
+  name, description, tags, and the defaults of each protocol (port, route and
+  login, without a login for `web`). The core keeps every other field of the
+  file as it is.
+- **Logins are references.** A login is none (the space's defaults or the
+  person decide), a personal account with a slot and an optional method, or
+  a shared account with a user name, a secret and a key. The slot comes from
+  a list of the workspace's slots or is typed. A secret is a vault entry
+  found in the unlocked vaults, as in Settings, or a slot on this computer;
+  a locked vault has an **Unlock…** button. A key is one in the SSH agent,
+  by fingerprint, or a key slot. There is no field for a secret value, and a
+  reference that the person cannot choose now, such as one in a locked vault,
+  stays as it is.
+- **Problems:** the core checks the result before it writes. Each error is
+  shown at its field, by the JSON Pointer that the core gives; an error of an
+  access entry as a whole, such as a web entry without a URL, is shown at the
+  top of its section, and an error that no field shows is listed at the top
+  of the form. A port that is not a number from 1 to 65535 is refused before
+  anything is sent.
+- **Secrets:** a field that looks like a secret stops the save. One alert per
+  save names each field and line and what it looks like, never the text.
+  **Keep Editing** is the default; **Save Anyway** saves again only after
+  that choice. The fields are marked in the form.
+- **Refusals:** a generated resource, or a file that does not pass its
+  checks, shows no form. An alert says why in plain words, that the file can
+  be edited by hand, and offers **Show in Finder**. A change that the core
+  cannot write as a minimal edit, such as a value in a block of text or in
+  brackets over several lines, is refused at save with the field named, and
+  the changes stay in the form.
+- **Conflicts:** a save names the version that editing started from. If the
+  file changed on disk, nothing is overwritten, and the alert offers **Reload
+  and Reapply My Changes** (the default), **Keep Editing** (Escape), or
+  **Reload and Discard My Changes**. Reapply reads the file again and puts
+  back only the fields the person changed, with access entries matched by
+  their id. The form stays open and says so; the person checks it and saves.
+  A changed entry that is gone on disk is named, and its changes are not put
+  back. If the file was removed, the alert offers **Keep Editing** or
+  **Discard My Changes**. A new space or resource whose name appeared on disk
+  meanwhile is not created, and the alert asks for another name.
+- **After a save** the workspace read again replaces the open one: the
+  sidebar, the resource's details and the overview show the change at once.
+  Saves of notes, spaces and resources run one at a time, off the main
+  thread, in one queue, so the workspaces that come back replace each other
+  in order.
+- There are no drafts for forms: changes that are not saved are lost after a
+  crash.
+- Strings are in their own catalogue,
+  [Objects.xcstrings](../Sources/Leyline/Resources/Objects.xcstrings).
+
+### Guidelines applied
+
+From the local copy of the HIG (release 2026-09-27, Apple's pages of
+2026-09-12):
+
+- *Context menus:* every command is also in the menu bar, and an item that
+  cannot be used is hidden rather than dimmed.
+- *Menus:* menu items that cannot be used are dimmed, and New Space… and New
+  Resource… end in an ellipsis because they ask for more.
+- *Alerts:* Cancel and Keep Editing answer Escape, a destructive button is
+  never the default, and Save Anyway is never the default.
+- *Entering data:* a port is checked as it is typed, and each field shows
+  its own problem.
+
+### Debug and tests
+
+The Debug bridge drives the form ([Driving the Debug app](debug-driving.md)).
+`scripts/ui-objects.sh` is the GUI loop test. The tests in
+`Tests/LeylineTests/ObjectEditingTests.swift` and
+`Tests/LeylineKitTests/ObjectFormsTests.swift` cover saving, invalid values,
+secrets, refusals, conflicts and closing with changes, on copies of the
+example workspace.

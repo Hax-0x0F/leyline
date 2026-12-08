@@ -1,0 +1,247 @@
+import AppKit
+import Foundation
+import LeylineFFI
+import LeylineKit
+import Testing
+@testable import Leyline
+
+// Editing spaces and resources in their tab (ADR 0023), on copies of the
+// example workspace. In the serialized suite of the note editing tests:
+// both answer alerts through `Alerts.answer`, which is shared.
+extension NoteEditingTests {
+    static let switchFile = "spaces/lab/resources/switch01.yml"
+
+    private func openObject(_ object: ObjectFormModel.Kind, prepare: (URL) throws -> Void = { _ in })
+        async throws -> (URL, LoadedWorkspace, ObjectTabController) {
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        try prepare(dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        let tab = ObjectTabController(object: object, workspaceID: workspace.id, reading: NSViewController(nibName: nil, bundle: nil))
+        tab.reading.view = NSView()
+        _ = tab.view
+        return (dir, workspace, tab)
+    }
+
+    private func closeObject(_ dir: URL, _ workspace: LoadedWorkspace) {
+        Alerts.answer = nil
+        WorkspaceStore.shared.close(workspace.id)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func text(_ dir: URL, _ file: String = Self.switchFile) -> String {
+        (try? String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)) ?? ""
+    }
+
+    @Test func aChangedFieldIsSavedAsOneChangedLine() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        let before = text(dir)
+        #expect(await tab.beginEditing())
+        #expect(!tab.isDirty)
+        tab.model?.address = "192.0.2.12"
+        #expect(tab.isDirty)
+        #expect(await tab.save() == .saved)
+        #expect(!tab.editing)
+        let after = text(dir)
+        let changed = zip(before.split(separator: "\n"), after.split(separator: "\n")).filter { $0 != $1 }
+        #expect(changed.count == 1)
+        #expect(after.contains("address: 192.0.2.12"))
+        // The workspace read again replaced the open one.
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.resourceNode(Self.switchFile)?.address == "192.0.2.12")
+    }
+
+    @Test func anAccessEntryIsAddedAndRemoved() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        var ssh = AccessRow(new: .ssh)
+        ssh.portText = "2222"
+        ssh.login = .personal(slot: "admin", method: .key)
+        tab.model?.access.append(ssh)
+        #expect(await tab.save() == .saved)
+        #expect(text(dir).contains("port: 2222"))
+        #expect(await tab.beginEditing())
+        #expect(tab.model?.access.map(\.entryID) == ["panel", "ssh"])
+        tab.model?.access.removeLast()
+        #expect(await tab.save() == .saved)
+        #expect(!text(dir).contains("2222"))
+    }
+
+    @Test func aPortThatIsNotANumberIsNotSent() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.access[0].portText = "eighty"
+        var asked = 0
+        Alerts.answer = { _ in asked += 1; return 0 }
+        var wrote = false
+        tab.writer = { _, _, _, _, _ in wrote = true; return .failed(.Other(message: "unused")) }
+        #expect(await tab.save() == .notSaved)
+        #expect(asked == 1)
+        #expect(!wrote)
+        #expect(tab.model?.portProblems == ["/access/0/port"])
+    }
+
+    @Test func invalidValuesArePlacedAtTheirField() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        let before = text(dir)
+        #expect(await tab.beginEditing())
+        // A web entry without a URL does not pass the checks.
+        tab.model?.access[0].url = ""
+        #expect(await tab.save() == .notSaved)
+        #expect(tab.editing)
+        // The core names the entry that misses its URL; the form shows it
+        // at the top of that entry's section.
+        #expect(!(tab.model?.problems(at: "/access/0").isEmpty ?? true))
+        #expect(tab.model?.unplacedProblems.isEmpty == true)
+        #expect(text(dir) == before)
+    }
+
+    @Test func aSuspectedSecretAsksOncePerSaveAndSavesOnlyOnChoice() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.access[0].label = "admin password: Tr0ub4dor-3"
+        var titles: [String] = []
+        Alerts.answer = { alert in titles.append(alert.messageText); return 0 } // Keep Editing.
+        #expect(await tab.save() == .notSaved)
+        #expect(titles == [LO("Some fields may contain a secret")])
+        #expect(tab.model?.suspected == ["/access/0/label"])
+        #expect(!text(dir).contains("Tr0ub4dor-3"))
+        titles = []
+        Alerts.answer = { alert in titles.append(alert.messageText); return 1 } // Save Anyway.
+        #expect(await tab.save() == .saved)
+        #expect(titles.count == 1)
+        #expect(text(dir).contains("Tr0ub4dor-3"))
+    }
+
+    @Test func aGeneratedResourceShowsNoForm() async throws {
+        let file = "spaces/lab/resources/vm02.yml"
+        let (dir, workspace, tab) = try await openObject(.resource(file: file)) { dir in
+            try "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000f3\nname: vm02\ntype: device\nsource: {system: inventory, key: vm02}\n"
+                .write(to: dir.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+        defer { closeObject(dir, workspace) }
+        var alerts: [NSAlert] = []
+        Alerts.answer = { alert in alerts.append(alert); return 0 }
+        #expect(!(await tab.beginEditing()))
+        #expect(!tab.editing)
+        let words = ObjectText.notEditable(name: "vm02", path: file, reason: .generated, generatedBy: "inventory")
+        #expect(alerts.first?.messageText == words.title)
+        #expect(alerts.first?.informativeText == words.info)
+        #expect(words.info.contains(file))
+        #expect(alerts.first?.buttons.map(\.title) == [LO("OK"), LO("Show in Finder")])
+    }
+
+    @Test func aFileThatDoesNotPassItsChecksShowsNoForm() async throws {
+        let file = "spaces/lab/resources/broken.yml"
+        let (dir, workspace, tab) = try await openObject(.resource(file: file)) { dir in
+            try "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000f1\nname: broken\ntype: spaceship\n"
+                .write(to: dir.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+        defer { closeObject(dir, workspace) }
+        var titles: [String] = []
+        Alerts.answer = { alert in titles.append(alert.messageText); return 0 }
+        #expect(!(await tab.beginEditing()))
+        #expect(titles.first == LOf("“%@” cannot be edited here", "broken"))
+    }
+
+    @Test func aConflictReloadsAndReappliesThePersonsChanges() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.12"
+        // Someone else changes the platform while the form is open.
+        let url = dir.appendingPathComponent(Self.switchFile)
+        try text(dir).replacingOccurrences(of: "platform: swos", with: "platform: swos-lite").write(to: url, atomically: true, encoding: .utf8)
+        var titles: [String] = []
+        Alerts.answer = { alert in titles.append(alert.messageText); return 0 } // Reload and Reapply My Changes.
+        #expect(await tab.save() == .notSaved)
+        #expect(titles.first == LOf("“%@” changed on disk", "switch01"))
+        // Nothing was overwritten, and the form holds both changes.
+        #expect(text(dir).contains("address: 192.0.2.2\n"))
+        #expect(tab.editing)
+        #expect(tab.model?.platform == "swos-lite")
+        #expect(tab.model?.address == "192.0.2.12")
+        #expect(tab.model?.changedPointers == ["/address"])
+        #expect(tab.model?.notice != nil)
+        Alerts.answer = nil
+        #expect(await tab.save() == .saved)
+        #expect(text(dir).contains("platform: swos-lite"))
+        #expect(text(dir).contains("address: 192.0.2.12"))
+    }
+
+    @Test func aConflictCanBeDiscarded() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.12"
+        let url = dir.appendingPathComponent(Self.switchFile)
+        try text(dir).replacingOccurrences(of: "platform: swos", with: "platform: swos-lite").write(to: url, atomically: true, encoding: .utf8)
+        Alerts.answer = { _ in 2 } // Reload and Discard My Changes.
+        #expect(await tab.save() == .discarded)
+        #expect(!tab.editing)
+        #expect(text(dir).contains("platform: swos-lite"))
+        #expect(!text(dir).contains("192.0.2.12"))
+    }
+
+    @Test func aSpaceIsEditedWithItsDefaults() async throws {
+        let (dir, workspace, tab) = try await openObject(.space(folder: "lab"))
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.spaceDescription = "A small lab."
+        var rdp = DefaultRow(new: .rdp)
+        rdp.portText = "3390"
+        tab.model?.defaults.append(rdp)
+        #expect(await tab.save() == .saved)
+        let saved = text(dir, "spaces/lab/space.yml")
+        #expect(saved.contains("description: A small lab."))
+        #expect(saved.contains("rdp:"))
+        #expect(saved.contains("port: 3390"))
+        // Hand formatting of the defaults that did not change stays.
+        #expect(saved.contains("login: {account: personal, slot: admin}"))
+    }
+
+    @Test func aReadOnlyWorkspaceRefusesEditingWithItsReason() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile)) { dir in
+            try "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-0000000000f2\nname: future\ntype: device\nfuture-field: 1\n"
+                .write(to: dir.appendingPathComponent("spaces/lab/resources/future.yml"), atomically: true, encoding: .utf8)
+        }
+        defer { closeObject(dir, workspace) }
+        guard let refusal = workspace.writing.refusal else {
+            Issue.record("a field that schema v0 does not know should open the workspace read-only")
+            return
+        }
+        var infos: [String] = []
+        Alerts.answer = { alert in infos.append(alert.informativeText); return 0 }
+        #expect(!(await tab.beginEditing()))
+        #expect(infos == [ObjectText.refusal(refusal)])
+    }
+
+    @Test func closingAFormWithChangesAsks() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile))
+        defer { closeObject(dir, workspace) }
+        let before = text(dir)
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.13"
+        Alerts.answer = { _ in 1 } // Cancel.
+        #expect(!(await tab.mayClose()))
+        Alerts.answer = { _ in 2 } // Don't Save.
+        #expect(await tab.mayClose())
+        #expect(text(dir) == before)
+    }
+
+    @Test func aFieldIsNamedForPeopleByItsPointer() {
+        let ssh = AccessForm(id: "ssh", label: nil, protocol: .ssh, host: nil, port: nil, url: nil, login: nil,
+                             route: nil, connector: nil, emergency: false)
+        #expect(ObjectText.pointer("/address") == LO("Address"))
+        #expect(ObjectText.pointer("/access/0/label", access: [ssh]) == LOf("Access entry %lld (%@)", Int64(1), "SSH") + ": " + LO("Label"))
+        #expect(ObjectText.pointer("/access/3/url") == LOf("Access entry %lld", Int64(4)) + ": " + LO("URL"))
+        #expect(ObjectText.pointer("/defaults/ssh/route") == LOf("Defaults for %@", "SSH") + ": " + LO("Route"))
+    }
+}

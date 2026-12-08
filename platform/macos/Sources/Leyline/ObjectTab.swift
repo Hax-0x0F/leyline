@@ -1,0 +1,606 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import SwiftUI
+
+// MARK: - Writing off the main thread
+
+/// What a save of a space or resource gave.
+enum ObjectSaveResult: Sendable {
+    case saved(path: String, version: String, id: String, read: ReadWorkspace)
+    case failed(ObjectWriteError)
+}
+
+extension NoteWrites {
+    /// Saves a space or resource in the same queue as notes, so the
+    /// workspaces that come back replace each other in the order they were
+    /// written. The workspace is read again here, off the main thread.
+    func save(_ core: OpenWorkspace, path: String, form: ObjectFormValue, base: String?, accept: Bool) -> ObjectSaveResult {
+        do {
+            let saved = switch form {
+            case let .resource(r): try core.saveResource(path: path, form: r, baseVersion: base, acceptSuspectedSecrets: accept)
+            case let .space(s): try core.saveSpace(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+            }
+            return .saved(path: saved.path, version: saved.version, id: saved.id, read: ReadWorkspace(saved.workspace))
+        } catch let error as ObjectWriteError {
+            return .failed(error)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription))
+        }
+    }
+}
+
+// MARK: - The tab
+
+/// A resource's details, or a space's overview, in its tab, with a bar that
+/// says where it is saved and offers Edit, as a note's tab does (ADR 0018,
+/// ADR 0023). While editing, the tab shows a form with Save and Cancel. A
+/// save names the version that editing started from, so a file that
+/// changed on disk is never overwritten: the person reloads it and can
+/// reapply their changes.
+@MainActor
+final class ObjectTabController: NSViewController {
+    let object: ObjectFormModel.Kind
+    let workspaceID: UUID
+    /// The view while not editing: the resource's details or the overview.
+    let reading: NSViewController
+    private(set) var editing = false
+    private(set) var saving = false
+    private(set) var model: ObjectFormModel?
+    /// Called when editing starts or ends, or the form changes.
+    var onStateChange: (() -> Void)?
+    /// Called when the object is gone and the tab should close.
+    var onGone: (() -> Void)?
+    /// Called when editing ended without a save, so the window shows the
+    /// object as the workspace has it now.
+    var onEnded: (() -> Void)?
+
+    private let bar = NSStackView()
+    private let placeLabel = NSTextField(wrappingLabelWithString: "")
+    private let editButton = NSButton(title: "", target: nil, action: nil)
+    private let saveButton = NSButton(title: "", target: nil, action: nil)
+    private let cancelButton = NSButton(title: "", target: nil, action: nil)
+    private let content = NSView()
+    private var formHost: NSHostingView<AnyView>?
+    private var observing = false
+
+    init(object: ObjectFormModel.Kind, workspaceID: UUID, reading: NSViewController) {
+        self.object = object
+        self.workspaceID = workspaceID
+        self.reading = reading
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private var workspace: LoadedWorkspace? { WorkspaceStore.shared.workspace(workspaceID) }
+
+    /// The file: a resource's, or a space's space.yml.
+    var path: String {
+        switch object {
+        case let .resource(file): file
+        case let .space(folder): "spaces/\(folder)/space.yml"
+        }
+    }
+
+    /// The name for alerts: as the workspace has it now.
+    var objectName: String {
+        guard let workspace else { return D(path) }
+        switch object {
+        case let .resource(file): return workspace.resourceNode(file).map { D($0.name) } ?? D(file)
+        case let .space(folder): return workspace.spaceName(folder)
+        }
+    }
+
+    var isResource: Bool { if case .resource = object { true } else { false } }
+
+    /// Whether there are changes that are not saved.
+    var isDirty: Bool { editing && (model?.isDirty ?? false) }
+
+    // MARK: View
+
+    override func loadView() {
+        let root = NSView()
+        bar.orientation = .horizontal
+        bar.alignment = .centerY
+        bar.spacing = 8
+        bar.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        placeLabel.font = .preferredFont(forTextStyle: .subheadline)
+        placeLabel.textColor = .secondaryLabelColor
+        placeLabel.maximumNumberOfLines = 2
+        placeLabel.lineBreakMode = .byTruncatingMiddle
+        placeLabel.isSelectable = true
+        placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        placeLabel.setAccessibilityIdentifier("object.place")
+        for (button, title, id, action) in [
+            (editButton, LO("Edit"), "object.edit", #selector(editObject(_:))),
+            (cancelButton, LO("Cancel"), "object.cancel", #selector(cancelEditing(_:))),
+            (saveButton, LO("Save"), "object.save", #selector(saveObject(_:))),
+        ] {
+            button.title = title
+            button.bezelStyle = .push
+            button.controlSize = .small
+            button.target = self
+            button.action = action
+            button.setAccessibilityIdentifier(id)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : LO("Edit this space")
+        bar.addArrangedSubview(placeLabel)
+        bar.addArrangedSubview(NSView())
+        bar.addArrangedSubview(editButton)
+        bar.addArrangedSubview(cancelButton)
+        bar.addArrangedSubview(saveButton)
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        root.addSubview(line)
+        root.addSubview(content)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.topAnchor.constraint(equalTo: line.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        view = root
+        addChild(reading)
+        fill(reading.view)
+        updateBar()
+    }
+
+    private func fill(_ child: NSView) {
+        for v in content.subviews { v.removeFromSuperview() }
+        child.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            child.topAnchor.constraint(equalTo: content.topAnchor),
+            child.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+    }
+
+    /// The bar: where it is saved and Edit, or why nothing here can be
+    /// edited; while editing, Save and Cancel.
+    func updateBar() {
+        guard isViewLoaded else { return }
+        let workspace = workspace
+        let refusal = workspace?.writing.refusal
+        editButton.isHidden = editing || refusal != nil
+        cancelButton.isHidden = !editing
+        saveButton.isHidden = !editing
+        saveButton.isEnabled = !saving
+        cancelButton.isEnabled = !saving
+        // ⌘S while editing, as in the File menu, and Return in a field
+        // never saves by itself.
+        saveButton.keyEquivalent = editing ? "s" : ""
+        saveButton.keyEquivalentModifierMask = [.command]
+        var text: String
+        if let refusal {
+            text = ObjectText.refusal(refusal)
+        } else if let workspace {
+            text = ObjectText.place(path: path, workspace: workspace.name, writing: workspace.writing)
+            if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
+        } else {
+            text = ""
+        }
+        placeLabel.stringValue = text
+        placeLabel.setAccessibilityLabel(text)
+    }
+
+    /// The person's last change to the form: the tab's edited mark follows it.
+    private func observe() {
+        guard let model, editing else { return }
+        withObservationTracking {
+            _ = model.isDirty
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.editing else { return }
+                self.onStateChange?()
+                self.observe()
+            }
+        }
+    }
+
+    // MARK: Editing
+
+    @objc func editObject(_ sender: Any?) { Task { await beginEditing() } }
+
+    /// Reads the form from the core and shows it. A workspace that cannot be
+    /// written, a generated resource and a file that does not pass its checks
+    /// show no form; an alert says why and that the file can be edited by
+    /// hand. Returns whether the form is shown.
+    @discardableResult
+    func beginEditing() async -> Bool {
+        guard !editing, let workspace else { return editing }
+        if let refusal = workspace.writing.refusal {
+            await tell(title: LOf("“%@” cannot be edited here", objectName), info: ObjectText.refusal(refusal))
+            DebugBridge.log("object refused path=\(path.debugDescription) reason=workspace")
+            return false
+        }
+        let edit: (form: ObjectFormValue, version: String)
+        do {
+            switch object {
+            case let .resource(file):
+                let e = try workspace.core.editResource(file: file)
+                edit = (.resource(e.form), e.version)
+            case let .space(folder):
+                let e = try workspace.core.editSpace(space: folder)
+                edit = (.space(e.form), e.version)
+            }
+        } catch let error as ObjectWriteError {
+            await refuse(error)
+            return false
+        } catch {
+            await tell(title: LOf("“%@” cannot be edited here", objectName), info: SafeText.line("\(error)"))
+            return false
+        }
+        let model = ObjectFormModel(kind: object, form: edit.form, version: edit.version)
+        fillChoices(model, workspace)
+        self.model = model
+        editing = true
+        let form = ObjectFormView(
+            model: model,
+            unlock: { [weak self] vault in Task { await self?.unlock(vault) } },
+            search: { [weak self] query in Task { await self?.loadChoices(query: query) } }
+        )
+        let host = NSHostingView(rootView: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }))
+        formHost = host
+        fill(host)
+        updateBar()
+        observe()
+        onStateChange?()
+        Task { await loadChoices(query: "") }
+        DebugBridge.log("object editing path=\(path.debugDescription)")
+        return true
+    }
+
+    /// Locations and resources of the space, for the pop-ups.
+    private func fillChoices(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
+        guard case let .resource(file) = object,
+              let details = workspace.core.resource(file: file),
+              let space = workspace.space(details.spaceFolder) else { return }
+        model.locations = space.locations.compactMap { l in l.id.map { ($0, l.name) } }
+        let all = space.resources + space.locations.flatMap(\.resources)
+        let own = workspace.resourceNode(file)?.id
+        model.resources = all.compactMap { r in r.id.flatMap { $0 == own ? nil : ($0, r.name) } }
+    }
+
+    /// The slots, vault entries, locked vaults and agent keys that a login
+    /// can name: metadata only, off the main thread.
+    func loadChoices(query: String) async {
+        guard let workspace, let model,
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else { return }
+        let slots = await offMain { logins.loginSlots().map(\.name) }
+        let results = await offMain { logins.pickerSearch(resourceFile: nil, query: query, limit: 50) }
+        let statuses = await offMain { logins.vaultStatuses() }
+        let socket = SSHLocal.agentSocket
+        let usable = socket.map(SSHCommand.agentSocketIsUsable) ?? true
+        let keys = if let socket, usable { await SSHLocal.agentKeys(socket: socket) } else { [SSHPublicKey]() }
+        guard self.model === model else { return }
+        model.choices = LoginChoices(
+            slots: slots,
+            entries: results.entries.filter { !$0.deleted && !$0.secretFields.isEmpty },
+            emergencyEntries: results.emergency.filter { !$0.deleted && !$0.secretFields.isEmpty },
+            lockedVaults: statuses.filter { !$0.unlocked }.map(\.vault),
+            keys: keys, loaded: true
+        )
+    }
+
+    private func unlock(_ vault: String) async {
+        guard let workspace, case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else { return }
+        if await SSHLoginFlow.unlock(vault: vault, logins: logins, window: view.window) {
+            await loadChoices(query: "")
+        }
+    }
+
+    /// Ends editing without saving. Asks first if there are changes.
+    @objc func cancelEditing(_ sender: Any?) {
+        guard editing, !saving else { return }
+        Task {
+            if isDirty {
+                let alert = NSAlert()
+                alert.messageText = LOf("Discard your changes to “%@”?", objectName)
+                alert.informativeText = LO("The file stays as it was saved.")
+                // Keep Editing is the cancel button: Escape chooses it.
+                let keep = alert.addButton(withTitle: LO("Keep Editing"))
+                keep.keyEquivalent = "\u{1b}"
+                let discard = alert.addButton(withTitle: LO("Discard Changes"))
+                discard.hasDestructiveAction = true
+                guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return }
+            }
+            endEditing()
+            DebugBridge.log("object editing cancelled path=\(path.debugDescription)")
+        }
+    }
+
+    /// Leaves edit mode and shows the object as the workspace has it.
+    func endEditing() {
+        editing = false
+        model = nil
+        formHost = nil
+        fill(reading.view)
+        updateBar()
+        onStateChange?()
+        onEnded?()
+    }
+
+    // MARK: Saving
+
+    enum SaveOutcome: Equatable {
+        case saved
+        case discarded
+        case notSaved
+    }
+
+    /// Writes in place of `NoteWrites`. Tests set it.
+    var writer: ((OpenWorkspace, _ path: String, _ form: ObjectFormValue, _ base: String?, _ accept: Bool) async -> ObjectSaveResult)?
+
+    private func write(_ core: OpenWorkspace, form: ObjectFormValue, base: String?, accept: Bool) async -> ObjectSaveResult {
+        if let writer { return await writer(core, path, form, base, accept) }
+        return await NoteWrites.shared.save(core, path: path, form: form, base: base, accept: accept)
+    }
+
+    private var saveWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func waitForSave() async {
+        guard saving else { return }
+        await withCheckedContinuation { saveWaiters.append($0) }
+    }
+
+    @objc func saveObject(_ sender: Any?) { Task { _ = await save() } }
+
+    /// Saves the form. It takes no input while the save runs.
+    @discardableResult
+    func save() async -> SaveOutcome {
+        guard editing, !saving, let model, let workspace else { return .notSaved }
+        if let pointer = model.portProblems.first {
+            await tell(title: LOf("“%@” was not saved", objectName),
+                       info: LOf("%@: a port is a number from 1 to 65535.", ObjectText.pointer(pointer, access: model.accessForms)))
+            return .notSaved
+        }
+        let form = model.form
+        saving = true
+        model.saving = true
+        updateBar()
+        defer {
+            saving = false
+            self.model?.saving = false
+            updateBar()
+            let waiters = saveWaiters
+            saveWaiters = []
+            for waiter in waiters { waiter.resume() }
+        }
+        model.suspected = []
+        var accept = false
+        while true {
+            switch await write(workspace.core, form: form, base: model.version, accept: accept) {
+            case let .saved(_, version, _, read):
+                model.problems = []
+                editing = false
+                self.model = nil
+                formHost = nil
+                fill(reading.view)
+                updateBar()
+                // Every tab of the workspace, this one too, shows the
+                // workspace read again; the sidebar follows.
+                WorkspaceStore.shared.replace(workspaceID, with: read)
+                onStateChange?()
+                DebugBridge.log("object saved path=\(path.debugDescription) version=\(version)")
+                return .saved
+            case let .failed(.SuspectedSecrets(found)):
+                model.suspected = Set(found.map(\.field))
+                DebugBridge.log("object suspected secrets path=\(path.debugDescription) fields=\(found.map(\.field))")
+                guard await confirmSecrets(found, access: model.accessForms) else { return .notSaved }
+                accept = true
+            case let .failed(.Invalid(problems)):
+                model.problems = problems
+                DebugBridge.log("object invalid path=\(path.debugDescription) pointers=\(problems.map { $0.pointer ?? "-" })")
+                return .notSaved
+            case let .failed(.Conflict(kind, current, _, _, kept, written)):
+                DebugBridge.log("object conflict path=\(path.debugDescription) kind=\(kind) written=\(written) current=\(current ?? "-")")
+                return await conflict(kind: kind, kept: kept, written: written)
+            case let .failed(.NotEditable(reason, field, _)):
+                DebugBridge.log("object not editable path=\(path.debugDescription) reason=\(reason) field=\(field ?? "-")")
+                await tell(title: LOf("“%@” was not saved", objectName),
+                           info: ObjectText.notEditableOnSave(reason: reason, field: field, path: path, access: model.accessForms)
+                               + "\n\n" + LO("Your changes are still in the form."))
+                return .notSaved
+            case let .failed(error):
+                DebugBridge.log("object not saved path=\(path.debugDescription) error=\(error)")
+                let info = ObjectText.reason(error)
+                await tell(title: LOf("“%@” was not saved", objectName),
+                           info: info + (info.isEmpty ? "" : "\n\n") + LO("Your changes are still in the form."))
+                return .notSaved
+            }
+        }
+    }
+
+    /// Asks once per save whether to save fields that look like secrets.
+    /// Keep Editing is the default; saving is never the default.
+    private func confirmSecrets(_ found: [SuspectedField], access: [AccessForm]) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = LO("Some fields may contain a secret")
+        alert.informativeText = ObjectText.secrets(found, access: access) + "\n\n"
+            + LO("Spaces and resources are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Refer to a vault item instead, or save anyway if this is a false alarm.")
+        alert.addButton(withTitle: LO("Keep Editing"))
+        let anyway = alert.addButton(withTitle: LO("Save Anyway"))
+        anyway.hasDestructiveAction = true
+        anyway.keyEquivalent = ""
+        return Alerts.index(await Alerts.run(alert, in: view.window)) == 1
+    }
+
+    /// The file on disk is not what editing started from. Nothing was saved
+    /// or overwritten. The person reloads and reapplies their changes, keeps
+    /// editing, or reloads and discards them.
+    private func conflict(kind: ConflictKind, kept: String?, written: Bool) async -> SaveOutcome {
+        let text = ObjectText.conflict(kind: kind, name: objectName, kept: kept, written: written)
+        if written {
+            await tell(title: text.title, info: text.info)
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            endEditing()
+            return .saved
+        }
+        let alert = NSAlert()
+        alert.messageText = text.title
+        alert.informativeText = text.info
+        if !text.primary.isEmpty { alert.addButton(withTitle: text.primary) }
+        // Keep Editing is the cancel button: Escape chooses it.
+        let keep = alert.addButton(withTitle: LO("Keep Editing"))
+        keep.keyEquivalent = "\u{1b}"
+        let discard = alert.addButton(withTitle: text.destructive)
+        discard.hasDestructiveAction = true
+        let index = Alerts.index(await Alerts.run(alert, in: view.window)) - (text.primary.isEmpty ? 1 : 0)
+        switch index {
+        case 0:
+            return await reapply() ? .notSaved : .discarded
+        case 2:
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            endEditing()
+            if kind == .removed { onGone?() }
+            DebugBridge.log("object reloaded path=\(path.debugDescription)")
+            return .discarded
+        default:
+            return .notSaved
+        }
+    }
+
+    /// Reads the file again and puts the person's changes on it. The form
+    /// stays open, so the person checks the result and saves. Returns
+    /// whether the form is still open.
+    private func reapply() async -> Bool {
+        guard let model else { return false }
+        let mine = model.form
+        let base = model.base
+        _ = await WorkspaceStore.shared.reload(workspaceID)
+        guard let workspace else { return false }
+        do {
+            switch (object, mine, base) {
+            case let (.resource(file), .resource(m), .resource(b)):
+                let fresh = try workspace.core.editResource(file: file)
+                let merged = FormReapply.resource(disk: fresh.form, base: b, mine: m)
+                model.reset(base: .resource(fresh.form), version: fresh.version, fields: .resource(merged.form))
+                model.notice = merged.gone.isEmpty ? nil
+                    : LOf("Your changes to these access entries were not put back, because they were removed on disk: %@.", merged.gone.map(D).joined(separator: ", "))
+                DebugBridge.log("object reapplied path=\(path.debugDescription) gone=\(merged.gone.count)")
+            case let (.space(folder), .space(m), .space(b)):
+                let fresh = try workspace.core.editSpace(space: folder)
+                let merged = FormReapply.space(disk: fresh.form, base: b, mine: m)
+                model.reset(base: .space(fresh.form), version: fresh.version, fields: .space(merged.form))
+                model.notice = merged.gone.isEmpty ? nil
+                    : LOf("Your changes to the defaults for %@ were not put back, because they were removed on disk.", merged.gone.map(D).joined(separator: ", "))
+                DebugBridge.log("object reapplied path=\(path.debugDescription) gone=\(merged.gone.count)")
+            default:
+                return true
+            }
+            if model.notice == nil {
+                model.notice = LO("The file was read again and your changes were put back on it. Check them, then save.")
+            }
+            fillChoices(model, workspace)
+            onStateChange?()
+            return true
+        } catch let error as ObjectWriteError {
+            await refuse(error)
+            endEditing()
+            return false
+        } catch {
+            endEditing()
+            return false
+        }
+    }
+
+    /// Says why no form can be shown, with Show in Finder for a file that
+    /// can be edited by hand.
+    private func refuse(_ error: ObjectWriteError) async {
+        let title: String, info: String
+        var byHand = false
+        switch error {
+        case let .NotEditable(reason, _, _):
+            let source = isResource ? workspace?.core.resource(file: path)?.fields?.source?.system : nil
+            (title, info) = ObjectText.notEditable(name: objectName, path: path, reason: reason, generatedBy: source)
+            byHand = true
+            DebugBridge.log("object refused path=\(path.debugDescription) reason=\(reason)")
+        default:
+            title = LOf("“%@” cannot be edited here", objectName)
+            info = ObjectText.reason(error)
+            DebugBridge.log("object refused path=\(path.debugDescription) error=\(error)")
+        }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = info
+        alert.addButton(withTitle: LO("OK"))
+        if byHand { alert.addButton(withTitle: LO("Show in Finder")) }
+        if Alerts.index(await Alerts.run(alert, in: view.window)) == 1, let workspace {
+            NSWorkspace.shared.activateFileViewerSelecting([workspace.url.appendingPathComponent(path)])
+        }
+    }
+
+    /// An alert with only OK.
+    private func tell(title: String, info: String) async {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = info
+        alert.addButton(withTitle: LO("OK"))
+        _ = await Alerts.run(alert, in: view.window)
+    }
+
+    // MARK: Closing
+
+    /// Asks what to do with unsaved changes before the tab closes. Returns
+    /// whether it may close.
+    func mayClose() async -> Bool {
+        await waitForSave()
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = LOf("Do you want to save the changes to “%@”?", objectName)
+        alert.informativeText = LO("Your changes are lost if you don’t save them.")
+        alert.addButton(withTitle: LO("Save"))
+        alert.addButton(withTitle: LO("Cancel"))
+        let discard = alert.addButton(withTitle: LO("Don’t Save"))
+        discard.hasDestructiveAction = true
+        discard.keyEquivalent = "d"
+        discard.keyEquivalentModifierMask = [.command]
+        switch Alerts.index(await Alerts.run(alert, in: view.window)) {
+        case 0: return await save() == .saved
+        case 2: return true
+        default: return false
+        }
+    }
+
+    // MARK: Notices from links
+
+    /// What a link from a note found here (MainWindowLinks).
+    func setNotice(_ notice: LinkNoticeModel?, access: String?) {
+        switch reading {
+        case let host as NSHostingController<ResourceView>:
+            host.rootView.notice = notice
+            host.rootView.linkedAccess = access
+        case let host as NSHostingController<OverviewView>:
+            host.rootView.notice = notice
+        default:
+            break
+        }
+    }
+
+    // MARK: Debug
+
+    var debugState: String {
+        guard let model else {
+            return "path=\(path.debugDescription) editing=false saving=\(saving)"
+        }
+        let placed = model.problems.compactMap(\.pointer)
+        return "path=\(path.debugDescription) editing=\(editing) dirty=\(isDirty) saving=\(saving) changed=\(model.changedPointers) problems=\(placed) unplaced=\(model.unplacedProblems.count) suspected=\(model.suspected.sorted()) access=\(model.access.map { $0.entryID ?? "new" }) notice=\(model.notice != nil)"
+    }
+}

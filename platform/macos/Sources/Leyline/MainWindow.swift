@@ -89,6 +89,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.onSelect = { [weak self] content in self?.show(content) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
         sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
+        sidebar.objectItems = { [weak self] kind in self?.objectMenuItems(for: kind) ?? [] }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 200
         sidebarItem.maximumThickness = 420
@@ -335,12 +336,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             DebugBridge.log("open failed content=\(content)")
             return false
         }
-        if content.followsSidebar, let reused = tabs.first(where: { $0.content.followsSidebar }) {
+        // A space or resource that is being edited keeps its tab, as a note
+        // does: the sidebar opens another tab instead of replacing the form.
+        if content.followsSidebar, let reused = tabs.first(where: { $0.content.followsSidebar && !Self.isEditing($0) }) {
             reused.content = content
             reused.title = made.title
             reused.subtitle = made.subtitle
             reused.symbol = made.symbol
             reused.controller = made.controller
+            wire(reused)
             select(reused, force: true)
         } else {
             wire(made)
@@ -352,6 +356,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// Lets a note's tab say when editing starts or ends, its text changes,
     /// or the note is gone.
     private func wire(_ tab: Tab) {
+        if let object = tab.controller as? ObjectTabController {
+            wireObject(tab, object)
+            return
+        }
         guard let document = tab.controller as? DocumentTabController else { return }
         document.onStateChange = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -370,8 +378,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         tab.symbol = document.editing
             ? (document.isDirty ? "pencil.circle.fill" : "pencil")
             : Format.documentSymbol(document.document.reference.kind)
-        window?.isDocumentEdited = tabs.contains { ($0.controller as? DocumentTabController)?.isDirty == true }
+        updateDocumentEdited()
         render()
+    }
+
+    /// The close button's dot: any note, space or resource with changes
+    /// that are not saved.
+    func updateDocumentEdited() {
+        window?.isDocumentEdited = !unsavedTabs().isEmpty
     }
 
     /// The workspace was read again after a write: every tab of it shows what
@@ -384,6 +398,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 document.workspaceReplaced()
                 continue
             }
+            // A form keeps the person's changes; its bar shows the state.
+            if let object = tab.controller as? ObjectTabController, object.editing {
+                object.updateBar()
+                continue
+            }
             guard let made = makeTab(tab.content, workspace) else {
                 close(tab)
                 continue
@@ -392,9 +411,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             tab.subtitle = made.subtitle
             tab.symbol = made.symbol
             tab.controller = made.controller
+            wire(tab)
         }
         sidebar.reload()
         sidebar.reveal(selected?.content)
+        render()
+    }
+
+    /// Builds one tab's view again from the workspace as it is now, such
+    /// as after a form was closed without a save.
+    func rebuild(_ tab: Tab) {
+        guard let workspace = WorkspaceStore.shared.workspace(tab.content.workspace) else { return }
+        guard let made = makeTab(tab.content, workspace) else {
+            close(tab)
+            return
+        }
+        tab.title = made.title
+        tab.subtitle = made.subtitle
+        tab.symbol = made.symbol
+        tab.edited = false
+        tab.controller = made.controller
+        wire(tab)
+        updateDocumentEdited()
         render()
     }
 
@@ -440,17 +478,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
             let title = D(overview.location?.name ?? overview.name)
             let subtitle = overview.location == nil ? workspace.name : "\(workspace.name) › \(D(overview.name))"
+            let host = NSHostingController(rootView: view)
+            // A space's overview can be edited as the space (ADR 0023); a
+            // location's cannot yet.
+            let controller: NSViewController = locationFile == nil
+                ? ObjectTabController(object: .space(folder: space), workspaceID: workspace.id, reading: host) : host
             return Tab(content: content, title: title, subtitle: subtitle,
                        symbol: overview.location == nil ? "square.3.layers.3d" : "building.2",
-                       controller: NSHostingController(rootView: view))
+                       controller: controller)
         case let .resource(_, file):
             guard let details = core.resource(file: file) else { return nil }
             let spaceName = workspace.spaceName(details.spaceFolder)
             let node = workspace.resourceNode(file)
             let view = ResourceView(details: details, spaceName: spaceName, actions: actions)
+            let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
+                                                 reading: NSHostingController(rootView: view))
             return Tab(content: content, title: D(details.name), subtitle: "\(workspace.name) › \(spaceName)",
                        symbol: Format.resourceSymbol(category: node?.category, type: node?.resourceType),
-                       controller: NSHostingController(rootView: view))
+                       controller: controller)
         case let .document(_, path):
             guard let document = core.document(path: path) else { return nil }
             let place = document.reference.space.map { workspace.spaceName($0) } ?? L("Shared procedures")
@@ -746,7 +791,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// Tabs with changes that are not saved, of one workspace or of all.
     func unsavedTabs(in workspace: UUID? = nil) -> [Tab] {
         tabs.filter { tab in
-            (tab.controller as? DocumentTabController)?.isDirty == true
+            ((tab.controller as? DocumentTabController)?.isDirty == true || (tab.controller as? ObjectTabController)?.isDirty == true)
                 && (workspace == nil || tab.content.workspace == workspace)
         }
     }
@@ -783,6 +828,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             select(tab)
             return await session.mayClose()
         }
+        if let object = tab.controller as? ObjectTabController {
+            guard object.isDirty || object.saving else { return true }
+            select(tab)
+            return await object.mayClose()
+        }
         guard let document = tab.controller as? DocumentTabController, document.isDirty else { return true }
         select(tab)
         return await document.mayClose()
@@ -795,7 +845,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard !unsaved.isEmpty else { return true }
         if unsaved.count > 1 {
             let alert = NSAlert()
-            alert.messageText = LNf("You have unsaved changes in %lld notes.", Int64(unsaved.count))
+            alert.messageText = unsaved.allSatisfy({ $0.controller is DocumentTabController })
+                ? LNf("You have unsaved changes in %lld notes.", Int64(unsaved.count))
+                : LOf("You have unsaved changes in %lld tabs.", Int64(unsaved.count))
             alert.informativeText = LN("If you don’t review them, all your changes are lost.")
             alert.addButton(withTitle: LN("Review Changes…"))
             alert.addButton(withTitle: LN("Cancel"))
@@ -825,8 +877,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     @objc func editNote(_ sender: Any?) { selectedDocument?.beginEditing() }
-    @objc func saveNote(_ sender: Any?) { selectedDocument?.saveNote(sender) }
-    @objc func cancelNoteEditing(_ sender: Any?) { selectedDocument?.cancelEditing(sender) }
+    @objc func saveNote(_ sender: Any?) {
+        if let object = selectedObject, object.editing { object.saveObject(sender) } else { selectedDocument?.saveNote(sender) }
+    }
+
+    @objc func cancelNoteEditing(_ sender: Any?) {
+        if let object = selectedObject, object.editing { object.cancelEditing(sender) } else { selectedDocument?.cancelEditing(sender) }
+    }
     @objc func moveNoteToTrash(_ sender: Any?) { selectedDocument?.moveToTrash(sender) }
     @objc func newNote(_ sender: Any?) { Task { await createNote() } }
     @objc func moveNoteCommand(_ sender: Any?) { selectedDocument?.moveNote(sender) }
@@ -988,7 +1045,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(showLinksToFixCommand(_:)):
             return currentWorkspace != nil
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
-            return selectedDocument?.editing ?? false
+            return selectedDocument?.editing ?? selectedObject?.editing ?? false
+        case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(editResource(_:)), #selector(editSpace(_:)):
+            return validateObjectItem(item)
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return focusedTabs.count > 1
         case #selector(moveTabToNewGroup(_:)): return selected.map { layout.canMoveToNewGroup($0.id) } ?? false
         case #selector(moveTabToNextGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: 1) } ?? false

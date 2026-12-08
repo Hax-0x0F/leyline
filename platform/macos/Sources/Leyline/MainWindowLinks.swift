@@ -44,6 +44,8 @@ extension MainWindowController {
             host.rootView.linkedAccess = access
         case let host as NSHostingController<OverviewView>:
             host.rootView.notice = model
+        case let object as ObjectTabController:
+            object.setNotice(model, access: access)
         case let document as DocumentTabController:
             document.setNotice(model)
         default:

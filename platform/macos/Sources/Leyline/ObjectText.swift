@@ -1,0 +1,249 @@
+import Foundation
+import LeylineFFI
+import LeylineKit
+
+/// Text of editing spaces and resources. These strings live in their own
+/// catalogue, Resources/Objects.xcstrings (table "Objects"), so other work on
+/// the shell can add strings elsewhere without touching them.
+func LO(_ key: String) -> String {
+    L10n.bundle.localizedString(forKey: key, value: nil, table: "Objects")
+}
+
+/// A formatted string from the Objects catalogue.
+func LOf(_ key: String, _ args: CVarArg...) -> String {
+    String(format: LO(key), locale: L10n.locale, arguments: args)
+}
+
+/// What the shell says about editing a space or resource, and why a save
+/// did not happen. The core decides (ADR 0023); this only puts it in words.
+enum ObjectText {
+    /// Why nothing in this workspace can be edited.
+    static func refusal(_ refusal: WriteRefusal) -> String {
+        switch refusal {
+        case .archive:
+            LO("Spaces and resources in a .leyline file cannot be edited yet.")
+        case let .readOnly(reasons) where reasons.contains(.newerSchema):
+            LO("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Spaces and resources cannot be edited.")
+        case .readOnly:
+            LO("This workspace opens read-only, so spaces and resources cannot be edited.")
+        case .notFromFolder, .otherFolder:
+            LO("Spaces and resources in this workspace cannot be edited.")
+        }
+    }
+
+    /// The line above a space or resource: where it is saved, and who gets it.
+    static func place(path: String, workspace: String, writing: NoteWriting) -> String {
+        LOf("Saved in %@, %@. %@", workspace, SafeText.line(path), NoteText.audience(writing))
+    }
+
+    // MARK: Fields
+
+    /// A field of a space or resource, by its name in the file.
+    static func field(_ key: String) -> String {
+        switch key {
+        case "name": LO("Name")
+        case "type": LO("Type")
+        case "category": LO("Category")
+        case "platform": LO("Platform")
+        case "version": LO("Version")
+        case "model": LO("Model")
+        case "serial": LO("Serial number")
+        case "status": LO("Status")
+        case "location": LO("Location")
+        case "parent": LO("Parent")
+        case "address": LO("Address")
+        case "tags": LO("Tags")
+        case "description": LO("Description")
+        case "defaults": LO("Defaults for access entries")
+        case "access": LO("Access entries")
+        case "label": LO("Label")
+        case "protocol": LO("Protocol")
+        case "host": LO("Host")
+        case "port": LO("Port")
+        case "url": LO("URL")
+        case "login": LO("Login")
+        case "route": LO("Route")
+        case "connector": LO("Connector")
+        case "emergency": LO("Emergency access")
+        case "id": LO("ID")
+        default: D(key)
+        }
+    }
+
+    /// An access entry for people: its label, or its protocol, with its
+    /// place in the form.
+    static func entry(_ index: Int, _ form: AccessForm?) -> String {
+        guard let form else { return LOf("Access entry %lld", Int64(index + 1)) }
+        let name = form.label.map(D) ?? Format.accessProtocol(form.protocol)
+        return LOf("Access entry %lld (%@)", Int64(index + 1), name)
+    }
+
+    /// A field named by its JSON Pointer, such as “Access entry 2 (SSH):
+    /// Label”. `access` is the form's entries, to name an entry.
+    static func pointer(_ pointer: String, access: [AccessForm] = []) -> String {
+        switch FieldPointer.place(pointer) {
+        case let .object(key): return field(key)
+        case let .access(index, key):
+            let entry = entry(index, access.indices.contains(index) ? access[index] : nil)
+            return key.map { "\(entry): \(field($0))" } ?? entry
+        case let .defaults(proto, key):
+            let name = FieldPointer.proto(named: proto).map(Format.accessProtocol) ?? D(proto)
+            let defaults = LOf("Defaults for %@", name)
+            return key.map { "\(defaults): \(field($0))" } ?? defaults
+        case .unknown: return LO("The file")
+        }
+    }
+
+    // MARK: Suspected secrets
+
+    /// The fields that look like secrets, at most `limit` of them: each
+    /// field, its line and what it looks like, never the text.
+    static func secrets(_ found: [SuspectedField], access: [AccessForm], limit: Int = 8) -> String {
+        var lines = found.prefix(limit).map {
+            LOf("%@, line %lld: %@", pointer($0.field, access: access), Int64($0.line), NoteText.secret($0.kind))
+        }
+        if found.count > limit { lines.append(LOf("and %lld more", Int64(found.count - limit))) }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: Refusals
+
+    /// Why a space or resource cannot be shown in a form, from
+    /// `editSpace`/`editResource`, with its title.
+    static func notEditable(name: String, path: String, reason: NotEditableReason, generatedBy: String?) -> (title: String, info: String) {
+        switch reason {
+        case .generated:
+            let owner = generatedBy.map { LOf("It comes from %@, which owns it, so Leyline does not change it. Change it there.", D($0)) }
+                ?? LO("It comes from an inventory, which owns it, so Leyline does not change it. Change it there.")
+            return (LOf("“%@” is generated", name),
+                    owner + " " + LOf("If you must, the file can be edited by hand: %@.", SafeText.line(path)))
+        case .notChecked:
+            return (LOf("“%@” cannot be edited here", name),
+                    LOf("The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@.", SafeText.line(path)))
+        default:
+            return (LOf("“%@” cannot be edited here", name), LOf("The file can be edited by hand: %@.", SafeText.line(path)))
+        }
+    }
+
+    /// Why a save was refused because of how the file is written.
+    static func notEditableOnSave(reason: NotEditableReason, field: String?, path: String, access: [AccessForm]) -> String {
+        let named = field.map { pointer($0, access: access) } ?? LO("A value")
+        let byHand = LOf("Make this change by hand in %@.", SafeText.line(path))
+        switch reason {
+        case .generated:
+            return LO("The resource is generated by an inventory, which owns it.") + " " + byHand
+        case .notChecked:
+            return LO("The file does not pass its checks any more. Fix its problems by hand first.") + " " + byHand
+        case .noSuchAccess:
+            return LOf("The access entry “%@” is no longer in the file. Close the form, open the resource again, and edit it.", D(field ?? ""))
+        case .flowOverLines:
+            return LOf("“%@” is a list or mapping in brackets written over several lines. Leyline does not rewrite it.", named) + " " + byHand
+        case .blockText:
+            return LOf("“%@” is a block of text (written with | or >). Leyline does not rewrite it.", named) + " " + byHand
+        case .reorder:
+            return LOf("The order of the items in “%@” would change. Leyline does not reorder items.", named) + " " + byHand
+        case .firstField:
+            return LOf("“%@” is the first field of its list item, on the line of its “-”, so Leyline does not remove it.", named) + " " + byHand
+        case .shape:
+            return LOf("“%@” is written in a way that Leyline does not change.", named) + " " + byHand
+        case .unverified:
+            return LO("Leyline could not make the change so that the file reads back exactly as intended.") + " " + byHand
+        }
+    }
+
+    /// Why a write failed, for an error that is not a conflict, a refusal
+    /// of a field, invalid values or a secret.
+    static func reason(_ error: ObjectWriteError) -> String {
+        switch error {
+        case let .NotWritable(refusal): return Self.refusal(refusal)
+        case let .NotAnObject(reason):
+            return switch reason {
+            case .badName: LO("The name has characters that a file or folder name cannot have, such as a leading dot, : or a control character.")
+            case .noSuchSpace: LO("The space is not in the workspace any more.")
+            case .noSuchFile: LO("The file is not in the workspace any more.")
+            case .badPath, .outsideLayout, .wrongKind: LO("Leyline saves only a space’s space.yml and the files in its resources folder.")
+            }
+        case let .BadForm(message): return LOf("The form does not fit the file’s rules: %@", SafeText.line(message))
+        case let .Unsafe(kind):
+            return switch kind {
+            case .link: LO("A symbolic link is in the way. Leyline never writes through links.")
+            case .hardLink: LO("The file has more than one hard link, so it may be a file from outside the workspace.")
+            case .specialFile: LO("A device, socket or other special file is in the way.")
+            case .notAFolder: LO("A file is where a folder should be.")
+            case .readOnlyFile: LO("The file is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod.")
+            case .locked: LO("The file is locked. If it should be edited, unlock it in its Get Info window in the Finder.")
+            }
+        case .NotText: return LO("The file on disk is not UTF-8 text, so Leyline does not replace it.")
+        case .NoSpace: return LO("The disk is full. Free some space and save again.")
+        case let .TooLarge(limit): return LOf("The file would be larger than %lld KiB.", Int64(limit / 1024))
+        case .BadVersion: return LO("Leyline could not tell which version of the file you edited. Close the form and edit again.")
+        case let .GitOperation(operation): return gitOperation(operation)
+        case let .ConflictMarkers(line, _):
+            return LOf("The file on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.", Int64(line))
+        case let .Other(message): return SafeText.line(message)
+        case let .NotEditable(reason, field, _):
+            return notEditableOnSave(reason: reason, field: field, path: "", access: [])
+        case .Invalid, .Conflict, .SuspectedSecrets: return ""
+        }
+    }
+
+    static func gitOperation(_ operation: GitOperationKind) -> String {
+        let name = switch operation {
+        case .merge: "merge"
+        case .rebase: "rebase"
+        case .cherryPick: "cherry-pick"
+        case .revert: "revert"
+        }
+        return LOf("A git %@ is in progress in this workspace’s repository. Nothing is saved until it is finished or aborted with git.", name)
+    }
+
+    // MARK: Conflicts
+
+    /// What a conflict alert says while editing, and its buttons. The
+    /// person's changes are never written over the file on disk.
+    struct Conflict: Equatable {
+        let title: String
+        let info: String
+        /// Reload and reapply; empty for an alert without it.
+        let primary: String
+        /// Reload and discard the changes.
+        let destructive: String
+    }
+
+    static func conflict(kind: ConflictKind, name: String, kept: String?, written: Bool) -> Conflict {
+        let keptText = kept.map { "\n\n" + LOf("Another version of the file was kept in %@.", SafeText.line($0)) } ?? ""
+        if written {
+            return Conflict(
+                title: LOf("“%@” was saved, but changed on disk at the same time", name),
+                info: LO("Your changes were saved. Another person or program changed the file at the same moment, and Leyline could not put their version back.") + keptText,
+                primary: "", destructive: ""
+            )
+        }
+        switch kind {
+        case .removed:
+            return Conflict(
+                title: LOf("“%@” was removed on disk", name),
+                info: LO("Another person or program removed this file after you started editing. Nothing was saved. Your changes are still in the form.") + keptText,
+                primary: "", destructive: LO("Discard My Changes")
+            )
+        case .changed, .exists, .similarName:
+            return Conflict(
+                title: LOf("“%@” changed on disk", name),
+                info: LO("Another person or program changed this file after you started editing. Nothing was saved and nothing was overwritten. Leyline can read the file again and put your changes back on it, for you to check and save.") + keptText,
+                primary: LO("Reload and Reapply My Changes"), destructive: LO("Reload and Discard My Changes")
+            )
+        }
+    }
+
+    /// Why a new space or resource was not created, for a conflict.
+    static func createConflict(kind: ConflictKind, other: String?, otherIsFolder: Bool) -> String {
+        switch (kind, otherIsFolder) {
+        case (.similarName, true):
+            LOf("A folder named “%@” differs only in case or accents from the name this needs. Choose another name.", D(other ?? ""))
+        case (.similarName, false):
+            LOf("A file named “%@” differs only in case or accents from the name this needs. Choose another name.", D(other ?? ""))
+        default:
+            LO("A file with this name appeared on disk. Choose another name.")
+        }
+    }
+}

@@ -183,6 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.separator()
         file.add(LN("New Note…"), #selector(MainWindowController.newNote(_:)), "n")
         file.add(LN("Edit Note"), #selector(MainWindowController.editNote(_:)))
+        // Spaces and resources (ADR 0023): New asks for a name and saves at
+        // once, as New Note does; Save and Cancel Editing serve both.
+        file.add(LO("New Space…"), #selector(MainWindowController.newSpace(_:)))
+        file.add(LO("New Resource…"), #selector(MainWindowController.newResource(_:)))
+        file.add(LO("Edit Space"), #selector(MainWindowController.editSpace(_:)))
+        file.add(LO("Edit Resource"), #selector(MainWindowController.editResource(_:)))
         file.add(LN("Save"), #selector(MainWindowController.saveNote(_:)), "s")
         file.add(LN("Cancel Editing"), #selector(MainWindowController.cancelNoteEditing(_:)))
         file.separator()

@@ -1,0 +1,731 @@
+import LeylineFFI
+import LeylineKit
+import Observation
+import SwiftUI
+
+// MARK: - Rows the form edits
+
+/// An access entry while it is edited. `uid` keeps SwiftUI's rows stable
+/// when entries are added or removed; the port is kept as typed.
+struct AccessRow: Identifiable, Equatable {
+    let uid = UUID()
+    /// The entry's id in the file, or `nil` for a new one.
+    var entryID: String?
+    var proto: AccessProtocol
+    var label = ""
+    var host = ""
+    var portText = ""
+    var url = ""
+    var route = ""
+    var connector = ""
+    var emergency = false
+    var login: LoginSuggestion?
+
+    var id: UUID { uid }
+
+    init(_ form: AccessForm) {
+        entryID = form.id
+        proto = form.protocol
+        label = form.label ?? ""
+        host = form.host ?? ""
+        portText = FormText.portText(form.port)
+        url = form.url ?? ""
+        route = form.route ?? ""
+        connector = form.connector ?? ""
+        emergency = form.emergency
+        login = form.login
+    }
+
+    init(new proto: AccessProtocol) {
+        self.proto = proto
+    }
+
+    var form: AccessForm {
+        let port: UInt16? = if case let .value(p) = FormText.port(portText) { p } else { nil }
+        return AccessForm(
+            id: entryID, label: FormText.optional(label), protocol: proto, host: FormText.optional(host), port: port,
+            url: FormText.optional(url), login: login, route: FormText.optional(route),
+            connector: FormText.optional(connector), emergency: emergency
+        )
+    }
+}
+
+/// The defaults of one protocol in a space, while they are edited.
+struct DefaultRow: Identifiable, Equatable {
+    let uid = UUID()
+    var proto: AccessProtocol
+    var portText = ""
+    var route = ""
+    var login: LoginSuggestion?
+
+    var id: UUID { uid }
+
+    init(_ d: ProtocolDefault) {
+        proto = d.protocol
+        portText = FormText.portText(d.port)
+        route = d.route ?? ""
+        login = d.login
+    }
+
+    init(new proto: AccessProtocol) { self.proto = proto }
+
+    var form: ProtocolDefault {
+        let port: UInt16? = if case let .value(p) = FormText.port(portText) { p } else { nil }
+        return ProtocolDefault(protocol: proto, login: login, port: port, route: FormText.optional(route))
+    }
+
+    /// The core keeps no login in the defaults of `web` (ADR 0023).
+    var takesLogin: Bool { proto != .web }
+}
+
+/// What a login field can offer: slots, entries of unlocked vaults, locked
+/// vaults and the agent's keys. Metadata only, never a secret.
+struct LoginChoices: Equatable {
+    var slots: [String] = []
+    var entries: [PickerEntry] = []
+    var emergencyEntries: [PickerEntry] = []
+    var lockedVaults: [String] = []
+    var keys: [SSHPublicKey] = []
+    var loaded = false
+}
+
+// MARK: - The form's model
+
+/// A space or resource while it is edited. The form holds the fields of the
+/// core's form (ADR 0023) as typed; `form` builds what is saved.
+@MainActor
+@Observable
+final class ObjectFormModel {
+    enum Kind: Equatable {
+        case resource(file: String)
+        case space(folder: String)
+    }
+
+    let kind: Kind
+    /// The form that editing started from, as the core gave it, and its
+    /// version on disk.
+    private(set) var base: ObjectFormValue
+    private(set) var version: String
+
+    // Resource fields.
+    var name = ""
+    var resourceType: ResourceType = .device
+    var status: ResourceStatus = .active
+    var category = ""
+    var platform = ""
+    var softwareVersion = ""
+    var model = ""
+    var serial = ""
+    var location: String?
+    var parent: String?
+    var address = ""
+    var tags = ""
+    var access: [AccessRow] = []
+    // Space fields.
+    var spaceDescription = ""
+    var defaults: [DefaultRow] = []
+
+    /// Errors from the core's checks, placed at their fields by pointer.
+    var problems: [Problem] = []
+    /// Pointers of fields that looked like secrets at the last save.
+    var suspected: Set<String> = []
+    /// A message above the form, such as entries whose changes could not be
+    /// reapplied after a conflict.
+    var notice: String?
+    var saving = false
+    var choices = LoginChoices()
+    /// Locations and resources of the space, for the pop-ups: id and name.
+    var locations: [(id: String, name: String)] = []
+    var resources: [(id: String, name: String)] = []
+
+    init(kind: Kind, form: ObjectFormValue, version: String) {
+        self.kind = kind
+        base = form
+        self.version = version
+        load(form)
+    }
+
+    /// Starts again from a form: after a conflict, the one read from disk as
+    /// the base, with the person's changes reapplied as the fields.
+    func reset(base: ObjectFormValue, version: String, fields: ObjectFormValue) {
+        self.base = base
+        self.version = version
+        problems = []
+        suspected = []
+        load(fields)
+    }
+
+    private func load(_ form: ObjectFormValue) {
+        switch form {
+        case let .resource(r):
+            name = r.name
+            resourceType = r.resourceType
+            status = r.status
+            category = r.category ?? ""
+            platform = r.platform ?? ""
+            softwareVersion = r.version ?? ""
+            model = r.model ?? ""
+            serial = r.serial ?? ""
+            location = r.location
+            parent = r.parent
+            address = r.address ?? ""
+            tags = FormText.tagsText(r.tags)
+            access = r.access.map(AccessRow.init)
+        case let .space(s):
+            name = s.name
+            spaceDescription = s.description ?? ""
+            tags = FormText.tagsText(s.tags)
+            defaults = s.defaults.map(DefaultRow.init)
+        }
+    }
+
+    /// The form as it would be saved.
+    var form: ObjectFormValue {
+        switch kind {
+        case .resource:
+            .resource(ResourceForm(
+                name: name.trimmingCharacters(in: .whitespacesAndNewlines), resourceType: resourceType,
+                category: FormText.optional(category), platform: FormText.optional(platform),
+                version: FormText.optional(softwareVersion), model: FormText.optional(model),
+                serial: FormText.optional(serial), status: status, location: location, parent: parent,
+                address: FormText.optional(address), tags: FormText.tags(tags), access: access.map(\.form)
+            ))
+        case .space:
+            .space(SpaceForm(
+                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                description: FormText.optional(spaceDescription), tags: FormText.tags(tags),
+                defaults: defaults.map(\.form)
+            ))
+        }
+    }
+
+    var accessForms: [AccessForm] { access.map(\.form) }
+
+    /// Whether the form differs from the one editing started from, or holds
+    /// a port that is not a number.
+    var isDirty: Bool { form != base || !portProblems.isEmpty }
+
+    /// Fields whose typed port is not a number from 1 to 65535: checked here,
+    /// before anything is sent, because the form holds a number.
+    var portProblems: [String] {
+        var found: [String] = []
+        for (i, row) in access.enumerated() where FormText.port(row.portText) == .invalid {
+            found.append(FieldPointer.access(i, "port"))
+        }
+        for row in defaults where FormText.port(row.portText) == .invalid {
+            found.append(FieldPointer.defaults(row.proto, "port"))
+        }
+        return found
+    }
+
+    /// Every field the form shows, by pointer, to place problems.
+    var fieldPointers: [String] {
+        switch kind {
+        case .resource:
+            var all = ["name", "type", "category", "platform", "version", "model", "serial", "status", "location",
+                       "parent", "address", "tags", "access"].map(FieldPointer.object)
+            for i in access.indices {
+                all.append(FieldPointer.access(i))
+                for key in ["label", "protocol", "host", "port", "url", "route", "connector", "emergency", "login"] {
+                    all.append(FieldPointer.access(i, key))
+                }
+            }
+            return all
+        case .space:
+            var all = ["name", "description", "tags", "defaults"].map(FieldPointer.object)
+            for row in defaults {
+                all.append(FieldPointer.defaults(row.proto))
+                for key in ["port", "route", "login"] { all.append(FieldPointer.defaults(row.proto, key)) }
+            }
+            return all
+        }
+    }
+
+    /// The problems shown at a field.
+    func problems(at pointer: String) -> [Problem] {
+        let fields = fieldPointers
+        return problems.filter { FieldPointer.owner(of: $0.pointer ?? "", in: fields) == pointer }
+    }
+
+    /// Problems that no field of the form shows: at the top.
+    var unplacedProblems: [Problem] {
+        let fields = fieldPointers
+        return problems.filter { FieldPointer.owner(of: $0.pointer ?? "", in: fields) == nil }
+    }
+
+    /// Pointers of the fields that differ from the base form, for the Debug
+    /// bridge. Values are never logged.
+    var changedPointers: [String] {
+        switch (form, base) {
+        case let (.resource(a), .resource(b)):
+            var changed: [String] = []
+            let pairs: [(String, Bool)] = [
+                ("name", a.name != b.name), ("type", a.resourceType != b.resourceType), ("category", a.category != b.category),
+                ("platform", a.platform != b.platform), ("version", a.version != b.version), ("model", a.model != b.model),
+                ("serial", a.serial != b.serial), ("status", a.status != b.status), ("location", a.location != b.location),
+                ("parent", a.parent != b.parent), ("address", a.address != b.address), ("tags", a.tags != b.tags),
+            ]
+            changed += pairs.filter(\.1).map { FieldPointer.object($0.0) }
+            if a.access != b.access { changed.append(FieldPointer.object("access")) }
+            return changed
+        case let (.space(a), .space(b)):
+            let pairs: [(String, Bool)] = [
+                ("name", a.name != b.name), ("description", a.description != b.description), ("tags", a.tags != b.tags),
+                ("defaults", a.defaults != b.defaults),
+            ]
+            return pairs.filter(\.1).map { FieldPointer.object($0.0) }
+        default:
+            return []
+        }
+    }
+
+    /// Protocols that have no defaults yet, for Add Defaults.
+    var protocolsWithoutDefaults: [AccessProtocol] {
+        AccessProtocol.allForms.filter { p in p != .mcp && !defaults.contains { $0.proto == p } }
+    }
+}
+
+/// A space's or resource's form, as the core takes it.
+enum ObjectFormValue: Equatable {
+    case resource(ResourceForm)
+    case space(SpaceForm)
+}
+
+// MARK: - Views
+
+/// The form of a space or resource, in its tab. Every control is named by
+/// its field's pointer for accessibility and the Debug bridge, and the core's
+/// problems are shown under the field they name.
+struct ObjectFormView: View {
+    @Bindable var model: ObjectFormModel
+    /// Unlocks a vault, to choose one of its entries.
+    var unlock: (String) -> Void = { _ in }
+    /// Searches the unlocked vaults' entries.
+    var search: (String) -> Void = { _ in }
+
+    var body: some View {
+        Form {
+            if let notice = model.notice {
+                Section {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("object.notice")
+                }
+            }
+            if !model.unplacedProblems.isEmpty {
+                Section(LO("Problems")) {
+                    ForEach(Array(model.unplacedProblems.enumerated()), id: \.offset) { _, p in ProblemRow(problem: p, showFile: false) }
+                }
+                .accessibilityIdentifier("object.problems")
+            }
+            switch model.kind {
+            case .resource: resourceSections
+            case .space: spaceSections
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(model.saving)
+        .accessibilityIdentifier("object.form")
+    }
+
+    // MARK: Resource
+
+    @ViewBuilder
+    private var resourceSections: some View {
+        Section(LO("Resource")) {
+            field("name") { TextField(LO("Name"), text: $model.name) }
+            field("type") {
+                Picker(LO("Type"), selection: $model.resourceType) {
+                    Text(Format.resourceType(.device)).tag(ResourceType.device)
+                    Text(Format.resourceType(.service)).tag(ResourceType.service)
+                }
+            }
+            field("status") {
+                Picker(LO("Status"), selection: $model.status) {
+                    ForEach([ResourceStatus.active, .planned, .discovered, .retired], id: \.self) { s in
+                        Text(Format.status(s)).tag(s)
+                    }
+                }
+            }
+            field("address") { TextField(LO("Address"), text: $model.address, prompt: Text(verbatim: "192.0.2.10")) }
+            field("category") { TextField(LO("Category"), text: $model.category) }
+            field("platform") { TextField(LO("Platform"), text: $model.platform) }
+            field("version") { TextField(LO("Version"), text: $model.softwareVersion) }
+            field("model") { TextField(LO("Model"), text: $model.model) }
+            field("serial") { TextField(LO("Serial number"), text: $model.serial) }
+            field("location") { idPicker(LO("Location"), selection: $model.location, choices: model.locations) }
+            field("parent") { idPicker(LO("Parent"), selection: $model.parent, choices: model.resources) }
+            field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
+        }
+        ForEach($model.access) { $row in
+            let index = model.access.firstIndex { $0.uid == row.uid } ?? 0
+            AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search)
+        }
+        Section {
+            Menu(LO("Add Access Entry")) {
+                ForEach(AccessProtocol.allForms, id: \.self) { p in
+                    Button(Format.accessProtocol(p)) { model.access.append(AccessRow(new: p)) }
+                }
+            }
+            .accessibilityIdentifier("object.access.add")
+            Text(LO("Access entries keep their order. A new one is added at the end."))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Space
+
+    @ViewBuilder
+    private var spaceSections: some View {
+        Section(LO("Space")) {
+            field("name") { TextField(LO("Name"), text: $model.name) }
+            field("description") { TextField(LO("Description"), text: $model.spaceDescription, axis: .vertical).lineLimit(2 ... 6) }
+            field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
+        }
+        ForEach($model.defaults) { $row in
+            DefaultRowSection(model: model, row: $row, unlock: unlock, search: search)
+        }
+        Section {
+            Menu(LO("Add Defaults")) {
+                ForEach(model.protocolsWithoutDefaults, id: \.self) { p in
+                    Button(Format.accessProtocol(p)) { model.defaults.append(DefaultRow(new: p)) }
+                }
+            }
+            .disabled(model.protocolsWithoutDefaults.isEmpty)
+            .accessibilityIdentifier("object.defaults.add")
+            Text(LO("Access entries in this space use these values when they set none of their own."))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func field<Content: View>(_ key: String, help: String? = nil, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        FieldView(model: model, pointer: FieldPointer.object(key), help: help, content: content)
+    }
+
+    private func idPicker(_ title: String, selection: Binding<String?>, choices: [(id: String, name: String)]) -> some View {
+        Picker(title, selection: selection) {
+            Text(LO("None")).tag(String?.none)
+            if let current = selection.wrappedValue, !choices.contains(where: { $0.id == current }) {
+                Text(LOf("Unknown (%@)", D(current))).tag(String?.some(current))
+            }
+            ForEach(choices, id: \.id) { c in Text(D(c.name)).tag(String?.some(c.id)) }
+        }
+    }
+}
+
+/// A field with the problems that the core found in it, and whether it
+/// looked like a secret.
+struct FieldView<Content: View>: View {
+    let model: ObjectFormModel
+    let pointer: String
+    var help: String?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let problems = model.problems(at: pointer)
+        let secret = model.suspected.contains(pointer)
+        let portInvalid = model.portProblems.contains(pointer)
+        VStack(alignment: .leading, spacing: 4) {
+            content()
+                .accessibilityIdentifier("object.field.\(pointer)")
+                .accessibilityValue(problems.isEmpty && !secret && !portInvalid ? "" : LO("Has a problem"))
+            ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
+                Label(SafeText.line(p.message), systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.problem.\(pointer)")
+            }
+            if portInvalid {
+                Label(LO("A port is a number from 1 to 65535."), systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red).font(.callout)
+                    .accessibilityIdentifier("object.problem.\(pointer)")
+            }
+            if secret {
+                Label(LO("This looks like a secret. Refer to a vault item instead."), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.secret.\(pointer)")
+            }
+            if let help {
+                Text(help).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Problems that the core found in an access entry, or in one protocol's
+/// defaults, as a whole, such as a web entry without a URL.
+struct EntryProblems: View {
+    let model: ObjectFormModel
+    let pointer: String
+
+    var body: some View {
+        ForEach(Array(model.problems(at: pointer).enumerated()), id: \.offset) { _, p in
+            Label(SafeText.line(p.message), systemImage: "xmark.octagon.fill")
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("object.problem.\(pointer)")
+        }
+    }
+}
+
+/// One access entry's section.
+struct AccessRowSection: View {
+    let model: ObjectFormModel
+    @Binding var row: AccessRow
+    let index: Int
+    let unlock: (String) -> Void
+    let search: (String) -> Void
+
+    var body: some View {
+        Section {
+            EntryProblems(model: model, pointer: FieldPointer.access(index))
+            field("protocol") {
+                Picker(LO("Protocol"), selection: $row.proto) {
+                    ForEach(AccessProtocol.allForms, id: \.self) { p in Text(Format.accessProtocol(p)).tag(p) }
+                }
+            }
+            field("label") { TextField(LO("Label"), text: $row.label) }
+            if row.proto == .web {
+                field("url") { TextField(LO("URL"), text: $row.url, prompt: Text(verbatim: "https://example.com/")) }
+            } else if row.proto == .mcp {
+                field("connector") { TextField(LO("Connector"), text: $row.connector) }
+            }
+            if row.proto != .mcp {
+                field("host", help: LO("Leave empty to use the resource’s address.")) { TextField(LO("Host"), text: $row.host) }
+                field("port") { TextField(LO("Port"), text: $row.portText) }
+            }
+            field("route", help: LO("The id of a route in this space. Leave empty to use the space’s defaults.")) {
+                TextField(LO("Route"), text: $row.route)
+            }
+            if row.proto != .mcp || row.login != nil {
+                field("login") {
+                    LoginEditor(login: $row.login, pointer: FieldPointer.access(index, "login"), choices: model.choices,
+                                emergency: row.emergency, unlock: unlock, search: search)
+                }
+            }
+            field("emergency") {
+                Toggle(LO("Only for emergencies"), isOn: $row.emergency)
+            }
+            Button(LO("Remove Access Entry"), role: .destructive) {
+                model.access.removeAll { $0.uid == row.uid }
+            }
+            .accessibilityIdentifier("object.access.\(index).remove")
+        } header: {
+            Text(ObjectText.entry(index, row.form) + (row.entryID.map { " · \(D($0))" } ?? " · " + LO("new")))
+                .accessibilityIdentifier("object.access.\(index)")
+        }
+    }
+
+    private func field<Content: View>(_ key: String, help: String? = nil, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        FieldView(model: model, pointer: FieldPointer.access(index, key), help: help, content: content)
+    }
+}
+
+/// The defaults of one protocol in a space.
+struct DefaultRowSection: View {
+    let model: ObjectFormModel
+    @Binding var row: DefaultRow
+    let unlock: (String) -> Void
+    let search: (String) -> Void
+
+    var body: some View {
+        Section {
+            EntryProblems(model: model, pointer: FieldPointer.defaults(row.proto))
+            field("port") { TextField(LO("Port"), text: $row.portText) }
+            field("route", help: LO("The id of a route in this space.")) { TextField(LO("Route"), text: $row.route) }
+            if row.takesLogin {
+                field("login") {
+                    LoginEditor(login: $row.login, pointer: FieldPointer.defaults(row.proto, "login"), choices: model.choices,
+                                emergency: false, unlock: unlock, search: search)
+                }
+            }
+            Button(LO("Remove Defaults"), role: .destructive) {
+                model.defaults.removeAll { $0.uid == row.uid }
+            }
+            .accessibilityIdentifier("object.defaults.\(FieldPointer.name(of: row.proto)).remove")
+        } header: {
+            Text(LOf("Defaults for %@", Format.accessProtocol(row.proto)))
+        }
+    }
+
+    private func field<Content: View>(_ key: String, help: String? = nil, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        FieldView(model: model, pointer: FieldPointer.defaults(row.proto, key), help: help, content: content)
+    }
+}
+
+// MARK: - Logins
+
+/// A suggested login, chosen as references only (ADR 0004): a personal
+/// account through a slot, or a shared account with a user name and
+/// references to its secret and key. There is no field for a secret value.
+struct LoginEditor: View {
+    @Binding var login: LoginSuggestion?
+    let pointer: String
+    let choices: LoginChoices
+    let emergency: Bool
+    let unlock: (String) -> Void
+    let search: (String) -> Void
+    @State private var query = ""
+
+    private enum Account: Hashable { case none, personal, shared }
+
+    private var account: Binding<Account> {
+        Binding(
+            get: {
+                switch login {
+                case nil: .none
+                case .personal?: .personal
+                case .shared?: .shared
+                }
+            },
+            set: { new in
+                switch new {
+                case .none: login = nil
+                case .personal: login = .personal(slot: choices.slots.first ?? "", method: nil)
+                case .shared: login = .shared(user: nil, secret: nil, key: nil)
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(LO("Login"), selection: account) {
+                Text(LO("None (from the space or the person)")).tag(Account.none)
+                Text(LO("Personal account")).tag(Account.personal)
+                Text(LO("Shared account")).tag(Account.shared)
+            }
+            .accessibilityIdentifier("object.login.\(pointer).account")
+            switch login {
+            case let .personal(slot, method)?:
+                personal(slot: slot, method: method)
+            case let .shared(user, secret, key)?:
+                shared(user: user, secret: secret, key: key)
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+
+    // MARK: Personal
+
+    @ViewBuilder
+    private func personal(slot: String, method: LoginMethod?) -> some View {
+        HStack {
+            TextField(LO("Slot"), text: Binding(
+                get: { slot },
+                set: { login = .personal(slot: $0.trimmingCharacters(in: .whitespaces), method: method) }
+            ))
+            .accessibilityIdentifier("object.login.\(pointer).slot")
+            if !choices.slots.isEmpty {
+                Menu(LO("Choose Slot")) {
+                    ForEach(choices.slots, id: \.self) { name in
+                        Button(D(name)) { login = .personal(slot: name, method: method) }
+                    }
+                }
+                .fixedSize()
+                .accessibilityIdentifier("object.login.\(pointer).slots")
+            }
+        }
+        Picker(LO("Method"), selection: Binding(
+            get: { method },
+            set: { login = .personal(slot: slot, method: $0) }
+        )) {
+            Text(LO("Any")).tag(LoginMethod?.none)
+            ForEach([LoginMethod.password, .key, .certificate, .kerberos], id: \.self) { m in
+                Text(Format.loginMethod(m)).tag(Optional(m))
+            }
+        }
+        .accessibilityIdentifier("object.login.\(pointer).method")
+        Text(LO("Each person sets up their own login for the slot on their computer."))
+            .font(.callout).foregroundStyle(.secondary)
+    }
+
+    // MARK: Shared
+
+    @ViewBuilder
+    private func shared(user: String?, secret: SecretReference?, key: KeyReference?) -> some View {
+        TextField(LO("User name"), text: Binding(
+            get: { user ?? "" },
+            set: { login = .shared(user: FormText.optional($0), secret: secret, key: key) }
+        ))
+        .accessibilityIdentifier("object.login.\(pointer).user")
+        Picker(LO("Secret"), selection: Binding(
+            get: { secret.map(SecretTag.init) },
+            set: { login = .shared(user: user, secret: $0?.reference, key: key) }
+        )) {
+            Text(LO("None")).tag(SecretTag?.none)
+            if let secret, !secretOffers.contains(SecretTag(secret)) {
+                Text(Format.secret(secret)).tag(Optional(SecretTag(secret)))
+            }
+            ForEach(secretOffers, id: \.self) { tag in Text(tag.title).tag(Optional(tag)) }
+        }
+        .accessibilityIdentifier("object.login.\(pointer).secret")
+        HStack {
+            TextField(LO("Search unlocked vaults"), text: $query)
+                .onSubmit { search(query) }
+                .accessibilityIdentifier("object.login.\(pointer).search")
+            ForEach(choices.lockedVaults, id: \.self) { vault in
+                Button(LOf("Unlock %@…", SSHLoginFlow.vaultName(vault))) { unlock(vault) }
+            }
+        }
+        Picker(LO("Key"), selection: Binding(
+            get: { key },
+            set: { login = .shared(user: user, secret: secret, key: $0) }
+        )) {
+            Text(LO("None")).tag(KeyReference?.none)
+            if let key, !keyOffers.contains(key) {
+                Text(Format.key(key)).tag(Optional(key))
+            }
+            ForEach(keyOffers, id: \.self) { k in Text(Format.key(k)).tag(Optional(k)) }
+        }
+        .accessibilityIdentifier("object.login.\(pointer).key")
+        Text(LO("Only references are saved: which vault entry or key to use. Leyline reads a secret only when you connect."))
+            .font(.callout).foregroundStyle(.secondary)
+    }
+
+    /// The vault entries and slots that a shared account's secret can name.
+    private var secretOffers: [SecretTag] {
+        let entries = choices.entries + (emergency ? choices.emergencyEntries : [])
+        return entries.compactMap(SecretTag.init(entry:)) + choices.slots.map { SecretTag(.local(slot: $0)) }
+    }
+
+    private var keyOffers: [KeyReference] {
+        choices.keys.map { .sshAgent(fingerprint: $0.fingerprint) } + choices.slots.map { .local(slot: $0) }
+    }
+}
+
+/// A secret reference in a pop-up, with the title of its vault entry when
+/// it came from one.
+struct SecretTag: Hashable {
+    let reference: SecretReference
+    let title: String
+
+    @MainActor
+    init(_ reference: SecretReference) {
+        self.reference = reference
+        title = Format.secret(reference)
+    }
+
+    /// A vault entry from the picker's search, as a reference: a KeePassXC
+    /// database by its alias, or a Vaultwarden item. The password field is
+    /// the default, so it is not named.
+    @MainActor
+    init?(entry: PickerEntry) {
+        let field = entry.secretFields.first { $0.lowercased() == "password" } == nil ? entry.secretFields.first : nil
+        if entry.vault.hasPrefix("kdbx:") {
+            reference = .keepass(database: String(entry.vault.dropFirst(5)), entry: entry.id, field: field)
+        } else if entry.vault.hasPrefix("vaultwarden") {
+            reference = .vaultwarden(item: entry.id, field: field)
+        } else {
+            return nil
+        }
+        title = SlotSettingsText.entryTitle(entry)
+    }
+
+    static func == (a: SecretTag, b: SecretTag) -> Bool { a.reference == b.reference }
+    func hash(into hasher: inout Hasher) { hasher.combine(reference) }
+}

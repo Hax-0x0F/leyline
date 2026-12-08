@@ -1,0 +1,2566 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@, line %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, line %lld: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, wiersz %lld: %@"
+          }
+        }
+      }
+    },
+    "%@: a port is a number from 1 to 65535.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: a port is a number from 1 to 65535."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: port to liczba od 1 do 65535."
+          }
+        }
+      }
+    },
+    "A device, socket or other special file is in the way.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A device, socket or other special file is in the way."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ścieżce jest urządzenie, gniazdo lub inny plik specjalny."
+          }
+        }
+      }
+    },
+    "A file is where a folder should be.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file is where a folder should be."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W miejscu folderu jest plik."
+          }
+        }
+      }
+    },
+    "A file named “%@” differs only in case or accents from the name this needs. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file named “%@” differs only in case or accents from the name this needs. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik „%@” różni się od potrzebnej nazwy tylko wielkością liter lub znakami diakrytycznymi. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "A file with this name appeared on disk. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name appeared on disk. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku pojawił się plik o tej nazwie. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "A folder named “%@” differs only in case or accents from the name this needs. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder named “%@” differs only in case or accents from the name this needs. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder „%@” różni się od potrzebnej nazwy tylko wielkością liter lub znakami diakrytycznymi. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "A git %@ is in progress in this workspace’s repository. Nothing is saved until it is finished or aborted with git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A git %@ is in progress in this workspace’s repository. Nothing is saved until it is finished or aborted with git."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W repozytorium tego obszaru roboczego trwa git %@. Nic nie zostanie zapisane, dopóki nie zostanie zakończone lub przerwane w git."
+          }
+        }
+      }
+    },
+    "A port is a number from 1 to 65535.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A port is a number from 1 to 65535."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port to liczba od 1 do 65535."
+          }
+        }
+      }
+    },
+    "A symbolic link is in the way. Leyline never writes through links.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A symbolic link is in the way. Leyline never writes through links."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ścieżce jest dowiązanie symboliczne. Leyline nigdy nie zapisuje przez dowiązania."
+          }
+        }
+      }
+    },
+    "A value": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A value"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartość"
+          }
+        }
+      }
+    },
+    "Access entries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entries"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy"
+          }
+        }
+      }
+    },
+    "Access entries in this space use these values when they set none of their own.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entries in this space use these values when they set none of their own."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy w tej przestrzeni używają tych wartości, gdy nie mają własnych."
+          }
+        }
+      }
+    },
+    "Access entries keep their order. A new one is added at the end.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entries keep their order. A new one is added at the end."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy zachowują swoją kolejność. Nowy jest dodawany na końcu."
+          }
+        }
+      }
+    },
+    "Access entry %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entry %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp %lld"
+          }
+        }
+      }
+    },
+    "Access entry %lld (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entry %lld (%@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp %lld (%@)"
+          }
+        }
+      }
+    },
+    "Add Access Entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Access Entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj dostęp"
+          }
+        }
+      }
+    },
+    "Add Defaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Defaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj wartości domyślne"
+          }
+        }
+      }
+    },
+    "Add a space first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a space first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw dodaj przestrzeń."
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres"
+          }
+        }
+      }
+    },
+    "Another person or program changed this file after you started editing. Nothing was saved and nothing was overwritten. Leyline can read the file again and put your changes back on it, for you to check and save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed this file after you started editing. Nothing was saved and nothing was overwritten. Leyline can read the file again and put your changes back on it, for you to check and save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik został zmieniony przez inną osobę lub program po rozpoczęciu edycji. Niczego nie zapisano ani nie nadpisano. Leyline może wczytać plik ponownie i nałożyć na niego Twoje zmiany, aby można je było sprawdzić i zapisać."
+          }
+        }
+      }
+    },
+    "Another person or program removed this file after you started editing. Nothing was saved. Your changes are still in the form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program removed this file after you started editing. Nothing was saved. Your changes are still in the form."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik został usunięty przez inną osobę lub program po rozpoczęciu edycji. Niczego nie zapisano. Twoje zmiany nadal są w formularzu."
+          }
+        }
+      }
+    },
+    "Another version of the file was kept in %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another version of the file was kept in %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inną wersję pliku zachowano w %@."
+          }
+        }
+      }
+    },
+    "Any": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dowolna"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Category": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Category"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategoria"
+          }
+        }
+      }
+    },
+    "Choose Slot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Slot"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz miejsce logowania"
+          }
+        }
+      }
+    },
+    "Connector": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connector"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konektor"
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz"
+          }
+        }
+      }
+    },
+    "Defaults for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartości domyślne dla %@"
+          }
+        }
+      }
+    },
+    "Defaults for access entries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults for access entries"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartości domyślne dostępów"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opis"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć zmiany"
+          }
+        }
+      }
+    },
+    "Discard My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Discard your changes to “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard your changes to “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzucić zmiany w „%@”?"
+          }
+        }
+      }
+    },
+    "Do you want to save the changes to “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you want to save the changes to “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czy zapisać zmiany w „%@”?"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t Save"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisuj"
+          }
+        }
+      }
+    },
+    "Each person sets up their own login for the slot on their computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each person sets up their own login for the slot on their computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każda osoba ustawia własne logowanie dla tego miejsca na swoim komputerze."
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj"
+          }
+        }
+      }
+    },
+    "Edit Resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj zasób"
+          }
+        }
+      }
+    },
+    "Edit Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj przestrzeń"
+          }
+        }
+      }
+    },
+    "Edit this resource and its access entries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this resource and its access entries"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj ten zasób i jego dostępy"
+          }
+        }
+      }
+    },
+    "Edit this space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj tę przestrzeń"
+          }
+        }
+      }
+    },
+    "Emergency access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny"
+          }
+        }
+      }
+    },
+    "Has a problem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has a problem"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawiera błąd"
+          }
+        }
+      }
+    },
+    "Host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host"
+          }
+        }
+      }
+    },
+    "ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identyfikator"
+          }
+        }
+      }
+    },
+    "If you must, the file can be edited by hand: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you must, the file can be edited by hand: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W razie potrzeby plik można edytować ręcznie: %@."
+          }
+        }
+      }
+    },
+    "It comes from %@, which owns it, so Leyline does not change it. Change it there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It comes from %@, which owns it, so Leyline does not change it. Change it there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pochodzi z %@, które nim zarządza, więc Leyline go nie zmienia. Zmień go tam."
+          }
+        }
+      }
+    },
+    "It comes from an inventory, which owns it, so Leyline does not change it. Change it there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It comes from an inventory, which owns it, so Leyline does not change it. Change it there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pochodzi z inwentarza, który nim zarządza, więc Leyline go nie zmienia. Zmień go tam."
+          }
+        }
+      }
+    },
+    "Keep Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Editing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj dalej"
+          }
+        }
+      }
+    },
+    "Key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz"
+          }
+        }
+      }
+    },
+    "Label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Label"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etykieta"
+          }
+        }
+      }
+    },
+    "Leave empty to use the resource’s address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty to use the resource’s address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw puste, aby użyć adresu zasobu."
+          }
+        }
+      }
+    },
+    "Leyline could not make the change so that the file reads back exactly as intended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not make the change so that the file reads back exactly as intended."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie mógł wprowadzić zmiany tak, aby plik po ponownym odczycie był dokładnie taki, jak zamierzono."
+          }
+        }
+      }
+    },
+    "Leyline could not tell which version of the file you edited. Close the form and edit again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not tell which version of the file you edited. Close the form and edit again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może ustalić, którą wersję pliku edytowano. Zamknij formularz i edytuj ponownie."
+          }
+        }
+      }
+    },
+    "Leyline saves only a space’s space.yml and the files in its resources folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline saves only a space’s space.yml and the files in its resources folder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapisuje tylko plik space.yml przestrzeni i pliki w jej folderze resources."
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokalizacja"
+          }
+        }
+      }
+    },
+    "Login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie"
+          }
+        }
+      }
+    },
+    "Make this change by hand in %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make this change by hand in %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wprowadź tę zmianę ręcznie w %@."
+          }
+        }
+      }
+    },
+    "Method": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metoda"
+          }
+        }
+      }
+    },
+    "Model": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa"
+          }
+        }
+      }
+    },
+    "Name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa:"
+          }
+        }
+      }
+    },
+    "New Resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy zasób"
+          }
+        }
+      }
+    },
+    "New Resource…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Resource…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy zasób…"
+          }
+        }
+      }
+    },
+    "New Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa przestrzeń"
+          }
+        }
+      }
+    },
+    "New Space…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Space…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa przestrzeń…"
+          }
+        }
+      }
+    },
+    "No name for the resource’s file was found. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No name for the resource’s file was found. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono nazwy dla pliku zasobu. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "No name for the space’s folder was found. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No name for the space’s folder was found. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono nazwy dla folderu przestrzeni. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
+    "No workspace is open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workspace is open."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie otwarto żadnego obszaru roboczego."
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak"
+          }
+        }
+      }
+    },
+    "None (from the space or the person)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None (from the space or the person)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak (z przestrzeni lub od osoby)"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Only for emergencies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for emergencies"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko w sytuacji awaryjnej"
+          }
+        }
+      }
+    },
+    "Only references are saved: which vault entry or key to use. Leyline reads a secret only when you connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only references are saved: which vault entry or key to use. Leyline reads a secret only when you connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisywane są tylko odwołania: który wpis sejfu lub klucz ma być użyty. Leyline odczytuje sekret dopiero przy łączeniu."
+          }
+        }
+      }
+    },
+    "Parent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadrzędny"
+          }
+        }
+      }
+    },
+    "Personal account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal account"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto osobiste"
+          }
+        }
+      }
+    },
+    "Platform": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platforma"
+          }
+        }
+      }
+    },
+    "Port": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        }
+      }
+    },
+    "Problems": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problems"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problemy"
+          }
+        }
+      }
+    },
+    "Protocol": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protocol"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protokół"
+          }
+        }
+      }
+    },
+    "Reload and Discard My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload and Discard My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytaj ponownie i odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Reload and Reapply My Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload and Reapply My Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytaj ponownie i nałóż moje zmiany"
+          }
+        }
+      }
+    },
+    "Remove Access Entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Access Entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń dostęp"
+          }
+        }
+      }
+    },
+    "Remove Defaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Defaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń wartości domyślne"
+          }
+        }
+      }
+    },
+    "Resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób"
+          }
+        }
+      }
+    },
+    "Route": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz"
+          }
+        }
+      }
+    },
+    "Save Anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz mimo to"
+          }
+        }
+      }
+    },
+    "Saved in %@, %@. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in %@, %@. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce zapisu: %@, %@. %@"
+          }
+        }
+      }
+    },
+    "Search unlocked vaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search unlocked vaults"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj w odblokowanych sejfach"
+          }
+        }
+      }
+    },
+    "Secret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sekret"
+          }
+        }
+      }
+    },
+    "Separate tags with commas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate tags with commas."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oddziel tagi przecinkami."
+          }
+        }
+      }
+    },
+    "Serial number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serial number"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numer seryjny"
+          }
+        }
+      }
+    },
+    "Shared account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared account"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto wspólne"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż w Finderze"
+          }
+        }
+      }
+    },
+    "Slot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce logowania"
+          }
+        }
+      }
+    },
+    "Some fields may contain a secret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some fields may contain a secret"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre pola mogą zawierać sekret"
+          }
+        }
+      }
+    },
+    "Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń"
+          }
+        }
+      }
+    },
+    "Space:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń:"
+          }
+        }
+      }
+    },
+    "Spaces and resources are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Refer to a vault item instead, or save anyway if this is a false alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaces and resources are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Refer to a vault item instead, or save anyway if this is a false alarm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzenie i zasoby nie służą do przechowywania sekretów: każdy, kto ma dostęp do obszaru roboczego, może je przeczytać, a zapisany sekret może zostać w kopiach i historii. Zamiast tego wskaż wpis w sejfie albo zapisz mimo to, jeśli to fałszywy alarm."
+          }
+        }
+      }
+    },
+    "Spaces and resources in a .leyline file cannot be edited yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaces and resources in a .leyline file cannot be edited yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeni i zasobów w pliku .leyline nie można jeszcze edytować."
+          }
+        }
+      }
+    },
+    "Spaces and resources in this workspace cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaces and resources in this workspace cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeni i zasobów w tym obszarze roboczym nie można edytować."
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stan"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagi"
+          }
+        }
+      }
+    },
+    "The access entry “%@” is no longer in the file. Close the form, open the resource again, and edit it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The access entry “%@” is no longer in the file. Close the form, open the resource again, and edit it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępu „%@” nie ma już w pliku. Zamknij formularz, otwórz zasób ponownie i edytuj go."
+          }
+        }
+      }
+    },
+    "The disk is full. Free some space and save again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk is full. Free some space and save again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dysk jest pełny. Zwolnij trochę miejsca i zapisz ponownie."
+          }
+        }
+      }
+    },
+    "The file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik"
+          }
+        }
+      }
+    },
+    "The file can be edited by hand: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file can be edited by hand: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik można edytować ręcznie: %@."
+          }
+        }
+      }
+    },
+    "The file does not pass its checks any more. Fix its problems by hand first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file does not pass its checks any more. Fix its problems by hand first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie przechodzi już kontroli. Najpierw popraw jego problemy ręcznie."
+          }
+        }
+      }
+    },
+    "The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie przechodzi kontroli, więc Leyline nie może pokazać go w formularzu. Najpierw popraw jego problemy ręcznie; raport kontroli je wymienia. Plik: %@."
+          }
+        }
+      }
+    },
+    "The file has more than one hard link, so it may be a file from outside the workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has more than one hard link, so it may be a file from outside the workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik ma więcej niż jedno dowiązanie twarde, więc może pochodzić spoza obszaru roboczego."
+          }
+        }
+      }
+    },
+    "The file is locked. If it should be edited, unlock it in its Get Info window in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is locked. If it should be edited, unlock it in its Get Info window in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest zablokowany. Jeśli ma być edytowany, odblokuj go w oknie Informacje w Finderze."
+          }
+        }
+      }
+    },
+    "The file is not in the workspace any more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not in the workspace any more."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego pliku nie ma już w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "The file is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is read-only. If it should be edited, allow writing in its Get Info window in the Finder, or with chmod."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest tylko do odczytu. Jeśli ma być edytowany, zezwól na zapis w oknie Informacje w Finderze albo poleceniem chmod."
+          }
+        }
+      }
+    },
+    "The file on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik na dysku ma znaczniki konfliktu git od wiersza %lld. Najpierw rozwiąż konflikt w git lub innym edytorze."
+          }
+        }
+      }
+    },
+    "The file on disk is not UTF-8 text, so Leyline does not replace it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file on disk is not UTF-8 text, so Leyline does not replace it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik na dysku nie jest tekstem UTF-8, więc Leyline go nie zastępuje."
+          }
+        }
+      }
+    },
+    "The file stays as it was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file stays as it was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik pozostanie taki, jak został zapisany."
+          }
+        }
+      }
+    },
+    "The file was read again and your changes were put back on it. Check them, then save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was read again and your changes were put back on it. Check them, then save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik wczytano ponownie i nałożono na niego Twoje zmiany. Sprawdź je, a potem zapisz."
+          }
+        }
+      }
+    },
+    "The file would be larger than %lld KiB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file would be larger than %lld KiB."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik byłby większy niż %lld KiB."
+          }
+        }
+      }
+    },
+    "The form does not fit the file’s rules: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The form does not fit the file’s rules: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formularz nie spełnia reguł pliku: %@"
+          }
+        }
+      }
+    },
+    "The id of a route in this space.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The id of a route in this space."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identyfikator trasy w tej przestrzeni."
+          }
+        }
+      }
+    },
+    "The id of a route in this space. Leave empty to use the space’s defaults.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The id of a route in this space. Leave empty to use the space’s defaults."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identyfikator trasy w tej przestrzeni. Zostaw puste, aby użyć wartości domyślnych przestrzeni."
+          }
+        }
+      }
+    },
+    "The name has characters that a file or folder name cannot have, such as a leading dot, : or a control character.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name has characters that a file or folder name cannot have, such as a leading dot, : or a control character."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa zawiera znaki, których nazwa pliku lub folderu nie może mieć, np. kropkę na początku, : lub znak sterujący."
+          }
+        }
+      }
+    },
+    "The name looks like it holds a password or other secret. Spaces and resources are not for secrets.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name looks like it holds a password or other secret. Spaces and resources are not for secrets."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa wygląda, jakby zawierała hasło lub inny sekret. Przestrzenie i zasoby nie służą do przechowywania sekretów."
+          }
+        }
+      }
+    },
+    "The order of the items in “%@” would change. Leyline does not reorder items.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The order of the items in “%@” would change. Leyline does not reorder items."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniłaby się kolejność elementów w „%@”. Leyline nie zmienia kolejności elementów."
+          }
+        }
+      }
+    },
+    "The resource is generated by an inventory, which owns it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource is generated by an inventory, which owns it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób jest generowany przez inwentarz, który nim zarządza."
+          }
+        }
+      }
+    },
+    "The resource is saved in the space at once, as a device without access entries, and opens for editing. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource is saved in the space at once, as a device without access entries, and opens for editing. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób zostanie od razu zapisany w przestrzeni jako urządzenie bez dostępów i otworzy się do edycji. %@"
+          }
+        }
+      }
+    },
+    "The resource was not created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource was not created"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie utworzono zasobu"
+          }
+        }
+      }
+    },
+    "The space is not in the workspace any more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space is not in the workspace any more."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej przestrzeni nie ma już w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "The space is saved in the workspace at once. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space is saved in the workspace at once. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń zostanie od razu zapisana w obszarze roboczym. %@"
+          }
+        }
+      }
+    },
+    "The space was not created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space was not created"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie utworzono przestrzeni"
+          }
+        }
+      }
+    },
+    "This looks like a secret. Refer to a vault item instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a secret. Refer to a vault item instead."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To wygląda na sekret. Zamiast tego wskaż wpis w sejfie."
+          }
+        }
+      }
+    },
+    "This workspace opens read-only, so spaces and resources cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace opens read-only, so spaces and resources cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy jest otwarty tylko do odczytu, więc przestrzeni i zasobów nie można edytować."
+          }
+        }
+      }
+    },
+    "This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Spaces and resources cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Spaces and resources cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy jest otwarty tylko do odczytu: niektóre pliki mają nowszy schemat lub pola, których ta wersja Leyline nie zna. Przestrzeni i zasobów nie można edytować."
+          }
+        }
+      }
+    },
+    "Type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typ"
+          }
+        }
+      }
+    },
+    "URL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
+          }
+        }
+      }
+    },
+    "Unknown (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown (%@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieznany (%@)"
+          }
+        }
+      }
+    },
+    "Unlock %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock %@…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odblokuj %@…"
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa użytkownika"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wersja"
+          }
+        }
+      }
+    },
+    "You have unsaved changes in %lld tabs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have unsaved changes in %lld tabs."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liczba kart z niezapisanymi zmianami: %lld."
+          }
+        }
+      }
+    },
+    "Your changes are lost if you don’t save them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes are lost if you don’t save them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli ich nie zapiszesz, zmiany zostaną utracone."
+          }
+        }
+      }
+    },
+    "Your changes are still in the form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes are still in the form."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje zmiany nadal są w formularzu."
+          }
+        }
+      }
+    },
+    "Your changes to the defaults for %@ were not put back, because they were removed on disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes to the defaults for %@ were not put back, because they were removed on disk."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoich zmian w wartościach domyślnych dla %@ nie przywrócono, bo usunięto je na dysku."
+          }
+        }
+      }
+    },
+    "Your changes to these access entries were not put back, because they were removed on disk: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes to these access entries were not put back, because they were removed on disk: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoich zmian w tych dostępach nie przywrócono, bo usunięto je na dysku: %@."
+          }
+        }
+      }
+    },
+    "Your changes were saved. Another person or program changed the file at the same moment, and Leyline could not put their version back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes were saved. Another person or program changed the file at the same moment, and Leyline could not put their version back."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje zmiany zapisano. W tej samej chwili plik został zmieniony przez inną osobę lub program i Leyline nie mógł przywrócić tamtej wersji."
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "oraz jeszcze %lld"
+          }
+        }
+      }
+    },
+    "new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nowy"
+          }
+        }
+      }
+    },
+    "“%@” cannot be edited here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be edited here"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można tu edytować: „%@”"
+          }
+        }
+      }
+    },
+    "“%@” changed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” changed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@”: plik zmienił się na dysku"
+          }
+        }
+      }
+    },
+    "“%@” is a block of text (written with | or >). Leyline does not rewrite it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is a block of text (written with | or >). Leyline does not rewrite it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” to blok tekstu (zapisany z | lub >). Leyline go nie przepisuje."
+          }
+        }
+      }
+    },
+    "“%@” is a list or mapping in brackets written over several lines. Leyline does not rewrite it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is a list or mapping in brackets written over several lines. Leyline does not rewrite it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” to lista lub mapa w nawiasach zapisana w kilku wierszach. Leyline jej nie przepisuje."
+          }
+        }
+      }
+    },
+    "“%@” is generated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is generated"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” jest generowany"
+          }
+        }
+      }
+    },
+    "“%@” is the first field of its list item, on the line of its “-”, so Leyline does not remove it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is the first field of its list item, on the line of its “-”, so Leyline does not remove it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” to pierwsze pole elementu listy, w wierszu jego „-”, więc Leyline go nie usuwa."
+          }
+        }
+      }
+    },
+    "“%@” is written in a way that Leyline does not change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is written in a way that Leyline does not change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” jest zapisane w sposób, którego Leyline nie zmienia."
+          }
+        }
+      }
+    },
+    "“%@” was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano: „%@”"
+          }
+        }
+      }
+    },
+    "“%@” was removed on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was removed on disk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięto „%@” na dysku"
+          }
+        }
+      }
+    },
+    "“%@” was saved, but changed on disk at the same time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was saved, but changed on disk at the same time"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisano „%@”, ale w tym samym czasie plik zmienił się na dysku"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

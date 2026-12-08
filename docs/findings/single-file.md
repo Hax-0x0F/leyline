@@ -22,9 +22,18 @@ The base for comparing is the version that this computer opened or saved
 last. When a sync tool puts an older version back, every difference between
 the two is the other side's change, and none needs a choice. Taking them
 would undo saved work without a warning. The save therefore marks a conflict
-whose file on disk is a version this computer kept (a backup or the base) as
-`restored_older`. An older version that this computer never kept, such as one
-from another computer's history, is not recognised.
+whose file on disk is a version that this open file started from or replaced
+as `restored_older`. The shell carries these versions over when it opens the
+same path again in the same run. An older version that this run of Leyline
+never had, such as one from another computer's history or from before the
+app started, is not recognised.
+
+The store's base and backups are not used for this. A second copy of Leyline
+on the same computer shares the store, so the base there can be a newer
+version that the other copy saved. Before this was changed, such a newer
+version was reported as an older one put back.
+
+- Evidence: `a_newer_file_saved_by_another_copy_of_leyline_is_not_called_restored_older` in `core/crates/leyline-core/tests/review_57.rs`, and `a_version_kept_in_the_store_by_another_copy_is_not_older` in `src/single_file/tests.rs`.
 
 - Evidence: `an_older_version_restored_by_a_sync_tool_is_a_conflict_that_says_so` in `core/crates/leyline-core/src/single_file/tests.rs`: after a save, the older bytes put back give a comparison with `needs_choice()` false and `restored_older` true.
 - Confidence: confirmed (2026-12-08)

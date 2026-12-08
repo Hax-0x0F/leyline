@@ -13,9 +13,10 @@
 //!
 //! [core: Writing in a `.leyline` file]: ../../../docs/single-file.md
 
+use std::collections::HashMap;
 use std::fmt;
-use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use leyline_core::{
     self as core, Base, NoteChange, ObjectChange, ObjectForm, SaveStore, SecretCheck, SingleFile,
@@ -30,6 +31,25 @@ use crate::types::{
     WorkspaceLimits, WriteRefusal,
 };
 use crate::{OpenWorkspace, view};
+
+/// The versions of each file, by its path, that this run of Leyline opened,
+/// saved or replaced. A file opened again, such as after a conflict, still
+/// knows them as older versions; a version that another copy of Leyline
+/// saved is never one of them (`SingleFile::earlier`).
+static HISTORY: LazyLock<Mutex<HashMap<PathBuf, Vec<Version>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Gives `file` the versions this run knew of its path, and records its own.
+fn share_history(file: &mut SingleFile) {
+    let mut history = HISTORY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let known = history.entry(file.path().to_path_buf()).or_default();
+    file.remember(known);
+    known.clear();
+    known.extend_from_slice(file.earlier());
+    known.push(file.version());
+}
 
 /// A `.leyline` file opened for editing. One save runs at a time; every
 /// call that reads or writes files runs off the shell's main thread.
@@ -265,8 +285,9 @@ pub struct FileConflict {
     /// The version on disk now, if it could be read. With `written`, the
     /// new version.
     pub current_version: Option<String>,
-    /// The file on disk is a version this computer kept earlier: a sync
-    /// tool or a person probably put an older version back. Taking its
+    /// The file on disk is a version that this run of Leyline opened or
+    /// replaced at this path earlier: a sync tool or a person probably put
+    /// an older version back. Never a version another copy saved. Taking its
     /// differences would undo saved work; the shell must say so.
     pub restored_older: bool,
     /// The differences between the opened version, this one and the one on
@@ -374,7 +395,7 @@ pub fn open_file(
             message: e.to_string(),
         }
     })?;
-    let file = SingleFile::open(Path::new(&path), &limits).map_err(|e| match e {
+    let mut file = SingleFile::open(Path::new(&path), &limits).map_err(|e| match e {
         core::ArchiveError::Refused(problem) => FileOpenError::Refused {
             problems: vec![convert::problem(&problem)],
         },
@@ -382,8 +403,9 @@ pub fn open_file(
             message: other.to_string(),
         },
     })?;
-    // A base that cannot be kept only means that a conflict is compared
-    // without one, which asks about every difference.
+    share_history(&mut file);
+    // A base that cannot be kept only means that leftovers of a save that
+    // did not finish are compared with one version less.
     let _ = store.keep_base(file.path(), file.source().bytes());
     let leftovers = file
         .clean_leftovers(&store, &limits)
@@ -556,6 +578,7 @@ impl OpenFile {
             let saved = file
                 .save(&change.inner.edits(), &self.store, &self.limits)
                 .map_err(save_error)?;
+            share_history(&mut file);
             (saved, file.workspace(&self.limits))
         };
         Ok(SavedFile {

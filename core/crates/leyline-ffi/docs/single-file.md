@@ -27,7 +27,7 @@ with the problem.
 replace the file, so only `save_copy` can save the change. After a
 `Conflict` nothing was overwritten. It carries `FileConflict`: the
 comparison by object, field and section, and whether the file on disk is an
-older version that this computer kept (`restored_older`). `Edit` means that the
+older version that this run of Leyline opened or replaced at that path (`restored_older`). `open_file` keeps that history for each path for as long as the app runs, so a file opened again after a conflict still knows it. `Edit` means that the
 change was checked against another version of its file: check it again.
 A note is removed from a file for good, as a file has no Trash; the shell
 asks first, and the old version stays in the backups. Renaming and moving

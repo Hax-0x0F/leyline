@@ -67,6 +67,9 @@ pub use volume::{Exchange, Volume, VolumeKind};
 /// The end of a temporary file's name, after `.<file name>.`.
 const TEMP_SUFFIX: &str = ".leyline-tmp";
 
+/// Most earlier versions that an open file remembers.
+const MAX_EARLIER: usize = 256;
+
 /// One change to a file in a `.leyline` file.
 #[derive(Clone, Copy, Debug)]
 pub enum FileEdit<'a> {
@@ -102,6 +105,11 @@ pub struct SingleFile {
     version: Version,
     /// The path was a symbolic link. Reading follows it; saving does not.
     linked: bool,
+    /// The versions that this open file started from or replaced, oldest
+    /// first, without the one it holds now. Only these are older versions
+    /// put back: another copy of Leyline shares the store, so a base or a
+    /// backup there may be a newer version that the other copy saved.
+    earlier: Vec<Version>,
 }
 
 /// A successful save.
@@ -125,9 +133,11 @@ pub struct FileConflict {
     pub current: Option<Version>,
     /// That file's bytes, if it could be read within the size limit.
     pub other: Option<Vec<u8>>,
-    /// The file on disk is a version that this computer kept earlier: a
-    /// backup or the base. A sync tool or a person probably restored an
-    /// older version, and taking its changes would undo saved work
+    /// The file on disk is a version that this open file started from or
+    /// replaced ([`SingleFile::earlier`]). A sync tool or a person probably
+    /// restored an older version, and taking its changes would undo saved
+    /// work. A version that another copy of Leyline saved is never marked,
+    /// though the store they share may hold it
     /// (`docs/findings/single-file.md#an-older-version-that-a-sync-tool-restores-looks-like-a-change-made-elsewhere`).
     pub restored_older: bool,
     /// The differences between the version that was opened, the new one and
@@ -328,7 +338,29 @@ impl SingleFile {
             source,
             version,
             linked,
+            earlier: Vec::new(),
         })
+    }
+
+    /// The versions that this file started from or replaced before the one
+    /// it holds now, oldest first. A shell that opens the same path again,
+    /// such as after a conflict, gives them to [`SingleFile::remember`].
+    #[must_use]
+    pub fn earlier(&self) -> &[Version] {
+        &self.earlier
+    }
+
+    /// Adds versions that an earlier opening of the same path started from
+    /// or replaced, so that a conflict still knows them as older versions.
+    /// The version it holds now is never one of them.
+    pub fn remember(&mut self, versions: &[Version]) {
+        for &version in versions {
+            if version != self.version && !self.earlier.contains(&version) {
+                self.earlier.push(version);
+            }
+        }
+        let extra = self.earlier.len().saturating_sub(MAX_EARLIER);
+        self.earlier.drain(..extra);
     }
 
     /// The archive as it was opened or last saved.
@@ -468,15 +500,17 @@ impl SingleFile {
                 // A base that cannot be kept only means that a later conflict
                 // is compared without one, which asks about every change.
                 let _ = store.keep_base(&self.path, &bytes);
+                let replaced = self.version;
                 self.source = source;
                 self.version = Version::of(&bytes);
+                self.remember(&[replaced]);
                 Ok(SavedFile {
                     version: self.version,
                     backup,
                 })
             }
             Err(SaveError::Conflict(mut conflict)) => {
-                self.explain(&mut conflict, &source, store, limits);
+                self.explain(&mut conflict, &source, limits);
                 Err(SaveError::Conflict(conflict))
             }
             Err(error) => Err(error),
@@ -641,25 +675,11 @@ impl SingleFile {
     }
 
     /// Fills in what a conflict can say about the other version: whether it
-    /// is one this computer kept, and the comparison.
-    fn explain(
-        &self,
-        conflict: &mut FileConflict,
-        mine: &ArchiveSource,
-        store: &SaveStore,
-        limits: &Limits,
-    ) {
+    /// is one that this open file started from or replaced, and the
+    /// comparison.
+    fn explain(&self, conflict: &mut FileConflict, mine: &ArchiveSource, limits: &Limits) {
         let Some(other) = &conflict.other else { return };
-        let version = Version::of(other);
-        let base = store
-            .base(&self.path, limits.max_archive_size)
-            .ok()
-            .flatten();
-        conflict.restored_older = version != self.version
-            && (base.as_deref().map(Version::of) == Some(version)
-                || store
-                    .backups(&self.path)
-                    .is_ok_and(|b| b.iter().any(|b| b.version == version)));
+        conflict.restored_older = self.earlier.contains(&Version::of(other));
         if let Ok(theirs) = ArchiveSource::from_bytes(other.clone(), limits) {
             conflict.comparison = Some(compare_versions(Some(&self.source), mine, &theirs, limits));
         }

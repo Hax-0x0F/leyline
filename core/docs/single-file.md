@@ -78,7 +78,7 @@ not kept, because the layout needs none.
 A conflict (`SaveError::Conflict`) names what is at the path now, with its
 bytes, and nothing was overwritten. It also says:
 
-- `restored_older`: the file on disk is a version that this computer kept earlier, a backup or the base. A sync tool or a person probably put an older version back. Its differences look like changes made elsewhere, so taking them would undo saved work. The shell must say so.
+- `restored_older`: the file on disk is a version that this open file started from or replaced (`SingleFile::earlier`; `SingleFile::remember` carries them to the same path opened again). A sync tool or a person probably put an older version back. A version in the store's base or backups is not enough, because another copy of Leyline on this computer shares the store and may have saved it after this file was opened ([finding](../../docs/findings/single-file.md#an-older-version-that-a-sync-tool-restores-looks-like-a-change-made-elsewhere)). Its differences look like changes made elsewhere, so taking them would undo saved work. The shell must say so.
 - `comparison`: `compare_versions` of the version that was opened, the new one and the one on disk.
 - `written` and `kept`: a rare race, as for notes. Another program changed the file between the check and the exchange, and the exchange back failed. The new version is then in place, and the other one is kept under the temporary name.
 
@@ -126,7 +126,7 @@ version, and the next save works (`src/single_file/tests.rs`).
 
 - **Other programs and sync tools** may ignore the lock. A program that writes into the file in place before the exchange is detected. One that keeps the file open and writes after the exchange writes into the old file, which the save then removes.
 - **The race that remains:** a change between the exchange and the read of the replaced file is still detected and put back. If the exchange back fails, the new version stays and the other is kept.
-- **Another computer** on a shared or synced folder may not see the lock, and a sync tool can later restore or duplicate a version. A restored version that this computer kept is marked; one it never kept looks like any other change.
+- **Another computer** on a shared or synced folder may not see the lock, and a sync tool can later restore or duplicate a version. A restored version that this run of Leyline had open is marked; any other looks like a change made elsewhere.
 - **File systems without an exchange** never replace the file: HFS+, exFAT and FAT on macOS were tested; network shares were not ([below](#synced-folders-and-network-shares)).
 - **What a rename does not keep:** the file's owner, extended attributes, access control lists and Finder tags.
 - **ZIP64 fields of entries** are written only for values over 4 GiB, which the default limits never reach. Tests cover the ZIP64 end record (over 65 535 files), not those fields.

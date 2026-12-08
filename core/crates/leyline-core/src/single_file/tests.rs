@@ -492,6 +492,46 @@ fn an_older_version_restored_by_a_sync_tool_is_a_conflict_that_says_so() {
 }
 
 #[test]
+fn an_older_version_is_still_known_after_the_file_is_opened_again() {
+    let s = setup();
+    let old = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    file.save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect("saves");
+    assert_eq!(file.earlier(), [Version::of(&old)]);
+    // Opened again, as after a conflict, with what the first opening knew.
+    let mut again = s.open();
+    again.remember(&[file.earlier(), &[file.version()]].concat());
+    assert_eq!(again.earlier(), [Version::of(&old)]);
+    replace_with(&s.path, &old);
+    let c = conflict(
+        again
+            .save(&[edit(&again, B, "# B\n\nnew\n")], &s.store, &s.limits)
+            .expect_err("conflict"),
+    );
+    assert!(c.restored_older);
+}
+
+#[test]
+fn a_version_kept_in_the_store_by_another_copy_is_not_older() {
+    let s = setup();
+    let mut first = s.open();
+    let mut second = s.open();
+    second
+        .save(&[edit(&second, A, "# A\n\nsecond\n")], &s.store, &s.limits)
+        .expect("saves");
+    // The store now holds the second copy's version as the base.
+    let base = s.store.base(first.path(), u64::MAX).expect("reads");
+    assert_eq!(base, Some(fs::read(&s.path).expect("read")));
+    let c = conflict(
+        first
+            .save(&[edit(&first, B, "# B\n\nfirst\n")], &s.store, &s.limits)
+            .expect_err("conflict"),
+    );
+    assert!(!c.restored_older);
+}
+
+#[test]
 fn two_copies_of_leyline_never_overwrite_each_other() {
     let s = setup();
     let mut first = s.open();

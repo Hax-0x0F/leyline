@@ -227,7 +227,7 @@ descriptions and pushes, and drops every key binding.
 `src/git_ops/tests.rs` checks the parsing of versions, config, status, commits
 and URLs, the allow list, the arguments of section 7 and ordinary calls, the
 SSH command's quoting, and fingerprints. `tests/git_two_people.rs` runs the
-git on `PATH` and fails, never skips, without it:
+git on `PATH` and fails, never skips, without it. Both CI jobs run them: the Linux job through `scripts/check.sh`, the macOS job through `platform/macos/scripts/check-macos.sh`:
 
 - **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, no call had an argument of section 7, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
 - An HTTPS remote, keys outside the allow list, `.gitmodules`, a detached `HEAD`, no upstream and a repository above the workspace are refused.

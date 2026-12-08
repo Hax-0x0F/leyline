@@ -179,6 +179,7 @@ pub(crate) fn edit(text: &str, new: &Value, limits: &Limits) -> Result<String, N
         text,
         edits: Vec::new(),
         seq_indent: seq_indent(text, &root).unwrap_or(2),
+        eol: line_break(text),
     };
     editor.diff(&root, &old, new, "", Slot::Root)?;
     let edited = editor.apply();
@@ -332,6 +333,18 @@ fn tree(text: &str) -> Option<Node> {
     root
 }
 
+/// The line break that most lines of `text` end with: a file that is all
+/// CR LF reaches the edit as LF, but one with some LF lines keeps its CR LF
+/// lines, and added lines follow them.
+fn line_break(text: &str) -> &'static str {
+    let crlf = text.matches("\r\n").count();
+    if crlf > text.matches('\n').count() - crlf {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
 /// How far a list's `-` is indented from its key, as the file writes the
 /// first such list.
 fn seq_indent(text: &str, node: &Node) -> Option<usize> {
@@ -417,6 +430,8 @@ struct Editor<'t> {
     /// overlap; an insertion is an empty range.
     edits: Vec<(usize, usize, String)>,
     seq_indent: usize,
+    /// The line break of added lines.
+    eol: &'static str,
 }
 
 impl Editor<'_> {
@@ -552,9 +567,13 @@ impl Editor<'_> {
         Ok(())
     }
 
+    /// Inserts whole lines, written with LF, with the file's line break.
     fn insert(&mut self, at: usize, mut lines: String) {
         if at == self.text.len() && !self.text.is_empty() && !self.text.ends_with('\n') {
             lines.insert(0, '\n');
+        }
+        if self.eol != "\n" {
+            lines = lines.replace('\n', self.eol);
         }
         self.edits.push((at, at, lines));
     }
@@ -684,7 +703,7 @@ impl Editor<'_> {
                 .iter()
                 .find_map(|k| old_keys.iter().position(|o| o == k));
             let place = match next {
-                Some(next) => line_start(self.text, dashes[next]),
+                Some(next) => above_comments(self.text, line_start(self.text, dashes[next])),
                 None => next_line(self.text, items.last().map_or(0, |n| n.end)),
             };
             let lines = block_items(
@@ -699,6 +718,20 @@ impl Editor<'_> {
         }
         Ok(())
     }
+}
+
+/// The start of the own-line comments just above the line that starts at
+/// `at`, or `at` if there are none: they describe the item on that line, so
+/// a new item goes above them.
+fn above_comments(text: &str, mut at: usize) -> usize {
+    while at > 0 {
+        let start = line_start(text, at - 1);
+        if !text[start..at].trim_start().starts_with('#') {
+            break;
+        }
+        at = start;
+    }
+    at
 }
 
 /// What tells list items apart: an object's `id`, or a scalar itself.
@@ -782,9 +815,55 @@ fn plain_is_safe(text: &str) -> bool {
             .and_then(|p| p.value.pointer(pointer).cloned())
             .is_some_and(|v| v == expected)
     };
-    reads(format!("k: {text}\n"), "/k")
+    !yaml_1_1_reads_otherwise(text)
+        && reads(format!("k: {text}\n"), "/k")
         && reads(format!("k: [{text}]\n"), "/k/0")
         && reads(format!("k: {{a: {text}}}\n"), "/k/a")
+}
+
+/// Whether a YAML 1.1 reader, such as `PyYAML` or Ansible, would read plain
+/// `text` as something other than text, although YAML 1.2 reads it as
+/// text: a boolean such as `yes` or `on`, a null, a number with `_` such
+/// as `1_000`, or a sexagesimal number such as `12:30`. The file stays
+/// readable by those tools as the same text, so such a value is quoted.
+fn yaml_1_1_reads_otherwise(text: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "y", "n", "yes", "no", "on", "off", "true", "false", "null", "~",
+    ];
+    if WORDS.iter().any(|w| text.eq_ignore_ascii_case(w)) {
+        return true;
+    }
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if !digits.starts_with(|c: char| c.is_ascii_digit()) {
+        return false;
+    }
+    let digits_or = |part: &str, more: char| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == '_' || c == more)
+    };
+    if digits.contains('_') && digits_or(digits, '.') {
+        return true;
+    }
+    // Sexagesimal, such as `190:20:30` or `1:20.5`: after the first part,
+    // each part is a number below 60, and the last may have a fraction.
+    let mut parts = digits.split(':');
+    let first = parts.next().unwrap_or_default();
+    let rest: Vec<&str> = parts.collect();
+    let last = rest.len().saturating_sub(1);
+    !rest.is_empty()
+        && digits_or(first, '_')
+        && rest.iter().enumerate().all(|(i, part)| {
+            let (whole, fraction) = match part.split_once('.') {
+                Some((whole, fraction)) if i == last => (whole, fraction),
+                Some(_) => return false,
+                None => (*part, ""),
+            };
+            (1..=2).contains(&whole.len())
+                && whole.parse::<u8>().is_ok_and(|n| n < 60)
+                && fraction.chars().all(|c| c.is_ascii_digit() || c == '_')
+        })
 }
 
 /// A value in flow style on one line, fields in the order of [`ORDER`].
@@ -892,6 +971,69 @@ tags: [edge, office]
         assert_eq!(
             edited,
             ROUTER.replace("name: router01   #", "name: router02   #")
+        );
+    }
+
+    #[test]
+    fn plain_text_that_yaml_1_1_reads_otherwise_is_quoted() {
+        for text in [
+            "yes",
+            "No",
+            "ON",
+            "off",
+            "y",
+            "N",
+            "True",
+            "null",
+            "~",
+            "1_000",
+            "+1_0.5",
+            "12:30",
+            "190:20:30",
+            "1:20.5",
+        ] {
+            let edited = change("a: b\n", |v| v["a"] = json!(text)).expect("edit");
+            assert_eq!(edited, format!("a: \"{text}\"\n"), "{text}");
+        }
+        for text in [
+            "yesterday",
+            "2001:db8::10",
+            "12:60",
+            "1.2.3",
+            "10:30am",
+            "router-01",
+        ] {
+            let edited = change("a: b\n", |v| v["a"] = json!(text)).expect("edit");
+            assert_eq!(edited, format!("a: {text}\n"), "{text}");
+        }
+    }
+
+    #[test]
+    fn added_lines_use_the_line_break_of_most_lines() {
+        let text = "a: 1\r\nb:\r\n  - x\r\nc: 2\n";
+        let edited = change(text, |v| {
+            v["b"] = json!(["x", "z"]);
+            v["d"] = json!({"e": 1});
+        })
+        .expect("edit");
+        assert_eq!(
+            edited,
+            "a: 1\r\nb:\r\n  - x\r\n  - z\r\nc: 2\nd:\r\n  e: 1\r\n"
+        );
+        let edited = change("a: 1\nb: 2\r\nc: 3\n", |v| v["d"] = json!(4)).expect("edit");
+        assert_eq!(edited, "a: 1\nb: 2\r\nc: 3\nd: 4\n");
+    }
+
+    #[test]
+    fn a_new_item_goes_above_the_comments_of_the_next_kept_item() {
+        let text = "a:\n  - id: one\n  # About two.\n  # More.\n  - id: two\n";
+        let edited = change(text, |v| {
+            v["a"] = json!([{"id": "one"}, {"id": "three"}, {"id": "two"}]);
+        })
+        .expect("edit");
+        assert_eq!(
+            edited,
+            "a:\n  - id: one\n  - id: three\n  # About two.\n  # More.\n  - id: two\n"
         );
     }
 
@@ -1030,8 +1172,8 @@ tags: [edge, office]
     #[test]
     fn an_empty_flow_list_becomes_a_block_list() {
         let edited =
-            change("a: [] # none yet\nb: 1\n", |v| v["a"] = json!(["x", "y"])).expect("edit");
-        assert_eq!(edited, "a: # none yet\n  - x\n  - y\nb: 1\n");
+            change("a: [] # none yet\nb: 1\n", |v| v["a"] = json!(["x", "z"])).expect("edit");
+        assert_eq!(edited, "a: # none yet\n  - x\n  - z\nb: 1\n");
     }
 
     #[test]

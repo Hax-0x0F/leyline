@@ -828,3 +828,21 @@ fn a_removed_entry_takes_the_comments_inside_it_and_leaves_those_outside() {
     );
     assert!(!after.contains("Port 22"), "{after}");
 }
+
+/// A file with mixed line breaks, mostly CR LF, keeps them, and added
+/// lines take CR LF too.
+#[test]
+fn added_lines_follow_the_files_breaks_when_mixed() {
+    let dir = workspace_dir();
+    let resource = "schema: leyline/v0\r\nkind: resource\r\nid: dddddddd-0000-4000-8000-000000000010\r\n\
+                    name: r\r\ntype: device\r\naddress: 192.0.2.1\r\ntags: [a]\n";
+    put(dir.path(), RESOURCE_PATH, resource.as_bytes());
+    edit_resource(dir.path(), |form| {
+        form.platform = Some("routeros".to_owned());
+    })
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), RESOURCE_PATH),
+        format!("{resource}platform: routeros\r\n")
+    );
+}

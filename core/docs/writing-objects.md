@@ -65,10 +65,11 @@ from an object that was read.
 An existing file changes only where its values change. The edit works on the
 text on disk, after the version check, so it never starts from another
 version. A byte order mark and CR LF breaks are taken off first and put back
-as for notes.
+as for notes. In a file with both kinds of breaks, added lines take the break
+that most lines have.
 
-- A changed value replaces only its own text. Quoting is kept where it still fits: a plain value stays plain if it reads back as the same text, as a block value, a list item and a flow value; otherwise it is double quoted. A single or double quoted value keeps its quotes.
-- An added field goes on the line after the last field of its mapping, at the same indentation. An added list item goes before the next item that stays, or after the last one, with the `-` where the list has it. A new list under a key uses the indentation of the file's first block list (two spaces if there is none).
+- A changed value replaces only its own text. Quoting is kept where it still fits: a plain value stays plain if it reads back as the same text, as a block value, a list item and a flow value. It is double quoted otherwise, and also where a YAML 1.1 reader such as PyYAML or Ansible would read it as a boolean, null or number: `yes`, `off`, `y`, `null` or `~` in any case, `1_000`, `12:30`. A single or double quoted value keeps its quotes.
+- An added field goes on the line after the last field of its mapping, at the same indentation. An added list item goes before the next item that stays, above the comments on lines of their own just above that item, or after the last one, with the `-` where the list has it. A new list under a key uses the indentation of the file's first block list (two spaces if there is none).
 - A removed field or item takes its lines: a comment at the end of one of them, and a comment on a line of its own between them, go with it. A comment on a line of its own outside those lines stays, also one just above the removed field or item.
 - A flow collection on one line is written again on that line, in flow style. An empty one (`[]`, `{}`) that gets items becomes a block collection under its key; a comment after it stays on the key's line.
 - The edited text is parsed again, and must give exactly the intended object, or the write is refused with `NotEditable::Unverified`.

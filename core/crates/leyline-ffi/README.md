@@ -10,7 +10,8 @@ It copies what the shell shows into plain data types (`src/types.rs`). In a
 workspace it writes notes, which it can also rename or move, through the
 core's [write API](../../docs/writing-notes.md#writing-notes), and spaces and
 resources from forms
-([Writing spaces and resources](../../docs/writing-objects.md#writing-spaces-and-resources)).
+([Writing spaces and resources](../../docs/writing-objects.md#writing-spaces-and-resources)),
+also in a `.leyline` file ([`.leyline` files](docs/single-file.md)).
 Outside a workspace it writes only the drafts of
 notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in

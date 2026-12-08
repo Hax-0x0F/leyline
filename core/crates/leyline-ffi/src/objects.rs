@@ -572,7 +572,7 @@ fn bad(message: &str) -> ObjectWriteError {
     }
 }
 
-fn core_space(form: &SpaceForm) -> Result<core::SpaceForm, ObjectWriteError> {
+pub(crate) fn core_space(form: &SpaceForm) -> Result<core::SpaceForm, ObjectWriteError> {
     let mut defaults = model::Defaults::default();
     for d in &form.defaults {
         let full = || model::ProtocolDefaults {
@@ -613,7 +613,7 @@ fn core_space(form: &SpaceForm) -> Result<core::SpaceForm, ObjectWriteError> {
     })
 }
 
-fn core_resource(form: &ResourceForm) -> core::ResourceForm {
+pub(crate) fn core_resource(form: &ResourceForm) -> core::ResourceForm {
     core::ResourceForm {
         name: form.name.clone(),
         resource_type: match form.resource_type {

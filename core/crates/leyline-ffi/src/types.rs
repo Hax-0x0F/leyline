@@ -1040,7 +1040,8 @@ pub enum ReadOnlyReason {
 /// Why nothing can be written in a workspace (`leyline_core::NotWritable`).
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum WriteRefusal {
-    /// A `.leyline` file: saving one waits for prototype 12.
+    /// A `.leyline` file, given to a call that writes in a folder. Change
+    /// it through `OpenWorkspace::file` instead.
     Archive,
     /// The workspace opens read-only, for these reasons.
     ReadOnly {

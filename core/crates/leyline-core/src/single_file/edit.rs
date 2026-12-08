@@ -273,6 +273,19 @@ impl SingleFile {
     }
 }
 
+impl Workspace {
+    /// Whether this workspace, read from a `.leyline` file, can be changed
+    /// through [`SingleFile`]: not when it opens read-only, for any reason
+    /// that [`crate::Report::read_only_reasons`] gives. Reads only memory.
+    ///
+    /// # Errors
+    ///
+    /// [`NotWritable::ReadOnly`] with the reasons.
+    pub fn writable_as_file(&self) -> Result<(), NotWritable> {
+        can_write(self)
+    }
+}
+
 /// Why nothing can be written in this workspace from a `.leyline` file.
 fn can_write(workspace: &Workspace) -> Result<(), NotWritable> {
     let reasons = workspace.read_only_reasons();

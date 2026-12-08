@@ -117,6 +117,9 @@ impl OpenWorkspace {
     /// `InsideWorkspace` if the drafts folder is the workspace folder or
     /// inside it; `Other` for a workspace that was not read from a folder.
     pub fn drafts(&self, drafts: Arc<DraftFolder>) -> Result<Arc<NoteDrafts>, DraftFailure> {
+        if let Some(file) = &self.file {
+            return file.drafts(drafts);
+        }
         let Some(folder) = &self.folder else {
             return Err(DraftFailure::Other {
                 message: "the workspace was not read from a folder".to_owned(),
@@ -137,7 +140,7 @@ impl OpenWorkspace {
 /// The folder of drafts on this computer.
 #[derive(uniffi::Object)]
 pub struct DraftFolder {
-    inner: Drafts,
+    pub(crate) inner: Drafts,
 }
 
 /// Opens the drafts folder at `path`, outside every workspace, and makes it,
@@ -159,7 +162,7 @@ pub fn open_drafts(path: String) -> Result<Arc<DraftFolder>, DraftFailure> {
 /// the shell calls them off its main thread.
 #[derive(uniffi::Object)]
 pub struct NoteDrafts {
-    inner: WorkspaceDrafts,
+    pub(crate) inner: WorkspaceDrafts,
 }
 
 #[allow(clippy::needless_pass_by_value)]

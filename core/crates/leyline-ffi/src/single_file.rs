@@ -1,0 +1,784 @@
+//! Opening and saving a `.leyline` file (ADR 0015; issue 57).
+//!
+//! [`open_file`] opens a file, keeps its base in the local store and cleans
+//! up after a save that did not finish. [`OpenFile::workspace`] gives the
+//! workspace to show, which reads only memory. A change is checked first,
+//! with the same checks as in a folder ([`OpenFile::note_change`],
+//! [`OpenFile::note_removal`], [`OpenFile::space_change`],
+//! [`OpenFile::resource_change`]), and saved second, in place
+//! ([`OpenFile::save`]) or as a copy ([`OpenFile::save_copy`]) where the
+//! volume cannot replace the file. A conflict with the file on disk comes
+//! back with the comparison, and nothing is overwritten
+//! ([core: Writing in a `.leyline` file]).
+//!
+//! [core: Writing in a `.leyline` file]: ../../../docs/single-file.md
+
+use std::fmt;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use leyline_core::{
+    self as core, Base, NoteChange, ObjectChange, ObjectForm, SaveStore, SecretCheck, SingleFile,
+    Version,
+};
+
+use crate::convert;
+use crate::notes::{DraftFolder, NoteDrafts};
+use crate::objects::{ObjectWriteError, ResourceForm, SpaceForm, core_resource, core_space};
+use crate::types::{
+    ConflictKind, DraftFailure, NoteWriteError, Problem, ReadOnlyReason, UnsafeKind,
+    WorkspaceLimits, WriteRefusal,
+};
+use crate::{OpenWorkspace, view};
+
+/// A `.leyline` file opened for editing. One save runs at a time; every
+/// call that reads or writes files runs off the shell's main thread.
+#[derive(uniffi::Object)]
+pub struct OpenFile {
+    /// The path as the shell gave it.
+    path: String,
+    file: Mutex<SingleFile>,
+    store: SaveStore,
+    limits: core::Limits,
+    leftovers: Vec<FileLeftover>,
+}
+
+/// Why a `.leyline` file did not open.
+#[derive(Debug, uniffi::Error)]
+pub enum FileOpenError {
+    /// The file was refused as a whole, such as a damaged archive or one
+    /// encrypted with age (`archive-age-encrypted`). Nothing in it was read.
+    Refused {
+        /// The first problem found, alone: a list, as elsewhere, keeps the
+        /// error small.
+        problems: Vec<Problem>,
+    },
+    /// The local store of bases and backups cannot be opened.
+    Store {
+        /// What the system said.
+        message: String,
+    },
+    /// The file cannot be read.
+    Other {
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for FileOpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for FileOpenError {}
+
+/// A file left next to the `.leyline` file by a save that did not finish.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileLeftover {
+    /// Its path on this computer.
+    pub path: String,
+    /// Its version, if it could be read.
+    pub version: Option<String>,
+    /// Whether it was removed, because its bytes are kept elsewhere. One
+    /// that was not holds a version that is nowhere else: show it to the
+    /// person.
+    pub removed: bool,
+}
+
+/// What kind of volume a file is on (`leyline_core::VolumeKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VolumeKind {
+    /// A local volume, where saving was tested.
+    Local,
+    /// A network share: saving there is not tested.
+    Network,
+    /// A folder that a sync tool keeps: saving there is not tested.
+    Synced,
+    /// The core cannot tell.
+    Unknown,
+}
+
+/// Whether the volume can replace a file in one step
+/// (`leyline_core::Exchange`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ExchangeSupport {
+    /// Yes (APFS).
+    Yes,
+    /// No (HFS+, exFAT, FAT): only a copy can be saved.
+    No,
+    /// Not tested; a save finds out.
+    Unknown,
+}
+
+/// The volume of a `.leyline` file.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileVolume {
+    /// What kind of volume.
+    pub kind: VolumeKind,
+    /// The file system's name (`apfs`, `exfat`, `smbfs`) or type number.
+    pub file_system: String,
+    /// Whether it can replace the file in one step.
+    pub exchange: ExchangeSupport,
+}
+
+/// A change that passed its checks and waits to be saved. It names the
+/// version of its file that it was based on, so saving it after another
+/// change of the same file is refused.
+#[derive(uniffi::Object)]
+pub struct PendingChange {
+    inner: core::FileChange,
+}
+
+#[uniffi::export]
+impl PendingChange {
+    /// The file's path in the workspace.
+    #[must_use]
+    pub fn path(&self) -> String {
+        self.inner.path.clone()
+    }
+
+    /// The file's version after the change, which the next change of it
+    /// names; `None` for a removal.
+    #[must_use]
+    pub fn version(&self) -> Option<String> {
+        self.inner.version.map(|v| v.to_string())
+    }
+
+    /// Whether the change removes its file.
+    #[must_use]
+    pub fn removes(&self) -> bool {
+        self.inner.bytes.is_none()
+    }
+
+    /// A space's or resource's id: new for a new object.
+    #[must_use]
+    pub fn id(&self) -> Option<String> {
+        self.inner.id.as_ref().map(ToString::to_string)
+    }
+
+    /// A resource's access entries' ids in the form's order, new ones
+    /// included.
+    #[must_use]
+    pub fn access_ids(&self) -> Vec<String> {
+        self.inner.access.clone()
+    }
+}
+
+/// A file saved in place.
+#[derive(Clone, uniffi::Record)]
+pub struct SavedFile {
+    /// The file's version now.
+    pub file_version: String,
+    /// The changed file's version in the workspace, which its next change
+    /// names; `None` for a removal.
+    pub version: Option<String>,
+    /// The workspace in the saved file. The shell uses it in place of the
+    /// one it had.
+    pub workspace: Arc<OpenWorkspace>,
+}
+
+impl fmt::Debug for SavedFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SavedFile")
+            .field("file_version", &self.file_version)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a file was not saved. Unless the error says otherwise, the file on
+/// disk is as it was.
+#[derive(Debug, uniffi::Error)]
+pub enum FileSaveError {
+    /// The file opens read-only, and is never rewritten.
+    ReadOnly {
+        /// Each reason once.
+        reasons: Vec<ReadOnlyReason>,
+    },
+    /// The change was based on a version of its file that the opened file
+    /// no longer holds, such as after another change of it. Check it again.
+    Edit {
+        /// The file in the workspace.
+        path: String,
+        /// What happened.
+        kind: ConflictKind,
+    },
+    /// The new file would be refused when opened.
+    Invalid {
+        /// Why: one problem.
+        problems: Vec<Problem>,
+    },
+    /// The new file would open read-only.
+    WouldBeReadOnly {
+        /// Each reason once.
+        reasons: Vec<ReadOnlyReason>,
+    },
+    /// The file on disk is not the version that was opened. Nothing was
+    /// overwritten, unless `conflict.written` is true.
+    Conflict {
+        /// What is known about the other version.
+        conflict: FileConflict,
+    },
+    /// Another copy of Leyline is saving this file.
+    Locked,
+    /// The volume cannot replace the file in one step. Nothing was
+    /// replaced; offer [`OpenFile::save_copy`].
+    NoExchange,
+    /// The file is a link, has more than one hard link, is read-only or
+    /// locked, or is not a regular file.
+    Unsafe {
+        /// What it is.
+        kind: UnsafeKind,
+    },
+    /// The disk is full.
+    NoSpace,
+    /// The new file did not read back as written.
+    ReadBack,
+    /// No backup could be kept, so nothing was replaced.
+    Backup {
+        /// What the system said.
+        message: String,
+    },
+    /// The store is in the file's folder or inside it.
+    StoreInside,
+    /// Any other error from the system.
+    Other {
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for FileSaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for FileSaveError {}
+
+/// The file on disk changed since it was opened (`leyline_core::FileConflict`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileConflict {
+    /// `Changed`, or `Removed` if no file is at the path now.
+    pub kind: ConflictKind,
+    /// The version on disk now, if it could be read. With `written`, the
+    /// new version.
+    pub current_version: Option<String>,
+    /// The file on disk is a version this computer kept earlier: a sync
+    /// tool or a person probably put an older version back. Taking its
+    /// differences would undo saved work; the shell must say so.
+    pub restored_older: bool,
+    /// The differences between the opened version, this one and the one on
+    /// disk, if that one opens.
+    pub comparison: Option<FileComparison>,
+    /// A temporary file kept after a rare race, with a third version.
+    pub kept_file: Option<String>,
+    /// The new version was written after all, and the other one is in
+    /// `kept_file`.
+    pub written: bool,
+}
+
+/// Three versions compared by object and field, and notes by section.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileComparison {
+    /// Whether the opened version was known. Without it every difference
+    /// needs a choice.
+    pub with_base: bool,
+    /// Whether any difference needs a person's choice.
+    pub needs_choice: bool,
+    /// Each place that differs.
+    pub differences: Vec<FileDifference>,
+}
+
+/// One place that differs.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileDifference {
+    /// Where.
+    pub place: DifferencePlace,
+    /// Which side changed it, or why it needs a choice.
+    pub outcome: DifferenceOutcome,
+}
+
+/// Where a difference is (`leyline_core::DiffPlace`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum DifferencePlace {
+    /// A whole object: added, deleted, or compared whole.
+    Object {
+        /// Its id.
+        id: String,
+    },
+    /// One top-level field of an object; `(file)` is its path.
+    Field {
+        /// The object's id.
+        id: String,
+        /// The field.
+        field: String,
+    },
+    /// A whole note.
+    Note {
+        /// Its path.
+        path: String,
+    },
+    /// One section of a note, by its heading line (`""` before the first).
+    Section {
+        /// The note's path.
+        path: String,
+        /// The heading line.
+        heading: String,
+    },
+    /// Any other file, by its bytes.
+    File {
+        /// Its path.
+        path: String,
+    },
+}
+
+/// Which side changed a place (`leyline_core::ChangedBy`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum DifferenceOutcome {
+    /// Only this computer's version.
+    Mine,
+    /// Only the version on disk.
+    Theirs,
+    /// Both, in the same way.
+    Both,
+    /// Both changed it differently: a person chooses.
+    ChangedOnBoth,
+    /// One version deleted it and the other changed it: a person chooses.
+    DeletedAndChanged,
+    /// No base is known: a person chooses.
+    NoBase,
+}
+
+/// Opens the `.leyline` file at `path`, with its bases and backups in the
+/// store at `store_path` (local state, outside the file's folder), keeping
+/// `backups` backups. It records the opened version as the base and cleans
+/// up after a save that did not finish ([`OpenFile::leftovers`]). Reads
+/// files, so the shell calls it off its main thread.
+///
+/// # Errors
+///
+/// See [`FileOpenError`].
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn open_file(
+    path: String,
+    store_path: String,
+    backups: u32,
+    limits: WorkspaceLimits,
+) -> Result<Arc<OpenFile>, FileOpenError> {
+    let limits: core::Limits = (&limits).into();
+    let store = SaveStore::open(Path::new(&store_path), backups as usize).map_err(|e| {
+        FileOpenError::Store {
+            message: e.to_string(),
+        }
+    })?;
+    let file = SingleFile::open(Path::new(&path), &limits).map_err(|e| match e {
+        core::ArchiveError::Refused(problem) => FileOpenError::Refused {
+            problems: vec![convert::problem(&problem)],
+        },
+        other @ core::ArchiveError::Io(_) => FileOpenError::Other {
+            message: other.to_string(),
+        },
+    })?;
+    // A base that cannot be kept only means that a conflict is compared
+    // without one, which asks about every difference.
+    let _ = store.keep_base(file.path(), file.source().bytes());
+    let leftovers = file
+        .clean_leftovers(&store, &limits)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|l| FileLeftover {
+            path: l.path.display().to_string(),
+            version: l.version.map(|v| v.to_string()),
+            removed: l.removed,
+        })
+        .collect();
+    Ok(Arc::new(OpenFile {
+        path,
+        file: Mutex::new(file),
+        store,
+        limits,
+        leftovers,
+    }))
+}
+
+// UniFFI passes owned values across the boundary, so arguments are owned.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+impl OpenFile {
+    /// The path the file was opened at.
+    #[must_use]
+    pub fn path(&self) -> String {
+        self.path.clone()
+    }
+
+    /// The file's version as opened or last saved.
+    #[must_use]
+    pub fn version(&self) -> String {
+        self.lock().version().to_string()
+    }
+
+    /// The workspace in the file as opened or last saved.
+    #[must_use]
+    pub fn workspace(self: Arc<Self>) -> Arc<OpenWorkspace> {
+        let workspace = self.lock().workspace(&self.limits);
+        self.wrap(workspace)
+    }
+
+    /// Files that a save which did not finish left next to the file, found
+    /// when it was opened.
+    #[must_use]
+    pub fn leftovers(&self) -> Vec<FileLeftover> {
+        self.leftovers.clone()
+    }
+
+    /// What the core can tell about the file's volume. Reads the file
+    /// system, so the shell calls it off its main thread.
+    #[must_use]
+    pub fn volume(&self) -> FileVolume {
+        let volume = self.lock().volume();
+        FileVolume {
+            kind: match volume.kind {
+                core::VolumeKind::Local => VolumeKind::Local,
+                core::VolumeKind::Network => VolumeKind::Network,
+                core::VolumeKind::Synced => VolumeKind::Synced,
+                _ => VolumeKind::Unknown,
+            },
+            file_system: volume.file_system,
+            exchange: match volume.exchange {
+                core::Exchange::Yes => ExchangeSupport::Yes,
+                core::Exchange::No => ExchangeSupport::No,
+                _ => ExchangeSupport::Unknown,
+            },
+        }
+    }
+
+    /// Checks a note to save, as [`OpenWorkspace::save_note`] does in a
+    /// folder. `base_version` is the document's `version`, or `None` for a
+    /// new note.
+    ///
+    /// # Errors
+    ///
+    /// See [`NoteWriteError`]. Nothing is written.
+    pub fn note_change(
+        &self,
+        path: String,
+        text: String,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, NoteWriteError> {
+        let base = base(base_version).ok_or(NoteWriteError::BadVersion)?;
+        let change = NoteChange {
+            path: &path,
+            text: &text,
+            base,
+            secrets: secrets(accept_suspected_secrets),
+        };
+        let inner = self.lock().note_change(&change, &self.limits)?;
+        Ok(Arc::new(PendingChange { inner }))
+    }
+
+    /// Checks the removal of the note in `path`, which must still be
+    /// `base_version`. A file has no Trash: the shell asks first, and the
+    /// removed note stays in the local backups until they are pruned.
+    ///
+    /// # Errors
+    ///
+    /// See [`NoteWriteError`]. Nothing is written.
+    pub fn note_removal(
+        &self,
+        path: String,
+        base_version: String,
+    ) -> Result<Arc<PendingChange>, NoteWriteError> {
+        let base = Version::parse(&base_version).ok_or(NoteWriteError::BadVersion)?;
+        let inner = self.lock().note_removal(&path, base, &self.limits)?;
+        Ok(Arc::new(PendingChange { inner }))
+    }
+
+    /// Checks a space to save at `path`, as [`OpenWorkspace::save_space`]
+    /// does in a folder.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]. Nothing is written.
+    pub fn space_change(
+        &self,
+        path: String,
+        form: SpaceForm,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        let form = core_space(&form)?;
+        self.object_change(
+            &path,
+            ObjectForm::Space(&form),
+            base_version,
+            accept_suspected_secrets,
+        )
+    }
+
+    /// Checks a resource to save at `path`, as
+    /// [`OpenWorkspace::save_resource`] does in a folder.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]. Nothing is written.
+    pub fn resource_change(
+        &self,
+        path: String,
+        form: ResourceForm,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        let form = core_resource(&form);
+        self.object_change(
+            &path,
+            ObjectForm::Resource(&form),
+            base_version,
+            accept_suspected_secrets,
+        )
+    }
+
+    /// Saves `change` in place: a new archive, a lock, a check that the
+    /// file is still the version that was opened, a backup and an exchange
+    /// in one step.
+    ///
+    /// # Errors
+    ///
+    /// See [`FileSaveError`]. `NoExchange` means that only
+    /// [`OpenFile::save_copy`] can save it; `Conflict` carries the
+    /// comparison, and nothing was overwritten.
+    pub fn save(self: Arc<Self>, change: Arc<PendingChange>) -> Result<SavedFile, FileSaveError> {
+        let (saved, workspace) = {
+            let mut file = self.lock();
+            let saved = file
+                .save(&change.inner.edits(), &self.store, &self.limits)
+                .map_err(save_error)?;
+            (saved, file.workspace(&self.limits))
+        };
+        Ok(SavedFile {
+            file_version: saved.version.to_string(),
+            version: change.inner.version.map(|v| v.to_string()),
+            workspace: self.wrap(workspace),
+        })
+    }
+
+    /// Saves `change` as a new file at `to`, which must not exist, and
+    /// gives its version. The opened file does not change; the shell can
+    /// open the copy.
+    ///
+    /// # Errors
+    ///
+    /// See [`FileSaveError`]; `Edit` with `Exists` if a file is at `to`.
+    pub fn save_copy(
+        &self,
+        change: Arc<PendingChange>,
+        to: String,
+    ) -> Result<String, FileSaveError> {
+        self.lock()
+            .save_copy(&change.inner.edits(), Path::new(&to), &self.limits)
+            .map(|v| v.to_string())
+            .map_err(save_error)
+    }
+
+    /// The drafts of this file in `drafts`, by a key made from its path and
+    /// its workspace's id.
+    ///
+    /// # Errors
+    ///
+    /// `InsideWorkspace` if the drafts folder is the file's folder or
+    /// inside it.
+    pub fn drafts(&self, drafts: Arc<DraftFolder>) -> Result<Arc<NoteDrafts>, DraftFailure> {
+        let file = self.lock();
+        let workspace = file.workspace(&self.limits);
+        let id = workspace.identity().map(|(id, _)| id.as_str().to_owned());
+        let inner = drafts.inner.for_file(&file, id.as_deref())?;
+        Ok(Arc::new(NoteDrafts { inner }))
+    }
+}
+
+impl OpenFile {
+    fn lock(&self) -> MutexGuard<'_, SingleFile> {
+        // A panic while the lock was held leaves the file as the last save
+        // left it, which is still a consistent state.
+        self.file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn wrap(self: Arc<Self>, workspace: core::Workspace) -> Arc<OpenWorkspace> {
+        let editable = workspace.writable_as_file().is_ok();
+        Arc::new(OpenWorkspace {
+            view: view::View::new(self.path.clone(), workspace, editable),
+            folder: None,
+            limits: self.limits.clone(),
+            file: Some(self),
+        })
+    }
+
+    fn object_change(
+        &self,
+        path: &str,
+        form: ObjectForm<'_>,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        let base = base(base_version).ok_or(ObjectWriteError::BadVersion)?;
+        let change = ObjectChange {
+            path,
+            form,
+            base,
+            secrets: secrets(accept_suspected_secrets),
+        };
+        let inner = self.lock().object_change(&change, &self.limits)?;
+        Ok(Arc::new(PendingChange { inner }))
+    }
+}
+
+/// Why a workspace read from a file cannot be changed, if it cannot.
+pub(crate) fn file_refusal(workspace: &core::Workspace) -> Option<WriteRefusal> {
+    workspace
+        .writable_as_file()
+        .err()
+        .map(|reason| convert::refusal(&reason))
+}
+
+fn base(version: Option<String>) -> Option<Base> {
+    match version {
+        None => Some(Base::New),
+        Some(text) => Version::parse(&text).map(Base::Read),
+    }
+}
+
+fn secrets(accept: bool) -> SecretCheck {
+    if accept {
+        SecretCheck::Accepted
+    } else {
+        SecretCheck::Look
+    }
+}
+
+fn reasons(reasons: Vec<core::ReadOnly>) -> Vec<ReadOnlyReason> {
+    match convert::refusal(&core::NotWritable::ReadOnly(reasons)) {
+        WriteRefusal::ReadOnly { reasons } => reasons,
+        _ => Vec::new(),
+    }
+}
+
+fn conflict_kind(kind: core::ConflictKind) -> ConflictKind {
+    match kind {
+        core::ConflictKind::Changed => ConflictKind::Changed,
+        core::ConflictKind::Removed => ConflictKind::Removed,
+        core::ConflictKind::Exists => ConflictKind::Exists,
+        _ => ConflictKind::SimilarName,
+    }
+}
+
+fn unsafe_kind(kind: core::Unsafe) -> UnsafeKind {
+    match kind {
+        core::Unsafe::Link => UnsafeKind::Link,
+        core::Unsafe::HardLink => UnsafeKind::HardLink,
+        core::Unsafe::NotAFolder => UnsafeKind::NotAFolder,
+        core::Unsafe::ReadOnlyFile => UnsafeKind::ReadOnlyFile,
+        core::Unsafe::Locked => UnsafeKind::Locked,
+        _ => UnsafeKind::SpecialFile,
+    }
+}
+
+fn save_error(error: core::SaveError) -> FileSaveError {
+    match error {
+        core::SaveError::ReadOnly(r) => FileSaveError::ReadOnly {
+            reasons: reasons(r),
+        },
+        core::SaveError::Edit { path, kind } => FileSaveError::Edit {
+            path,
+            kind: conflict_kind(kind),
+        },
+        core::SaveError::Invalid(problem) => FileSaveError::Invalid {
+            problems: vec![convert::problem(&problem)],
+        },
+        core::SaveError::WouldBeReadOnly(r) => FileSaveError::WouldBeReadOnly {
+            reasons: reasons(r),
+        },
+        core::SaveError::Conflict(conflict) => FileSaveError::Conflict {
+            conflict: FileConflict {
+                kind: conflict_kind(conflict.kind),
+                current_version: conflict.current.map(|v| v.to_string()),
+                restored_older: conflict.restored_older,
+                comparison: conflict.comparison.as_ref().map(comparison),
+                kept_file: conflict.kept.map(|p| p.display().to_string()),
+                written: conflict.written,
+            },
+        },
+        core::SaveError::Locked => FileSaveError::Locked,
+        core::SaveError::NoExchange => FileSaveError::NoExchange,
+        core::SaveError::Unsafe(kind) => FileSaveError::Unsafe {
+            kind: unsafe_kind(kind),
+        },
+        core::SaveError::NoSpace => FileSaveError::NoSpace,
+        core::SaveError::ReadBack => FileSaveError::ReadBack,
+        core::SaveError::Backup(e) => FileSaveError::Backup {
+            message: e.to_string(),
+        },
+        core::SaveError::StoreInside => FileSaveError::StoreInside,
+        other => FileSaveError::Other {
+            message: other.to_string(),
+        },
+    }
+}
+
+fn comparison(comparison: &core::Comparison) -> FileComparison {
+    FileComparison {
+        with_base: comparison.with_base,
+        needs_choice: comparison.needs_choice(),
+        differences: comparison
+            .differences
+            .iter()
+            .map(|d| FileDifference {
+                place: match &d.place {
+                    core::DiffPlace::Object { id } => DifferencePlace::Object { id: id.clone() },
+                    core::DiffPlace::Field { id, field } => DifferencePlace::Field {
+                        id: id.clone(),
+                        field: field.clone(),
+                    },
+                    core::DiffPlace::Note { path } => DifferencePlace::Note { path: path.clone() },
+                    core::DiffPlace::Section { path, heading } => DifferencePlace::Section {
+                        path: path.clone(),
+                        heading: heading.clone(),
+                    },
+                    core::DiffPlace::File { path } => DifferencePlace::File { path: path.clone() },
+                    // `DiffPlace` is non-exhaustive; a place added later is
+                    // shown as a file to compare by hand.
+                    other => DifferencePlace::File {
+                        path: format!("{other:?}"),
+                    },
+                },
+                outcome: match d.outcome {
+                    core::ChangedBy::Mine => DifferenceOutcome::Mine,
+                    core::ChangedBy::Theirs => DifferenceOutcome::Theirs,
+                    core::ChangedBy::Both => DifferenceOutcome::Both,
+                    core::ChangedBy::Conflict(core::ChoiceNeeded::Both) => {
+                        DifferenceOutcome::ChangedOnBoth
+                    }
+                    core::ChangedBy::Conflict(core::ChoiceNeeded::DeletedAndChanged) => {
+                        DifferenceOutcome::DeletedAndChanged
+                    }
+                    // Anything else needs a choice too.
+                    _ => DifferenceOutcome::NoBase,
+                },
+            })
+            .collect(),
+    }
+}
+
+#[uniffi::export]
+impl OpenWorkspace {
+    /// The `.leyline` file that this workspace was read from, through which
+    /// it is changed and saved; `None` for a folder.
+    #[must_use]
+    pub fn file(&self) -> Option<Arc<OpenFile>> {
+        self.file.clone()
+    }
+}

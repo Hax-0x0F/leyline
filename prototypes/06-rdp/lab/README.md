@@ -28,8 +28,8 @@ the automatic logon password inside the VM.
 
 ## Privileged steps
 
-Run these once on the host, at its console, before anything else. They are
-the only steps that need `sudo`.
+Run these once on the host before anything else. They are the only steps
+that need `sudo`.
 
 Bazzite's `ujust setup-virtualization` installs the virt-manager flatpak,
 adds kernel arguments for Windows guests and puts the user in the `libvirt`
@@ -42,53 +42,39 @@ ujust setup-virtualization virt-on
 systemctl reboot
 ```
 
-After the reboot, let the system QEMU reach the VM directory. The ACLs on
-the parents allow search only. The SELinux label covers only `rdgw/vm`:
+`virsh -c qemu:///system list` must then work for your user. Everything
+after this runs without `sudo`:
 
-```sh
-mkdir -p ~/leyline-lab/rdgw/vm
-setfacl -m u:qemu:x ~ ~/leyline-lab ~/leyline-lab/rdgw
-setfacl -m u:qemu:rwx ~/leyline-lab/rdgw/vm
-# semanage wants the canonical path: /var/home on atomic Fedora, not /home
-sudo semanage fcontext -a -t virt_image_t "$(realpath ~)/leyline-lab/rdgw/vm(/.*)?"
-sudo restorecon -Rv ~/leyline-lab/rdgw/vm
-```
-
-Then the network. A bridge puts the VM on the LAN as its own host. The
-client reaches it directly, and the VM sees the client's real address, which
-the firewall scope needs. `netem` can then run on the VM's tap or on the
-bridge. The link drops for a few seconds, so do it at the console. Use your
-NIC's name and its NetworkManager profile in place of `enp8s0` and
-`Wired connection 1`:
-
-```sh
-MAC=$(cat /sys/class/net/enp8s0/address)
-sudo nmcli con add type bridge ifname br0 con-name br0 bridge.stp no \
-     bridge.mac-address "$MAC" ipv4.method auto ipv6.method auto \
-     connection.autoconnect-ports yes
-sudo nmcli con add type bridge-slave ifname enp8s0 master br0 con-name br0-port-enp8s0
-sudo nmcli con modify "Wired connection 1" connection.autoconnect no
-sudo nmcli con up br0-port-enp8s0   # takes enp8s0 from the old profile
-sudo nmcli con up br0
-```
-
-Keeping the NIC's MAC keeps the host's DHCP lease. The other option is NAT:
-libvirt's default network with firewalld port forwards for 443 and 3389. It
-takes the host's own ports and needs rules kept in step with the VM's
-address. The kit assumes the bridge.
-
-`virsh -c qemu:///system list` must work for your user before the next step.
+- Storage: libvirt's `default` pool at `/var/lib/libvirt/images`, which
+  already carries the `virt_image_t` label. `create-vm.sh` uploads the ISOs
+  and the answer CD into it with `virsh vol-upload`, so the home directory
+  needs no ACL or SELinux change. Define the pool once if it is missing:
+  `virsh pool-define-as default dir --target /var/lib/libvirt/images`, then
+  `pool-start` and `pool-autostart`.
+- Network: macvtap (`type=direct`, mode `bridge`) on the host's LAN
+  interface, `enp8s0` here. The VM gets its own LAN address by DHCP and sees
+  the client's real address, which the firewall scope needs. The rest of the
+  LAN reaches the VM, but the KVM host does not: macvtap carries no traffic
+  between the host and its own guests. Run every VM check and SSH session
+  from the client. The guest agent still reports the VM's address to the
+  host.
+- `netem` on the macvtap device (`macvtapN`) needs `sudo` when the link
+  profiles are tested later.
 
 ## Order
 
 1. `fetch.sh` (can run before the privileged steps).
 2. The privileged steps.
-3. `prepare.sh`, then `create-vm.sh`. The VM reports its address through the guest agent:
-   `virsh domifaddr leyline-rdgw --source agent`.
-4. `virsh snapshot-create-as leyline-rdgw clean-install`, with the VM shut
-   down and the unattend CD ejected.
-5. Copy `rdgw-setup.ps1` to the VM and run it over SSH with the lab key
-   (usage in the script's header). Then snapshot `rdgw-ready`.
+3. `prepare.sh`, then `create-vm.sh`. The VM reports its address through
+   the guest agent: `virsh domifaddr leyline-rdgw --source agent`.
+4. Shut the VM down, then remove the answer CD from the VM and the pool,
+   because it holds the passwords:
+   `virsh change-media leyline-rdgw sdc --eject --config` and
+   `virsh vol-delete leyline-rdgw-unattend.iso --pool default`. Then
+   `virsh snapshot-create-as leyline-rdgw clean-install`.
+5. Copy the lab key (`~/leyline-lab/rdgw/ssh/id_ed25519`) to the client.
+   From there, copy `rdgw-setup.ps1` to the VM and run it over SSH (usage in
+   the script's header). Then snapshot `rdgw-ready`.
 6. `check-from-client.sh <vm address>` on the client.
 
 ## Reset
@@ -100,7 +86,8 @@ virsh start leyline-rdgw
 ```
 
 To remove the lab: `virsh undefine leyline-rdgw --nvram --snapshots-metadata`,
-then delete `~/leyline-lab/rdgw`.
+delete its volumes from the `default` pool with `virsh vol-delete`, then
+delete `~/leyline-lab/rdgw`.
 
 ## Limits
 
@@ -112,5 +99,4 @@ then delete `~/leyline-lab/rdgw`.
 - Microsoft publishes no hash for the evaluation ISO. The virtio-win ISO's
   hash is checked against the copy inside the project's RPM, whose MD5 is
   published.
-- The firewall allows 443, 3391 and 3389 from one client address only, and
-  SSH from that client and the KVM host.
+- The firewall allows 443, 3391, 3389 and SSH from one client address only.

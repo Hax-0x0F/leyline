@@ -1,14 +1,13 @@
 # Turn the lab VM into an RD Gateway (workgroup, no domain). Run as
-# Administrator inside the VM, for example over SSH from the KVM host:
-#   scp -i rdgw/ssh/id_ed25519 rdgw-setup.ps1 Administrator@<vm>:
-#   ssh -i rdgw/ssh/id_ed25519 Administrator@<vm> powershell -NoProfile -ExecutionPolicy Bypass \
-#       -File rdgw-setup.ps1 -VmAddress <vm> -Client <client> -KvmHost <host>
+# Administrator inside the VM, over SSH from the client with the lab key:
+#   scp -i id_ed25519 rdgw-setup.ps1 Administrator@<vm>:
+#   ssh -i id_ed25519 Administrator@<vm> powershell -NoProfile -ExecutionPolicy Bypass \
+#       -File rdgw-setup.ps1 -VmAddress <vm> -Client <client>
 # Reruns are safe.
 param(
     [string]$GatewayName = 'rdgw.lab.example.com',
     [string]$VmAddress   = '192.0.2.20',   # the VM's address, put in the certificate as an IP SAN
-    [string]$Client      = '192.0.2.10',   # the only address allowed to 443, 3391 and 3389
-    [string]$KvmHost     = '192.0.2.9',    # also allowed to SSH, for the lab scripts
+    [string]$Client      = '192.0.2.10',   # the only address allowed to 443, 3391, 3389 and SSH
     [string]$UserName    = 'rdgwtest',
     [string]$Group       = 'RDGW Users'
 )
@@ -73,7 +72,7 @@ Get-NetFirewallRule -Direction Inbound -Action Allow | Where-Object {
     "scoped: $($_.DisplayName) (enabled: $($_.Enabled))"
 }
 Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue |
-    Set-NetFirewallRule -RemoteAddress $Client, $KvmHost
+    Set-NetFirewallRule -RemoteAddress $Client
 
 # What runs now.
 Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 443, 3389 |

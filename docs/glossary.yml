@@ -64,7 +64,7 @@ terms:
   - {id: fingerprint, en: Fingerprint, pl: Odcisk klucza, status: decided}
   - {id: key-exchange, en: Key exchange, status: undecided, candidates: [Wymiana kluczy]}
   - {id: redirection, en: Redirection, pl: Przekierowanie, status: decided}
-  - {id: rd-gateway, en: RD Gateway, status: undecided, candidates: [Brama RD, RD Gateway]}
+  - {id: rd-gateway, en: RD Gateway, pl: Brama RD, status: decided}
   - {id: space-web-store, en: Space web store, pl: Wspólne dane witryn przestrzeni, status: decided}
   - {id: sign-out-of-space, en: Sign out of space, pl: Wyloguj z przestrzeni, status: decided}
   - {id: system-browser, en: System browser, pl: Domyślna przeglądarka, status: decided}

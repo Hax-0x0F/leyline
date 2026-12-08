@@ -48,7 +48,7 @@ Part of [Glossary](../glossary.md).
 
 ### RD Gateway
 
-- **PL:** undecided. Candidates: *Brama RD*, *RD Gateway*. Until it is decided, the PL interface uses the EN term.
+- **PL:** Brama RD (decided).
 - **Is:** a Remote Desktop Gateway: a server that carries an RDP session over HTTPS to a server behind it, with its own certificate, login and access policies. Leyline checks its identity separately from the server's.
 - **Is not:** Leyline's [Gateway](outside-leyline.md#gateway), the MCP server for Claude, or a network's default gateway.
 - **ADR:** [0008](../adr/0008-sessions-and-routes.md#first-connection); the prototype is in [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation)

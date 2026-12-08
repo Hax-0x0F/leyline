@@ -56,6 +56,8 @@ Markdown editor and in a Git server's file view.
 
 As built: [core: Links in notes](../../core/docs/note-links.md#links-in-notes). An access entry's `id` is a slug such as `ssh`, as the schema has it. The rename that git recorded is not suggested yet, because finding it needs git's objects.
 
+Note (2026-12-08): in a git workspace with a chosen git, the rename that git recorded is now suggested first, through the person's git ([ADR 0025, section 10](0025-git-workspaces-in-the-app.md#10-rename-suggestions-issue-54), [core: Git](../../core/docs/git.md#rename-suggestions)).
+
 - **Links to objects with an `id`** (resources, procedures, spaces, locations, events) are relative Markdown links to the object's file, with the id in the fragment (example below). An editor or a Git server follows the path and ignores the fragment. Leyline opens the object by its id, so the link still works in Leyline after the file is renamed. Leyline then shows that the path is out of date and offers to fix it.
 - **A link to one access entry** adds its id: `#id=<resource uuid>&access=<access id>`. If the entry is gone, Leyline opens the resource.
 - **Links between notes** are relative paths, with spaces written as `%20` (example below). Notes have no id. When a person renames or moves a note in Leyline, Leyline lists the notes that link to it and, after a confirmation, fixes those links in the same save. After a rename outside Leyline, Leyline shows the links that no longer lead to a file and offers a fix: a note with the same file name, or the rename that git recorded. Nothing is rewritten without a confirmation.

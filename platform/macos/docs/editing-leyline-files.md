@@ -140,7 +140,12 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 `Tests/LeylineTests/SingleFileTests.swift` builds `.leyline` files from the
 example workspace when it runs. It covers opening, an age file, a read-only
 file, a synced folder, saving notes and resources, conflicts with Reapply,
-Reload and a copy, an older version put back, and deleting a note.
+Reload and a copy, an older version put back, and deleting a note. It also
+covers a field changed on both sides (no default, the value on disk named),
+a conflict on Delete Note…, a file that cannot be written, a backup opened
+from the store, and Show Backups in Finder without backups.
+`Review57Tests.swift` holds the review's proofs of concept: a resource
+removed on disk keeps its form, and a read-only file offers Save a Copy.
 
 `scripts/ui-leyline.sh` is the GUI loop test. It packs the example
 workspace into `.build/ui/leyline-test/file/lab.leyline` and launches the

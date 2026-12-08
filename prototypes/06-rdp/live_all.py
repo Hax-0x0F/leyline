@@ -486,8 +486,20 @@ class Windows:
         # "user" or "gateway", for ssh.log; never the target itself.
         self.who = who
 
-    def ps(self, script, timeout=120, what=None):
-        """Runs script; `what` names the call in ssh.log and in errors."""
+    def ps(self, script, timeout=120, what=None, retries=0):
+        """Runs script; `what` names the call in ssh.log and in errors.
+        A call that does not end in `timeout` is tried again up to
+        `retries` times: only reads, and writes that are the same when
+        repeated, pass retries."""
+        for attempt in range(retries + 1):
+            try:
+                return self._ps(script, timeout, what, last=attempt == retries)
+            except TimeoutError:
+                self.log.write(f"--- ssh {self.who}: trying again ({attempt + 1} of {retries})\n")
+                self.log.flush()
+        raise AssertionError("unreachable")
+
+    def _ps(self, script, timeout, what, last):
         enc = base64.b64encode(BOOT.encode("utf-16-le")).decode()
         cmd = [
             "ssh",
@@ -509,6 +521,8 @@ class Windows:
             self.log.write(f"--- ssh {self.who} {stamp} {what!r}: TIMEOUT after {timeout} s\n")
             self.log.write(f"{(e.stderr or b'').decode(errors='replace')}\n")
             self.log.flush()
+            if not last:
+                raise TimeoutError(what) from None
             raise RuntimeError(f"PowerShell over SSH ({self.who}) did not finish in {timeout} s: {what}") from None
         took = time.monotonic() - t0
         self.log.write(
@@ -521,7 +535,7 @@ class Windows:
             )
         return p.stdout.decode(errors="replace").strip()
 
-    def ps_json(self, body, timeout=120):
+    def ps_json(self, body, timeout=120, retries=0):
         """Runs body, which sets $r, and returns $r."""
         script = (
             "$ErrorActionPreference = 'Stop'\n"
@@ -529,7 +543,7 @@ class Windows:
             "$r = $null\n" + body + "\n$j = ConvertTo-Json -InputObject $r -Depth 6 -Compress\n"
             "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($j))\n"
         )
-        out = self.ps(script, timeout).splitlines()
+        out = self.ps(script, timeout, retries=retries).splitlines()
         return json.loads(base64.b64decode(out[-1]).decode("utf-8-sig")) if out else None
 
     def start_task(self, name, body):
@@ -550,7 +564,9 @@ class Windows:
         verb = "New-Item -Force -ItemType File" if present else "Remove-Item -Force -ErrorAction SilentlyContinue"
         self.ps(
             "$d = Join-Path $env:LOCALAPPDATA 'LeylineP6'; New-Item -ItemType Directory -Force $d | Out-Null; "
-            f"{verb} (Join-Path $d '{name}') | Out-Null"
+            f"{verb} (Join-Path $d '{name}') | Out-Null",
+            30,
+            retries=2,
         )
 
     def wait_marker(self, name, timeout):
@@ -562,19 +578,35 @@ class Windows:
         return self.ps(s, timeout + 60).splitlines()[-1].strip() == "True"
 
     def now(self):
-        return self.ps("(Get-Date).ToUniversalTime().ToString('o')").splitlines()[-1].strip()
+        return self.ps("(Get-Date).ToUniversalTime().ToString('o')", 30, retries=3).splitlines()[-1].strip()
 
     def logons(self, since):
-        return self.ps_json(LOGONS.replace("@SINCE@", b64(since))) or []
+        return self.ps_json(LOGONS.replace("@SINCE@", b64(since)), 60, retries=2) or []
 
     def sessions(self):
-        return self.ps("quser 2>&1 | Out-String")
+        return self.ps("quser 2>&1 | Out-String", 30, retries=3)
+
+    # The first SSH logon of the test user right after its RDP session
+    # signed out can hang: in the second live run on 2026-12-08, sshd
+    # accepted it 0.2 s after "Session logoff succeeded" and it never ended,
+    # most likely while the user's profile was still unloading. So the run
+    # makes that first logon itself, short and repeatable, before any real
+    # call (docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang).
+    settle_timeout = 20
+    settle_retries = 4
+
+    def settle(self):
+        """One short, repeatable SSH call after a sign-out."""
+        return self.ps(
+            "'ready'", self.settle_timeout, what="first logon after the sign-out", retries=self.settle_retries
+        )
 
     def logoff_rdp(self):
         """Signs out the user's RDP sessions (not the SSH one). logoff.exe
         waits for the session to end; each one gets 30 s, so a session
-        that does not end cannot hold the SSH call until its timeout."""
-        return self.ps(
+        that does not end cannot hold the SSH call until its timeout. A
+        sign-out is followed by settle()."""
+        out = self.ps(
             "quser 2>$null | Select-Object -Skip 1 | ForEach-Object { $c = ($_.Trim() -split '\\s+'); "
             "$id = $c | Where-Object { $_ -match '^\\d+$' } | Select-Object -First 1; "
             "if ($id) { $p = Start-Process logoff.exe -ArgumentList $id -NoNewWindow -PassThru; "
@@ -582,6 +614,9 @@ class Windows:
             'else { $p.Kill(); "logoff $id did not end in 30 s: $(quser 2>&1 | Out-String)" } } }',
             what="logoff the RDP sessions",
         )
+        if "logged off" in out or "did not end" in out:
+            self.settle()
+        return out
 
     def cleanup(self):
         self.ps(

@@ -108,6 +108,51 @@ class Ssh(unittest.TestCase):
         with open(self.log_path, encoding="utf-8") as f:
             self.assertRegex(f.read(), r"--- ssh user \d\d:\d\d:\d\d \"'done'\" rc=0 \d+\.\d s")
 
+    def test_a_read_that_hangs_once_is_tried_again(self):
+        # The first call hangs, as the first SSH logon after a sign-out did.
+        count = os.path.join(self.dir, "count")
+        executable(
+            self.dir,
+            "ssh",
+            f'#!/bin/sh\necho x >> "{count}"\n'
+            f'if [ "$(wc -l < "{count}")" -eq 1 ]; then exec sleep 30; fi\n'
+            "cat >/dev/null\necho 2026-12-08T16:09:41Z\n",
+        )
+        w = live_all.Windows("lab", self.log)
+        self.assertEqual(w.ps("'x'", 1, retries=2), "2026-12-08T16:09:41Z")
+        self.log.flush()
+        with open(self.log_path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("TIMEOUT after 1 s", text)
+        self.assertIn("trying again (1 of 2)", text)
+
+    def test_a_sign_out_is_followed_by_a_short_logon_that_may_hang(self):
+        # Call 1 signs the session out, call 2 (the first logon after it)
+        # hangs, call 3 succeeds; then the real call (4) runs.
+        count = os.path.join(self.dir, "count")
+        executable(
+            self.dir,
+            "ssh",
+            f'#!/bin/sh\necho x >> "{count}"\nn="$(wc -l < "{count}")"\n'
+            'if [ "$n" -eq 2 ]; then exec sleep 30; fi\n'
+            'cat >/dev/null\nif [ "$n" -eq 1 ]; then echo "logged off 5"; else echo ready; fi\n',
+        )
+        w = live_all.Windows("lab", self.log)
+        w.settle_timeout = 1
+        self.assertEqual(w.logoff_rdp(), "logged off 5")
+        self.assertEqual(w.ps("'ready'", 5), "ready")
+        with open(count, encoding="utf-8") as f:
+            self.assertEqual(len(f.readlines()), 4)
+
+    def test_a_write_is_not_tried_again(self):
+        executable(self.dir, "ssh", "#!/bin/sh\nexec sleep 30\n")
+        w = live_all.Windows("lab", self.log)
+        with self.assertRaises(RuntimeError):
+            w.ps("'x'", 1)
+        self.log.flush()
+        with open(self.log_path, encoding="utf-8") as f:
+            self.assertNotIn("trying again", f.read())
+
 
 FAKE_APP = """import sys
 sys.stdin.readline()  # the password

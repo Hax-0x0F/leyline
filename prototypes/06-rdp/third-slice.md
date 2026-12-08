@@ -104,9 +104,12 @@ account or fingerprint. The logs stay in `$TMPDIR/leyline-p6-live-all.*`
 until you remove them: each RdpProbe's event lines, without frames, in
 `probe-<name>.events`, its standard error in `probe-<name>.log`, and each
 SSH call with its start, length and exit code in `ssh.log`. A call that
-does not end in time fails with its name. `test_live_all.py` tests these
-parts offline; `run.sh` runs it. The run takes about 30 minutes; `--big`
-adds a file over 4 GB to the copy.
+does not end in time fails with its name. Short reads are tried again,
+and a sign-out of the test user is followed by one short call, because
+the first SSH logon after it can hang
+([findings](../../docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang)).
+`test_live_all.py` tests these parts offline; `run.sh` runs it. The run
+takes about 30 minutes; `--big` adds a file over 4 GB to the copy.
 
 | Id | Check |
 |---|---|

@@ -252,43 +252,42 @@ enabled.
 
 ## A clipboard offer before Monitor Ready is lost
 
-The client's first Format List follows the server's Monitor Ready
-([MS-RDPECLIP] 1.3.2, the initialisation sequence). Windows sends Monitor
-Ready from rdpclip, which starts with the user's shell, seconds after
-FreeRDP reports the session connected. FreeRDP's `ClientFormatList`
-sends at any time: it checks no channel state. The helper used to send an
-empty Format List on Monitor Ready, so an offer that the app made right after connecting was replaced
-by an empty clipboard. In the live run of 2026-12-08, V3 to V5 offered
-right after `connected` and the server's clipboard then held only
-`Terminal Services Private Data`. The helper now keeps the last offer and
-sends it on Monitor Ready, also after a reconnection.
+Windows sends Monitor Ready from rdpclip, which starts with the user's
+shell, seconds after FreeRDP reports the session connected, and the
+client's first Format List follows it ([MS-RDPECLIP] 1.3.2). FreeRDP's
+`ClientFormatList` sends at any time. The helper answered Monitor Ready
+with an empty Format List, which replaced an offer made right after
+connecting: in the second live run, V3 to V5 left only `Terminal Services
+Private Data` on the server. The helper now sends the last offer then.
 
-- Evidence: `channels/cliprdr/client/cliprdr_main.c` lines 716 to 760
-  (`cliprdr_client_format_list`), FreeRDP 3.34.1, read on 2026-12-08;
-  `live_all.py` before this fix (the clipboard step did not wait for
-  `clip_ready`, the switch and crash steps did); the second live run
-  against Windows Server 2025 on 2026-12-08; helper test
-  `an_offer_before_monitor_ready_is_announced_by_it`.
-- Confidence: likely. The run kept no event lines, so the order of the
-  offer and Monitor Ready was not seen; the next run records them.
+- Evidence: `cliprdr_main.c` lines 716 to 760, FreeRDP 3.34.1, read on
+  2026-12-08; the run on 2026-12-08 offered before `clip_ready`; helper
+  test `an_offer_before_monitor_ready_is_announced_by_it`.
+- Confidence: likely; the run kept no event lines, the next one does.
 
 ## Windows PowerShell 5.1 writes HTML to the clipboard in ANSI
 
-On the lab's Windows Server 2025, `Set-Clipboard -AsHtml` in Windows
-PowerShell 5.1 put the Polish test fragment on the clipboard as ANSI
-bytes: letters without a Windows-1252 form became their closest Latin
-ones, and the one that has a form (o with acute) stayed a single byte,
-which is not UTF-8. CF_HTML must be UTF-8, so the helper's correct
-decoding showed `Zaz?lc` with U+FFFD. The cause is most likely the .NET
-Framework 4.0 compatibility mode in which `powershell.exe` runs WinForms:
-its data object reads and writes "HTML Format" in the ANSI code page. The
-unattended run now builds CF_HTML in UTF-8 itself and passes it as a
-`MemoryStream`, which WinForms copies byte for byte, and reads the format's
-bytes through user32.
+`Set-Clipboard -AsHtml` put the Polish fragment on the lab's clipboard in
+Windows-1252: letters without a form there became Latin ones, and o with
+acute stayed one byte, which is not UTF-8. CF_HTML must be UTF-8, so the
+app showed `Zaz?lc`. The likely cause is the .NET 4.0 compatibility mode
+of WinForms in `powershell.exe`. The run now writes CF_HTML bytes itself
+from a `MemoryStream` and reads them through user32.
 
-- Evidence: V7 of the second live run on 2026-12-08 (`<b>Zaz?lc</b>
-  <i>gesla</i> jazn` at the Mac); the helper passes the server's bytes
-  unchanged (`clip.rs`, `server_format_data_response`) and the app decodes
-  UTF-8 (`Clipboard.swift`, `RdpFormats.fragment`).
-- Confidence: likely. The bytes on the server were not kept; the next run
-  records them (V7's detail, "the server's clipboard held UTF-8").
+- Evidence: V7 of the live run on 2026-12-08; `clip.rs` passes the bytes
+  unchanged and `RdpFormats.fragment` decodes UTF-8.
+- Confidence: likely; the next run records the server's bytes.
+
+## An SSH logon right after a sign-out can hang
+
+On the lab's Windows Server 2025, sshd accepted the test user's next
+logon at 16:09:40 UTC, as the Local Session Manager logged "Session
+logoff succeeded" for its RDP session, and that logon never ended. The
+`logoff.exe` call before it took 2 s. The profile was most likely still
+unloading. The run now makes one short, repeatable call after each
+sign-out and retries its short reads.
+
+- Evidence: the lab's OpenSSH, LocalSessionManager and RD Gateway
+  operational logs, 16:09 to 16:12 UTC on 2026-12-08, read by the
+  coordinator.
+- Confidence: likely. The hang is confirmed (2026-12-08); its cause is not.

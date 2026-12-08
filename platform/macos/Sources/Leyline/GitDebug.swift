@@ -1,0 +1,164 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+/// The Debug bridge's actions for git workspaces (scripts/ui-git.sh).
+/// Release builds contain none of it. The log names paths, counts and
+/// hosts, never a commit message; only `git-merge-side` writes a file's
+/// text, so the loop can compare the synthetic versions. Never open a real
+/// workspace in the Debug app.
+@MainActor
+enum GitDebug {
+    #if DEBUG
+    static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool {
+        guard action.hasPrefix("git-") else { return false }
+        func log(_ message: String) { DebugBridge.log(message, request: id) }
+        let value = info["value"] ?? ""
+        let value2 = info["value2"] ?? ""
+        guard let workspace = main.currentWorkspace else {
+            log("error no workspace")
+            return true
+        }
+        let model = GitModels.shared.model(workspace.id)
+        switch action {
+        case "git-window":
+            GitWindows.shared.show(workspace)
+            log("git window asked")
+        case "git-state":
+            log("git state availability=\(code(model.availability)) busy=\(model.busy.map { "\($0)" } ?? "-") "
+                + "cancelling=\(model.cancelling) \(model.debugStatus) notice=\(model.notice != nil)")
+        case "git-refresh":
+            Task {
+                await model.refresh()
+                log("git refreshed \(model.debugStatus)")
+            }
+        case "git-fetch": Task { await model.fetch() }; log("git fetch asked")
+        case "git-pull": Task { await model.pull() }; log("git pull asked")
+        case "git-commit": Task { await model.commit() }; log("git commit asked")
+        case "git-push": Task { await model.push() }; log("git push asked")
+        case "git-cancel":
+            model.cancel()
+            log("git cancel busy=\(model.busy.map { "\($0)" } ?? "-")")
+        case "git-commit-state":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            log("git commit state \(sheet.debugState)")
+        case "git-commit-check":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            log(sheet.setChecked(value, value2 == "on") ? "git commit checked \(value)=\(value2)" : "error no such file \(value)")
+        case "git-commit-message":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            sheet.message = value
+            log("git commit message set lines=\(value.split(separator: "\n").count)")
+        case "git-commit-author":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            sheet.name = value
+            sheet.email = value2
+            log("git commit author set")
+        case "git-commit-confirm":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            guard sheet.canCommit else { log("error the sheet cannot commit \(sheet.debugState)"); return true }
+            sheet.commit()
+            log("git commit confirmed")
+        case "git-commit-cancel":
+            guard let sheet = GitOpenSheets.commit else { log("error no commit sheet"); return true }
+            sheet.cancel()
+            log("git commit sheet cancelled")
+        case "git-push-state":
+            guard let sheet = GitOpenSheets.push else { log("error no push sheet"); return true }
+            log("git push state \(sheet.debugState)")
+        case "git-push-confirm":
+            guard let sheet = GitOpenSheets.push else { log("error no push sheet"); return true }
+            sheet.push()
+            log("git push confirmed on the sheet")
+        case "git-push-cancel":
+            guard let sheet = GitOpenSheets.push else { log("error no push sheet"); return true }
+            sheet.cancel()
+            log("git push sheet cancelled")
+        case "git-key-next":
+            // Stands in for the open panel at the next key choice.
+            GitWorkspaceModel.debugKeyFile = value
+            log("git key next set")
+        case "git-key-bind":
+            guard let url = model.remote?.url else { log("error the remote's URL is not known"); return true }
+            GitWorkspaceModel.debugKeyFile = value
+            Task {
+                let bound = await model.chooseKey(for: url)
+                log("git key bind \(bound ? "done" : "refused") key=\(model.remote?.keyFingerprint ?? "-")")
+            }
+        case "git-key-remove":
+            Task {
+                await model.unbindKey()
+                log("git key removed key=\(model.remote?.keyFingerprint ?? "-")")
+            }
+        case "git-audience":
+            Task {
+                await model.setAudience(value)
+                log("git audience done set=\(model.remote?.audience != nil)")
+            }
+        case "git-author":
+            if let fields = GitWorkspaceModel.debugAuthorFields {
+                fields.name.stringValue = value
+                fields.email.stringValue = value2
+                log("git author fields filled")
+            } else {
+                Task {
+                    let kept = await model.setAuthor(name: value, email: value2)
+                    log("git author \(kept ? "set" : "refused")")
+                }
+            }
+        case "git-merge-open":
+            Task {
+                await GitMergeWindows.shared.show(model)
+                log("git merge open \(GitMergeWindows.shared.model(workspace.id)?.debugState ?? "-")")
+            }
+        case "git-merge-state":
+            guard let merge = GitMergeWindows.shared.model(workspace.id) else { log("error no merge window"); return true }
+            log("git merge state \(merge.debugState)")
+        case "git-merge-side":
+            // The text of one version of the selected file, for the loop to
+            // compare with what each side wrote. Synthetic data only.
+            guard let file = GitMergeWindows.shared.model(workspace.id)?.file else { log("error no file selected"); return true }
+            let side: ConflictText? = switch value {
+            case "base": file.base
+            case "ours": file.ours
+            case "theirs": file.theirs
+            default: file.working
+            }
+            log("git merge side \(value) text=\((side?.text ?? "-").debugDescription)")
+        case "git-merge-select":
+            guard let merge = GitMergeWindows.shared.model(workspace.id), merge.files.contains(where: { $0.path == value }) else {
+                log("error no such unmerged file")
+                return true
+            }
+            merge.selected = value
+            log("git merge selected \(value)")
+        case "git-merge-choose":
+            guard let merge = GitMergeWindows.shared.model(workspace.id), let index = Int(value) else { log("error no merge window"); return true }
+            let choice: ConflictMarkers.Choice = value2 == "ours" ? .ours : value2 == "theirs" ? .theirs : .both
+            merge.choose(index, choice)
+            log("git merge chose \(index)=\(value2) \(merge.debugState)")
+        case "git-merge-save", "git-merge-delete", "git-merge-finish", "git-merge-abort":
+            guard let merge = GitMergeWindows.shared.model(workspace.id) else { log("error no merge window"); return true }
+            Task {
+                switch action {
+                case "git-merge-save": await merge.save()
+                case "git-merge-delete": await merge.save(delete: true)
+                case "git-merge-finish": await merge.finish()
+                default: await merge.abort()
+                }
+                log("git merge step done \(action) \(merge.debugState)")
+            }
+        default:
+            log("error unknown action \(action)")
+        }
+        return true
+    }
+
+    static func code(_ availability: GitWorkspaceModel.Availability) -> String {
+        switch availability {
+        case let .refused(failure): "refused:\(GitWorkspaceModel.code(failure))"
+        default: "\(availability)"
+        }
+    }
+    #endif
+}

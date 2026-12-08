@@ -26,6 +26,7 @@ enum GitPlace {
     /// one with `--git-program`, for the loop test.
     static var git: String? {
         #if DEBUG
+        if let testGit { return testGit }
         if let path = SSHLocal.launchValue("--git-program") { return path }
         #endif
         let value = LocalDefaults.store.string(forKey: gitKey)
@@ -36,6 +37,7 @@ enum GitPlace {
     /// `--git-ssh-program`, so the loop test reaches no network.
     static var ssh: String {
         #if DEBUG
+        if let testSSH { return testSSH }
         if let path = SSHLocal.launchValue("--git-ssh-program") { return path }
         #endif
         let value = LocalDefaults.store.string(forKey: sshKey)
@@ -57,7 +59,11 @@ enum GitPlace {
     }
 
     #if DEBUG
-    /// The Swift tests' own folder, so a test never writes the app's.
+    /// The Swift tests' own programs and folder, held in memory: the tests'
+    /// preferences are shared with other test processes, and a test never
+    /// writes the app's folder.
+    nonisolated(unsafe) static var testGit: String?
+    nonisolated(unsafe) static var testSSH: String?
     nonisolated(unsafe) static var testStateFolder: URL?
     #endif
 

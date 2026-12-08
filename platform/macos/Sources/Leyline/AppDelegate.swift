@@ -261,6 +261,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         bar.addItem(submenu(SessionMenu.make(), LS("Session")))
 
+        // Git (ADR 0025): every command opens the workspace's git window,
+        // where its sheets and questions appear. No shortcuts: Commit, Pull
+        // and Push each ask first anyway.
+        let git = NSMenu(title: LG("Git"))
+        git.add(LG("Show Git Window"), #selector(MainWindowController.showGit(_:)))
+        git.separator()
+        git.add(LG("Commit…"), #selector(MainWindowController.gitCommit(_:)))
+        git.add(LG("Fetch"), #selector(MainWindowController.gitFetch(_:)))
+        git.add(LG("Pull"), #selector(MainWindowController.gitPull(_:)))
+        git.add(LG("Push…"), #selector(MainWindowController.gitPush(_:)))
+        bar.addItem(submenu(git, LG("Git")))
+
         let window = NSMenu(title: L("Window"))
         window.add(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")
         window.add(L("Zoom"), #selector(NSWindow.performZoom(_:)))

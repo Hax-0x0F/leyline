@@ -1,0 +1,559 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import UniformTypeIdentifiers
+
+/// Git calls go through the queue of saves: one at a time, off the main
+/// thread, so the workspaces that a commit, pull or merge returns replace
+/// each other in the order they were written, as saves do
+/// ([Editing spaces and resources](../../docs/editing-objects.md)).
+/// `GitRepo.cancel()` never goes through it.
+extension NoteWrites {
+    func git<T: Sendable>(_ work: @Sendable () throws -> T) -> Result<T, GitFailure> {
+        do { return .success(try work()) } catch let failure as GitFailure { return .failure(failure) } catch {
+            return .failure(.Failed(message: String(describing: error)))
+        }
+    }
+}
+
+/// What runs now, for the git window's progress line.
+enum GitBusy: Equatable {
+    case reading, fetch, pull, push, commit, merge
+
+    /// Fetch, pull and push reach the remote and can be cancelled.
+    var cancellable: Bool { self == .fetch || self == .pull || self == .push }
+
+    var words: String {
+        switch self {
+        case .reading: LG("Reading the repository…")
+        case .fetch: LG("Fetching from the remote…")
+        case .pull: LG("Pulling from the remote…")
+        case .push: LG("Pushing to the remote…")
+        case .commit: LG("Committing…")
+        case .merge: LG("Working on the merge…")
+        }
+    }
+}
+
+/// What the git window knows about the remote: from the push sheet's
+/// facts, or from a refusal. `url` is as `.git/config` has it and is never
+/// shown; `shown` has no credentials.
+struct GitRemoteFacts: Equatable {
+    var name: String
+    var url: String?
+    var shown: String?
+    var host: String?
+    var keyFingerprint: String?
+    var keyFile: String?
+    var audience: String?
+    /// Why the remote cannot be reached, such as HTTPS for now.
+    var refusal: String?
+}
+
+/// The git state of one open workspace, and every operation on it
+/// (ADR 0025). Nothing here runs by itself: fetch, pull, push, commit and
+/// the merge's steps each follow a person's click. Reading the status is
+/// local and changes nothing.
+@MainActor
+@Observable
+final class GitWorkspaceModel {
+    enum Availability: Equatable {
+        /// Not read yet.
+        case unknown
+        /// The person has not chosen a git program.
+        case noProgram
+        /// The workspace is not a git working tree.
+        case plainFolder
+        /// A `.leyline` file.
+        case file
+        /// The repository's `.git` is in a folder above the workspace.
+        case above
+        /// The core refused the repository, with the reason.
+        case refused(GitFailure)
+        case ready
+    }
+
+    let workspaceID: UUID
+    private(set) var availability: Availability = .unknown
+    private(set) var version: GitProgramInfo?
+    private(set) var status: GitStatusInfo?
+    private(set) var remote: GitRemoteFacts?
+    private(set) var local: GitLocalInfo?
+    /// The operation that runs now, after a person's click.
+    private(set) var busy: GitBusy?
+    /// Whether the status is being read: local, never shown as progress,
+    /// and kept apart from `busy` so a read that ends never hides an
+    /// operation's progress.
+    private(set) var reading = false
+    private(set) var cancelling = false
+    /// What the last operation did, in words.
+    private(set) var notice: String?
+    /// The window that alerts and sheets attach to: the git window.
+    weak var window: NSWindow?
+
+    private var repo: GitRepo?
+    private var repoCore: OpenWorkspace?
+    /// The repository of the operation that runs now, for `cancel`.
+    private var running: GitRepo?
+    /// The window that the running operation's alerts attach to, when it
+    /// is not the git window (the merge window).
+    private var alertHost: NSWindow?
+    var sheetWindow: NSWindow? { alertHost ?? window }
+    private var observers: [NSObjectProtocol] = []
+
+    init(workspaceID: UUID) {
+        self.workspaceID = workspaceID
+        observers.append(NotificationCenter.default.addObserver(forName: .workspaceReplaced, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated {
+                // Only while the git window is open: nothing runs git for a
+                // window that nobody looks at.
+                guard let self, id == self.workspaceID, self.busy == nil, self.window?.isVisible == true else { return }
+                Task { await self.refresh() }
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .gitProgramChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.repo = nil
+                self.repoCore = nil
+                Task { await self.refresh() }
+            }
+        })
+    }
+
+    var workspace: LoadedWorkspace? { WorkspaceStore.shared.workspace(workspaceID) }
+    var workspaceName: String { workspace?.name ?? "" }
+
+    /// Whether the workspace is a git working tree with its `.git` at the
+    /// top, read from the core without running git.
+    static func isGitWorkspace(_ workspace: LoadedWorkspace) -> Bool {
+        !workspace.isFile && workspace.writing.gitWorkingTree && !workspace.writing.gitRepositoryAbove
+    }
+
+    /// Why no git operation runs, in words, or `nil` when they can.
+    var refusal: String? {
+        switch availability {
+        case .unknown, .ready: nil
+        case .noProgram: LG("Choose the git program in Settings › Git first.")
+        case .plainFolder: LG("This workspace is not a git repository.")
+        case .file: LG("Git operations work only for a workspace folder, not a .leyline file.")
+        case .above: LG("The repository’s .git folder is in a folder above this workspace, so Leyline runs no git operations here.")
+        case let .refused(failure): GitText.failure(failure)
+        }
+    }
+
+    // MARK: The repository
+
+    /// The repository, opened again when the workspace was read again (a
+    /// note suggestion reads the workspace the repository was opened with).
+    /// `nil` with the reason in `availability`.
+    private func openRepo() async -> GitRepo? {
+        guard let workspace else { return nil }
+        if workspace.isFile { availability = .file; return nil }
+        if workspace.writing.gitRepositoryAbove { availability = .above; return nil }
+        guard workspace.writing.gitWorkingTree else { availability = .plainFolder; return nil }
+        guard let paths = GitPlace.paths() else { availability = .noProgram; DebugBridge.log("git no program"); return nil }
+        let core = workspace.core
+        if let repo, repoCore === core { return repo }
+        let opened = await NoteWrites.shared.git { try core.openGit(paths: paths) }
+        switch opened {
+        case let .success(repo):
+            self.repo = repo
+            repoCore = core
+            version = repo.version()
+            availability = .ready
+            return repo
+        case let .failure(failure):
+            repo = nil
+            repoCore = nil
+            availability = .refused(failure)
+            DebugBridge.log("git refused \(Self.code(failure))")
+            return nil
+        }
+    }
+
+    private func logins() async -> Logins? {
+        guard let workspace else { return nil }
+        switch await LoginsHub.shared.logins(for: workspace) {
+        case let .success(logins): return logins
+        case let .failure(error):
+            await tell(LG("Git settings of this workspace cannot be read"), String(describing: error))
+            return nil
+        }
+    }
+
+    /// Reads the status, the remote's facts and local state again. Local:
+    /// it never reaches the remote.
+    func refresh() async {
+        guard busy == nil, !reading else { return }
+        defer { NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID) }
+        guard let repo = await openRepo() else {
+            status = nil
+            remote = nil
+            return
+        }
+        guard let logins = await logins() else { return }
+        reading = true
+        defer { reading = false }
+        let read = await NoteWrites.shared.git { () -> (GitStatusInfo, Result<PushSheet, GitFailure>, GitLocalInfo) in
+            let status = try repo.status()
+            let sheet: Result<PushSheet, GitFailure>
+            do { sheet = .success(try repo.pushInfo(logins: logins)) } catch let f as GitFailure { sheet = .failure(f) }
+            return (status, sheet, logins.gitSettings())
+        }
+        switch read {
+        case let .success((status, sheet, local)):
+            self.status = status
+            self.local = local
+            remote = facts(status: status, sheet: sheet, local: local)
+            DebugBridge.log("git status \(debugStatus)")
+        case let .failure(failure):
+            status = nil
+            if !refuse(failure) { notice = GitText.failure(failure) }
+        }
+    }
+
+    /// A failure that means git operations stop for this workspace, such
+    /// as a config key added while the app runs: the repository is opened
+    /// again next time, and until then the reason is shown.
+    @discardableResult
+    private func refuse(_ failure: GitFailure) -> Bool {
+        switch failure {
+        case .ConfigKey, .Submodules, .NotAtTop, .NotSafe, .Detached, .NoUpstream, .BadSetting, .NotGit, .TooOld, .Program:
+            repo = nil
+            repoCore = nil
+            status = nil
+            remote = nil
+            availability = .refused(failure)
+            DebugBridge.log("git refused \(Self.code(failure))")
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func facts(status: GitStatusInfo, sheet: Result<PushSheet, GitFailure>, local: GitLocalInfo) -> GitRemoteFacts {
+        var facts = GitRemoteFacts(name: status.remote)
+        switch sheet {
+        case let .success(sheet):
+            facts.url = sheet.url
+            facts.shown = sheet.shownUrl
+            facts.host = sheet.host
+            facts.keyFingerprint = sheet.keyFingerprint
+            facts.audience = sheet.audience
+        case let .failure(.HttpsNotYet(url)), let .failure(.UnsupportedRemote(url)):
+            facts.url = url
+            facts.shown = GitRules.shownURL(url)
+            if case let .failure(failure) = sheet { facts.refusal = GitText.failure(failure) }
+        case let .failure(failure):
+            // A merge or a branch without commits: the URL comes from what
+            // was read before, if anything.
+            facts.url = remote?.url
+            facts.shown = remote?.shown
+            facts.host = remote?.host
+            facts.keyFingerprint = remote?.keyFingerprint
+            facts.audience = remote?.audience
+            if case .Merging = failure {} else if case .NotChanged = failure {} else { facts.refusal = GitText.failure(failure) }
+        }
+        if let url = facts.url, let kept = local.remotes.first(where: { $0.url == url }) {
+            facts.keyFile = kept.keyFile
+            facts.audience = kept.audience
+        }
+        return facts
+    }
+
+    // MARK: Running an operation
+
+    /// Runs `work` on the repository after a person's click: first the
+    /// warning about an old git (`warn`, once per click), then the call in
+    /// the queue. A host key, a missing key binding or a missing author ask
+    /// the person and run the call again on the same repository, so a host
+    /// key's token stays valid. Returns `nil` when the person stopped at one
+    /// of those questions; any other failure is for the caller.
+    func perform<T: Sendable>(_ kind: GitBusy, warn: Bool, in host: NSWindow? = nil,
+                              _ work: @escaping @Sendable (GitRepo, Logins) throws -> T) async -> Result<T, GitFailure>? {
+        guard busy == nil else { return nil }
+        let previousHost = alertHost
+        alertHost = host
+        defer { alertHost = previousHost }
+        guard let repo = await openRepo() else {
+            await tell(LG("Leyline runs no git operations here"), refusal ?? "")
+            return nil
+        }
+        guard let logins = await logins() else { return nil }
+        if warn, !(await acceptOldGit(repo.version())) { return nil }
+        busy = kind
+        running = repo
+        cancelling = false
+        notice = nil
+        defer {
+            busy = nil
+            running = nil
+            cancelling = false
+        }
+        DebugBridge.log("git run \(kind)")
+        while true {
+            let result = await NoteWrites.shared.git { try work(repo, logins) }
+            guard case let .failure(failure) = result else { return result }
+            switch failure {
+            case let .HostKey(prompt):
+                guard await trustHostKey(prompt) else { return nil }
+                let kept = await NoteWrites.shared.git { try repo.confirmHostKey(token: prompt.token) }
+                if case let .failure(f) = kept { return .failure(f) }
+                DebugBridge.log("git host key confirmed \(prompt.fingerprint)")
+            case let .NotBound(url):
+                guard await chooseKey(for: url, logins: logins, asked: true) else { return nil }
+            case .NoAuthor:
+                guard await askAuthor(logins: logins) else { return nil }
+            default:
+                DebugBridge.log("git failed \(Self.code(failure))")
+                if refuse(failure) {
+                    await tell(LG("Leyline runs no git operations here"), GitText.failure(failure))
+                    return nil
+                }
+                return result
+            }
+        }
+    }
+
+    /// Stops the fetch, pull or push that runs now. Never waits: the
+    /// operation ends with `Cancelled`, and a merge that started finishes.
+    func cancel() {
+        guard let busy, busy.cancellable, let repo = running else { return }
+        cancelling = true
+        DebugBridge.log("git cancel asked")
+        Task.detached { repo.cancel() }
+    }
+
+    /// The warning before each operation with a git that lacks the fix
+    /// (ADR 0025, section 1). The person can go on. No button is the
+    /// default, so Return does not skip it.
+    private func acceptOldGit(_ info: GitProgramInfo) async -> Bool {
+        guard info.lacksSecurityFix else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = LG("This git lacks a security fix")
+        alert.informativeText = GitText.securityWarning(info) + "\n\n" + GitText.securityFixText
+        let cancel = alert.addButton(withTitle: LG("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        let go = alert.addButton(withTitle: LG("Continue Anyway"))
+        go.keyEquivalent = ""
+        return Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 1
+    }
+
+    /// A remote's host key that Leyline does not know, or that changed: the
+    /// fingerprint, and a choice (ADR 0025, section 3). Cancel is the
+    /// default. A changed key shows the fingerprints Leyline knew.
+    private func trustHostKey(_ prompt: HostKeyPrompt) async -> Bool {
+        Alerts.index(await Alerts.run(Self.hostKeyAlert(prompt), in: sheetWindow)) == 1
+    }
+
+    static func hostKeyAlert(_ prompt: HostKeyPrompt) -> NSAlert {
+        let alert = NSAlert()
+        let host = prompt.port == 22 ? D(prompt.host) : "\(D(prompt.host)):\(prompt.port)"
+        let changed = !prompt.previous.isEmpty
+        alert.alertStyle = changed ? .critical : .warning
+        alert.messageText = changed ? LGf("The host key of %@ changed", host) : LGf("Trust the host key of %@?", host)
+        alert.informativeText = changed
+            ? LGf("%@ shows another key than the one you trusted. Someone may be between this computer and the remote. Trust the new key only if the remote’s owner told you that it changed, and compare the fingerprint with them.", host)
+            : LGf("This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it.", host)
+        var facts: [AlertFacts.Line] = [.text(LGf("Key: %@", D(prompt.keyType))), .exact(D(prompt.fingerprint), label: LG("Fingerprint"))]
+        if changed {
+            facts.append(.text(LG("Fingerprints Leyline knew for this host:")))
+            facts += prompt.previous.map { .exact(D($0), label: LG("Earlier fingerprint")) }
+        }
+        facts.append(.text(LG("Leyline keeps the key in its own list for git on this computer, never in your ~/.ssh/known_hosts.")))
+        alert.accessoryView = AlertFacts.view(facts)
+        alert.addButton(withTitle: LG("Cancel"))
+        alert.addButton(withTitle: changed ? LG("Trust the New Key") : LG("Trust and Continue"))
+        return alert
+    }
+
+    // MARK: Local state
+
+    /// The next key file the Debug bridge chose in place of the open panel.
+    static var debugKeyFile: String?
+
+    /// Asks for the public key file of the remote at `url` and binds it.
+    /// `asked`: an operation needed it, so first say why.
+    @discardableResult
+    func chooseKey(for url: String, logins: Logins? = nil, asked: Bool = false) async -> Bool {
+        if asked {
+            let alert = NSAlert()
+            alert.messageText = LGf("Choose the key for %@", D(GitRules.shownURL(url)))
+            alert.informativeText = LG("Leyline offers the remote only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads.")
+            alert.addButton(withTitle: LG("Choose Key…"))
+            alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
+            guard Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 else { return false }
+        }
+        var chosen = Self.debugKeyFile
+        Self.debugKeyFile = nil
+        if chosen == nil { chosen = await choosePublicKey() }
+        guard let file = chosen else { return false }
+        var who = logins
+        if who == nil { who = await self.logins() }
+        guard let who else { return false }
+        let bound = await offMain { () -> GitFailure? in
+            do { try who.bindGitKey(url: url, keyFile: file); return nil } catch let f as GitFailure { return f } catch {
+                return .LocalState(message: error.localizedDescription)
+            }
+        }
+        if let bound {
+            await tell(LG("This key was not bound"), GitText.failure(bound))
+            return false
+        }
+        DebugBridge.log("git key bound file=\((file as NSString).lastPathComponent)")
+        if busy == nil { await refresh() }
+        return true
+    }
+
+    private func choosePublicKey() async -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.showsHiddenFiles = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+        panel.message = LG("Choose the public key file (.pub) for this remote.")
+        panel.prompt = LG("Choose")
+        let response: NSApplication.ModalResponse
+        if let window = sheetWindow {
+            response = await panel.beginSheetModal(for: window)
+        } else {
+            response = panel.runModal()
+        }
+        guard response == .OK, let url = panel.url else { return nil }
+        return url.path
+    }
+
+    func unbindKey() async {
+        guard let url = remote?.url, let logins = await logins() else { return }
+        _ = await offMain { try? logins.unbindGitKey(url: url) }
+        DebugBridge.log("git key unbound")
+        await refresh()
+    }
+
+    func setAudience(_ text: String) async {
+        guard let url = remote?.url, let logins = await logins() else { return }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let failure = await offMain { () -> GitFailure? in
+            do { try logins.setGitAudience(url: url, text: value.isEmpty ? nil : value); return nil } catch let f as GitFailure { return f } catch {
+                return .LocalState(message: error.localizedDescription)
+            }
+        }
+        if let failure { await tell(LG("This text was not kept"), GitText.failure(failure)) }
+        DebugBridge.log("git audience set=\(!value.isEmpty)")
+        await refresh()
+    }
+
+    /// Keeps the author in local state. `false` with an alert when the core
+    /// refused it.
+    func setAuthor(name: String, email: String, logins: Logins? = nil) async -> Bool {
+        var who = logins
+        if who == nil { who = await self.logins() }
+        guard let who else { return false }
+        let failure = await offMain { () -> GitFailure? in
+            do { try who.setGitAuthor(name: name, email: email); return nil } catch let f as GitFailure { return f } catch {
+                return .LocalState(message: error.localizedDescription)
+            }
+        }
+        if let failure {
+            await tell(LG("This author was not kept"), GitText.failure(failure))
+            return false
+        }
+        DebugBridge.log("git author set")
+        local = await offMain { who.gitSettings() }
+        return true
+    }
+
+    /// The author's fields while the alert that asks for them is open, for
+    /// the Debug bridge.
+    static var debugAuthorFields: (name: NSTextField, email: NSTextField)?
+
+    /// The alert that asks for the author: name and e-mail address.
+    static func authorAlert(_ local: GitLocalInfo?) -> (NSAlert, NSTextField, NSTextField) {
+        let alert = NSAlert()
+        alert.messageText = LG("Who is the author of commits?")
+        alert.informativeText = LG("Git records a name and an e-mail address with each commit, and everyone who can read the remote sees them. Leyline keeps them for this workspace on this computer only.")
+        let name = NSTextField(string: local?.authorName ?? "")
+        name.placeholderString = LG("Name")
+        name.setAccessibilityLabel(LG("Name"))
+        let email = NSTextField(string: local?.authorEmail ?? "")
+        email.placeholderString = LG("E-mail address")
+        email.setAccessibilityLabel(LG("E-mail address"))
+        let stack = NSStackView(views: [name, email])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        for field in [name, email] { field.widthAnchor.constraint(equalToConstant: 260).isActive = true }
+        stack.setFrameSize(stack.fittingSize)
+        alert.accessoryView = stack
+        alert.addButton(withTitle: LG("Save"))
+        alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
+        alert.window.initialFirstResponder = name
+        return (alert, name, email)
+    }
+
+    /// Asks for the author the first time an operation needs one.
+    private func askAuthor(logins: Logins) async -> Bool {
+        while true {
+            let (alert, name, email) = Self.authorAlert(local)
+            Self.debugAuthorFields = (name, email)
+            let answer = Alerts.index(await Alerts.run(alert, in: sheetWindow))
+            Self.debugAuthorFields = nil
+            guard answer == 0 else { return false }
+            if await setAuthor(name: name.stringValue, email: email.stringValue, logins: logins) { return true }
+        }
+    }
+
+    // MARK: Helpers
+
+    func tell(_ title: String, _ text: String, in host: NSWindow? = nil) async {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: LG("OK"))
+        _ = await Alerts.run(alert, in: host ?? sheetWindow)
+    }
+
+    func setNotice(_ text: String?) { notice = text }
+
+    /// Uses the workspace that a commit, pull or merge read again.
+    func replace(with read: ReadWorkspace) {
+        WorkspaceStore.shared.replace(workspaceID, with: read)
+    }
+
+    /// The case of a failure, without its text, for the Debug log.
+    static func code(_ failure: GitFailure) -> String {
+        String(describing: failure).split(separator: "(").first.map(String.init) ?? "-"
+    }
+
+    /// The state for the Debug bridge: counts and paths, never messages.
+    var debugStatus: String {
+        guard let status else { return "availability=\(availability)" }
+        let changes = status.changes.map { "\($0.path):\($0.kind):\($0.leyline ? "leyline" : "other")" }
+        return "branch=\(status.branch) remote=\(status.remote)/\(status.remoteBranch) changes=\(changes) "
+            + "notPulled=\(status.notPulledCount) notPushed=\(status.notPushedCount) merging=\(status.merging) "
+            + "host=\(remote?.host ?? "-") key=\(remote?.keyFingerprint ?? "-") audience=\(remote?.audience != nil) "
+            + "refusal=\(remote?.refusal != nil) lacksFix=\(version?.lacksSecurityFix ?? false)"
+    }
+}
+
+/// One model per open workspace.
+@MainActor
+final class GitModels {
+    static let shared = GitModels()
+    private var models: [UUID: GitWorkspaceModel] = [:]
+
+    func model(_ id: UUID) -> GitWorkspaceModel {
+        if let model = models[id] { return model }
+        let model = GitWorkspaceModel(workspaceID: id)
+        models[id] = model
+        return model
+    }
+
+    func existing(_ id: UUID) -> GitWorkspaceModel? { models[id] }
+
+    func close(_ id: UUID) { models[id] = nil }
+}

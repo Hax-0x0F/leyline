@@ -273,6 +273,7 @@ enum DebugBridge {
             if WebDebug.handle(action, info, request: id, main: main) { return }
             if SettingsDebug.handle(action, info, request: id, main: main) { return }
             if ObjectsDebug.handle(action, info, request: id, main: main) { return }
+            if GitDebug.handle(action, info, request: id, main: main) { return }
             log("error unknown action \(action)", request: id)
         }
     }

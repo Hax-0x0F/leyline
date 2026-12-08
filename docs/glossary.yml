@@ -80,6 +80,8 @@ terms:
   - {id: commit, en: Commit, pl: Commit, status: decided}
   - {id: pull, en: Pull, pl: Pull, status: decided}
   - {id: push, en: Push, pl: Push, status: decided}
+  - {id: fetch, en: Fetch, status: undecided, candidates: [Pobierz]}
+  - {id: merge, en: Merge, status: undecided, candidates: [Scalanie, Merge]}
   - {id: remote, en: Remote, pl: Remote, status: decided}
   - {id: merge-conflict, en: Merge conflict, pl: Konflikt git, status: decided}
   - {id: note-link, en: Note link, pl: Odnośnik, status: decided}

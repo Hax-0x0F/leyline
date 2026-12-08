@@ -158,6 +158,20 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a force push, [publishing](outside-leyline.md#publishing) to a task tracker, or anything a plan, a delegation or Claude can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 
+### Fetch
+
+- **PL:** undecided. Candidate: *Pobierz*. Until it is decided, the PL interface uses the EN term.
+- **Is:** reading which commits wait on a git workspace's remote, on a person's click. Nothing in the workspace changes; the list of commits not pulled is up to date afterwards.
+- **Is not:** a [pull](#pull), which also merges them, or anything that runs by itself.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
+
+### Merge
+
+- **PL:** undecided. Candidates: *Scalanie*, *Merge*. Until it is decided, the PL interface uses the EN term.
+- **Is:** the part of a [pull](#pull) that joins the remote's commits with this computer's when neither contains the other. It ends in a merge commit; when git cannot join a file, it waits as a [merge conflict](#merge-conflict) until the person finishes or aborts it.
+- **Is not:** a rebase, or a [conflict](#conflict) that Leyline refuses at a save.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
+
 ### Remote
 
 - **PL:** Remote (decided), chosen on 2026-12-08.

@@ -6,6 +6,7 @@ import SwiftUI
 extension NSToolbarItem.Identifier {
     static let openQuickly = Self("openQuickly")
     static let checkReport = Self("checkReport")
+    static let git = Self("git")
 }
 
 /// The main window, which says when the keyboard focus moves, so the tab
@@ -64,6 +65,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var placeholderIsWelcome = false
     private var sidebarItem: NSSplitViewItem!
     private let checkButton = NSButton(title: "", target: nil, action: nil)
+    /// The git status of the current workspace (MainWindowGit.swift).
+    let gitButton = NSButton(title: "", target: nil, action: nil)
     private var mouseMonitor: Any?
     private var rendering = false
 
@@ -162,6 +165,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.reload()
         updateWelcome()
         updateCheckButton()
+        updateGitButton()
         updateTitle()
     }
 
@@ -661,6 +665,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if reveal, let active = selected { sidebar.reveal(active.content) }
         updateTitle()
         updateCheckButton()
+        updateGitButton()
     }
 
     /// Gives every group the same width.
@@ -1094,6 +1099,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             guard await reviewBeforeClosing(in: w.id) else { return }
             CheckReportWindows.shared.close(w.id)
             LinksToFixWindows.shared.close(w.id)
+            GitWindows.shared.close(w.id)
             WorkspaceStore.shared.close(w.id)
         }
     }
@@ -1135,6 +1141,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(moveTabToPreviousGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: -1) } ?? false
         case #selector(focusNextTabGroup(_:)), #selector(focusPreviousTabGroup(_:)): return layout.groups.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
+        case #selector(showGit(_:)), #selector(gitCommit(_:)), #selector(gitFetch(_:)), #selector(gitPull(_:)), #selector(gitPush(_:)):
+            return validateGitItem(item)
         case #selector(openAccessOfSelection(_:)), #selector(openAccessInNewTab(_:)), #selector(disconnectSession(_:)), #selector(reconnectSession(_:)),
              #selector(webBack(_:)), #selector(webForward(_:)), #selector(webStop(_:)), #selector(logInAsSession(_:)),
              #selector(fillHereInSession(_:)):
@@ -1172,7 +1180,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .checkReport, .openQuickly]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .git, .checkReport, .openQuickly]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -1202,6 +1210,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             item.paletteLabel = L("Check Report")
             updateCheckButton()
             return item
+        case .git:
+            return gitToolbarItem(item)
         default:
             return nil
         }

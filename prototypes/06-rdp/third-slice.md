@@ -133,6 +133,18 @@ over 4 GB to the copy.
   session. The task writes its result as JSON, which the run reads over
   SSH. Scripts travel in Base64, because PowerShell 5.1 reads standard
   input in the console's code page.
+- **Tasks:** the run registers, starts and deletes them through the Task
+  Scheduler's COM API (`Schedule.Service`), not the ScheduledTasks
+  cmdlets. Those use CIM, and on Windows Server 2025 CIM answers a
+  standard user over SSH with "Access denied", the
+  `root/Microsoft/Windows/TaskScheduler` namespace included: in the first
+  run on 2026-12-08 `New-ScheduledTaskAction` raised
+  `CimJob_BrokenCimSession` and every step in the session failed. The
+  same user may use `schtasks.exe` and the COM API. The run does not use
+  `schtasks /tr`: it holds at most 261 characters, too few for the
+  task's arguments. A task has the interactive-token logon type, the
+  limited run level, a 20-minute limit and no trigger; the run starts it
+  at once and deletes it after reading its result.
 - **Logons:** the Security log events 4624 and 4625 of the test user since
   each check began. The run counts as RDP sign-ins the network logons of
   `NtLmSsp` (NLA) and the logon types 10 and 7. Its own SSH logons are not
@@ -161,8 +173,9 @@ Once, as an administrator, on the Windows 11 lab server:
 5. As before: the account is in "Remote Desktop Users", and RDP requires
    NLA.
 
-A standard user may register a task that runs as itself only while it is
-logged on; nothing needs enabling unless a policy forbids it. Remove the
+A standard user may register, through the COM API, a task that runs as
+itself only while it is logged on; nothing needs enabling unless a policy
+forbids it. Remove the
 key, the account and the firewall rule after the tests. The run removes
 its tasks and its folder (`%LOCALAPPDATA%\LeylineP6`) at the end.
 

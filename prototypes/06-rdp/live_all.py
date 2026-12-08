@@ -88,13 +88,24 @@ Remove-Item -Force -ErrorAction SilentlyContinue $out
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('@SCRIPT@'))
 [IO.File]::WriteAllText($ps1, $text, (New-Object Text.UTF8Encoding $true))
 $arg = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ps1`" -Out `"$out`" -Dir `"$d`""
-$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+# The Task Scheduler's COM API: CIM, which the ScheduledTasks cmdlets use,
+# denies a standard user over SSH on Windows Server 2025 (third-slice.md).
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$p = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
-$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-  -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
-Register-ScheduledTask -TaskName "LeylineP6-$name" -Action $a -Principal $p -Settings $s -Force | Out-Null
-Start-ScheduledTask -TaskName "LeylineP6-$name"
+$svc = New-Object -ComObject Schedule.Service
+$svc.Connect()
+$def = $svc.NewTask(0)
+$def.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
+$def.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA: limited
+$def.Settings.DisallowStartIfOnBatteries = $false
+$def.Settings.StopIfGoingOnBatteries = $false
+$def.Settings.ExecutionTimeLimit = 'PT20M'
+$def.Settings.Enabled = $true
+$a = $def.Actions.Create(0)    # TASK_ACTION_EXEC
+$a.Path = 'powershell.exe'
+$a.Arguments = $arg
+# 6: create or update; 3: TASK_LOGON_INTERACTIVE_TOKEN, so no password.
+$t = $svc.GetFolder('\').RegisterTaskDefinition("LeylineP6-$name", $def, 6, $me, $null, 3)
+$t.Run($null) | Out-Null
 'started'
 """
 
@@ -105,7 +116,13 @@ $end = (Get-Date).AddSeconds(@TIMEOUT@)
 while (-not (Test-Path $out) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
 if (Test-Path $out) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($out)) }
 else { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"timeout":true}')) }
-Unregister-ScheduledTask -TaskName 'LeylineP6-@NAME@' -Confirm:$false -ErrorAction SilentlyContinue
+# A COM error ignores -ErrorAction; caught, it cannot fail the script after
+# the result is printed.
+try {
+  $svc = New-Object -ComObject Schedule.Service
+  $svc.Connect()
+  $svc.GetFolder('\').DeleteTask('LeylineP6-@NAME@', 0)
+} catch { }
 """
 
 # Folders on the server, as PowerShell expressions (ASCII only).
@@ -424,8 +441,9 @@ class Windows:
 
     def cleanup(self):
         self.ps(
-            "Get-ScheduledTask -TaskName 'LeylineP6-*' -ErrorAction SilentlyContinue | "
-            "Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue; "
+            "try { $svc = New-Object -ComObject Schedule.Service; $svc.Connect(); $f = $svc.GetFolder('\\'); "
+            "@($f.GetTasks(1)) | Where-Object { $_.Name -like 'LeylineP6-*' } | "
+            "ForEach-Object { try { $f.DeleteTask($_.Name, 0) } catch { } } } catch { }; "
             "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $env:LOCALAPPDATA 'LeylineP6')"
         )
 

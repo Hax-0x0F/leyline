@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-askpass"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leyline-helpers",
  "leyline-sealed",
@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "leyline-core",
@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "leyline-helpers",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leyline-core",
  "leyline-helpers",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-helpers"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leyline-sealed",
  "leyline-vault-protocol",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-program-check"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rustix",
  "tempfile",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-sealed"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "static_assertions",
  "zeroize",
@@ -730,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-vault"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keepass",
  "leyline-program-check",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-vault-helper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leyline-helpers",
  "leyline-sealed",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "leyline-vault-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leyline-sealed",
  "serde",

@@ -34,7 +34,7 @@ let saved = workspace.save_note(
 - **A new note's** folders and name below `notes/` must not start with `.` or a space, end with a dot or a space (before `.md` for the name), be longer than 255 bytes; have a device name that Windows reserves before the first dot (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any case); or hold a control character, an invisible formatting character (bidirectional controls, zero-width characters and the like) or one of `\ : * ? " < > |`, which other systems refuse. A new note's missing folders under `notes/` are made, and removed again if the write fails; the space folder is never made. A new folder or name that differs from one in its folder only in case or Unicode form is refused (`SimilarName`), so `Saved::path` is always the path on disk.
 - **Never through a link.** Every folder from the top folder down is opened with `O_NOFOLLOW` relative to the one above it, as reading does. A link, a file with more than one hard link, a socket, device or pipe, or a file where a folder belongs, is refused (`Unsafe`).
 - **Not a protected note.** A rename needs only the folder's write permission, so it would replace a note which was made read-only. A note without its owner's write bit, or that the access check (`faccessat` with `W_OK`) says cannot be written, is refused (`Unsafe::ReadOnlyFile`), for an edit and for a delete. So is a locked note (`Unsafe::Locked`): the immutable or append-only flag on macOS, or "not permitted" from the access check on Linux.
-- **Not every workspace.** A `.leyline` file is refused (`NotWritable::Archive`): saving one waits for prototype 12 ([ADR 0015](../../docs/adr/0015-single-file-workspace.md)). So is a workspace that opens read-only for any reason that `Report::read_only_reasons` gives, one read from a source other than a folder, and a `FolderSource` for another folder than the one read (by device and inode, so a renamed folder is still the same).
+- **Not every workspace.** A `.leyline` file is not written through a folder (`NotWritable::Archive`): it is saved as a whole file ([Writing in a `.leyline` file](single-file.md#writing-in-a-leyline-file)). A workspace that opens read-only for any reason that `Report::read_only_reasons` gives, one read from a source other than a folder, and a `FolderSource` for another folder than the one read (by device and inode, so a renamed folder is still the same).
 - **A file that is not UTF-8** is not replaced (`NotText`), even when its version matches. The new text must fit within the file size limit (`TooLarge`), so that it can be read back.
 
 ### Secrets
@@ -147,7 +147,8 @@ another editor, then saves in Leyline.
 
 While a note is edited, a shell keeps its unsaved text as a **draft** at
 short intervals, so that it can be recovered after a crash or quit
-([ADR 0018](../../docs/adr/0018-notes.md)). A draft is local state
+([ADR 0018](../../docs/adr/0018-notes.md)), in a folder workspace and in a
+`.leyline` file alike. A draft is local state
 ([ADR 0013](../../docs/adr/0013-repository-boundaries.md)) and is never written
 to the workspace: only Save writes a note.
 
@@ -156,6 +157,7 @@ to the workspace: only Save writes a note.
 - `WorkspaceDrafts::save(note, base, text)` keeps one file per note, named by the SHA-256 of its path, as JSON with the note's path, the version that editing started from, the time and the text. It writes a private temporary file (`0600`), syncs it and renames it over the older draft. `load`, `list` and `remove` read and remove them; `remove` also removes the workspace's folder when it is empty.
 - Drafts are read as untrusted local files: never through a link, only regular files with one link; at most 24 MiB of JSON for at most 4 MiB of text (`MAX_DRAFT_TEXT`), in the format `leyline.draft/1`, and only when the note's path matches the file name.
 - A draft can hold text that the check for secrets would have stopped. It stays on this computer, readable only by the user, until Save or Cancel removes it.
+- `Drafts::for_file(&file, id)` gives the drafts of a `.leyline` file, named by the SHA-256 of the file's path (`SingleFile::path`) and its id. A drafts folder that is the file's folder or inside it is refused (`InsideWorkspace`), where a sync tool that copies the file would copy the drafts too. A moved or copied file has another path, as below.
 - **A moved or renamed workspace folder:** the drafts folder of a workspace is named after the workspace folder's path, so after the folder is moved or renamed, drafts kept before are not found there. They are not lost: they stay in the drafts folder, readable only by the user, until they are removed by hand. A shell cannot show them, because the name of their folder does not say which workspace they belong to.
 
 ### Conflict copies

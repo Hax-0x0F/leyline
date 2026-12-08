@@ -27,9 +27,12 @@
 //! base, this version and that one. Nothing is overwritten silently. What
 //! these steps cannot rule out is in `core/docs/single-file.md`.
 //!
-//! **Not enabled in the app:** ADR 0015 keeps saving `.leyline` files off
-//! until prototype 12 passes, and [`crate::Workspace::save_note`] still
-//! refuses an archive. This module is what the prototype tests.
+//! Notes, spaces and resources become [`FileEdit`]s through the checks of
+//! a folder write in [`edit`]: [`SingleFile::note_change`],
+//! [`SingleFile::note_removal`] and [`SingleFile::object_change`]. Opening
+//! and saving are on for local volumes since prototype 12 items 1 to 3
+//! passed (ADR 0015); [`SingleFile::volume`] says what kind of volume the
+//! file is on.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -51,11 +54,15 @@ use crate::workspace::{ReadOnly, Workspace};
 use crate::write::{Base, ConflictKind, Unsafe, Version};
 
 mod compare;
+mod edit;
 mod store;
+mod volume;
 mod zip;
 
 pub use compare::{ChangedBy, ChoiceNeeded, Comparison, DiffPlace, Difference, compare_versions};
+pub use edit::FileChange;
 pub use store::{Backup, DEFAULT_BACKUPS, SaveStore};
+pub use volume::{Exchange, Volume, VolumeKind};
 
 /// The end of a temporary file's name, after `.<file name>.`.
 const TEMP_SUFFIX: &str = ".leyline-tmp";
@@ -346,6 +353,19 @@ impl SingleFile {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// What kind of volume the file is on, as far as the core can tell.
+    /// Reads the file system's details and looks for a sync tool's marker in
+    /// the folders above, so the shell calls it off its main thread.
+    #[must_use]
+    pub fn volume(&self) -> Volume {
+        volume::of(&self.dir, &self.path)
+    }
+
+    /// The folder that holds the file, opened when the file was.
+    pub(crate) fn folder(&self) -> &OwnedFd {
+        &self.dir
     }
 
     /// Saves the edits ([module docs](self)). On success the file is the new

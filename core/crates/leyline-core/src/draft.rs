@@ -27,6 +27,7 @@ use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::single_file::SingleFile;
 use crate::source::FolderSource;
 use crate::write::Version;
 
@@ -164,9 +165,33 @@ impl Drafts {
         path: &Path,
         id: Option<&str>,
     ) -> Result<WorkspaceDrafts, DraftError> {
-        if inside(&self.root, folder)? {
+        if inside(&self.root, folder.root())? {
             return Err(DraftError::InsideWorkspace);
         }
+        self.keyed(path, id)
+    }
+
+    /// The drafts of the workspace in the `.leyline` file `file`, with the
+    /// id from its `leyline.yml`. They are kept by the file's path, as
+    /// [`SingleFile::path`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// [`DraftError::InsideWorkspace`] if the drafts folder is the file's
+    /// folder or inside it, where a sync tool that copies the file would
+    /// pick drafts up too, as the backups of a save would be.
+    pub fn for_file(
+        &self,
+        file: &SingleFile,
+        id: Option<&str>,
+    ) -> Result<WorkspaceDrafts, DraftError> {
+        if inside(&self.root, file.folder())? {
+            return Err(DraftError::InsideWorkspace);
+        }
+        self.keyed(file.path(), id)
+    }
+
+    fn keyed(&self, path: &Path, id: Option<&str>) -> Result<WorkspaceDrafts, DraftError> {
         let mut hash = Sha256::new();
         hash.update(FORMAT.as_bytes());
         hash.update([0]);
@@ -180,11 +205,11 @@ impl Drafts {
     }
 }
 
-/// Whether the folder `dir` is the workspace folder or below it: the
-/// folders above `dir`, and `dir` itself, are compared with the workspace
-/// folder by device and inode.
-fn inside(dir: &OwnedFd, folder: &FolderSource) -> Result<bool, DraftError> {
-    let workspace = rustix::fs::fstat(folder.root())?;
+/// Whether the folder `dir` is the folder `workspace` or below it: the
+/// folders above `dir`, and `dir` itself, are compared with it by device
+/// and inode.
+fn inside(dir: &OwnedFd, workspace: &OwnedFd) -> Result<bool, DraftError> {
+    let workspace = rustix::fs::fstat(workspace)?;
     let mut current = rustix::io::dup(dir)?;
     let mut stat = rustix::fs::fstat(&current)?;
     for _ in 0..4096 {

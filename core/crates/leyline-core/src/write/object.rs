@@ -269,10 +269,42 @@ pub struct SuspectedField {
 }
 
 /// A checked place for a space or resource file.
-struct ObjectPlace<'a> {
-    place: WritePlace<'a>,
-    kind: Kind,
-    space: &'a str,
+pub(crate) struct ObjectPlace<'a> {
+    pub(crate) place: WritePlace<'a>,
+    pub(crate) kind: Kind,
+    pub(crate) space: &'a str,
+}
+
+/// A space or resource change that passed every check that does not need
+/// the file on disk.
+pub(crate) struct PreparedObject<'a> {
+    pub(crate) target: ObjectPlace<'a>,
+    /// The object's id, new for a new object.
+    pub(crate) id: Id,
+    /// The object's new fields.
+    pub(crate) value: Value,
+    /// The access entries' ids, in the form's order.
+    pub(crate) access: Vec<String>,
+    /// A new file's whole text, already checked; `None` for a change of an
+    /// existing file, which [`PreparedObject::edit`] makes.
+    pub(crate) new_text: Option<String>,
+}
+
+impl PreparedObject<'_> {
+    /// The minimal edit of `current`, the file's text as
+    /// [`super::editable_text`] gives it, checked as reading does.
+    pub(crate) fn edit(
+        &self,
+        workspace: &Workspace,
+        path: &str,
+        current: &str,
+        limits: &Limits,
+    ) -> Result<String, WriteError> {
+        let text =
+            yaml_edit::edit(current, &self.value, limits).map_err(WriteError::NotEditable)?;
+        workspace.check_result(path, &self.target, &text, limits)?;
+        Ok(text)
+    }
 }
 
 impl Workspace {
@@ -420,6 +452,40 @@ impl Workspace {
         self.writable(folder).map_err(WriteError::NotWritable)?;
         let in_git = git_check(folder)?;
         let new = change.base == Base::New;
+        let prepared = self.prepare_object(change, limits)?;
+        let mut dir = Folders::open(folder, &prepared.target.place, new)?;
+        let mut edit = |current: &str| prepared.edit(self, change.path, current, limits);
+        let mut text = if let Some(text) = &prepared.new_text {
+            NewText::Text(text)
+        } else {
+            NewText::Edit(&mut edit)
+        };
+        let result = write_in(
+            &dir,
+            prepared.target.place.name,
+            change.base,
+            &mut text,
+            limits,
+            in_git,
+            hook,
+        );
+        match result {
+            Ok(_) => dir.sync_created(),
+            Err(_) => dir.remove_created(),
+        }
+        Ok((result?, prepared.id, prepared.access))
+    }
+
+    /// Everything a save of a space or resource checks before it looks at
+    /// the file on disk: the path, the form's kind, the version the form was
+    /// read at, the new value, secrets, and a new file's whole text. Shared
+    /// by folders and `.leyline` files.
+    pub(crate) fn prepare_object<'a>(
+        &self,
+        change: &ObjectChange<'a>,
+        limits: &Limits,
+    ) -> Result<PreparedObject<'a>, WriteError> {
+        let new = change.base == Base::New;
         let target = self
             .object_path(change.path, limits, new)
             .map_err(WriteError::NotAnObject)?;
@@ -457,40 +523,21 @@ impl Workspace {
                     .filter_map(|a| a.get("id").and_then(Value::as_str).map(str::to_owned))
                     .collect()
             });
-        let check = |text: &str| self.check_result(change.path, &target, text, limits);
         let new_text = if new {
             let text = yaml_edit::render_new(&value);
             // Checked before any folder is made.
-            check(&text)?;
+            self.check_result(change.path, &target, &text, limits)?;
             Some(text)
         } else {
             None
         };
-        let mut dir = Folders::open(folder, &target.place, new)?;
-        let mut edit = |current: &str| {
-            let text = yaml_edit::edit(current, &value, limits).map_err(WriteError::NotEditable)?;
-            check(&text)?;
-            Ok(text)
-        };
-        let mut text = if let Some(text) = &new_text {
-            NewText::Text(text)
-        } else {
-            NewText::Edit(&mut edit)
-        };
-        let result = write_in(
-            &dir,
-            target.place.name,
-            change.base,
-            &mut text,
-            limits,
-            in_git,
-            hook,
-        );
-        match result {
-            Ok(_) => dir.sync_created(),
-            Err(_) => dir.remove_created(),
-        }
-        Ok((result?, id, access))
+        Ok(PreparedObject {
+            target,
+            id,
+            value,
+            access,
+            new_text,
+        })
     }
 
     /// The fields of the object at `path`, if a form may change it: the

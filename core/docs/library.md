@@ -207,9 +207,10 @@ any other file that the walk skips, such as one left unread by `too-deep`,
 decoded or parsed. A nested
 archive is just an unknown file, and is never unpacked.
 
-`SingleFile` saves a `.leyline` file ([Saving `.leyline` files](single-file.md)),
-but the app does not use it until prototype 12 passes
-([prototypes](../../docs/prototypes.md)). `ArchiveSource::file_paths` lists
+`SingleFile` opens a `.leyline` file for editing and saves it
+([Saving `.leyline` files](single-file.md)). A file encrypted with age
+([ADR 0024](../../docs/adr/0024-encrypted-leyline-files.md), proposed) is
+refused as a newer format (`archive-age-encrypted`). `ArchiveSource::file_paths` lists
 every file in an archive, and `ArchiveSource::bytes` gives its bytes.
 
 ### Checks

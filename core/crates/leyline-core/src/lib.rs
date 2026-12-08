@@ -99,9 +99,9 @@ pub use schema::SCHEMA_V0;
 pub use search::{MAX_WORDS, Match, SearchResults};
 pub use secrets::{MAX_SUSPECTED, SecretKind, SuspectedSecret, suspected_secrets};
 pub use single_file::{
-    Backup, ChangedBy, ChoiceNeeded, Comparison, DEFAULT_BACKUPS, DiffPlace, Difference,
-    FileConflict, FileEdit, Leftover, SaveError, SaveStore, SavedFile, SingleFile,
-    compare_versions,
+    Backup, ChangedBy, ChoiceNeeded, Comparison, DEFAULT_BACKUPS, DiffPlace, Difference, Exchange,
+    FileChange, FileConflict, FileEdit, Leftover, SaveError, SaveStore, SavedFile, SingleFile,
+    Volume, VolumeKind, compare_versions,
 };
 pub use slots::{
     NamedSlot, SlotChange, SlotLogin, SlotProblem, key_fingerprint_is_valid, named_login_slots,

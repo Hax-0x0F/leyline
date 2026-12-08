@@ -7,10 +7,12 @@ Part of [Leyline core](../README.md).
 A person adds or changes a space, or a resource with its access entries, in
 a form ([ADR 0023](../../docs/adr/0023-editing-workspace-objects.md), proposed).
 The write goes the same way as a note's
-([Writing notes](writing-notes.md#writing-notes)): the same refusals of a
-`.leyline` file and a read-only workspace, the same version check, private
-temporary file, flush and replace in one step, and the same conflicts. The
-core still never commits, stages, pulls or pushes.
+([Writing notes](writing-notes.md#writing-notes)): the same refusal of a
+read-only workspace, the same version check, private temporary file, flush
+and replace in one step, and the same conflicts. The core still never
+commits, stages, pulls or pushes. In a `.leyline` file the same checks and
+the same minimal edit make the new file, and the whole archive is saved
+([Writing in a `.leyline` file](single-file.md#writing-in-a-leyline-file)).
 
 ```rust
 let folder = FolderSource::open(path)?;

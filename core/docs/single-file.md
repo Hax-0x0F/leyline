@@ -4,32 +4,56 @@ Part of [Leyline core](../README.md).
 
 ## Saving a `.leyline` file
 
-The core can save a `.leyline` file as
-[ADR 0015](../../docs/adr/0015-single-file-workspace.md) describes. **The app
-does not use it yet:** opening and saving `.leyline` files stays off until
-prototype 12 passes, and `Workspace::save_note` and `save_object` still refuse
-an archive (`NotWritable::Archive`). The results are in
-[prototype 12](../../docs/prototypes/12-to-16.md#12-single-file-workspace-gates-adr-0015).
+The core saves a `.leyline` file as
+[ADR 0015](../../docs/adr/0015-single-file-workspace.md) describes. Opening
+and saving are on for local volumes since prototype 12 items 1 to 3 passed
+([results](../../docs/prototypes/12-to-16.md#results-opening-again-saving-and-comparing-2026-12-08)).
+Synced folders, network shares and converting between modes are not tested
+([below](#volumes)).
 
 ```rust
 let store = SaveStore::open(&app_support.join("single-file"), DEFAULT_BACKUPS)?;
 let mut file = SingleFile::open(path, &limits)?;
 store.keep_base(file.path(), file.source().bytes())?;
-let old = file.source().read("spaces/lab/notes/plan.md", limits.max_file_size)?;
-let saved = file.save(
-    &[FileEdit::Put {
-        path: "spaces/lab/notes/plan.md",
-        bytes: b"# Plan\n\nNew text.\n",
-        base: Base::Read(Version::of(&old)),
-    }],
-    &store,
+let leftovers = file.clean_leftovers(&store, &limits)?;
+let workspace = file.workspace(&limits);
+let Some(note) = workspace.document("spaces/lab/notes/plan.md") else { return Ok(()) };
+let change = file.note_change(
+    &NoteChange {
+        path: &note.path,
+        text: "# Plan\n\nNew text.\n",
+        base: Base::Read(note.version),
+        secrets: SecretCheck::Look,
+    },
     &limits,
 )?;
+match file.save(&change.edits(), &store, &limits) {
+    Ok(saved) => {}                      // file.workspace(&limits) reads the new version
+    Err(SaveError::NoExchange) => {}     // offer file.save_copy(&change.edits(), &to, &limits)
+    Err(SaveError::Conflict(c)) => {}    // show c.comparison; nothing was overwritten
+    Err(other) => {}
+}
 ```
 
-`FileEdit` writes bytes. The checks that a folder write makes on a note or an
-object (secrets, forms, names) are not part of it: the layer that turns a form
-or a note into bytes must make them first.
+### Writing in a `.leyline` file
+
+A change is checked first and saved second, so that one checked change can
+be saved in place or as a copy:
+
+- `SingleFile::note_change` checks a note as `Workspace::save_note` does in a folder ([Writing notes](writing-notes.md#writing-notes)). It checks the place in the layout, a new note's name, the size, secrets, the version the text was based on and UTF-8 on disk. The byte order mark and CR LF breaks are kept.
+- `SingleFile::note_removal` checks that the note is still the version that was read. The removed note stays in the backups of the store until they are pruned. There is no Trash for a file inside an archive, so the shell asks before it removes a note.
+- `SingleFile::object_change` checks a space or resource as `Workspace::save_object` does ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)): the form, a generated resource, secrets in every text field, the minimal edit of the YAML text, and the result read again with the whole workspace.
+- Each gives a `FileChange`: the path, the new bytes (none for a removal), the version the change was based on, the file's new version, and for an object its id and access entries' ids. `FileChange::edits` gives what `SingleFile::save` and `save_copy` take.
+- `SingleFile::can_write` says whether the file can be changed at all: not when it opens read-only, for the reasons that `Report::read_only_reasons` gives.
+
+What differs from a folder:
+
+- **Two kinds of conflict.** A change based on another version of its file than the opened archive holds is a `WriteError::Conflict`, as in a folder. A change of the whole file on disk since it was opened is found by the save: `SaveError::Conflict` with the comparison ([Conflicts](#conflicts)). Neither is overwritten.
+- **Names** that differ only in case or Unicode form are compared with the paths in the archive (`SimilarName`), because the archive refuses such names. A new space whose folder holds files in the archive is an `Exists` conflict.
+- **No git.** A `.leyline` file is never a git working tree, so conflict markers are ordinary text, as in a folder outside git.
+- **Not yet in a file:** renaming and moving notes with the links to them ([Links in notes](note-links.md#links-in-notes)), and the check for the Trash.
+
+Drafts are kept outside the file, as for a folder ([Drafts](writing-notes.md#drafts)).
 
 ### How a save works
 
@@ -104,6 +128,24 @@ version, and the next save works (`src/single_file/tests.rs`).
 - **File systems without an exchange** never replace the file: HFS+, exFAT and FAT on macOS were tested; network shares were not ([below](#synced-folders-and-network-shares)).
 - **What a rename does not keep:** the file's owner, extended attributes, access control lists and Finder tags.
 - **ZIP64 fields of entries** are written only for values over 4 GiB, which the default limits never reach. Tests cover the ZIP64 end record (over 65 535 files), not those fields.
+
+### Volumes
+
+`SingleFile::volume` says what the core can tell about the file's volume:
+
+- `kind`: `Local`; `Network`, where macOS's `statfs` lacks `MNT_LOCAL` or Linux's file system type is NFS, SMB, 9P, AFS, Ceph or Lustre; `Synced`, for a path under `~/Library/CloudStorage` (File Provider, such as Dropbox) or `~/Library/Mobile Documents` (iCloud Drive), or a folder above the file with Syncthing's default marker `.stfolder`; or `Unknown`, such as a FUSE file system. A sync tool with other places or another marker is not found.
+- `file_system`: the name on macOS (`apfs`, `exfat`, `smbfs`), the type number on Linux.
+- `exchange`: `Yes` for APFS, `No` for HFS+, exFAT and FAT, where every save ends with `NoExchange` and only a copy can be saved ([finding](../../docs/findings/single-file.md#common-file-systems-on-macos-cannot-exchange-two-files)), and `Unknown` elsewhere.
+
+Saving is allowed on every kind. On `Network` and `Synced` it is not tested,
+so the shell says so ([below](#synced-folders-and-network-shares)).
+
+Sources, read on 2026-12-08: Syncthing's FAQ and configuration
+(<https://docs.syncthing.net/users/faq.html>, `markerName`, docs for v2.1.0),
+Dropbox's help on macOS and File Provider
+(<https://help.dropbox.com/installs/macos-support-for-expected-changes>,
+updated 2025-03-14), and `statfs(2)` on macOS. The iCloud Drive path is
+not confirmed by an Apple page.
 
 ### Synced folders and network shares
 

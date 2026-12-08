@@ -7,9 +7,9 @@
 //! longer that version. The checks, and the race that remains between the
 //! last check and the change, are described in `core/README.md`.
 //!
-//! Only notes are written: `spaces/<space>/notes/**/*.md`. A `.leyline` file,
-//! and a workspace that opens read-only for any other reason, refuse every
-//! write ([`NotWritable`]). The core never commits, stages, pulls or pushes.
+//! Only notes are written: `spaces/<space>/notes/**/*.md`. A workspace that
+//! opens read-only refuses every write ([`NotWritable`]). A `.leyline` file
+//! is changed as a whole file, through [`crate::SingleFile`]. The core never commits, stages, pulls or pushes.
 
 use std::fmt;
 use std::fs::File;
@@ -138,7 +138,9 @@ pub struct Saved {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NotWritable {
-    /// A `.leyline` file. Saving one waits for prototype 12 (ADR 0015).
+    /// A `.leyline` file, given to a write in a folder. It is changed as a
+    /// whole file instead: [`crate::SingleFile::note_change`] and the other
+    /// changes of a [`crate::SingleFile`] (ADR 0015).
     Archive,
     /// The workspace opens read-only, for these reasons.
     ReadOnly(Vec<ReadOnly>),
@@ -153,9 +155,9 @@ pub enum NotWritable {
 impl fmt::Display for NotWritable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NotWritable::Archive => f.write_str(
-                "a .leyline file cannot be changed yet; saving one waits for prototype 12",
-            ),
+            NotWritable::Archive => {
+                f.write_str("a .leyline file is saved as a whole file, not through a folder")
+            }
             NotWritable::ReadOnly(reasons) => write!(
                 f,
                 "the workspace opens read-only ({})",
@@ -487,6 +489,49 @@ fn to_crlf(text: &str) -> String {
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
+/// The text that an edit starts from, made from a file's bytes: without its
+/// byte order mark, and with LF breaks if all of them were CR LF.
+/// [`keep_form`] puts both back.
+pub(crate) fn editable_text(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    if breaks(bytes) == Breaks::CrLf {
+        text.replace("\r\n", "\n")
+    } else {
+        text.to_owned()
+    }
+}
+
+/// The bytes of `text` written over a file that had `old` bytes: they keep
+/// its byte order mark, and CR LF breaks if all of its breaks were CR LF.
+///
+/// # Errors
+///
+/// [`WriteError::TooLarge`] if they are larger than the file size limit.
+pub(crate) fn keep_form(
+    old: Option<&[u8]>,
+    text: &str,
+    limits: &Limits,
+) -> Result<Vec<u8>, WriteError> {
+    let keep_bom = old.is_some_and(|b| b.starts_with(BOM));
+    let text = if old.is_some_and(|b| breaks(b) == Breaks::CrLf) {
+        to_crlf(text)
+    } else {
+        text.to_owned()
+    };
+    let mut bytes = Vec::with_capacity(text.len() + BOM.len());
+    if keep_bom && !text.starts_with('\u{feff}') {
+        bytes.extend_from_slice(BOM);
+    }
+    bytes.extend_from_slice(text.as_bytes());
+    if bytes.len() as u64 > limits.max_file_size {
+        return Err(WriteError::TooLarge {
+            limit: limits.max_file_size,
+        });
+    }
+    Ok(bytes)
+}
+
 /// The place of a file to write, checked against the layout.
 pub(crate) struct WritePlace<'a> {
     /// Every folder from the top folder down.
@@ -604,7 +649,7 @@ impl Workspace {
         self.note_path(&path, limits, true).is_ok().then_some(path)
     }
 
-    fn read_only_reasons(&self) -> Vec<ReadOnly> {
+    pub(crate) fn read_only_reasons(&self) -> Vec<ReadOnly> {
         // Only problems of single files make a workspace read-only, so the
         // checks of the whole workspace are not needed here.
         let report = crate::workspace::Report {
@@ -1279,10 +1324,10 @@ pub(crate) fn write_in(
     // What is on disk now, against what the change was based on.
     let current = read_current(dir, name, limits.max_file_size)?;
     let mut edited = None;
-    let (keep_bom, crlf, mode, gid) = match (base, &current) {
+    let (old, mode, gid) = match (base, &current) {
         (Base::New, Current::Missing) => {
             similar_name(dir, name, false)?;
-            (false, false, None, None)
+            (None, None, None)
         }
         (Base::New, Current::File { .. }) => {
             return Err(WriteError::Conflict(Conflict::new(
@@ -1317,12 +1362,7 @@ pub(crate) fn write_in(
             markers_on_disk(bytes, in_git)?;
             may_replace(dir, name, *mode, *locked)?;
             edited = edit_current(bytes, new, in_git)?;
-            (
-                bytes.starts_with(BOM),
-                breaks(bytes) == Breaks::CrLf,
-                Some(*mode),
-                Some(*gid),
-            )
+            (Some(bytes.as_slice()), Some(*mode), Some(*gid))
         }
     };
     let given = match (new, &edited) {
@@ -1330,22 +1370,7 @@ pub(crate) fn write_in(
         (NewText::Text(text), None) => *text,
         (NewText::Edit(_), None) => return Err(io::Error::other("no file to edit").into()),
     };
-    // The new bytes keep the file's byte order mark and CR LF line breaks.
-    let text = if crlf {
-        to_crlf(given)
-    } else {
-        given.to_owned()
-    };
-    let mut bytes = Vec::with_capacity(text.len() + BOM.len());
-    if keep_bom && !text.starts_with('\u{feff}') {
-        bytes.extend_from_slice(BOM);
-    }
-    bytes.extend_from_slice(text.as_bytes());
-    if bytes.len() as u64 > limits.max_file_size {
-        return Err(WriteError::TooLarge {
-            limit: limits.max_file_size,
-        });
-    }
+    let bytes = keep_form(old, given, limits)?;
     let written = Version::of(&bytes);
 
     // A new note gets the usual permissions for new files (0666 less the
@@ -1399,14 +1424,7 @@ fn edit_current(
     let NewText::Edit(edit) = new else {
         return Ok(None);
     };
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let text = if breaks(bytes) == Breaks::CrLf {
-        text.replace("\r\n", "\n")
-    } else {
-        text.to_owned()
-    };
-    let made = edit(&text)?;
+    let made = edit(&editable_text(bytes))?;
     if in_git && let Some(line) = conflict_markers(&made) {
         return Err(WriteError::ConflictMarkers {
             line,

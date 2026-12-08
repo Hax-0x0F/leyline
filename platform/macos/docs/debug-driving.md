@@ -162,7 +162,9 @@ $S quit
   resource and one that does not pass its checks, launches the app in
   English, and checks the files on disk while it changes a resource (one
   changed line), adds an access entry, creates a resource from the sidebar's
-  context menu and a space from the File menu, is refused a form for the
+  context menu and a space from the File menu (each written only at its
+  first Save), cancels a new resource and checks that it left no file, is
+  refused a form for the
   generated and the unchecked file, places invalid values at their field,
   asks about a suspected secret at each save without saving it, reloads and
   reapplies after a change on disk, keeps a form's tab when the sidebar

@@ -40,8 +40,14 @@ extension NoteWrites {
 /// reapply their changes.
 @MainActor
 final class ObjectTabController: NSViewController {
-    let object: ObjectFormModel.Kind
+    private(set) var object: ObjectFormModel.Kind
     let workspaceID: UUID
+    /// A new space or resource that has no file yet: its file is made at the
+    /// first save, at a path suggested then (ADR 0023). Until then the form
+    /// is unsaved, and Cancel or Don't Save leave nothing on disk.
+    private(set) var isNew = false
+    /// The space of a new resource.
+    private var newSpaceFolder: String?
     /// The view while not editing: the resource's details or the overview.
     let reading: NSViewController
     private(set) var editing = false
@@ -54,6 +60,10 @@ final class ObjectTabController: NSViewController {
     /// Called when editing ended without a save, so the window shows the
     /// object as the workspace has it now.
     var onEnded: (() -> Void)?
+    /// Called after a new space or resource was saved for the first time,
+    /// with what it is now, before the workspace read again replaces the
+    /// open one.
+    var onCreated: ((ObjectFormModel.Kind) -> Void)?
 
     private let bar = NSStackView()
     private let placeLabel = NSTextField(wrappingLabelWithString: "")
@@ -85,6 +95,10 @@ final class ObjectTabController: NSViewController {
 
     /// The name for alerts: as the workspace has it now.
     var objectName: String {
+        if isNew {
+            let typed = FormText.optional(model?.name ?? "")
+            return typed.map(D) ?? (isResource ? LO("New Resource") : LO("New Space"))
+        }
         guard let workspace else { return D(path) }
         switch object {
         case let .resource(file): return workspace.resourceNode(file).map { D($0.name) } ?? D(file)
@@ -95,7 +109,7 @@ final class ObjectTabController: NSViewController {
     var isResource: Bool { if case .resource = object { true } else { false } }
 
     /// Whether there are changes that are not saved.
-    var isDirty: Bool { editing && (model?.isDirty ?? false) }
+    var isDirty: Bool { editing && (isNew || (model?.isDirty ?? false)) }
 
     // MARK: View
 
@@ -187,6 +201,8 @@ final class ObjectTabController: NSViewController {
         var text: String
         if let refusal {
             text = ObjectText.refusal(refusal)
+        } else if let workspace, isNew {
+            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name, NoteText.audience(workspace.writing))
         } else if let workspace {
             text = ObjectText.place(path: path, workspace: workspace.name, writing: workspace.writing)
             if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
@@ -244,7 +260,20 @@ final class ObjectTabController: NSViewController {
             await tell(title: LOf("“%@” cannot be edited here", objectName), info: SafeText.line("\(error)"))
             return false
         }
-        let model = ObjectFormModel(kind: object, form: edit.form, version: edit.version)
+        showForm(ObjectFormModel(kind: object, form: edit.form, version: edit.version), workspace)
+        return true
+    }
+
+    /// Opens the form of a new space or resource, with nothing on disk yet.
+    /// `space` is a new resource's space.
+    func beginNew(form: ObjectFormValue, space: String?) {
+        guard !editing, let workspace else { return }
+        isNew = true
+        newSpaceFolder = space
+        showForm(ObjectFormModel(kind: object, form: form, version: ""), workspace)
+    }
+
+    private func showForm(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
         fillChoices(model, workspace)
         self.model = model
         editing = true
@@ -260,15 +289,14 @@ final class ObjectTabController: NSViewController {
         observe()
         onStateChange?()
         Task { await loadChoices(query: "") }
-        DebugBridge.log("object editing path=\(path.debugDescription)")
-        return true
+        DebugBridge.log("object editing path=\(path.debugDescription) new=\(isNew)")
     }
 
     /// Locations and resources of the space, for the pop-ups.
     private func fillChoices(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
         guard case let .resource(file) = object,
-              let details = workspace.core.resource(file: file),
-              let space = workspace.space(details.spaceFolder) else { return }
+              let folder = newSpaceFolder ?? workspace.core.resource(file: file)?.spaceFolder,
+              let space = workspace.space(folder) else { return }
         model.locations = space.locations.compactMap { l in l.id.map { ($0, l.name) } }
         let all = space.resources + space.locations.flatMap(\.resources)
         let own = workspace.resourceNode(file)?.id
@@ -304,22 +332,35 @@ final class ObjectTabController: NSViewController {
     }
 
     /// Ends editing without saving. Asks first if there are changes.
-    @objc func cancelEditing(_ sender: Any?) {
-        guard editing, !saving else { return }
-        Task {
+    @objc func cancelEditing(_ sender: Any?) { Task { await cancel() } }
+
+    /// Ends editing without saving, after asking if there are changes.
+    /// Returns whether editing ended.
+    @discardableResult
+    func cancel() async -> Bool {
+        guard editing, !saving else { return false }
+        do {
             if isDirty {
                 let alert = NSAlert()
-                alert.messageText = LOf("Discard your changes to “%@”?", objectName)
-                alert.informativeText = LO("The file stays as it was saved.")
+                alert.messageText = isNew ? LOf("Discard the new “%@”?", objectName) : LOf("Discard your changes to “%@”?", objectName)
+                alert.informativeText = isNew ? LO("Nothing was saved, and nothing is left on disk.") : LO("The file stays as it was saved.")
                 // Keep Editing is the cancel button: Escape chooses it.
                 let keep = alert.addButton(withTitle: LO("Keep Editing"))
                 keep.keyEquivalent = "\u{1b}"
                 let discard = alert.addButton(withTitle: LO("Discard Changes"))
                 discard.hasDestructiveAction = true
-                guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return }
+                guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return false }
             }
-            endEditing()
-            DebugBridge.log("object editing cancelled path=\(path.debugDescription)")
+            DebugBridge.log("object editing cancelled path=\(path.debugDescription) new=\(isNew)")
+            if isNew {
+                // Nothing is on disk: the tab has nothing to show.
+                editing = false
+                model = nil
+                onGone?()
+            } else {
+                endEditing()
+            }
+            return true
         }
     }
 
@@ -345,7 +386,7 @@ final class ObjectTabController: NSViewController {
     /// Writes in place of `NoteWrites`. Tests set it.
     var writer: ((OpenWorkspace, _ path: String, _ form: ObjectFormValue, _ base: String?, _ accept: Bool) async -> ObjectSaveResult)?
 
-    private func write(_ core: OpenWorkspace, form: ObjectFormValue, base: String?, accept: Bool) async -> ObjectSaveResult {
+    private func write(_ core: OpenWorkspace, path: String, form: ObjectFormValue, base: String?, accept: Bool) async -> ObjectSaveResult {
         if let writer { return await writer(core, path, form, base, accept) }
         return await NoteWrites.shared.save(core, path: path, form: form, base: base, accept: accept)
     }
@@ -369,6 +410,20 @@ final class ObjectTabController: NSViewController {
             return .notSaved
         }
         let form = model.form
+        // A new object gets its path now, from the name in the form.
+        var target = path
+        if isNew {
+            let name = FormText.optional(model.name) ?? objectName
+            let suggested = switch object {
+            case .resource: newSpaceFolder.flatMap { workspace.core.suggestResourcePath(space: $0, name: name) }
+            case .space: workspace.core.suggestSpacePath(name: name)
+            }
+            guard let suggested else {
+                await tell(title: LOf("“%@” was not saved", objectName), info: LO("No free name for its file was found. Choose another name."))
+                return .notSaved
+            }
+            target = suggested
+        }
         saving = true
         model.saving = true
         updateBar()
@@ -383,8 +438,16 @@ final class ObjectTabController: NSViewController {
         model.suspected = []
         var accept = false
         while true {
-            switch await write(workspace.core, form: form, base: model.version, accept: accept) {
-            case let .saved(_, version, _, read):
+            switch await write(workspace.core, path: target, form: form, base: isNew ? nil : model.version, accept: accept) {
+            case let .saved(savedPath, version, _, read):
+                if isNew {
+                    let parts = savedPath.split(separator: "/").map(String.init)
+                    object = isResource ? .resource(file: savedPath) : .space(folder: parts.count > 1 ? parts[1] : savedPath)
+                    isNew = false
+                    newSpaceFolder = nil
+                    onCreated?(object)
+                    DebugBridge.log("object created path=\(savedPath.debugDescription)")
+                }
                 model.problems = []
                 editing = false
                 self.model = nil
@@ -405,6 +468,12 @@ final class ObjectTabController: NSViewController {
             case let .failed(.Invalid(problems)):
                 model.problems = problems
                 DebugBridge.log("object invalid path=\(path.debugDescription) pointers=\(problems.map { $0.pointer ?? "-" })")
+                return .notSaved
+            case let .failed(.Conflict(kind, _, other, otherIsFolder, _, _)) where isNew:
+                // A file with this name appeared since the path was chosen.
+                DebugBridge.log("object not created path=\(target.debugDescription) kind=\(kind)")
+                await tell(title: LOf("“%@” was not saved", objectName),
+                           info: ObjectText.createConflict(kind: kind, other: other, otherIsFolder: otherIsFolder))
                 return .notSaved
             case let .failed(.Conflict(kind, current, _, _, kept, written)):
                 DebugBridge.log("object conflict path=\(path.debugDescription) kind=\(kind) written=\(written) current=\(current ?? "-")")
@@ -600,6 +669,7 @@ final class ObjectTabController: NSViewController {
         guard let model else {
             return "path=\(path.debugDescription) editing=false saving=\(saving)"
         }
+        if isNew { return "path=\(path.debugDescription) editing=\(editing) new=true dirty=\(isDirty) saving=\(saving) problems=\(model.problems.compactMap(\.pointer)) suspected=\(model.suspected.sorted())" }
         let placed = model.problems.compactMap(\.pointer)
         return "path=\(path.debugDescription) editing=\(editing) dirty=\(isDirty) saving=\(saving) changed=\(model.changedPointers) problems=\(placed) unplaced=\(model.unplacedProblems.count) suspected=\(model.suspected.sorted()) access=\(model.access.map { $0.entryID ?? "new" }) notice=\(model.notice != nil)"
     }

@@ -28,10 +28,15 @@ Entering and leaving the form works as for notes
   stays open when the sidebar selects another row; that row opens in another
   tab.
 - **New Space… and New Resource…** (File menu and the sidebar's context
-  menu) ask for a name, and for a resource its space. The space or resource
-  is saved at once and its form opens, as with New Note. A new resource is a
-  device without access entries. New Space… works in a workspace without
-  spaces too.
+  menu) ask for a name, and for a resource its space, then open the form in
+  a new tab. Unlike New Note, nothing is written yet: the file (and a new
+  space's folder) is made at the first Save, at a path the core suggests
+  from the name in the form at that moment. Until then the form counts as
+  unsaved: its bar says so, and closing it asks as for any change. Cancel
+  and Don't Save close the tab and leave nothing on disk, because the app
+  cannot delete spaces or resources. A new resource starts as a device
+  without access entries. New Space… works in a workspace without spaces
+  too.
 - **The form** holds the fields of the core's form. A resource: name, type,
   status, address, category, platform, version, model, serial number,
   location and parent (pop-ups of the space's locations and resources), tags
@@ -77,17 +82,26 @@ Entering and leaving the form works as for notes
   their id. The form stays open and says so; the person checks it and saves.
   A changed entry that is gone on disk is named, and its changes are not put
   back. If the file was removed, the alert offers **Keep Editing** or
-  **Discard My Changes**. A new space or resource whose name appeared on disk
-  meanwhile is not created, and the alert asks for another name.
+  **Discard My Changes**. If a file with a new object's name appears on disk
+  during its first save, nothing is created, and the alert asks for another
+  name.
 - **After a save** the workspace read again replaces the open one: the
   sidebar, the resource's details and the overview show the change at once.
   Saves of notes, spaces and resources run one at a time, off the main
   thread, in one queue, so the workspaces that come back replace each other
   in order.
-- There are no drafts for forms: changes that are not saved are lost after a
-  crash.
 - Strings are in their own catalogue,
   [Objects.xcstrings](../Sources/Leyline/Resources/Objects.xcstrings).
+
+### Limits
+
+- **Routes are typed as ids.** The core offers no list of a space's routes,
+  so an access entry's route and a default's route are text fields that hold
+  the route's id. The core checks it at save, and an unknown id is shown at
+  the field.
+- **No drafts for forms.** Unlike notes, a form's changes are not kept as a
+  draft, so changes that are not saved are lost after a crash or a forced
+  quit.
 
 ### Guidelines applied
 

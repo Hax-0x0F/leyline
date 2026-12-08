@@ -449,18 +449,18 @@
         }
       }
     },
-    "Create": {
+    "Continue": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create"
+            "value": "Continue"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utwórz"
+            "value": "Dalej"
           }
         }
       }
@@ -541,6 +541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odrzuć moje zmiany"
+          }
+        }
+      }
+    },
+    "Discard the new “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the new “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzucić nowy obiekt „%@”?"
           }
         }
       }
@@ -1089,6 +1105,22 @@
         }
       }
     },
+    "No free name for its file was found. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No free name for its file was found. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono wolnej nazwy dla pliku. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
     "No name for the resource’s file was found. Choose another name.": {
       "localizations": {
         "en": {
@@ -1165,6 +1197,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak (z przestrzeni lub od osoby)"
+          }
+        }
+      }
+    },
+    "Not saved yet. It is saved in %@ when you save it. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved yet. It is saved in %@ when you save it. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeszcze nie zapisano. Zapis nastąpi w %@ po kliknięciu Zapisz. %@"
+          }
+        }
+      }
+    },
+    "Nothing was saved, and nothing is left on disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was saved, and nothing is left on disk."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niczego nie zapisano i nic nie zostaje na dysku."
           }
         }
       }
@@ -2001,22 +2065,6 @@
         }
       }
     },
-    "The name looks like it holds a password or other secret. Spaces and resources are not for secrets.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The name looks like it holds a password or other secret. Spaces and resources are not for secrets."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nazwa wygląda, jakby zawierała hasło lub inny sekret. Przestrzenie i zasoby nie służą do przechowywania sekretów."
-          }
-        }
-      }
-    },
     "The order of the items in “%@” would change. Leyline does not reorder items.": {
       "localizations": {
         "en": {
@@ -2049,22 +2097,6 @@
         }
       }
     },
-    "The resource is saved in the space at once, as a device without access entries, and opens for editing. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The resource is saved in the space at once, as a device without access entries, and opens for editing. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zasób zostanie od razu zapisany w przestrzeni jako urządzenie bez dostępów i otworzy się do edycji. %@"
-          }
-        }
-      }
-    },
     "The resource was not created": {
       "localizations": {
         "en": {
@@ -2077,6 +2109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie utworzono zasobu"
+          }
+        }
+      }
+    },
+    "The resource’s form opens next. Its file is made when you save it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource’s form opens next. Its file is made when you save it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Następnie otworzy się formularz zasobu. Jego plik powstanie przy zapisie."
           }
         }
       }
@@ -2097,22 +2145,6 @@
         }
       }
     },
-    "The space is saved in the workspace at once. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The space is saved in the workspace at once. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Przestrzeń zostanie od razu zapisana w obszarze roboczym. %@"
-          }
-        }
-      }
-    },
     "The space was not created": {
       "localizations": {
         "en": {
@@ -2125,6 +2157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie utworzono przestrzeni"
+          }
+        }
+      }
+    },
+    "The space’s form opens next. Its folder is made when you save it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space’s form opens next. Its folder is made when you save it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Następnie otworzy się formularz przestrzeni. Jej folder powstanie przy zapisie."
           }
         }
       }

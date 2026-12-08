@@ -6,9 +6,10 @@
 #   1. a changed field of a resource is saved as one changed line, and the
 #      resource's view shows it without reopening;
 #   2. an access entry is added with a port and a personal login;
-#   3. New Resource… from the sidebar's context menu saves at once and
-#      opens the form;
-#   4. New Space… from the File menu saves at once and opens the form;
+#   3. New Resource… from the sidebar's context menu opens a form, and the
+#      file is made only at the first Save;
+#   4. New Space… from the File menu does the same, and a new resource
+#      that is cancelled leaves no file;
 #   5. a generated resource and a file that does not pass its checks show
 #      no form, and say why;
 #   6. invalid values are refused and placed at their field;
@@ -147,11 +148,13 @@ wait_log "$n" 'alert shown title="New Resource"'
 "$ui" snapshot objects-new-resource >/dev/null
 "$ui" alert-field "edge02"
 "$ui" alert-press 0
-wait_log "$n" 'object created path="spaces/lab/resources/edge02.yml"'
-wait_log "$n" 'object editing path="spaces/lab/resources/edge02.yml"'
-contains spaces/lab/resources/edge02.yml "name: edge02"
+wait_log "$n" 'object editing path="spaces/lab/resources/edge02.yml" new=true'
+[ ! -e "$ws/spaces/lab/resources/edge02.yml" ] || fail "a new resource was written before Save"
+state_has "new=true"
 "$ui" object-set /address 192.0.2.60
 save 'object saved path="spaces/lab/resources/edge02.yml"'
+wait_log "$n" 'object created path="spaces/lab/resources/edge02.yml"'
+contains spaces/lab/resources/edge02.yml "name: edge02"
 contains spaces/lab/resources/edge02.yml "address: 192.0.2.60"
 
 echo "== 4. a new space"
@@ -160,14 +163,29 @@ n=$(lines)
 wait_log "$n" 'alert shown title="New Space"'
 "$ui" alert-field "branch"
 "$ui" alert-press 0
-wait_log "$n" 'object created path="spaces/branch/space.yml"'
-wait_log "$n" 'object editing path="spaces/branch/space.yml"'
+wait_log "$n" 'object editing path="spaces/branch/space.yml" new=true'
+[ ! -e "$ws/spaces/branch" ] || fail "a new space was written before Save"
 "$ui" object-set /description "A branch office."
 "$ui" object-add-defaults ssh
 "$ui" object-set /defaults/ssh/port 2200
 save 'object saved path="spaces/branch/space.yml"'
+wait_log "$n" 'object created path="spaces/branch/space.yml"'
 contains spaces/branch/space.yml "description: A branch office."
 contains spaces/branch/space.yml "port: 2200"
+# Cancel on a new resource writes nothing, and closes its tab.
+n=$(lines)
+"$ui" object-new-resource
+wait_log "$n" 'alert shown title="New Resource"'
+"$ui" alert-field "edge03"
+"$ui" alert-press 0
+# The space is preset from the active tab, the new space's overview.
+wait_log "$n" 'object editing path="spaces/[a-z]*/resources/edge03.yml" new=true'
+"$ui" object-cancel >/dev/null
+wait_log "$n" 'alert shown title="Discard the new “edge03”?"'
+"$ui" alert-press 1
+wait_log "$n" 'object editing cancelled path=".*edge03.yml" new=true'
+if find "$ws" -name 'edge03.yml' | grep -q .; then fail "a cancelled new resource left a file"; fi
+if "$ui" groups | grep -q "edge03"; then fail "the cancelled new resource's tab is still open"; fi
 
 echo "== 5. refusals: generated, and not checked"
 "$ui" open resource spaces/lab/resources/vm02.yml

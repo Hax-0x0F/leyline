@@ -236,6 +236,60 @@ extension NoteEditingTests {
         #expect(text(dir) == before)
     }
 
+    private func newResourceForm(_ name: String) -> ObjectFormValue {
+        .resource(ResourceForm(name: name, resourceType: .device, category: nil, platform: nil, version: nil, model: nil,
+                               serial: nil, status: .active, location: nil, parent: nil, address: nil, tags: [], access: []))
+    }
+
+    /// New objects cannot be deleted in the app, so nothing is written
+    /// before the first Save: Cancel and Don't Save leave no file.
+    @Test func aNewResourceIsWrittenOnlyAtTheFirstSave() async throws {
+        let file = "spaces/lab/resources/edge02.yml"
+        let (dir, workspace, tab) = try await openObject(.resource(file: file))
+        defer { closeObject(dir, workspace) }
+        var created: ObjectFormModel.Kind?
+        tab.onCreated = { created = $0 }
+        tab.beginNew(form: newResourceForm("edge02"), space: "lab")
+        #expect(tab.editing && tab.isNew && tab.isDirty)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path))
+        tab.model?.address = "192.0.2.60"
+        #expect(await tab.save() == .saved)
+        #expect(!tab.isNew)
+        #expect(created == .resource(file: file))
+        #expect(text(dir, file).contains("name: edge02"))
+        #expect(text(dir, file).contains("address: 192.0.2.60"))
+    }
+
+    @Test func cancellingANewResourceLeavesNoFile() async throws {
+        let file = "spaces/lab/resources/edge03.yml"
+        let (dir, workspace, tab) = try await openObject(.resource(file: file))
+        defer { closeObject(dir, workspace) }
+        var gone = false
+        tab.onGone = { gone = true }
+        tab.beginNew(form: newResourceForm("edge03"), space: "lab")
+        var titles: [String] = []
+        Alerts.answer = { alert in titles.append(alert.messageText); return 1 } // Discard.
+        #expect(await tab.cancel())
+        #expect(titles == [LOf("Discard the new “%@”?", "edge03")])
+        #expect(gone)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path))
+    }
+
+    @Test func closingANewSpaceWithoutSavingLeavesNoFolder() async throws {
+        let (dir, workspace, tab) = try await openObject(.space(folder: "branch"))
+        defer { closeObject(dir, workspace) }
+        tab.beginNew(form: .space(SpaceForm(name: "branch", description: nil, tags: [], defaults: [])), space: nil)
+        Alerts.answer = { _ in 2 } // Don't Save.
+        #expect(await tab.mayClose())
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/branch").path))
+        // Saved, the folder and its space.yml are made at the suggested path.
+        let (dir2, workspace2, tab2) = try await openObject(.space(folder: "branch"))
+        defer { closeObject(dir2, workspace2) }
+        tab2.beginNew(form: .space(SpaceForm(name: "branch", description: "A branch office.", tags: [], defaults: [])), space: nil)
+        #expect(await tab2.save() == .saved)
+        #expect(text(dir2, "spaces/branch/space.yml").contains("description: A branch office."))
+    }
+
     @Test func aFieldIsNamedForPeopleByItsPointer() {
         let ssh = AccessForm(id: "ssh", label: nil, protocol: .ssh, host: nil, port: nil, url: nil, login: nil,
                              route: nil, connector: nil, emergency: false)

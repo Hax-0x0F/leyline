@@ -2,9 +2,10 @@ import AppKit
 import LeylineFFI
 import LeylineKit
 
-// Adding and changing spaces and resources (ADR 0023), entered as notes are
-// (ADR 0018): New… asks for a name, saves at once and opens the form; Edit
-// shows the form in the object's own tab. Commands are in the File menu and
+// Adding and changing spaces and resources (ADR 0023). Edit shows the form
+// in the object's own tab, as a note's editor is shown (ADR 0018). New… asks
+// for a name and opens the form in a new tab; its file is made at the first
+// Save, so Cancel leaves nothing on disk, because objects cannot be deleted. Commands are in the File menu and
 // in the sidebar's context menu (ADR 0020).
 
 extension MainWindowController {
@@ -31,6 +32,34 @@ extension MainWindowController {
             guard let self, let tab, let object, tab.controller === object else { return }
             self.rebuild(tab)
         }
+        // The tab names the file once it exists, so the workspace read again
+        // builds its view.
+        object.onCreated = { [weak tab] kind in
+            guard let tab else { return }
+            switch kind {
+            case let .resource(file): tab.content = .resource(workspace: tab.content.workspace, file: file)
+            case let .space(folder): tab.content = .overview(workspace: tab.content.workspace, space: folder, locationFile: nil)
+            }
+        }
+    }
+
+    /// Opens the form of a new space or resource in a tab of its own. Nothing
+    /// is written until the person saves.
+    private func openNew(_ kind: ObjectFormModel.Kind, form: ObjectFormValue, space: String?, name: String, in workspace: LoadedWorkspace) {
+        let content: TabContent = switch kind {
+        case let .resource(file): .resource(workspace: workspace.id, file: file)
+        case let .space(folder): .overview(workspace: workspace.id, space: folder, locationFile: nil)
+        }
+        let blank = NSViewController(nibName: nil, bundle: nil)
+        blank.view = NSView()
+        let controller = ObjectTabController(object: kind, workspaceID: workspace.id, reading: blank)
+        let subtitle = space.map { "\(workspace.name) › \(workspace.spaceName($0))" } ?? workspace.name
+        let tab = Tab(content: content, title: name, subtitle: subtitle, symbol: "pencil.circle.fill", controller: controller)
+        tab.edited = true
+        wireObject(tab, controller)
+        addTab(tab)
+        controller.beginNew(form: form, space: space)
+        updateDocumentEdited()
     }
 
     // MARK: Commands
@@ -133,22 +162,21 @@ extension MainWindowController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
         let alert = NSAlert()
         alert.messageText = LO("New Space")
-        alert.informativeText = LOf("The space is saved in the workspace at once. %@", NoteText.audience(workspace.writing))
+        alert.informativeText = LO("The space’s form opens next. Its folder is made when you save it.")
         alert.accessoryView = grid
-        alert.addButton(withTitle: LO("Create"))
+        alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))
         alert.window.initialFirstResponder = field
         guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
         let name = FormText.optional(field.stringValue) ?? LO("New Space")
+        // The path for the tab until the first save, which asks again.
         guard let path = workspace.core.suggestSpacePath(name: name) else {
             await failCreate(LO("The space was not created"), LO("No name for the space’s folder was found. Choose another name."))
             return
         }
+        let parts = path.split(separator: "/").map(String.init)
         let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
-        guard await saveNew(path: path, form: .space(form), in: workspace) else { return }
-        let parts = path.split(separator: "/")
-        guard parts.count == 3 else { return }
-        editInTab(.overview(workspace: workspace.id, space: String(parts[1]), locationFile: nil))
+        openNew(.space(folder: parts.count > 1 ? parts[1] : name), form: .space(form), space: nil, name: D(name), in: workspace)
     }
 
     // MARK: New resource
@@ -178,9 +206,9 @@ extension MainWindowController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 56)
         let alert = NSAlert()
         alert.messageText = LO("New Resource")
-        alert.informativeText = LOf("The resource is saved in the space at once, as a device without access entries, and opens for editing. %@", NoteText.audience(workspace.writing))
+        alert.informativeText = LO("The resource’s form opens next. Its file is made when you save it.")
         alert.accessoryView = grid
-        alert.addButton(withTitle: LO("Create"))
+        alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))
         alert.window.initialFirstResponder = field
         guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
@@ -194,8 +222,7 @@ extension MainWindowController {
             name: name, resourceType: .device, category: nil, platform: nil, version: nil, model: nil, serial: nil,
             status: .active, location: nil, parent: nil, address: nil, tags: [], access: []
         )
-        guard await saveNew(path: path, form: .resource(form), in: workspace) else { return }
-        editInTab(.resource(workspace: workspace.id, file: path))
+        openNew(.resource(file: path), form: .resource(form), space: space, name: D(name), in: workspace)
     }
 
     /// The space of the active tab, for a new resource.
@@ -205,43 +232,6 @@ extension MainWindowController {
         case let .resource(_, file)?, let .session(_, file, _)?: workspace.core.resource(file: file)?.spaceFolder
         case .document?: selectedDocument?.document.reference.space
         case nil: workspace.tree.spaces.first?.folder
-        }
-    }
-
-    /// Saves a new space or resource, asking about a suspected secret once.
-    /// Returns whether it was saved.
-    private func saveNew(path: String, form: ObjectFormValue, in workspace: LoadedWorkspace) async -> Bool {
-        let title = if case .space = form { LO("The space was not created") } else { LO("The resource was not created") }
-        var accept = false
-        while true {
-            switch await NoteWrites.shared.save(workspace.core, path: path, form: form, base: nil, accept: accept) {
-            case let .saved(path, _, _, read):
-                WorkspaceStore.shared.replace(workspace.id, with: read)
-                DebugBridge.log("object created path=\(path.debugDescription)")
-                return true
-            case let .failed(.SuspectedSecrets(found)):
-                // Only the name is in the form; say so and let the person
-                // choose, as for any save.
-                let ask = NSAlert()
-                ask.alertStyle = .warning
-                ask.messageText = LO("Some fields may contain a secret")
-                ask.informativeText = ObjectText.secrets(found, access: []) + "\n\n"
-                    + LO("The name looks like it holds a password or other secret. Spaces and resources are not for secrets.")
-                ask.addButton(withTitle: LO("Cancel"))
-                let anyway = ask.addButton(withTitle: LO("Save Anyway"))
-                anyway.hasDestructiveAction = true
-                guard Alerts.index(await Alerts.run(ask, in: window)) == 1 else { return false }
-                accept = true
-            case let .failed(.Conflict(kind, _, other, otherIsFolder, _, _)):
-                await failCreate(title, ObjectText.createConflict(kind: kind, other: other, otherIsFolder: otherIsFolder))
-                return false
-            case let .failed(.Invalid(problems)):
-                await failCreate(title, problems.map { SafeText.line($0.message) }.joined(separator: "\n"))
-                return false
-            case let .failed(error):
-                await failCreate(title, ObjectText.reason(error))
-                return false
-            }
         }
     }
 

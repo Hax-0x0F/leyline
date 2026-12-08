@@ -82,7 +82,11 @@ missed them (R12 failed). The live run keeps rdpdr's and rdpsnd's lines in
 the events file and sums them up: V15b for the switch session; when the
 drive did not appear, V15c for a second session with `--audio-fake`, the
 fake `rdpsnd` channel that FreeRDP's own clients always add next to rdpdr.
-R12 checks that the drive is still announced with it.
+R12 checks that the drive is still announced with it. R13 checks, through
+the synthetic server's log of the MCS Connect Initial, that a session with
+the drive names `rdpdr` alone: the `rdpsnd` channel that Windows opened and
+closed at once in the fourth run is Windows' own attempt, which it also
+made for sessions without `rdpdr`.
 
 The offsets come from the headers through `build.rs`, and `ffi.rs` checks
 the struct sizes. The stand-in relies on FreeRDP's layout of

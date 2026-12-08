@@ -94,7 +94,7 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Crash (C1, C2) | SIGABRT and SIGKILL of the helper during a session |
 | Sandbox (S0 to S17) | each probe runs once in the sandbox and once without it, as a control |
 | Clipboard and files (K1 to K11) | text with Polish, Greek, Japanese and an emoji, HTML and a DIB image, both ways, byte for byte; one file, folders three deep, 1,000 small files and non-ASCII names, both ways; a cancel on each side; a dropped connection during a copy |
-| Redirection switch (R1 to R12) | see [second-slice.md](second-slice.md#the-redirection-switch) |
+| Redirection switch (R1 to R13) | see [second-slice.md](second-slice.md#the-redirection-switch) |
 | Picture (G, D) | no GFX, AVC420, AVC444, progressive and RemoteFX: frames per second, input to picture, the helper's CPU and memory, a pixel; FreeRDP's hardware option off; a window resize with AVC420 and progressive |
 | Input (I2, I3) | scan codes with Shift, AltGr and Ctrl and the Polish layout; the person's input against an agent's |
 | Frames (F1) | frames read while the window is visible, covered, hidden and minimised |

@@ -227,6 +227,12 @@ extension Tests {
         let byConn = { (n: Int) in
             server.events.filter { $0["conn"] as? Int == n && $0["event"] as? String == "device_announced" }.count
         }
+        // What the helper named in its MCS Connect Initial (the server's
+        // log): Windows opened rdpsnd next to rdpdr in the fourth live run.
+        let named = server.events.first { $0["event"] as? String == "client_channels" }?["channels"] as? [String] ?? []
+        let names = named.map { String($0.split(separator: ":").first ?? "") }
+        record("R13", "redirection", "A session with the drive names exactly rdpdr as a static channel, with no rdpsnd",
+               names == ["rdpdr"], "static channels in the MCS Connect Initial: \(named)")
         record("R11", "redirection", "Without the switch, a reconnection announces the drive again",
                s.helper.first("reconnected") != nil && byConn(1) == 1 && byConn(2) == 1,
                "reconnected: \(s.helper.first("reconnected") != nil); drives announced in the first connection \(byConn(1)), in the second \(byConn(2))")

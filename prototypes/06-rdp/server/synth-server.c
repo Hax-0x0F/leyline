@@ -433,6 +433,21 @@ static BOOL synth_post_connect(freerdp_peer* client)
 	const ARC_CS_PRIVATE_PACKET* cookie =
 	    freerdp_settings_get_pointer(s, FreeRDP_ClientAutoReconnectCookie);
 	const BOOL has_cookie = cookie && cookie->cbLen == 28;
+	/* The static channels the client named in its MCS Connect Initial,
+	 * with their options, as "name:0xOPTIONS". */
+	char channels[512] = "";
+	const UINT32 count = freerdp_settings_get_uint32(s, FreeRDP_ChannelCount);
+	for (UINT32 i = 0; i < count; i++)
+	{
+		const CHANNEL_DEF* def = freerdp_settings_get_pointer_array(s, FreeRDP_ChannelDefArray, i);
+		if (!def)
+			continue;
+		char one[40];
+		(void)snprintf(one, sizeof(one), "%s\"%.8s:0x%08" PRIx32 "\"", i ? "," : "", def->name,
+		               def->options);
+		(void)strncat(channels, one, sizeof(channels) - strlen(channels) - 1);
+	}
+	log_event(c->conn, "client_channels", "\"channels\":[%s]", channels);
 	log_event(c->conn, "post_connect",
 	          "\"width\":%u,\"height\":%u,\"keyboard_layout\":%u,\"gfx\":%s,\"arc_cookie\":%s,"
 	          "\"arc_logon_id\":%u",

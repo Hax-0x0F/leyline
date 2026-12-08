@@ -130,6 +130,7 @@ The redirection switch, the findings of the second slice and its live
 checks are in [second-slice.md](second-slice.md). Reconnection, ending a
 session, the removed drive, `FREERDP_PREFIX` and the unattended live run
 are in [third-slice.md](third-slice.md).
+The RD Gateway lab for slice 6d is in [lab/](lab/README.md).
 
 ## The live run
 

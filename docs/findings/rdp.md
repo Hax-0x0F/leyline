@@ -126,3 +126,64 @@ errors cannot be produced with it: it only accepts or refuses.
 
 - Evidence: `freerdp-shadow-cli /subsystem`; `server/Sample/sfreerdp.c` at tag `3.34.0`; the kit's `server/synth-server.c`.
 - Confidence: confirmed (2026-12-04)
+
+## A removed drive can be answered through rdpdr's device manager
+
+After `RdpdrUnregisterDevice`, a server request for the removed id ends the
+session in FreeRDP 3.34.0 (`irp_new` fails with 55, `ERROR_DEV_NOT_EXIST`).
+`DEVMAN`, `DEVICE`, `IRP` and `DEVICE_SERVICE_ENTRY_POINTS` are public in
+`<freerdp/channels/rdpdr.h>`. A client's own add-in provider can wrap the
+drive's `DeviceServiceEntry` and keep `devman`. A `DEVICE` added afterwards
+under the removed id (`ListDictionary_Add` on `devman->devices`, key = the
+id) receives those requests. One that completes each with
+`STATUS_ACCESS_DENIED` keeps the session running: a copy that was running
+fails, and an open file's next read fails. The key layout of
+`devman->devices` is FreeRDP's own and not documented.
+
+- Evidence: `<freerdp/channels/rdpdr.h>` and `<freerdp/client/rdpdr.h>` of
+  3.34.0 (Homebrew), read on 2026-12-08; tests R9 and R10 of the
+  [kit's results](../../prototypes/06-rdp/results.md); `helper/src/channels.rs`.
+- Confidence: confirmed (2026-12-08), against the synthetic server only.
+
+## Reconnection runs the whole connection sequence each time
+
+`freerdp_reconnect` can be called again after it failed, on the same
+instance. Each call asks the transport for a new socket, runs TLS (with
+`VerifyX509Certificate`) and then CredSSP, which asks `AuthenticateEx` for
+the password when the settings hold none. A server that closes the socket
+before TLS gives `ERRCONNECT_CONNECT_TRANSPORT_FAILED`, and an NTLM refusal
+gives `ERRCONNECT_LOGON_FAILURE`, as on a first connection. A refusal in
+`AuthenticateEx` gives `ERRCONNECT_CONNECT_CANCELLED`. FreeRDP keeps the
+server's ARC cookie across attempts and sends it after a success.
+
+- Evidence: tests A1 to A6 on 2026-12-08, FreeRDP 3.34.0;
+  `helper/src/session.rs`, `reconnect`.
+- Confidence: confirmed (2026-12-08), against the synthetic server only.
+
+## FreeRDP's keepalive defaults
+
+`freerdp_settings_new` in 3.34.0 sets `TcpKeepAlive` on, with a delay of
+5 s, an interval of 2 s and 3 retries. A socket that a `TCPConnect`
+callback returns comes from outside FreeRDP, so its owner sets these
+options. The kit's app sets the same values on its sockets.
+
+- Evidence: a C program printing these settings from `freerdp_settings_new`,
+  FreeRDP 3.34.0 (Homebrew), on 2026-12-08; `app/Net.swift`, `keepAlive`.
+- Confidence: confirmed for the values (2026-12-08). That FreeRDP leaves
+  an outside socket's options alone is not read in the source.
+
+## RdpProbe runs without a GUI login, the pasteboard does not
+
+On macOS 27.2.1, from an account logged in over SSH only, on a Mac with no
+display attached (`launchctl managername` prints `Background`), RdpProbe
+creates its windows, receives the helper's IOSurfaces through registered
+Mach ports and shows frames in its layers; VideoToolbox decodes H.264 there
+too (G-avc420, G-avc444). The Mac's pasteboard is not
+reachable there: `pbcopy` exits with 1, and `NSPasteboard.setString`
+returns false. A check of the Mac's pasteboard needs a GUI login of that
+account.
+
+- Evidence: `./run.sh` and a small `NSPasteboard` program on 2026-12-08,
+  macOS 27.2.1 (26B131); `system_profiler SPDisplaysDataType` lists no
+  display.
+- Confidence: confirmed (2026-12-08).

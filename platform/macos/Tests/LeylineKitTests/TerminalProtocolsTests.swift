@@ -5,7 +5,7 @@ import Testing
 
 private func input(host: String = "192.0.2.10", port: UInt16? = 2222,
                    _ method: SSHLoginMethod = .password) -> SSHCommandInput {
-    SSHCommandInput(host: host, port: port, user: "ops", method: method, hostKeyAlias: "leyline-0123abcd",
+    SSHCommandInput(host: host, port: port, user: "ops", method: method,
                     hostKeyAlgorithms: ["ssh-ed25519"], knownHostsFile: "/tmp/x/known_hosts", logFile: "/tmp/x/ssh.log",
                     home: "/tmp/x")
 }
@@ -18,7 +18,7 @@ private func input(host: String = "192.0.2.10", port: UInt16? = 2222,
             let sftp = try SSHCommand.sftpArguments(input(method))
             let joined = sftp.joined(separator: " ")
             for option in ["StrictHostKeyChecking=yes", "UserKnownHostsFile=/tmp/x/known_hosts",
-                           "GlobalKnownHostsFile=/dev/null", "HostKeyAlias=leyline-0123abcd",
+                           "GlobalKnownHostsFile=/dev/null",
                            "HostKeyAlgorithms=ssh-ed25519", "ProxyCommand=none", "ControlPath=none"] {
                 #expect(joined.contains(option), "missing \(option)")
             }
@@ -51,7 +51,7 @@ private func input(host: String = "192.0.2.10", port: UInt16? = 2222,
     @Test func sftpRefusesWhatSSHRefuses() {
         #expect(throws: SSHCommand.Refusal.self) { try SSHCommand.sftpArguments(input(host: "-oProxyCommand=x")) }
         var bad = input()
-        bad = SSHCommandInput(host: bad.host, port: bad.port, user: "-x", method: bad.method, hostKeyAlias: bad.hostKeyAlias,
+        bad = SSHCommandInput(host: bad.host, port: bad.port, user: "-x", method: bad.method,
                               hostKeyAlgorithms: bad.hostKeyAlgorithms, knownHostsFile: bad.knownHostsFile,
                               logFile: bad.logFile, home: bad.home)
         #expect(throws: SSHCommand.Refusal.self) { try SSHCommand.sftpArguments(bad) }

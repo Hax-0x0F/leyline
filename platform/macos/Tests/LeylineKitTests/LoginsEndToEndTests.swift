@@ -160,11 +160,11 @@ private func runSSH(port: UInt16, user: String, key: SSHPublicKey, askpass: SSHA
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                             attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: folder) }
-    let alias = "leyline-e2e0test"
     let known = folder.appendingPathComponent("known_hosts")
-    try (KnownHostsStore.line(alias: alias, key: key) + "\n").write(to: known, atomically: true, encoding: .utf8)
+    try (SSHCommand.knownHostsLine(host: "127.0.0.1", port: port, key: key) + "\n")
+        .write(to: known, atomically: true, encoding: .utf8)
     let log = folder.appendingPathComponent("ssh.log")
-    let input = SSHCommandInput(host: "127.0.0.1", port: port, user: user, method: .password, hostKeyAlias: alias,
+    let input = SSHCommandInput(host: "127.0.0.1", port: port, user: user, method: .password,
                                 hostKeyAlgorithms: key.hostKeyAlgorithms, knownHostsFile: known.path, logFile: log.path,
                                 home: folder.path)
     let p = Process()

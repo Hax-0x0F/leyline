@@ -16,7 +16,7 @@ private func key(_ seed: UInt8, type: String = "ssh-ed25519") -> SSHPublicKey {
 }
 
 private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
-    SSHCommandInput(host: "192.0.2.10", port: 2222, user: "ops", method: method, hostKeyAlias: "leyline-0123abcd",
+    SSHCommandInput(host: "192.0.2.10", port: 2222, user: "ops", method: method,
                     hostKeyAlgorithms: ["ssh-ed25519"], knownHostsFile: "/tmp/x/known_hosts", logFile: "/tmp/x/ssh.log",
                     home: "/tmp/x")
 }
@@ -26,7 +26,7 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         let args = try SSHCommand.arguments(input())
         let joined = args.joined(separator: " ")
         for option in ["-F /dev/null", "StrictHostKeyChecking=yes", "UserKnownHostsFile=/tmp/x/known_hosts",
-                       "GlobalKnownHostsFile=/dev/null", "HostKeyAlias=leyline-0123abcd", "HostKeyAlgorithms=ssh-ed25519",
+                       "GlobalKnownHostsFile=/dev/null", "HostKeyAlgorithms=ssh-ed25519",
                        "NumberOfPasswordPrompts=1", "PreferredAuthentications=password", "PubkeyAuthentication=no",
                        "IdentityAgent=none", "IdentityFile=none", "KbdInteractiveAuthentication=no",
                        "GSSAPIAuthentication=no", "ForwardAgent=no", "ControlPath=none", "ProxyCommand=none",
@@ -34,6 +34,13 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
             #expect(joined.contains(option), "missing \(option)")
         }
         #expect(!joined.contains("BatchMode=yes"))
+        // No HostKeyAlias: OpenSSH names it in the password prompt
+        // (`ops@<alias>'s password:`). The per-connection known_hosts names
+        // the host instead (`knownHostsLine`).
+        #expect(!joined.contains("HostKeyAlias"))
+        for option in ["CheckHostIP=no", "UpdateHostKeys=no", "CanonicalizeHostname=no"] {
+            #expect(joined.contains(option), "missing \(option)")
+        }
         // The destination comes last, after `--`, so it is never an option.
         #expect(Array(args.suffix(5)) == ["-l", "ops", "-t", "--", "192.0.2.10"])
         #expect(args.contains("2222"))
@@ -76,11 +83,24 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         i.logFile = "/tmp/%d.log"
         #expect(throws: SSHCommand.Refusal.path(i.logFile)) { try SSHCommand.arguments(i) }
         i = input()
-        i.hostKeyAlias = "Leyline alias"
-        #expect(throws: SSHCommand.Refusal.alias) { try SSHCommand.arguments(i) }
-        i = input()
         i.hostKeyAlgorithms = ["ssh-ed25519,ssh-rsa x"]
         #expect(throws: SSHCommand.Refusal.algorithms) { try SSHCommand.arguments(i) }
+    }
+
+    /// The per-connection known_hosts names the host as OpenSSH looks it
+    /// up: lowercased, and `[host]:port` when the port is not 22. Any other
+    /// name finds no key, and `StrictHostKeyChecking=yes` refuses.
+    @Test func knownHostsLineNamesTheHostAsOpenSSHLooksItUp() throws {
+        let k = key(3)
+        let tail = " ssh-ed25519 \(k.base64)"
+        #expect(try SSHCommand.knownHostsLine(host: "192.0.2.10", port: nil, key: k) == "192.0.2.10" + tail)
+        #expect(try SSHCommand.knownHostsLine(host: "192.0.2.10", port: 22, key: k) == "192.0.2.10" + tail)
+        #expect(try SSHCommand.knownHostsLine(host: "192.0.2.10", port: 2222, key: k) == "[192.0.2.10]:2222" + tail)
+        #expect(try SSHCommand.knownHostsLine(host: "Router.Example.COM", port: nil, key: k) == "router.example.com" + tail)
+        #expect(try SSHCommand.knownHostsLine(host: "2001:DB8::1", port: nil, key: k) == "2001:db8::1" + tail)
+        #expect(try SSHCommand.knownHostsLine(host: "2001:db8::1", port: 2222, key: k) == "[2001:db8::1]:2222" + tail)
+        #expect(throws: SSHCommand.Refusal.host) { try SSHCommand.knownHostsLine(host: "-x", port: nil, key: k) }
+        #expect(throws: SSHCommand.Refusal.host) { try SSHCommand.knownHostsLine(host: "a,b", port: nil, key: k) }
     }
 
     @Test func environmentIsBuiltFromNothing() {

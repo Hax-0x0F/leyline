@@ -31,13 +31,11 @@ public struct SSHCommandInput: Equatable, Sendable {
     public var port: UInt16?
     public var user: String
     public var method: SSHLoginMethod
-    /// The name under which the host key is kept in `knownHostsFile`
-    /// (`HostKeyAlias`): one per resource and access entry, not per address.
-    public var hostKeyAlias: String
     /// The host key algorithms of the one confirmed key, so OpenSSH accepts
     /// only that key.
     public var hostKeyAlgorithms: [String]
-    /// A known_hosts file with only the confirmed key, never the person's
+    /// A known_hosts file with only the confirmed key, under the host as
+    /// OpenSSH names it (`SSHCommand.knownHostsLine`), never the person's
     /// own `~/.ssh/known_hosts`.
     public var knownHostsFile: String
     /// Where OpenSSH writes its own messages (`-E`), for Leyline to read the
@@ -46,13 +44,12 @@ public struct SSHCommandInput: Equatable, Sendable {
     /// A private folder for this connection, used as `HOME`.
     public var home: String
 
-    public init(host: String, port: UInt16?, user: String, method: SSHLoginMethod, hostKeyAlias: String,
+    public init(host: String, port: UInt16?, user: String, method: SSHLoginMethod,
                 hostKeyAlgorithms: [String], knownHostsFile: String, logFile: String, home: String) {
         self.host = host
         self.port = port
         self.user = user
         self.method = method
-        self.hostKeyAlias = hostKeyAlias
         self.hostKeyAlgorithms = hostKeyAlgorithms
         self.knownHostsFile = knownHostsFile
         self.logFile = logFile
@@ -81,7 +78,6 @@ public enum SSHCommand {
         case host
         case user
         case path(String)
-        case alias
         case algorithms
     }
 
@@ -159,7 +155,6 @@ public enum SSHCommand {
     private static func options(_ input: SSHCommandInput) throws(Refusal) -> [String] {
         guard safeHost(input.host) else { throw .host }
         guard safeUser(input.user) else { throw .user }
-        guard input.hostKeyAlias.range(of: "^[a-z0-9-]{1,64}$", options: .regularExpression) != nil else { throw .alias }
         guard !input.hostKeyAlgorithms.isEmpty,
               input.hostKeyAlgorithms.allSatisfy({ $0.range(of: "^[a-z0-9@.-]+$", options: .regularExpression) != nil })
         else { throw .algorithms }
@@ -168,7 +163,10 @@ public enum SSHCommand {
             "-o", "UserKnownHostsFile=\(input.knownHostsFile)",
             "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "StrictHostKeyChecking=yes",
-            "-o", "HostKeyAlias=\(input.hostKeyAlias)",
+            // No HostKeyAlias: OpenSSH puts it into the password prompt in
+            // place of the host. The file holds one line, under the host as
+            // OpenSSH looks it up (`knownHostsLine`), and any other name
+            // finds no key, so the check stays strict.
             "-o", "HostKeyAlgorithms=\(input.hostKeyAlgorithms.joined(separator: ","))",
             "-o", "UpdateHostKeys=no",
             "-o", "CheckHostIP=no",
@@ -244,6 +242,19 @@ public enum SSHCommand {
             env["LANG"] = language
         }
         return env
+    }
+
+    /// The one line of a connection's known_hosts: the key that the person
+    /// confirmed (kept in `KnownHostsStore` under its `HostKeyAlias`
+    /// digest), under the name that OpenSSH looks up for this host and
+    /// port. OpenSSH lowercases the host and writes `[host]:port` for a
+    /// port other than 22 (`put_host_port`). With `CanonicalizeHostname=no`
+    /// and `CheckHostIP=no` it looks up no other name.
+    public static func knownHostsLine(host: String, port: UInt16?, key: SSHPublicKey) throws(Refusal) -> String {
+        guard safeHost(host) else { throw .host }
+        let name = host.lowercased()
+        let entry = port.map { $0 == 22 ? name : "[\(name)]:\($0)" } ?? name
+        return KnownHostsStore.line(alias: entry, key: key)
     }
 
     /// The arguments of `ssh-keyscan` for one host, with only the key types

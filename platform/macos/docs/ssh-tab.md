@@ -205,11 +205,19 @@ are the safe behaviour of version 1, not its rules. They are marked
 - **Host keys:** Leyline keeps its own known_hosts in
   `~/Library/Application Support/<bundle id>/ssh/`, never the person's
   `~/.ssh/known_hosts`. Each key is stored under a digest of the workspace,
-  resource, access entry, host and port (`HostKeyAlias`), so the file holds no
-  names or addresses and the same address in two places never shares trust.
-  Before the first connection Leyline reads the server's key and shows its
-  fingerprint in a confirmation; OpenSSH then runs with
-  `StrictHostKeyChecking=yes` and only that key. **A changed key is a hard
+  resource, access entry, host and port (`HostKeyAlias` in LeylineKit), so
+  the file holds no names or addresses and the same address in two places
+  never shares trust. Before the first connection Leyline reads the server's
+  key and shows its fingerprint in a confirmation; OpenSSH then runs with
+  `StrictHostKeyChecking=yes` and only that key. Each connection gets its own
+  known_hosts with that one key under the host as OpenSSH looks it up
+  (`[host]:port` for a port other than 22). OpenSSH gets no `HostKeyAlias`,
+  because it would name the alias in the password prompt
+  (`user@leyline-…'s password:`). Any other name finds no key, so the check
+  is as strict as before. Checked on 2026-12-08 with OpenSSH 10.5p1 and a
+  throwaway sshd with synthetic keys, for ssh and sftp: the right key led to
+  `synthuser@127.0.0.1's password:`, and a wrong key, no key or the key under
+  another name were refused before any prompt. **A changed key is a hard
   stop with no override** in this version, and nothing is sent. If the
   workspace lists expected fingerprints, they are checked on **every**
   connection: a key that is not one of them is a hard stop, also when a

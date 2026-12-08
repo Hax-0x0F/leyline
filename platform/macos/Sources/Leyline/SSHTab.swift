@@ -299,11 +299,11 @@ final class SSHTabController: NSViewController {
             return
         }
         Alerts.task(owner: alertOwner) { [self] in
-            guard let (alias, key) = await checkHostKey() else { return }
+            guard let key = await checkHostKey() else { return }
             guard let workspace else { return }
             switch await LoginsHub.shared.logins(for: workspace) {
             case let .success(logins):
-                await chooseAndStart(logins: logins, alias: alias, key: key, logInAs: logInAs)
+                await chooseAndStart(logins: logins, key: key, logInAs: logInAs)
             case let .failure(error):
                 // Without the core's logins (no workspace id, or local
                 // state that cannot be read), only what needs no secret
@@ -317,7 +317,7 @@ final class SSHTabController: NSViewController {
                     return
                 }
                 lastChoice = choice
-                start(user: choice.user, launch: launch(choice.method), alias: alias, key: key)
+                start(user: choice.user, launch: launch(choice.method), key: key)
             }
         }
     }
@@ -341,7 +341,7 @@ final class SSHTabController: NSViewController {
 
     /// Follows the core's steps for this connection, then starts OpenSSH
     /// with the one attempt.
-    private func chooseAndStart(logins: Logins, alias: String, key: SSHPublicKey, logInAs: Bool) async {
+    private func chooseAndStart(logins: Logins, key: SSHPublicKey, logInAs: Bool) async {
         state = .choosingLogin
         let connection = LoginsHub.shared.newConnection()
         let socket = SSHLocal.agentSocket
@@ -366,7 +366,7 @@ final class SSHTabController: NSViewController {
         case let .typedInTerminal(user):
             await offMain { logins.disconnect(connection: connection) }
             lastChoice = SSHLoginChoice(user: user, method: .password)
-            start(user: user, launch: .typedInTerminal, alias: alias, key: key)
+            start(user: user, launch: .typedInTerminal, key: key)
         case let .ready(token, info):
             let pending = PendingAttempt(logins: logins, token: token, connection: connection, emergency: info.emergency)
             let launch: Launch
@@ -388,7 +388,7 @@ final class SSHTabController: NSViewController {
                 return
             }
             lastChoice = nil
-            start(user: info.user, launch: launch, alias: alias, key: key, attempt: pending)
+            start(user: info.user, launch: launch, key: key, attempt: pending)
         }
     }
 
@@ -456,9 +456,11 @@ final class SSHTabController: NSViewController {
     }
 
     /// Reads the host key and checks it against the confirmed one and the
-    /// workspace's expected keys; asks on first use. Returns the alias and
-    /// the confirmed key, or `nil` after a stop or a cancel.
-    private func checkHostKey() async -> (String, SSHPublicKey)? {
+    /// workspace's expected keys; asks on first use. Returns the confirmed
+    /// key, or `nil` after a stop or a cancel. The store keeps it under its
+    /// alias; the connection's own known_hosts names the host
+    /// (`SSHCommand.knownHostsLine`).
+    private func checkHostKey() async -> SSHPublicKey? {
         state = .checkingHostKey
         let alias = HostKeyAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
                                       host: target.host, port: target.port)
@@ -469,7 +471,7 @@ final class SSHTabController: NSViewController {
         switch HostKeyDecision.decide(confirmed: confirmed, offered: offered, expected: target.expectedHostKeys,
                                       addressChanged: addressChanged) {
         case let .known(key):
-            return (alias, key)
+            return key
         case let .firstUse(key, matches, addressChanged):
             guard await SSHHostKeyAlerts.confirmFirstUse(key: key, matchesExpected: matches, addressChanged: addressChanged,
                                                          resourceName: resourceName, target: targetText, window: view.window) else {
@@ -483,7 +485,7 @@ final class SSHTabController: NSViewController {
                 return nil
             }
             DebugBridge.log("ssh host key confirmed \(key.fingerprint)")
-            return (alias, key)
+            return key
         case let .notExpected(key, expected, confirmedBefore):
             let text = confirmedBefore
                 ? LSf("Leyline stopped: the host key that you confirmed earlier, %@, is not one that the workspace expects now (%@). The key you confirmed may belong to another device that answered at this address. Nothing was sent.",
@@ -518,13 +520,14 @@ final class SSHTabController: NSViewController {
         }
     }
 
-    private func start(user: String, launch: Launch, alias: String, key: SSHPublicKey, attempt: PendingAttempt? = nil) {
+    private func start(user: String, launch: Launch, key: SSHPublicKey, attempt: PendingAttempt? = nil) {
         // Whatever stops before OpenSSH runs: nothing was sent.
         let abandon = { attempt?.abandon() }
         let folder: URL
         do {
             folder = try SSHLocal.makeConnectionFolder()
-            try SSHLocal.writePrivate(KnownHostsStore.line(alias: alias, key: key) + "\n", to: folder.appendingPathComponent("known_hosts"))
+            try SSHLocal.writePrivate(SSHCommand.knownHostsLine(host: target.host, port: target.port, key: key) + "\n",
+                                      to: folder.appendingPathComponent("known_hosts"))
         } catch {
             abandon()
             state = .stopped(LS("Leyline could not prepare the connection."), hard: false)
@@ -560,7 +563,7 @@ final class SSHTabController: NSViewController {
             fingerprint = agentKey.fingerprint
         }
         let log = folder.appendingPathComponent("ssh.log")
-        let input = SSHCommandInput(host: target.host, port: target.port, user: user, method: method, hostKeyAlias: alias,
+        let input = SSHCommandInput(host: target.host, port: target.port, user: user, method: method,
                                     hostKeyAlgorithms: key.hostKeyAlgorithms,
                                     knownHostsFile: folder.appendingPathComponent("known_hosts").path,
                                     logFile: log.path, home: folder.path)

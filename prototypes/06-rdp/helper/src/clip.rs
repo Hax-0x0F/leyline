@@ -140,9 +140,20 @@ struct Clip {
     stream: u32,
     tag: u32,
     ignored: u32,
+    /// The server sent Monitor Ready on this channel.
+    ready: bool,
 }
 
 static CLIP: Mutex<Option<Clip>> = Mutex::new(None);
+
+/// The formats of the local clipboard that the app offered last. It
+/// outlives the channel, so the Monitor Ready of a reconnection announces
+/// them again; the redirection switch empties it.
+static OFFER: Mutex<Vec<Kind>> = Mutex::new(Vec::new());
+
+fn offer() -> std::sync::MutexGuard<'static, Vec<Kind>> {
+    OFFER.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn with<R>(f: impl FnOnce(&mut Clip) -> R) -> Option<R> {
     let mut g = CLIP.lock().unwrap_or_else(|e| e.into_inner());
@@ -207,6 +218,7 @@ pub fn connected(iface: *mut c_void, fd_sock: Option<RawFd>, on: bool) {
         stream: 0,
         tag: 0x434C_0000,
         ignored: 0,
+        ready: false,
     });
     emit(
         "channel",
@@ -276,11 +288,26 @@ unsafe extern "C" fn monitor_ready(c: *mut Ctx, _p: *const ffi::CliprdrHeaderOnl
     };
     // SAFETY: a live context; the capabilities live during the call.
     let rc = unsafe { (*c).ClientCapabilities.map_or(1, |f| f(c, &caps)) };
-    // The local clipboard starts empty for the server.
-    let rc2 = send_format_list(c, &[]);
+    // The client's first Format List follows Monitor Ready ([MS-RDPECLIP]
+    // 1.3.2, the initialisation sequence). It announces what the app
+    // offered so far: Windows starts rdpclip, which sends Monitor Ready,
+    // seconds after the session connects, and an empty list here replaced
+    // an earlier offer
+    // (docs/findings/rdp.md#a-clipboard-offer-before-monitor-ready-is-lost).
+    let on = with(|s| {
+        s.ready = true;
+        s.on
+    })
+    .unwrap_or(false);
+    let kinds = if on { offer().clone() } else { Vec::new() };
+    let rc2 = send_format_list(c, &kinds);
     emit(
         "clip_ready",
-        &[("caps_sent", jnum(rc)), ("format_list_sent", jnum(rc2))],
+        &[
+            ("caps_sent", jnum(rc)),
+            ("format_list_sent", jnum(rc2)),
+            ("formats", jnum(kinds.len())),
+        ],
     );
     0
 }
@@ -300,8 +327,13 @@ fn send_format_list(c: *mut Ctx, kinds: &[Kind]) -> u32 {
                 .map_or(std::ptr::null_mut(), |n| n.as_ptr().cast_mut()),
         })
         .collect();
+    // A Format List carries no response flags; FreeRDP warns about them.
     let list = ffi::CliprdrFormatList {
-        common: header(true, 0),
+        common: CliprdrHeader {
+            msg_type: 0,
+            msg_flags: 0,
+            data_len: 0,
+        },
         count: formats.len() as u32,
         formats: if formats.is_empty() {
             std::ptr::null_mut()
@@ -796,15 +828,28 @@ pub fn command(rest: &str) {
         "offer" => {
             let kinds: Vec<Kind> = parts.filter_map(Kind::parse).collect();
             // A new local clipboard: uploads of the old one end.
-            with(|s| {
+            let ready = with(|s| {
                 for (_, fd) in s.uploads.drain(..) {
                     close(fd);
                 }
-            });
-            let rc = send_format_list(c, &kinds);
+                s.ready
+            })
+            .unwrap_or(false);
+            offer().clone_from(&kinds);
+            // Before Monitor Ready, the server is not listening yet:
+            // Monitor Ready sends this list.
+            let rc = if ready {
+                send_format_list(c, &kinds)
+            } else {
+                0
+            };
             emit(
                 "clip_offered",
-                &[("formats", jnum(kinds.len())), ("rc", jnum(rc))],
+                &[
+                    ("formats", jnum(kinds.len())),
+                    ("rc", jnum(rc)),
+                    ("deferred", (if ready { "false" } else { "true" }).into()),
+                ],
             );
         }
         "data" | "nodata" => {
@@ -879,6 +924,7 @@ pub fn off() -> bool {
     let Some(c) = ctx() else {
         return false;
     };
+    offer().clear();
     let pending = with(|s| {
         s.on = false;
         s.remote.clear();
@@ -945,6 +991,71 @@ mod tests {
         assert!(files[0].dir);
         assert_eq!(files[1].name, "katalog\\źdźbło.txt");
         assert_eq!(files[2].size, big);
+    }
+
+    /// The format ids of each Format List the helper sent.
+    static SENT: Mutex<Vec<Vec<u32>>> = Mutex::new(Vec::new());
+
+    unsafe extern "C" fn record_list(_c: *mut Ctx, list: *const ffi::CliprdrFormatList) -> u32 {
+        // SAFETY: send_format_list passes `count` formats.
+        let ids = unsafe {
+            let list = &*list;
+            (0..list.count as usize)
+                .map(|i| (*list.formats.add(i)).id)
+                .collect()
+        };
+        SENT.lock().unwrap().push(ids);
+        0
+    }
+
+    unsafe extern "C" fn accept_caps(_c: *mut Ctx, _caps: *const ffi::CliprdrCapabilities) -> u32 {
+        0
+    }
+
+    fn fake_channel() -> Box<Ctx> {
+        // SAFETY: every field of the context is a pointer, an optional
+        // function or a number, for which zero is valid.
+        let mut c: Box<Ctx> = Box::new(unsafe { std::mem::zeroed() });
+        c.ClientCapabilities = Some(accept_caps);
+        c.ClientFormatList = Some(record_list);
+        c
+    }
+
+    // The only test that uses the channel's global state.
+    #[test]
+    fn an_offer_before_monitor_ready_is_announced_by_it() {
+        let mut c = fake_channel();
+        let p: *mut Ctx = &mut *c;
+        connected(p.cast(), None, true);
+        // Windows starts rdpclip, which sends Monitor Ready, seconds after
+        // the session connects; the app may offer before that.
+        command("offer text html");
+        assert!(
+            SENT.lock().unwrap().is_empty(),
+            "no Format List before Monitor Ready"
+        );
+        // SAFETY: the fake context lives until the end of the test.
+        unsafe { monitor_ready(p, std::ptr::null()) };
+        assert_eq!(*SENT.lock().unwrap(), vec![vec![CF_UNICODETEXT, ID_HTML]]);
+        // After Monitor Ready an offer goes out at once.
+        command("offer dib");
+        assert_eq!(SENT.lock().unwrap().last(), Some(&vec![CF_DIB]));
+        // A reconnection opens the channel again: its Monitor Ready
+        // announces the local clipboard as it is.
+        disconnected();
+        connected(p.cast(), None, true);
+        // SAFETY: as above.
+        unsafe { monitor_ready(p, std::ptr::null()) };
+        assert_eq!(SENT.lock().unwrap().last(), Some(&vec![CF_DIB]));
+        // After the redirection switch the server gets an empty list, and
+        // so does a later Monitor Ready.
+        assert!(off());
+        disconnected();
+        connected(p.cast(), None, false);
+        // SAFETY: as above.
+        unsafe { monitor_ready(p, std::ptr::null()) };
+        assert_eq!(SENT.lock().unwrap().last(), Some(&vec![]));
+        disconnected();
     }
 
     #[test]

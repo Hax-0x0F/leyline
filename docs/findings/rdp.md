@@ -249,3 +249,25 @@ enabled.
   `libfreerdp/common/settings.c` lines 1094 to 1120, FreeRDP 3.34.1, read
   on 2026-12-08; test P5 (flags 0x0f with both settings on).
 - Confidence: confirmed (2026-12-08).
+
+## A clipboard offer before Monitor Ready is lost
+
+The client's first Format List follows the server's Monitor Ready
+([MS-RDPECLIP] 1.3.2, the initialisation sequence). Windows sends Monitor
+Ready from rdpclip, which starts with the user's shell, seconds after
+FreeRDP reports the session connected. FreeRDP's `ClientFormatList` sends at any time: it checks no
+channel state. The helper used to send an empty Format List on Monitor
+Ready, so an offer that the app made right after connecting was replaced
+by an empty clipboard. In the live run of 2026-12-08, V3 to V5 offered
+right after `connected` and the server's clipboard then held only
+`Terminal Services Private Data`. The helper now keeps the last offer and
+sends it on Monitor Ready, also after a reconnection.
+
+- Evidence: `channels/cliprdr/client/cliprdr_main.c` lines 716 to 760
+  (`cliprdr_client_format_list`), FreeRDP 3.34.1, read on 2026-12-08;
+  `live_all.py` before this fix (the clipboard step did not wait for
+  `clip_ready`, the switch and crash steps did); the second live run
+  against Windows Server 2025 on 2026-12-08; helper test
+  `an_offer_before_monitor_ready_is_announced_by_it`.
+- Confidence: likely. The run kept no event lines, so the order of the
+  offer and Monitor Ready was not seen; the next run records them.

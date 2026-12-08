@@ -72,6 +72,11 @@ terms:
   - {id: conflict, en: Conflict, pl: Konflikt, status: in-use}
   - {id: conflict-copy, en: Conflict copy, pl: Kopia konfliktu, status: decided}
   - {id: draft, en: Draft, pl: Szkic, status: decided}
+  - {id: commit, en: Commit, status: undecided, candidates: [Zatwierdź zmiany, Commit]}
+  - {id: pull, en: Pull, status: undecided, candidates: [Pobierz zmiany, Pull]}
+  - {id: push, en: Push, status: undecided, candidates: [Wyślij zmiany, Push]}
+  - {id: remote, en: Remote, status: undecided, candidates: [Repozytorium zdalne, Remote]}
+  - {id: merge-conflict, en: Merge conflict, status: undecided, candidates: [Konflikt scalania, Konflikt git]}
   - {id: note-link, en: Note link, pl: Odnośnik, status: decided}
   - {id: out-of-date-path, en: Out-of-date path, pl: Nieaktualna ścieżka, status: decided}
   - {id: broken-link, en: Broken link, pl: Zerwany odnośnik, status: decided}

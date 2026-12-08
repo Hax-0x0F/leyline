@@ -113,14 +113,14 @@ Part of [Glossary](../glossary.md).
 
 - **PL:** Konflikt (in use)
 - **Is:** a save that Leyline refuses because the file on disk is no longer the one that the change was based on: it changed, was removed, or a file appeared at the path. Nothing is overwritten, and the person's text is kept.
-- **Is not:** a git merge conflict, which git reports and Leyline helps to resolve.
+- **Is not:** a [merge conflict](#merge-conflict), which git reports and Leyline helps to resolve.
 - **ADR:** [0003](../adr/0003-workspace-data.md), [0015](../adr/0015-single-file-workspace.md#conflicts)
 
 ### Conflict copy
 
 - **PL:** Kopia konfliktu (decided)
 - **Is:** a file that a sync tool makes when two computers changed the same file, recognised by a known name pattern. Leyline reports it as a conflict copy of the note, with a warning at the note, and does not show it as a separate note. It deletes and merges nothing: the person compares and decides.
-- **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a git merge conflict.
+- **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a [merge conflict](#merge-conflict).
 - **ADR:** [0003](../adr/0003-workspace-data.md#decided-on-2026-12-02)
 
 ### Draft
@@ -129,6 +129,41 @@ Part of [Glossary](../glossary.md).
 - **Is:** unsaved text of a note, kept at short intervals on this computer only, outside the workspace, so that it can be recovered after a crash or quit. It is never written to the workspace without the person's Save.
 - **Is not:** a private note, a saved file or a [task draft](outside-leyline.md#task-draft).
 - **ADR:** [0018](../adr/0018-notes.md#decided-on-2026-12-02)
+
+### Commit
+
+- **PL:** undecided (candidates: Zatwierdź zmiany, Commit)
+- **Is:** a git commit of chosen files in a git workspace, made by a person's click with their own name and email from local state. It stays on this computer until a push. Proposed, not built.
+- **Is not:** a [change set](claude.md#change-set), a save, or anything Claude or a delegation can do.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
+
+### Pull
+
+- **PL:** undecided (candidates: Pobierz zmiany, Pull)
+- **Is:** fetching a git workspace's remote and merging its changes, by a fast-forward when possible and otherwise by a merge. Proposed, not built.
+- **Is not:** a rebase, or anything that discards local commits or unsaved text.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
+
+### Push
+
+- **PL:** undecided (candidates: Wyślij zmiany, Push)
+- **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave. Proposed, not built.
+- **Is not:** a force push, [publishing](outside-leyline.md#publishing) to a task tracker, or anything a plan, a delegation or Claude can do.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
+
+### Remote
+
+- **PL:** undecided (candidates: Repozytorium zdalne, Remote)
+- **Is:** the git repository that a git workspace pulls from and pushes to: the upstream of its current branch. Everyone who can read it may get what is pushed.
+- **Is not:** a [resource](data.md#resource), or something Leyline can list the readers of.
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
+
+### Merge conflict
+
+- **PL:** undecided (candidates: Konflikt scalania, Konflikt git)
+- **Is:** a file that git could not merge during a pull, with conflict markers. The person resolves it with the base, this computer's and the remote's versions side by side.
+- **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a [conflict copy](#conflict-copy).
+- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
 ### Note link
 

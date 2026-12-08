@@ -134,6 +134,7 @@ enum Live {
         // Link settings (fourth-slice.md, "Link profiles").
         if let l = argValue("--link") { args += ["--link", l] }
         if let d = argValue("--color-depth") { args += ["--color-depth", d] }
+        if let z = argValue("--size") { args += ["--size", z] }
         // The live checks: see second-slice.md and README.md.
         let checks = Set((argValue("--check") ?? "").split(separator: ",").map(String.init))
         var spawn = Helper.Spawn(executable: helperPath, arguments: args, configDir: dir,
@@ -245,7 +246,7 @@ enum Live {
         say("""
         Commands: offer (send the local clipboard), paste text|html|dib|files, cancel, \
         off (redirection switch), resize W H [SCALE], keys-pl, person-vs-agent, stats, \
-        drop (cut the link), crash, end (end the session), quit.
+        bytes, drop (cut the link), crash, end (end the session), quit.
         """)
         Thread.detachNewThread {
             while let line = readCommand() {
@@ -285,6 +286,14 @@ enum Live {
                     let (e, killed) = s.end()
                     app("end", ["exit": e?.code.map { Int($0) } as Any, "killed": killed,
                                 "ms": Int((now() - t0) * 1000)])
+                case "bytes":
+                    // The kernel's counters of the session's sockets, for
+                    // the link profiles (fourth-slice.md).
+                    let b = rc.bytes()
+                    app("bytes", ["tx": b.tx, "rx": b.rx])
+                case "gateway-wrong-password":
+                    rc.replaceGatewayPassword(with: Array("wrong-\(UInt32.random(in: 0...UInt32.max))".utf8))
+                    app("wrong_password_held", ["peer": "gateway"])
                 case "wrong-password":
                     // For the refused-login check: the next reconnection
                     // uses a password that the server refuses (one 4625).

@@ -187,3 +187,65 @@ account.
   macOS 27.2.1 (26B131); `system_profiler SPDisplaysDataType` lists no
   display.
 - Confidence: confirmed (2026-12-08).
+
+## RD Gateway's connections use the TCPConnect callback
+
+FreeRDP 3.34.1 opens every RD Gateway connection (HTTP, WebSocket and RPC
+over HTTP) through `utils_tls_connect` with a transport layer, which ends in
+`freerdp_tcp_connect` and so in `transport->io.TCPConnect`. A helper
+without network can therefore get the gateway's sockets from its parent,
+as it gets the server's. A WebSocket connection takes one socket, the
+HTTP transport two, RPC over HTTP two, and RPC's OUT channel recycling a
+third during the session. The gateway's certificate reaches
+`VerifyX509Certificate` with `VERIFY_CERT_FLAG_GATEWAY`.
+
+- Evidence: `libfreerdp/core/utils.c` line 760, `tcp.c` lines 1113 and
+  1568, `gateway/rdg.c` line 1392, `gateway/rpc.c` lines 714 and 812,
+  `crypto/tls.c` lines 1852 to 1869, FreeRDP 3.34.1, read on 2026-12-08;
+  tests W3 to W5 against a synthetic gateway with Homebrew's 3.34.0
+  ([fourth-slice.md](../../prototypes/06-rdp/fourth-slice.md#rd-gateway)).
+- Confidence: confirmed for WebSocket and HTTP (2026-12-08); RPC from the
+  source only, until the lab's gateway is used.
+
+## FreeRDP changes RD Gateway's transport by itself
+
+With `GatewayHttpUseWebsockets`, a gateway that answers 200 instead of 101
+makes FreeRDP continue with the older HTTP transport and open a second
+connection with the password. A 101 without a valid `Sec-WebSocket-Accept`
+makes it close the socket and repeat the whole exchange on a new one. An
+HTTP transport that the gateway refuses (404, 403, 410, or no answer) falls
+back to RPC over HTTP when `GatewayRpcTransport` is on. Each is a new login
+at the gateway. A limit on sockets per attempt, in the helper's
+`TCPConnect`, stops the first two; leaving RPC off stops the third.
+
+- Evidence: `gateway/rdg.c` lines 1439 to 1454 and 1548 to 1574,
+  `transport.c` lines 576 to 625, FreeRDP 3.34.1, read on 2026-12-08; test
+  W8 with the synthetic gateway answering 200.
+- Confidence: confirmed (2026-12-08).
+
+## WinPR's Negotiate sends bare NTLM without Kerberos
+
+Built without Kerberos, as both Homebrew's FreeRDP and the app's are,
+WinPR's Negotiate package sends a bare NTLM message under the HTTP
+`Negotiate` scheme, not SPNEGO, and expects bare NTLM back. A gateway that
+answered with SPNEGO made the client fail with "NTLM_MESSAGE_HEADER Invalid
+signature". Windows' answer to it was not seen yet.
+
+- Evidence: FreeRDP's log with the synthetic gateway, 2026-12-08,
+  FreeRDP 3.34.0 (Homebrew); `winpr/libwinpr/sspi/Negotiate/negotiate.c`
+  lines 876 to 881 in 3.34.1.
+- Confidence: confirmed against the synthetic gateway (2026-12-08).
+
+## The cursor's performance flags never reach the server
+
+`PERF_DISABLE_CURSOR_SHADOW` and `PERF_DISABLE_CURSORSETTINGS` cannot be
+sent by FreeRDP 3.34: when it writes the Client Info PDU, it rebuilds
+`PerformanceFlags` from six settings, and `DisableCursorShadow` and
+`DisableCursorBlinking` are not among them. "Every performance flag off" is
+therefore four flags off and font smoothing and desktop composition not
+enabled.
+
+- Evidence: `libfreerdp/core/info.c` lines 616 and 617,
+  `libfreerdp/common/settings.c` lines 1094 to 1120, FreeRDP 3.34.1, read
+  on 2026-12-08; test P5 (flags 0x0f with both settings on).
+- Confidence: confirmed (2026-12-08).

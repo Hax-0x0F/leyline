@@ -28,6 +28,7 @@ import json
 import os
 import random
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -451,9 +452,15 @@ def rdp_logons(events):
 class Probe:
     """One RdpProbe --live --machine process: one session."""
 
-    def __init__(self, cfg, password, name, extra=(), store="memory"):
+    def __init__(self, cfg, password, name, extra=(), store="memory", gateway=None, passwords=None):
+        """gateway: None, or a dict with transport and optionally
+        fingerprint (another one, for the mismatch check). passwords: the
+        lines to write first; by default the session's password, then the
+        gateway's own when the run has one."""
         self.name = name
         self.lines = []
+        # Wall-clock times of the helper's frames, for the link profiles.
+        self.frames = []
         self.lock = threading.Lock()
         self.downloads = os.path.join(cfg.work, f"downloads-{name}")
         os.makedirs(self.downloads, exist_ok=True)
@@ -479,12 +486,29 @@ class Probe:
             store,
             *extra,
         ]
+        if gateway:
+            argv += [
+                "--gateway",
+                cfg.gateway,
+                "--gateway-port",
+                str(cfg.gateway_port),
+                "--gateway-transport",
+                gateway["transport"],
+            ]
+            fp = gateway.get("fingerprint", cfg.gateway_fingerprint)
+            argv += ["--gateway-fingerprint", fp] if fp else []
+            argv += ["--gateway-user", cfg.gateway_user] if cfg.gateway_user else []
         # Lives as long as the process; finish() closes it.
         self.stderr = open(os.path.join(cfg.work, f"probe-{name}.log"), "wb")  # noqa: SIM115
         self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
         # The password from the bytearray itself, so Python makes no copy.
-        self.p.stdin.write(memoryview(password))
-        self.p.stdin.write(b"\n")
+        if passwords is None:
+            passwords = [password]
+            if gateway and cfg.gateway_user:
+                passwords.append(cfg.gateway_password)
+        for pw in passwords:
+            self.p.stdin.write(memoryview(pw))
+            self.p.stdin.write(b"\n")
         self.p.stdin.flush()
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -500,6 +524,8 @@ class Probe:
                 continue
             with self.lock:
                 self.lines.append((time.monotonic(), kind, obj))
+                if kind == "EVENT" and obj.get("event") == "frame":
+                    self.frames.append(time.time())
 
     def send(self, cmd):
         try:
@@ -544,6 +570,38 @@ class Probe:
         with self.lock:
             v = [o["fps"] for t, k, o in self.lines if k == "APP" and o.get("what") == "fps" and t >= t0]
         return v
+
+    def frames_after(self, t):
+        with self.lock:
+            return [f for f in self.frames if f > t]
+
+    def next_frame(self, t, timeout):
+        """The first frame after wall-clock time t, or None."""
+        end = time.time() + timeout
+        while time.time() < end:
+            f = self.frames_after(t)
+            if f:
+                return f[0]
+            time.sleep(0.01)
+        return None
+
+    def settled(self, after, quiet=2.0, timeout=60):
+        """The last frame of the burst that follows `after`, once no frame
+        came for `quiet` seconds; None if it never settled."""
+        end = time.time() + timeout
+        while time.time() < end:
+            f = self.frames_after(after)
+            last = f[-1] if f else None
+            if last and time.time() - last >= quiet:
+                return last
+            time.sleep(0.1)
+        return None
+
+    def bytes(self):
+        n = len(self.app("bytes"))
+        self.send("bytes")
+        b = self.wait_app("bytes", 10, after=n) or {}
+        return b.get("tx", 0) + b.get("rx", 0)
 
     def finish(self, timeout=30):
         """Ends the session from the app if it still runs; returns the app's
@@ -615,18 +673,562 @@ def compare(a, b):
     return same, len(a), sorted(set(a) ^ set(b))[:5]
 
 
+# ---- RD Gateway and the link profiles (fourth-slice.md) ------------------------
+
+# The gateway's own logs since a time: the logons of its account in the
+# Security log, and every event of RD Gateway's operational log, by id.
+# Messages stay in the ssh log: they name the client's address.
+GW_EVENTS = r"""
+$since = [DateTime]::Parse((U '@SINCE@'), $null, 'RoundtripKind')
+$user = U '@USER@'
+$r = @{}
+$f = @{ LogName = 'Security'; Id = 4624, 4625; StartTime = $since }
+$r.security = @(Get-WinEvent -FilterHashtable $f `
+  -ErrorAction SilentlyContinue | ForEach-Object {
+    $x = [xml]$_.ToXml(); $d = @{}
+    foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+    if ($d.TargetUserName -eq $user) {
+      @{ id = $_.Id; type = [int]$d.LogonType; package = "$($d.AuthenticationPackageName)" }
+    }
+  })
+$r.gateway = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TerminalServices-Gateway/Operational';
+  StartTime = $since } -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+"""
+
+# A window to measure in, 1280 x 720 at 0,0: a target that changes colour
+# when clicked (and records where), a line that echoes typed keys, a line
+# whose text changes on marker text-N (with the server's time), and a page
+# that scrolls while marker 'scroll' exists. Marker 'stop' ends it.
+SESSION_MEASURE = r"""
+$f = New-Object System.Windows.Forms.Form
+$f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true; $f.KeyPreview = $true
+$f.Location = New-Object System.Drawing.Point 0, 0
+$f.Size = New-Object System.Drawing.Size 1280, 720
+$f.BackColor = [System.Drawing.Color]::White
+function L($x, $y, $w, $h, $size) {
+  $l = New-Object System.Windows.Forms.Label
+  $l.Location = New-Object System.Drawing.Point $x, $y; $l.Size = New-Object System.Drawing.Size $w, $h
+  $l.Font = New-Object System.Drawing.Font 'Segoe UI', $size; $f.Controls.Add($l); $l
+}
+$target = New-Object System.Windows.Forms.Panel
+$target.Location = New-Object System.Drawing.Point 40, 40; $target.Size = New-Object System.Drawing.Size 240, 240
+$target.BackColor = [System.Drawing.Color]::SteelBlue; $f.Controls.Add($target)
+$echo = L 320 40 920 70 28
+$change = L 320 130 920 70 28; $change.Text = 'Text 0'
+$page = L 40 320 1200 380 14
+$lines = 1..4000 | ForEach-Object { "Line $_ of a long page to scroll through, with a few words to read." }
+$page.Text = ($lines[0..14] -join "`r`n")
+$script:clicks = New-Object System.Collections.ArrayList
+$script:typed = ''
+$script:changes = @{}
+$script:offset = 0
+$script:scrolling = $false
+$target.Add_MouseDown({ param($s, $e)
+  $p = $target.PointToScreen($e.Location); [void]$script:clicks.Add(@($p.X, $p.Y))
+  if ($target.BackColor.Name -eq 'SteelBlue') { $target.BackColor = [System.Drawing.Color]::DarkOrange }
+  else { $target.BackColor = [System.Drawing.Color]::SteelBlue }
+})
+$f.Add_KeyPress({ param($s, $e)
+  $script:typed += $e.KeyChar
+  $echo.Text = $script:typed.Substring([Math]::Max(0, $script:typed.Length - 40)); $e.Handled = $true
+})
+$fast = New-Object System.Windows.Forms.Timer
+$fast.Interval = 16
+$fast.Add_Tick({ if ($script:scrolling) {
+  $script:offset = ($script:offset + 1) % 3900
+  $page.Text = ($lines[$script:offset..($script:offset + 14)] -join "`r`n") } })
+$slow = New-Object System.Windows.Forms.Timer
+$slow.Interval = 100
+$slow.Add_Tick({
+  if (Marker 'stop') { $slow.Stop(); $fast.Stop(); $f.Close(); return }
+  $script:scrolling = Marker 'scroll'
+  foreach ($n in 1..20) {
+    if (-not $script:changes.ContainsKey("$n") -and (Marker "text-$n")) {
+      $change.Text = "Changed text number $n, which you can read now"; $change.Refresh()
+      $script:changes["$n"] = (Get-Date).ToUniversalTime().ToString('o')
+    }
+  }
+})
+$f.Add_Shown({
+  $f.Activate(); [IO.File]::WriteAllText((Join-Path $Dir 'measure-ready'), 'x'); $fast.Start(); $slow.Start()
+})
+[System.Windows.Forms.Application]::Run($f)
+$r.clicks = @($script:clicks)
+$r.typed = $script:typed
+$r.changes = $script:changes
+"""
+
+CLEAR_MARKERS = (
+    "$d = Join-Path $env:LOCALAPPDATA 'LeylineP6'; "
+    "Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $d 'measure-ready'), (Join-Path $d 'scroll'), "
+    "(Join-Path $d 'stop'); Get-ChildItem -ErrorAction SilentlyContinue (Join-Path $d 'text-*') | Remove-Item -Force"
+)
+
+# Round trip to the gateway (ms) that each profile gives, as TCP connect
+# times: the lab's link, then the profile's round trip, its jitter and some
+# queueing. An outage gives none.
+BANDS = {"none": (0, 60), "poor": (100, 330), "bad": (330, 700), "minimum": (700, 1600)}
+
+# The pass criteria of 2026-12-08 (docs/prototypes/6-to-11.md): key to echo
+# median and 95th percentile (ms), and frames per second while scrolling.
+CRITERIA = {"none": (50, 100, 30), "poor": (250, 500, 15), "bad": (700, 1500, 5), "minimum": (1500, 3000, 1)}
+
+KEYS = [(0x1E, "a"), (0x30, "b"), (0x2E, "c"), (0x20, "d"), (0x12, "e"), (0x21, "f"), (0x22, "g"), (0x23, "h")]
+
+
+def local_address(host, port):
+    """The Mac's address towards the gateway (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.connect((host, port))
+            return u.getsockname()[0]
+    except OSError:
+        return ""
+
+
+def rtt(host, port, timeout=3.0):
+    """The median of three TCP connect times to host:port in ms, or None."""
+    out = []
+    for _ in range(3):
+        t = time.monotonic()
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                out.append((time.monotonic() - t) * 1000)
+        except OSError:
+            pass
+    return sorted(out)[len(out) // 2] if out else None
+
+
+def band(ms):
+    if ms is None:
+        return "outage"
+    for name, (lo, hi) in BANDS.items():
+        if lo <= ms < hi:
+            return name
+    return "between"
+
+
+def pct(values, q):
+    v = sorted(values)
+    return v[min(len(v) - 1, int(q * len(v)))] if v else None
+
+
+def session_ids(quser):
+    """The session ids in quser's output (its first number on each line)."""
+    ids = []
+    for line in quser.splitlines()[1:]:
+        nums = [c for c in line.split() if c.isdigit()]
+        if nums:
+            ids.append(nums[0])
+    return sorted(ids)
+
+
+def parse_time(iso):
+    """PowerShell's round-trip time, with seven digits of fraction."""
+    head, _, frac = iso.rstrip("Z").partition(".")
+    frac = (frac.split("+")[0].split("-")[0] + "000000")[:6]
+    return datetime.datetime.fromisoformat(f"{head}.{frac}+00:00").timestamp()
+
+
+class GatewayChecks:
+    """Run's steps for RD Gateway and the link profiles."""
+
+    def gw_since(self):
+        g = self.gwin
+        return g.now() if g else None
+
+    def gw_counts(self, since):
+        """The gateway account's logons and RD Gateway's events since."""
+        if not self.gwin or not since:
+            return None
+        user = (self.cfg.gateway_user or self.cfg.user).split("\\")[-1].split("@")[0]
+        try:
+            r = self.gwin.ps_json(GW_EVENTS.replace("@SINCE@", b64(since)).replace("@USER@", b64(user))) or {}
+        except RuntimeError as e:
+            return {"error": str(e)[-200:]}
+        sec = r.get("security") or []
+        ids = {}
+        for i in r.get("gateway") or []:
+            ids[str(i)] = ids.get(str(i), 0) + 1
+        return {
+            "4624": sum(1 for e in sec if e.get("id") == 4624),
+            "4625": sum(1 for e in sec if e.get("id") == 4625),
+            "gateway_events": dict(sorted(ids.items())),
+        }
+
+    def gateway(self):
+        cfg = self.cfg
+        if not cfg.gateway:
+            self.res.add("G0", "gateway", "RD Gateway", None, "not checked: no --gateway")
+            return
+        expect = {"websocket": 1, "http": 2, "rpc": 3}
+        for transport in [t for t in cfg.transports.split(",") if t]:
+            t, g = self.server_time(), self.gw_since()
+            p = self.probe(f"gw-{transport}", gateway={"transport": transport})
+            try:
+                ok = p.connected(90)
+                first = p.wait_app("first_frame", 30) or {}
+                time.sleep(5)
+                sockets = (p.ev("connected") or [{}])[0].get("sockets_from_app")
+            finally:
+                ended = p.finish()
+            time.sleep(3)
+            gw, srv = self.gw_counts(g), self.logons_since(t)
+            self.res.add(
+                f"G1-{transport}",
+                "gateway",
+                f"A session through RD Gateway over {transport}: logins at the gateway and at the server, no refusal",
+                ok
+                and (gw is None or (gw.get("4625") == 0 and gw.get("4624", 0) >= 1))
+                and (srv is None or (srv.get("4625") == 0 and srv.get("4624", 0) >= 1)),
+                f"connected: {ok}; first frame after {first.get('ms', '-')} ms; sockets the app opened on request: "
+                f"{sockets}; outcome {ended.get('outcome')}; gateway logons of its account: {gw} (FreeRDP's source "
+                f"suggests {expect.get(transport)} NTLM logons); server logons: {srv}",
+            )
+            if self.win:
+                self.win.logoff_rdp()
+        transport = next((t for t in cfg.transports.split(",") if t), "http")
+        self.gateway_refusals(transport)
+        self.gateway_reconnect(transport)
+
+    def gateway_refusals(self, transport):
+        cfg = self.cfg
+        # A gateway that does not match its confirmed identity.
+        t, g = self.server_time(), self.gw_since()
+        p = self.probe("gw-identity", gateway={"transport": transport, "fingerprint": "00" * 32})
+        ended = p.finish(60)
+        time.sleep(3)
+        gw, srv = self.gw_counts(g), self.logons_since(t)
+        self.res.add(
+            "G2",
+            "gateway",
+            "A gateway that does not match its confirmed identity gets no password and no login",
+            ended.get("outcome") == "gateway_identity_mismatch"
+            and (gw is None or gw.get("4624", 0) + gw.get("4625", 0) == 0)
+            and (srv is None or srv.get("4624", 0) + srv.get("4625", 0) == 0),
+            f"outcome {ended.get('outcome')}; password bytes unread: {ended.get('password_unread')} of "
+            f"{ended.get('password_length')}; gateway: {gw}; server: {srv}",
+        )
+        # A wrong password at the gateway: one refusal, no retry.
+        t, g = self.server_time(), self.gw_since()
+        wrong = bytearray(b"wrong-" + os.urandom(6).hex().encode())
+        lines = [self.password, wrong] if cfg.gateway_user else [wrong]
+        p = self.probe("gw-wrong-password", gateway={"transport": transport}, passwords=lines)
+        ended = p.finish(60)
+        time.sleep(10)
+        gw, srv = self.gw_counts(g), self.logons_since(t)
+        self.res.add(
+            "G3",
+            "gateway",
+            "A wrong gateway password: one refused login at the gateway, no retry, the server never reached",
+            ended.get("outcome") == "gateway_logon_failed"
+            and (gw is None or gw.get("4625") == 1)
+            and (srv is None or srv.get("4624", 0) + srv.get("4625", 0) == 0),
+            f"outcome {ended.get('outcome')}; gateway after 10 s more: {gw}; server: {srv}; the session's password "
+            f"bytes unread: {ended.get('password_unread')} of {ended.get('password_length')}",
+        )
+
+    def gateway_reconnect(self, transport):
+        t, g = self.server_time(), self.gw_since()
+        p = self.probe("gw-reconnect", gateway={"transport": transport})
+        try:
+            if not p.connected(90):
+                raise RuntimeError("no session through the gateway")
+            p.wait_ev("arc_cookie", 30)
+            time.sleep(2)
+            p.send("drop")
+            back = p.wait_ev("reconnected", 120)
+            time.sleep(5)
+            gw, srv = self.gw_counts(g), self.logons_since(t)
+            self.res.add(
+                "G4",
+                "gateway",
+                "After a dropped link the session comes back through the gateway, with no refused login",
+                bool(back) and (gw is None or gw.get("4625") == 0) and (srv is None or srv.get("4625") == 0),
+                f"attempts: {[e.get('freerdp_error_name') or e.get('ok') for e in p.ev('reconnect_result')]}; "
+                f"passwords asked for: {[e.get('peer') for e in p.ev('password_needed')]}; "
+                f"gateway: {gw}; server: {srv}",
+            )
+            t2, g2 = self.server_time(), self.gw_since()
+            n = len(p.ev("reconnect_attempt"))
+            p.send("gateway-wrong-password" if self.cfg.gateway_user else "wrong-password")
+            p.wait_app("wrong_password_held", 5)
+            p.send("drop")
+            ended = p.wait_app("ended", 120) or {}
+            time.sleep(10)
+            gw, srv = self.gw_counts(g2), self.logons_since(t2)
+            self.res.add(
+                "G5",
+                "gateway",
+                "A refused gateway login on reconnection stops at once: one refusal, no second attempt, "
+                "the person is asked",
+                ended.get("outcome") == "gateway_logon_failed"
+                and ended.get("needs_person") is True
+                and len(p.ev("reconnect_attempt")) - n == 1
+                and (gw is None or gw.get("4625") == 1),
+                f"outcome {ended.get('outcome')}; attempts: {len(p.ev('reconnect_attempt')) - n}; gateway since: {gw}; "
+                f"server since: {srv}",
+            )
+        finally:
+            p.finish()
+        if self.win:
+            self.win.logoff_rdp()
+
+    # -- the link profiles
+    def wait_profile(self, name):
+        """Until the link to the gateway shows `name`. In wait mode, asks the
+        person first; in schedule mode, follows netem.sh schedule."""
+        cfg = self.cfg
+        if cfg.profiles == "wait":
+            cmd = "outage" if name == "outage" else f"apply {name}"
+            addr = local_address(cfg.gateway, cfg.gateway_port)
+            print(f"\nOn the KVM host: sudo ./netem.sh {cmd} --client {addr}", flush=True)
+            print("Press Enter here once it is applied (for outage: right after you start it).", flush=True)
+            with open("/dev/tty", encoding="utf-8") as tty:
+                tty.readline()
+            if name == "outage":
+                return True
+        end = time.monotonic() + 3600
+        while time.monotonic() < end:
+            seen = band(rtt(cfg.gateway, cfg.gateway_port))
+            if seen == name:
+                return True
+            time.sleep(5)
+        return False
+
+    def settings_args(self, which):
+        common = ["--size", "1280x720"]
+        if which == "minimum":
+            return [*common, "--link", "minimum", "--color-depth", "16", "--gfx", self.cfg.minimum_gfx]
+        return [*common, "--gfx", "auto"]
+
+    def clock_offset(self):
+        """The server's clock minus the Mac's, in seconds, over SSH."""
+        t0 = time.time()
+        server = parse_time(self.win.now())
+        t1 = time.time()
+        return server - (t0 + t1) / 2
+
+    def measure(self, profile, which, hold=0):
+        """One session on this profile with these settings; returns the row's
+        verdict and its details. `hold`: seconds to keep it and keep typing."""
+        transport = next((t for t in self.cfg.transports.split(",") if t), "http")
+        slow = profile in ("bad", "minimum")
+        before_rtt = rtt(self.cfg.gateway, self.cfg.gateway_port)
+        t = self.server_time()
+        start = time.time()
+        p = self.probe(f"link-{profile}-{which}", self.settings_args(which), gateway={"transport": transport})
+        d = {"rtt_ms": round(before_rtt) if before_rtt else None}
+        try:
+            if not p.connected(180):
+                d["error"] = "no session"
+                return False, d
+            first = p.next_frame(start, 120)
+            usable = p.settled(start, 2.0, 180)
+            d["usable_s"] = round(usable - start, 1) if usable else None
+            d["first_frame_s"] = round(first - start, 1) if first else None
+            if not self.win:
+                d["note"] = "no in-session load without --ssh"
+                return None, d
+            self.win.ps(CLEAR_MARKERS)
+            self.win.start_task("measure", SESSION_MEASURE)
+            self.win.wait_marker("measure-ready", 180)
+            p.settled(time.time(), 2.0, 120)
+            b0 = p.bytes()
+            time.sleep(60)
+            d["idle_bytes_per_min"] = p.bytes() - b0
+            # Clicks: the target changes colour, so a frame follows each.
+            aims = [(100, 100), (220, 220), (160, 120), (120, 240), (240, 80)]
+            clicks = []
+            for x, y in aims:
+                t0 = time.time()
+                p.send(f"helper click {x} {y}")
+                f = p.next_frame(t0, 15)
+                clicks.append(round((f - t0) * 1000) if f else None)
+                p.settled(time.time(), 0.5, 10)
+                time.sleep(3 if slow else 1)
+            d["click_ms"] = clicks
+            # Keys: each echoes in the line.
+            echo = []
+            typed = ""
+            for i in range(10 if slow else 20):
+                code, ch = KEYS[i % len(KEYS)]
+                t0 = time.time()
+                p.send(f"helper scan 0x{code:02X} down")
+                p.send(f"helper scan 0x{code:02X} up")
+                typed += ch
+                f = p.next_frame(t0, 15)
+                echo.append(round((f - t0) * 1000) if f else 99999)
+                p.settled(time.time(), 0.5, 10)
+                time.sleep(2 if slow else 0.5)
+            d["key_median_ms"], d["key_p95_ms"] = pct(echo, 0.5), pct(echo, 0.95)
+            # Changed text: from the server's change to the last frame of it.
+            offset = self.clock_offset()
+            reads = []
+            for n in range(1, 4):
+                t0 = time.time()
+                self.win.marker(f"text-{n}")
+                last = p.settled(t0, 1.5, 30)
+                reads.append((n, last))
+                time.sleep(2)
+            # Scrolling for a minute.
+            b0 = p.bytes()
+            t0 = time.monotonic()
+            self.win.marker("scroll")
+            time.sleep(60)
+            self.win.marker("scroll", present=False)
+            d["scroll_bytes_per_min"] = p.bytes() - b0
+            fps = p.fps_since(t0)
+            d["scroll_fps_median"] = pct(fps, 0.5)
+            if hold:
+                end = time.time() + hold
+                while time.time() < end and p.p.poll() is None:
+                    code, ch = KEYS[len(typed) % len(KEYS)]
+                    p.send(f"helper scan 0x{code:02X} down")
+                    p.send(f"helper scan 0x{code:02X} up")
+                    typed += ch
+                    p.send("helper click 160 160")
+                    aims.append((160, 160))
+                    time.sleep(60)
+                d["held_s"] = hold
+            time.sleep(15 if slow else 3)
+            self.win.marker("stop")
+            r = self.win.task_result("measure", 120)
+            changes = r.get("changes") or {}
+            text_s = []
+            for n, last in reads:
+                at = changes.get(str(n))
+                if at and last:
+                    text_s.append(round(last - (parse_time(at) - offset), 1))
+            d["text_readable_s"] = text_s
+            got = [tuple(c) for c in r.get("clicks") or []]
+            landed = [abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3 for a, b in zip(aims, got, strict=False)]
+            d["clicks_landed"] = f"{sum(landed)} of {len(aims)}"
+            d["keys_arrived"] = f"{len(r.get('typed') or '')} of {len(typed)}, in order: {r.get('typed') == typed}"
+            d["lost_link"] = bool(p.ev("connection_lost"))
+            lost_input = r.get("typed") != typed or len(got) != len(aims)
+            crit = CRITERIA.get(profile)
+            judged = (profile in ("none", "poor") and which == "default") or (slow and which == "minimum")
+            if not judged or not crit:
+                return None, d
+            ok = (
+                d["key_median_ms"] is not None
+                and d["key_median_ms"] < crit[0]
+                and d["key_p95_ms"] < crit[1]
+                and (d["scroll_fps_median"] or 0) >= crit[2]
+                and not lost_input
+                and d["usable_s"] is not None
+            )
+            if profile == "bad":
+                ok = ok and bool(text_s) and max(text_s) <= 3
+            if profile == "minimum":
+                ok = ok and hold > 0 and not d["lost_link"] and p.p.poll() is None
+            return ok, d
+        finally:
+            ended = p.finish()
+            if self.win:
+                logons = self.logons_since(t)
+                d["server_logons"] = logons
+                self.win.logoff_rdp()
+            d["outcome"] = ended.get("outcome")
+
+    def profiles(self):
+        cfg = self.cfg
+        if not cfg.gateway:
+            self.res.add(
+                "L0", "link", "Link profiles", None, "not checked: they shape the link to RD Gateway (--gateway)"
+            )
+            return
+        for profile in ("none", "poor", "bad", "minimum"):
+            if not self.wait_profile(profile):
+                self.res.add(f"L-{profile}", "link", f"Profile {profile}", False, "the profile never showed")
+                continue
+            for which in ("minimum", "default"):
+                hold = 900 if (profile == "minimum" and which == "minimum") else 0
+                ok, detail = self.measure(profile, which, hold)
+                self.res.add(
+                    f"L-{profile}-{which}",
+                    "link",
+                    f"Profile {profile}, {which} settings: usable, text, bytes, click, key to echo, fps"
+                    + (", 15 minutes connected" if hold else ""),
+                    ok,
+                    "; ".join(f"{k}: {v}" for k, v in detail.items()),
+                )
+        self.outage_profile()
+
+    def outage_profile(self):
+        """30 s without the link, then Bad: the session comes back with its
+        ARC cookie within 30 s after the link returns, or says it cannot."""
+        cfg = self.cfg
+        transport = next((t for t in cfg.transports.split(",") if t), "http")
+        if cfg.profiles == "schedule" and not self.wait_profile("none"):
+            self.res.add("L-outage", "link", "Outage", False, "the gap before the outage never showed")
+            return
+        t, g = self.server_time(), self.gw_since()
+        p = self.probe("link-outage", self.settings_args("minimum"), gateway={"transport": transport})
+        try:
+            if not p.connected(120):
+                raise RuntimeError("no session for the outage")
+            cookie = p.wait_ev("arc_cookie", 60)
+            sessions_before = self.win.sessions() if self.win else ""
+            self.wait_profile("outage")
+            # The outage: no round trip until the link is back.
+            down = None
+            back_link = None
+            end = time.monotonic() + 300
+            while time.monotonic() < end:
+                ms = rtt(cfg.gateway, cfg.gateway_port, timeout=1.0)
+                if ms is None and down is None:
+                    down = time.monotonic()
+                if ms is not None and down is not None:
+                    back_link = time.monotonic()
+                    break
+                time.sleep(0.5)
+            back = p.wait_ev("reconnected", 120)
+            took = None
+            if back and back_link:
+                with p.lock:
+                    at = next((tm for tm, k, o in p.lines if k == "EVENT" and o.get("event") == "reconnected"), None)
+                took = round(at - back_link, 1) if at else None
+            time.sleep(5)
+            sessions_after = self.win.sessions() if self.win else ""
+            same = None
+            if self.win:
+                before_ids, after_ids = session_ids(sessions_before), session_ids(sessions_after)
+                same = bool(before_ids) and before_ids == after_ids
+            gw, srv = self.gw_counts(g), self.logons_since(t)
+            ended = (p.app("ended") or [{}])[0]
+            self.res.add(
+                "L-outage",
+                "link",
+                "Outage (30 s, then Bad): the session comes back within 30 s after the link returns, "
+                "with its ARC cookie and no failed login, or says that it cannot",
+                (bool(back) and took is not None and took <= 30 and (srv is None or srv.get("4625") == 0))
+                or ended.get("needs_person") is True,
+                f"ARC cookie before: {bool(cookie)}; link down noticed: {down is not None}; back "
+                f"{took} s after the link returned; attempts: "
+                f"{[e.get('freerdp_error_name') or e.get('ok') for e in p.ev('reconnect_result')]}; the same "
+                f"Windows session before and after: {same}; gateway: {gw}; server: {srv}; "
+                f"ended: {ended.get('outcome', 'no')}",
+            )
+        finally:
+            p.finish()
+            if self.win:
+                self.win.logoff_rdp()
+
+
 # ---- the checks ---------------------------------------------------------------
 
 
-class Run:
+class Run(GatewayChecks):
     def __init__(self, cfg, password, win, res):
         self.cfg = cfg
         self.password = password
         self.win = win
         self.res = res
 
-    def probe(self, name, extra=()):
-        return Probe(self.cfg, self.password, name, extra)
+    def probe(self, name, extra=(), gateway=None, passwords=None):
+        return Probe(self.cfg, self.password, name, extra, gateway=gateway, passwords=passwords)
 
     def logons_since(self, t):
         if not self.win:
@@ -1297,9 +1899,24 @@ def main():
     )
     ap.add_argument("--big", action="store_true", help="add a file over 4 GB to the file copy")
     ap.add_argument(
-        "--only", default="", help="comma-separated: session,clipboard,switch,picture,input,reconnect,crash"
+        "--only",
+        default="",
+        help="comma-separated: session,clipboard,switch,picture,input,reconnect,crash,gateway,profiles",
     )
     ap.add_argument("--no-write", action="store_true", help="do not change results.md")
+    ap.add_argument("--gateway", help="RD Gateway's address (fourth-slice.md)")
+    ap.add_argument("--gateway-port", type=int, default=443)
+    ap.add_argument("--gateway-fingerprint", help="the gateway's confirmed SHA-256")
+    ap.add_argument("--gateway-user", help="the gateway's own account; without it, the session's")
+    ap.add_argument("--gateway-ssh", help="ssh target for an administrator on the gateway, to read its logs")
+    ap.add_argument("--transports", default="http,websocket,rpc", help="the gateway transports to try")
+    ap.add_argument(
+        "--profiles",
+        choices=("wait", "schedule"),
+        default="wait",
+        help="wait: ask for each netem step; schedule: follow netem.sh schedule by the round trip",
+    )
+    ap.add_argument("--minimum-gfx", default="none", help="the codec of the minimum settings")
     cfg = ap.parse_args()
     if os.environ.get("HERDR_ENV") == "1":
         print("Run this outside herdr: it reads the lab's password.", file=sys.stderr)
@@ -1313,11 +1930,39 @@ def main():
     if not password:
         print("The password is empty.", file=sys.stderr)
         return 2
-    res = Results([cfg.host, cfg.user, cfg.fingerprint, cfg.ssh or ""])
+    cfg.gateway_password = bytearray()
+    if cfg.gateway and cfg.gateway_user:
+        if sys.stdin.isatty():
+            cfg.gateway_password = bytearray(
+                getpass.getpass(f"Password for {cfg.gateway_user} on the gateway: ").encode()
+            )
+        else:
+            cfg.gateway_password = bytearray(sys.stdin.buffer.readline().rstrip(b"\r\n"))
+        if not cfg.gateway_password:
+            print("The gateway's password is empty.", file=sys.stderr)
+            return 2
+    if (cfg.gateway is None) != (cfg.gateway_fingerprint is None):
+        print("--gateway and --gateway-fingerprint go together.", file=sys.stderr)
+        return 2
+    res = Results(
+        [
+            cfg.host,
+            cfg.user,
+            cfg.fingerprint,
+            cfg.ssh or "",
+            cfg.gateway or "",
+            cfg.gateway_user or "",
+            cfg.gateway_fingerprint or "",
+            cfg.gateway_ssh or "",
+            local_address(cfg.gateway, cfg.gateway_port) if cfg.gateway else "",
+        ]
+    )
     # Closed in the finally block below.
     log = open(os.path.join(cfg.work, "ssh.log"), "w", encoding="utf-8")  # noqa: SIM115
     win = Windows(cfg.ssh, log) if cfg.ssh else None
+    gwin = Windows(cfg.gateway_ssh, log) if cfg.gateway_ssh else None
     run = Run(cfg, password, win, res)
+    run.gwin = gwin
     only = set(filter(None, cfg.only.split(",")))
     steps = [
         ("headless", run.headless),
@@ -1329,6 +1974,8 @@ def main():
         ("input", run.keyboard),
         ("reconnect", run.reconnect),
         ("crash", run.crashes),
+        ("gateway", run.gateway),
+        ("profiles", run.profiles),
         ("leftovers", run.leftovers),
     ]
     try:
@@ -1345,6 +1992,8 @@ def main():
     finally:
         for i in range(len(password)):
             password[i] = 0
+        for i in range(len(cfg.gateway_password)):
+            cfg.gateway_password[i] = 0
         if win:
             try:
                 win.logoff_rdp()

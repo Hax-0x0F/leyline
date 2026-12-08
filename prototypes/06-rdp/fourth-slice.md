@@ -2,8 +2,8 @@
 
 Part of the kit in [README.md](README.md): RD Gateway over HTTP, WebSocket
 and RPC over HTTP. Here "the gateway" is always RD Gateway, never Leyline's
-[Gateway](../../docs/glossary/outside-leyline.md#gateway). The lab is in [lab/](lab/README.md). The last automated
-run is in [results.md](results.md). File names and line numbers are those
+[Gateway](../../docs/glossary/outside-leyline.md#gateway). The lab is in
+[lab/](lab/README.md), the last automated run in [results.md](results.md). File names and line numbers are those
 of the FreeRDP 3.34.1 source that `platform/macos/freerdp` builds, read on
 2026-12-08. The automated tests ran against Homebrew's 3.34.0 and against
 that 3.34.1 build.
@@ -137,6 +137,180 @@ certificate. RPC over HTTP has no stub; the lab's Windows gateway covers it.
 | W8, W9 | no fallback from WebSocket to HTTP; a resource refused by the gateway's policy |
 | W10 to W12 | reconnection through the gateway; a refused gateway login on reconnection; the gateway's identity changed on reconnection |
 
+## Link profiles
+
+The profiles and the pass criteria are in
+[prototype 6](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation),
+"Bad links". They shape the link between the Mac and RD Gateway, so they
+need `--gateway`. The gateway's link to the server stays the lab's.
+
+### Shaping on the KVM host
+
+[lab/netem.sh](lab/netem.sh) runs on the KVM host, as root. It finds the
+VM's macvtap device through libvirt and shapes only TCP port 443 between
+the Mac's address and the VM, in both directions. Towards the VM it uses
+netem on the device's egress. From the VM it redirects the device's
+ingress to an `ifb` device with its own netem. SSH to the VM, which the
+run uses to read the gateway's logs, passes unchanged.
+
+| Profile | Each direction |
+|---|---|
+| Poor | 1 Mbit/s, 75 ms ± 10 ms, 1% loss, a queue of 60 packets |
+| Bad | 256 kbit/s, 200 ms ± 25 ms, 3% loss, 30 packets |
+| Minimum | 64 kbit/s, 400 ms ± 50 ms, 5% loss, 20 packets |
+| Outage | everything dropped for 30 s, then Bad |
+
+The round trip and jitter of the profile table are split between the two
+directions. The loss applies in each direction, so a round trip loses
+about twice the table's share. The queue holds about half a second at the
+profile's rate, so a burst ends in loss, not in minutes of delay. The
+script has not run yet: there was no Linux host in this slice, and it
+passed only `shellcheck`. Its first use is `sudo ./netem.sh status`, then
+`apply poor` and `status` again.
+
+```sh
+sudo ./netem.sh apply none|poor|bad|minimum --client <Mac's address>
+sudo ./netem.sh outage --client <Mac's address>     # 30 s, then Bad
+sudo ./netem.sh schedule --client <Mac's address>   # every profile in turn
+sudo ./netem.sh clear
+sudo ./netem.sh status
+```
+
+`schedule` applies none (10 minutes), Poor (20), Bad (25), Minimum (45),
+none (2), then the outage and Bad (5), and clears. `STEP_NONE`,
+`STEP_POOR`, `STEP_BAD`, `STEP_MINIMUM`, `STEP_GAP` and
+`STEP_AFTER_OUTAGE` change the times in seconds.
+
+### Running it unattended
+
+Root never runs in herdr, so the person starts the script. Two ways:
+
+- `--profiles wait` (the default): `live_all.py` prints the command for
+  each step and waits for Enter on the terminal.
+- `--profiles schedule`: the person starts `sudo ./netem.sh schedule` on
+  the KVM host and `live_all.py` on the Mac at about the same time.
+  `live_all.py` measures the TCP round trip to the gateway's port every
+  few seconds and starts each profile's sessions when the round trip falls
+  in that profile's band. No clock is shared and no sudo is needed after
+  the start.
+
+A sudoers rule would let `live_all.py` change the profile itself, over SSH
+to the KVM host:
+`<user> ALL=(root) NOPASSWD: /usr/local/sbin/leyline-netem.sh`.
+It works only if that copy belongs to root and no other account can write
+it or its folder; on an atomic Fedora host, `/usr/local` is writable
+`/var/usrlocal`. The cost: any process of that account, a herdr pane or a
+Claude Code session included, could then shape or cut the VM's link at any
+time without a password. The script accepts only the fixed profiles and an
+IPv4 address, and finds the device itself, so it cannot reach other
+interfaces. `schedule` needs no such rule, so none was added.
+
+### The minimum settings
+
+`--link minimum` sets `ConnectionType` to modem with
+`freerdp_set_connection_type` (`client/common/cmdline.c`, line 1571),
+turns off the wallpaper, full-window drag, menu animations, themes, font
+smoothing and desktop composition, and selects the small GFX cache.
+`live_all.py` adds 16 bits per pixel (`--color-depth 16`) and no GFX
+(`--gfx none`, bitmap updates; `--minimum-gfx` picks another codec).
+FreeRDP 3.34.1 cannot turn off the cursor's shadow and blinking: `info.c`
+(line 616) rebuilds `PerformanceFlags` with `freerdp_performance_flags_make`
+(`common/settings.c`, lines 1094 to 1120), which ignores both settings.
+Test P5 checks what reaches FreeRDP: flags 0x0f, connection type 1, 16
+bits per pixel.
+
+Settings that change only with a new connection: the colour depth and the
+connection type (client core data, `gcc.c`, line 1481), the performance
+flags (Client Info, `info.c`, line 617), the GFX codecs (the capabilities
+advertised when the channel opens, `rdpgfx_main.c`, line 421), redirection
+and the keyboard layout. The desktop's size and scale follow without a new
+connection, through the display control channel (tests D).
+
+### What the run measures
+
+`./run.sh live-all ... --gateway <gateway> --gateway-fingerprint <sha256>
+--only gateway,profiles` runs, for each profile, one session with the
+minimum settings and one with the default ones, at 1280 x 720, through the
+first transport of `--transports`. On the server, a scheduled task opens
+a measuring window (`SESSION_MEASURE`). On the Mac:
+
+| Measure | How |
+|---|---|
+| Time to a usable desktop | from starting RdpProbe to the last frame before 2 s without one |
+| Bytes per minute, idle and while scrolling | the kernel's TCP counters of the app's copies of the session's sockets (`TCP_CONNECTION_INFO`, the `bytes` command) over 60 s |
+| Click delay | from sending a click on the window's target, which changes colour, to the next frame; five clicks |
+| Key to echo | from a key's scan codes to the next frame, which shows the echoed letter; 20 keys, 10 on Bad and Minimum; median and 95th percentile |
+| Changed text readable | the server changes a line when a marker appears and notes its own time; the run converts it with the clock offset that it measures over SSH, and takes the last frame of the change |
+| Frames per second while scrolling | the app's count of frames shown, every 5 s, while the page scrolls for 60 s; the median |
+| Input lost | the window records each click's position and each typed letter; the run compares them with what it sent |
+
+PASS or FAIL follows the criteria of 2026-12-08 for the rows they name:
+None and Poor with the default settings, Bad and Minimum with the minimum
+settings. The other rows are INFO. On Minimum, the session with the minimum
+settings also stays for 15 minutes with a key and a click each minute.
+For the outage, a session with the minimum settings waits through it. The
+row records how long after the link returned the session came back,
+whether the Windows session id stayed the same (`quser`), and the logons
+at the server and at the gateway.
+
+### Counting at the gateway
+
+With `--gateway-ssh <target>`, the run reads the gateway's logs over
+PowerShell after each check: the gateway account's events 4624 and 4625 in
+the Security log, and the ids of RD Gateway's own events in
+`Microsoft-Windows-TerminalServices-Gateway/Operational`, by count.
+Messages are not copied, because they name the client's address. The
+lab's VM has OpenSSH with the lab key for Administrator
+([lab/README.md](lab/README.md)), which may read both logs; the Mac needs
+a `Host` entry with that key. FreeRDP's source suggests one NTLM logon per
+connection: 1 for WebSocket, 2 for HTTP, 3 for RPC over HTTP (two
+channels and the bind). The first run shows what Windows logs.
+
+| Id | Check |
+|---|---|
+| G1 | a session through the gateway, per transport |
+| G2 | a gateway that does not match: no logon at the gateway or the server |
+| G3 | a wrong gateway password: one 4625 at the gateway, none at the server |
+| G4, G5 | reconnection through the gateway; a refused gateway login on reconnection |
+| L | each profile with the minimum and the default settings, and the outage |
+
+## FREERDP_PREFIX with the app's FreeRDP
+
+`platform/macos/scripts/build-freerdp.sh` printed its prefix on 2026-12-08:
+FreeRDP 3.34.1 with OpenSSL 3.5.10. Its stamp matched the script's pins, so
+it reused the existing build and downloaded nothing. Then:
+
+```sh
+FREERDP_PREFIX=<prefix> ./run.sh
+```
+
+The helper linked only the prefix's libraries, and its sandbox read the
+prefix instead of `/opt/homebrew`. The synthetic server kept Homebrew's
+3.34.0. The first full run gave 82 PASS, 5 INFO and 2 FAIL. The two
+failures, W11 and W12, came from the test app, and Homebrew's build showed
+them too. The app moved each descriptor for the helper through the fixed
+numbers 200 and up. After about 85 tests the app itself held descriptors
+there, so the child lost one before it was moved, and the reconnection's
+TLS ended at the synthetic gateway with an unexpected EOF. `Helper.swift`
+now starts those numbers above every source. After that fix, the full run
+gave 84 PASS and 5 INFO with the prefix and with Homebrew's build.
+
+What differs from Homebrew's build:
+
+- The build options: no FFmpeg, no PC/SC, no server library, no Apple
+  clipboard file backend, and `WITH_VERBOSE_WINPR_ASSERT` off, so FreeRDP no
+  longer logs its runtime-check warning at each connection. H.264 still
+  decodes through VideoToolbox (G-avc420, G-avc444, C4 passed).
+- OpenSSL 3.5.10 instead of Homebrew's 4.1. NTLM, which needs the legacy
+  provider for MD4 and RC4, passed (L3 to L7, W3 to W12).
+- R9 passed with both builds. The earlier failure that
+  [platform/macos/freerdp](../../platform/macos/freerdp/README.md) records
+  came from the kit before the third slice's stand-in. S7 is INFO with both,
+  because this account has no GUI login.
+- Frames per second differed between single runs: AVC444 gave 53 and 50
+  with the prefix, 46 (the third slice) and 57 with Homebrew's build. Two runs per build are
+  too few to say whether either is faster.
+
 ## Decisions made in the fourth slice
 
 - RD Gateway uses the helper's `TCPConnect`; the app opens every gateway
@@ -145,3 +319,10 @@ certificate. RPC over HTTP has no stub; the lab's Windows gateway covers it.
   each password goes only to the side whose identity matched.
 - One password for both sides stays in the helper between the two matches,
   not in FreeRDP's gateway copy.
+- The link profiles shape only TCP 443 between the Mac and the gateway VM,
+  on the KVM host; the run follows the script's schedule by the round trip
+  instead of a sudoers rule.
+- The minimum settings use no GFX and 16 bits per pixel; another codec is
+  one option away.
+- With `FREERDP_PREFIX`, only the helper uses the prefix, through
+  `PKG_CONFIG_LIBDIR`; the synthetic server keeps Homebrew's FreeRDP.

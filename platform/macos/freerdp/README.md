@@ -68,8 +68,6 @@ FreeRDP, CMake with Ninja, `Release`, install names `@rpath`, rpath `@loader_pat
 | `WITH_VERBOSE_WINPR_ASSERT=OFF` | when on, as in Homebrew's build, the library logs a warning at every connection |
 | `WITH_MANPAGES`, `WITH_DOCUMENTATION`, `BUILD_TESTING`, `WITH_CCACHE`, `WITH_CLANG_FORMAT` off | build only |
 
-`rdp-helper --version` prints FreeRDP's whole build configuration.
-
 ## The prefix
 
 ```text
@@ -132,7 +130,9 @@ Both are compatible with GPL-3.0-or-later ([ADR 0014](../../../docs/adr/0014-lic
 script copies both files into `licenses/`. Of the 376 FreeRDP sources compiled with these options,
 369 carry the Apache-2.0 header and six are FreeRDP's own files without one. The last holds
 third-party data: `winpr/libwinpr/timezone/WindowsZones.c`, a table generated from Unicode CLDR's
-`windowsZones.xml` ([open question](#open-questions)). Nothing from `third-party/` is compiled.
+`windowsZones.xml` ([open question](#open-questions)). Nothing from `third-party/` is compiled. A search of the compiled sources for MIT, BSD, ISC and
+public-domain notices found only `winpr/libwinpr/utils/collections/HashTable.c`, which says it is
+based on public-domain code and needs no notice.
 
 ## What the release step needs
 
@@ -148,7 +148,9 @@ third-party data: `winpr/libwinpr/timezone/WindowsZones.c`, a table generated fr
 
 With `CHANNEL_RAIL=OFF`, `client/common/client.c` fails: it uses `rdpClientContext.railIpc`, which
 `include/freerdp/client.h` declares only with `CHANNEL_RAIL_CLIENT`. The script keeps the rail
-client in the static table; the helper never loads it.
+client in the static table; the helper never loads it. `freerdp_client_common_new` also calls
+`rail_ipc_new`, which only allocates a buffer and a lock. The helper creates its context with
+`freerdp_new`, so that code does not run; a move to `freerdp_client_context_new` would run it.
 
 - Evidence: the build log of 2026-12-08; `client.c` lines 203 to 227 and `client.h` line 166 at 3.34.1.
 - Confidence: confirmed (2026-12-08)

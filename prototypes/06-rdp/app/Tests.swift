@@ -288,7 +288,14 @@ final class Tests: @unchecked Sendable {
             if name.hasPrefix("connect") {
                 detail += "; connections the listener saw: \(str(on["listener"])) sandboxed, \(str(off["listener"])) without"
             }
-            let ok = want ? allowedOn : (!allowedOn && allowedOff)
+            var ok: Bool? = want ? allowedOn : (!allowedOn && allowedOff)
+            // A service that this login session does not have (1102,
+            // BOOTSTRAP_UNKNOWN_SERVICE), as the pasteboard over SSH without
+            // a GUI login: the control proves nothing, so no verdict.
+            if !want && !allowedOn && !allowedOff && str(off["detail"]).contains("1102") {
+                ok = nil
+                detail += "; the service does not exist in this login session (no GUI login), so the control cannot show the rule"
+            }
             record(String(format: "S%d", n), "sandbox", "\(want ? "Can" : "Cannot") \(name)", ok, detail)
         }
     }

@@ -17,7 +17,7 @@ Each entry gives the EN term, the PL interface term and its status:
 
 Each term has one entry, on the page for its area:
 
-- [Data](glossary/data.md): workspace, space, location, network, route, resource, access entry, logins, vaults and connectors.
+- [Data](glossary/data.md): workspace, space, location, network, route, resource, access entry, logins, vaults, encrypted files and connectors.
 - [Main window](glossary/main-window.md): sidebar, tab group, right panel, command palette, reading layout and Leyline help.
 - [Working on connections](glossary/working-on-connections.md): sessions, tabs, host keys, notes and their links, procedures, conflicts and drafts.
 - [Claude](glossary/claude.md): thread, scope, grant, plans, approval and delegated work.

@@ -193,6 +193,34 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a way to skip a vault's password the first time after the app starts, or a way for Claude to unlock anything.
 - **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)
 
+### Encrypted file
+
+- **PL:** undecided (candidates: Zaszyfrowany plik, Plik zaszyfrowany)
+- **Is:** a `.leyline` file that the person chose to encrypt as a whole, opened by a passphrase or by one of its recipients' keys. Proposed, not built.
+- **Is not:** an encrypted folder or git workspace, or protection of a workspace that is open.
+- **ADR:** [0024](../adr/0024-encrypted-leyline-files.md)
+
+### Passphrase
+
+- **PL:** undecided (candidates: Hasło pliku, Fraza hasła)
+- **Is:** the secret that opens an encrypted file in passphrase mode. It lives in a vault or the keychain, never in shared data.
+- **Is not:** a vault's password or a login's password.
+- **ADR:** [0024](../adr/0024-encrypted-leyline-files.md#2-key-a-passphrase-or-recipients-chosen-for-each-file)
+
+### Recipient
+
+- **PL:** undecided (candidates: Odbiorca, Osoba z dostępem)
+- **Is:** a public key that an encrypted file is encrypted for. Whoever holds its private key can open the file.
+- **Is not:** access control inside a team, or a person's account.
+- **ADR:** [0024](../adr/0024-encrypted-leyline-files.md#2-key-a-passphrase-or-recipients-chosen-for-each-file)
+
+### Recovery key
+
+- **PL:** undecided (candidates: Klucz odzyskiwania, Klucz zapasowy)
+- **Is:** one more recipient of an encrypted file, whose private key the person keeps offline to open the file if their other keys are lost.
+- **Is not:** a key that Leyline or anyone else holds for the person.
+- **ADR:** [0024](../adr/0024-encrypted-leyline-files.md#3-recovery)
+
 ### Connector
 
 - **PL:** Konektor (in use)

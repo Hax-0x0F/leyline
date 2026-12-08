@@ -12,7 +12,7 @@ Decisions that wait for a maintainer, and ideas that are not planned. Each needs
 - **Jump hosts for WinBox** ([ADR 0008](adr/0008-sessions-and-routes.md)).
 - **Web logins over plain HTTP:** never filled until the route checks of [ADR 0008](adr/0008-sessions-and-routes.md) exist, which the plain HTTP rules of [ADR 0004](adr/0004-secrets.md#plain-http-and-other-targets-without-a-verifiable-identity) need.
 - **Work summaries:** whether the local version is useful enough to add sending ([ADR 0019](adr/0019-work-summaries.md), accepted without sending). They must not delay phase 3.
-- **Encryption of `.leyline` files:** the maintainer decided on 2026-12-08 that it is an option the person chooses for each file, not the default. The format, the key and the recovery wait for their own ADR ([ADR 0015](adr/0015-single-file-workspace.md) has no encryption).
+- **Encryption of `.leyline` files:** the maintainer decided on 2026-12-08 that it is an option the person chooses for each file, not the default. [ADR 0024](adr/0024-encrypted-leyline-files.md) proposes age, a passphrase or recipients, and no recovery without a key. It waits for acceptance.
 - **Full security tests on macOS** will use a separate account, mostly over SSH ([testing.md](testing.md)). It exists, and Claude Code is signed in there. An everyday account can only run the safe subset.
 - **Linux test hosts** for Windows, Fedora, Silverblue and Bazzite. An x86-64 host with KVM is available for the [CHR lab](../labs/chr/README.md).
 - **Linux delivery** on Silverblue and Bazzite ([ADR 0007](adr/0007-platforms-and-packaging.md)), after prototype 7. Also the supported Fedora releases, CPU architectures and Bazzite desktops.

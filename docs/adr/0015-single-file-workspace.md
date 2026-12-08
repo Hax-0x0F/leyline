@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Note: opening and saving `.leyline` files stays off until prototype 12 passes. Git and folder workspaces do not wait for it.
 - Amends: [0003](0003-workspace-data.md)
+- Note: optional encryption of a `.leyline` file is proposed in [0024](0024-encrypted-leyline-files.md).
 
 ## Context
 

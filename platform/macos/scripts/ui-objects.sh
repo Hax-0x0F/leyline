@@ -123,6 +123,7 @@ state_has 'changed=["/address"]'
 state_has "edited=true"
 "$ui" snapshot objects-form >/dev/null
 save "object saved path=\"$switch\""
+state_has "edited=false"
 contains "$switch" "address: 192.0.2.12"
 [ "$(changed_lines "$switch")" = 1 ] || fail "more than one line of $switch changed"
 state_has "editing=false"
@@ -237,6 +238,7 @@ state_has 'changed=["/address"]'
 state_has "notice=true"
 contains "$switch" "platform: swos-lite"
 save "object saved path=\"$switch\""
+state_has "edited=false"
 contains "$switch" "platform: swos-lite"
 contains "$switch" "address: 192.0.2.14"
 

@@ -427,9 +427,11 @@ struct FieldView<Content: View>: View {
         let secret = model.suspected.contains(pointer)
         let portInvalid = model.portProblems.contains(pointer)
         VStack(alignment: .leading, spacing: 4) {
+            // The control keeps its own value for VoiceOver; a problem adds a
+            // hint, and the problem's label below is read on its own.
             content()
                 .accessibilityIdentifier("object.field.\(pointer)")
-                .accessibilityValue(problems.isEmpty && !secret && !portInvalid ? "" : LO("Has a problem"))
+                .accessibilityHint(problems.isEmpty && !secret && !portInvalid ? "" : LO("Has a problem"))
             ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
                 Label(SafeText.line(p.message), systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)

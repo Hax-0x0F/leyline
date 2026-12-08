@@ -410,9 +410,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             tab.title = made.title
             tab.subtitle = made.subtitle
             tab.symbol = made.symbol
+            // A view built again has no changes: this clears the edited
+            // mark of a form that was just saved or discarded.
+            tab.edited = false
             tab.controller = made.controller
             wire(tab)
         }
+        updateDocumentEdited()
         sidebar.reload()
         sidebar.reveal(selected?.content)
         render()

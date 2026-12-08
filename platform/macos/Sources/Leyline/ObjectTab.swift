@@ -391,10 +391,10 @@ final class ObjectTabController: NSViewController {
                 formHost = nil
                 fill(reading.view)
                 updateBar()
+                onStateChange?()
                 // Every tab of the workspace, this one too, shows the
                 // workspace read again; the sidebar follows.
                 WorkspaceStore.shared.replace(workspaceID, with: read)
-                onStateChange?()
                 DebugBridge.log("object saved path=\(path.debugDescription) version=\(version)")
                 return .saved
             case let .failed(.SuspectedSecrets(found)):

@@ -37,7 +37,7 @@ let saved = workspace.save_object(
 ### Where a write may go
 
 - **Only** `spaces/<space>/space.yml` and `spaces/<space>/resources/<name>.yml`, decided by the layout rules of reading. Anything else is `NotAnObject::OutsideLayout`, and a form of the other kind is `WrongKind`.
-- A resource needs a space that was read (`NoSuchSpace`). A new space makes its folder, and `spaces/` if it is missing; a new resource makes `resources/`. Folders made for a write that fails are removed again.
+- A resource needs a space that was read (`NoSuchSpace`). A new space makes its folder, and `spaces/` if it is missing; a folder that is on disk already, even without a readable `space.yml`, is an `Exists` conflict that names it, so its files never join the new space. A new resource makes `resources/`. Folders made for a write that fails are removed again.
 - A new space folder or resource file name follows the rules for a new note's name (`BadName`), and one that differs from another in its folder only in case or Unicode form is a `SimilarName` conflict.
 - `suggest_space_path(name)` and `suggest_resource_path(space, name)` give a free path from a name, as `suggest_note_path` does: `Switch 01` becomes `spaces/lab/resources/Switch 01.yml`, then `Switch 01 2.yml`.
 

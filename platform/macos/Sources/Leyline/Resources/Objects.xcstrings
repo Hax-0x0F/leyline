@@ -145,6 +145,22 @@
         }
       }
     },
+    "A folder named “%@” is already in the spaces folder, even if it holds no space Leyline can read. Choose another name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder named “%@” is already in the spaces folder, even if it holds no space Leyline can read. Choose another name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder „%@” jest już w folderze spaces, nawet jeśli nie ma w nim przestrzeni, którą Leyline może odczytać. Wybierz inną nazwę."
+          }
+        }
+      }
+    },
     "A git %@ is in progress in this workspace’s repository. Nothing is saved until it is finished or aborted with git.": {
       "localizations": {
         "en": {

@@ -271,6 +271,8 @@ enum ObjectText {
             LOf("A folder named “%@” differs only in case or accents from the name this needs. Choose another name.", D(other ?? ""))
         case (.similarName, false):
             LOf("A file named “%@” differs only in case or accents from the name this needs. Choose another name.", D(other ?? ""))
+        case (.exists, true):
+            LOf("A folder named “%@” is already in the spaces folder, even if it holds no space Leyline can read. Choose another name.", D(other ?? ""))
         default:
             LO("A file with this name appeared on disk. Choose another name.")
         }

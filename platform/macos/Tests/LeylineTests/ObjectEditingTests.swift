@@ -313,6 +313,23 @@ extension NoteEditingTests {
         #expect(text(dir2, "spaces/branch/space.yml").contains("description: A branch office."))
     }
 
+    /// A folder under spaces/ that holds no readable space is not adopted
+    /// by a new space: the save is refused, and the alert asks for another
+    /// name.
+    @Test func aNewSpaceDoesNotTakeAFolderThatIsThere() async throws {
+        let (dir, workspace, tab) = try await openObject(.space(folder: "branch")) { dir in
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent("spaces/branch"), withIntermediateDirectories: true)
+        }
+        defer { closeObject(dir, workspace) }
+        tab.beginNew(form: .space(SpaceForm(name: "branch", description: nil, tags: [], defaults: [])), space: nil)
+        var alerts: [NSAlert] = []
+        Alerts.answer = { alert in alerts.append(alert); return 0 }
+        #expect(await tab.save() == .notSaved)
+        #expect(tab.isNew && tab.editing)
+        #expect(alerts.first?.informativeText == ObjectText.createConflict(kind: .exists, other: "branch", otherIsFolder: true))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/branch/space.yml").path))
+    }
+
     /// Two new resources with the same name suggest the same file. Each
     /// form has a tab of its own until its first save, and the saved file
     /// then opens in its own tab, never in the other unsaved form.

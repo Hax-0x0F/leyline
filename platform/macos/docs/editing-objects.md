@@ -89,7 +89,8 @@ Entering and leaving the form works as for notes
   back. If the file was removed, the alert offers **Keep Editing** or
   **Discard My Changes**. If a file with a new object's name appears on disk
   during its first save, nothing is created, and the alert asks for another
-  name.
+  name. The same happens when a new space's folder is already in the
+  spaces folder, even if Leyline cannot read a space in it.
 - **After a save** the workspace read again replaces the open one: the
   sidebar, the resource's details and the overview show the change at once.
   Saves of notes, spaces and resources run one at a time, off the main

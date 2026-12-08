@@ -214,7 +214,8 @@ pub enum ConflictKind {
     Changed,
     /// The file was removed, or its folder was.
     Removed,
-    /// A new note was asked for, but a file is already at the path.
+    /// A new note was asked for, but a file is already at the path; or a
+    /// new space was, and its folder is already there.
     Exists,
     /// A new note was asked for, but its folder has a name that differs
     /// only in case or Unicode form.
@@ -232,7 +233,8 @@ pub struct Conflict {
     /// The version at the note's path now, if there is a file that could be
     /// read. When `written` is true, this is the new text's version.
     pub current: Option<Version>,
-    /// For [`ConflictKind::SimilarName`], the other name in the folder.
+    /// For [`ConflictKind::SimilarName`], the other name in the folder; for
+    /// [`ConflictKind::Exists`] of a new space, its folder's name.
     pub other_name: Option<String>,
     /// Whether `other_name` is a folder on the note's path, rather than a
     /// note next to it.
@@ -492,6 +494,10 @@ pub(crate) struct WritePlace<'a> {
     /// How many of `folders`, from the top, must be there already. A new
     /// file may make the others.
     pub(crate) fixed: usize,
+    /// The index of a folder in `folders` that this write must make itself,
+    /// such as a new space's: one that is there already is an `Exists`
+    /// conflict.
+    pub(crate) fresh: Option<usize>,
     /// The file's name.
     pub(crate) name: &'a str,
 }
@@ -658,6 +664,7 @@ impl Workspace {
             folders: all,
             // The space must exist; folders below it are made for a new note.
             fixed: 2,
+            fresh: None,
             name,
         })
     }
@@ -937,7 +944,12 @@ impl Folders {
                 remove(&mut created);
                 return Err(error);
             }
+            let fresh = may_create && place.fresh == Some(index);
             let next = match open_dir(&current, part) {
+                Ok(_) if fresh => {
+                    remove(&mut created);
+                    return Err(folder_exists(part));
+                }
                 Ok(fd) => fd,
                 Err(Errno::NOENT) if may_create => {
                     // A folder that another program made in the meantime is
@@ -948,6 +960,10 @@ impl Folders {
                         Mode::RWXU | Mode::RWXG | Mode::RWXO,
                     ) {
                         Ok(()) => true,
+                        Err(Errno::EXIST) if fresh => {
+                            remove(&mut created);
+                            return Err(folder_exists(part));
+                        }
                         Err(Errno::EXIST) => false,
                         Err(errno) => {
                             remove(&mut created);
@@ -1000,6 +1016,19 @@ impl Folders {
             let _ = rustix::fs::fsync(parent);
         }
     }
+}
+
+/// A folder that a write must make itself is there already, even if
+/// nothing in it was read.
+fn folder_exists(name: &str) -> WriteError {
+    WriteError::Conflict(Conflict {
+        kind: ConflictKind::Exists,
+        current: None,
+        other_name: Some(name.to_owned()),
+        other_is_folder: true,
+        kept: None,
+        written: false,
+    })
 }
 
 /// Removes folders that a failed write made, newest first. A folder that is

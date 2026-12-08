@@ -846,3 +846,36 @@ fn added_lines_follow_the_files_breaks_when_mixed() {
         format!("{resource}platform: routeros\r\n")
     );
 }
+
+/// A new space makes its own folder. A folder under `spaces/` that is on
+/// disk already is refused, even if it has no readable `space.yml`, so its
+/// files never join the new space.
+#[test]
+fn a_new_space_refuses_a_folder_that_is_there() {
+    let dir = workspace_dir();
+    fs::create_dir_all(dir.path().join("spaces/empty")).expect("mkdir");
+    put(
+        dir.path(),
+        "spaces/orphan/resources/r.yml",
+        b"schema: leyline/v0\nkind: resource\nid: dddddddd-0000-4000-8000-000000000020\nname: r\ntype: device\n",
+    );
+    let form = SpaceForm {
+        name: "x".to_owned(),
+        ..SpaceForm::default()
+    };
+    for folder in ["empty", "orphan"] {
+        let path = format!("spaces/{folder}/space.yml");
+        let result = save(dir.path(), &path, ObjectForm::Space(&form), Base::New);
+        match result {
+            Err(WriteError::Conflict(conflict)) => {
+                assert_eq!(conflict.kind, ConflictKind::Exists, "{folder}");
+                assert_eq!(conflict.other_name.as_deref(), Some(folder));
+                assert!(conflict.other_is_folder);
+            }
+            other => panic!("{folder}: expected a conflict, got {other:?}"),
+        }
+        assert!(!dir.path().join(&path).exists(), "{folder}");
+    }
+    assert!(dir.path().join("spaces/empty").is_dir());
+    no_leftovers(dir.path());
+}

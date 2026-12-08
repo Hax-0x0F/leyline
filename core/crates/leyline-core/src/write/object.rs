@@ -399,6 +399,10 @@ impl Workspace {
             place: WritePlace {
                 folders: folders.to_vec(),
                 fixed,
+                // A new space makes its folder: one that is on disk already,
+                // even without a readable space.yml, may hold files that
+                // would join the new space.
+                fresh: (kind == Kind::Space && new).then_some(1),
                 name,
             },
             kind,

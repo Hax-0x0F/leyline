@@ -13,8 +13,23 @@ use std::process::Command;
 
 const PACKAGES: &str = "freerdp3 freerdp-client3 winpr3";
 
+/// FreeRDP from `FREERDP_PREFIX` (include, lib, lib/pkgconfig) when it is
+/// set, otherwise what pkg-config finds (Homebrew). The prefix's own `.pc`
+/// files come first; their dependencies may still come from elsewhere.
+fn prefix() -> Option<String> {
+    env::var("FREERDP_PREFIX").ok().filter(|p| !p.is_empty())
+}
+
 fn pkg_config(flag: &str) -> Vec<String> {
-    let out = Command::new("pkg-config")
+    let mut cmd = Command::new("pkg-config");
+    if let Some(p) = prefix() {
+        let mut path = format!("{p}/lib/pkgconfig");
+        if let Ok(old) = env::var("PKG_CONFIG_PATH") {
+            path = format!("{path}:{old}");
+        }
+        cmd.env("PKG_CONFIG_PATH", path);
+    }
+    let out = cmd
         .arg(flag)
         .args(PACKAGES.split(' '))
         .output()
@@ -384,6 +399,31 @@ const VALUES: &[(&str, &str)] = &[
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=FREERDP_PREFIX");
+    println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
+    // The folder that the helper's Seatbelt profile lets it read FreeRDP and
+    // its libraries from (@LIBROOT@ in helper.sb). Fixed at build time, so
+    // no argument at run time can widen it.
+    let root = match prefix() {
+        Some(p) => {
+            let found = pkg_config("--variable=prefix");
+            let real = |s: &str| fs::canonicalize(s).unwrap_or_else(|_| PathBuf::from(s));
+            assert!(
+                found.first().map(|f| real(f)) == Some(real(&p)),
+                "FREERDP_PREFIX is {p}, but pkg-config found freerdp3 in {found:?}"
+            );
+            real(&p)
+                .to_str()
+                .expect("FREERDP_PREFIX is not UTF-8")
+                .to_string()
+        }
+        None => "/opt/homebrew".to_string(),
+    };
+    assert!(
+        root.starts_with('/') && !root.contains('"') && !root.contains('\\'),
+        "FREERDP_PREFIX must be an absolute path without quotes or backslashes"
+    );
+    println!("cargo:rustc-env=P6_LIBRARY_ROOT={root}");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let cflags = pkg_config("--cflags");
 
@@ -424,6 +464,11 @@ fn main() {
     for flag in pkg_config("--libs") {
         if let Some(dir) = flag.strip_prefix("-L") {
             println!("cargo:rustc-link-search=native={dir}");
+            // The prefix's libraries at run time, whatever their install
+            // names say.
+            if prefix().is_some() {
+                println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
+            }
         } else if let Some(lib) = flag.strip_prefix("-l") {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }

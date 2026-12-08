@@ -19,7 +19,9 @@ unsafe extern "C" {
 
 /// Reads the profile, replaces `@DIR@` with the helper's own folder and
 /// `@EXE@`, `@EXEDIR@` with its executable and that file's folder (real
-/// paths), and applies it. After this, the process cannot leave it.
+/// paths), `@LIBROOT@` with the folder that FreeRDP and its libraries were
+/// built from (`FREERDP_PREFIX`, or `/opt/homebrew`; see build.rs), and
+/// applies it. After this, the process cannot leave it.
 pub fn apply(profile_path: &str, own_dir: &str) -> Result<(), String> {
     let mut text = String::new();
     std::fs::File::open(profile_path)
@@ -49,7 +51,8 @@ pub fn apply(profile_path: &str, own_dir: &str) -> Result<(), String> {
     let text = text
         .replace("@DIR@", dir)
         .replace("@EXEDIR@", &exe_dir)
-        .replace("@EXE@", &exe);
+        .replace("@EXE@", &exe)
+        .replace("@LIBROOT@", env!("P6_LIBRARY_ROOT"));
     let profile = CString::new(text).map_err(|_| "NUL in profile")?;
     let mut err: *mut c_char = std::ptr::null_mut();
     // SAFETY: a valid C string and an out-pointer; flags 0 means a profile

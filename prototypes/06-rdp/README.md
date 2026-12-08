@@ -17,7 +17,10 @@ It is **a throwaway test kit**: not the macOS shell and not core code.
 
 Needs macOS 26 or later, Xcode's Swift, Rust 1.100, `python3` and FreeRDP
 3.34 from Homebrew (`brew install freerdp`; it brings `winpr-hash` and the
-server library). The build goes to `$TMPDIR/leyline-p6-build`. The tests
+server library). With `FREERDP_PREFIX=<folder>`, `run.sh` and `build.rs`
+use a FreeRDP built into that folder (`include`, `lib`, `lib/pkgconfig`,
+`bin`) instead, and the helper's sandbox allows reading that folder instead
+of `/opt/homebrew`. The folder is fixed when the helper is built. The build goes to `$TMPDIR/leyline-p6-build`. The tests
 take about four minutes, open a few windows and write about 10 MB of
 synthetic files into the run's temporary folder. `P6_ONLY=clipboard,ARC`
 runs only the steps whose names start with those words. [results.md](results.md) holds
@@ -62,8 +65,9 @@ chooses it. The App Sandbox, the supported mechanism, is per bundle and has
 no rule for one host. A packaged Leyline needs a decision on this, see
 [what is left](#what-is-left).
 
-The profile denies everything, then allows reading the system, `/opt/homebrew`
-and the metadata of the helper's own folder. It allows writing only in the
+The profile denies everything, then allows reading the system, FreeRDP's
+folder (`/opt/homebrew`, or `FREERDP_PREFIX`) and the metadata of the
+helper's own folder. It allows writing only in the
 helper's temporary folder, opening `IOSurfaceRootUserClient`, `sysctl-read`
 and signals to itself. Each other rule of the first draft was removed after
 a full session worked without it. Without `sysctl-read`, FreeRDP fails before

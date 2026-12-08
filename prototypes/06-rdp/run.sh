@@ -13,6 +13,21 @@
 set -eu
 cd "$(dirname "$0")"
 
+# FREERDP_PREFIX: a FreeRDP 3 built into one folder (include, lib,
+# lib/pkgconfig, bin) is used instead of Homebrew's. The helper's sandbox
+# then allows reading that folder instead of /opt/homebrew (build.rs).
+rpath=""
+if [ -n "${FREERDP_PREFIX:-}" ]; then
+  [ -f "$FREERDP_PREFIX/lib/pkgconfig/freerdp3.pc" ] || {
+    echo "FREERDP_PREFIX has no lib/pkgconfig/freerdp3.pc: $FREERDP_PREFIX" >&2
+    exit 2
+  }
+  PKG_CONFIG_PATH="$FREERDP_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  PATH="$FREERDP_PREFIX/bin:$PATH"
+  export PKG_CONFIG_PATH PATH
+  rpath="-Wl,-rpath,$FREERDP_PREFIX/lib"
+fi
+
 if [ "$(uname -s)" != Darwin ]; then
   echo "Prototype 6's macOS kit needs macOS (IOSurface, Mach ports, Seatbelt)." >&2
   exit 2
@@ -24,9 +39,10 @@ for tool in pkg-config cc cargo swift openssl winpr-hash python3; do
   }
 done
 pkg-config --exists 'freerdp3 >= 3.34' winpr3 freerdp-server3 || {
-  echo "FreeRDP 3.34 or later is needed: brew install freerdp" >&2
+  echo "FreeRDP 3.34 or later is needed: brew install freerdp, or FREERDP_PREFIX" >&2
   exit 2
 }
+echo "FreeRDP $(pkg-config --modversion freerdp3) from $(pkg-config --variable=prefix freerdp3)"
 
 # The build stays outside the repository, so that no linter reads it.
 build_dir="${TMPDIR:-/tmp}/leyline-p6-build"
@@ -39,8 +55,9 @@ build() {
   mkdir -p "$build_dir"
   # shellcheck disable=SC2046 # pkg-config prints separate flags
   # -Wno-deprecated-declarations: WinPR's own headers use its deprecated types.
+  # shellcheck disable=SC2086 # $rpath is empty or one flag
   cc -O1 -Wall -Wno-deprecated-declarations -o "$server" server/synth-server.c server/channels.c \
-    $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3)
+    $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3) $rpath
   (cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo build --quiet --release --locked)
   swift build --quiet -c release --scratch-path "$build_dir/swiftpm"
 }

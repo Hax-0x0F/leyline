@@ -17,3 +17,10 @@ It does not draw, read the keyboard or open a PTY, and there is no official AppK
 
 - Evidence: the same pages, read on 2026-12-02. The cost is an estimate until [prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008) measures it in the GNOME and KDE shells.
 - Confidence: likely (2026-12-02)
+
+## A blocking PTY write froze the app
+
+**A large paste to a host that does not read froze the macOS shell.** `PTYProcess.write` wrote to a blocking PTY master on the main thread and looped until the child had taken every byte. Terminal query replies from the PTY queue waited on the same lock. The master is now non-blocking: what the child does not take at once waits in a queue that a write source drains off the main thread, in the order of the calls.
+
+- Evidence: a probe with `forkpty` and a child in raw mode that does not read. A 256 KiB write stayed blocked for more than 3 s with 0 bytes taken; with a reading child it took 0.02 s. `PTYProcessTests.writeToAChildThatDoesNotReadReturnsAtOnce` failed before the change and passes after it; `queuedWritesArriveInOrder` checks order and that nothing is lost. macOS 27.2, 2026-12-08.
+- Confidence: confirmed (2026-12-08). A second suspicion, that terminal replies waiting on the write lock stopped the output drain, was never reproduced. The lock no longer exists.

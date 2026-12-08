@@ -12,9 +12,24 @@ public final class PTYProcess: @unchecked Sendable {
     public let pid: pid_t
     private let master: Int32
     private let source: DispatchSourceRead
-    private let writeLock = NSLock()
     private let stateLock = NSLock()
     private var exitStatus: Int32?
+
+    // Writes never wait for the child: the master is non-blocking, and
+    // what the child has not taken yet waits in `pending`, which a write
+    // source drains off the main thread. A host that does not read would
+    // otherwise freeze the app on a large paste
+    // (docs/findings/terminal.md#a-blocking-pty-write-froze-the-app).
+    // The write side has its own descriptor, a dup of the master, so that
+    // it is closed only in the write source's cancel handler, after the
+    // last write on it.
+    private let writer: Int32
+    private let writeSource: DispatchSourceWrite
+    private let pendingLock = NSLock()
+    private var pending: [UInt8] = []
+    private var pendingStart = 0
+    private var writeSourceRunning = false
+    private var writesClosed = false
 
     /// Starts `program` with exactly `arguments` and `environment`, nothing
     /// inherited, on a new PTY of the given size. `onData` runs on `queue`
@@ -62,7 +77,21 @@ public final class PTYProcess: @unchecked Sendable {
         pid = child
         master = fd
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        writer = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+        if writer < 0 {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EMFILE
+            kill(child, SIGKILL)
+            var status: Int32 = 0
+            while waitpid(child, &status, 0) < 0 && errno == EINTR {}
+            close(fd)
+            throw POSIXError(code)
+        }
         source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        writeSource = DispatchSource.makeWriteSource(
+            fileDescriptor: writer, queue: DispatchQueue(label: "leyline.pty.write", qos: .userInitiated))
+        writeSource.setEventHandler { [self] in drainPending() }
+        writeSource.setCancelHandler { [writer] in close(writer) }
         // The handlers hold the process strongly, so it lives until the
         // child has ended and was reaped, also when its owner (a closed tab)
         // is gone: no zombie and no open PTY. Dispatch releases both
@@ -86,6 +115,7 @@ public final class PTYProcess: @unchecked Sendable {
             while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
             exitStatus = status
             stateLock.unlock()
+            closeWrites()
             close(master)
             onExit(status)
         }
@@ -99,20 +129,86 @@ public final class PTYProcess: @unchecked Sendable {
         return exitStatus != nil
     }
 
-    /// Writes all bytes to the child, retrying short writes. Typed text,
-    /// pasted text and the terminal's replies reach the child only here.
+    /// Queues all bytes for the child and returns without waiting for it.
+    /// Typed text, pasted text and the terminal's replies reach the child
+    /// only here. Bytes keep the order of the calls, and the bytes of one
+    /// call are never split by another call's, so bracketed paste markers
+    /// stay around their paste.
     public func write(_ bytes: [UInt8]) {
-        guard !bytes.isEmpty, !hasExited else { return }
-        writeLock.lock()
-        defer { writeLock.unlock() }
+        guard !bytes.isEmpty else { return }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        guard !writesClosed else { return }
         var offset = 0
-        while offset < bytes.count {
-            let n = bytes[offset...].withUnsafeBufferPointer { Darwin.write(master, $0.baseAddress, $0.count) }
+        // Write at once only when nothing waits, so nothing overtakes it.
+        if pendingStart == pending.count {
+            guard let taken = writeNow(bytes) else { return }
+            offset = taken
+        }
+        guard offset < bytes.count else { return }
+        pending += bytes[offset...]
+        if !writeSourceRunning {
+            writeSourceRunning = true
+            writeSource.resume()
+        }
+    }
+
+    /// Writes as much of `bytes` as the child takes now. Returns how many
+    /// bytes it took, or nil after an error, such as a hung-up child.
+    private func writeNow(_ bytes: ArraySlice<UInt8>) -> Int? {
+        var offset = bytes.startIndex
+        while offset < bytes.endIndex {
+            let n = bytes[offset...].withUnsafeBufferPointer { Darwin.write(writer, $0.baseAddress, $0.count) }
             if n > 0 {
                 offset += n
-            } else if n < 0 && errno != EINTR && errno != EAGAIN {
-                return
+            } else if n < 0 && errno == EINTR {
+                continue
+            } else if n < 0 && errno == EAGAIN {
+                break
+            } else {
+                return nil
             }
+        }
+        return offset - bytes.startIndex
+    }
+
+    private func writeNow(_ bytes: [UInt8]) -> Int? { writeNow(bytes[...]) }
+
+    /// Runs on the write queue when the child can take more.
+    private func drainPending() {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        guard !writesClosed else { return }
+        if let taken = writeNow(pending[pendingStart...]) {
+            pendingStart += taken
+        } else {
+            pendingStart = pending.count
+        }
+        if pendingStart == pending.count {
+            pending = []
+            pendingStart = 0
+            writeSourceRunning = false
+            writeSource.suspend()
+        } else if pendingStart >= 64 * 1024 {
+            pending.removeFirst(pendingStart)
+            pendingStart = 0
+        }
+    }
+
+    /// Drops what was not written and ends the write side, once the child
+    /// has ended. A suspended source must be resumed to run its cancel
+    /// handler, which closes the write descriptor.
+    private func closeWrites() {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        guard !writesClosed else { return }
+        writesClosed = true
+        pending = []
+        pendingStart = 0
+        writeSource.cancel()
+        if !writeSourceRunning {
+            writeSourceRunning = true
+            writeSource.resume()
         }
     }
 

@@ -107,7 +107,7 @@ struct AlertLinkPrompts: MovePrompts {
     func confirmChanges(_ edits: [LinkEdit]) async -> Bool {
         let alert = NSAlert()
         alert.messageText = LN("Fix these links?")
-        alert.informativeText = LN("Only the destination of each link changes. Everything else in the notes stays as it is.") + " " + NoteText.audience(workspace.writing)
+        alert.informativeText = LN("Only the destination of each link changes. Everything else in the notes stays as it is.") + " " + NoteText.audience(workspace)
         alert.accessoryView = Self.list(NoteLinkText.changes(edits.map { ($0.path, $0.changes) }))
         alert.addButton(withTitle: LN("Fix Links"))
         let cancel = alert.addButton(withTitle: LN("Cancel"))
@@ -148,7 +148,7 @@ struct AlertLinkPrompts: MovePrompts {
         } else {
             info.append(LN("Links to this note, and its own links, can be fixed in the same save. With Move Only they are left as they are, so some links break, and they are listed under Links to Fix."))
         }
-        info.append(NoteText.audience(workspace.writing))
+        info.append(NoteText.audience(workspace))
         alert.informativeText = info.joined(separator: " ")
         var detail: [String] = []
         if !sheet.own.isEmpty {

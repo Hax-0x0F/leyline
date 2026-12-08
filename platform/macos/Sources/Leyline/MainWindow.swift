@@ -12,11 +12,37 @@ extension NSToolbarItem.Identifier {
 /// group that holds it gets focus.
 final class MainWindow: NSWindow {
     var onFirstResponderChange: (() -> Void)?
+    /// A `.leyline` file or workspace folder dropped on the window.
+    var onOpen: (([URL]) -> Void)?
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let made = super.makeFirstResponder(responder)
         onFirstResponderChange?()
         return made
+    }
+
+    /// The window takes a `.leyline` file or a folder dragged from the
+    /// Finder where no view of its own takes the drag (tab bars take tabs).
+    func acceptOpenDrops() { registerForDraggedTypes([.fileURL]) }
+
+    private func openable(_ info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.filter { url in
+            var folder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) else { return false }
+            return folder.boolValue || url.pathExtension.lowercased() == FilePlace.fileExtension
+        }
+    }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { openable(sender).isEmpty ? [] : .generic }
+
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { openable(sender).isEmpty ? [] : .generic }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = openable(sender)
+        guard !urls.isEmpty else { return false }
+        onOpen?(urls)
+        return true
     }
 }
 
@@ -85,6 +111,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         ])
         area.view = areaView
         w.onFirstResponderChange = { [weak self] in self?.firstResponderChanged() }
+        w.onOpen = { urls in
+            guard let delegate = NSApp.delegate as? AppDelegate else { return }
+            Task { for url in urls { await delegate.open(url) } }
+        }
+        w.acceptOpenDrops()
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
@@ -178,7 +209,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             CheckReportWindows.shared.show(workspace, main: self)
         }
         window?.makeKeyAndOrderFront(nil)
-        Task { await recoverDrafts(workspace) }
+        Task {
+            await FileNotices.afterOpen(workspace, window: window)
+            await recoverDrafts(workspace)
+        }
     }
 
     /// Drafts of this workspace's notes that were kept before a crash or
@@ -937,7 +971,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 56)
         let alert = NSAlert()
         alert.messageText = LN("New Note")
-        alert.informativeText = LNf("The note is saved in the space at once. %@", NoteText.audience(workspace.writing))
+        alert.informativeText = LNf("The note is saved in the space at once. %@", NoteText.audience(workspace))
         alert.accessoryView = grid
         alert.addButton(withTitle: LN("Create"))
         alert.addButton(withTitle: LN("Cancel"))

@@ -17,9 +17,16 @@ final class LoadedWorkspace {
     /// if they cannot be kept. It stays the same object when the workspace
     /// is read again.
     private(set) var drafts: NoteDrafts?
+    /// For a `.leyline` file: its volume, read when it was opened.
+    private(set) var volume: FileVolume?
+    /// For a `.leyline` file: what a save that did not finish left next to
+    /// it, found when it was opened.
+    private(set) var leftovers: [FileLeftover] = []
 
-    init(url: URL, read: ReadWorkspace) {
+    init(url: URL, read: ReadWorkspace, file: ReadFile? = nil) {
         self.url = url
+        self.volume = file?.volume
+        self.leftovers = file?.leftovers ?? []
         self.core = read.core
         self.tree = read.tree
         self.report = read.report
@@ -34,6 +41,16 @@ final class LoadedWorkspace {
         writing = read.writing
         if drafts == nil { drafts = read.drafts }
     }
+
+    /// The `.leyline` file that changes go through, or `nil` for a folder.
+    var file: OpenFile? { core.file() }
+
+    /// Whether this workspace is a `.leyline` file rather than a folder.
+    var isFile: Bool { core.file() != nil }
+
+    /// Whether only a copy of this file can be saved: its volume cannot
+    /// replace a file in one step.
+    var copyOnly: Bool { volume?.exchange == .no }
 
     /// The id that local state on this computer is kept under: the
     /// workspace's id from `leyline.yml`, or its folder's path.
@@ -125,26 +142,18 @@ final class WorkspaceStore {
         defaults.set(workspaces.map { $0.url.standardizedFileURL.path }, forKey: openKey)
     }
 
-    /// Reads and checks the folder off the main thread. A workspace with
-    /// problems still opens; only a folder that cannot be read fails.
+    /// Reads and checks the folder or `.leyline` file off the main thread.
+    /// A workspace with problems still opens; only a folder or file that
+    /// cannot be read, or a file that the core refuses as a whole (such as
+    /// one encrypted with age), fails.
     func open(_ url: URL) async -> Result<LoadedWorkspace, OpenFailure> {
         if let existing = workspace(at: url) { return .success(existing) }
-        let path = url.standardizedFileURL.path
-        let loaded = await Task.detached(priority: .userInitiated) { () -> Result<ReadWorkspace, OpenFailure> in
-            do {
-                let core = try openWorkspace(path: path, limits: defaultLimits())
-                return .success(ReadWorkspace(core))
-            } catch let error as OpenError {
-                return .failure(OpenFailure(url: url, message: Self.describe(error)))
-            } catch {
-                return .failure(OpenFailure(url: url, message: error.localizedDescription))
-            }
-        }.value
+        let loaded = await Task.detached(priority: .userInitiated) { Self.read(url) }.value
         switch loaded {
-        case let .success(read):
+        case let .success((read, file)):
             // Another open of the same folder may have finished meanwhile.
             if let existing = workspace(at: url) { return .success(existing) }
-            let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read)
+            let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read, file: file)
             workspaces.append(workspace)
             // The core remembers its emergency marks before any login.
             LoginsHub.shared.prepare(workspace)
@@ -170,17 +179,31 @@ final class WorkspaceStore {
     }
 
     /// Reads a workspace again from its folder, off the main thread, for
-    /// example after a conflict, to show what is on disk now.
+    /// example after a conflict, to show what is on disk now. A `.leyline`
+    /// file is opened again, which records the version on disk as the base
+    /// that later saves are compared with.
     func reload(_ id: UUID) async -> Bool {
         guard let workspace = workspace(id) else { return false }
-        let path = workspace.url.path
-        let read = await Task.detached(priority: .userInitiated) { () -> ReadWorkspace? in
-            guard let core = try? openWorkspace(path: path, limits: defaultLimits()) else { return nil }
-            return ReadWorkspace(core)
-        }.value
-        guard let read else { return false }
+        let url = workspace.url
+        let loaded = await Task.detached(priority: .userInitiated) { Self.read(url) }.value
+        guard case let .success((read, _)) = loaded else { return false }
         replace(id, with: read)
         return true
+    }
+
+    /// Reads a folder, or opens a `.leyline` file. Off the main thread only.
+    nonisolated static func read(_ url: URL) -> Result<(ReadWorkspace, ReadFile?), OpenFailure> {
+        if FilePlace.isFile(url) {
+            return ReadFile.open(url.standardizedFileURL).map { ($0.read, $0) }
+        }
+        do {
+            let core = try openWorkspace(path: url.standardizedFileURL.path, limits: defaultLimits())
+            return .success((ReadWorkspace(core), nil))
+        } catch let error as OpenError {
+            return .failure(OpenFailure(url: url, message: describe(error)))
+        } catch {
+            return .failure(OpenFailure(url: url, message: error.localizedDescription))
+        }
     }
 
     func close(_ id: UUID) {

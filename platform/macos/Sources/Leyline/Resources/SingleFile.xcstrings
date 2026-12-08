@@ -1,0 +1,470 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A save of “%@” did not finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A save of “%@” did not finish"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapis pliku „%@” się nie zakończył"
+          }
+        }
+      }
+    },
+    "Anyone with a copy of the file, or access to its folder, gets it after you save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with a copy of the file, or access to its folder, gets it after you save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma kopię pliku lub dostęp do jego folderu, dostanie to po zapisaniu."
+          }
+        }
+      }
+    },
+    "Choose a workspace folder, the folder that holds leyline.yml, or a .leyline file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a workspace folder, the folder that holds leyline.yml, or a .leyline file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz folder obszaru roboczego, czyli folder z plikiem leyline.yml, albo plik .leyline."
+          }
+        }
+      }
+    },
+    "In a .leyline file, notes are not renamed or moved, and links are not fixed, yet. Edit the text of each note instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a .leyline file, notes are not renamed or moved, and links are not fixed, yet. Edit the text of each note instead."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W pliku .leyline nie można jeszcze zmieniać nazw ani przenosić notatek ani poprawiać linków. Zamiast tego zmień tekst każdej notatki."
+          }
+        }
+      }
+    },
+    "It holds files that this version of Leyline does not read. Saving rewrites the whole file and would lose them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It holds files that this version of Leyline does not read. Saving rewrites the whole file and would lose them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawiera pliki, których ta wersja Leyline nie czyta. Zapis tworzy cały plik od nowa i by je utracił."
+          }
+        }
+      }
+    },
+    "Leyline compares every change made elsewhere and never overwrites a conflict it finds. When others use the same data, a git workspace is safer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline compares every change made elsewhere and never overwrites a conflict it finds. When others use the same data, a git workspace is safer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline porównuje każdą zmianę wprowadzoną gdzie indziej i nigdy nie nadpisuje konfliktu, który wykryje. Gdy z tych samych danych korzystają inni, bezpieczniejszy jest obszar roboczy w git."
+          }
+        }
+      }
+    },
+    "Leyline could not open its folder for the backups of .leyline files on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not open its folder for the backups of .leyline files on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może otworzyć na tym komputerze swojego folderu na backup plików .leyline."
+          }
+        }
+      }
+    },
+    "Leyline found files next to it that a save left: %@. They hold a version that is nowhere else, so Leyline did not delete them. To see what is in one, open a copy of it with a name that ends in .leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline found files next to it that a save left: %@. They hold a version that is nowhere else, so Leyline did not delete them. To see what is in one, open a copy of it with a name that ends in .leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obok niego Leyline znalazł pliki pozostawione przez zapis: %@. Zawierają wersję, której nie ma nigdzie indziej, więc Leyline ich nie usunął. Aby zobaczyć, co jest w jednym z nich, otwórz jego kopię z nazwą zakończoną na .leyline."
+          }
+        }
+      }
+    },
+    "Leyline has no folder on this computer for the backups of .leyline files, so it cannot open one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline has no folder on this computer for the backups of .leyline files, so it cannot open one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie ma na tym komputerze folderu na backup plików .leyline, więc nie może otworzyć takiego pliku."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Only a copy can be saved on this volume.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a copy can be saved on this volume."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym woluminie można zapisać tylko kopię (Save a Copy)."
+          }
+        }
+      }
+    },
+    "Part of it was refused when it was checked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of it was refused when it was checked."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Część pliku została odrzucona podczas sprawdzania."
+          }
+        }
+      }
+    },
+    "Saved in the file %@, %@. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in the file %@, %@. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisywane w pliku %@, %@. %@"
+          }
+        }
+      }
+    },
+    "Saving a .leyline file in a synced folder is not tested. A sync tool can put an older version back or make its own copy, so a conflict is possible, and a change can be lost.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving a .leyline file in a synced folder is not tested. A sync tool can put an older version back or make its own copy, so a conflict is possible, and a change can be lost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapis pliku .leyline w synced folder nie jest przetestowany. Narzędzie synchronizacji może przywrócić starszą wersję albo zrobić własną kopię, więc możliwy jest konflikt i utrata zmiany."
+          }
+        }
+      }
+    },
+    "Saving a .leyline file on a network share is not tested. Another computer may not see that the file is being saved, so a conflict is possible, and a change can be lost.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving a .leyline file on a network share is not tested. Another computer may not see that the file is being saved, so a conflict is possible, and a change can be lost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapis pliku .leyline na network share nie jest przetestowany. Inny komputer może nie widzieć, że plik jest właśnie zapisywany, więc możliwy jest konflikt i utrata zmiany."
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż w Finderze"
+          }
+        }
+      }
+    },
+    "Some files in it have a newer schema or fields that this version of Leyline does not know.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files in it have a newer schema or fields that this version of Leyline does not know."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre pliki w nim mają nowszy schemat lub pola, których ta wersja Leyline nie zna."
+          }
+        }
+      }
+    },
+    "The file was refused, and nothing in it was opened:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was refused, and nothing in it was opened:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik został odrzucony i nic z niego nie otwarto:"
+          }
+        }
+      }
+    },
+    "The file was refused. Nothing in it was opened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was refused. Nothing in it was opened."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik został odrzucony. Nic z niego nie otwarto."
+          }
+        }
+      }
+    },
+    "This change cannot be saved in a .leyline file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change cannot be saved in a .leyline file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej zmiany nie można zapisać w pliku .leyline."
+          }
+        }
+      }
+    },
+    "This file opens read-only, so notes cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file opens read-only, so notes cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik otwiera się tylko do odczytu, więc notatek nie można edytować."
+          }
+        }
+      }
+    },
+    "This file opens read-only, so spaces and resources cannot be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file opens read-only, so spaces and resources cannot be edited."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik otwiera się tylko do odczytu, więc przestrzeni i zasobów nie można edytować."
+          }
+        }
+      }
+    },
+    "This file uses encryption that this version of Leyline cannot read. Update Leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file uses encryption that this version of Leyline cannot read. Update Leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik używa szyfrowania, którego ta wersja Leyline nie potrafi odczytać. Zaktualizuj Leyline."
+          }
+        }
+      }
+    },
+    "This volume (%@) cannot replace a file in one step, so Leyline never overwrites the file here. Each save offers to save a copy instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This volume (%@) cannot replace a file in one step, so Leyline never overwrites the file here. Each save offers to save a copy instead."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten wolumin (%@) nie potrafi podmienić pliku w jednym kroku, więc Leyline nigdy nie nadpisuje tu pliku. Każdy zapis proponuje zamiast tego Save a Copy."
+          }
+        }
+      }
+    },
+    "You can read it, but Leyline does not change or save it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can read it, but Leyline does not change or save it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Możesz go czytać, ale Leyline go nie zmienia ani nie zapisuje."
+          }
+        }
+      }
+    },
+    "“%@” can only be saved as a copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” can only be saved as a copy"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” można zapisać tylko jako kopię (Save a Copy)"
+          }
+        }
+      }
+    },
+    "“%@” is in a synced folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is in a synced folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” jest w synced folder"
+          }
+        }
+      }
+    },
+    "“%@” is on a network share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is on a network share"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” jest na network share"
+          }
+        }
+      }
+    },
+    "“%@” opens read-only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” opens read-only"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” otwiera się tylko do odczytu"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

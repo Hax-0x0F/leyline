@@ -193,6 +193,34 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a way to skip a vault's password the first time after the app starts, or a way for Claude to unlock anything.
 - **ADR:** [0004](../adr/0004-secrets.md#decided-on-2026-12-03-quick-unlock-on-macos)
 
+### Backup
+
+- **PL:** undecided. Candidates: *Kopia zapasowa*, *Backup*. Until it is decided, the PL interface uses the EN term.
+- **Is:** an earlier version of a `.leyline` file that Leyline keeps on this computer, outside the file's folder, before each save replaces the file. A local setting says how many are kept.
+- **Is not:** a [conflict copy](working-on-connections.md#conflict-copy), a saved copy made with [Save a Copy](#save-a-copy), or a backup of a device's configuration.
+- **ADR:** [0015](../adr/0015-single-file-workspace.md#saving)
+
+### Save a Copy
+
+- **PL:** undecided. Candidates: *Zapisz kopię*, *Zapisz jako kopię*. Until it is decided, the PL interface uses the EN term.
+- **Is:** saving a change of a `.leyline` file as a new file, which the person names, while the opened file stays as it was. Leyline offers it when the volume cannot replace the file in one step, or after a [conflict](working-on-connections.md#conflict).
+- **Is not:** a [backup](#backup), or a copy of a note inside the workspace.
+- **ADR:** [0015](../adr/0015-single-file-workspace.md#saving)
+
+### Synced folder
+
+- **PL:** undecided. Candidates: *Folder synchronizowany*, *Synchronizowany folder*. Until it is decided, the PL interface uses the EN term.
+- **Is:** a folder that a sync tool, such as iCloud Drive, Dropbox or Syncthing, copies between computers. Saving a `.leyline` file there is not tested, and Leyline says so once.
+- **Is not:** a [network share](#network-share) or a git repository.
+- **ADR:** [0015](../adr/0015-single-file-workspace.md)
+
+### Network share
+
+- **PL:** undecided. Candidates: *Udział sieciowy*, *Zasób sieciowy*. Until it is decided, the PL interface uses the EN term.
+- **Is:** a folder on another computer that this one mounts, such as an SMB or NFS share. Saving a `.leyline` file there is not tested, and Leyline says so once.
+- **Is not:** a [synced folder](#synced-folder), or a Leyline [network](#network).
+- **ADR:** [0015](../adr/0015-single-file-workspace.md)
+
 ### Encrypted file
 
 - **PL:** Zaszyfrowany plik (decided)

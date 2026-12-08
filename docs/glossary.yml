@@ -43,6 +43,10 @@ terms:
   - {id: vault-alias, en: Vault alias, pl: Nazwa sejfu, status: decided}
   - {id: automatic-lock, en: Automatic lock, pl: Automatyczna blokada, status: decided}
   - {id: quick-unlock, en: Quick unlock, pl: Szybkie odblokowanie, status: decided}
+  - {id: backup, en: Backup, status: undecided, candidates: [Kopia zapasowa, Backup]}
+  - {id: save-a-copy, en: Save a Copy, status: undecided, candidates: [Zapisz kopię, Zapisz jako kopię]}
+  - {id: synced-folder, en: Synced folder, status: undecided, candidates: [Folder synchronizowany, Synchronizowany folder]}
+  - {id: network-share, en: Network share, status: undecided, candidates: [Udział sieciowy, Zasób sieciowy]}
   - {id: encrypted-file, en: Encrypted file, pl: Zaszyfrowany plik, status: decided}
   - {id: passphrase, en: Passphrase, pl: Hasło pliku, status: decided}
   - {id: recipient, en: Recipient, pl: Odbiorca, status: decided}

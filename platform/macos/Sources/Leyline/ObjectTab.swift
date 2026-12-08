@@ -202,9 +202,9 @@ final class ObjectTabController: NSViewController {
         if let refusal {
             text = ObjectText.refusal(refusal)
         } else if let workspace, isNew {
-            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name, NoteText.audience(workspace.writing))
+            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name, NoteText.audience(workspace))
         } else if let workspace {
-            text = ObjectText.place(path: path, workspace: workspace.name, writing: workspace.writing)
+            text = ObjectText.place(path: path, in: workspace)
             if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
         } else {
             text = ""

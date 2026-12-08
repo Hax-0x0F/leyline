@@ -21,7 +21,9 @@ enum ObjectText {
     static func refusal(_ refusal: WriteRefusal) -> String {
         switch refusal {
         case .archive:
-            LO("Spaces and resources in a .leyline file cannot be edited yet.")
+            LF("This change cannot be saved in a .leyline file.")
+        case let .readOnly(reasons) where reasons.contains(.notRead):
+            LF("This file opens read-only, so spaces and resources cannot be edited.") + " " + FileText.readOnly(reasons)
         case let .readOnly(reasons) where reasons.contains(.newerSchema):
             LO("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Spaces and resources cannot be edited.")
         case .readOnly:
@@ -32,8 +34,10 @@ enum ObjectText {
     }
 
     /// The line above a space or resource: where it is saved, and who gets it.
-    static func place(path: String, workspace: String, writing: NoteWriting) -> String {
-        LOf("Saved in %@, %@. %@", workspace, SafeText.line(path), NoteText.audience(writing))
+    @MainActor
+    static func place(path: String, in workspace: LoadedWorkspace) -> String {
+        if workspace.isFile { return FileText.place(path: path, in: workspace) }
+        return LOf("Saved in %@, %@. %@", workspace.name, SafeText.line(path), NoteText.audience(workspace.writing))
     }
 
     // MARK: Fields

@@ -1,10 +1,14 @@
 import AppKit
 import LeylineFFI
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private(set) var main: MainWindowController!
     private let recentMenu = NSMenu()
+    /// Files and folders that the Finder or the Dock asked to open before
+    /// the window existed.
+    private var pendingOpen: [URL] = []
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -28,9 +32,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             for url in WorkspaceStore.shared.previouslyOpen {
                 _ = await WorkspaceStore.shared.open(url)
             }
-            if let last = WorkspaceStore.shared.workspaces.last { main.didOpen(last) }
+            // What the Finder or the Dock asked to open goes last, so it is
+            // the one shown.
+            let asked = pendingOpen
+            pendingOpen = []
+            if asked.isEmpty, let last = WorkspaceStore.shared.workspaces.last { main.didOpen(last) }
+            for url in asked { await open(url) }
             main.sidebar.focusTree()
         }
+    }
+
+    /// A `.leyline` file or a workspace folder dropped on the Dock icon or
+    /// opened from the Finder. It can come before the window exists, at
+    /// launch: then it waits.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard main != nil else {
+            pendingOpen += urls
+            return
+        }
+        Task { for url in urls { await open(url) } }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -74,10 +94,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func openWorkspace(_ sender: Any?) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.folder, FilePlace.contentType]
         panel.allowsMultipleSelection = false
         panel.prompt = L("Open")
-        panel.message = L("Choose a workspace folder: the folder that holds leyline.yml.")
+        panel.message = LF("Choose a workspace folder, the folder that holds leyline.yml, or a .leyline file.")
         guard let window = main.window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -109,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         switch await WorkspaceStore.shared.open(url) {
         case let .success(workspace):
             main.didOpen(workspace)
-            DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription)")
+            DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil)")
             return workspace
         case let .failure(failure):
             DebugBridge.log("workspace failed path=\(failure.url.path.debugDescription)")
@@ -134,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             item.representedObject = url.path
             item.target = self
             item.toolTip = D(url.path)
-            item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+            item.image = NSImage(systemSymbolName: FilePlace.isFile(url) ? "doc" : "folder", accessibilityDescription: nil)
             menu.addItem(item)
         }
         if !recent.isEmpty { menu.addItem(.separator()) }

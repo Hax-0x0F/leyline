@@ -33,7 +33,23 @@ enum NoteText {
             : LN("Anyone with access to this folder may see it at once.")
     }
 
+    /// Who gets a saved note: in a `.leyline` file, anyone who has the
+    /// file; in a folder, as `audience(_ writing:)` says.
+    @MainActor
+    static func audience(_ workspace: LoadedWorkspace) -> String {
+        workspace.isFile ? FileText.audience : audience(workspace.writing)
+    }
+
     /// The line above a note: where it is saved, and who gets it.
+    @MainActor
+    static func place(path: String, in workspace: LoadedWorkspace) -> String {
+        if workspace.isFile {
+            return FileText.place(path: path, in: workspace)
+        }
+        return place(path: path, workspace: workspace.name, writing: workspace.writing)
+    }
+
+    /// The line above a note in a folder.
     static func place(path: String, workspace: String, writing: NoteWriting) -> String {
         LNf("Saved in %@, %@. %@", workspace, SafeText.line(path), audience(writing))
     }
@@ -42,7 +58,9 @@ enum NoteText {
     static func refusal(_ refusal: WriteRefusal) -> String {
         switch refusal {
         case .archive:
-            LN("Notes in a .leyline file cannot be edited yet.")
+            LF("In a .leyline file, notes are not renamed or moved, and links are not fixed, yet. Edit the text of each note instead.")
+        case let .readOnly(reasons) where reasons.contains(.notRead):
+            LF("This file opens read-only, so notes cannot be edited.") + " " + FileText.readOnly(reasons)
         case let .readOnly(reasons) where reasons.contains(.newerSchema):
             LN("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Notes cannot be edited.")
         case .readOnly:
@@ -556,7 +574,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         saveButton.isEnabled = !saving
         cancelButton.isEnabled = !saving
         if let workspace, document.editable || editing {
-            placeLabel.stringValue = NoteText.place(path: path, workspace: workspace.name, writing: workspace.writing)
+            placeLabel.stringValue = NoteText.place(path: path, in: workspace)
         } else if let refusal = workspace?.writing.refusal {
             placeLabel.stringValue = NoteText.refusal(refusal)
         } else {

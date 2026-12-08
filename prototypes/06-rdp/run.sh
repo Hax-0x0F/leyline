@@ -105,6 +105,11 @@ printf '%s\n' "$password" >"$run/password"
 # winpr-hash takes the synthetic password as an argument; it lives for
 # this run only.
 winpr-hash -u alice -p "$password" -f sam >"$run/SAM"
+# The reconnection tests: the account's password changed on the server, and
+# another server identity.
+winpr-hash -u alice -p "$(openssl rand -hex 8)-changed" -f sam >"$run/SAM-other"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=rdp.example.com \
+  -keyout "$run/key-other.pem" -out "$run/cert-other.pem" 2>/dev/null
 unset password
 
 cat >"$run/lab.json" <<JSON
@@ -119,7 +124,10 @@ cat >"$run/lab.json" <<JSON
   "user": "alice",
   "password_file": "$run/password",
   "cert_sha256": "$cert_sha",
-  "key_sha256": "$key_sha"
+  "key_sha256": "$key_sha",
+  "sam_other": "$run/SAM-other",
+  "cert_other": "$run/cert-other.pem",
+  "key_other": "$run/key-other.pem"
 }
 JSON
 

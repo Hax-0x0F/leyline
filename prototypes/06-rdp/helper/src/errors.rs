@@ -25,6 +25,8 @@ pub enum Outcome {
     Network,
     /// No password was given.
     NoCredentials,
+    /// The link was lost and every reconnection attempt failed.
+    ReconnectFailed,
     Other,
 }
 
@@ -44,6 +46,7 @@ impl Outcome {
             Outcome::SecondConnectionRefused => "second_connection_refused",
             Outcome::Network => "network",
             Outcome::NoCredentials => "no_credentials",
+            Outcome::ReconnectFailed => "reconnect_failed",
             Outcome::Other => "other",
         }
     }
@@ -68,6 +71,7 @@ impl Outcome {
             }
             Outcome::Network => "The connection or its security negotiation failed.",
             Outcome::NoCredentials => "No password was given.",
+            Outcome::ReconnectFailed => "The connection was lost, and reconnecting failed.",
             Outcome::Other => "The connection failed.",
         }
     }
@@ -88,7 +92,24 @@ impl Outcome {
             | Outcome::NoCredentials => 12,
             Outcome::SecondConnectionRefused => 13,
             Outcome::Network | Outcome::Other => 14,
+            Outcome::ReconnectFailed => 15,
         }
+    }
+
+    /// The server refused this login: trying the same password again could
+    /// lock the account, so reconnection stops at once.
+    pub fn is_refused_login(self) -> bool {
+        matches!(
+            self,
+            Outcome::LogonFailed
+                | Outcome::AccountLocked
+                | Outcome::AccountDisabled
+                | Outcome::AccountExpired
+                | Outcome::AccountRestricted
+                | Outcome::PasswordExpired
+                | Outcome::PasswordMustChange
+                | Outcome::NtlmBlocked
+        )
     }
 }
 
@@ -159,6 +180,15 @@ mod tests {
         assert_eq!(from_freerdp(ffi::ERR_NTLM_BLOCKED), Outcome::NtlmBlocked);
         assert_eq!(from_freerdp(ffi::ERR_TLS_CONNECT_FAILED), Outcome::Network);
         assert_eq!(from_freerdp(0), Outcome::Other);
+    }
+
+    #[test]
+    fn only_refused_logins_stop_reconnection_at_once() {
+        assert!(from_freerdp(ffi::ERR_LOGON_FAILURE).is_refused_login());
+        assert!(from_freerdp(ffi::ERR_ACCOUNT_LOCKED_OUT).is_refused_login());
+        assert!(!from_freerdp(ffi::ERR_CONNECT_TRANSPORT_FAILED).is_refused_login());
+        assert!(!from_freerdp(ffi::ERR_TLS_CONNECT_FAILED).is_refused_login());
+        assert_eq!(Outcome::ReconnectFailed.exit_code(), 15);
     }
 
     #[test]

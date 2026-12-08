@@ -26,8 +26,17 @@ final class Session: @unchecked Sendable {
                             w.setStatus("Server identity: \(ev.json["result"] as? String ?? "?")")
                         case "connected":
                             w.setStatus("Connected")
+                        case "connection_lost":
+                            w.setStatus("Connection lost. Reconnecting.")
+                        case "reconnect_attempt":
+                            w.setStatus("Reconnecting, attempt \(ev.json["n"] as? Int ?? 0) of \(ev.json["of"] as? Int ?? 0).")
+                        case "reconnected":
+                            w.setStatus("Connected again")
                         case "ended":
-                            w.setStatus("Session ended: \(ev.json["message"] as? String ?? ev.json["outcome"] as? String ?? "")")
+                            let msg = ev.json["message"] as? String ?? ev.json["outcome"] as? String ?? ""
+                            // After the attempts stopped, the person decides.
+                            let ask = ev.json["needs_person"] as? Bool == true ? " Connect again?" : ""
+                            w.setStatus("Session ended: \(msg)\(ask)")
                         default: break
                         }
                     }
@@ -51,6 +60,22 @@ final class Session: @unchecked Sendable {
 
     func onMain<T>(_ f: @MainActor (SessionWindow) -> T) -> T {
         DispatchQueue.main.sync { MainActor.assumeIsolated { f(window) } }
+    }
+
+    /// Ends the session from the app: the helper disconnects from the
+    /// server and exits; if it does not within `timeout`, it is stopped.
+    /// Returns how it ended, and whether it had to be killed.
+    @discardableResult
+    func end(timeout: Double = 5) -> (exit: HelperExit?, killed: Bool) {
+        var killed = false
+        if helper.exited == nil {
+            helper.send("quit")
+            if helper.waitExit(timeout) == nil {
+                killed = true
+                kill(helper.pid, SIGKILL)
+            }
+        }
+        return (helper.waitExit(5), killed)
     }
 
     func close() {
@@ -150,6 +175,11 @@ struct Lab: Decodable {
     let passwordFile: String
     let certSha256: String
     let keySha256: String
+    /// For the reconnection tests: another SAM (the account's password
+    /// changed) and another certificate (the server's identity changed).
+    let samOther: String
+    let certOther: String
+    let keyOther: String
 
     static func load(_ path: String) throws -> Lab {
         let d = try Data(contentsOf: URL(fileURLWithPath: path))

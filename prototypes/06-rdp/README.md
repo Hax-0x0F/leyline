@@ -44,7 +44,10 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
 ```
 
 - The helper has no network. Seatbelt can only name `localhost` or `*` as a remote host, so it cannot limit a process to one server. The app connects instead, and the helper's profile denies all network access. FreeRDP gets the socket through its `TCPConnect` transport callback.
-- The helper makes one connection and one login attempt. Its `TCPConnect` hands over the socket once and refuses every later call. `AuthenticateEx` and `RetryDialog` always refuse. Auto-reconnect is off. In test L6, FreeRDP's own `freerdp_connect` asked for a second connection after a transport error, and this refusal stopped it.
+- The helper makes one connection and one login attempt. Its `TCPConnect` hands over the socket once and refuses every later call. `AuthenticateEx` and `RetryDialog` always refuse. FreeRDP's auto-reconnect is off. In test L6, FreeRDP's own `freerdp_connect` asked for a second connection after a transport error, and this refusal stopped it.
+- Reconnection (`--reconnect`) follows the [rule of 2026-12-08](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation). After a lost link, and only when the server sent no reason of its own, the helper makes up to 5 attempts with `freerdp_reconnect`, 1, 2, 4, 8 and 8 s apart. Each attempt gets one new socket from the app over fd 5. NLA then asks `AuthenticateEx`, which asks the app for the password only if the server's certificate matched in this attempt. The app holds the password for this session only, checks the same match itself (`Reconnect.swift`), and drops it when the session ends. A refused login, a changed identity or an app without a password stops the attempts at once; so does the fifth failure. The window then asks the person to connect again.
+- The app sets TCP keepalive on its sockets as FreeRDP does on its own (5 s idle, every 2 s, 3 probes), so an idle session notices a silent outage within about 11 s.
+- Ending a session from the app: `quit` on fd 0. The helper calls `freerdp_disconnect`, which tells the server, and exits with 0. The app then removes the helper's folder. The Windows session stays disconnected on the server, as after the Windows client's Disconnect: RDP has no client request to sign out.
 - The server's identity: with `ExternalCertificateManagement`, FreeRDP passes every certificate to `VerifyX509Certificate`, also one that a CA would accept. The helper accepts only the expected SHA-256 of the certificate or of its public key (SubjectPublicKeyInfo), for this session. First use prints both and ends.
 - The password comes through fd 3 and is read only after the identity matched, so first use and a wrong server never read it. It never goes through arguments or the environment. Zeroing is best effort: see the comment in `helper/src/secret.rs`.
 - Only NLA is on. TLS-only and RDP security are off, so there is no fallback in which the password would follow the connection.
@@ -94,7 +97,8 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Picture (G, D) | no GFX, AVC420, AVC444, progressive and RemoteFX: frames per second, input to picture, the helper's CPU and memory, a pixel; FreeRDP's hardware option off; a window resize with AVC420 and progressive |
 | Input (I2, I3) | scan codes with Shift, AltGr and Ctrl and the Polish layout; the person's input against an agent's |
 | Frames (F1) | frames read while the window is visible, covered, hidden and minimised |
-| Reconnect (A1, A2) | ARC after a dropped connection, without and with the password again |
+| Reconnect (A1 to A6) | a dropped link twice, the server unreachable for three attempts, five failures, a refused login, a changed identity and an app without the password; logins counted at the server |
+| End (E1) | the app ends the session: the helper exits, nothing is left in its folder, the password is dropped |
 | Crash (C3, C4) | abort during a file copy and during H.264 decoding |
 
 The server (`server/synth-server.c`) uses `libfreerdp-server3`. It listens
@@ -160,7 +164,7 @@ must be one. Copy the output into the live run section of
 - The app opens every clipboard file and passes descriptors; the helper's sandbox has no rule for clipboard files.
 - The shared folder is reachable only through a Seatbelt extension that the switch releases.
 - The redirection switch is one way and lives in the helper's code; FreeRDP's channels stay open.
-- A reconnection gets its socket from the app; the password is passed again only if the app allows it.
+- A reconnection gets its socket from the app; the password is passed again only if the app allows it. (Replaced in the third slice by the rule of 2026-12-08, above.)
 - Input that the app marks as an agent's is queued at 15 ms per key and dropped at the person's first input; `agent resume` follows only after the person hands control back.
 
 ## Licences
@@ -173,14 +177,12 @@ else.
 ## What is left
 
 The live checks above, against Windows. In code: RD Gateway, the link
-profiles with `netem`, Kerberos, the Linux shells, ending a session cleanly
-from the app, a packaged helper whose sandbox does not depend on
-`/opt/homebrew`, and a decision on the deprecated `sandbox_init` and the
-undocumented extension API. The drive switch needs FreeRDP to survive
-requests for a removed device (R9); until then, turning drives off means a
-new connection. ARC with NLA needs a decision on passing the password
-again. Which H.264 decoder VideoToolbox picks, and why it needs trustd, are
-open.
+profiles with `netem`, Kerberos, the Linux shells, a packaged helper whose
+sandbox does not depend on `/opt/homebrew`, and a decision on the
+deprecated `sandbox_init` and the undocumented extension API. The drive
+switch needs FreeRDP to survive requests for a removed device (R9); until
+then, turning drives off means a new connection. Which H.264 decoder
+VideoToolbox picks, and why it needs trustd, are open.
 
 ## Files
 
@@ -191,5 +193,5 @@ open.
 | `report.py` | writes results.md; standard library only |
 | `server/synth-server.c` | the synthetic NLA server |
 | `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP, input, ARC), `channels.rs` (channels, drive, switch), `clip.rs`, `fdpass.rs`, `b64.rs`, `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
-| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift`, `Tests2.swift`, `Live.swift` |
+| `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Reconnect.swift` (sockets and the password for reconnection), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift`, `Tests2.swift`, `Tests3.swift`, `Live.swift` |
 | `results.md` | the last run, written by `run.sh --update` |

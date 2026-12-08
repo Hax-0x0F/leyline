@@ -12,12 +12,17 @@
 //!   certificate (`ExternalCertificateManagement`), also one that a CA would
 //!   accept, and accepts only the expected fingerprint, for this session.
 //! - **NLA only**, so the password goes only into CredSSP, after TLS.
-//! - **Reconnection only with `--arc`**, and then only through the app: on
-//!   a lost connection the helper asks the app for a new socket over the
-//!   descriptor socket and calls `freerdp_reconnect` once. The password is
-//!   gone by then (cleared after the first connection), so NLA asks
-//!   `AuthenticateEx`, which refuses, unless the app passes the password
-//!   again (`--arc-password`, which a person would have to confirm).
+//! - **Reconnection only with `--reconnect`**, as decided on 2026-12-08
+//!   (docs/prototypes/6-to-11.md, "Reconnection"): after a lost link, and
+//!   only when the server sent no reason of its own, the helper makes up to
+//!   5 attempts with `freerdp_reconnect`. Each attempt gets one new socket
+//!   from the app over the descriptor socket. The password is gone from
+//!   FreeRDP's settings by then, so NLA asks `AuthenticateEx`, which asks
+//!   the app for the password it holds for this session, and only when the
+//!   server's certificate matched the confirmed identity in this attempt.
+//!   A refused login, a changed identity or an app without the password
+//!   ends the attempts at once; so does the fifth failure. The app then
+//!   asks the person.
 //! - **The person's input wins.** Input that the app marks as an agent's
 //!   (`agent ...`) is queued and sent at a typing pace; any input of the
 //!   person's drops what is left of the queue and refuses further agent
@@ -53,8 +58,13 @@ pub struct Options {
     pub gfx: String,
     pub software_gdi: bool,
     pub keyboard_layout: Option<u32>,
-    pub arc: bool,
-    pub arc_password: bool,
+    /// Reconnect after a lost link (`--reconnect`).
+    pub reconnect: bool,
+    /// At most 5 attempts.
+    pub reconnect_attempts: u32,
+    /// The wait before the first attempt; it doubles for each next one, up
+    /// to 8 s.
+    pub reconnect_delay_ms: u32,
     pub fd_sock: Option<c_int>,
     pub scale: u32,
 }
@@ -90,11 +100,12 @@ struct State {
     gdi_frame_marker: Option<ffi::FrameMarkerCallback>,
     frames: u64,
     fd_sock: Option<c_int>,
-    arc: bool,
-    arc_password: bool,
+    reconnect: bool,
     /// Set while the helper itself calls freerdp_reconnect.
     reconnecting: bool,
     reconnect_tcp_used: bool,
+    /// The app refused the password in this attempt (it holds none).
+    app_declined: bool,
     tag: u32,
 }
 
@@ -146,7 +157,7 @@ unsafe extern "C" fn tcp_connect(
     let host = cstr(hostname);
     // A reconnection that the helper started: the app opens the socket.
     let ask = with_state(|s| {
-        if s.tcp_used && s.reconnecting && !s.reconnect_tcp_used && s.arc {
+        if s.tcp_used && s.reconnecting && !s.reconnect_tcp_used && s.reconnect {
             s.reconnect_tcp_used = true;
             s.tag += 1;
             s.fd_sock.map(|f| (f, s.tag))
@@ -368,10 +379,12 @@ unsafe extern "C" fn authenticate_ex(
     _d: *mut *mut c_char,
     reason: c_int,
 ) -> BOOL {
-    // Only during the helper's own reconnection, and only if the app may
-    // pass the password again: it sends a new pipe that holds it.
+    // Only during the helper's own reconnection, and only after the
+    // server's certificate matched the confirmed identity in this attempt
+    // (TLS comes before CredSSP). The app sends a new pipe with the
+    // password that it holds for this session, or refuses.
     let ask = with_state(|s| {
-        if s.reconnecting && s.arc_password {
+        if s.reconnecting && s.cert == Cert::Matched {
             s.tag += 1;
             s.fd_sock.map(|f| (f, s.tag))
         } else {
@@ -394,6 +407,7 @@ unsafe extern "C" fn authenticate_ex(
             emit("password_read", &[("again", "true".into())]);
             return 1;
         }
+        with_state(|s| s.app_declined = true);
     }
     emit("prompt_refused", &[("reason", jnum(reason))]);
     0
@@ -693,8 +707,9 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
     st.bool(ffi::KEY_IGNORE_CERTIFICATE, false)?;
     st.bool(ffi::KEY_AUTO_ACCEPT_CERTIFICATE, false)?;
     // No reconnection by FreeRDP; the helper refuses a second connection,
-    // except its own reconnection with --arc (see the top of this file).
-    st.bool(ffi::KEY_AUTO_RECONNECTION_ENABLED, o.arc)?;
+    // except its own reconnection with --reconnect (see the top of this
+    // file). The setting makes FreeRDP keep the server's ARC cookie.
+    st.bool(ffi::KEY_AUTO_RECONNECTION_ENABLED, o.reconnect)?;
     st.u32(ffi::KEY_AUTO_RECONNECT_MAX_RETRIES, 0)?;
     // Picture: GDI at 32 bpp; GFX and its codecs as asked.
     let gfx = o.gfx.as_str();
@@ -1022,43 +1037,6 @@ fn command(context: *mut c_void, agent: &mut Agent, cmd: &str) -> bool {
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_scan_codes_with_the_extended_bit() {
-        assert_eq!(
-            parse_input("scan", "0x138 down"),
-            Some(vec![Action::Scan(0x138, true)])
-        );
-        assert_eq!(
-            parse_input("scan", "30 up"),
-            Some(vec![Action::Scan(30, false)])
-        );
-        assert_eq!(parse_input("scan", "0x400 down"), None);
-        assert_eq!(parse_input("scan", "0x1E sideways"), None);
-    }
-
-    #[test]
-    fn text_becomes_presses_and_releases() {
-        let a = parse_input("text", "ą").unwrap();
-        assert_eq!(
-            a,
-            vec![Action::Unicode(0x105, true), Action::Unicode(0x105, false)]
-        );
-    }
-
-    #[test]
-    fn the_person_stops_the_agent() {
-        let mut agent = Agent::default();
-        agent.queue.extend(parse_input("text", "abc").unwrap());
-        agent.person_acted();
-        assert!(agent.queue.is_empty());
-        assert!(agent.blocked);
-    }
-}
-
 // ---- the session -------------------------------------------------------------
 
 /// Connects, runs the session and returns the outcome and the exit code.
@@ -1084,10 +1062,10 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         gdi_frame_marker: None,
         frames: 0,
         fd_sock: o.fd_sock,
-        arc: o.arc,
-        arc_password: o.arc_password,
+        reconnect: o.reconnect,
         reconnecting: false,
         reconnect_tcp_used: false,
+        app_declined: false,
         tag: 0x5243_0000,
     });
     channels::set_plan(o.plan.clone());
@@ -1252,8 +1230,10 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         let mut reason = "server";
         let mut last_flush = Instant::now() - FRAME_INTERVAL;
         let mut agent = Agent::default();
-        let mut reconnect_tried = false;
-        let mut reconnect_result = "none";
+        let mut reconnects = 0u32;
+        // Set when the attempts stopped: the outcome that the app shows
+        // when it asks the person.
+        let mut stopped: Option<Outcome> = None;
         'session: loop {
             let n = ffi::freerdp_get_event_handles(context, handles.as_mut_ptr(), 64);
             if n == 0 {
@@ -1287,11 +1267,11 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
             }
             agent.step(context);
             if ffi::freerdp_check_event_handles(context) == 0 {
-                // A lost connection. With --arc, one reconnection through
-                // the app; FreeRDP sends the server's cookie with it.
-                if o.arc && !reconnect_tried && ffi::freerdp_shall_disconnect_context(context) == 0
-                {
-                    reconnect_tried = true;
+                // A lost link: the server sent no reason of its own (a
+                // logoff or an administrator's disconnect sends one, and
+                // the Windows client does not reconnect after it either).
+                let info = ffi::freerdp_error_info(instance);
+                if o.reconnect && info == 0 && ffi::freerdp_shall_disconnect_context(context) == 0 {
                     let code = ffi::freerdp_get_last_error(context);
                     emit(
                         "connection_lost",
@@ -1303,33 +1283,20 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
                             ("t_ms", ms(start)),
                         ],
                     );
-                    with_state(|s| {
-                        s.reconnecting = true;
-                        s.reconnect_tcp_used = false;
-                    });
-                    let ok = ffi::freerdp_reconnect(instance) != 0;
-                    with_state(|s| s.reconnecting = false);
-                    let code = ffi::freerdp_get_last_error(context);
-                    emit(
-                        if ok {
-                            "reconnected"
-                        } else {
-                            "reconnect_failed"
-                        },
-                        &[
-                            (
-                                "freerdp_error_name",
-                                jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
-                            ),
-                            ("t_ms", ms(start)),
-                        ],
-                    );
-                    let _ = st.string(ffi::KEY_PASSWORD, None);
-                    if ok {
-                        reconnect_result = "reconnected";
-                        continue;
+                    match reconnect(instance, context, &st, &o, &ctl) {
+                        Reconnect::Back => {
+                            reconnects += 1;
+                            continue;
+                        }
+                        Reconnect::Quit => {
+                            reason = "app";
+                            break;
+                        }
+                        Reconnect::Stopped(outcome) => {
+                            stopped = Some(outcome);
+                            reason = "reconnect_stopped";
+                        }
                     }
-                    reconnect_result = "failed";
                 }
                 break;
             }
@@ -1342,11 +1309,21 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         }
         let code = ffi::freerdp_get_last_error(context);
         let (frames, refused) = with_state(|s| (s.frames, s.second_tcp_refused));
+        let (outcome, message) = match stopped {
+            Some(o) => (o.name(), o.message()),
+            None => ("disconnected", "disconnected"),
+        };
         emit(
             "ended",
             &[
                 ("phase", jstr("session")),
-                ("outcome", jstr("disconnected")),
+                ("outcome", jstr(outcome)),
+                ("message", jstr(message)),
+                // The app asks the person whether to connect again.
+                (
+                    "needs_person",
+                    (if stopped.is_some() { "true" } else { "false" }).into(),
+                ),
                 ("by", jstr(reason)),
                 ("freerdp_error", jnum(code)),
                 (
@@ -1354,7 +1331,7 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
                     jstr(&cstr(ffi::freerdp_get_last_error_name(code))),
                 ),
                 ("frames", jnum(frames)),
-                ("reconnect", jstr(reconnect_result)),
+                ("reconnects", jnum(reconnects)),
                 (
                     "second_connection_refused",
                     (if refused { "true" } else { "false" }).into(),
@@ -1367,6 +1344,171 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         with_state(|s| s.surfaces = None);
         ffi::freerdp_context_free(instance);
         ffi::freerdp_free(instance);
-        0
+        stopped.map_or(0, Outcome::exit_code)
+    }
+}
+
+enum Reconnect {
+    /// The session is back.
+    Back,
+    /// The app asked the helper to end during the attempts.
+    Quit,
+    /// No more attempts; the app asks the person.
+    Stopped(Outcome),
+}
+
+/// The wait before attempt `n` (1-based): the base, doubled for each
+/// attempt after the first, at most 8 s.
+fn reconnect_delay(base_ms: u32, n: u32) -> u32 {
+    base_ms
+        .saturating_mul(1 << (n.saturating_sub(1)).min(16))
+        .min(8_000)
+}
+
+/// Waits `ms` milliseconds for the app. Returns false if the app asked the
+/// helper to end; other commands wait until the session is back.
+fn pause(ctl: &Control, ms: u32) -> bool {
+    let end = Instant::now() + std::time::Duration::from_millis(ms.into());
+    loop {
+        if ctl.lines.lock().unwrap().iter().any(|c| c == "quit") {
+            return false;
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return true;
+        }
+        // SAFETY: a live event handle and a bounded wait.
+        unsafe { ffi::WaitForMultipleObjects(1, &ctl.event, 0, left.as_millis() as DWORD) };
+    }
+}
+
+/// Up to `reconnect_attempts` attempts after a lost link (the rule is at
+/// the top of this file).
+///
+/// # Safety
+/// `instance` and `context` are FreeRDP's live objects of this session.
+unsafe fn reconnect(
+    instance: *mut c_void,
+    context: *mut c_void,
+    st: &Settings,
+    o: &Options,
+    ctl: &Control,
+) -> Reconnect {
+    let of = o.reconnect_attempts.clamp(1, 5);
+    for n in 1..=of {
+        if !pause(ctl, reconnect_delay(o.reconnect_delay_ms, n)) {
+            return Reconnect::Quit;
+        }
+        let start = with_state(|s| {
+            s.reconnecting = true;
+            s.reconnect_tcp_used = false;
+            s.app_declined = false;
+            // The identity is checked again in every attempt.
+            s.cert = Cert::NotSeen;
+            s.start
+        });
+        emit(
+            "reconnect_attempt",
+            &[("n", jnum(n)), ("of", jnum(of)), ("t_ms", ms(start))],
+        );
+        // SAFETY: the caller's live instance.
+        let ok = unsafe { ffi::freerdp_reconnect(instance) } != 0;
+        // FreeRDP keeps a password that AuthenticateEx returned in its
+        // settings; clear it (freed with winpr_zfree).
+        let _ = st.string(ffi::KEY_PASSWORD, None);
+        let (cert, declined) = with_state(|s| {
+            s.reconnecting = false;
+            (s.cert, s.app_declined)
+        });
+        // SAFETY: as above.
+        let code = unsafe { ffi::freerdp_get_last_error(context) };
+        let name = cstr(unsafe { ffi::freerdp_get_last_error_name(code) });
+        emit(
+            "reconnect_result",
+            &[
+                ("n", jnum(n)),
+                ("ok", (if ok { "true" } else { "false" }).into()),
+                ("freerdp_error_name", jstr(&name)),
+                ("t_ms", ms(start)),
+            ],
+        );
+        if ok {
+            emit("reconnected", &[("attempts", jnum(n)), ("t_ms", ms(start))]);
+            return Reconnect::Back;
+        }
+        // Reasons to stop at once: no password goes to another server, a
+        // refused password is never tried again, and an app without one
+        // has nothing to try.
+        let stop = match cert {
+            Cert::Mismatch => Some(Outcome::IdentityMismatch),
+            _ if declined => Some(Outcome::NoCredentials),
+            _ => match errors::from_freerdp(code) {
+                outcome if outcome.is_refused_login() => Some(outcome),
+                _ => None,
+            },
+        };
+        if let Some(outcome) = stop {
+            emit(
+                "reconnect_stopped",
+                &[
+                    ("attempts", jnum(n)),
+                    ("outcome", jstr(outcome.name())),
+                    ("t_ms", ms(start)),
+                ],
+            );
+            return Reconnect::Stopped(outcome);
+        }
+    }
+    emit(
+        "reconnect_stopped",
+        &[
+            ("attempts", jnum(of)),
+            ("outcome", jstr(Outcome::ReconnectFailed.name())),
+        ],
+    );
+    Reconnect::Stopped(Outcome::ReconnectFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_scan_codes_with_the_extended_bit() {
+        assert_eq!(
+            parse_input("scan", "0x138 down"),
+            Some(vec![Action::Scan(0x138, true)])
+        );
+        assert_eq!(
+            parse_input("scan", "30 up"),
+            Some(vec![Action::Scan(30, false)])
+        );
+        assert_eq!(parse_input("scan", "0x400 down"), None);
+        assert_eq!(parse_input("scan", "0x1E sideways"), None);
+    }
+
+    #[test]
+    fn text_becomes_presses_and_releases() {
+        let a = parse_input("text", "ą").unwrap();
+        assert_eq!(
+            a,
+            vec![Action::Unicode(0x105, true), Action::Unicode(0x105, false)]
+        );
+    }
+
+    #[test]
+    fn reconnect_waits_double_up_to_eight_seconds() {
+        let d: Vec<u32> = (1..=5).map(|n| reconnect_delay(1000, n)).collect();
+        assert_eq!(d, [1000, 2000, 4000, 8000, 8000]);
+        assert_eq!(reconnect_delay(200, 1), 200);
+    }
+
+    #[test]
+    fn the_person_stops_the_agent() {
+        let mut agent = Agent::default();
+        agent.queue.extend(parse_input("text", "abc").unwrap());
+        agent.person_acted();
+        assert!(agent.queue.is_empty());
+        assert!(agent.blocked);
     }
 }

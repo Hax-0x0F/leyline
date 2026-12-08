@@ -1,7 +1,7 @@
 // The second slice's tests: clipboard and files (K), the redirection
 // switch (R), picture and codecs (G, D), input (I), frames by window state
-// (F), auto-reconnect (A) and crashes during work (C). Each starts its own
-// synthetic server on 127.0.0.1.
+// (F) and crashes during work (C). Each starts its own synthetic server on
+// 127.0.0.1. Reconnection and ending a session are in Tests3.swift.
 import AppKit
 import CryptoKit
 import Darwin
@@ -56,7 +56,8 @@ extension Tests {
     /// the helper's events; `drive` is shared with an extension.
     func startEx(_ name: String, mode: String = "static", fps: Int = 30, codec: String = "none",
                  arc: Bool = false, args: [String] = [], bridge: ClipBridge? = nil,
-                 drive: String? = nil, env: [String] = [], password: [UInt8]? = nil)
+                 drive: String? = nil, env: [String] = [], password: [UInt8]? = nil,
+                 reconnector: Reconnector? = nil)
         throws -> (Server, Session, SecretPipe)
     {
         let server = try Server(lab: lab, mode: mode, fps: fps, name: name, codec: codec, arc: arc)
@@ -72,8 +73,13 @@ extension Tests {
             free(t)
             sp.arguments += ["--drive", d]
         }
-        let s = try Session(sp, title: "Prototype 6: \(name)", also: { ev in bridge?.handle(ev) })
+        let s = try Session(sp, title: "Prototype 6: \(name)", also: { ev in
+            bridge?.handle(ev)
+            reconnector?.handle(ev)
+        })
         bridge?.helper = s.helper
+        reconnector?.helper = s.helper
+        reconnector?.adopt(socket: sock)
         close(sock)
         close(pw.readFd)
         return (server, s, pw)
@@ -494,48 +500,6 @@ extension Tests {
         return out
     }
 
-    // MARK: auto-reconnect
-
-    func arc(passwordAgain: Bool) throws {
-        let name = passwordAgain ? "arc-password" : "arc"
-        let (server, s, pw) = try startEx(name, arc: true, args: ["--arc"] + (passwordAgain ? ["--arc-password"] : []))
-        defer { s.close(); server.stop(); pw.closeAll() }
-        // The app answers the helper's request for a new socket, and in A2
-        // for the password, as a person would after confirming it.
-        Thread.detachNewThread { [lab] in
-            var served = 0
-            let end = now() + 30
-            while now() < end && s.helper.exited == nil {
-                let reqs = s.helper.snapshot().filter { ["socket_needed", "password_needed"].contains($0.name) }
-                for r in reqs.dropFirst(served) {
-                    let tag = UInt32(r.json["tag"] as? Int ?? 0)
-                    if r.name == "socket_needed", let fd = try? tcpConnect(host: "127.0.0.1", port: server.port) {
-                        s.helper.sendFd(tag, fd); close(fd)
-                    } else if r.name == "password_needed", let p = try? SecretPipe(lab.password) {
-                        s.helper.sendFd(tag, p.readFd); p.closeAll()
-                    } else { s.helper.sendFd(tag, nil) }
-                }
-                served = reqs.count
-                usleep(10_000)
-            }
-        }
-        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
-        server.send("drop")
-        _ = s.helper.wait(15) { $0.first("reconnected") != nil || $0.first("reconnect_failed") != nil }
-        usleep(1_500_000)
-        let conns = server.connections, logons = server.logons
-        let second = server.all("post_connect").dropFirst().first ?? [:]
-        if passwordAgain {
-            record("A2", "reconnect", "ARC after a dropped connection, when the app passes the password again", nil,
-                   "reconnected: \(s.helper.first("reconnected") != nil); server: \(conns) connections, \(logons) NLA logons (the second is a second use of the password); ARC cookie in the new connection's info: \(str(second["arc_cookie"])) (logon id \(str(second["arc_logon_id"])))")
-        } else {
-            let failed = s.helper.first("reconnect_failed")?.json ?? [:]
-            let status = s.onMain { $0.statusText }
-            record("A1", "reconnect", "ARC after a dropped connection without the password: the helper gets a new socket from the app, and FreeRDP cannot come back without a second password attempt", conns == 2 && logons == 1 && s.helper.first("prompt_refused") != nil,
-                   "cookie received: \(s.helper.first("arc_cookie") != nil); new socket from the app: \(s.helper.first("socket_needed") != nil); NLA asked for the password (refused): \(s.helper.first("prompt_refused") != nil); \(str(failed["freerdp_error_name"])); server: \(conns) connections, \(logons) logon; window: \"\(status)\"")
-        }
-    }
-
     func crashDecoding() throws {
         let (server, s, pw) = try startEx("crash-h264", mode: "animate", fps: 60, codec: "avc420", args: ["--gfx", "avc420"])
         defer { s.close(); server.stop(); pw.closeAll() }
@@ -563,8 +527,6 @@ extension Tests {
             ("keyboard", keyboard),
             ("person wins", personWins),
             ("frames by window state", framesByState),
-            ("ARC", { try self.arc(passwordAgain: false) }),
-            ("ARC with the password", { try self.arc(passwordAgain: true) }),
             ("crash during H.264", crashDecoding),
         ]
     }

@@ -8,7 +8,8 @@
 //!
 //! With `--fd-socket`, a UNIX socket from the app carries descriptors: files
 //! for the clipboard and, with `--arc`, a new TCP socket for a
-//! reconnection (`fdpass.rs`). `--drive-token-fd` holds the Seatbelt
+//! reconnection (`fdpass.rs`) and, after the identity matched again, the
+//! password that the app holds for this session. `--drive-token-fd` holds the Seatbelt
 //! extension for the shared folder until end of file (`channels.rs`).
 //!
 //! ```text
@@ -18,7 +19,8 @@
 //!            [--gfx none|auto|raw|avc420|avc444|progressive|rfx] [--disp]
 //!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
 //!            [--clipboard] [--drive PATH --drive-token-fd N]
-//!            [--fd-socket N] [--arc [--arc-password]]
+//!            [--fd-socket N] [--reconnect [--reconnect-attempts 1..5]
+//!            [--reconnect-delay-ms MS]]
 //! rdp-helper --sandbox-selftest --sandbox PROFILE --config-dir DIR
 //!            --home H --other FILE --other-port P [--socket-fd N]
 //! rdp-helper --version
@@ -53,7 +55,7 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
-            | "--disp" | "--hardware-gdi" | "--arc" | "--arc-password" => flags.push(a),
+            | "--disp" | "--hardware-gdi" | "--reconnect" => flags.push(a),
             k if k.starts_with("--") => {
                 let v = it
                     .next()
@@ -183,8 +185,17 @@ fn main() {
             u32::from_str_radix(s.trim_start_matches("0x"), 16)
                 .unwrap_or_else(|_| usage("--keyboard-layout: hex"))
         }),
-        arc: has("--arc"),
-        arc_password: has("--arc-password"),
+        reconnect: has("--reconnect"),
+        reconnect_attempts: get("--reconnect-attempts").map_or(5, |s| {
+            s.parse()
+                .ok()
+                .filter(|n| (1..=5).contains(n))
+                .unwrap_or_else(|| usage("--reconnect-attempts: 1 to 5"))
+        }),
+        reconnect_delay_ms: get("--reconnect-delay-ms").map_or(1000, |s| {
+            s.parse()
+                .unwrap_or_else(|_| usage("--reconnect-delay-ms: a number"))
+        }),
         scale: get("--scale").map_or(100, |s| s.parse().unwrap_or_else(|_| usage("--scale"))),
     };
     std::process::exit(session::run(opts, password_fd));

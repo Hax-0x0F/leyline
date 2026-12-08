@@ -75,7 +75,7 @@ enum Live {
         spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG"]
         if let k = argValue("--keyboard-layout") { spawn.arguments += ["--keyboard-layout", k] }
         if checks.contains("clipboard") || checks.contains("redirection") { spawn.arguments.append("--clipboard") }
-        if checks.contains("arc") { spawn.arguments += ["--arc", "--arc-password"] }
+        if checks.contains("arc") { spawn.arguments.append("--reconnect") }
         if checks.contains("hardware-off") { spawn.arguments.append("--hardware-gdi") }
         if let d = argValue("--drive") {
             let real = URL(fileURLWithPath: d).resolvingSymlinksInPath().path

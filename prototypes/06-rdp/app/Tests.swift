@@ -332,7 +332,7 @@ final class Tests: @unchecked Sendable {
             ("drop", dropMidSession),
             ("moving picture, input, crash", movingFps),
             ("sandbox", sandboxProbes),
-        ] + secondSlice() + [("folders", helperFolders)]
+        ] + secondSlice() + thirdSlice() + [("folders", helperFolders)]
         // P6_ONLY=NAME,... runs only the steps whose names start with one of
         // them, while a test is being written.
         if let only = ProcessInfo.processInfo.environment["P6_ONLY"] {

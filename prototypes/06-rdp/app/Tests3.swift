@@ -1,0 +1,195 @@
+// The third slice's tests: reconnection after a lost link as decided on
+// 2026-12-08 (A) and ending a session from the app (E). Each starts its
+// own synthetic server.
+import Darwin
+import Foundation
+
+extension Tests {
+    /// Short waits between attempts, so that five fit in a test.
+    var fastReconnect: [String] { ["--reconnect", "--reconnect-delay-ms", "200"] }
+
+    func reconnectEvents(_ h: Helper) -> String {
+        let a = h.all("reconnect_result").map {
+            "\(str($0.json["n"])): \($0.json["ok"] as? Bool == true ? "back" : str($0.json["freerdp_error_name"]))"
+        }
+        return "attempts [\(a.joined(separator: ", "))]"
+    }
+
+    /// Server connections that reached it (accepted or refused at once).
+    func reached(_ server: Server) -> Int { server.connections + server.count("refused") }
+
+    // MARK: reconnection
+
+    func reconnectBack() throws {
+        // A Reconnector needs the port before the session starts.
+        let name = "reconnect"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        server.send("drop")
+        _ = s.helper.wait(15) { $0.all("reconnected").count >= 1 || $0.exited != nil }
+        // A second drop in the same session: the count starts again.
+        _ = server.wait("arc_cookie_sent", after: 1)
+        server.send("drop")
+        _ = s.helper.wait(15) { $0.all("reconnected").count >= 2 || $0.exited != nil }
+        usleep(500_000)
+        let cookies = server.all("post_connect").map { $0["arc_cookie"] as? Bool == true }
+        let ok = s.helper.all("reconnected").count == 2 && s.helper.exited == nil && server.connections == 3
+            && server.logons == 3 && cookies == [false, true, true]
+            && s.helper.all("reconnected").allSatisfy { $0.json["attempts"] as? Int == 1 }
+        record("A1", "reconnect", "After a dropped link the helper reconnects on its own with the password the app holds, once per drop; the session goes on",
+               ok, "two drops: \(reconnectEvents(s.helper)); server: \(server.connections) connections, \(server.logons) NLA logons (one per connection), ARC cookie in each connection's info: \(cookies); passwords the app gave: \(rc.passwordsGiven); window: \"\(s.onMain { $0.statusText })\"")
+    }
+
+    /// A session against `server` that reconnects through `rc`.
+    func session(_ name: String, server: Server, rc: Reconnector, args: [String] = []) throws -> Session {
+        let sock = try tcpConnect(host: "127.0.0.1", port: server.port)
+        let pw = try SecretPipe(lab.password)
+        var sp = spawn(name, port: server.port, fingerprint: lab.certSha256, socket: sock, password: pw)
+        sp.arguments += fastReconnect + args + ["--fd-socket", "5"]
+        sp.fdSocket = true
+        let s = try Session(sp, title: "Prototype 6: \(name)", also: { ev in rc.handle(ev) })
+        rc.helper = s.helper
+        rc.adopt(socket: sock)
+        close(sock)
+        pw.closeAll()
+        return s
+    }
+
+    func reconnectAfterOutage() throws {
+        let name = "reconnect-outage"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        // The server is not reachable for the first three attempts.
+        server.send("refuse-next 3")
+        usleep(100_000)
+        server.send("drop")
+        _ = s.helper.wait(30) { $0.first("reconnected") != nil || $0.exited != nil }
+        usleep(500_000)
+        let back = s.helper.first("reconnected")?.json["attempts"] as? Int
+        record("A2", "reconnect", "The server is unreachable for three attempts: the fourth brings the session back, with one new login",
+               back == 4 && server.logons == 2 && s.helper.exited == nil,
+               "\(reconnectEvents(s.helper)); server: \(reached(server)) connections (\(server.count("refused")) closed before TLS), \(server.logons) NLA logons; passwords the app gave: \(rc.passwordsGiven)")
+    }
+
+    func reconnectGivesUp() throws {
+        let name = "reconnect-gives-up"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        server.send("refuse-next 10")
+        usleep(100_000)
+        server.send("drop")
+        let e = s.helper.waitExit(40)
+        usleep(1_000_000)
+        let status = s.onMain { $0.statusText }
+        let attempts = s.helper.all("reconnect_attempt").count
+        record("A3", "reconnect", "After the fifth failed attempt the helper stops, and the app asks the person; the password is dropped",
+               e?.code == 15 && attempts == 5 && reached(server) == 6 && server.logons == 1
+                   && status.hasSuffix("Connect again?") && !rc.holdsPassword,
+               "helper: \(e?.text ?? "running"), outcome \(str(ended(s.helper)["outcome"])); \(reconnectEvents(s.helper)); server: \(reached(server)) connections, \(server.logons) NLA logon; window: \"\(status)\"; the app still holds the password: \(rc.holdsPassword)")
+    }
+
+    func reconnectRefused() throws {
+        let name = "reconnect-refused"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        // The account's password changed on the server: the next login is
+        // refused, as a 4625 on Windows.
+        server.send("set-sam \(lab.samOther)")
+        usleep(100_000)
+        server.send("drop")
+        let e = s.helper.waitExit(20)
+        usleep(3_000_000)  // time for a second attempt, which must not come
+        let status = s.onMain { $0.statusText }
+        let attempts = s.helper.all("reconnect_attempt").count
+        record("A4", "reconnect", "A refused login on reconnection stops at once: the password is never tried again",
+               attempts == 1 && server.connections == 2 && server.logons == 1 && rc.passwordsGiven == 1
+                   && ended(s.helper)["outcome"] as? String == "logon_failed" && status.hasSuffix("Connect again?"),
+               "helper: \(e?.text ?? "running"), outcome \(str(ended(s.helper)["outcome"])); \(reconnectEvents(s.helper)); server after 3 s more: \(server.connections) connections, \(server.logons) NLA logon; passwords the app gave: \(rc.passwordsGiven); window: \"\(status)\"")
+    }
+
+    func reconnectIdentityChanged() throws {
+        let name = "reconnect-identity"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        server.send("set-cert \(lab.certOther) \(lab.keyOther)")
+        usleep(100_000)
+        server.send("drop")
+        let e = s.helper.waitExit(20)
+        usleep(2_000_000)
+        let certs = s.helper.all("certificate").map { str($0.json["result"]) }
+        record("A5", "reconnect", "The server's identity changed on reconnection: no password is sent and the attempts stop",
+               certs == ["matched", "mismatch"] && s.helper.first("password_needed") == nil && rc.passwordsGiven == 0
+                   && server.connections == 2 && server.logons == 1 && e?.code == 11,
+               "helper: \(e?.text ?? "running"), outcome \(str(ended(s.helper)["outcome"])); certificate in each connection: \(certs); password asked for: \(s.helper.first("password_needed") != nil); passwords the app gave: \(rc.passwordsGiven); server: \(server.connections) connections, \(server.logons) NLA logon")
+    }
+
+    func reconnectWithoutPassword() throws {
+        let name = "reconnect-no-password"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: nil)
+        let s = try session(name, server: server, rc: rc)
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.first("arc_cookie") != nil }
+        server.send("drop")
+        let e = s.helper.waitExit(20)
+        usleep(1_000_000)
+        record("A6", "reconnect", "An app that holds no password refuses it: one attempt, no login, and the person is asked",
+               s.helper.all("reconnect_attempt").count == 1 && server.logons == 1 && rc.passwordsRefused == 1
+                   && s.onMain { $0.statusText }.hasSuffix("Connect again?"),
+               "helper: \(e?.text ?? "running"), outcome \(str(ended(s.helper)["outcome"])); \(reconnectEvents(s.helper)); passwords refused by the app: \(rc.passwordsRefused); server: \(server.connections) connections, \(server.logons) NLA logon")
+    }
+
+    // MARK: ending a session
+
+    func endFromApp() throws {
+        let name = "end"
+        let server = try Server(lab: lab, mode: "animate", fps: 30, name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let s = try session(name, server: server, rc: rc, args: ["--clipboard"])
+        defer { s.close(); server.stop() }
+        _ = s.helper.wait(15) { $0.all("frame").count > 10 }
+        let dir = lab.helperDir(name)
+        let t0 = now()
+        let (e, killed) = s.end()
+        let took = now() - t0
+        let closed = server.wait("closed", timeout: 3)
+        usleep(300_000)
+        let files = helperDirFiles(name)
+        // The app removes the helper's folder once the helper has ended.
+        try? FileManager.default.removeItem(atPath: dir)
+        let gone = !FileManager.default.fileExists(atPath: dir)
+        let alive = kill(s.helper.pid, 0) == 0
+        let reason = ended(s.helper)["by"] as? String
+        record("E1", "end", "The app ends the session: the helper disconnects and exits, and nothing is left in its folder; the password is dropped",
+               e?.code == 0 && !killed && reason == "app" && closed != nil && files.isEmpty && gone && !alive
+                   && !rc.holdsPassword && server.count("drop") == 0 && server.connections == 1,
+               "helper: \(e?.text ?? "running") after \(String(format: "%.0f", took * 1000)) ms, ended by \(str(reason)), killed: \(killed); server saw the connection close: \(closed != nil), reconnections: \(server.connections - 1); files in the helper's folder before removal: \(files); folder removed: \(gone); process left: \(alive); the app still holds the password: \(rc.holdsPassword)")
+    }
+
+    func thirdSlice() -> [(String, () throws -> Void)] {
+        [
+            ("reconnect", reconnectBack),
+            ("reconnect after an outage", reconnectAfterOutage),
+            ("reconnect gives up", reconnectGivesUp),
+            ("reconnect refused", reconnectRefused),
+            ("reconnect identity", reconnectIdentityChanged),
+            ("reconnect without a password", reconnectWithoutPassword),
+            ("end from the app", endFromApp),
+        ]
+    }
+}

@@ -38,6 +38,7 @@ func tcpConnect(host: String, port: UInt16, timeout: Double = 10) throws -> Int3
             }
             if r == 0 {
                 _ = fcntl(fd, F_SETFL, flags)
+                keepAlive(fd)
                 return fd
             }
             lastError = String(cString: strerror(errno))
@@ -46,6 +47,19 @@ func tcpConnect(host: String, port: UInt16, timeout: Double = 10) throws -> Int3
         ai = a.pointee.ai_next
     }
     throw ProbeError("cannot connect to \(host):\(port): \(lastError)")
+}
+
+/// TCP keepalive as FreeRDP sets it on sockets that it opens itself
+/// (FreeRDP_TcpKeepAlive: 5 s idle, every 2 s, 3 probes). The helper gets
+/// the app's socket, so the app sets it: without it, an idle session notices
+/// a silent outage only when it next sends.
+func keepAlive(_ fd: Int32) {
+    var on: Int32 = 1, idle: Int32 = 5, interval: Int32 = 2, count: Int32 = 3
+    let n = socklen_t(MemoryLayout<Int32>.size)
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &idle, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &count, n)
 }
 
 /// A pipe that already holds `bytes` and is closed for writing. The app

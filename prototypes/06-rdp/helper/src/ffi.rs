@@ -141,6 +141,9 @@ unsafe extern "C" {
     ) -> BOOL;
 
     pub fn freerdp_reconnect(instance: *mut Instance) -> BOOL;
+    /// The server's Set Error Info PDU value; 0 when the server sent none,
+    /// as after a lost link.
+    pub fn freerdp_error_info(instance: *const Instance) -> u32;
     pub fn freerdp_settings_get_bool(settings: *const Settings, id: u32) -> BOOL;
 
     pub fn freerdp_channels_client_load_ex(

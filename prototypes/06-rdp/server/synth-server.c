@@ -24,6 +24,12 @@
  * time input to picture. Commands come on standard input, one per line:
  * "drop" cuts the TCP connection without ending the session; the others
  * are the channels' (channels.c). Received files go into --inbox.
+ *
+ * Three commands change the server for the connections that follow, as
+ * the reconnection tests need: "set-sam PATH" (another password, so the
+ * next login is refused), "set-cert CERT KEY" (another identity) and
+ * "refuse-next N" (close the next N connections at once, as a server that
+ * is not reachable yet).
  */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -126,6 +132,47 @@ static char* g_cmds[1024];
 static UINT32 g_cmd_count = 0;
 static int g_active_conn = 0;
 
+/* What new connections use; changed by the set-* commands. Under
+ * g_cmd_lock; the strings are never freed while the server runs. */
+static const char* g_sam;
+static const char* g_cert;
+static const char* g_key;
+static int g_refuse_left = 0;
+
+/* Handles a command that changes the server rather than one connection.
+ * Returns FALSE for every other command. */
+static BOOL server_command(const char* line)
+{
+	char a[1024] = "", b[1024] = "";
+	if (sscanf(line, "set-sam %1023s", a) == 1)
+	{
+		pthread_mutex_lock(&g_cmd_lock);
+		g_sam = strdup(a);
+		pthread_mutex_unlock(&g_cmd_lock);
+		log_event(0, "set", "\"what\":\"sam\"");
+		return TRUE;
+	}
+	if (sscanf(line, "set-cert %1023s %1023s", a, b) == 2)
+	{
+		pthread_mutex_lock(&g_cmd_lock);
+		g_cert = strdup(a);
+		g_key = strdup(b);
+		pthread_mutex_unlock(&g_cmd_lock);
+		log_event(0, "set", "\"what\":\"cert\"");
+		return TRUE;
+	}
+	int n = 0;
+	if (sscanf(line, "refuse-next %d", &n) == 1)
+	{
+		pthread_mutex_lock(&g_cmd_lock);
+		g_refuse_left = n;
+		pthread_mutex_unlock(&g_cmd_lock);
+		log_event(0, "set", "\"what\":\"refuse\",\"n\":%d", n);
+		return TRUE;
+	}
+	return FALSE;
+}
+
 static void* stdin_thread(void* arg)
 {
 	(void)arg;
@@ -133,6 +180,8 @@ static void* stdin_thread(void* arg)
 	while (fgets(line, sizeof(line), stdin))
 	{
 		line[strcspn(line, "\r\n")] = 0;
+		if (server_command(line))
+			continue;
 		pthread_mutex_lock(&g_cmd_lock);
 		if (g_cmd_count < 1024)
 			g_cmds[g_cmd_count++] = strdup(line);
@@ -509,8 +558,13 @@ static DWORD WINAPI peer_thread(LPVOID arg)
 	log_event(conn, "accept", NULL);
 	rdpSettings* s = client->context->settings;
 
-	rdpPrivateKey* key = freerdp_key_new_from_file_enc(info->key, NULL);
-	rdpCertificate* cert = freerdp_certificate_new_from_file(info->cert);
+	pthread_mutex_lock(&g_cmd_lock);
+	const char* key_path = g_key;
+	const char* cert_path = g_cert;
+	const char* sam_path = g_sam;
+	pthread_mutex_unlock(&g_cmd_lock);
+	rdpPrivateKey* key = freerdp_key_new_from_file_enc(key_path, NULL);
+	rdpCertificate* cert = freerdp_certificate_new_from_file(cert_path);
 	if (!key || !cert || !freerdp_settings_set_pointer_len(s, FreeRDP_RdpServerRsaKey, key, 1) ||
 	    !freerdp_settings_set_pointer_len(s, FreeRDP_RdpServerCertificate, cert, 1))
 	{
@@ -524,7 +578,7 @@ static DWORD WINAPI peer_thread(LPVOID arg)
 	    !freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, FALSE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_ExtSecurity, FALSE) ||
-	    !freerdp_settings_set_string(s, FreeRDP_NtlmSamFile, info->sam) ||
+	    !freerdp_settings_set_string(s, FreeRDP_NtlmSamFile, sam_path) ||
 	    !freerdp_settings_set_uint32(s, FreeRDP_ColorDepth, 32) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SurfaceCommandsEnabled, TRUE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SurfaceFrameMarkerEnabled, TRUE) ||
@@ -624,6 +678,22 @@ out:
 
 static BOOL peer_accepted(freerdp_listener* listener, freerdp_peer* client)
 {
+	pthread_mutex_lock(&g_cmd_lock);
+	const BOOL refuse = g_refuse_left > 0;
+	if (refuse)
+		g_refuse_left--;
+	pthread_mutex_unlock(&g_cmd_lock);
+	if (refuse)
+	{
+		/* As a server that is not reachable yet: the connection closes
+		 * before TLS, so no login can happen on it. */
+		log_event(0, "refused", NULL);
+		(void)shutdown(client->sockfd, SHUT_RDWR);
+		(void)close(client->sockfd);
+		client->sockfd = -1;
+		freerdp_peer_free(client);
+		return TRUE;
+	}
 	client->ContextExtra = listener->info;
 	HANDLE t = CreateThread(NULL, 0, peer_thread, client, 0, NULL);
 	if (!t)
@@ -655,6 +725,9 @@ int main(int argc, char** argv)
 	for (int i = 1; i < argc; i++)
 		if (strcmp(argv[i], "--arc") == 0)
 			info.arc = TRUE;
+	g_sam = info.sam;
+	g_cert = info.cert;
+	g_key = info.key;
 	const char* log_path = arg(argc, argv, "--log", NULL);
 	if (!info.cert || !info.key || !info.sam || !log_path)
 	{

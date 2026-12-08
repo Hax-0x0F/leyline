@@ -63,6 +63,9 @@ class Results:
             text = text.replace(s, "<lab>")
         return text
 
+    def has(self, rid):
+        return any(r[0] == rid for r in self.rows)
+
     def add(self, rid, area, test, ok, detail):
         result = "INFO" if ok is None else ("PASS" if ok else "FAIL")
         detail = self.scrub(detail)
@@ -156,21 +159,82 @@ TASK_TAIL = r"""
 Done $r
 """
 
+# A clipboard format's bytes as they are, through user32: Windows
+# PowerShell 5.1 runs WinForms in its .NET 4.0 compatibility mode, which
+# reads and writes "HTML Format" in the ANSI code page instead of UTF-8.
+# In the second live run on 2026-12-08, Set-Clipboard -AsHtml turned the
+# Polish letters into their closest Latin ones and the HTML into ANSI bytes
+# (V7), so the run checks the bytes itself.
+RAW_CLIP = r"""
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LeyClip {
+  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+  [DllImport("user32.dll")] static extern bool CloseClipboard();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormat(string name);
+  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h);
+  [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr h);
+  public static byte[] Get(string name) {
+    uint f = RegisterClipboardFormat(name);
+    bool open = false;
+    for (int i = 0; i < 50 && !(open = OpenClipboard(IntPtr.Zero)); i++) System.Threading.Thread.Sleep(100);
+    if (!open) return null;
+    try {
+      IntPtr h = GetClipboardData(f);
+      if (h == IntPtr.Zero) return null;
+      IntPtr p = GlobalLock(h);
+      if (p == IntPtr.Zero) return null;
+      try {
+        byte[] b = new byte[(int)GlobalSize(h).ToUInt64()];
+        Marshal.Copy(p, b, 0, b.Length);
+        return b;
+      } finally { GlobalUnlock(h); }
+    } finally { CloseClipboard(); }
+  }
+}
+'@
+function RawB64([string]$name) { $b = [LeyClip]::Get($name); if ($b) { [Convert]::ToBase64String($b) } else { $null } }
+"""
+
 # Clipboard: what the session's clipboard holds now. GetText blocks until
 # rdpclip fetched the data from the client.
-SESSION_CLIP_GET = r"""
+SESSION_CLIP_GET = (
+    RAW_CLIP
+    + r"""
 $c = [System.Windows.Forms.Clipboard]
 $r.formats = @($c::GetDataObject().GetFormats())
 $r.text = $c::GetText([System.Windows.Forms.TextDataFormat]::UnicodeText)
-$r.html = $c::GetText([System.Windows.Forms.TextDataFormat]::Html)
+$r.html_b64 = RawB64 'HTML Format'
 $img = $c::GetImage()
 if ($img) { $r.image = @{ w = $img.Width; h = $img.Height; p00 = $img.GetPixel(0, 0).ToArgb() } }
 """
+)
 
-SESSION_CLIP_SET = r"""
+# HTML goes on as CF_HTML in UTF-8 that the script builds itself, from a
+# MemoryStream, which WinForms copies byte for byte; html_b64 is what the
+# clipboard then holds.
+SESSION_CLIP_SET = (
+    RAW_CLIP
+    + r"""
 $kind = '@KIND@'
 if ($kind -eq 'text') { Set-Clipboard -Value (U '@VALUE@') }
-elseif ($kind -eq 'html') { Set-Clipboard -AsHtml -Value (U '@VALUE@') }
+elseif ($kind -eq 'html') {
+  $frag = [Text.Encoding]::UTF8.GetBytes((U '@VALUE@'))
+  $pre = [Text.Encoding]::ASCII.GetBytes("<html><body>`r`n<!--StartFragment-->")
+  $post = [Text.Encoding]::ASCII.GetBytes("<!--EndFragment-->`r`n</body></html>")
+  $fmt = "Version:0.9`r`nStartHTML:{0:D10}`r`nEndHTML:{1:D10}`r`nStartFragment:{2:D10}`r`nEndFragment:{3:D10}`r`n"
+  $hl = ($fmt -f 0, 0, 0, 0).Length
+  $sf = $hl + $pre.Length; $ef = $sf + $frag.Length; $eh = $ef + $post.Length
+  $head = [Text.Encoding]::ASCII.GetBytes(($fmt -f $hl, $eh, $sf, $ef))
+  $bytes = [byte[]]($head + $pre + $frag + $post + @(0))
+  $do = New-Object System.Windows.Forms.DataObject
+  $do.SetData('HTML Format', (New-Object IO.MemoryStream (, $bytes)))
+  [System.Windows.Forms.Clipboard]::SetDataObject($do, $true)
+  $r.html_b64 = RawB64 'HTML Format'
+}
 elseif ($kind -eq 'image') {
   $b = New-Object System.Drawing.Bitmap 64, 32
   for ($x = 0; $x -lt 64; $x++) { for ($y = 0; $y -lt 32; $y++) {
@@ -181,21 +245,29 @@ elseif ($kind -eq 'files') { Set-Clipboard -Path (Get-ChildItem -Force @ROOT@).F
 elseif ($kind -eq 'clear') { [System.Windows.Forms.Clipboard]::Clear() }
 $r.ok = $true
 """
+)
 
 # Pastes the clipboard's files into a new folder through the shell, as
 # Explorer does, then waits until the expected number of files arrived.
+# The formats on the clipboard and the verb found are recorded first, so a
+# failure tells the clipboard from the shell. The wait pumps the thread's
+# messages: the shell's copy may call back into this STA thread.
 SESSION_PASTE_FILES = r"""
 $dest = @DEST@
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dest
 New-Item -ItemType Directory -Force $dest | Out-Null
+$r.formats = @([System.Windows.Forms.Clipboard]::GetDataObject().GetFormats())
 $shell = New-Object -ComObject Shell.Application
+$folder = $shell.Namespace($dest).Self
+$r.verbs = @($folder.Verbs() | ForEach-Object { $_.Name })
+$verb = $folder.Verbs() | Where-Object { ($_.Name -replace '&', '') -eq 'Paste' } | Select-Object -First 1
 $t0 = Get-Date
-$shell.Namespace($dest).Self.InvokeVerb('Paste')
+if ($verb) { $verb.DoIt(); $r.paste = 'verb' } else { $folder.InvokeVerb('paste'); $r.paste = 'canonical' }
 $want = @WANT@
 $end = (Get-Date).AddSeconds(@TIMEOUT@)
 $last = -1; $same = 0
 while ((Get-Date) -lt $end) {
-  Start-Sleep -Milliseconds 500
+  for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
   $n = @(Get-ChildItem -Recurse -File -Force $dest).Count
   if ($n -ge $want -and $n -eq $last) { $same++ } else { $same = 0 }
   if ($same -ge 4) { break }
@@ -206,14 +278,35 @@ $r.seconds = ((Get-Date) - $t0).TotalSeconds
 """
 
 # The redirection switch: a file open on the drive and a copy from it,
-# running when the app turns redirection off (marker "switched").
+# running when the app turns redirection off (marker "switched"). The
+# devices come first and on their own: in the second live run on
+# 2026-12-08 the drive's part failed and took every other value with it.
+# Each part records its own error; "drive-running" says whether the copy
+# started ("x") or why not.
 SESSION_DRIVE = r"""
+try {
+  $r.devices = @(Get-PnpDevice -PresentOnly -ErrorAction Stop |
+    Where-Object { $_.Class -in @('@CLASSES@'.Split(',')) -and
+                   ($_.FriendlyName -match 'Remote|Redirected|RDP|TS' -or $_.InstanceId -match 'TS_|RDP|TERMINPUT') } |
+    ForEach-Object { "$($_.Class): $($_.FriendlyName)" })
+} catch { $r.devices_error = "$_" }
+try {
+  $r.printers = @(Get-Printer -ErrorAction Stop | Where-Object { $_.Name -match 'redirected' } |
+    ForEach-Object { $_.Name })
+} catch { $r.printers_error = "$_" }
 $root = '\\tsclient\Leyline'
+$r.tsclient = (net view '\\tsclient' 2>&1 | Out-String).Trim()
 $r.before_exists = Test-Path $root
-$doc = [IO.File]::Open("$root\doc.txt", 'Open', 'Read', 'ReadWrite')
-$buf = New-Object byte[] 65536
-$r.doc_first_read = $doc.Read($buf, 0, 4096)
-$big = [IO.File]::OpenRead("$root\big.bin")
+try {
+  $doc = [IO.File]::Open("$root\doc.txt", 'Open', 'Read', 'ReadWrite')
+  $buf = New-Object byte[] 65536
+  $r.doc_first_read = $doc.Read($buf, 0, 4096)
+  $big = [IO.File]::OpenRead("$root\big.bin")
+} catch {
+  $r.open_error = "$_"
+  [IO.File]::WriteAllText((Join-Path $Dir 'drive-running'), "open failed: $_")
+  throw
+}
 $copied = 0; $switched = $false
 [IO.File]::WriteAllText((Join-Path $Dir 'drive-running'), 'x')
 $end = (Get-Date).AddSeconds(120)
@@ -237,12 +330,6 @@ try { Get-ChildItem $root -ErrorAction Stop | Out-Null; $r.after_list = 'listed'
 catch { $r.after_list = "error: $($_.Exception.Message)" }
 $r.clip_text = [System.Windows.Forms.Clipboard]::GetText()
 $r.clip_formats = @([System.Windows.Forms.Clipboard]::GetDataObject().GetFormats())
-$r.devices = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
-  Where-Object { $_.Class -in @('@CLASSES@'.Split(',')) -and
-                 ($_.FriendlyName -match 'Remote|Redirected|RDP|TS' -or $_.InstanceId -match 'TS_|RDP|TERMINPUT') } |
-  ForEach-Object { "$($_.Class): $($_.FriendlyName)" })
-$r.printers = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'redirected' } |
-  ForEach-Object { $_.Name })
 """
 
 # A window to draw in for @SECONDS@ s: a moving gradient (as a video), a
@@ -290,23 +377,58 @@ $r.ticks = $script:k
 """
 
 # A text box at a known place for @SECONDS@ s; its text is the result.
+# A task's process starts in the background, so Windows does not let it
+# take the foreground: the run's click on the box does. The task records
+# whether the click and the keys reached the box, whether it had the
+# foreground, and the input language of its thread: the Polish
+# (Programmers) one if installed, selected here, since scan codes mean what
+# the receiving thread's layout says. (Get-Culture).KeyboardLayoutId, used
+# before, is the regional format's default layout, not the active one. The
+# text is read before the form closes, while the box still exists.
 SESSION_TYPE = r"""
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LeyFg {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@
 $f = New-Object System.Windows.Forms.Form
 $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point 100, 100
 $f.Size = New-Object System.Drawing.Size 640, 240; $f.TopMost = $true; $f.Text = 'Leyline P6 input'
 $box = New-Object System.Windows.Forms.TextBox
 $box.Multiline = $true; $box.Dock = 'Fill'; $box.Font = New-Object System.Drawing.Font 'Consolas', 14
 $f.Controls.Add($box)
+$script:keys = 0; $script:clicks = 0; $script:typed = ''
+$box.Add_KeyDown({ $script:keys++ })
+$box.Add_MouseDown({ $script:clicks++ })
+$pl = @([System.Windows.Forms.InputLanguage]::InstalledInputLanguages |
+  Where-Object { $_.Culture.Name -eq 'pl-PL' -and $_.LayoutName -match 'Program' }) | Select-Object -First 1
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = @SECONDS@ * 1000
-$timer.Add_Tick({ $timer.Stop(); $f.Close() })
+$timer.Add_Tick({
+  $timer.Stop()
+  $script:typed = $box.Text
+  $r.foreground_at_end = ([LeyFg]::GetForegroundWindow() -eq $f.Handle)
+  $r.focused_at_end = $box.Focused
+  $f.Close()
+})
 $f.Add_Shown({
   $f.Activate(); $box.Focus()
+  if ($pl) { [System.Windows.Forms.InputLanguage]::CurrentInputLanguage = $pl }
+  $r.foreground_at_start = ([LeyFg]::GetForegroundWindow() -eq $f.Handle)
+  $b = $box.RectangleToScreen($box.ClientRectangle)
+  $r.box_on_screen = "$($b.X),$($b.Y) $($b.Width)x$($b.Height)"
   [IO.File]::WriteAllText((Join-Path $Dir 'type-ready'), 'x'); $timer.Start()
 })
 [System.Windows.Forms.Application]::Run($f)
-$r.text_b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($box.Text))
-$r.layout = (Get-Culture).KeyboardLayoutId
+$r.text_b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script:typed))
+$r.keys = $script:keys; $r.clicks = $script:clicks
+$cur = [System.Windows.Forms.InputLanguage]::CurrentInputLanguage
+$r.layout = '{0} {1} 0x{2:X8}' -f $cur.Culture.Name, $cur.LayoutName, $cur.Handle.ToInt64()
+$r.polish_programmers_installed = [bool]$pl
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$r.screen = "$($screen.Width)x$($screen.Height)"
 $r.input_languages = @([System.Windows.Forms.InputLanguage]::InstalledInputLanguages |
   ForEach-Object { $_.Culture.Name + ' ' + $_.LayoutName })
 """
@@ -358,11 +480,14 @@ $r = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 4625; S
 class Windows:
     """PowerShell on the lab server over OpenSSH, as the test user."""
 
-    def __init__(self, target, log):
+    def __init__(self, target, log, who="user"):
         self.target = target
         self.log = log
+        # "user" or "gateway", for ssh.log; never the target itself.
+        self.who = who
 
-    def ps(self, script, timeout=120):
+    def ps(self, script, timeout=120, what=None):
+        """Runs script; `what` names the call in ssh.log and in errors."""
         enc = base64.b64encode(BOOT.encode("utf-16-le")).decode()
         cmd = [
             "ssh",
@@ -370,11 +495,25 @@ class Windows:
             "BatchMode=yes",
             "-o",
             "ConnectTimeout=15",
+            "-o",
+            "ServerAliveInterval=15",
             self.target,
             f"powershell -NoProfile -NonInteractive -EncodedCommand {enc}",
         ]
-        p = subprocess.run(cmd, input=script.encode("ascii"), capture_output=True, timeout=timeout, check=False)
-        self.log.write(f"--- ssh rc={p.returncode}\n{p.stderr.decode(errors='replace')}\n")
+        what = what or next((x.strip() for x in script.splitlines() if x.strip()), "")[:70]
+        t0 = time.monotonic()
+        stamp = datetime.datetime.now().strftime("%H:%M:%S")
+        try:
+            p = subprocess.run(cmd, input=script.encode("ascii"), capture_output=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as e:
+            self.log.write(f"--- ssh {self.who} {stamp} {what!r}: TIMEOUT after {timeout} s\n")
+            self.log.write(f"{(e.stderr or b'').decode(errors='replace')}\n")
+            self.log.flush()
+            raise RuntimeError(f"PowerShell over SSH ({self.who}) did not finish in {timeout} s: {what}") from None
+        took = time.monotonic() - t0
+        self.log.write(
+            f"--- ssh {self.who} {stamp} {what!r} rc={p.returncode} {took:.1f} s\n{p.stderr.decode(errors='replace')}\n"
+        )
         self.log.flush()
         if p.returncode != 0:
             raise RuntimeError(
@@ -432,11 +571,16 @@ class Windows:
         return self.ps("quser 2>&1 | Out-String")
 
     def logoff_rdp(self):
-        """Signs out the user's RDP sessions (not the SSH one)."""
+        """Signs out the user's RDP sessions (not the SSH one). logoff.exe
+        waits for the session to end; each one gets 30 s, so a session
+        that does not end cannot hold the SSH call until its timeout."""
         return self.ps(
             "quser 2>$null | Select-Object -Skip 1 | ForEach-Object { $c = ($_.Trim() -split '\\s+'); "
             "$id = $c | Where-Object { $_ -match '^\\d+$' } | Select-Object -First 1; "
-            'if ($id) { logoff $id; "logged off $id" } }'
+            "if ($id) { $p = Start-Process logoff.exe -ArgumentList $id -NoNewWindow -PassThru; "
+            'if ($p.WaitForExit(30000)) { "logged off $id" } '
+            'else { $p.Kill(); "logoff $id did not end in 30 s: $(quser 2>&1 | Out-String)" } } }',
+            what="logoff the RDP sessions",
         )
 
     def cleanup(self):
@@ -516,8 +660,12 @@ class Probe:
             fp = gateway.get("fingerprint", cfg.gateway_fingerprint)
             argv += ["--gateway-fingerprint", fp] if fp else []
             argv += ["--gateway-user", cfg.gateway_user] if cfg.gateway_user else []
-        # Lives as long as the process; finish() closes it.
+        # Live as long as the process; finish() closes them. The events
+        # file keeps every EVENT and APP line with the run's clock, so a
+        # failed check can be read afterwards.
         self.stderr = open(os.path.join(cfg.work, f"probe-{name}.log"), "wb")  # noqa: SIM115
+        self.events = open(os.path.join(cfg.work, f"probe-{name}.events"), "w", encoding="utf-8")  # noqa: SIM115
+        self.t0 = time.monotonic()
         self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
         # The password from the bytearray itself, so Python makes no copy.
         if passwords is None:
@@ -533,6 +681,12 @@ class Probe:
     def _read(self):
         for raw in self.p.stdout:
             line = raw.decode(errors="replace").rstrip("\n")
+            # Frames are many and say little; the rest goes to the file. A
+            # line after finish() closed it is dropped (ValueError).
+            if '"event":"frame"' not in line:
+                with contextlib.suppress(ValueError):
+                    self.events.write(f"{time.monotonic() - self.t0:9.3f} {line}\n")
+                    self.events.flush()
             kind, _, rest = line.partition(" ")
             if kind not in ("EVENT", "APP"):
                 continue
@@ -634,6 +788,7 @@ class Probe:
         except subprocess.TimeoutExpired:
             self.p.kill()
         self.stderr.close()
+        self.events.close()
         return (self.app("ended") or [{}])[0]
 
 
@@ -682,6 +837,49 @@ def bmp(path):
     head = struct.pack("<2sIHHI", b"BM", 14 + 40 + len(pixels), 0, 0, 54)
     with open(path, "wb") as f:
         f.write(head + info + pixels)
+
+
+def cf_html(b64text):
+    """The fragment of CF_HTML bytes in Base64, and whether they are UTF-8."""
+    raw = base64.b64decode(b64text or "").split(b"\0")[0]
+    try:
+        text, utf8 = raw.decode("utf-8"), True
+    except UnicodeDecodeError:
+        text, utf8 = raw.decode("utf-8", errors="replace"), False
+    a, b = text.find("<!--StartFragment-->"), text.find("<!--EndFragment-->")
+    frag = text[a + len("<!--StartFragment-->") : b] if a >= 0 and b > a else ""
+    return frag, utf8, len(raw)
+
+
+def removed_drive_verdict(alive, refused, requests):
+    """V17: PASS needs at least one request for the removed drive; without
+    one, R9 was not exercised and the row is INFO (None)."""
+    if not (alive and refused):
+        return False
+    return True if requests else None
+
+
+def no_devices_verdict(after):
+    """V18: passes only when the task read both lists and both are empty;
+    a task that gave no lists fails, it does not pass."""
+    devices, printers = after.get("devices"), after.get("printers")
+    return isinstance(devices, list) and isinstance(printers, list) and not devices and not printers
+
+
+def clip_trace(p):
+    """What the helper's clipboard did, from its events: the server's
+    requests by format, the offers, and every refusal or error."""
+    req = {}
+    for e in p.ev("clip_request"):
+        req[e.get("format")] = req.get(e.get("format"), 0) + 1
+    return {
+        "ready": len(p.ev("clip_ready")),
+        "offers": [(e.get("formats"), e.get("deferred")) for e in p.ev("clip_offered")],
+        "server_requests": req,
+        "files_opened_for_server": sum(1 for e in p.ev("clip_file_needed") if e.get("mode") == "read"),
+        "refused": [e.get("what") for e in p.ev("clip_refused")],
+        "errors": [e.get("what") for e in p.ev("error")][:5],
+    }
 
 
 def compare(a, b):
@@ -981,42 +1179,68 @@ class GatewayChecks:
         self.shared_log()
         expect = {"websocket": 1, "http": 2, "rpc": 3}
         for transport in [t for t in cfg.transports.split(",") if t]:
-            t, g = self.server_time(), self.gw_since()
-            p = self.probe(f"gw-{transport}", gateway={"transport": transport})
+            # In the second live run on 2026-12-08, an SSH call after
+            # G1-websocket did not finish in 120 s and the exception ended
+            # the whole step: G1-rpc and G2 to G5 never ran. Each part now
+            # fails on its own.
             try:
-                ok = p.connected(90)
-                first = p.wait_app("first_frame", 30) or {}
-                time.sleep(5)
-                sockets = (p.ev("connected") or [{}])[0].get("sockets_from_app")
-            finally:
-                ended = p.finish()
-            time.sleep(3)
-            gw, srv = self.counts(t, g)
-            if gw and gw.get("shared"):
-                logs = (
-                    f"{self.logs_text(gw, srv)} (FreeRDP's source suggests {expect.get(transport)} NTLM "
-                    "logons at the gateway)"
+                self.gateway_transport(transport, expect)
+            except Exception as e:  # noqa: BLE001 - the other transports still run
+                rid = "E" if self.res.has(f"G1-{transport}") else f"G1-{transport}"
+                self.res.add(
+                    rid,
+                    "gateway",
+                    f"A session through RD Gateway over {transport}, or the step after it",
+                    False,
+                    f"{type(e).__name__}: {e}",
                 )
-            else:
-                logs = (
-                    f"gateway logons of its account: {gw} (FreeRDP's source suggests {expect.get(transport)} NTLM "
-                    f"logons); server logons: {srv}"
-                )
-            self.res.add(
-                f"G1-{transport}",
-                "gateway",
-                f"A session through RD Gateway over {transport}: logins at the gateway and at the server, no refusal",
-                ok
-                and (gw is None or (gw.get("4625") == 0 and gw.get("4624", 0) >= 1))
-                and (srv is None or (srv.get("4625") == 0 and srv.get("4624", 0) >= 1)),
-                f"connected: {ok}; first frame after {first.get('ms', '-')} ms; sockets the app opened on request: "
-                f"{sockets}; outcome {ended.get('outcome')}; {logs}",
-            )
-            if self.win:
-                self.win.logoff_rdp()
         transport = next((t for t in cfg.transports.split(",") if t), "http")
-        self.gateway_refusals(transport)
-        self.gateway_reconnect(transport)
+        for check in (self.gateway_refusals, self.gateway_reconnect):
+            try:
+                check(transport)
+            except Exception as e:  # noqa: BLE001
+                self.res.add(
+                    "G-" + check.__name__.split("_")[-1],
+                    "gateway",
+                    "RD Gateway check could not finish",
+                    False,
+                    f"{type(e).__name__}: {e}",
+                )
+
+    def gateway_transport(self, transport, expect):
+        t, g = self.server_time(), self.gw_since()
+        p = self.probe(f"gw-{transport}", gateway={"transport": transport})
+        try:
+            ok = p.connected(90)
+            first = p.wait_app("first_frame", 30) or {}
+            time.sleep(5)
+            sockets = (p.ev("connected") or [{}])[0].get("sockets_from_app")
+        finally:
+            ended = p.finish()
+        time.sleep(3)
+        gw, srv = self.counts(t, g)
+        if gw and gw.get("shared"):
+            logs = (
+                f"{self.logs_text(gw, srv)} (FreeRDP's source suggests {expect.get(transport)} NTLM "
+                "logons at the gateway)"
+            )
+        else:
+            logs = (
+                f"gateway logons of its account: {gw} (FreeRDP's source suggests {expect.get(transport)} NTLM "
+                f"logons); server logons: {srv}"
+            )
+        self.res.add(
+            f"G1-{transport}",
+            "gateway",
+            f"A session through RD Gateway over {transport}: logins at the gateway and at the server, no refusal",
+            ok
+            and (gw is None or (gw.get("4625") == 0 and gw.get("4624", 0) >= 1))
+            and (srv is None or (srv.get("4625") == 0 and srv.get("4624", 0) >= 1)),
+            f"connected: {ok}; first frame after {first.get('ms', '-')} ms; sockets the app opened on request: "
+            f"{sockets}; outcome {ended.get('outcome')}; {logs}",
+        )
+        if self.win:
+            self.win.logoff_rdp()
 
     def gateway_refusals(self, transport):
         cfg = self.cfg
@@ -1455,7 +1679,12 @@ class Run(GatewayChecks):
             p.finish()
             return
         try:
-            # Mac -> server: text, HTML, an image.
+            # Mac -> server: text, HTML, an image. Windows sends Monitor
+            # Ready when rdpclip starts, seconds after the session connects;
+            # the switch and crash steps wait for it too.
+            t0 = time.monotonic()
+            ready = p.wait_ev("clip_ready", 60)
+            waited = f"clip_ready after {time.monotonic() - t0:.1f} s" if ready else "no clip_ready in 60 s"
             img = os.path.join(self.cfg.work, "image.bmp")
             bmp(img)
             p.send("local text " + TEXT.encode().hex())
@@ -1465,24 +1694,21 @@ class Run(GatewayChecks):
             p.send("offer")
             time.sleep(2)
             got = w.in_session("clipget", SESSION_CLIP_GET, 60)
-            html = got.get("html") or ""
-            try:
-                html_fixed = html.encode("latin-1").decode("utf-8")
-            except (UnicodeError, AttributeError):
-                html_fixed = html
+            frag, utf8, size = cf_html(got.get("html_b64"))
             self.res.add(
                 "V3",
                 "clipboard",
                 "Text with Polish, Greek, Japanese and an emoji from the Mac reaches the server unchanged",
                 got.get("text") == TEXT,
-                f"server read: {got.get('text')!r}; formats: {got.get('formats')}",
+                f"server read: {got.get('text')!r}; formats: {got.get('formats')}; {waited}; "
+                f"helper: {clip_trace(p)}; task error: {got.get('error') or got.get('timeout')}",
             )
             self.res.add(
                 "V4",
                 "clipboard",
                 "HTML from the Mac reaches the server",
-                HTML in html or HTML in html_fixed,
-                f"fragment found: {HTML in html}, after UTF-8 repair: {HTML in html_fixed}; {len(html)} characters",
+                frag == HTML,
+                f"server's CF_HTML: {size} bytes, UTF-8: {utf8}, fragment {frag!r}",
             )
             image = got.get("image") or {}
             self.res.add(
@@ -1499,7 +1725,7 @@ class Run(GatewayChecks):
                 ("V8", "image", "", lambda g: g.get("width") == 64 and abs(g.get("height", 0)) == 32),
             ):
                 n = len(p.ev("clip_remote_formats"))
-                w.in_session(f"clipset-{kind}", clip_set(kind, value), 30)
+                held = w.in_session(f"clipset-{kind}", clip_set(kind, value), 30)
                 p.wait_ev("clip_remote_formats", 10, after=n)
                 fmt = "dib" if kind == "image" else kind
                 p.send(f"paste {fmt}")
@@ -1508,12 +1734,16 @@ class Run(GatewayChecks):
                 k = len(p.app("got"))
                 p.send(f"got {fmt}")
                 g = p.wait_app("got", 10, after=k) or {}
+                extra = ""
+                if kind == "html":
+                    sfrag, sutf8, _ = cf_html(held.get("html_b64"))
+                    extra = f"; the server's clipboard held UTF-8: {sutf8}, fragment {sfrag!r}"
                 self.res.add(
                     rid,
                     "clipboard",
                     f"{kind.capitalize()} from the server reaches the Mac",
                     bool(check(g)),
-                    f"app received: {g}",
+                    f"app received: {g}{extra}; task error: {held.get('error') or held.get('timeout')}",
                 )
             self.files(p, w)
         finally:
@@ -1542,13 +1772,15 @@ class Run(GatewayChecks):
         got = w.in_session("pastefiles", paste, wait + 100)
         theirs = w.ps_json(HASH_TREE.replace("@ROOT@", IN_DIR), 1800) or {}
         same, total, diff = compare(mine, theirs)
+        # Files: the server asks for FileGroupDescriptorW, then each file's
+        # contents; the helper asks the app for one descriptor per file.
         self.res.add(
             "V9",
             "files",
             "Files from the Mac reach the server byte for byte: one file, folders, 1,000 small files, non-ASCII names"
             + (", one file over 4 GB" if self.cfg.big else ""),
             same == total and total > 0,
-            f"{same} of {total} equal (SHA-256); differing names: {diff}; server paste: {got}",
+            f"{same} of {total} equal (SHA-256); differing names: {diff}; server paste: {got}; helper: {clip_trace(p)}",
         )
         # server -> Mac
         names = [
@@ -1670,7 +1902,7 @@ class Run(GatewayChecks):
         try:
             if not p.connected():
                 raise RuntimeError("no session")
-            p.wait_ev("clip_ready", 15)
+            p.wait_ev("clip_ready", 60)
             p.send("local text " + b"before the switch".hex())
             p.send("offer")
             time.sleep(2)
@@ -1688,13 +1920,18 @@ class Run(GatewayChecks):
             p.send("paste text")
             refused = p.wait_ev("clip_refused", 5, after=n)
             alive = p.p.poll() is None and not p.ev("ended")
+            # Why the task gave no values, if it did not.
+            why = after.get("open_error") or after.get("error") or ("timed out" if after.get("timeout") else "")
+            task = f"; the task: {why}" if why else ""
+            requests = [e.get("major") for e in p.ev("removed_drive_request")]
             self.res.add(
                 "V15",
                 "redirection",
                 "Before the switch: text to the server, and the drive is there",
                 before.get("text") == "before the switch" and after.get("before_exists") is True,
                 f"server clipboard: {before.get('text')!r}; \\\\tsclient\\Leyline "
-                f"present: {after.get('before_exists')}; drive copy running: {running}",
+                f"present: {after.get('before_exists')}; drive copy running: {running}; "
+                f"net view \\\\tsclient: {after.get('tsclient')!r}{task}",
             )
             self.res.add(
                 "V16",
@@ -1709,22 +1946,28 @@ class Run(GatewayChecks):
                 f"listing: {after.get('after_list')}; copy: {after.get('copy')} "
                 f"({after.get('copied_at_switch')} of {64 << 20} bytes "
                 f"at the switch, {after.get('copied')} in all); open "
-                f"file read after: {after.get('doc_read_after')}; helper: stand-in {off.get('stand_in')}",
+                f"file read after: {after.get('doc_read_after')}; helper: stand-in {off.get('stand_in')}{task}",
             )
+            # Without a request for the removed drive, R9 was not exercised:
+            # INFO, not PASS.
             self.res.add(
                 "V17",
                 "redirection",
                 "The session survives requests for the removed drive (R9), and the Mac's paste is refused",
-                alive and bool(refused),
-                f"session running: {alive}; requests the stand-in answered: "
-                f"{[e.get('major') for e in p.ev('removed_drive_request')]}; Mac paste refused: {bool(refused)}",
+                removed_drive_verdict(alive, bool(refused), requests),
+                f"session running: {alive}; requests the stand-in answered: {requests}"
+                f"{'' if requests else ' (none reached it, so R9 was not exercised)'}; "
+                f"Mac paste refused: {bool(refused)}",
             )
+            # A check passes only on data: both lists must have been read.
+            devices, printers = after.get("devices"), after.get("printers")
             self.res.add(
                 "V18",
                 "redirection",
                 "No redirected printer, smart card, port, USB device, camera or microphone on the server",
-                not after.get("devices") and not after.get("printers"),
-                f"devices: {after.get('devices')}; redirected printers: {after.get('printers')}",
+                no_devices_verdict(after),
+                f"devices: {devices}; redirected printers: {printers}; errors: "
+                f"{after.get('devices_error')}, {after.get('printers_error')}{task}",
             )
         finally:
             p.finish()
@@ -1808,12 +2051,19 @@ class Run(GatewayChecks):
             r = self.win.task_result("type", 60)
             text = base64.b64decode(r.get("text_b64", "")).decode() if r.get("text_b64") else ""
             agent = text[2:]
+            reached = (
+                f"the box got {r.get('clicks')} clicks and {r.get('keys')} key presses; foreground at the start: "
+                f"{r.get('foreground_at_start')}, at the end: {r.get('foreground_at_end')}; box at "
+                f"{r.get('box_on_screen')} on a {r.get('screen')} screen"
+            )
             self.res.add(
                 "V20",
                 "input",
                 "With the Polish (Programmers) layout, Shift+A and AltGr+A type A and U+0105",
                 text.startswith("Aą"),
-                f"typed: {text[:2]!r}; session layout {r.get('layout')}; input languages: {r.get('input_languages')}",
+                f"typed: {text[:2]!r}; the box's input language: {r.get('layout')}, Polish (Programmers) "
+                f"installed: {r.get('polish_programmers_installed')}; {reached}; "
+                f"input languages: {r.get('input_languages')}; task error: {r.get('error') or r.get('timeout')}",
             )
             self.res.add(
                 "V21",
@@ -2096,7 +2346,7 @@ def main():
     # Closed in the finally block below.
     log = open(os.path.join(cfg.work, "ssh.log"), "w", encoding="utf-8")  # noqa: SIM115
     win = Windows(cfg.ssh, log) if cfg.ssh else None
-    gwin = Windows(cfg.gateway_ssh, log) if cfg.gateway_ssh else None
+    gwin = Windows(cfg.gateway_ssh, log, "gateway") if cfg.gateway_ssh else None
     run = Run(cfg, password, win, res)
     run.gwin = gwin
     only = set(filter(None, cfg.only.split(",")))

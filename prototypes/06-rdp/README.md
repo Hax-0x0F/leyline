@@ -196,5 +196,5 @@ why it needs trustd, are open.
 | `server/stub-gateway.py` | a synthetic RD Gateway (HTTP transport); standard library only |
 | `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP, input, ARC), `channels.rs` (channels, drive, switch), `clip.rs`, `fdpass.rs`, `b64.rs`, `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
 | `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Reconnect.swift` (sockets and the password for reconnection), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift` to `Tests4.swift`, `Live.swift` |
-| `live_all.py` | the unattended live run; standard library only |
+| `live_all.py` | the unattended live run; standard library only; `test_live_all.py` tests it offline |
 | `results.md` | the last run, written by `run.sh --update` |

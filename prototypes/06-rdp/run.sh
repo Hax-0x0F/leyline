@@ -99,6 +99,8 @@ if pgrep -f "$app --test" >/dev/null; then
 fi
 build
 (cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo test --quiet --release --locked)
+# live_all.py's offline tests: no lab and no network.
+python3 -I test_live_all.py
 
 umask 077
 run="$(mktemp -d "${TMPDIR:-/tmp}/leyline-p6.XXXXXX")"

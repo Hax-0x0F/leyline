@@ -101,8 +101,12 @@ standard input of each RdpProbe it starts, and zeroes it at the end. It
 runs each check below, prints each result, and replaces the Live checks
 section of [results.md](results.md). The section names no host, address,
 account or fingerprint. The logs stay in `$TMPDIR/leyline-p6-live-all.*`
-until you remove them. The run takes about 30 minutes; `--big` adds a file
-over 4 GB to the copy.
+until you remove them: each RdpProbe's event lines, without frames, in
+`probe-<name>.events`, its standard error in `probe-<name>.log`, and each
+SSH call with its start, length and exit code in `ssh.log`. A call that
+does not end in time fails with its name. `test_live_all.py` tests these
+parts offline; `run.sh` runs it. The run takes about 30 minutes; `--big`
+adds a file over 4 GB to the copy.
 
 | Id | Check |
 |---|---|
@@ -145,6 +149,17 @@ over 4 GB to the copy.
   task's arguments. A task has the interactive-token logon type, the
   limited run level, a 20-minute limit and no trigger; the run starts it
   at once and deletes it after reading its result.
+- **What a task can see:** a task's process starts in the background, so
+  Windows does not give its window the foreground; the run's click on the
+  window does. The input check selects the Polish (Programmers) input
+  language in its own window, and records it, the clicks and keys that
+  reached the window, and whether it had the foreground. HTML goes to and
+  comes from the clipboard as raw CF_HTML bytes: Windows PowerShell 5.1
+  writes "HTML Format" in the ANSI code page
+  ([findings](../../docs/findings/rdp.md#windows-powershell-51-writes-html-to-the-clipboard-in-ansi)).
+- **The clipboard's start:** the run offers the Mac's clipboard only after
+  the helper's `clip_ready`, which follows the server's Monitor Ready
+  ([findings](../../docs/findings/rdp.md#a-clipboard-offer-before-monitor-ready-is-lost)).
 - **Logons:** the Security log events 4624 and 4625 of the test user since
   each check began. The run counts as RDP sign-ins the network logons of
   `NtLmSsp` (NLA) and the logon types 10 and 7. Its own SSH logons are not

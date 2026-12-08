@@ -334,3 +334,52 @@ extension NoteEditingTests {
         #expect(WorkspaceStore.shared.workspace(workspace.id)?.core.document(path: Self.fileNote) == nil)
     }
 }
+
+/// Spaces and resources in a `.leyline` file.
+extension NoteEditingTests {
+    private func openFileObject(_ object: ObjectFormModel.Kind) async throws -> (URL, URL, LoadedWorkspace, ObjectTabController) {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+        let tab = ObjectTabController(object: object, workspaceID: workspace.id, reading: NSViewController(nibName: nil, bundle: nil))
+        tab.reading.view = NSView()
+        _ = tab.view
+        return (root, url, workspace, tab)
+    }
+
+    @Test func aResourceIsSavedInTheFileAsOneChangedLine() async throws {
+        let (root, url, workspace, tab) = try await openFileObject(.resource(file: Self.switchFile))
+        defer { Self.closeFile(root, workspace) }
+        let before = try #require(Self.entry(url, Self.switchFile))
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.12"
+        #expect(await tab.save() == .saved)
+        let after = try #require(Self.entry(url, Self.switchFile))
+        let changed = zip(before.split(separator: "\n"), after.split(separator: "\n")).filter { $0 != $1 }
+        #expect(changed.count == 1)
+        #expect(after.contains("address: 192.0.2.12"))
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.resourceNode(Self.switchFile)?.address == "192.0.2.12")
+    }
+
+    @Test func aResourceInAFileThatChangedOnDiskIsReappliedNotOverwritten() async throws {
+        let (root, url, workspace, tab) = try await openFileObject(.resource(file: Self.switchFile))
+        defer { Self.closeFile(root, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.13"
+        try Self.changeElsewhere(url)
+        let onDisk = try Data(contentsOf: url)
+        var titles: [String] = []
+        Alerts.answer = { alert in
+            titles.append(alert.messageText)
+            return 0 // Reapply My Changes
+        }
+        #expect(await tab.save() == .notSaved)
+        #expect(titles == [LFf("“%@” changed on disk", "lab.leyline")])
+        #expect(try Data(contentsOf: url) == onDisk)
+        // The form is open on the file as it is now, with the change put back.
+        #expect(tab.editing)
+        #expect(tab.model?.address == "192.0.2.13")
+        #expect(await tab.save() == .saved)
+        #expect(Self.entry(url, Self.switchFile)?.contains("address: 192.0.2.13") == true)
+        #expect(Self.entry(url, "spaces/lab/notes/elsewhere.md") != nil)
+    }
+}

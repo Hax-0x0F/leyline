@@ -9,6 +9,8 @@ import SwiftUI
 enum ObjectSaveResult: Sendable {
     case saved(path: String, version: String, id: String, read: ReadWorkspace)
     case failed(ObjectWriteError)
+    /// A `.leyline` file could not be saved in place (ADR 0015).
+    case fileFailed(FileFailure)
 }
 
 extension NoteWrites {
@@ -16,6 +18,23 @@ extension NoteWrites {
     /// workspaces that come back replace each other in the order they were
     /// written. The workspace is read again here, off the main thread.
     func save(_ core: OpenWorkspace, path: String, form: ObjectFormValue, base: String?, accept: Bool) -> ObjectSaveResult {
+        if let file = core.file() {
+            // Checked as in a folder, then saved through the file.
+            let step = saveInFile(file, check: {
+                switch form {
+                case let .resource(r): try file.resourceChange(path: path, form: r, baseVersion: base, acceptSuspectedSecrets: accept)
+                case let .space(s): try file.spaceChange(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+                }
+            }, failure: { ($0 as? ObjectWriteError) ?? .Other(message: $0.localizedDescription) })
+            switch step {
+            case let .success(.saved(saved, change)):
+                return .saved(path: change.path(), version: saved.version ?? "", id: change.id() ?? "", read: ReadWorkspace(saved.workspace))
+            case let .success(.failed(failure)):
+                return .fileFailed(failure)
+            case let .failure(error):
+                return .failed(error)
+            }
+        }
         do {
             let saved = switch form {
             case let .resource(r): try core.saveResource(path: path, form: r, baseVersion: base, acceptSuspectedSecrets: accept)
@@ -484,6 +503,8 @@ final class ObjectTabController: NSViewController {
                            info: ObjectText.notEditableOnSave(reason: reason, field: field, path: path, access: model.accessForms)
                                + "\n\n" + LO("Your changes are still in the form."))
                 return .notSaved
+            case let .fileFailed(failure):
+                return await fileFailed(failure)
             case let .failed(error):
                 DebugBridge.log("object not saved path=\(path.debugDescription) error=\(error)")
                 let info = ObjectText.reason(error)
@@ -491,6 +512,55 @@ final class ObjectTabController: NSViewController {
                            info: info + (info.isEmpty ? "" : "\n\n") + LO("Your changes are still in the form."))
                 return .notSaved
             }
+        }
+    }
+
+    /// A `.leyline` file could not be saved in place. The person saved a
+    /// copy, reloads, or reapplies: the file is opened again as it is on
+    /// disk and the changed fields are put back on it, for the person to
+    /// check and save, as after a conflict in a folder (ADR 0015).
+    private func fileFailed(_ failure: FileFailure) async -> SaveOutcome {
+        guard let workspace else { return .notSaved }
+        switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+        case .copied:
+            closeOrEnd()
+            return .saved
+        case .written:
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            closeOrEnd()
+            return .saved
+        case .reload:
+            editing = false
+            _ = await WorkspaceStore.shared.reload(workspaceID)
+            closeOrEnd()
+            DebugBridge.log("object reloaded path=\(path.debugDescription)")
+            return .discarded
+        case .reapply:
+            if isNew {
+                // A new object has nothing on disk to put changes on: the
+                // form stays, and its next save is checked against the file
+                // as it is now.
+                _ = await WorkspaceStore.shared.reload(workspaceID)
+                model?.notice = LO("The file was read again and your changes were put back on it. Check them, then save.")
+                onStateChange?()
+                return .notSaved
+            }
+            return await reapply() ? .notSaved : .discarded
+        case .keepEditing:
+            return .notSaved
+        }
+    }
+
+    /// Ends editing; a new object, which has no file in the opened
+    /// workspace, closes its tab.
+    private func closeOrEnd() {
+        if isNew {
+            editing = false
+            model = nil
+            onGone?()
+        } else {
+            endEditing()
         }
     }
 

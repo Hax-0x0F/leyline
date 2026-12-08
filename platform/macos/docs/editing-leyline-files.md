@@ -1,0 +1,104 @@
+# macOS: editing `.leyline` files
+
+Part of [Leyline for macOS](../README.md).
+
+## Editing `.leyline` files
+
+A `.leyline` file is a whole workspace in one file
+([ADR 0015](../../../docs/adr/0015-single-file-workspace.md)). The app opens
+it and edits its notes, spaces and resources with the same flows as a
+folder ([Editing notes](editing-notes.md#editing-notes),
+[Editing spaces and resources](editing-objects.md#editing-spaces-and-resources)).
+The core reads, checks and saves the file
+([core: saving `.leyline` files](../../../core/docs/single-file.md)); the
+shell asks and reports.
+
+- **Opening:** File › Open Workspace… takes a folder or a `.leyline` file.
+  A file also opens from Open Recent, which shows it with a document symbol,
+  by a drop on the window, and from the Finder or the Dock icon. The app's
+  Info.plist exports the type under the bundle id (`run.sh`). The core
+  checks the whole file before anything is shown.
+- **Refused files:** a file encrypted with age is refused with
+  [ADR 0024](../../../docs/adr/0024-encrypted-leyline-files.md)'s words: "This
+  file uses encryption that this version of Leyline cannot read. Update
+  Leyline." Any other refused file names the core's problem.
+- **Read-only:** a file with a newer schema, or with files that this
+  version does not read, opens read-only. An alert says why when it opens.
+  The bars and the dimmed commands say it again. Saving would rewrite the
+  whole file and lose what was not read, so nothing is offered.
+- **Volume:** a file on a network share or in a synced folder is named once
+  for each path, as untested there, with the risk of a conflict. On a volume
+  that cannot replace a file in one step (HFS+, exFAT, FAT), the same alert
+  says that only a copy can be saved. The bars say it too.
+- **Where a change goes:** the bar of a note, space or resource names the
+  file and the path in it. Anyone with a copy of the file, or access to its
+  folder, gets the change after a save.
+- **Saving:** Save checks the change as in a folder (secrets, versions,
+  forms), then saves the whole file through the core. Saves run one at a
+  time, off the main thread, in the queue that folders use. After a save,
+  every tab shows the file as saved.
+- **Save a Copy:** when the volume cannot replace the file, the save says
+  so and offers **Save a Copy…**, with **Keep Editing** for Escape. A save
+  panel opens next to the file. The copy never replaces a file that is
+  there: Leyline asks for another name. After the copy, **Open the Copy**
+  opens it as a workspace of its own. The opened file does not change.
+- **Conflicts:** when the file changed on disk since it was opened, nothing
+  is overwritten. The alert lists what differs, by object and field and by
+  note section, and which side changed each one, in words. It offers
+  **Reapply My Changes** (the default), **Save a Copy…**, **Reload and
+  Discard My Changes** and **Keep Editing** (Escape). Reapply opens the file
+  again as it is on disk and keeps the change in the editor or form. A note
+  keeps its text and the version it was based on, so a note also changed
+  on disk is still a conflict at the next Save. A form puts back only
+  the fields the person changed. Either way, only Save writes it.
+- **An older version put back:** when the file on disk is a version that
+  this computer saved earlier, the alert says that a sync tool or a person
+  probably put it back. Reloading or reapplying would undo saved changes,
+  so it offers only **Save a Copy…** and **Keep Editing**. A file that is
+  gone gets the same two choices.
+- **Deleting a note** is final: a file has no Trash. In a file, File › Move
+  to Trash reads **Delete Note…**, and the bar's button says so. The
+  confirmation names the backups that keep the note on this computer.
+  **Delete** has no default, and Cancel is the Escape button.
+- **Not in a file yet:** Rename or Move… and fixing links are dimmed, and
+  their tooltips say why. The core has no such calls for a file.
+- **After a crash:** the core removes files that a stopped save left only
+  when their bytes are kept elsewhere. Any other one holds a version found
+  nowhere else, and an alert names it with **Show in Finder**. Leyline never
+  deletes it.
+- **Backups and bases** are kept in
+  `~/Library/Application Support/<bundle id>/Files`, on this computer only.
+  Five backups of each file are kept. A Debug build takes
+  `--file-store <folder>`.
+- Drafts of notes work as in a folder, outside the file's folder.
+- Strings are in their own catalogue,
+  [SingleFile.xcstrings](../Sources/Leyline/Resources/SingleFile.xcstrings).
+
+### Guidelines applied
+
+From the local copy of the HIG (release 2026-09-27, Apple's pages of
+2026-09-12):
+
+- *Alerts:* a destructive button is never the default. Delete has no
+  default, so Return does not delete. Keep Editing is the Escape button.
+  The conflict alert has four buttons, one more than the three the page
+  advises. The flow needs reapplying, a copy and reloading, and the
+  destructive Reload needs a cancel next to it.
+- *Menus:* "Show when an item is unavailable, often dimmed". Rename or
+  Move… is dimmed in a file, with the reason in its tooltip. Move to Trash
+  takes the title of what it does in a file.
+- *File management* (macOS): Open is in the File menu, with Open Recent
+  and the system's open panel. The save panel of a copy lets the person
+  choose its name and place ("Save must allow name, format, and
+  location"). Saving stays explicit, not autosave, for the reasons in
+  [Editing notes](editing-notes.md#editing-notes).
+- *Drag and drop:* "Show whether a destination accepts the content". The
+  window takes a drop of a folder or a `.leyline` file only, and refuses
+  anything else. The tab bars keep their own drops.
+
+### Debug and tests
+
+`Tests/LeylineTests/SingleFileTests.swift` builds `.leyline` files from the
+example workspace when it runs. It covers opening, an age file, a read-only
+file, a synced folder, saving notes and resources, conflicts with Reapply,
+Reload and a copy, an older version put back, and deleting a note.

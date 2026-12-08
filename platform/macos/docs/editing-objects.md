@@ -14,8 +14,10 @@ Entering and leaving the form works as for notes
 
 - **Where it is saved:** a resource's tab and a space's overview have a bar
   that says where the file is saved and who gets it, as a note's bar does.
-  In a workspace that cannot be written, such as a `.leyline` file or one
-  with a newer schema, the bar says why and has no **Edit**. The menu items
+  In a `.leyline` file the bar names the file, and saving works as in
+  [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
+  cannot be written, such as one with a newer schema, the bar says why and
+  has no **Edit**. The menu items
   are dimmed, and their tooltip gives the same reason. A location's overview
   has no bar: locations are not edited yet.
 - **Edit, Save, Cancel:** **Edit** in the bar, File › Edit Resource or Edit

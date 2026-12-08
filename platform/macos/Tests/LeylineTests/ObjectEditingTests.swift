@@ -240,7 +240,11 @@ extension NoteEditingTests {
         let ssh = AccessForm(id: "ssh", label: nil, protocol: .ssh, host: nil, port: nil, url: nil, login: nil,
                              route: nil, connector: nil, emergency: false)
         #expect(ObjectText.pointer("/address") == LO("Address"))
-        #expect(ObjectText.pointer("/access/0/label", access: [ssh]) == LOf("Access entry %lld (%@)", Int64(1), "SSH") + ": " + LO("Label"))
+        #expect(ObjectText.pointer("/access/0/label", access: [ssh]) == LOf("Access entry %lld (%@)", Int64(1), "SSH, ssh") + ": " + LO("Label"))
+        // A label that looks like a secret never names its entry in an alert.
+        var labelled = ssh
+        labelled.label = "admin password: Tr0ub4dor-3"
+        #expect(!ObjectText.pointer("/access/0/label", access: [labelled]).contains("Tr0ub4dor"))
         #expect(ObjectText.pointer("/access/3/url") == LOf("Access entry %lld", Int64(4)) + ": " + LO("URL"))
         #expect(ObjectText.pointer("/defaults/ssh/route") == LOf("Defaults for %@", "SSH") + ": " + LO("Route"))
     }

@@ -59,6 +59,8 @@ Entering and leaving the form works as for notes
   anything is sent.
 - **Secrets:** a field that looks like a secret stops the save. One alert per
   save names each field and line and what it looks like, never the text.
+  An access entry is named there by its place, protocol and id, never by
+  its label, which may be the field in question.
   **Keep Editing** is the default; **Save Anyway** saves again only after
   that choice. The fields are marked in the form.
 - **Refusals:** a generated resource, or a file that does not pass its

@@ -514,7 +514,7 @@ struct AccessRowSection: View {
             }
             .accessibilityIdentifier("object.access.\(index).remove")
         } header: {
-            Text(ObjectText.entry(index, row.form) + (row.entryID.map { " · \(D($0))" } ?? " · " + LO("new")))
+            Text(ObjectText.entryHeading(index, row.form) + (row.entryID.map { " · \(D($0))" } ?? " · " + LO("new")))
                 .accessibilityIdentifier("object.access.\(index)")
         }
     }

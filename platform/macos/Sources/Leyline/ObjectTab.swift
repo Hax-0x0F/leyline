@@ -223,8 +223,8 @@ final class ObjectTabController: NSViewController {
     func beginEditing() async -> Bool {
         guard !editing, let workspace else { return editing }
         if let refusal = workspace.writing.refusal {
-            await tell(title: LOf("“%@” cannot be edited here", objectName), info: ObjectText.refusal(refusal))
             DebugBridge.log("object refused path=\(path.debugDescription) reason=workspace")
+            await tell(title: LOf("“%@” cannot be edited here", objectName), info: ObjectText.refusal(refusal))
             return false
         }
         let edit: (form: ObjectFormValue, version: String)

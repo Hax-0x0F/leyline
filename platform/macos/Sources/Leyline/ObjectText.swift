@@ -70,10 +70,18 @@ enum ObjectText {
         }
     }
 
-    /// An access entry for people: its label, or its protocol, with its
-    /// place in the form.
+    /// An access entry for people, by its place in the form, its protocol
+    /// and its id. Never by its label: the label may be the field that looks
+    /// like a secret.
     static func entry(_ index: Int, _ form: AccessForm?) -> String {
         guard let form else { return LOf("Access entry %lld", Int64(index + 1)) }
+        let name = Format.accessProtocol(form.protocol) + (form.id.map { ", " + D($0) } ?? "")
+        return LOf("Access entry %lld (%@)", Int64(index + 1), name)
+    }
+
+    /// The heading of an access entry's section in the form: with its label,
+    /// which the person sees in the form anyway.
+    static func entryHeading(_ index: Int, _ form: AccessForm) -> String {
         let name = form.label.map(D) ?? Format.accessProtocol(form.protocol)
         return LOf("Access entry %lld (%@)", Int64(index + 1), name)
     }

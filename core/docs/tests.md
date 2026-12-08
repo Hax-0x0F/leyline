@@ -33,6 +33,8 @@ Part of [Leyline core](../README.md).
 - `leyline-vault`: see [its README](../crates/leyline-vault/README.md#tests);
 - `leyline-vault-protocol`, `leyline-helpers`, `leyline-vault-helper`, `leyline-askpass`: see their READMEs;
 - `leyline-cli/tests/cli.rs`: exit codes, text and JSON output of each command, search with several words, and terminal control characters;
+- `tests/single_file.rs`: comparing three versions of a `.leyline` file. Separate changes, the same field, the same change, a deletion against an edit, Markdown sections and a moved object file. Also an object added on both sides, a change that only the bytes show, and all of it without the base.
+- `src/single_file/tests.rs`: saving a `.leyline` file. A save with its backup and base, edits on another version, and an archive that would not open. A stop at every step and the cleanup after it, which never touches a running save. A program that writes in place after the check, a file replaced between the check and the exchange, and an exchange back that fails. An older version restored, and two copies of Leyline one after the other and at once. A full disk, a read-only file and folder, links, no exchange and a copy, and a store in the file's folder. `src/single_file/zip.rs` checks that what it writes reads back, also with more than 65 535 files.
 - `leyline-cli/tests/archive.rs`: `check`, `search` and `show` on `.leyline` files give the same results as on the folders, and a refused file.
 
 Fixtures are synthetic: made-up UUIDs, `example.com` and the documentation

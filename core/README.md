@@ -11,7 +11,9 @@ confirmation ([Writing notes](docs/writing-notes.md#writing-notes),
 resources with their access entries, as minimal edits of their files
 ([Writing spaces and resources](docs/writing-objects.md#writing-spaces-and-resources)); outside workspaces
 it writes only the drafts of notes, in a folder that the shell chooses
-([Drafts](docs/writing-notes.md#drafts)).
+([Drafts](docs/writing-notes.md#drafts)). It can also save a `.leyline`
+file and compare a conflict in it, which the app does not use until
+prototype 12 passes ([Saving `.leyline` files](docs/single-file.md#saving-a-leyline-file)).
 
 ## Layout
 
@@ -132,6 +134,7 @@ read (`Code::refuses_archive`).
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
 | [Writing spaces and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, and what it refuses |
+| [Saving `.leyline` files](docs/single-file.md) | the save with a lock, hash check, backup and exchange, comparing three versions, the local store, crashes and what remains |
 | [Links in notes](docs/note-links.md) | finding, resolving and writing links in notes; proposals that fix them; renaming or moving a note |
 | [Bindings](docs/bindings.md) | what a binding holds and when it stops being valid |
 | [Local state](docs/local-state.md) | vault mappings and personal login slots kept on this computer |

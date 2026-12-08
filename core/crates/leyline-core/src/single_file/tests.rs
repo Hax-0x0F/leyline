@@ -1,0 +1,685 @@
+//! Saving `.leyline` files with steps stopped and files changed between them
+//! (prototype 12, item 2). The integration tests in `tests/single_file.rs`
+//! cover the public rules and the comparison.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use rustix::io::Errno;
+use tempfile::TempDir;
+
+use super::{FileEdit, Flow, SaveError, SaveStore, SingleFile, Step, zip};
+use crate::limits::Limits;
+use crate::source::Source;
+use crate::write::{Base, ConflictKind, Unsafe, Version};
+
+thread_local! {
+    /// Makes renames with flags fail as on a file system without them.
+    pub(super) static NO_FLAGS: Cell<bool> = const { Cell::new(false) };
+    /// Makes the next write of a temporary file fail with this error.
+    pub(super) static FAIL_WRITE: Cell<Option<Errno>> = const { Cell::new(None) };
+}
+
+const A: &str = "spaces/lab/notes/a.md";
+const B: &str = "spaces/lab/notes/b.md";
+
+fn archive(a: &str, b: &str) -> Vec<u8> {
+    let files: BTreeMap<String, Vec<u8>> = [
+        (
+            "leyline.yml",
+            "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-000000000001\nname: Saving\n",
+        ),
+        (
+            "spaces/lab/space.yml",
+            "schema: leyline/v0\nkind: space\nid: eeeeeeee-0000-4000-8000-000000000002\nname: Lab\n",
+        ),
+        (A, a),
+        (B, b),
+    ]
+    .into_iter()
+    .map(|(p, t)| (p.to_owned(), t.as_bytes().to_vec()))
+    .collect();
+    zip::write(&files).expect("writes")
+}
+
+struct Setup {
+    _dir: TempDir,
+    _store_dir: TempDir,
+    path: PathBuf,
+    store: SaveStore,
+    limits: Limits,
+}
+
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store_dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("work.leyline");
+    fs::write(&path, archive("# A\n\nold\n", "# B\n\nold\n")).expect("write");
+    let store = SaveStore::open(&store_dir.path().join("store"), 3).expect("store");
+    Setup {
+        _dir: dir,
+        _store_dir: store_dir,
+        path,
+        store,
+        limits: Limits::default(),
+    }
+}
+
+impl Setup {
+    fn open(&self) -> SingleFile {
+        SingleFile::open(&self.path, &self.limits).expect("opens")
+    }
+
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.path.parent().expect("parent"))
+            .expect("list")
+            .map(|e| e.expect("entry").file_name().into_string().expect("utf-8"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn note(&self, path: &str) -> String {
+        let file = self.open();
+        String::from_utf8(file.source().read(path, u64::MAX).expect("reads")).expect("utf-8")
+    }
+}
+
+fn edit<'a>(file: &SingleFile, path: &'a str, text: &'a str) -> FileEdit<'a> {
+    let old = file.source().read(path, u64::MAX).expect("reads");
+    FileEdit::Put {
+        path,
+        bytes: text.as_bytes(),
+        base: Base::Read(Version::of(&old)),
+    }
+}
+
+fn conflict(error: SaveError) -> super::FileConflict {
+    match error {
+        SaveError::Conflict(conflict) => *conflict,
+        other => panic!("not a conflict: {other:?}"),
+    }
+}
+
+/// Replaces the file with another version in one step, as a sync tool does.
+fn replace_with(path: &Path, bytes: &[u8]) {
+    let side = path.with_extension("sync");
+    fs::write(&side, bytes).expect("write");
+    fs::rename(&side, path).expect("rename");
+}
+
+#[test]
+fn a_save_replaces_the_file_and_keeps_a_backup_and_the_base() {
+    let s = setup();
+    let before = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    let saved = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect("saves");
+    assert_eq!(s.note(A), "# A\n\nnew\n");
+    assert_eq!(
+        saved.version,
+        Version::of(&fs::read(&s.path).expect("read"))
+    );
+    assert_eq!(saved.backup.version, Version::of(&before));
+    assert_eq!(fs::read(&saved.backup.path).expect("backup"), before);
+    let base = s
+        .store
+        .base(file.path(), u64::MAX)
+        .expect("base")
+        .expect("kept");
+    assert_eq!(Version::of(&base), saved.version);
+    assert_eq!(file.version(), saved.version);
+    assert_eq!(s.names(), ["work.leyline"]);
+    // A second save from the same value works from the new version.
+    file.save(&[edit(&file, B, "# B\n\nnew\n")], &s.store, &s.limits)
+        .expect("saves again");
+    assert_eq!(s.note(A), "# A\n\nnew\n");
+    assert_eq!(s.note(B), "# B\n\nnew\n");
+}
+
+#[test]
+fn the_backups_follow_the_limit() {
+    let s = setup();
+    let mut file = s.open();
+    for n in 0..6 {
+        let text = format!("# A\n\n{n}\n");
+        file.save(&[edit(&file, A, &text)], &s.store, &s.limits)
+            .expect("saves");
+    }
+    let backups = s.store.backups(file.path()).expect("list");
+    assert_eq!(backups.len(), 3);
+    // The newest first, and each one the version before a save.
+    let newest = s.store.read_backup(&backups[0], u64::MAX).expect("read");
+    let source =
+        crate::ArchiveSource::from_bytes(newest.expect("same version"), &s.limits).expect("opens");
+    assert_eq!(source.read(A, 100).expect("read"), b"# A\n\n4\n");
+}
+
+#[test]
+fn edits_on_another_version_are_refused() {
+    let s = setup();
+    let mut file = s.open();
+    let other = Base::Read(Version::of(b"something else"));
+    let cases = [
+        (
+            FileEdit::Put {
+                path: A,
+                bytes: b"x",
+                base: other,
+            },
+            ConflictKind::Changed,
+        ),
+        (
+            FileEdit::Put {
+                path: A,
+                bytes: b"x",
+                base: Base::New,
+            },
+            ConflictKind::Exists,
+        ),
+        (
+            FileEdit::Put {
+                path: "spaces/lab/notes/c.md",
+                bytes: b"x",
+                base: other,
+            },
+            ConflictKind::Removed,
+        ),
+        (
+            FileEdit::Remove {
+                path: A,
+                base: Version::of(b"x"),
+            },
+            ConflictKind::Changed,
+        ),
+    ];
+    for (change, expected) in cases {
+        match file.save(&[change], &s.store, &s.limits) {
+            Err(SaveError::Edit { kind, .. }) => assert_eq!(kind, expected),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(s.names(), ["work.leyline"]);
+}
+
+#[test]
+fn an_archive_that_would_not_open_is_never_written() {
+    let s = setup();
+    let mut file = s.open();
+    let before = fs::read(&s.path).expect("read");
+    for path in [
+        "../outside.md",
+        "spaces/lab/notes/A.md",
+        "/abs.md",
+        "x\\y.md",
+    ] {
+        let change = FileEdit::Put {
+            path,
+            bytes: b"# X\n",
+            base: Base::New,
+        };
+        assert!(
+            matches!(
+                file.save(&[change], &s.store, &s.limits),
+                Err(SaveError::Invalid(_))
+            ),
+            "{path}"
+        );
+    }
+    // An unknown file, or a newer schema, would make it read-only.
+    let unknown = FileEdit::Put {
+        path: "README.txt",
+        bytes: b"x",
+        base: Base::New,
+    };
+    assert!(matches!(
+        file.save(&[unknown], &s.store, &s.limits),
+        Err(SaveError::WouldBeReadOnly(_))
+    ));
+    let newer = FileEdit::Put {
+        path: "spaces/lab/space.yml",
+        bytes: b"schema: leyline/v9\nkind: space\nid: eeeeeeee-0000-4000-8000-000000000002\nname: Lab\n",
+        base: Base::Read(Version::of(&file.source().read("spaces/lab/space.yml", 999).expect("read"))),
+    };
+    assert!(matches!(
+        file.save(&[newer], &s.store, &s.limits),
+        Err(SaveError::WouldBeReadOnly(_))
+    ));
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+    assert_eq!(s.names(), ["work.leyline"]);
+}
+
+#[test]
+fn a_file_that_opens_read_only_is_never_saved() {
+    let s = setup();
+    let mut files = BTreeMap::new();
+    files.insert(
+        "leyline.yml".to_owned(),
+        b"schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-000000000001\nname: S\n"
+            .to_vec(),
+    );
+    files.insert("notes.txt".to_owned(), b"kept as it is".to_vec());
+    fs::write(&s.path, zip::write(&files).expect("writes")).expect("write");
+    let mut file = s.open();
+    let change = FileEdit::Put {
+        path: "spaces/x/notes/n.md",
+        bytes: b"x",
+        base: Base::New,
+    };
+    assert!(matches!(
+        file.save(&[change], &s.store, &s.limits),
+        Err(SaveError::ReadOnly(_))
+    ));
+}
+
+#[test]
+fn a_file_changed_or_removed_since_it_was_opened_is_a_conflict() {
+    let s = setup();
+    let mut file = s.open();
+    let theirs = archive("# A\n\nold\n", "# B\n\ntheirs\n");
+    replace_with(&s.path, &theirs);
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nmine\n")], &s.store, &s.limits)
+        .expect_err("conflict");
+    let c = conflict(error);
+    assert_eq!(c.kind, ConflictKind::Changed);
+    assert_eq!(c.other.as_deref(), Some(theirs.as_slice()));
+    assert!(!c.written && c.kept.is_none() && !c.restored_older);
+    // Separate changes: nothing needs a choice, but nothing was combined.
+    let comparison = c.comparison.expect("compared");
+    assert!(!comparison.needs_choice());
+    assert_eq!(comparison.differences.len(), 2);
+    assert_eq!(fs::read(&s.path).expect("read"), theirs);
+    assert_eq!(s.names(), ["work.leyline"]);
+
+    fs::remove_file(&s.path).expect("remove");
+    let c = conflict(
+        file.save(&[edit(&file, A, "# A\n\nmine\n")], &s.store, &s.limits)
+            .expect_err("conflict"),
+    );
+    assert_eq!(c.kind, ConflictKind::Removed);
+    assert_eq!(s.names(), Vec::<String>::new());
+}
+
+/// Stops a save at a step, as a crash would, and checks what is left.
+#[test]
+fn a_save_stopped_at_any_step_loses_nothing_and_is_recovered() {
+    let steps = [
+        Step::Written,
+        Step::Locked,
+        Step::Checked,
+        Step::BackedUp,
+        Step::Exchanged,
+    ];
+    for stop in steps {
+        let s = setup();
+        let old = fs::read(&s.path).expect("read");
+        let mut file = s.open();
+        let change = edit(&file, A, "# A\n\nnew\n");
+        let error = file
+            .save_with(&[change], &s.store, &s.limits, &mut |step| {
+                if step == stop {
+                    Flow::Crash
+                } else {
+                    Flow::Continue
+                }
+            })
+            .expect_err("stopped");
+        assert!(matches!(error, SaveError::Io(_)), "{stop:?}");
+        drop(file);
+        // The file is the old version or the new one, and opens.
+        let now = fs::read(&s.path).expect("read");
+        let replaced = stop == Step::Exchanged;
+        assert_eq!(now == old, !replaced, "{stop:?}");
+        assert_eq!(s.names().len(), 2, "{stop:?}: one temporary file is left");
+        // Opening again and cleaning up: a leftover that is the old version
+        // (now a backup) is removed; the new version that never got in place
+        // is kept for a person.
+        let file = s.open();
+        let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+        assert_eq!(left.len(), 1, "{stop:?}");
+        assert_eq!(left[0].removed, replaced, "{stop:?}");
+        if !replaced {
+            let kept = fs::read(&left[0].path).expect("kept");
+            let source = crate::ArchiveSource::from_bytes(kept, &s.limits).expect("opens");
+            assert_eq!(source.read(A, 100).expect("read"), b"# A\n\nnew\n");
+        }
+        assert_eq!(s.names().len(), if replaced { 1 } else { 2 }, "{stop:?}");
+        // The lock went with the stopped save: the next save works.
+        let mut file = s.open();
+        file.save(&[edit(&file, B, "# B\n\nnext\n")], &s.store, &s.limits)
+            .expect("saves after the stop");
+    }
+}
+
+#[test]
+fn a_program_that_ignores_the_lock_and_writes_in_place_is_not_overwritten() {
+    let s = setup();
+    let mut file = s.open();
+    let theirs = archive("# A\n\ntheirs\n", "# B\n\nold\n");
+    let path = s.path.clone();
+    let error = file
+        .save_with(
+            &[edit(&file, B, "# B\n\nmine\n")],
+            &s.store,
+            &s.limits,
+            &mut |step| {
+                if step == Step::Checked {
+                    // Writes through the same inode, after the check.
+                    fs::write(&path, &theirs).expect("write in place");
+                }
+                Flow::Continue
+            },
+        )
+        .expect_err("conflict");
+    let c = conflict(error);
+    assert!(!c.written);
+    assert_eq!(fs::read(&s.path).expect("read"), theirs);
+    assert_eq!(s.names(), ["work.leyline"]);
+    let comparison = c.comparison.expect("compared");
+    assert!(!comparison.needs_choice(), "{comparison:?}");
+}
+
+#[test]
+fn a_file_replaced_between_the_check_and_the_exchange_is_not_overwritten() {
+    let s = setup();
+    let mut file = s.open();
+    let theirs = archive("# A\n\ntheirs\n", "# B\n\nold\n");
+    let path = s.path.clone();
+    let error = file
+        .save_with(
+            &[edit(&file, A, "# A\n\nmine\n")],
+            &s.store,
+            &s.limits,
+            &mut |step| {
+                if step == Step::BackedUp {
+                    replace_with(&path, &theirs);
+                }
+                Flow::Continue
+            },
+        )
+        .expect_err("conflict");
+    let c = conflict(error);
+    assert!(!c.written && c.kept.is_none());
+    assert_eq!(fs::read(&s.path).expect("read"), theirs);
+    assert_eq!(s.names(), ["work.leyline"]);
+    // The same section of the same note: a choice.
+    assert!(c.comparison.expect("compared").needs_choice());
+}
+
+#[test]
+fn a_crash_before_the_exchange_back_keeps_the_other_version() {
+    let s = setup();
+    let mut file = s.open();
+    let theirs = archive("# A\n\ntheirs\n", "# B\n\nold\n");
+    let path = s.path.clone();
+    let _ = file.save_with(
+        &[edit(&file, A, "# A\n\nmine\n")],
+        &s.store,
+        &s.limits,
+        &mut |step| match step {
+            Step::BackedUp => {
+                replace_with(&path, &theirs);
+                Flow::Continue
+            }
+            Step::ExchangeBack => Flow::Crash,
+            _ => Flow::Continue,
+        },
+    );
+    drop(file);
+    // The new version is in place, and the other is the temporary file,
+    // which is neither the file now nor a backup: it is kept.
+    let file = s.open();
+    let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+    assert_eq!(left.len(), 1);
+    assert!(!left[0].removed);
+    assert_eq!(fs::read(&left[0].path).expect("kept"), theirs);
+}
+
+#[test]
+fn an_exchange_back_that_fails_keeps_both_and_says_so() {
+    let s = setup();
+    let mut file = s.open();
+    let theirs = archive("# A\n\ntheirs\n", "# B\n\nold\n");
+    let path = s.path.clone();
+    let error = file
+        .save_with(
+            &[edit(&file, A, "# A\n\nmine\n")],
+            &s.store,
+            &s.limits,
+            &mut |step| {
+                match step {
+                    Step::BackedUp => replace_with(&path, &theirs),
+                    Step::ExchangeBack => NO_FLAGS.with(|f| f.set(true)),
+                    _ => {}
+                }
+                Flow::Continue
+            },
+        )
+        .expect_err("conflict");
+    NO_FLAGS.with(|f| f.set(false));
+    let c = conflict(error);
+    assert!(c.written);
+    assert_eq!(
+        c.current,
+        Some(Version::of(&fs::read(&s.path).expect("read")))
+    );
+    assert_eq!(fs::read(c.kept.expect("kept")).expect("kept"), theirs);
+}
+
+#[test]
+fn an_older_version_restored_by_a_sync_tool_is_a_conflict_that_says_so() {
+    let s = setup();
+    let old = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    file.save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect("saves");
+    // A sync tool puts the older version back.
+    replace_with(&s.path, &old);
+    let c = conflict(
+        file.save(&[edit(&file, B, "# B\n\nnew\n")], &s.store, &s.limits)
+            .expect_err("conflict"),
+    );
+    assert!(c.restored_older);
+    // Without that mark, the older version's text looks like a change made
+    // elsewhere that could be taken without a choice.
+    let comparison = c.comparison.expect("compared");
+    assert!(!comparison.needs_choice());
+    assert_eq!(fs::read(&s.path).expect("read"), old);
+}
+
+#[test]
+fn two_copies_of_leyline_never_overwrite_each_other() {
+    let s = setup();
+    let mut first = s.open();
+    let mut second = s.open();
+    // One after the other: the second finds the first's version.
+    first
+        .save(&[edit(&first, A, "# A\n\nfirst\n")], &s.store, &s.limits)
+        .expect("saves");
+    let c = conflict(
+        second
+            .save(&[edit(&second, B, "# B\n\nsecond\n")], &s.store, &s.limits)
+            .expect_err("conflict"),
+    );
+    assert!(!c.comparison.expect("compared").needs_choice());
+    assert_eq!(s.note(A), "# A\n\nfirst\n");
+    assert_eq!(s.note(B), "# B\n\nold\n");
+
+    // At the same time: while one holds the lock, the other is refused.
+    let mut third = s.open();
+    let mut fourth = s.open();
+    let change_b = edit(&fourth, B, "# B\n\nfourth\n");
+    let mut slot = Some(&mut fourth);
+    let other_result = std::thread::scope(|scope| {
+        let mut result = None;
+        let change = edit(&third, A, "# A\n\nthird\n");
+        let (store, limits) = (&s.store, &s.limits);
+        third
+            .save_with(&[change], store, limits, &mut |step| {
+                if step == Step::Locked
+                    && let Some(fourth) = slot.take()
+                {
+                    result = Some(
+                        scope
+                            .spawn(move || fourth.save(&[change_b], store, limits))
+                            .join()
+                            .expect("joins"),
+                    );
+                }
+                Flow::Continue
+            })
+            .expect("the first saves");
+        result.expect("ran")
+    });
+    assert!(
+        matches!(other_result, Err(SaveError::Locked)),
+        "{other_result:?}"
+    );
+    assert_eq!(s.note(A), "# A\n\nthird\n");
+    assert_eq!(s.names(), ["work.leyline"]);
+}
+
+#[test]
+fn a_full_disk_leaves_the_file_as_it_was() {
+    let s = setup();
+    let before = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    FAIL_WRITE.with(|f| f.set(Some(Errno::NOSPC)));
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("full");
+    assert!(matches!(error, SaveError::NoSpace), "{error:?}");
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+    assert_eq!(s.names(), ["work.leyline"]);
+    // Once there is space again, it saves.
+    file.save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect("saves");
+}
+
+#[test]
+fn a_read_only_file_a_link_and_a_hard_link_are_never_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = setup();
+    let before = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    fs::set_permissions(&s.path, fs::Permissions::from_mode(0o444)).expect("chmod");
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("read-only");
+    assert!(
+        matches!(error, SaveError::Unsafe(Unsafe::ReadOnlyFile)),
+        "{error:?}"
+    );
+    fs::set_permissions(&s.path, fs::Permissions::from_mode(0o644)).expect("chmod");
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+    assert_eq!(s.names(), ["work.leyline"]);
+
+    // A read-only folder: no temporary file can be made.
+    let folder = s.path.parent().expect("parent");
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).expect("chmod");
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("read-only folder");
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).expect("chmod");
+    assert!(matches!(error, SaveError::Io(_)), "{error:?}");
+
+    let hard = folder.join("hard.leyline");
+    fs::hard_link(&s.path, &hard).expect("link");
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("hard link");
+    assert!(
+        matches!(error, SaveError::Unsafe(Unsafe::HardLink)),
+        "{error:?}"
+    );
+    fs::remove_file(&hard).expect("unlink");
+
+    let link = folder.join("link.leyline");
+    std::os::unix::fs::symlink("work.leyline", &link).expect("symlink");
+    let mut through = SingleFile::open(&link, &s.limits).expect("opens through the link");
+    let error = through
+        .save(&[edit(&through, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("link");
+    assert!(
+        matches!(error, SaveError::Unsafe(Unsafe::Link)),
+        "{error:?}"
+    );
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+}
+
+#[test]
+fn without_an_exchange_nothing_is_replaced_and_a_copy_can_be_saved() {
+    let s = setup();
+    let before = fs::read(&s.path).expect("read");
+    let mut file = s.open();
+    NO_FLAGS.with(|f| f.set(true));
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
+        .expect_err("no exchange");
+    assert!(matches!(error, SaveError::NoExchange), "{error:?}");
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+    assert_eq!(s.names(), ["work.leyline"]);
+    // A copy, with a link that refuses to replace instead of a rename.
+    let copy = s.path.with_file_name("work copy.leyline");
+    let version = file
+        .save_copy(&[edit(&file, A, "# A\n\nnew\n")], &copy, &s.limits)
+        .expect("copy");
+    NO_FLAGS.with(|f| f.set(false));
+    assert_eq!(Version::of(&fs::read(&copy).expect("copy")), version);
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+    // A copy never replaces a file.
+    let error = file
+        .save_copy(&[edit(&file, A, "# A\n\nagain\n")], &copy, &s.limits)
+        .expect_err("exists");
+    assert!(
+        matches!(
+            error,
+            SaveError::Edit {
+                kind: ConflictKind::Exists,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(Version::of(&fs::read(&copy).expect("copy")), version);
+    assert_eq!(s.names(), ["work copy.leyline", "work.leyline"]);
+}
+
+#[test]
+fn a_store_inside_the_files_folder_is_refused() {
+    let s = setup();
+    let folder = s.path.parent().expect("parent");
+    let store = SaveStore::open(&folder.join("store"), 3).expect("store");
+    let mut file = s.open();
+    let error = file
+        .save(&[edit(&file, A, "# A\n\nnew\n")], &store, &s.limits)
+        .expect_err("inside");
+    assert!(matches!(error, SaveError::StoreInside), "{error:?}");
+}
+
+#[test]
+fn cleaning_up_never_touches_a_save_that_is_running() {
+    let s = setup();
+    let mut file = s.open();
+    let other = s.open();
+    for stop in [Step::Written, Step::Exchanged] {
+        let text = format!("# A\n\n{stop:?}\n");
+        let change = edit(&file, A, &text);
+        file.save_with(&[change], &s.store, &s.limits, &mut |step| {
+            if step == stop {
+                // The temporary file holds the new version, then the old
+                // one, which is a backup by then: both are left alone.
+                let left = other.clean_leftovers(&s.store, &s.limits).expect("clean");
+                assert_eq!(left, [], "{stop:?}");
+                assert_eq!(s.names().len(), 2, "{stop:?}");
+            }
+            Flow::Continue
+        })
+        .expect("saves");
+    }
+    assert_eq!(s.names(), ["work.leyline"]);
+}

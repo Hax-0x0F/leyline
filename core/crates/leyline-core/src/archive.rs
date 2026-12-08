@@ -177,9 +177,39 @@ impl ArchiveSource {
         let tree = check(&bytes, limits).map_err(ArchiveError::Refused)?;
         Ok(ArchiveSource { bytes, tree })
     }
+
+    /// Every file in the archive, each path spelled as in it, in the order
+    /// of the folder tree. Folders are not listed.
+    #[must_use]
+    pub fn file_paths(&self) -> Vec<String> {
+        let mut paths = Vec::new();
+        // Iterative, so that a deep tree cannot overflow the stack.
+        let mut stack = vec![(String::new(), &self.tree)];
+        while let Some((path, node)) = stack.pop() {
+            for child in node.children.values().rev() {
+                let child_path = if path.is_empty() {
+                    child.spelling.clone()
+                } else {
+                    format!("{path}/{}", child.spelling)
+                };
+                match child.shape {
+                    Shape::File => paths.push(child_path),
+                    Shape::Folder => stack.push((child_path, child)),
+                }
+            }
+        }
+        paths.sort_unstable();
+        paths
+    }
+
+    /// The bytes of the archive, exactly as they were checked.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
-fn too_large(limits: &Limits) -> ArchiveError {
+pub(crate) fn too_large(limits: &Limits) -> ArchiveError {
     ArchiveError::Refused(refuse(
         Code::ArchiveTooLarge,
         None,

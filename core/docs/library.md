@@ -207,8 +207,10 @@ any other file that the walk skips, such as one left unread by `too-deep`,
 decoded or parsed. A nested
 archive is just an unknown file, and is never unpacked.
 
-The core reads `.leyline` files but cannot save them yet: saving waits for
-prototype 12 ([prototypes](../../docs/prototypes.md)).
+`SingleFile` saves a `.leyline` file ([Saving `.leyline` files](single-file.md)),
+but the app does not use it until prototype 12 passes
+([prototypes](../../docs/prototypes.md)). `ArchiveSource::file_paths` lists
+every file in an archive, and `ArchiveSource::bytes` gives its bytes.
 
 ### Checks
 

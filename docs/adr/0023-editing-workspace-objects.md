@@ -1,0 +1,70 @@
+# 0023: Editing spaces and resources in the app
+
+- Status: proposed
+- Date: 2026-12-08
+- Issue: #55
+
+## Context
+
+Until now the core wrote only notes ([ADR 0018](0018-notes.md)). A person
+who adds a resource or changes an access entry has to edit YAML by hand.
+Issue #55 asks for the same in the app, with the same checks and version
+check as for notes, while the file stays readable and editable by hand.
+Workspace files are shared and reviewed in git
+([ADR 0003](0003-workspace-data.md)), so a save that reformats a whole file
+hides the real change in a diff. Secrets stay in vaults
+([ADR 0004](0004-secrets.md)).
+
+The user decided on 2026-12-08 that an existing file changes by a minimal
+edit.
+
+## Decision
+
+### What is written
+
+- `spaces/<space>/space.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace. A new space makes its folder.
+- A form holds the fields a person changes. A space: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
+- Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, `links`, an access entry's `identity`, and fields that the form does not know.
+- Ids: a new space or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
+- A new file's name comes from the object's name, by the rules for a new note's name, and is unique in its folder.
+
+### How a file changes
+
+- **Minimal edit.** Only the text of the values that change is replaced, at the positions that the reader records. Comments, key order, indentation, the quoting of a changed value where it still fits, a byte order mark and CR LF breaks are kept.
+- A field that is added goes after the last field of its mapping, in that mapping's indentation. A list item that is added goes before the next item that stays, or after the last one, with the file's own indentation of lists. A field or item that is removed takes its lines with it, including a comment at the end of those lines. A comment on a line of its own stays, also above a removed item.
+- A value written in flow style on one line, such as `login: {account: personal, slot: admin}`, is written again in flow style on that line. An empty flow list or mapping that gets items becomes a block one.
+- A new file uses one fixed order of fields, block style and two spaces of indentation: `schema`, `kind`, `id`, `name`, `type`, then the other fields as the core's writing page lists them.
+- After the edit, the new text is read again. It must give exactly the intended object, or nothing is written.
+
+### What is refused
+
+Each refusal writes nothing, and says which field and why. The person can
+make that change by hand.
+
+- A `.leyline` file and every workspace that opens read-only, as for notes.
+- A generated resource, one with `source`: its inventory owns it ([data model](../data-model.md#rules)).
+- A file that does not pass the checks of a single file: a form cannot show it.
+- A result with any error in its file, by the checks of a single file and of the whole workspace, such as a reference to a missing route. The diagnostics are returned.
+- A text field that looks like a secret, by the check for notes, until the person chooses to save anyway.
+- A flow collection written over several lines, and a block scalar (`|` or `>`).
+- A change of the order of a list's items, and the removal of the first field of a list item, which sits on the line of its `-`.
+- A form based on another version than the file on disk: a conflict, as for notes.
+
+## Consequences
+
+A save shows in a diff as the lines that changed. Hand formatting survives
+editing in the app, and every refusal leaves the file as it was. The core
+now has to track where each value sits in the text. A case the edit gets
+wrong ends as a refusal, because the result is read again before it is
+written. Some hand-written forms can only be edited by hand, and a comment
+that described a removed item can stay behind.
+
+Revisit this if people often meet a refusal in a file the app wrote, or if
+deleting and moving objects needs the same edits.
+
+## Rejected alternatives
+
+- **Rewrite the whole file in one canonical form.** It drops comments and reorders keys, so every save looks like a rewrite in git.
+- **Rewrite flow collections and block scalars when they change.** It would change a line nobody touched, or the layout of text, without telling the person.
+- **A YAML library that keeps formatting.** Not evaluated for this decision. It would be a second YAML reader next to the strict one that checks files, and widen the code that untrusted files reach.
+- **A UUID for a new access entry.** The schema makes it a slug, and links in notes use it (`&access=ssh`), so a readable id is kept.

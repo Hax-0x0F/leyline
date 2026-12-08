@@ -4,10 +4,12 @@ The Rust core of Leyline ([ADR 0001](../docs/adr/0001-rust-core-native-ui.md)).
 This first slice reads a workspace folder or a `.leyline` file, checks it against
 [schema v0](../schema/v0/leyline.schema.json) and the rules in the
 [data model](../docs/data-model.md), searches it, and resolves the values that
-access entries inherit. **The only thing it writes in a workspace is a note
-in a workspace folder**, which it can also rename or move with the links to it
-fixed after a confirmation ([Writing notes](docs/writing-notes.md#writing-notes),
-[Links in notes](docs/note-links.md#links-in-notes)); outside workspaces
+access entries inherit. **It writes only in a workspace folder:** notes,
+which it can also rename or move with the links to it fixed after a
+confirmation ([Writing notes](docs/writing-notes.md#writing-notes),
+[Links in notes](docs/note-links.md#links-in-notes)), and spaces and
+resources with their access entries, as minimal edits of their files
+([Writing spaces and resources](docs/writing-objects.md#writing-spaces-and-resources)); outside workspaces
 it writes only the drafts of notes, in a folder that the shell chooses
 ([Drafts](docs/writing-notes.md#drafts)).
 
@@ -129,6 +131,7 @@ read (`Code::refuses_archive`).
 |---|---|
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
+| [Writing spaces and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, and what it refuses |
 | [Links in notes](docs/note-links.md) | finding, resolving and writing links in notes; proposals that fix them; renaming or moving a note |
 | [Bindings](docs/bindings.md) | what a binding holds and when it stops being valid |
 | [Local state](docs/local-state.md) | vault mappings and personal login slots kept on this computer |

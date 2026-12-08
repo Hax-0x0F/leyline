@@ -1,9 +1,10 @@
 //! The Leyline core: reads a workspace and checks it.
 //!
 //! This crate has no UI code and starts no programs. It reads files through
-//! a [`Source`], which a platform can replace. The only thing it writes is a
-//! note in a workspace folder ([`Workspace::save_note`]), which it can also
-//! rename or move ([`Workspace::move_note`]). A
+//! a [`Source`], which a platform can replace. It writes notes in a
+//! workspace folder ([`Workspace::save_note`]), which it can also rename or
+//! move ([`Workspace::move_note`]), and spaces and resources with their
+//! access entries ([`Workspace::save_object`]). A
 //! workspace is a folder ([`FolderSource`]) or a `.leyline` file
 //! ([`ArchiveSource`]), which is read in memory and never extracted.
 //!
@@ -52,6 +53,7 @@ mod web;
 mod workspace;
 mod write;
 mod yaml;
+mod yaml_edit;
 
 pub use archive::{ArchiveError, ArchiveSource};
 pub use binding::{
@@ -120,6 +122,8 @@ pub use vault::{
 pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{
-    Base, Conflict, ConflictKind, NotANote, NotWritable, NoteChange, Saved, SecretCheck,
-    TrashCheck, Unsafe, Version, WriteError,
+    AccessForm, Base, Conflict, ConflictKind, NotANote, NotAnObject, NotWritable, NoteChange,
+    ObjectChange, ObjectForm, ResourceForm, Saved, SavedObject, SecretCheck, SpaceForm,
+    SuspectedField, TrashCheck, Unsafe, Version, WriteError,
 };
+pub use yaml_edit::NotEditable;

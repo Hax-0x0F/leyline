@@ -1,6 +1,6 @@
 [package]
 name = "leyline-core"
-description = "Leyline core: reads and checks workspaces, and writes notes. No UI code."
+description = "Leyline core: reads and checks workspaces, and writes notes, spaces and resources. No UI code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

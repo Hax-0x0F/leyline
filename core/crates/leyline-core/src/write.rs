@@ -22,6 +22,7 @@ use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags};
 use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 
+use crate::diagnostic::Diagnostic;
 use crate::git::{GitOperation, conflict_markers};
 use crate::layout::{Action, DirRole, Expected, decide};
 use crate::limits::Limits;
@@ -29,6 +30,7 @@ use crate::reader::{collision_key, join};
 use crate::secrets::{SuspectedSecret, suspected_secrets};
 use crate::source::{FolderSource, Source, SourceKind, check_part};
 use crate::workspace::{ReadOnly, Workspace};
+use crate::yaml_edit::NotEditable;
 
 /// The version of a file: the SHA-256 of its bytes, exactly as they are on
 /// disk. Its text form is `sha256:` and 64 lowercase hexadecimal digits.
@@ -336,6 +338,17 @@ pub enum WriteError {
         /// The checked note's path in the workspace now, if it is UTF-8.
         now: Option<String>,
     },
+    /// The path cannot be a space or resource file.
+    NotAnObject(NotAnObject),
+    /// The change to a space or resource cannot be made in the app
+    /// (ADR 0023).
+    NotEditable(NotEditable),
+    /// The new space or resource would not pass the checks: the errors in
+    /// its file, as the check would report them.
+    Invalid(Vec<Diagnostic>),
+    /// Text fields of a space or resource look like they hold secrets.
+    /// Save with [`SecretCheck::Accepted`] only after the person chose to.
+    SuspectedSecretFields(Vec<SuspectedField>),
     /// Any other error from the system.
     Io(io::Error),
 }
@@ -398,6 +411,17 @@ impl fmt::Display for WriteError {
             WriteError::NotTrashed { .. } => f.write_str(
                 "not deleted: another program renamed the note in the workspace; another file may be in the Trash",
             ),
+            WriteError::NotAnObject(reason) => write!(f, "not written: {reason}"),
+            WriteError::NotEditable(reason) => write!(f, "not written: {reason}"),
+            WriteError::Invalid(errors) => write!(
+                f,
+                "not written: the result would have {} errors; the first: {}",
+                errors.len(),
+                errors.first().map_or("", |e| e.message.as_str())
+            ),
+            WriteError::SuspectedSecretFields(found) => {
+                write!(f, "not written: {} fields look like secrets", found.len())
+            }
             WriteError::Io(error) => write!(f, "not written: {error}"),
         }
     }
@@ -461,13 +485,15 @@ fn to_crlf(text: &str) -> String {
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
-/// A note's place, checked against the layout.
-pub(crate) struct NotePath<'a> {
-    /// `spaces/<space>`.
-    space: [&'a str; 2],
-    /// Folders below `spaces/<space>/`, starting with `notes`.
-    folders: Vec<&'a str>,
-    name: &'a str,
+/// The place of a file to write, checked against the layout.
+pub(crate) struct WritePlace<'a> {
+    /// Every folder from the top folder down.
+    pub(crate) folders: Vec<&'a str>,
+    /// How many of `folders`, from the top, must be there already. A new
+    /// file may make the others.
+    pub(crate) fixed: usize,
+    /// The file's name.
+    pub(crate) name: &'a str,
 }
 
 impl Workspace {
@@ -567,30 +593,9 @@ impl Workspace {
             .max_path_length
             .saturating_sub(folder.len() + 1)
             .min(255);
-        for n in 1..=1000u32 {
-            let suffix = if n == 1 {
-                ".md".to_owned()
-            } else {
-                format!(" {n}.md")
-            };
-            let mut stem = stem.as_str();
-            while !stem.is_empty() && stem.len() + suffix.len() > room {
-                let mut cut = stem.len() - 1;
-                while !stem.is_char_boundary(cut) {
-                    cut -= 1;
-                }
-                stem = stem[..cut].trim_end();
-            }
-            if stem.is_empty() {
-                return None;
-            }
-            let name = format!("{stem}{suffix}");
-            if !taken.contains(&collision_key(&name)) {
-                let path = join(folder, &name);
-                return self.note_path(&path, limits, true).is_ok().then_some(path);
-            }
-        }
-        None
+        let name = free_name(&stem, ".md", &taken, room)?;
+        let path = join(folder, &name);
+        self.note_path(&path, limits, true).is_ok().then_some(path)
     }
 
     fn read_only_reasons(&self) -> Vec<ReadOnly> {
@@ -616,7 +621,7 @@ impl Workspace {
         path: &'a str,
         limits: &Limits,
         new: bool,
-    ) -> Result<NotePath<'a>, NotANote> {
+    ) -> Result<WritePlace<'a>, NotANote> {
         if path.is_empty() || path.len() > limits.max_path_length {
             return Err(NotANote::BadPath);
         }
@@ -647,11 +652,12 @@ impl Workspace {
         if new && !below.iter().all(|p| good_new_name(p)) {
             return Err(NotANote::BadName);
         }
-        let mut all = vec![*notes];
+        let mut all = vec![*first, *space, *notes];
         all.extend(folders.iter().copied());
-        Ok(NotePath {
-            space: [*first, *space],
+        Ok(WritePlace {
             folders: all,
+            // The space must exist; folders below it are made for a new note.
+            fixed: 2,
             name,
         })
     }
@@ -689,7 +695,15 @@ impl Workspace {
             }
         }
         let mut dir = Folders::open(folder, &place, new)?;
-        let result = write_in(&dir, place.name, change, limits, in_git, hook);
+        let result = write_in(
+            &dir,
+            place.name,
+            change.base,
+            &mut NewText::Text(change.text),
+            limits,
+            in_git,
+            hook,
+        );
         match result {
             Ok(_) => dir.sync_created(),
             Err(_) => dir.remove_created(),
@@ -744,10 +758,14 @@ pub(crate) fn markers_on_disk(bytes: &[u8], in_git: bool) -> Result<(), WriteErr
 /// Whether a new file or folder may have this name. Names are for people,
 /// so most characters are allowed, but none that hide text, that other
 /// systems refuse, or that make a hidden file.
-fn good_new_name(name: &str) -> bool {
+pub(crate) fn good_new_name(name: &str) -> bool {
     // Windows refuses a name, and a folder, whose part before the first dot
-    // is a device name, and one that ends in a dot or a space before `.md`.
-    let stem = name.strip_suffix(".md").unwrap_or(name);
+    // is a device name, and one that ends in a dot or a space before its
+    // extension.
+    let stem = name
+        .strip_suffix(".md")
+        .or_else(|| name.strip_suffix(".yml"))
+        .unwrap_or(name);
     let device = name.split('.').next().unwrap_or(name).trim_end();
     name.len() <= 255
         && !name.starts_with(['.', ' '])
@@ -791,7 +809,7 @@ fn invisible(c: char) -> bool {
 /// the space in `conflicted copy` or the dot before `sync-conflict-`, so the
 /// note is read as a note (ADR 0003).
 fn clean_name(title: &str) -> String {
-    let name = clean_name_of(title);
+    let name = clean_name_of(title, "Note", ".md");
     if crate::conflict_copy::conflict_copy(&format!("{name}.md")).is_none() {
         return name;
     }
@@ -805,7 +823,44 @@ fn clean_name(title: &str) -> String {
     String::from_utf8_lossy(&bytes).replace(".sync-conflict-", "-sync-conflict-")
 }
 
-fn clean_name_of(title: &str) -> String {
+/// A name from `stem` and `extension` that is not in `taken` (by
+/// [`collision_key`]) and fits in `room` bytes: the stem, or the stem with
+/// ` 2`, ` 3` and so on, shortened to fit.
+pub(crate) fn free_name(
+    stem: &str,
+    extension: &str,
+    taken: &[String],
+    room: usize,
+) -> Option<String> {
+    for n in 1..=1000u32 {
+        let suffix = if n == 1 {
+            extension.to_owned()
+        } else {
+            format!(" {n}{extension}")
+        };
+        let mut stem = stem;
+        while !stem.is_empty() && stem.len() + suffix.len() > room {
+            let mut cut = stem.len() - 1;
+            while !stem.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            stem = stem[..cut].trim_end();
+        }
+        if stem.is_empty() {
+            return None;
+        }
+        let name = format!("{stem}{suffix}");
+        if !taken.contains(&collision_key(&name)) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// A name from a title, as for a note: `fallback` if nothing is left, and a
+/// word added to a device name that Windows reserves. `extension` is the
+/// one the name will get, and is removed from the end of the title.
+pub(crate) fn clean_name_of(title: &str, fallback: &str, extension: &str) -> String {
     let replaced: String = title
         .chars()
         .map(|c| {
@@ -818,15 +873,17 @@ fn clean_name_of(title: &str) -> String {
         .collect();
     let joined = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = joined.trim_start_matches(['.', ' ', '-']).trim_end();
-    let without_md = trimmed
-        .strip_suffix(".md")
-        .unwrap_or(trimmed)
-        .trim_end_matches(['.', ' ']);
+    let without_md = if extension.is_empty() {
+        trimmed
+    } else {
+        trimmed.strip_suffix(extension).unwrap_or(trimmed)
+    }
+    .trim_end_matches(['.', ' ']);
     if without_md.is_empty() {
-        "Note".to_owned()
-    } else if !good_new_name(&format!("{without_md}.md")) {
+        fallback.to_owned()
+    } else if !good_new_name(&format!("{without_md}{extension}")) {
         // A device name that Windows reserves, such as `CON`.
-        format!("{without_md} note")
+        format!("{without_md} {}", fallback.to_lowercase())
     } else {
         without_md.to_owned()
     }
@@ -851,7 +908,7 @@ pub(crate) enum Step {
 
 /// The folder of a note, opened from the top folder without following a
 /// link, with the folders that a new note needed.
-struct Folders {
+pub(crate) struct Folders {
     dir: OwnedFd,
     /// Folders made for a new note, each with the folder that holds it, in
     /// the order they were made.
@@ -861,13 +918,17 @@ struct Folders {
 }
 
 impl Folders {
-    fn open(folder: &FolderSource, place: &NotePath<'_>, new: bool) -> Result<Folders, WriteError> {
+    pub(crate) fn open(
+        folder: &FolderSource,
+        place: &WritePlace<'_>,
+        new: bool,
+    ) -> Result<Folders, WriteError> {
         let mut current = rustix::io::dup(folder.root()).map_err(WriteError::from)?;
         let mut created = Vec::new();
         let mut rel = String::new();
-        for (index, part) in place.space.iter().chain(&place.folders).enumerate() {
-            // The space must exist; folders under it are made for a new note.
-            let may_create = new && index >= place.space.len();
+        for (index, part) in place.folders.iter().enumerate() {
+            // Folders after the fixed ones are made for a new file.
+            let may_create = new && index >= place.fixed;
             // A new note's folders must not differ from a folder that is
             // there only in case or Unicode form: one system would make a
             // second folder, another would use the existing one under a
@@ -928,13 +989,13 @@ impl Folders {
         })
     }
 
-    fn remove_created(&mut self) {
+    pub(crate) fn remove_created(&mut self) {
         remove(&mut self.created);
     }
 
     /// Makes the new folders themselves durable, as syncing the note's
     /// folder does for the note. Best effort, as there.
-    fn sync_created(&self) {
+    pub(crate) fn sync_created(&self) {
         for (parent, _) in &self.created {
             let _ = rustix::fs::fsync(parent);
         }
@@ -1165,10 +1226,22 @@ fn unsupported(errno: Errno) -> bool {
     matches!(errno, Errno::INVAL | Errno::NOTSUP | Errno::NOSYS) || errno == Errno::OPNOTSUPP
 }
 
-fn write_in(
+/// The new text of a file.
+pub(crate) enum NewText<'a> {
+    /// This text.
+    Text(&'a str),
+    /// Made from the text on disk, once it was checked to be the version
+    /// the change was based on: without its byte order mark, and with LF
+    /// breaks if all of them were CR LF. The byte order mark and CR LF
+    /// breaks are put back as for any text. Only for a file that is there.
+    Edit(&'a mut dyn FnMut(&str) -> Result<String, WriteError>),
+}
+
+pub(crate) fn write_in(
     folders: &Folders,
     name: &str,
-    change: &NoteChange<'_>,
+    base: Base,
+    new: &mut NewText<'_>,
     limits: &Limits,
     in_git: bool,
     hook: &mut dyn FnMut(Step),
@@ -1176,7 +1249,8 @@ fn write_in(
     let dir = &folders.dir;
     // What is on disk now, against what the change was based on.
     let current = read_current(dir, name, limits.max_file_size)?;
-    let (keep_bom, crlf, mode, gid) = match (change.base, &current) {
+    let mut edited = None;
+    let (keep_bom, crlf, mode, gid) = match (base, &current) {
         (Base::New, Current::Missing) => {
             similar_name(dir, name, false)?;
             (false, false, None, None)
@@ -1213,6 +1287,7 @@ fn write_in(
             }
             markers_on_disk(bytes, in_git)?;
             may_replace(dir, name, *mode, *locked)?;
+            edited = edit_current(bytes, new, in_git)?;
             (
                 bytes.starts_with(BOM),
                 breaks(bytes) == Breaks::CrLf,
@@ -1221,11 +1296,16 @@ fn write_in(
             )
         }
     };
+    let given = match (new, &edited) {
+        (_, Some(text)) => text.as_str(),
+        (NewText::Text(text), None) => *text,
+        (NewText::Edit(_), None) => return Err(io::Error::other("no file to edit").into()),
+    };
     // The new bytes keep the file's byte order mark and CR LF line breaks.
     let text = if crlf {
-        to_crlf(change.text)
+        to_crlf(given)
     } else {
-        change.text.to_owned()
+        given.to_owned()
     };
     let mut bytes = Vec::with_capacity(text.len() + BOM.len());
     if keep_bom && !text.starts_with('\u{feff}') {
@@ -1266,7 +1346,7 @@ fn write_in(
     drop(file);
     hook(Step::Commit);
 
-    match change.base {
+    match base {
         Base::New => commit_new(dir, &mut temp, name, limits.max_file_size)?,
         Base::Read(base) => {
             commit_replace(folders, &mut temp, name, [base, written], limits, hook)?;
@@ -1277,6 +1357,34 @@ fn write_in(
     // either way, so this is not an error.
     let _ = rustix::fs::fsync(dir);
     Ok(written)
+}
+
+/// The text that an edit makes from the file on disk, which was checked to
+/// be the version the change was based on and UTF-8. `None` for a given
+/// text.
+fn edit_current(
+    bytes: &[u8],
+    new: &mut NewText<'_>,
+    in_git: bool,
+) -> Result<Option<String>, WriteError> {
+    let NewText::Edit(edit) = new else {
+        return Ok(None);
+    };
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = if breaks(bytes) == Breaks::CrLf {
+        text.replace("\r\n", "\n")
+    } else {
+        text.to_owned()
+    };
+    let made = edit(&text)?;
+    if in_git && let Some(line) = conflict_markers(&made) {
+        return Err(WriteError::ConflictMarkers {
+            line,
+            on_disk: false,
+        });
+    }
+    Ok(Some(made))
 }
 
 /// Refuses a new name if the folder has one that differs only in case or
@@ -1497,7 +1605,12 @@ fn delete_in(
 }
 
 mod moving;
+mod object;
 mod trash;
+pub use object::{
+    AccessForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject, SpaceForm,
+    SuspectedField,
+};
 pub use trash::TrashCheck;
 
 #[cfg(test)]

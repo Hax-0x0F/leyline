@@ -494,3 +494,44 @@ fn a_move_refuses_a_protected_note_and_a_similar_name() {
     ));
     assert_eq!(names(dir.path()), vec!["a.md"]);
 }
+
+#[test]
+fn a_resource_changed_just_before_the_exchange_is_put_back() {
+    both_ways(|| {
+        let (dir, folder, _) = setup();
+        let root = dir.path();
+        let path = "spaces/lab/resources/r.yml";
+        let old = "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-000000000003\nname: r\ntype: device\n";
+        fs::create_dir_all(root.join("spaces/lab/resources")).expect("mkdir");
+        fs::write(root.join(path), old).expect("write");
+        let workspace = Workspace::read(&folder, &Limits::default());
+        let Some(crate::model::Object::Resource(resource)) =
+            workspace.document(path).and_then(|d| d.object())
+        else {
+            panic!("no resource");
+        };
+        let mut form = super::ResourceForm::of(resource);
+        form.name = "mine".to_owned();
+        let theirs = old.replace("name: r", "name: theirs");
+        let result = workspace.save_object_with(
+            &folder,
+            &super::ObjectChange {
+                path,
+                form: super::ObjectForm::Resource(&form),
+                base: Base::Read(Version::of(old.as_bytes())),
+                secrets: SecretCheck::Look,
+            },
+            &Limits::default(),
+            &mut |step| {
+                if step == Step::Commit {
+                    fs::write(root.join(path), &theirs).expect("write");
+                }
+            },
+        );
+        match result {
+            Err(WriteError::Conflict(conflict)) => assert_eq!(conflict.kind, ConflictKind::Changed),
+            other => panic!("expected a conflict, got {other:?}"),
+        }
+        assert_eq!(fs::read_to_string(root.join(path)).expect("read"), theirs);
+    });
+}

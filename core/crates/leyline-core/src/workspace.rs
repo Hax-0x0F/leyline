@@ -446,7 +446,7 @@ fn decode(bytes: Vec<u8>) -> Result<String, ()> {
     Ok(text)
 }
 
-fn load(raw: RawFile, limits: &Limits) -> (Document, Vec<Diagnostic>) {
+pub(crate) fn load(raw: RawFile, limits: &Limits) -> (Document, Vec<Diagnostic>) {
     let RawFile { path, place, bytes } = raw;
     let version = Version::of(&bytes);
     let mut problems = Vec::new();

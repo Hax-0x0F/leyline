@@ -51,6 +51,8 @@ The API does not depend on UniFFI, GTK or Qt
 | `Document::version`, `Version` | the SHA-256 of the bytes read, as `sha256:<hex>` ([Writing notes](writing-notes.md#writing-notes)) |
 | `Workspace::can_write()`, `writable(&folder)` | whether notes can be written, or the `NotWritable` reason |
 | `Workspace::save_note(&folder, &NoteChange, &Limits)` | writes a note and returns `Saved`: its new `version` and the workspace read again |
+| `Workspace::save_object(&folder, &ObjectChange, &Limits)`, `SpaceForm`, `ResourceForm`, `AccessForm` | writes a space or resource from a form and returns `SavedObject`: its `id`, the access entries' ids, the new `version` and the workspace read again ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)) |
+| `Workspace::suggest_space_path(name, &Limits)`, `suggest_resource_path(space, name, &Limits)` | a free path for a new space or resource |
 | `Workspace::delete_note(&folder, path, version, &Limits)` | deletes a note which is still that version, and returns the workspace read again |
 | `Workspace::suggest_note_path(folder, title, &Limits)` | a free path for a new note in a notes folder, named after its title |
 | `Workspace::is_git_working_tree()` | whether the folder had `.git` at its top level when it was read |

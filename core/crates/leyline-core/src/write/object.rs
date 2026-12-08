@@ -263,6 +263,9 @@ pub struct SuspectedField {
     pub line: u32,
     /// What it looks like.
     pub kind: SecretKind,
+    /// Whether the form shows the field. One that it does not, such as a
+    /// value in `facts`, can only be fixed by hand in the file.
+    pub in_form: bool,
 }
 
 /// A checked place for a space or resource file.
@@ -436,7 +439,7 @@ impl Workspace {
         };
         let value = object_value(raw, read, change.form, &id)?;
         if change.secrets == SecretCheck::Look {
-            let found = suspected_fields(&value);
+            let found = suspected_fields(&value, wanted);
             if !found.is_empty() {
                 return Err(WriteError::SuspectedSecretFields(found));
             }
@@ -676,6 +679,18 @@ const RESOURCE_KEYS: &[&str] = &[
     "name", "type", "category", "platform", "version", "model", "serial", "status", "location",
     "parent", "address", "tags", "access",
 ];
+/// The fields that an access entry's form holds.
+const ACCESS_KEYS: &[&str] = &[
+    "label",
+    "protocol",
+    "host",
+    "port",
+    "url",
+    "login",
+    "route",
+    "connector",
+    "emergency",
+];
 
 /// The object's new value. A field of an existing object that the form
 /// did not change keeps the value it was read with, so a save does not
@@ -847,11 +862,31 @@ fn new_access_id(protocol: Protocol, taken: &[String]) -> String {
         .unwrap_or_else(|| base.to_owned())
 }
 
-/// Every text field of the object that looks like it holds a secret.
-fn suspected_fields(value: &Value) -> Vec<SuspectedField> {
+/// Every text field of the object that looks like it holds a secret,
+/// also those the form does not show: a secret in the file is a problem
+/// whichever field holds it.
+fn suspected_fields(value: &Value, kind: Kind) -> Vec<SuspectedField> {
     let mut found = Vec::new();
     walk(value, "", &mut found);
+    for field in &mut found {
+        field.in_form = in_form(kind, &field.field);
+    }
     found
+}
+
+/// Whether the form of `kind` shows the field at `pointer`.
+fn in_form(kind: Kind, pointer: &str) -> bool {
+    let mut parts = pointer.split('/').skip(1);
+    let top = parts.next().unwrap_or_default();
+    match kind {
+        Kind::Space => SPACE_KEYS.contains(&top),
+        Kind::Resource if top == "access" => {
+            parts.next().is_some_and(|i| i.parse::<usize>().is_ok())
+                && parts.next().is_some_and(|key| ACCESS_KEYS.contains(&key))
+        }
+        Kind::Resource => RESOURCE_KEYS.contains(&top),
+        _ => false,
+    }
 }
 
 fn walk(value: &Value, pointer: &str, found: &mut Vec<SuspectedField>) {
@@ -862,6 +897,7 @@ fn walk(value: &Value, pointer: &str, found: &mut Vec<SuspectedField>) {
                     field: pointer.to_owned(),
                     line: suspect.line,
                     kind: suspect.kind,
+                    in_form: false,
                 });
             }
         }
@@ -895,6 +931,20 @@ mod tests {
             a.chars()
                 .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c))
         );
+    }
+
+    #[test]
+    fn a_field_is_in_the_form_by_its_pointer() {
+        assert!(in_form(Kind::Resource, "/name"));
+        assert!(in_form(Kind::Resource, "/tags/0"));
+        assert!(in_form(Kind::Resource, "/access/1/label"));
+        assert!(in_form(Kind::Resource, "/access/0/login/user"));
+        assert!(!in_form(Kind::Resource, "/access/0/identity/tls_spki/0"));
+        assert!(!in_form(Kind::Resource, "/facts/banner"));
+        assert!(!in_form(Kind::Resource, "/description"));
+        assert!(in_form(Kind::Space, "/description"));
+        assert!(in_form(Kind::Space, "/defaults/ssh/login/slot"));
+        assert!(!in_form(Kind::Space, "/facts/x"));
     }
 
     #[test]

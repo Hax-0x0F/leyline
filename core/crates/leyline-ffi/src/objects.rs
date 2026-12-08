@@ -213,6 +213,9 @@ pub struct SuspectedField {
     pub line: u32,
     /// What it looks like.
     pub kind: SecretKind,
+    /// Whether the form shows the field. One that it does not, such as a
+    /// value in `facts`, can only be fixed by hand in the file.
+    pub in_form: bool,
 }
 
 /// Why a space or resource was not saved. The file on disk is then as it
@@ -368,6 +371,7 @@ impl From<core::WriteError> for ObjectWriteError {
                         field: s.field,
                         line: s.line,
                         kind: convert::secret_kind(s.kind),
+                        in_form: s.in_form,
                     })
                     .collect(),
             },

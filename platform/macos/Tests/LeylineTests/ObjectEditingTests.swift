@@ -120,6 +120,29 @@ extension NoteEditingTests {
         #expect(text(dir).contains("Tr0ub4dor-3"))
     }
 
+    @Test func aSuspectInAFieldThatTheFormDoesNotShowIsToBeFixedByHand() async throws {
+        let (dir, workspace, tab) = try await openObject(.resource(file: Self.switchFile)) { dir in
+            let url = dir.appendingPathComponent(Self.switchFile)
+            let text = try String(contentsOf: url, encoding: .utf8) + "facts:\n  banner: \"password: Tr0ub4dor-3\"\n"
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        defer { closeObject(dir, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.12"
+        var alerts: [NSAlert] = []
+        Alerts.answer = { alert in alerts.append(alert); return 0 } // Keep Editing.
+        #expect(await tab.save() == .notSaved)
+        #expect(alerts.count == 1)
+        let info = alerts.first?.informativeText ?? ""
+        #expect(info.contains(LOf("%@ (not in the form), line %lld: %@", "facts › banner", Int64(1), NoteText.secret(.assignment))))
+        #expect(info.contains(LOf("A field that is not in the form cannot be changed here. Fix it by hand in %@.", Self.switchFile)))
+        #expect(!text(dir).contains("192.0.2.12"))
+        // Save Anyway still saves the change the person made.
+        Alerts.answer = { _ in 1 }
+        #expect(await tab.save() == .saved)
+        #expect(text(dir).contains("192.0.2.12"))
+    }
+
     @Test func aGeneratedResourceShowsNoForm() async throws {
         let file = "spaces/lab/resources/vm02.yml"
         let (dir, workspace, tab) = try await openObject(.resource(file: file)) { dir in

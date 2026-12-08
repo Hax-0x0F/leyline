@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (not in the form), line %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (not in the form), line %lld: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (poza formularzem), wiersz %lld: %@"
+          }
+        }
+      }
+    },
     "%@, line %lld: %@": {
       "localizations": {
         "en": {
@@ -45,6 +61,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Na ścieżce jest urządzenie, gniazdo lub inny plik specjalny."
+          }
+        }
+      }
+    },
+    "A field that is not in the form cannot be changed here. Fix it by hand in %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A field that is not in the form cannot be changed here. Fix it by hand in %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola spoza formularza nie da się tu zmienić. Popraw je ręcznie w pliku %@."
           }
         }
       }

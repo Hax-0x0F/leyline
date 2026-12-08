@@ -82,22 +82,6 @@ fn a_comment_on_its_own_line_inside_a_removed_entry_stays() {
     );
 }
 
-/// A secret-looking value in a field that the form does not show, such as
-/// `facts`, blocks every save of the resource, and the shell can only name
-/// a field that is not in the form.
-#[test]
-fn a_suspect_in_a_field_the_form_does_not_show_does_not_block_other_changes() {
-    let text = format!("{HEAD}address: 192.0.2.1\nfacts:\n  banner: \"password: Xk7#mP2q\"\n");
-    let dir = dir_with(&text);
-    match edit(dir.path(), |f| f.address = Some("192.0.2.2".to_owned())) {
-        Ok(_) => {}
-        Err(WriteError::SuspectedSecretFields(found)) => {
-            panic!("blocked by fields the person did not change: {found:?}")
-        }
-        Err(other) => panic!("{other:?}"),
-    }
-}
-
 /// A file with mixed line breaks (mostly CR LF) stays CR LF after an edit
 /// adds lines.
 #[test]

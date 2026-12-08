@@ -609,6 +609,7 @@ fn a_suspected_secret_waits_for_a_choice() {
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].field, "/access/1/label");
             assert_eq!(found[0].line, 1);
+            assert!(found[0].in_form);
         }
         other => panic!("expected suspected secrets, got {other:?}"),
     }
@@ -773,4 +774,29 @@ fn an_unrelated_save_keeps_empty_lists_and_mappings() {
         read(dir.path(), "spaces/lab/space.yml"),
         space.replace("name: Lab", "name: Lab two")
     );
+}
+
+/// The secret check covers every text field, also one the form does not
+/// show, such as a pasted banner in `facts`. The field is marked as not in
+/// the form, so the person learns to fix it by hand in the file.
+#[test]
+fn a_suspect_in_a_field_the_form_does_not_show_asks_and_says_so() {
+    let dir = workspace_dir();
+    let resource = RESOURCE.replace(
+        "  firmware: \"7.24.7\"\n",
+        "  firmware: \"7.24.7\"\n  banner: \"password: Xk7#mP2q\"\n",
+    );
+    put(dir.path(), RESOURCE_PATH, resource.as_bytes());
+    let result = edit_resource(dir.path(), |form| {
+        form.address = Some("192.0.2.2".to_owned());
+    });
+    match result {
+        Err(WriteError::SuspectedSecretFields(found)) => {
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert_eq!(found[0].field, "/facts/banner");
+            assert!(!found[0].in_form);
+        }
+        other => panic!("expected suspected secrets, got {other:?}"),
+    }
+    assert_eq!(read(dir.path(), RESOURCE_PATH), resource);
 }

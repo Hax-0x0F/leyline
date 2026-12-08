@@ -105,13 +105,34 @@ enum ObjectText {
     // MARK: Suspected secrets
 
     /// The fields that look like secrets, at most `limit` of them: each
-    /// field, its line and what it looks like, never the text.
-    static func secrets(_ found: [SuspectedField], access: [AccessForm], limit: Int = 8) -> String {
-        var lines = found.prefix(limit).map {
-            LOf("%@, line %lld: %@", pointer($0.field, access: access), Int64($0.line), NoteText.secret($0.kind))
+    /// field, its line and what it looks like, never the text. A field that
+    /// the form does not show, such as one in `facts`, is named by its place
+    /// in the file, and the person is told to fix it by hand in `path`.
+    static func secrets(_ found: [SuspectedField], access: [AccessForm], path: String, limit: Int = 8) -> String {
+        var lines = found.prefix(limit).map { field in
+            field.inForm
+                ? LOf("%@, line %lld: %@", pointer(field.field, access: access), Int64(field.line), NoteText.secret(field.kind))
+                : LOf("%@ (not in the form), line %lld: %@", outside(field.field, access: access), Int64(field.line), NoteText.secret(field.kind))
         }
         if found.count > limit { lines.append(LOf("and %lld more", Int64(found.count - limit))) }
-        return lines.joined(separator: "\n")
+        var text = lines.joined(separator: "\n")
+        if found.contains(where: { !$0.inForm }) {
+            text += "\n\n" + LOf("A field that is not in the form cannot be changed here. Fix it by hand in %@.", SafeText.line(path))
+        }
+        return text
+    }
+
+    /// A field that the form does not show, by its keys in the file, such
+    /// as “facts › banner”; an access entry is named as in the form.
+    static func outside(_ pointer: String, access: [AccessForm]) -> String {
+        let keys = pointer.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+            .map { $0.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~") }
+        if keys.count >= 2, keys[0] == "access", let index = Int(keys[1]) {
+            let entry = entry(index, access.indices.contains(index) ? access[index] : nil)
+            let rest = keys.dropFirst(2)
+            return rest.isEmpty ? entry : "\(entry): \(D(rest.joined(separator: " › ")))"
+        }
+        return D(keys.joined(separator: " › "))
     }
 
     // MARK: Refusals

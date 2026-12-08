@@ -45,7 +45,7 @@ make that change by hand.
 - A generated resource, one with `source`: its inventory owns it ([data model](../data-model.md#rules)).
 - A file that does not pass the checks of a single file: a form cannot show it.
 - A result with any error in its file, by the checks of a single file and of the whole workspace, such as a reference to a missing route. The diagnostics are returned.
-- A text field that looks like a secret, by the check for notes, until the person chooses to save anyway.
+- A text field that looks like a secret, by the check for notes, until the person chooses to save anyway. The user decided on 2026-12-08 that this covers every text field of the file, also one that the form does not show; the person is told that such a field must be fixed by hand.
 - A flow collection written over several lines, and a block scalar (`|` or `>`).
 - A change of the order of a list's items, and the removal of the first field of a list item, which sits on the line of its `-`.
 - A form based on another version than the file on disk: a conflict, as for notes.

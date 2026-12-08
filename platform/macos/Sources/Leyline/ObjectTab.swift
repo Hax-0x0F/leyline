@@ -500,7 +500,7 @@ final class ObjectTabController: NSViewController {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = LO("Some fields may contain a secret")
-        alert.informativeText = ObjectText.secrets(found, access: access) + "\n\n"
+        alert.informativeText = ObjectText.secrets(found, access: access, path: path) + "\n\n"
             + LO("Spaces and resources are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Refer to a vault item instead, or save anyway if this is a false alarm.")
         alert.addButton(withTitle: LO("Keep Editing"))
         let anyway = alert.addButton(withTitle: LO("Save Anyway"))

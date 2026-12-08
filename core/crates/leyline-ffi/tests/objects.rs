@@ -230,6 +230,7 @@ fn conflicts_and_refusals_reach_the_shell() {
     match result {
         Err(ObjectWriteError::SuspectedSecrets { found }) => {
             assert_eq!(found[0].field, "/access/0/label");
+            assert!(found[0].in_form);
         }
         other => panic!("expected suspected secrets, got {other:?}"),
     }

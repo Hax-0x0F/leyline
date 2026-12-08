@@ -47,7 +47,7 @@ final class ObjectTabController: NSViewController {
     /// is unsaved, and Cancel or Don't Save leave nothing on disk.
     private(set) var isNew = false
     /// The space of a new resource.
-    private var newSpaceFolder: String?
+    private(set) var newSpaceFolder: String?
     /// The view while not editing: the resource's details or the overview.
     let reading: NSViewController
     private(set) var editing = false

@@ -313,6 +313,35 @@ extension NoteEditingTests {
         #expect(text(dir2, "spaces/branch/space.yml").contains("description: A branch office."))
     }
 
+    /// Two new resources with the same name suggest the same file. Each
+    /// form has a tab of its own until its first save, and the saved file
+    /// then opens in its own tab, never in the other unsaved form.
+    @Test func anUnsavedNewObjectNeverTakesTheTabOfAFile() async throws {
+        let (dir, workspace, _) = try await openObject(.resource(file: Self.switchFile))
+        let main = MainWindowController()
+        defer {
+            main.close()
+            closeObject(dir, workspace)
+        }
+        Alerts.answer = { _ in 0 } // Continue, with the name left empty.
+        await main.createResource(space: "lab", in: workspace)
+        await main.createResource(space: "lab", in: workspace)
+        let forms = main.tabs.filter { if case .newObject = $0.content { true } else { false } }
+        try #require(forms.count == 2)
+        #expect(forms[0].content != forms[1].content)
+        let first = try #require(forms[0].controller as? ObjectTabController)
+        let second = try #require(forms[1].controller as? ObjectTabController)
+        #expect(await first.save() == .saved)
+        let file = first.path
+        #expect(forms[0].content == .resource(workspace: workspace.id, file: file))
+        #expect(main.show(.resource(workspace: workspace.id, file: file)))
+        #expect(main.selected === forms[0])
+        #expect(second.isNew && second.editing)
+        if case .newObject = forms[1].content {} else { Issue.record("the unsaved form took the file's content") }
+        Alerts.answer = { _ in 2 } // Don't Save.
+        #expect(await second.mayClose())
+    }
+
     @Test func aFieldIsNamedForPeopleByItsPointer() {
         let ssh = AccessForm(id: "ssh", label: nil, protocol: .ssh, host: nil, port: nil, url: nil, login: nil,
                              route: nil, connector: nil, emergency: false)

@@ -509,6 +509,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .session:
             // Sessions are made by openAccess (SessionOpening.swift).
             return nil
+        case .newObject:
+            // The form of a new object is made by openNew (ObjectCommands.swift).
+            return nil
         }
     }
 
@@ -904,6 +907,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case let .resource(_, file)?: return workspace.core.resource(file: file)?.spaceFolder
         case .document?: return selectedDocument?.document.reference.space
         case let .session(_, file, _)?: return workspace.core.resource(file: file)?.spaceFolder
+        case .newObject?: return selectedObject?.newSpaceFolder
         case nil: return workspace.tree.spaces.first?.folder
         }
     }

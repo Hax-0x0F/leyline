@@ -32,7 +32,9 @@ Entering and leaving the form works as for notes
   a new tab. Unlike New Note, nothing is written yet: the file (and a new
   space's folder) is made at the first Save, at a path the core suggests
   from the name in the form at that moment. Until then the form counts as
-  unsaved: its bar says so, and closing it asks as for any change. Cancel
+  unsaved: its bar says so, and closing it asks as for any change. Its tab
+  belongs to no file, so the sidebar never selects it, and a file with the
+  same name opens in a tab of its own. Cancel
   and Don't Save close the tab and leave nothing on disk, because the app
   cannot delete spaces or resources. A new resource starts as a device
   without access entries. New Space… works in a workspace without spaces

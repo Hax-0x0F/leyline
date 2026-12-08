@@ -46,10 +46,10 @@ extension MainWindowController {
     /// Opens the form of a new space or resource in a tab of its own. Nothing
     /// is written until the person saves.
     private func openNew(_ kind: ObjectFormModel.Kind, form: ObjectFormValue, space: String?, name: String, in workspace: LoadedWorkspace) {
-        let content: TabContent = switch kind {
-        case let .resource(file): .resource(workspace: workspace.id, file: file)
-        case let .space(folder): .overview(workspace: workspace.id, space: folder, locationFile: nil)
-        }
+        // Not the suggested path: a file with that path may appear, or another
+        // new form may suggest the same one, and the sidebar would then select
+        // this form instead of the file.
+        let content = TabContent.newObject(workspace: workspace.id, id: UUID())
         let blank = NSViewController(nibName: nil, bundle: nil)
         blank.view = NSView()
         let controller = ObjectTabController(object: kind, workspaceID: workspace.id, reading: blank)
@@ -231,6 +231,7 @@ extension MainWindowController {
         case let .overview(_, space, _)?: space
         case let .resource(_, file)?, let .session(_, file, _)?: workspace.core.resource(file: file)?.spaceFolder
         case .document?: selectedDocument?.document.reference.space
+        case .newObject?: selectedObject?.newSpaceFolder
         case nil: workspace.tree.spaces.first?.folder
         }
     }

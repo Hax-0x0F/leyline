@@ -13,10 +13,15 @@ enum TabContent: Hashable {
     /// A session to a resource's access entry: SSH (SSHTab.swift) or web
     /// (WebTab.swift).
     case session(workspace: UUID, file: String, access: String)
+    /// The form of a new space or resource before its first save. Its id is
+    /// new for each form, so no file and no other form has this content;
+    /// the tab gets the real content when the file is made.
+    case newObject(workspace: UUID, id: UUID)
 
     var workspace: UUID {
         switch self {
-        case let .overview(w, _, _), let .resource(w, _), let .document(w, _), let .session(w, _, _): w
+        case let .overview(w, _, _), let .resource(w, _), let .document(w, _), let .session(w, _, _),
+             let .newObject(w, _): w
         }
     }
 
@@ -25,7 +30,7 @@ enum TabContent: Hashable {
     /// opens in its own tab.
     var followsSidebar: Bool {
         switch self {
-        case .document, .session: false
+        case .document, .session, .newObject: false
         default: true
         }
     }
@@ -35,7 +40,7 @@ enum TabContent: Hashable {
     var sidebarContent: TabContent? {
         switch self {
         case let .session(w, file, _): .resource(workspace: w, file: file)
-        case .document: nil
+        case .document, .newObject: nil
         default: self
         }
     }
@@ -47,6 +52,7 @@ enum TabContent: Hashable {
         case .resource: "resource"
         case .document: "document"
         case .session: "session"
+        case .newObject: "new"
         }
     }
 }

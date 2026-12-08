@@ -9,9 +9,9 @@ use std::sync::Arc;
 use leyline_core::{Base, FileEdit, Limits, SingleFile};
 use leyline_ffi::single_file::{
     DifferenceOutcome, DifferencePlace, FileOpenError, FileSaveError, OpenFile, VolumeKind,
-    open_file,
+    WriteBlock, open_file,
 };
-use leyline_ffi::types::{NoteWriteError, ReadOnlyReason, WriteRefusal};
+use leyline_ffi::types::{NoteWriteError, ReadOnlyReason, UnsafeKind, WriteRefusal};
 use leyline_ffi::{default_limits, open_drafts};
 use tempfile::TempDir;
 
@@ -236,6 +236,7 @@ fn leftovers_volume_and_drafts_are_reported() {
     assert!(!leftover.exists());
 
     assert_eq!(file.volume().kind, VolumeKind::Local);
+    assert_eq!(file.volume().blocked, None);
 
     let inside =
         open_drafts(setup.path.with_file_name("drafts").display().to_string()).expect("drafts");
@@ -370,4 +371,36 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+#[test]
+fn a_read_only_file_says_so_when_it_opens_and_a_copy_can_be_saved() {
+    use std::os::unix::fs::PermissionsExt;
+    let setup = Setup::new(&[]);
+    std::fs::set_permissions(&setup.path, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+    let file = setup.open();
+    assert_eq!(
+        file.volume().blocked,
+        Some(WriteBlock::Unsafe {
+            kind: UnsafeKind::ReadOnlyFile
+        })
+    );
+    let change = file
+        .note_change(
+            NOTE.to_owned(),
+            "# Plan\n\nNew.\n".to_owned(),
+            Some(note_version(&file)),
+            false,
+        )
+        .expect("checked");
+    assert!(matches!(
+        Arc::clone(&file).save(Arc::clone(&change)),
+        Err(FileSaveError::Unsafe {
+            kind: UnsafeKind::ReadOnlyFile
+        })
+    ));
+    let copy = setup.dir.path().join("files/copy.leyline");
+    file.save_copy(change, copy.display().to_string())
+        .expect("copied");
+    std::fs::set_permissions(&setup.path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
 }

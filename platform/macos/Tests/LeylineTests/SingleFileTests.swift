@@ -197,6 +197,15 @@ extension NoteEditingTests {
         _ = try other.save(change: change)
     }
 
+    @Test func aFileThatCannotBeWrittenSaysSoInTheBars() async throws {
+        let (root, url) = try Self.makeFile()
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+        defer { Self.closeFile(root, workspace) }
+        #expect(workspace.volume?.blocked == .unsafe(kind: .readOnlyFile))
+        #expect(FileText.place(path: Self.fileNote, in: workspace).hasSuffix(LF("The file is read-only, so only a copy can be saved.")))
+    }
+
     @Test func aNoteIsSavedInTheFile() async throws {
         let (root, url, workspace, tab) = try await openFileNote()
         defer { Self.closeFile(root, workspace) }

@@ -625,7 +625,7 @@ fn a_read_only_file_a_link_and_a_hard_link_are_never_replaced() {
         .save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits)
         .expect_err("read-only folder");
     fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).expect("chmod");
-    assert!(matches!(error, SaveError::Io(_)), "{error:?}");
+    assert!(matches!(error, SaveError::ReadOnlyFolder), "{error:?}");
 
     let hard = folder.join("hard.leyline");
     fs::hard_link(&s.path, &hard).expect("link");
@@ -780,6 +780,54 @@ fn a_neighbours_temporary_files_are_not_this_files_leftovers() {
         []
     );
     assert!(neighbour.exists());
+}
+
+#[test]
+fn a_file_that_cannot_be_written_is_known_when_it_opens() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = setup();
+    let file = s.open();
+    assert!(file.check_writable().is_ok());
+    fs::set_permissions(&s.path, fs::Permissions::from_mode(0o444)).expect("chmod");
+    assert!(matches!(
+        s.open().check_writable(),
+        Err(SaveError::Unsafe(Unsafe::ReadOnlyFile))
+    ));
+    fs::set_permissions(&s.path, fs::Permissions::from_mode(0o644)).expect("chmod");
+    // A folder that does not let Leyline make a file in it.
+    let folder = s.path.parent().expect("parent").to_path_buf();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).expect("chmod");
+    let mut file = s.open();
+    let checked = file.check_writable();
+    let saved = file.save(&[edit(&file, A, "# A\n\nnew\n")], &s.store, &s.limits);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).expect("chmod");
+    assert!(
+        matches!(checked, Err(SaveError::ReadOnlyFolder)),
+        "{checked:?}"
+    );
+    assert!(matches!(saved, Err(SaveError::ReadOnlyFolder)), "{saved:?}");
+}
+
+#[test]
+fn a_file_that_would_grow_over_the_limit_is_refused_by_its_size() {
+    let s = setup();
+    let size = fs::metadata(&s.path).expect("size").len();
+    let limits = Limits {
+        max_archive_size: size + 8,
+        ..Limits::default()
+    };
+    let mut file = SingleFile::open(&s.path, &limits).expect("opens");
+    let error = file
+        .save(
+            &[edit(&file, A, "# A\n\nmuch longer than before\n")],
+            &s.store,
+            &limits,
+        )
+        .expect_err("too large");
+    assert!(
+        matches!(error, SaveError::TooLarge { size: big, limit } if big > limit && limit == size + 8),
+        "{error:?}"
+    );
 }
 
 #[test]

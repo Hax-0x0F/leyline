@@ -45,6 +45,7 @@ be saved in place or as a copy:
 - `SingleFile::object_change` checks a space or resource as `Workspace::save_object` does ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)): the form, a generated resource, secrets in every text field, the minimal edit of the YAML text, and the result read again with the whole workspace.
 - Each gives a `FileChange`: the path, the new bytes (none for a removal), the version the change was based on, the file's new version, and for an object its id and access entries' ids. `FileChange::edits` gives what `SingleFile::save` and `save_copy` take.
 - `SingleFile::can_write` says whether the file can be changed at all: not when it opens read-only, for the reasons that `Report::read_only_reasons` gives.
+- `SingleFile::check_writable` says whether a save could replace the file, as far as can be told without one: a read-only volume or a folder where no file can be made (`ReadOnlyFolder`), or a link, a hard link, a read-only or a locked file (`Unsafe`). The shell says so when the file opens; only a copy can then be saved.
 
 What differs from a folder:
 
@@ -57,8 +58,8 @@ Drafts are kept outside the file, as for a folder ([Drafts](writing-notes.md#dra
 
 ### How a save works
 
-1. **Build.** The edits are applied to the files that were opened, and each must match the version it names (`SaveError::Edit`). The new archive is written in memory and read back with the same checks as opening. It must not be refused (`Invalid`) or open read-only (`WouldBeReadOnly`). A file that opens read-only is never saved (`ReadOnly`).
-2. **Write a private temporary file** next to the original, named `.<file name>.<pid>-<time>-<n>.leyline-tmp`, with the original's permission bits. It is synced (`F_FULLFSYNC` on macOS) and read back. A full disk gives `NoSpace`, and the temporary file is removed.
+1. **Build.** The edits are applied to the files that were opened, and each must match the version it names (`SaveError::Edit`). The new archive is written in memory and read back with the same checks as opening. It must not be refused (`Invalid`) or open read-only (`WouldBeReadOnly`). A file that opens read-only is never saved (`ReadOnly`). An archive over `max_archive_size` is `TooLarge`, with its size and the limit, before the reader's own check.
+2. **Write a private temporary file** next to the original, named `.<file name>.<pid>-<time>-<n>.leyline-tmp`, with the original's permission bits. It is synced (`F_FULLFSYNC` on macOS) and read back. A full disk gives `NoSpace`, and the temporary file is removed. A read-only volume, or a folder where no file can be made, gives `ReadOnlyFolder`.
 3. **Lock and check.** The original is opened without following a link and locked with `flock`. A lock that another copy of Leyline holds gives `Locked`. A link, a file with more than one hard link, a read-only or locked file is refused (`Unsafe`). Its SHA-256 must still be the version that was opened, else the save is a conflict.
 4. **Keep a backup** of the original's bytes in the store. If that fails, nothing is replaced (`Backup`).
 5. **Exchange** the temporary file and the original in one step: `renameatx_np` with `RENAME_SWAP` on macOS, `renameat2` with `RENAME_EXCHANGE` on Linux. The replaced file is read again. If it is not the version that was opened, another program wrote in the meantime, so the two are exchanged back and the save is a conflict.
@@ -72,6 +73,13 @@ descriptors, ZIP64 only where a value needs it. Stored data changes only where
 a file changed, which helps sync tools that copy only the changed blocks. The
 same files always give the same bytes. Folder entries of the opened file are
 not kept, because the layout needs none.
+
+Because entries are stored, a file that another program compressed can open
+within `max_archive_size` and still be too large once Leyline writes it.
+Such a save is refused up front with `TooLarge`, which names the size, rather
+than compressed: compression would change every block after a change, which
+sync tools then copy again, and it would add a deflate writer to the core.
+Workspaces are text, so the 256 MiB default is far away.
 
 ### Conflicts
 

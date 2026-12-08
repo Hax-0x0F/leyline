@@ -194,6 +194,19 @@ pub enum SaveError {
     /// was opened, where a change saved in place would later be pruned.
     /// [`SingleFile::save_copy`] saves it elsewhere.
     StoreInside,
+    /// The volume is read-only, such as a mounted disk image, or the folder
+    /// does not let Leyline make a file in it. Nothing was replaced;
+    /// [`SingleFile::save_copy`] can save elsewhere.
+    ReadOnlyFolder,
+    /// The new archive would be larger than the limit for a `.leyline`
+    /// file. The writer stores entries without compression, so a file that
+    /// another program compressed can open but not be saved as it grew.
+    TooLarge {
+        /// The new archive's size, in bytes.
+        size: u64,
+        /// The limit ([`Limits::max_archive_size`]).
+        limit: u64,
+    },
     /// An error from the system.
     Io(io::Error),
 }
@@ -217,6 +230,13 @@ impl std::fmt::Display for SaveError {
             SaveError::StoreInside => {
                 f.write_str("the file and the folder of backups are one inside the other")
             }
+            SaveError::ReadOnlyFolder => f.write_str("the volume or folder is read-only"),
+            SaveError::TooLarge { size, limit } => {
+                write!(
+                    f,
+                    "the new file would be {size} bytes, over the limit of {limit}"
+                )
+            }
             SaveError::Io(e) => e.fmt(f),
         }
     }
@@ -228,6 +248,7 @@ impl From<Errno> for SaveError {
     fn from(errno: Errno) -> SaveError {
         match errno {
             Errno::NOSPC | Errno::DQUOT => SaveError::NoSpace,
+            Errno::ROFS => SaveError::ReadOnlyFolder,
             _ => SaveError::Io(errno.into()),
         }
     }
@@ -236,7 +257,7 @@ impl From<Errno> for SaveError {
 impl From<io::Error> for SaveError {
     fn from(error: io::Error) -> SaveError {
         match error.raw_os_error().map(Errno::from_raw_os_error) {
-            Some(errno @ (Errno::NOSPC | Errno::DQUOT)) => errno.into(),
+            Some(errno @ (Errno::NOSPC | Errno::DQUOT | Errno::ROFS)) => errno.into(),
             _ => SaveError::Io(error),
         }
     }
@@ -399,6 +420,47 @@ impl SingleFile {
         volume::of(&self.dir, &self.path)
     }
 
+    /// Whether a save could replace the file, as far as can be told without
+    /// one: the volume and the folder allow writing, and the file is not a
+    /// link, a file with more than one hard link, read-only or locked. The
+    /// shell says so when the file opens; a save checks again. Reads the
+    /// file system, so the shell calls it off its main thread.
+    ///
+    /// # Errors
+    ///
+    /// The [`SaveError`] that a save would give: [`SaveError::ReadOnlyFolder`]
+    /// or [`SaveError::Unsafe`].
+    pub fn check_writable(&self) -> Result<(), SaveError> {
+        if self.linked {
+            return Err(SaveError::Unsafe(Unsafe::Link));
+        }
+        if rustix::fs::fstatvfs(&self.dir)
+            .is_ok_and(|v| v.f_flag.contains(rustix::fs::StatVfsMountFlags::RDONLY))
+        {
+            return Err(SaveError::ReadOnlyFolder);
+        }
+        if let Err(Errno::ACCESS | Errno::PERM | Errno::ROFS) = rustix::fs::accessat(
+            &self.dir,
+            ".",
+            rustix::fs::Access::WRITE_OK,
+            AtFlags::EACCESS,
+        ) {
+            return Err(SaveError::ReadOnlyFolder);
+        }
+        // Gone or unreadable: a save says what it finds.
+        let Ok(stat) = rustix::fs::statat(&self.dir, self.name.as_str(), AtFlags::SYMLINK_NOFOLLOW)
+        else {
+            return Ok(());
+        };
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+            return Err(SaveError::Unsafe(Unsafe::SpecialFile));
+        }
+        if stat.st_nlink > 1 {
+            return Err(SaveError::Unsafe(Unsafe::HardLink));
+        }
+        may_replace(&self.dir, &self.name, &stat)
+    }
+
     /// Whether the file is in `store`, such as a backup that a person
     /// opened. It is never saved in place ([`SaveError::StoreInside`]); the
     /// shell opens it read-only and offers [`SingleFile::save_copy`].
@@ -481,6 +543,15 @@ impl SingleFile {
                 .in_file(path),
             ))
         })?;
+        // Checked before the reader's own check, whose message is about a
+        // damaged file rather than its size.
+        let size = bytes.len() as u64;
+        if size > limits.max_archive_size {
+            return Err(SaveError::TooLarge {
+                size,
+                limit: limits.max_archive_size,
+            });
+        }
         let source = match ArchiveSource::from_bytes(bytes.clone(), limits) {
             Ok(source) => source,
             Err(ArchiveError::Refused(problem)) => return Err(SaveError::Invalid(problem)),
@@ -963,7 +1034,8 @@ fn may_replace(dir: &OwnedFd, name: &str, stat: &rustix::fs::Stat) -> Result<(),
         return Err(SaveError::Unsafe(Unsafe::ReadOnlyFile));
     }
     match rustix::fs::accessat(dir, name, rustix::fs::Access::WRITE_OK, AtFlags::EACCESS) {
-        Err(Errno::ACCESS | Errno::ROFS) => Err(SaveError::Unsafe(Unsafe::ReadOnlyFile)),
+        Err(Errno::ROFS) => Err(SaveError::ReadOnlyFolder),
+        Err(Errno::ACCESS) => Err(SaveError::Unsafe(Unsafe::ReadOnlyFile)),
         Err(Errno::PERM) => Err(SaveError::Unsafe(Unsafe::Locked)),
         _ => Ok(()),
     }
@@ -1017,6 +1089,8 @@ impl<'a> Temp<'a> {
                     });
                 }
                 Err(Errno::EXIST) => {}
+                // The folder does not let Leyline make a file in it.
+                Err(Errno::ACCESS | Errno::PERM) => return Err(SaveError::ReadOnlyFolder),
                 Err(errno) => return Err(errno.into()),
             }
         }

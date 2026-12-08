@@ -321,6 +321,22 @@
         }
       }
     },
+    "Its volume or folder is read-only, so only a copy can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its volume or folder is read-only, so only a copy can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego wolumin lub folder jest tylko do odczytu, więc można zapisać tylko kopię."
+          }
+        }
+      }
+    },
     "Keep Editing": {
       "localizations": {
         "en": {
@@ -465,22 +481,6 @@
         }
       }
     },
-    "Leyline’s folder for backups is inside the file’s folder, where a sync tool could copy it, so nothing was saved.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline’s folder for backups is inside the file’s folder, where a sync tool could copy it, so nothing was saved."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Folder Leyline na backup jest w folderze pliku, skąd narzędzie synchronizacji mogłoby go skopiować, więc nic nie zapisano."
-          }
-        }
-      }
-    },
     "No file is at its path now: it was moved, renamed or removed. Nothing was saved. Save your version as a copy.": {
       "localizations": {
         "en": {
@@ -557,6 +557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notatka %@, tekst przed pierwszym nagłówkiem"
+          }
+        }
+      }
+    },
+    "Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nie zostało zmienione. Zapisz zmianę jako kopię w nowym pliku; otwarty plik zostaje bez zmian."
           }
         }
       }
@@ -769,6 +785,22 @@
         }
       }
     },
+    "Something other than a file is at its path, so it cannot be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something other than a file is at its path, so it cannot be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pod jego ścieżką jest coś innego niż plik, więc nie można go zapisać."
+          }
+        }
+      }
+    },
     "Something other than a file is at its path.": {
       "localizations": {
         "en": {
@@ -833,6 +865,38 @@
         }
       }
     },
+    "The file and Leyline’s folder for backups are one inside the other. A sync tool could copy the backups, or Leyline could remove a change saved among them, so nothing was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file and Leyline’s folder for backups are one inside the other. A sync tool could copy the backups, or Leyline could remove a change saved among them, so nothing was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik i folder kopii zapasowych Leyline leżą jeden w drugim. Narzędzie synchronizacji mogłoby skopiować kopie zapasowe albo Leyline mógłby usunąć zmianę zapisaną między nimi, więc nic nie zostało zapisane."
+          }
+        }
+      }
+    },
+    "The file has more than one hard link, so only a copy can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has more than one hard link, so only a copy can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik ma więcej niż jedno dowiązanie twarde, więc można zapisać tylko kopię."
+          }
+        }
+      }
+    },
     "The file has more than one hard link, so saving could change another file too.": {
       "localizations": {
         "en": {
@@ -845,6 +909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik ma więcej niż jedno twarde dowiązanie, więc zapis mógłby zmienić też inny plik."
+          }
+        }
+      }
+    },
+    "The file is a symbolic link, so only a copy can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is a symbolic link, so only a copy can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest dowiązaniem symbolicznym, więc można zapisać tylko kopię."
           }
         }
       }
@@ -865,6 +945,22 @@
         }
       }
     },
+    "The file is locked, so only a copy can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is locked, so only a copy can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest zablokowany, więc można zapisać tylko kopię."
+          }
+        }
+      }
+    },
     "The file is locked. If it should be changed, unlock it in its Get Info window in the Finder.": {
       "localizations": {
         "en": {
@@ -877,6 +973,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik jest zablokowany. Jeśli ma być zmieniany, odblokuj go w oknie informacji Findera (Pokaż informacje, ⌘I)."
+          }
+        }
+      }
+    },
+    "The file is read-only, so only a copy can be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is read-only, so only a copy can be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest tylko do odczytu, więc można zapisać tylko kopię."
           }
         }
       }
@@ -957,6 +1069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik został odrzucony. Nic z niego nie otwarto."
+          }
+        }
+      }
+    },
+    "The file would be %@ after this change, over the limit of %@ for a .leyline file. Leyline stores the files in it without compression.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file would be %@ after this change, over the limit of %@ for a .leyline file. Leyline stores the files in it without compression."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po tej zmianie plik miałby %@, ponad limit %@ dla pliku .leyline. Leyline zapisuje pliki w nim bez kompresji."
           }
         }
       }
@@ -1085,6 +1213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wolumin, na którym jest (%@), nie potrafi podmienić pliku w jednym kroku, więc Leyline nie nadpisuje pliku. Nic nie zmieniono. Zapisz zmianę jako kopię w nowym pliku (Save a Copy); otwarty plik zostanie bez zmian."
+          }
+        }
+      }
+    },
+    "The volume or folder that the file is on is read-only, so Leyline cannot replace the file there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The volume or folder that the file is on is read-only, so Leyline cannot replace the file there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wolumin lub folder, w którym jest plik, jest tylko do odczytu, więc Leyline nie może tam zastąpić pliku."
           }
         }
       }

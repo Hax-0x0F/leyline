@@ -143,6 +143,24 @@ pub struct FileVolume {
     pub file_system: String,
     /// Whether it can replace the file in one step.
     pub exchange: ExchangeSupport,
+    /// Why a save could not replace the file, as far as can be told when it
+    /// was read; `None` if nothing stands in the way. A save checks again.
+    pub blocked: Option<WriteBlock>,
+}
+
+/// Why a `.leyline` file cannot be written in place
+/// (`leyline_core::SingleFile::check_writable`). Only a copy can be saved.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum WriteBlock {
+    /// The volume is read-only, or the folder does not let Leyline make a
+    /// file in it.
+    ReadOnlyFolder,
+    /// The file is a link, has more than one hard link, is read-only or
+    /// locked.
+    Unsafe {
+        /// What it is.
+        kind: UnsafeKind,
+    },
 }
 
 /// A change that passed its checks and waits to be saved. It names the
@@ -263,8 +281,20 @@ pub enum FileSaveError {
         /// What the system said.
         message: String,
     },
-    /// The store is in the file's folder or inside it.
+    /// The store is in the file's folder or inside it, or the file is in
+    /// the store, such as a backup that was opened.
     StoreInside,
+    /// The volume is read-only, or the folder does not let Leyline make a
+    /// file in it. Nothing was replaced; offer [`OpenFile::save_copy`].
+    ReadOnlyFolder,
+    /// The new file would be larger than the limit for a `.leyline` file:
+    /// Leyline stores its entries without compression.
+    TooLarge {
+        /// Its size, in bytes.
+        size: u64,
+        /// The limit, in bytes.
+        limit: u64,
+    },
     /// Any other error from the system.
     Other {
         /// What the system said.
@@ -466,11 +496,22 @@ impl OpenFile {
         self.leftovers.clone()
     }
 
-    /// What the core can tell about the file's volume. Reads the file
-    /// system, so the shell calls it off its main thread.
+    /// What the core can tell about the file's volume, and whether a save
+    /// could replace the file. Reads the file system, so the shell calls it
+    /// off its main thread.
     #[must_use]
     pub fn volume(&self) -> FileVolume {
-        let volume = self.lock().volume();
+        let (volume, writable) = {
+            let file = self.lock();
+            (file.volume(), file.check_writable())
+        };
+        let blocked = match writable {
+            Ok(()) => None,
+            Err(core::SaveError::Unsafe(kind)) => Some(WriteBlock::Unsafe {
+                kind: unsafe_kind(kind),
+            }),
+            Err(_) => Some(WriteBlock::ReadOnlyFolder),
+        };
         FileVolume {
             kind: match volume.kind {
                 core::VolumeKind::Local => VolumeKind::Local,
@@ -484,6 +525,7 @@ impl OpenFile {
                 core::Exchange::No => ExchangeSupport::No,
                 _ => ExchangeSupport::Unknown,
             },
+            blocked,
         }
     }
 
@@ -816,6 +858,8 @@ fn save_error(error: core::SaveError) -> FileSaveError {
             message: e.to_string(),
         },
         core::SaveError::StoreInside => FileSaveError::StoreInside,
+        core::SaveError::ReadOnlyFolder => FileSaveError::ReadOnlyFolder,
+        core::SaveError::TooLarge { size, limit } => FileSaveError::TooLarge { size, limit },
         other => FileSaveError::Other {
             message: other.to_string(),
         },

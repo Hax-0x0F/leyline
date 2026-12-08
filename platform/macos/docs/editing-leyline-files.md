@@ -30,6 +30,11 @@ shell asks and reports.
   for each path, as untested there, with the risk of a conflict. On a volume
   that cannot replace a file in one step (HFS+, exFAT, FAT), the same alert
   says that only a copy can be saved. The bars say it too.
+- **A file that cannot be written:** when it opens, the core checks
+  whether a save could replace it. A read-only volume or folder, a
+  read-only or locked file, a link or a file with more than one hard link
+  is named in the bars, with "only a copy can be saved". The file still
+  opens for editing, and its Save offers **Save a Copy…**.
 - **Where a change goes:** the bar of a note, space or resource names the
   file and the path in it. Anyone with a copy of the file, or access to its
   folder, gets the change after a save.
@@ -37,8 +42,11 @@ shell asks and reports.
   forms), then saves the whole file through the core. Saves run one at a
   time, off the main thread, in the queue that folders use. After a save,
   every tab shows the file as saved.
-- **Save a Copy:** when the volume cannot replace the file, the save says
-  so and offers **Save a Copy…**, with **Keep Editing** for Escape. A save
+- **Save a Copy:** when the volume cannot replace the file, or the file is
+  read-only, locked, a link or on a read-only volume or folder, the save
+  says so and offers **Save a Copy…**, with **Keep Editing** for Escape.
+  A file over the size limit after the change is refused with its size:
+  Leyline stores the files in it without compression. A save
   panel opens next to the file. The copy never replaces a file that is
   there: Leyline asks for another name. After the copy, **Open the Copy**
   opens it as a workspace of its own. The opened file does not change.

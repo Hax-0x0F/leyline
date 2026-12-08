@@ -181,7 +181,13 @@ extension FileText {
         case let .Backup(message):
             return LF("Leyline could not keep a backup of the file on this computer, so it did not replace it.") + " " + SafeText.line(message)
         case .StoreInside:
-            return LF("Leyline’s folder for backups is inside the file’s folder, where a sync tool could copy it, so nothing was saved.")
+            return LF("The file and Leyline’s folder for backups are one inside the other. A sync tool could copy the backups, or Leyline could remove a change saved among them, so nothing was saved.")
+        case .ReadOnlyFolder:
+            return LF("The volume or folder that the file is on is read-only, so Leyline cannot replace the file there.")
+        case let .TooLarge(size, limit):
+            return LFf("The file would be %@ after this change, over the limit of %@ for a .leyline file. Leyline stores the files in it without compression.",
+                       ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .file),
+                       ByteCountFormatter.string(fromByteCount: Int64(clamping: limit), countStyle: .file))
         case let .Other(message):
             return SafeText.line(message)
         case .Conflict, .NoExchange:
@@ -225,6 +231,8 @@ enum FileSaveFlow {
             return await noExchange(failure, in: workspace, window: window)
         case let .Conflict(conflict):
             return await self.conflict(conflict, failure, in: workspace, window: window)
+        case .ReadOnlyFolder, .Unsafe(.readOnlyFile), .Unsafe(.locked), .Unsafe(.link), .Unsafe(.hardLink):
+            return await cannotReplace(failure, in: workspace, window: window)
         default:
             await tell(LFf("“%@” was not saved", FileText.name(failure)),
                        FileText.saveFailure(failure.error) + "\n\n" + LF("Your change is still here."), window: window)
@@ -237,6 +245,21 @@ enum FileSaveFlow {
         let alert = NSAlert()
         alert.messageText = LFf("“%@” cannot be replaced on this volume", FileText.name(failure))
         alert.informativeText = LFf("The volume it is on (%@) cannot replace a file in one step, so Leyline does not overwrite the file. Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is.", SafeText.line(workspace.volume?.fileSystem ?? "?"))
+        alert.addButton(withTitle: LF("Save a Copy…"))
+        let keep = alert.addButton(withTitle: LF("Keep Editing"))
+        keep.keyEquivalent = "\u{1b}"
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return .keepEditing }
+        return await saveCopy(failure, in: workspace, window: window) ? .copied : .keepEditing
+    }
+
+    /// The file cannot be written where it is: read-only, locked, a link,
+    /// or on a read-only volume. The change is already checked, so it can
+    /// go into a copy.
+    private static func cannotReplace(_ failure: FileFailure, in workspace: LoadedWorkspace, window: NSWindow?) async -> FileChoice {
+        let alert = NSAlert()
+        alert.messageText = LFf("“%@” was not saved", FileText.name(failure))
+        alert.informativeText = FileText.saveFailure(failure.error) + "\n\n"
+            + LF("Nothing was changed. Save your change as a copy in a new file; the file you opened stays as it is.")
         alert.addButton(withTitle: LF("Save a Copy…"))
         let keep = alert.addButton(withTitle: LF("Keep Editing"))
         keep.keyEquivalent = "\u{1b}"

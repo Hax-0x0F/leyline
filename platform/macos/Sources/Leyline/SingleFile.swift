@@ -196,11 +196,25 @@ enum FileText {
     /// can be saved.
     static var copyOnly: String { LF("Only a copy can be saved on this volume.") }
 
+    /// The line in a note's or object's bar for a file that a save cannot
+    /// replace, found when it opened.
+    static func blocked(_ block: WriteBlock) -> String {
+        switch block {
+        case .readOnlyFolder: LF("Its volume or folder is read-only, so only a copy can be saved.")
+        case .unsafe(.readOnlyFile): LF("The file is read-only, so only a copy can be saved.")
+        case .unsafe(.locked): LF("The file is locked, so only a copy can be saved.")
+        case .unsafe(.link): LF("The file is a symbolic link, so only a copy can be saved.")
+        case .unsafe(.hardLink): LF("The file has more than one hard link, so only a copy can be saved.")
+        case .unsafe: LF("Something other than a file is at its path, so it cannot be saved.")
+        }
+    }
+
     /// The line above a note, space or resource in a file: the file, the
     /// path in it, who gets a change, and whether only a copy can be saved.
     @MainActor
     static func place(path: String, in workspace: LoadedWorkspace) -> String {
         let line = LFf("Saved in the file %@, %@. %@", D(workspace.url.lastPathComponent), SafeText.line(path), audience)
+        if let block = workspace.volume?.blocked { return line + " " + blocked(block) }
         return workspace.copyOnly ? line + " " + copyOnly : line
     }
 }

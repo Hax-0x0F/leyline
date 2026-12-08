@@ -116,8 +116,8 @@ $end = (Get-Date).AddSeconds(@TIMEOUT@)
 while (-not (Test-Path $out) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
 if (Test-Path $out) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($out)) }
 else { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"timeout":true}')) }
-# A COM error ignores -ErrorAction; caught, it cannot fail the script after
-# the result is printed.
+# A COM error ignores -ErrorAction: a task that is already gone must not
+# add an error after the result.
 try {
   $svc = New-Object -ComObject Schedule.Service
   $svc.Connect()

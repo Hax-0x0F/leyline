@@ -8,7 +8,8 @@
 #      core's picker (Log In As…), and a password typed in the terminal,
 #      exactly one attempt on the server; the tab names the key exchange
 #      that OpenSSH and the server agree on by default (issue #49);
-#   3. Polish and wide text, and a resize that the server sees;
+#   3. Polish and wide text, and a resize that the server sees; the sidebar
+#      has the width pinned at launch, so sizes do not depend on the last run;
 #   4. disconnect and reconnect, which asks for the login again but not for
 #      the host key; the server offers only a classic key exchange for the
 #      reconnection, and the tab names it (issue #49);
@@ -281,8 +282,17 @@ app_ssh() { ps -A -o ppid=,pid=,stat=,comm= | awk -v p="$1" '$1 == p && $4 ~ /ss
 # The folder of the newest connection after the line count given.
 new_folder() { tail -n +"$(($1 + 1))" "$log" | sed -n 's/.*ssh started folder=\(leyline-ssh-[0-9a-f-]*\).*/\1/p' | tail -n 1; }
 
+# The sidebar's width, pinned for every launch. The main window saves it as
+# split view frames, which `-ApplePersistenceIgnoreState` does not cover, so
+# each run would start with the width of the last run. A value in the
+# argument domain wins over the saved one. 260 pt is not the minimum (200),
+# so a width that was not restored does not pass by chance.
+sidebar_width=260
+sidebar_frames="(\"0, 0, $sidebar_width, 780, NO, NO\", \"$((sidebar_width + 1)), 0, $((1199 - sidebar_width)), 780, NO, NO\")"
+
 launch() {
-  "$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" \
+  "$ui" launch -AppleLanguages "(en)" -"NSSplitView Subview Frames LeylineMainSplit" "$sidebar_frames" \
+    --open "$ws" --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" \
     --logins-state "$tmp/no-logins-state.json" >/dev/null
 }
 
@@ -347,6 +357,8 @@ wait_state connected
 [ "$(server_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected exactly one attempt: $(server_auth "$s")"
 
 echo "== 3. unicode and resize"
+width="$("$ui" ssh-state | sed -n 's/.* sidebar=\([0-9-]*\) .*/\1/p')"
+[ "$width" = "$sidebar_width" ] || fail "the sidebar is ${width:-unknown} pt wide, not the pinned $sidebar_width pt"
 "$ui" ssh-type "printf 'za\\305\\274\\303\\263\\305\\202\\304\\207 \\346\\227\\245\\346\\234\\254\\350\\252\\236 ok\\n'" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_screen "zażółć 日本語 ok"

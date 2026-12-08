@@ -64,7 +64,10 @@ enum SSHDebug {
             log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription)")
         case "ssh-state":
             guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
-            log("ssh \(s.debugState) size=\(s.engine.cols)x\(s.engine.rows) bar=\(s.view.accessibilityLabel()?.debugDescription ?? "-")")
+            // The sidebar's width changes the terminal's size, so the UI
+            // loop pins it at launch and checks it here.
+            let sidebar = sidebarWidth(below: s.view.window?.contentView).map { String(Int($0.rounded())) } ?? "-"
+            log("ssh \(s.debugState) size=\(s.engine.cols)x\(s.engine.rows) sidebar=\(sidebar) bar=\(s.view.accessibilityLabel()?.debugDescription ?? "-")")
         case "ssh-type":
             guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
             s.terminal.send(Array((info["value"] ?? "").utf8))
@@ -117,6 +120,19 @@ enum SSHDebug {
             return false
         }
         return true
+    }
+
+    /// The width of the first pane of the split view that the main window
+    /// saves as `LeylineMainSplit`, the sidebar, found at or below `view`.
+    static func sidebarWidth(below view: NSView?) -> CGFloat? {
+        guard let view else { return nil }
+        if let split = view as? NSSplitView, split.autosaveName == "LeylineMainSplit" {
+            return split.arrangedSubviews.first?.frame.width
+        }
+        for child in view.subviews {
+            if let width = sidebarWidth(below: child) { return width }
+        }
+        return nil
     }
     #else
     static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool { false }

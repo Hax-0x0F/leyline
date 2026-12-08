@@ -6,10 +6,12 @@ The core's own API stays free of UniFFI
 ([ADR 0010](../../../docs/adr/0010-qt-shell-for-kde.md)). The licence check of
 UniFFI is in [DEPENDENCIES.md](../../DEPENDENCIES.md#uniffi).
 
-It copies what the shell shows into plain data types (`src/types.rs`). The
-only thing it writes in a workspace is a note, which it can also rename or
-move, through the core's
-[write API](../../docs/writing-notes.md#writing-notes), and outside it the drafts of
+It copies what the shell shows into plain data types (`src/types.rs`). In a
+workspace it writes notes, which it can also rename or move, through the
+core's [write API](../../docs/writing-notes.md#writing-notes), and spaces and
+resources from forms
+([Writing spaces and resources](../../docs/writing-objects.md#writing-spaces-and-resources)).
+Outside a workspace it writes only the drafts of
 notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
 secret value; [logins](#logins) start vault helpers, which read vaults in
 their own processes, and hand a password to OpenSSH's askpass helper over a
@@ -38,6 +40,9 @@ password, which only the shell can put into a page (`fill_web`).
 | `open_drafts(path)` | the drafts folder on this computer, made readable only by the user (`DraftFolder`) |
 | `drafts(folder)` | the workspace's drafts (`NoteDrafts`: `save`, `load`, `list`, `remove`), keyed by the folder's real path and the workspace id; a drafts folder inside the workspace is `InsideWorkspace` |
 | `suggest_note_path(folder, title)` | a free path for a new note in `spaces/<space>/notes` or a folder below it |
+| `edit_space(space)`, `edit_resource(file)` | a space or resource as a form (`SpaceForm`, `ResourceForm` with `AccessForm`s), with the `version` to save against; a generated resource or a file that does not pass its checks is `NotEditable` |
+| `save_space(path, form, base_version, accept_suspected_secrets)`, `save_resource(…)` | writes a space or resource as a minimal edit, or a new one when `base_version` is `None`. Returns `SavedObject`: the object's `id`, the access entries' ids (new ones too), the new version and the workspace read again. Errors are `ObjectWriteError`: the note errors, plus `NotAnObject`, `NotEditable` with the field, `BadForm`, `Invalid` with the problems, and `SuspectedSecrets` by field |
+| `suggest_space_path(name)`, `suggest_resource_path(space, name)` | a free path for a new space or resource |
 | `note_links(note)`, `links_in_text(note, text)` | the links of a saved note, or of unsaved text, resolved: where each is in UTF-8 bytes and UTF-16 units, what it names and what it leads to ([core: Links in notes](../../docs/note-links.md#links-in-notes)) |
 | `links_to_fix()` | every link in the notes that is broken, or whose path to an object is out of date |
 | `link_to_object(from, id, access)`, `note_link_destination(from, to)`, `markdown_link(text, destination)` | the text of a new link |

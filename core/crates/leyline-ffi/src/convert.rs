@@ -262,7 +262,7 @@ pub(crate) fn space_ref(value: &core::SpaceInfo) -> SpaceRef {
     }
 }
 
-fn secret(value: &model::SecretRef) -> SecretReference {
+pub(crate) fn secret(value: &model::SecretRef) -> SecretReference {
     match value {
         model::SecretRef::Keepass {
             database,
@@ -281,7 +281,7 @@ fn secret(value: &model::SecretRef) -> SecretReference {
     }
 }
 
-fn key(value: &model::KeyRef) -> KeyReference {
+pub(crate) fn key(value: &model::KeyRef) -> KeyReference {
     match value {
         model::KeyRef::SshAgent { fingerprint } => KeyReference::SshAgent {
             fingerprint: fingerprint.clone(),
@@ -290,7 +290,7 @@ fn key(value: &model::KeyRef) -> KeyReference {
     }
 }
 
-fn login_method(value: model::LoginMethod) -> LoginMethod {
+pub(crate) fn login_method(value: model::LoginMethod) -> LoginMethod {
     match value {
         model::LoginMethod::Password => LoginMethod::Password,
         model::LoginMethod::Key => LoginMethod::Key,
@@ -299,7 +299,7 @@ fn login_method(value: model::LoginMethod) -> LoginMethod {
     }
 }
 
-fn login(value: &model::Login) -> LoginSuggestion {
+pub(crate) fn login(value: &model::Login) -> LoginSuggestion {
     match value {
         model::Login::Personal { slot, method } => LoginSuggestion::Personal {
             slot: slot.clone(),

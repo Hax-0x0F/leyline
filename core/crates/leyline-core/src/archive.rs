@@ -174,6 +174,13 @@ impl ArchiveSource {
         if bytes.len() as u64 > limits.max_archive_size {
             return Err(too_large(limits));
         }
+        if age_encrypted(&bytes) {
+            return Err(ArchiveError::Refused(refuse(
+                Code::ArchiveAgeEncrypted,
+                None,
+                "This file uses encryption that this version of Leyline cannot read.",
+            )));
+        }
         let tree = check(&bytes, limits).map_err(ArchiveError::Refused)?;
         Ok(ArchiveSource { bytes, tree })
     }
@@ -207,6 +214,15 @@ impl ArchiveSource {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+}
+
+/// Whether the bytes start as an age file does: the binary header's first
+/// line or the armored form's first line (age v1 specification, "Header"
+/// and "ASCII armor"; ADR 0024). Any version counts, as ADR 0024 asks the
+/// app to say that this version cannot read it.
+fn age_encrypted(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"age-encryption.org/")
+        || bytes.starts_with(b"-----BEGIN AGE ENCRYPTED FILE-----")
 }
 
 pub(crate) fn too_large(limits: &Limits) -> ArchiveError {
@@ -299,6 +315,7 @@ fn hint(code: Code) -> &'static str {
         Code::ArchiveEncrypted => {
             "Leyline files are not encrypted. Make the file again without a password."
         }
+        Code::ArchiveAgeEncrypted => "Update Leyline, or open a copy that is not encrypted.",
         Code::ArchiveUnsupported => {
             "Make the file again with Leyline, or with a ZIP tool that uses only deflate or no \
              compression, in one file."

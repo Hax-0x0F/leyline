@@ -117,6 +117,7 @@ added. Errors make `check` fail; warnings do not.
 | `archive-link` | error | a symbolic link or reparse point |
 | `archive-special-file` | error | a device, pipe, socket or other special file |
 | `archive-encrypted` | error | an encrypted entry |
+| `archive-age-encrypted` | error | the whole file is encrypted with age ([ADR 0024](../docs/adr/0024-encrypted-leyline-files.md), proposed), which this version cannot read |
 | `archive-unsupported` | error | a compression method other than stored and deflate, an archive split across files, unknown flags, an archive comment, or a Unix extra field |
 | `archive-damaged` | error | truncated or damaged data, data outside the entries, overlapping entries, or headers, sizes or checksums that disagree |
 

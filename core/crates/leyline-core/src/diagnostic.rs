@@ -203,6 +203,9 @@ codes! {
     ArchiveSpecialFile = "archive-special-file", Error;
     /// An encrypted entry. The file is refused.
     ArchiveEncrypted = "archive-encrypted", Error;
+    /// The whole file is encrypted with age (ADR 0024, proposed), which this
+    /// version cannot read. The file is refused.
+    ArchiveAgeEncrypted = "archive-age-encrypted", Error;
     /// A ZIP feature that Leyline does not read, such as a compression
     /// method other than stored and deflate. The file is refused.
     ArchiveUnsupported = "archive-unsupported", Error;
@@ -251,6 +254,7 @@ impl Code {
                 | Code::ArchiveLink
                 | Code::ArchiveSpecialFile
                 | Code::ArchiveEncrypted
+                | Code::ArchiveAgeEncrypted
                 | Code::ArchiveUnsupported
                 | Code::ArchiveDamaged
         )

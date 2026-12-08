@@ -1416,3 +1416,17 @@ fn find_all(haystack: &[u8], needle: &[u8]) -> Vec<usize> {
         .map(|(i, _)| i)
         .collect()
 }
+
+#[test]
+fn an_age_encrypted_file_is_refused_as_a_newer_format() {
+    for start in [
+        &b"age-encryption.org/v1\n-> scrypt abc 18\n"[..],
+        b"-----BEGIN AGE ENCRYPTED FILE-----\nYWdl\n",
+    ] {
+        let (code, file, message) = refused(start.to_vec());
+        assert_eq!(code, Code::ArchiveAgeEncrypted);
+        assert!(code.refuses_archive());
+        assert_eq!(file, None);
+        assert!(message.contains("cannot read"), "{message}");
+    }
+}

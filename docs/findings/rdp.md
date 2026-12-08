@@ -283,11 +283,12 @@ from a `MemoryStream` and reads them through user32.
 On the lab's Windows Server 2025, sshd accepted the test user's next
 logon at 16:09:40 UTC, as the Local Session Manager logged "Session
 logoff succeeded" for its RDP session, and that logon never ended. The
-`logoff.exe` call before it took 2 s. The profile was most likely still
-unloading. The run now makes one short, repeatable call after each
-sign-out and retries its short reads.
+`logoff.exe` call before it took 2 s. In the third run, a task start 4 s
+after a good short call hung too, while a new RDP logon of the user
+began. The profile was most likely still unloading. The run now waits 15
+s after a sign-out and retries short reads and task starts.
 
 - Evidence: the lab's OpenSSH, LocalSessionManager and RD Gateway
   operational logs, 16:09 to 16:12 UTC on 2026-12-08, read by the
-  coordinator.
+  coordinator; `ssh.log` of the third run (17:07 UTC).
 - Confidence: likely. The hang is confirmed (2026-12-08); its cause is not.

@@ -199,6 +199,39 @@ extension Tests {
                "reconnected: \(s.helper.first("reconnected") != nil); in the new connection: drives announced \(devices), clipboard format lists from the client \(formats) (counts of formats)")
     }
 
+    /// A reconnection without the switch announces the drive again. In the
+    /// third live run on 2026-12-08 Windows had no \\tsclient after a
+    /// reconnection; this shows whether the helper sends the drive.
+    func driveAfterReconnect(_ fx: Fixtures) throws {
+        let name = "drive-reconnect"
+        let server = try Server(lab: lab, mode: "static", name: name, arc: true)
+        let rc = Reconnector(host: "127.0.0.1", port: server.port, password: lab.password)
+        let ext = sandbox_extension_issue_file("leyline.prototype6.drive", fx.shared, 0)
+        guard let ext else { throw ProbeError("no extension") }
+        let sock = try tcpConnect(host: "127.0.0.1", port: server.port)
+        let pw = try SecretPipe(lab.password)
+        var sp = spawn(name, port: server.port, fingerprint: lab.certSha256, socket: sock, password: pw)
+        sp.arguments += fastReconnect + ["--fd-socket", "5", "--drive", fx.shared]
+        sp.fdSocket = true
+        sp.driveToken = String(cString: ext)
+        free(ext)
+        let s = try Session(sp, title: "Prototype 6: \(name)", also: { ev in rc.handle(ev) })
+        rc.helper = s.helper
+        rc.adopt(socket: sock)
+        close(sock); pw.closeAll()
+        defer { s.close(); server.stop() }
+        _ = server.wait("device_announced")
+        server.send("drop")
+        _ = s.helper.wait(15) { $0.first("reconnected") != nil || $0.exited != nil }
+        _ = server.wait("device_announced", after: 1, timeout: 10)
+        let byConn = { (n: Int) in
+            server.events.filter { $0["conn"] as? Int == n && $0["event"] as? String == "device_announced" }.count
+        }
+        record("R11", "redirection", "Without the switch, a reconnection announces the drive again",
+               s.helper.first("reconnected") != nil && byConn(1) == 1 && byConn(2) == 1,
+               "reconnected: \(s.helper.first("reconnected") != nil); drives announced in the first connection \(byConn(1)), in the second \(byConn(2))")
+    }
+
     // MARK: ending a session
 
     func endFromApp() throws {
@@ -236,6 +269,7 @@ extension Tests {
             ("reconnect identity", reconnectIdentityChanged),
             ("reconnect without a password", reconnectWithoutPassword),
             ("switch then reconnect", { try self.switchThenReconnect(fx) }),
+            ("drive after reconnect", { try self.driveAfterReconnect(fx) }),
             ("end from the app", endFromApp),
         ]
     }

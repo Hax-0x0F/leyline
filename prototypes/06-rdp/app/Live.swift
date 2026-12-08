@@ -143,7 +143,10 @@ enum Live {
         spawn.gatewayPasswordFd = gatewayPipe?.readFd
         spawn.fdSocket = true
         spawn.arguments += ["--fd-socket", "5", "--gfx", argValue("--gfx") ?? "auto", "--disp"]
-        spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG"]
+        // rdpdr's own log says whether the server sent User Logged On and
+        // which devices were announced; it goes into the events file
+        // when the session ends (third-slice.md).
+        spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG,com.freerdp.channels.rdpdr.client:DEBUG"]
         if let k = argValue("--keyboard-layout") { spawn.arguments += ["--keyboard-layout", k] }
         if checks.contains("clipboard") || checks.contains("redirection") { spawn.arguments.append("--clipboard") }
         if reconnect { spawn.arguments.append("--reconnect") }
@@ -217,6 +220,9 @@ enum Live {
                 say("Count the logon attempts on the server for this user and time (Windows: Security log, events 4624 and 4625).")
                 if gateway != nil {
                     say("And on the gateway: its Security log, and Microsoft-Windows-TerminalServices-Gateway/Operational.")
+                }
+                for l in session.helper.logs().filter({ $0.contains("rdpdr") }).suffix(200) {
+                    app("freerdp_log", ["line": l])
                 }
                 rc.drop()
                 bridge.removePartials()

@@ -68,6 +68,14 @@ are public in `<freerdp/channels/rdpdr.h>` (3.34.0, Homebrew, read on
 - removes the drive from the settings' device list, so a reconnection does
   not announce it again (R10).
 
+Without the switch, a reconnection announces the drive again (R11):
+FreeRDP's rdpdr sends its drives once the server sends User Logged On
+(`rdpdr_main.c`, `device_announce`, 3.34.1, read on 2026-12-08). The helper
+needs nothing for that. In the third live run on 2026-12-08, Windows
+dropped a connection 0.85 s after it was up and had no `\\tsclient` after
+the reconnection; the live run now records rdpdr's log (V15b) to show
+whether User Logged On came.
+
 The offsets come from the headers through `build.rs`, and `ffi.rs` checks
 the struct sizes. The stand-in relies on FreeRDP's layout of
 `devman->devices`, which is not a documented API: a FreeRDP update can break
@@ -104,10 +112,15 @@ account or fingerprint. The logs stay in `$TMPDIR/leyline-p6-live-all.*`
 until you remove them: each RdpProbe's event lines, without frames, in
 `probe-<name>.events`, its standard error in `probe-<name>.log`, and each
 SSH call with its start, length and exit code in `ssh.log`. A call that
-does not end in time fails with its name. Short reads are tried again,
-and a sign-out of the test user is followed by one short call, because
-the first SSH logon after it can hang
+does not end in time fails with its name. Short reads and task starts are
+tried again (a start with the same nonce never runs a task twice). After
+a sign-out of the test user the run waits 15 s, then makes one short
+call, and each step starts with one, because an SSH logon right after a
+sign-out can hang
 ([findings](../../docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang)).
+A new session starts at least 5 s after the last one ended, and the
+switch step starts after a sign-out, so its drive comes with a fresh
+logon.
 `test_live_all.py` tests these parts offline; `run.sh` runs it. The run
 takes about 30 minutes; `--big` adds a file over 4 GB to the copy.
 

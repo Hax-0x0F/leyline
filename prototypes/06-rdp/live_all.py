@@ -85,6 +85,17 @@ $ErrorActionPreference = 'Stop'
 $d = Join-Path $env:LOCALAPPDATA 'LeylineP6'
 New-Item -ItemType Directory -Force $d | Out-Null
 $name = '@NAME@'
+# A retried call carries the same nonce: a task that this call already
+# registered and started is not started twice.
+$nonce = '@NONCE@'
+$svc = New-Object -ComObject Schedule.Service
+$svc.Connect()
+$old = $null
+try { $old = $svc.GetFolder('\').GetTask("LeylineP6-$name") } catch { }
+if ($old -and $old.Definition.RegistrationInfo.Description -eq $nonce -and $old.LastRunTime.Year -gt 2000) {
+  'started before'
+  return
+}
 $ps1 = Join-Path $d "$name.ps1"
 $out = Join-Path $d "$name.json"
 Remove-Item -Force -ErrorAction SilentlyContinue $out
@@ -94,9 +105,8 @@ $arg = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ps1
 # The Task Scheduler's COM API: CIM, which the ScheduledTasks cmdlets use,
 # denies a standard user over SSH on Windows Server 2025 (third-slice.md).
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$svc = New-Object -ComObject Schedule.Service
-$svc.Connect()
 $def = $svc.NewTask(0)
+$def.RegistrationInfo.Description = $nonce
 $def.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
 $def.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA: limited
 $def.Settings.DisallowStartIfOnBatteries = $false
@@ -547,13 +557,19 @@ class Windows:
         return json.loads(base64.b64decode(out[-1]).decode("utf-8-sig")) if out else None
 
     def start_task(self, name, body):
+        """Registers and starts a task; a call that hangs is tried again with
+        the same nonce, which never starts the task twice."""
         script = TASK_HEAD + body + TASK_TAIL
-        s = START_TASK.replace("@NAME@", name).replace("@SCRIPT@", base64.b64encode(script.encode()).decode())
-        return self.ps(s)
+        s = (
+            START_TASK.replace("@NAME@", name)
+            .replace("@NONCE@", os.urandom(8).hex())
+            .replace("@SCRIPT@", base64.b64encode(script.encode()).decode())
+        )
+        return self.ps(s, 60, what=f"start task {name}", retries=2)
 
     def task_result(self, name, timeout):
         s = TASK_RESULT.replace("@NAME@", name).replace("@TIMEOUT@", str(int(timeout)))
-        out = self.ps(s, timeout + 60).splitlines()
+        out = self.ps(s, timeout + 60, what=f"result of task {name}", retries=1).splitlines()
         return json.loads(base64.b64decode(out[-1]).decode("utf-8-sig")) if out else {"timeout": True}
 
     def in_session(self, name, body, timeout=60):
@@ -589,11 +605,15 @@ class Windows:
     # The first SSH logon of the test user right after its RDP session
     # signed out can hang: in the second live run on 2026-12-08, sshd
     # accepted it 0.2 s after "Session logoff succeeded" and it never ended,
-    # most likely while the user's profile was still unloading. So the run
-    # makes that first logon itself, short and repeatable, before any real
-    # call (docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang).
+    # most likely while the user's profile was still unloading. In the third
+    # run a call 4 s after a good short one hung too, while a new RDP logon
+    # began. So after a sign-out the run waits `quiet` seconds with no SSH
+    # and no RDP logon, then makes one short, repeatable call, and every
+    # step starts with one too
+    # (docs/findings/rdp.md#an-ssh-logon-right-after-a-sign-out-can-hang).
     settle_timeout = 20
     settle_retries = 4
+    quiet = 15
 
     def settle(self):
         """One short, repeatable SSH call after a sign-out."""
@@ -615,6 +635,7 @@ class Windows:
             what="logoff the RDP sessions",
         )
         if "logged off" in out or "did not end" in out:
+            time.sleep(self.quiet)
             self.settle()
         return out
 
@@ -648,6 +669,14 @@ def rdp_logons(events):
 
 class Probe:
     """One RdpProbe --live --machine process: one session."""
+
+    # A new session waits this long after the last one ended. In the third
+    # live run on 2026-12-08 the switch step connected 0.2 s after the
+    # clipboard step's session ended, and Windows dropped the new
+    # connection 0.85 s after it was up, while it still disconnected the
+    # old one.
+    gap = 5.0
+    last_end = 0.0
 
     def __init__(self, cfg, password, name, extra=(), store="memory", gateway=None, passwords=None):
         """gateway: None, or a dict with transport and optionally
@@ -695,6 +724,9 @@ class Probe:
             fp = gateway.get("fingerprint", cfg.gateway_fingerprint)
             argv += ["--gateway-fingerprint", fp] if fp else []
             argv += ["--gateway-user", cfg.gateway_user] if cfg.gateway_user else []
+        wait = Probe.last_end + Probe.gap - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
         # Live as long as the process; finish() closes them. The events
         # file keeps every EVENT and APP line with the run's clock, so a
         # failed check can be read afterwards.
@@ -824,6 +856,7 @@ class Probe:
             self.p.kill()
         self.stderr.close()
         self.events.close()
+        Probe.last_end = time.monotonic()
         return (self.app("ended") or [{}])[0]
 
 
@@ -899,6 +932,18 @@ def no_devices_verdict(after):
     a task that gave no lists fails, it does not pass."""
     devices, printers = after.get("devices"), after.get("printers")
     return isinstance(devices, list) and isinstance(printers, list) and not devices and not printers
+
+
+def rdpdr_summary(lines):
+    """What rdpdr's log says: FreeRDP announces a drive only after the
+    server's User Logged On (rdpdr_main.c, device_announce)."""
+    if not lines:
+        return "no rdpdr lines in FreeRDP's log"
+    return (
+        f"drives registered with the server: {sum('registered' in x and 'FILESYSTEM' in x.upper() for x in lines)}; "
+        f"lines naming USER_LOGGEDON: {sum('USER_LOGGEDON' in x for x in lines)}; "
+        f"ignored packets: {sum('ignoring' in x for x in lines)}; {len(lines)} lines in probe-switch.events"
+    )
 
 
 def clip_trace(p):
@@ -1933,6 +1978,9 @@ class Run(GatewayChecks):
             f.write(os.urandom(10_000))
         with open(os.path.join(drive, "big.bin"), "wb") as f:
             f.write(os.urandom(64 << 20))
+        # A clean server: the drive is announced at a fresh logon, not in a
+        # session that an earlier step left disconnected.
+        w.logoff_rdp()
         p = self.probe("switch", ["--check", "redirection", "--drive", drive])
         try:
             if not p.connected():
@@ -1947,6 +1995,9 @@ class Run(GatewayChecks):
             w.start_task("switch-drive", SESSION_DRIVE.replace("@CLASSES@", ",".join(DENIED_CLASSES)))
             running = w.wait_marker("drive-running", 60)
             time.sleep(1.5)
+            # A reconnection before the switch: Windows had no \\tsclient
+            # after one in the third live run on 2026-12-08.
+            early = len(p.ev("reconnected"))
             p.send("off")
             off = p.wait_ev("redirection_off", 10) or {}
             w.marker("switched")
@@ -1958,6 +2009,14 @@ class Run(GatewayChecks):
             # Why the task gave no values, if it did not.
             why = after.get("open_error") or after.get("error") or ("timed out" if after.get("timeout") else "")
             task = f"; the task: {why}" if why else ""
+            if early:
+                lost = [e.get("freerdp_error_name") for e in p.ev("connection_lost")]
+                task += (
+                    f"; the session reconnected {early} time(s) before the switch ({lost}), "
+                    "so the drive's presence is that of the reconnected session"
+                )
+            if "1707" in str(after.get("tsclient") or ""):
+                task += "; net view: no \\\\tsclient on the server (system error 1707)"
             requests = [e.get("major") for e in p.ev("removed_drive_request")]
             self.res.add(
                 "V15",
@@ -2006,6 +2065,10 @@ class Run(GatewayChecks):
             )
         finally:
             p.finish()
+        lines = [a.get("line", "") for a in p.app("freerdp_log")]
+        self.res.add(
+            "V15b", "redirection", "rdpdr in the switch session, from FreeRDP's log", None, rdpdr_summary(lines)
+        )
 
     # -- picture
     def picture(self):
@@ -2274,6 +2337,13 @@ class Run(GatewayChecks):
         )
 
 
+def table_text(detail):
+    """A detail for results.md: the repo's prose is English, and its
+    checks refuse Polish letters there, so every character outside ASCII
+    is written as its escape (the test text stays readable as \\u0105)."""
+    return detail.encode("ascii", "backslashreplace").decode("ascii").replace("|", "\\|")
+
+
 def write_results(path, res, cfg, started):
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -2299,7 +2369,7 @@ def write_results(path, res, cfg, started):
         "|---|---|---|---|---|",
     ]
     for rid, area, test, result, detail in res.rows:
-        out.append(f"| {rid} | {area} | {test} | {result} | {detail.replace('|', '\\|')} |")
+        out.append(f"| {rid} | {area} | {test} | {result} | {table_text(detail)} |")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text + "\n".join(out) + "\n")
 
@@ -2407,6 +2477,8 @@ def main():
                 continue
             print(f"== {name}", flush=True)
             try:
+                if win:
+                    win.settle()
                 step()
             except Exception as e:  # noqa: BLE001 - one failed step must not stop the run
                 res.add("E", name, f"Step {name} could not finish", False, f"{type(e).__name__}: {e}")

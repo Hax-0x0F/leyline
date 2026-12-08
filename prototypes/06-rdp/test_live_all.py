@@ -12,6 +12,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -56,6 +57,9 @@ class HtmlCheck(unittest.TestCase):
         self.assertFalse(utf8)
         self.assertNotEqual(frag, live_all.HTML)
 
+    def test_a_result_row_holds_ascii_only(self):
+        self.assertEqual(live_all.table_text("typed: 'A\u0105' | x"), "typed: 'A\\u0105' \\| x")
+
     def test_nothing_on_the_clipboard(self):
         self.assertEqual(live_all.cf_html(None), ("", True, 0))
 
@@ -67,6 +71,15 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(live_all.no_devices_verdict({"devices": [], "devices_error": "denied"}))
         self.assertFalse(live_all.no_devices_verdict({"devices": ["Printer: x"], "printers": []}))
         self.assertTrue(live_all.no_devices_verdict({"devices": [], "printers": []}))
+
+    def test_rdpdr_summary_counts_the_drive_and_user_logged_on(self):
+        lines = [
+            "[INFO][com.freerdp.channels.rdpdr.client] - registered [FILESYSTEM] device #1: Leyline",
+            "[DEBUG][com.freerdp.channels.rdpdr.client] - state RDPDR_CHANNEL_STATE_USER_LOGGEDON",
+        ]
+        self.assertIn("drives registered with the server: 1", live_all.rdpdr_summary(lines))
+        self.assertIn("USER_LOGGEDON: 1", live_all.rdpdr_summary(lines))
+        self.assertEqual(live_all.rdpdr_summary([]), "no rdpdr lines in FreeRDP's log")
 
     def test_removed_drive_needs_a_request_to_pass(self):
         self.assertIsNone(live_all.removed_drive_verdict(True, True, []))
@@ -139,10 +152,33 @@ class Ssh(unittest.TestCase):
         )
         w = live_all.Windows("lab", self.log)
         w.settle_timeout = 1
+        w.quiet = 0
         self.assertEqual(w.logoff_rdp(), "logged off 5")
         self.assertEqual(w.ps("'ready'", 5), "ready")
         with open(count, encoding="utf-8") as f:
             self.assertEqual(len(f.readlines()), 4)
+
+    def test_a_task_start_that_hangs_is_tried_again_with_the_same_nonce(self):
+        # Each call's script is kept; the first call hangs.
+        count = os.path.join(self.dir, "count")
+        executable(
+            self.dir,
+            "ssh",
+            f'#!/bin/sh\necho x >> "{count}"\nn=$(($(wc -l < "{count}")))\n'
+            f'cat > "{self.dir}/script-$n"\n'
+            'if [ "$n" -eq 1 ]; then exec sleep 30; fi\necho started\n',
+        )
+        w = live_all.Windows("lab", self.log)
+        real = w.ps
+        w.ps = lambda script, timeout=120, what=None, retries=0: real(script, 1, what, retries)
+        self.assertEqual(w.start_task("type", "$r.x = 1"), "started")
+        scripts = []
+        for n in (1, 2):
+            with open(os.path.join(self.dir, f"script-{n}"), encoding="ascii") as f:
+                scripts.append(f.read())
+        self.assertEqual(scripts[0], scripts[1])
+        self.assertIn("$def.RegistrationInfo.Description = $nonce", scripts[0])
+        self.assertNotIn("@NONCE@", scripts[0])
 
     def test_a_write_is_not_tried_again(self):
         executable(self.dir, "ssh", "#!/bin/sh\nexec sleep 30\n")
@@ -167,6 +203,30 @@ for cmd in sys.stdin:
 
 
 class ProbeEvents(unittest.TestCase):
+    def test_a_session_starts_after_a_gap(self):
+        work = tempfile.mkdtemp(prefix="leyline-p6-test.")
+        cfg = types.SimpleNamespace(
+            work=work,
+            app=executable(work, "fake-app", f"#!{sys.executable}\n" + FAKE_APP),
+            helper="h",
+            profile="p",
+            host="h",
+            port=3389,
+            user="u",
+            fingerprint="f",
+            gateway=None,
+        )
+        old = live_all.Probe.gap
+        live_all.Probe.gap = 1.0
+        try:
+            live_all.Probe(cfg, bytearray(b"x"), "one").finish()
+            ended = time.monotonic()
+            p = live_all.Probe(cfg, bytearray(b"x"), "two")
+            self.assertGreaterEqual(p.t0 - ended, 0.9)
+            p.finish()
+        finally:
+            live_all.Probe.gap = old
+
     def test_event_lines_are_kept_without_frames(self):
         work = tempfile.mkdtemp(prefix="leyline-p6-test.")
         cfg = types.SimpleNamespace(

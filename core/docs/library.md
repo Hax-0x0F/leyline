@@ -150,7 +150,9 @@ mounted folder. A platform can supply its own source instead, for example a
 sandboxed app that gets a folder through a picker. `ArchiveSource` reads a
 `.leyline` file ([below](#leyline-files)). The core never starts programs such as `ssh`, `bw`,
 `keepassxc-cli` or Claude Code; those belong in adapters behind their own
-small interfaces.
+small interfaces. The one exception is the person's chosen `git`, with its
+`ssh`, for commit, pull and push, behind the feature `git`
+([Git](git.md#committing-pulling-and-pushing)).
 
 ### Untrusted input
 

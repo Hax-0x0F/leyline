@@ -17,6 +17,9 @@ work only in a folder
 ([Writing in a `.leyline` file](docs/single-file.md#writing-in-a-leyline-file)).
 Outside workspaces it writes only the drafts of notes, in a folder that the
 shell chooses ([Drafts](docs/writing-notes.md#drafts)).
+In a git workspace it commits, pulls and pushes with the git program the
+person chose, each after a person's click, and merges with the person
+resolving conflicts ([Git](docs/git.md#committing-pulling-and-pushing)).
 
 ## Layout
 
@@ -27,7 +30,8 @@ core/
   deny.toml             licence, ban and source rules for cargo-deny
   DEPENDENCIES.md       every dependency, its version and licence
   crates/
-    leyline-core/       library: no UI code, starts no programs
+    leyline-core/       library: no UI code; starts no programs but the
+                        person's git, with feature `git`
       tests/            integration tests
       tests/fixtures/   synthetic workspaces
     leyline-cli/        the `leyline` command
@@ -136,6 +140,7 @@ read (`Code::refuses_archive`).
 | Page | Covers |
 |---|---|
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
+| [Git](docs/git.md) | commit, pull and push with the person's git: the runner, the checks before each operation, push sheets, conflicts, SSH and what remains |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
 | [Writing spaces and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, and what it refuses |
 | [Saving `.leyline` files](docs/single-file.md) | notes, spaces and resources in a file, the save with a lock, hash check, backup and exchange, comparing three versions, the local store, volumes, crashes and what remains |

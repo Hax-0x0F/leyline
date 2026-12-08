@@ -1,0 +1,449 @@
+//! Reading what git prints: its version, the repository's config, status,
+//! commits, the remote's URL and unmerged index entries. Each reads the
+//! machine forms (`-z`, `--porcelain=v2`) only.
+
+use super::{ChangeKind, GitCommitInfo, GitError, GitVersion};
+
+/// The oldest git that the core runs: `GIT_NO_LAZY_FETCH` came in 2.45.0,
+/// and without it a partial clone fetches from its remote while the core
+/// only reads.
+pub const GIT_MINIMUM: (u32, u32, u32) = (2, 45, 0);
+
+/// The first release of each line that has the fix for
+/// GHSA-vp2w-7xxj-jvxr (2026-11-10). Every line from 2.57 has it.
+const FIXED: &[(u32, u32)] = &[
+    (50, 2),
+    (51, 3),
+    (52, 1),
+    (53, 1),
+    (54, 1),
+    (55, 1),
+    (56, 1),
+];
+
+/// Reads `git --version` output: `git version 2.54.0 (Apple Git-157)`.
+pub(crate) fn version(text: &str) -> Option<GitVersion> {
+    let line = text.lines().next()?.trim();
+    let rest = line.strip_prefix("git version ")?;
+    let (number, vendor) = match rest.split_once(' ') {
+        Some((n, v)) => (n, Some(v.trim().to_owned()).filter(|v| !v.is_empty())),
+        None => (rest, None),
+    };
+    let mut parts = number.split(['.', '-']).map(|p| p.parse::<u32>().ok());
+    let major = parts.next()??;
+    let minor = parts.next()??;
+    let patch = parts.next().flatten().unwrap_or(0);
+    let number = (major, minor, patch);
+    Some(GitVersion {
+        text: line.to_owned(),
+        number,
+        vendor,
+        lacks_security_fix: lacks_fix(number),
+    })
+}
+
+/// Whether a release lacks the fix for GHSA-vp2w-7xxj-jvxr. A vendor's
+/// build (such as Apple's) may carry the fix under an older number; the
+/// core cannot tell, so it counts the number only.
+fn lacks_fix((major, minor, patch): (u32, u32, u32)) -> bool {
+    if major != 2 {
+        return major < 2;
+    }
+    if minor >= 57 {
+        return false;
+    }
+    match FIXED.iter().find(|(m, _)| *m == minor) {
+        Some((_, first)) => patch < *first,
+        None => true,
+    }
+}
+
+/// One entry of `git config --list -z`: the key and its value.
+pub(crate) fn config_entries(bytes: &[u8]) -> Vec<(String, String)> {
+    bytes
+        .split(|b| *b == 0)
+        .filter(|e| !e.is_empty())
+        .map(|entry| {
+            let text = String::from_utf8_lossy(entry);
+            match text.split_once('\n') {
+                Some((key, value)) => (key.to_owned(), value.to_owned()),
+                None => (text.into_owned(), String::new()),
+            }
+        })
+        .collect()
+}
+
+/// `core` keys that start no program and send nothing anywhere.
+const CORE_KEYS: &[&str] = &[
+    "repositoryformatversion",
+    "filemode",
+    "bare",
+    "logallrefupdates",
+    "ignorecase",
+    "precomposeunicode",
+    "symlinks",
+    "autocrlf",
+    "eol",
+    "safecrlf",
+    "quotepath",
+    "checkstat",
+    "trustctime",
+    "untrackedcache",
+];
+
+/// `extensions` keys of the repository format.
+const EXTENSIONS: &[&str] = &["objectformat", "refstorage"];
+
+/// Whether a key of the repository's config is on the allow list (ADR
+/// 0025, section 2, accepted on 2026-12-08). Section and key names come
+/// lower case from git; a subsection keeps its case.
+pub(crate) fn allowed_key(key: &str) -> bool {
+    let Some((section, rest)) = key.split_once('.') else {
+        return false;
+    };
+    match section {
+        "core" => CORE_KEYS.contains(&rest),
+        "extensions" => EXTENSIONS.contains(&rest),
+        "remote" => rest
+            .rsplit_once('.')
+            .is_some_and(|(name, k)| !name.is_empty() && matches!(k, "url" | "fetch")),
+        "branch" => rest
+            .rsplit_once('.')
+            .is_some_and(|(name, k)| !name.is_empty() && matches!(k, "remote" | "merge")),
+        _ => false,
+    }
+}
+
+/// The branch line and entries of `git status --porcelain=v2 -z --branch`.
+#[derive(Debug, Default)]
+pub(crate) struct Status {
+    pub(crate) head: Option<String>,
+    pub(crate) ahead: u32,
+    pub(crate) behind: u32,
+    pub(crate) entries: Vec<StatusEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct StatusEntry {
+    pub(crate) path: String,
+    pub(crate) kind: ChangeKind,
+    /// Whether the file is tracked: changes to it block a pull.
+    pub(crate) tracked: bool,
+}
+
+pub(crate) fn status(bytes: &[u8]) -> Result<Status, GitError> {
+    let mut out = Status::default();
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(field) = fields.next() {
+        let text = std::str::from_utf8(field).map_err(|_| GitError::NotUtf8Path)?;
+        if let Some(header) = text.strip_prefix("# ") {
+            if let Some(oid) = header.strip_prefix("branch.oid ") {
+                out.head = (oid != "(initial)").then(|| oid.to_owned());
+            } else if let Some(ab) = header.strip_prefix("branch.ab ") {
+                let mut parts = ab.split(' ');
+                out.ahead = parts
+                    .next()
+                    .and_then(|a| a.trim_start_matches('+').parse().ok())
+                    .unwrap_or(0);
+                out.behind = parts
+                    .next()
+                    .and_then(|b| b.trim_start_matches('-').parse().ok())
+                    .unwrap_or(0);
+            }
+            continue;
+        }
+        let (tag, rest) = text.split_at(1);
+        let rest = rest.strip_prefix(' ').unwrap_or(rest);
+        match tag {
+            "1" | "2" => {
+                // XY sub mH mI mW hH hI [score] path
+                let count = if tag == "1" { 8 } else { 9 };
+                let parts: Vec<&str> = rest.splitn(count, ' ').collect();
+                let (Some(xy), Some(path)) = (parts.first(), parts.get(count - 1)) else {
+                    return Err(bad_output());
+                };
+                if tag == "2" {
+                    // The original path of a rename follows as its own field.
+                    let _ = fields.next();
+                }
+                let mut xy = xy.chars();
+                let (x, y) = (xy.next().unwrap_or('.'), xy.next().unwrap_or('.'));
+                let letter = if y == '.' { x } else { y };
+                out.entries.push(StatusEntry {
+                    path: (*path).to_owned(),
+                    kind: change_kind(letter),
+                    tracked: true,
+                });
+            }
+            "u" => {
+                let parts: Vec<&str> = rest.splitn(10, ' ').collect();
+                let Some(path) = parts.get(9) else {
+                    return Err(bad_output());
+                };
+                out.entries.push(StatusEntry {
+                    path: (*path).to_owned(),
+                    kind: ChangeKind::Unmerged,
+                    tracked: true,
+                });
+            }
+            "?" => out.entries.push(StatusEntry {
+                path: rest.to_owned(),
+                kind: ChangeKind::Added,
+                tracked: false,
+            }),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+fn change_kind(letter: char) -> ChangeKind {
+    match letter {
+        'A' | 'C' => ChangeKind::Added,
+        'D' => ChangeKind::Deleted,
+        'T' => ChangeKind::TypeChanged,
+        'R' => ChangeKind::Renamed,
+        'U' => ChangeKind::Unmerged,
+        _ => ChangeKind::Modified,
+    }
+}
+
+pub(crate) fn bad_output() -> GitError {
+    GitError::Failed {
+        message: "git gave output that Leyline does not read".to_owned(),
+    }
+}
+
+/// The format of commits that [`commits`] reads: five fields, each ended
+/// by NUL, which no field can hold.
+pub(crate) const COMMIT_FORMAT: &str = "--format=tformat:%H%x00%an%x00%ae%x00%aI%x00%s%x00";
+
+pub(crate) fn commits(bytes: &[u8]) -> Vec<GitCommitInfo> {
+    let fields: Vec<String> = bytes
+        .split(|b| *b == 0)
+        .map(|f| String::from_utf8_lossy(f).into_owned())
+        .collect();
+    fields
+        .chunks(5)
+        .filter(|c| c.len() == 5)
+        .map(|c| GitCommitInfo {
+            id: c[0].trim_start_matches(['\n', '\r']).to_owned(),
+            author: c[1].clone(),
+            email: c[2].clone(),
+            date: c[3].clone(),
+            message: c[4].clone(),
+        })
+        .filter(|c| !c.id.is_empty())
+        .collect()
+}
+
+/// Paths of `--name-status -z` output, with their change.
+pub(crate) fn name_status(bytes: &[u8]) -> Result<Vec<(ChangeKind, String)>, GitError> {
+    let mut out = Vec::new();
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(status) = fields.next() {
+        let status = std::str::from_utf8(status).map_err(|_| bad_output())?;
+        let letter = status.chars().next().unwrap_or('M');
+        let path = fields.next().ok_or_else(bad_output)?;
+        let mut path = std::str::from_utf8(path).map_err(|_| GitError::NotUtf8Path)?;
+        let second;
+        if matches!(letter, 'R' | 'C') {
+            second = fields.next().ok_or_else(bad_output)?;
+            path = std::str::from_utf8(second).map_err(|_| GitError::NotUtf8Path)?;
+        }
+        out.push((change_kind(letter), path.to_owned()));
+    }
+    Ok(out)
+}
+
+/// Renames in `--name-status -z` output: `R<score>`, old path, new path.
+pub(crate) fn renames(bytes: &[u8]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(status) = fields.next() {
+        let letter = status.first().copied();
+        let Some(first) = fields.next() else { break };
+        if matches!(letter, Some(b'R' | b'C')) {
+            let Some(second) = fields.next() else { break };
+            if letter == Some(b'R')
+                && let (Ok(old), Ok(new)) =
+                    (std::str::from_utf8(first), std::str::from_utf8(second))
+            {
+                out.push((old.to_owned(), new.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+/// One unmerged index entry of `git ls-files -u -z`: stage, object, path.
+pub(crate) fn unmerged(bytes: &[u8]) -> Result<Vec<(u8, String, String)>, GitError> {
+    let mut out = Vec::new();
+    for entry in bytes.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+        let text = std::str::from_utf8(entry).map_err(|_| GitError::NotUtf8Path)?;
+        let (meta, path) = text.split_once('\t').ok_or_else(bad_output)?;
+        let mut parts = meta.split(' ');
+        let (_mode, oid, stage) = (parts.next(), parts.next(), parts.next());
+        let (Some(oid), Some(stage)) = (oid, stage.and_then(|s| s.parse::<u8>().ok())) else {
+            return Err(bad_output());
+        };
+        out.push((stage, oid.to_owned(), path.to_owned()));
+    }
+    Ok(out)
+}
+
+/// `git check-attr -z` output: path, attribute, value.
+pub(crate) fn attributes(bytes: &[u8]) -> Vec<(String, String, String)> {
+    let fields: Vec<String> = bytes
+        .split(|b| *b == 0)
+        .map(|f| String::from_utf8_lossy(f).into_owned())
+        .collect();
+    fields
+        .chunks(3)
+        .filter(|c| c.len() == 3)
+        .map(|c| (c[0].clone(), c[1].clone(), c[2].clone()))
+        .collect()
+}
+
+/// NUL-separated paths, such as `--name-only -z`.
+pub(crate) fn paths(bytes: &[u8]) -> Result<Vec<String>, GitError> {
+    bytes
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            std::str::from_utf8(p)
+                .map(str::to_owned)
+                .map_err(|_| GitError::NotUtf8Path)
+        })
+        .collect()
+}
+
+/// A remote's URL, as far as the core needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RemoteUrl {
+    Ssh {
+        user: Option<String>,
+        host: String,
+        port: Option<u16>,
+        path: String,
+        /// `host:path` rather than `ssh://host/path`.
+        scp: bool,
+    },
+    Https,
+    Local,
+    Other,
+}
+
+impl RemoteUrl {
+    pub(crate) fn parse(url: &str) -> RemoteUrl {
+        let lower = url.to_ascii_lowercase();
+        for scheme in ["ssh://", "git+ssh://", "ssh+git://"] {
+            if lower.starts_with(scheme) {
+                return ssh_url(&url[scheme.len()..]).unwrap_or(RemoteUrl::Other);
+            }
+        }
+        if lower.starts_with("https://") || lower.starts_with("http://") {
+            return RemoteUrl::Https;
+        }
+        if lower.starts_with("file://") || url.starts_with('/') || url.starts_with('.') {
+            return RemoteUrl::Local;
+        }
+        if url.contains("://") || url.contains("::") {
+            return RemoteUrl::Other;
+        }
+        // `[user@]host:path`, where no `/` comes before the first `:`.
+        match url.find(':') {
+            Some(colon) if !url[..colon].contains('/') && colon > 0 => {
+                let (login, path) = (&url[..colon], &url[colon + 1..]);
+                let (user, host) = match login.rsplit_once('@') {
+                    Some((u, h)) => (Some(u.to_owned()), h),
+                    None => (None, login),
+                };
+                let host = host.trim_start_matches('[').trim_end_matches(']');
+                if host.is_empty() || path.is_empty() || !good_host(host) {
+                    return RemoteUrl::Other;
+                }
+                RemoteUrl::Ssh {
+                    user,
+                    host: host.to_owned(),
+                    port: None,
+                    path: path.to_owned(),
+                    scp: true,
+                }
+            }
+            _ => RemoteUrl::Local,
+        }
+    }
+
+    /// The URL without a user name or password, for people to read.
+    pub(crate) fn shown(&self, original: &str) -> String {
+        match self {
+            RemoteUrl::Ssh {
+                host,
+                port,
+                path,
+                scp: true,
+                ..
+            } => {
+                let _ = port;
+                format!("{}:{path}", bracket(host))
+            }
+            RemoteUrl::Ssh {
+                host, port, path, ..
+            } => match port {
+                Some(port) => format!("ssh://{}:{port}{path}", bracket(host)),
+                None => format!("ssh://{}{path}", bracket(host)),
+            },
+            _ => original.to_owned(),
+        }
+    }
+}
+
+fn bracket(host: &str) -> String {
+    if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    }
+}
+
+fn good_host(host: &str) -> bool {
+    !host.starts_with('-')
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'))
+}
+
+fn ssh_url(rest: &str) -> Option<RemoteUrl> {
+    let slash = rest.find('/')?;
+    let (authority, path) = (&rest[..slash], &rest[slash..]);
+    let (user, hostport) = match authority.rsplit_once('@') {
+        // A password after `:` is dropped with the user name.
+        Some((u, h)) => (Some(u.split(':').next().unwrap_or(u).to_owned()), h),
+        None => (None, authority),
+    };
+    let (host, port) = if let Some(inner) = hostport.strip_prefix('[') {
+        let (host, after) = inner.split_once(']')?;
+        let port = match after.strip_prefix(':') {
+            Some(p) if !p.is_empty() => Some(p.parse::<u16>().ok()?),
+            _ => None,
+        };
+        (host, port)
+    } else {
+        match hostport.rsplit_once(':') {
+            Some((h, p)) if !p.is_empty() => (h, Some(p.parse::<u16>().ok()?)),
+            Some((h, _)) => (h, None),
+            None => (hostport, None),
+        }
+    };
+    if host.is_empty() || !good_host(host) || path.len() <= 1 {
+        return None;
+    }
+    Some(RemoteUrl::Ssh {
+        user: user.filter(|u| !u.is_empty()),
+        host: host.to_owned(),
+        port,
+        path: path.to_owned(),
+        scp: false,
+    })
+}

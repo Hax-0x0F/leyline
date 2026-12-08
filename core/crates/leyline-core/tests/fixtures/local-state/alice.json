@@ -80,6 +80,19 @@
     ]
   },
   "format": "leyline.local/1",
+  "git": {
+    "author": {
+      "email": "alice@example.com",
+      "name": "Alice Example"
+    },
+    "remotes": {
+      "git@git.example.com:team/infra.git": {
+        "audience": "The infrastructure team",
+        "key_file": "/synthetic/keys/alice.pub",
+        "pushed": true
+      }
+    }
+  },
   "kdbx": {
     "own": {
       "key_file": "/synthetic/vaults/own.keyx",

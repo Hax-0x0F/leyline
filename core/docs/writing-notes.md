@@ -8,8 +8,9 @@ The first write in Leyline: a note in a **folder workspace**, including a
 folder that is a git working tree
 ([ADR 0003](../../docs/adr/0003-workspace-data.md),
 [ADR 0018](../../docs/adr/0018-notes.md)). Nothing else is written: no objects,
-procedures or `.leyline` files, and the core never commits, stages, pulls or
-pushes.
+procedures or `.leyline` files. A save never commits, stages, pulls or
+pushes; a person does that from the git sheets
+([Git](git.md#committing-pulling-and-pushing)).
 
 ```rust
 let folder = FolderSource::open(path)?;
@@ -127,8 +128,9 @@ In a git working tree, every write (save, new note, delete and the check for
 the Trash) is refused with `GitOperation` while a merge, rebase (also
 `git am`), cherry-pick or revert is in progress
 ([ADR 0003](../../docs/adr/0003-workspace-data.md)). The core reads names in the
-git directory before each write, as git's own prompt does, and never starts
-git or reads its settings: `rebase-merge` or `rebase-apply`, `MERGE_HEAD`,
+git directory before each write, as git's own prompt does, and starts no
+git and reads none of its settings for this check: `rebase-merge` or
+`rebase-apply`, `MERGE_HEAD`,
 `CHERRY_PICK_HEAD` and `REVERT_HEAD`. `.git` is found as for
 `is_git_working_tree`; a `.git` file (`gitdir: <path>`, in a linked worktree
 or a submodule) is followed to the folder it names. A `.git` that cannot be
@@ -140,8 +142,10 @@ with the line), whether they are in the new text or in the file on disk.
 Markers are a complete set: a line `<<<<<<<` (alone or with a space and a
 label), a later line `=======`, and a later line `>>>>>>>`, so a setext
 heading's `=======` is not one. Outside git, markers are ordinary text.
-Reading is never affected. The person resolves the conflict with git or
-another editor, then saves in Leyline.
+Reading is never affected. The person resolves the conflict in Leyline's
+merge sheet, which writes through `GitWorkspace::save_resolution`, the only
+write allowed during a merge ([Git](git.md#pull-and-conflicts)), or with git
+or another editor, then saves in Leyline.
 
 ### Drafts
 

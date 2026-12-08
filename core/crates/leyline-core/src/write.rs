@@ -1659,6 +1659,8 @@ pub use object::{
     SuspectedField,
 };
 pub use trash::TrashCheck;
+#[cfg(feature = "git")]
+pub(crate) use trash::open_path;
 
 #[cfg(test)]
 mod tests;

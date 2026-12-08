@@ -1,6 +1,8 @@
 //! The Leyline core: reads a workspace and checks it.
 //!
-//! This crate has no UI code and starts no programs. It reads files through
+//! This crate has no UI code. It starts no programs, except the person's
+//! chosen `git` for commit, pull and push ([`GitWorkspace`], feature
+//! `git`, which the `leyline` command leaves out). It reads files through
 //! a [`Source`], which a platform can replace. It writes notes in a
 //! workspace folder ([`Workspace::save_note`]), which it can also rename or
 //! move ([`Workspace::move_note`]), and spaces and resources with their
@@ -29,6 +31,8 @@ mod diagnostic;
 mod draft;
 mod emergency;
 mod git;
+#[cfg(feature = "git")]
+mod git_ops;
 mod layout;
 mod limits;
 mod links;
@@ -65,6 +69,13 @@ pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_pat
 pub use draft::{Draft, DraftError, Drafts, MAX_DRAFT_TEXT, WorkspaceDrafts};
 pub use emergency::{EmergencyMemory, EmergencyUse, Observed, OpenError, Opened, open_for_logins};
 pub use git::{GitOperation, conflict_markers};
+#[cfg(feature = "git")]
+pub use git_ops::{
+    ChangeKind, ConflictFile, ConflictSide, GIT_MINIMUM, GitChange, GitCommitInfo,
+    GitCommitRequest, GitError, GitSettings, GitStatus, GitVersion, GitWorkspace, HostKeyQuestion,
+    MAX_COMMIT_MESSAGE, MAX_GIT_COMMITS, MergeProblem, PullResult, PushApproval, PushInfo,
+    Resolution,
+};
 pub use layout::Expected;
 pub use limits::Limits;
 pub use links::{
@@ -73,11 +84,12 @@ pub use links::{
     note_link, note_links, object_link,
 };
 pub use local::{
-    AccessKey, EmergencyAccount, EmergencyRecord, KdbxDatabase, KeySlot, LOCAL_STATE_FORMAT,
-    Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore, LoginSlot, MAX_LOCAL_STATE,
-    MemoryStore, MethodMapping, OtherWorkspace, SeparateLogin, SlotForResource, StoreError,
-    StoreKey, StoredVersion, VaultwardenAccount, load_local_state, save_local_state,
-    stored_vaultwarden_accounts,
+    AccessKey, EmergencyAccount, EmergencyRecord, GitAuthor, GitLocal, GitLocalProblem,
+    GitRemoteLocal, KdbxDatabase, KeySlot, LOCAL_STATE_FORMAT, Loaded, LocalLogin, LocalState,
+    LocalStateError, LocalStateStore, LoginSlot, MAX_GIT_AUDIENCE, MAX_GIT_AUTHOR,
+    MAX_GIT_KEY_PATH, MAX_LOCAL_STATE, MemoryStore, MethodMapping, OtherWorkspace, SeparateLogin,
+    SlotForResource, StoreError, StoreKey, StoredVersion, VaultwardenAccount, load_local_state,
+    save_local_state, stored_vaultwarden_accounts,
 };
 pub use logins::{
     ApprovedPlan, AttemptResult, Caller, ConnectionId, EmergencyScreen, LoginChooser, LoginOrigin,

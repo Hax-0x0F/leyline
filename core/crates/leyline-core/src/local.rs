@@ -32,6 +32,13 @@ use sha2::{Digest, Sha256};
 use crate::binding::{Binding, CertificateIdentity, Credential, VaultItem, WorkspacePlace};
 use crate::model::{Id, LoginMethod, SecretRef};
 
+mod git;
+
+pub use git::{
+    GitAuthor, GitLocal, GitLocalProblem, GitRemoteLocal, MAX_GIT_AUDIENCE, MAX_GIT_AUTHOR,
+    MAX_GIT_KEY_PATH,
+};
+
 /// The format of the stored state. A newer one is read-only.
 pub const LOCAL_STATE_FORMAT: &str = "leyline.local/1";
 
@@ -396,6 +403,10 @@ pub struct LocalState {
     /// The alias used by a Vaultwarden reference that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_vaultwarden: Option<String>,
+    /// The author of commits and what this computer keeps for each git
+    /// remote (ADR 0025).
+    #[serde(default, skip_serializing_if = "GitLocal::is_empty")]
+    pub git: GitLocal,
 }
 
 fn is_empty_record(record: &EmergencyRecord) -> bool {
@@ -432,6 +443,7 @@ impl LocalState {
             kdbx: BTreeMap::new(),
             vaultwarden: BTreeMap::new(),
             default_vaultwarden: None,
+            git: GitLocal::default(),
         }
     }
 
@@ -534,6 +546,7 @@ impl LocalState {
     pub fn carried_to(mut self, place: &WorkspacePlace) -> LocalState {
         self.workspace = place.clone();
         self.bindings.clear();
+        self.git.carried();
         self
     }
 
@@ -575,6 +588,9 @@ impl LocalState {
         if state.login_slots.values().any(|slot| {
             twice(&slot.methods) || slot.resources.values().any(|own| twice(&own.methods))
         }) {
+            return Err(LocalStateError::Damaged);
+        }
+        if !state.git.valid() {
             return Err(LocalStateError::Damaged);
         }
         Ok(state)

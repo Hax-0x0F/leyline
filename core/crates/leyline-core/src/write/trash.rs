@@ -262,7 +262,7 @@ fn in_workspace(folder: &FolderSource, file: &File) -> Result<Option<PathBuf>, W
 
 /// The path of an open file or folder on this computer now.
 #[cfg(target_vendor = "apple")]
-fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
+pub(crate) fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
     let path = rustix::fs::getpath(fd)?;
@@ -271,7 +271,7 @@ fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
 
 /// The path of an open file or folder on this computer now.
 #[cfg(not(target_vendor = "apple"))]
-fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
+pub(crate) fn open_path(fd: impl std::os::fd::AsFd) -> Result<PathBuf, WriteError> {
     use std::os::fd::AsRawFd;
     Ok(std::fs::read_link(format!(
         "/proc/self/fd/{}",

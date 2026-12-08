@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use leyline_core::model::{Id, LoginMethod, Protocol, SecretRef};
 use leyline_core::{
-    AccessKey, Binding, CertificateIdentity, Credential, EmergencyAccount, KdbxDatabase, KeySlot,
-    LOCAL_STATE_FORMAT, Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore,
+    AccessKey, Binding, CertificateIdentity, Credential, EmergencyAccount, GitAuthor, KdbxDatabase,
+    KeySlot, LOCAL_STATE_FORMAT, Loaded, LocalLogin, LocalState, LocalStateError, LocalStateStore,
     LoginSlot, MAX_LOCAL_STATE, MemoryStore, MethodMapping, Purpose, SeparateLogin, StoreError,
     StoreKey, StoredVersion, TargetIdentity, VaultItem, VaultwardenAccount, WorkspaceMode,
     WorkspacePlace, load_local_state, save_local_state,
@@ -195,6 +195,23 @@ fn alice() -> LocalState {
         },
     );
     state.default_vaultwarden = Some("team".to_owned());
+    state
+        .git
+        .set_author(GitAuthor {
+            name: "Alice Example".to_owned(),
+            email: "alice@example.com".to_owned(),
+        })
+        .expect("author");
+    let remote = "git@git.example.com:team/infra.git";
+    state
+        .git
+        .bind_key(remote, "/synthetic/keys/alice.pub")
+        .expect("key");
+    state
+        .git
+        .set_audience(remote, Some("The infrastructure team"))
+        .expect("audience");
+    state.git.record_push(remote);
     state
 }
 
@@ -627,4 +644,79 @@ fn slots_name_their_methods() {
         .methods
         .retain(|m| m.method() != LoginMethod::Kerberos);
     assert_eq!(no_kerberos.method(LoginMethod::Kerberos), None);
+}
+
+#[test]
+fn git_settings_are_checked_and_carried_without_keys() {
+    let mut state = alice();
+    let remote = "git@git.example.com:team/infra.git";
+    assert_eq!(
+        state.git.key_file(remote),
+        Some("/synthetic/keys/alice.pub")
+    );
+    assert!(state.git.pushed_before(remote));
+    assert!(!state.git.pushed_before("git@git.example.com:other.git"));
+    // Refused values change nothing.
+    let before = state.git.clone();
+    for author in [
+        GitAuthor {
+            name: String::new(),
+            email: "a@example.com".to_owned(),
+        },
+        GitAuthor {
+            name: "A".to_owned(),
+            email: "no-at".to_owned(),
+        },
+        GitAuthor {
+            name: "A <x>".to_owned(),
+            email: "a@example.com".to_owned(),
+        },
+        GitAuthor {
+            name: "A\n".to_owned(),
+            email: "a@example.com".to_owned(),
+        },
+    ] {
+        assert!(state.git.set_author(author).is_err());
+    }
+    for key in [
+        "relative.pub",
+        "/synthetic/keys/id_ed25519",
+        "/x/\"q.pub",
+        "",
+    ] {
+        assert!(state.git.bind_key(remote, key).is_err(), "{key}");
+    }
+    assert!(
+        state
+            .git
+            .set_audience(remote, Some(&"x".repeat(3000)))
+            .is_err()
+    );
+    assert_eq!(state.git, before);
+    // A carried state keeps the author, descriptions and pushes, and drops
+    // every key binding, so each is confirmed again.
+    let other = WorkspacePlace {
+        location: "/synthetic/workspaces/copy".to_owned(),
+        ..place()
+    };
+    let carried = state.clone().carried_to(&other);
+    assert_eq!(carried.git.author, state.git.author);
+    assert_eq!(carried.git.key_file(remote), None);
+    assert_eq!(
+        carried.git.audience(remote),
+        Some("The infrastructure team")
+    );
+    assert!(carried.git.pushed_before(remote));
+    // A stored key path that the setter would refuse is damaged.
+    let bad = changed(|v| {
+        v["git"]["remotes"][remote]["key_file"] = json!("/synthetic/keys/private");
+    });
+    assert_eq!(decode(&bad), Err(LocalStateError::Damaged));
+    let unknown = changed(|v| {
+        v["git"]["remotes"][remote]["token"] = json!("x");
+    });
+    assert_eq!(decode(&unknown), Err(LocalStateError::Damaged));
+    state.git.unbind_key(remote);
+    state.git.set_audience(remote, None).expect("clear");
+    assert!(state.git.pushed_before(remote));
 }

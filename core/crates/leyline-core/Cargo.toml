@@ -17,8 +17,12 @@ serves-claude = false
 # `vault`: everything that can reach a secret value (permits, deliveries,
 # typed passwords, reading a vault). On by default for the app; a crate that
 # serves Claude depends on leyline-core without it (docs/adr/0004).
-default = ["vault"]
+default = ["vault", "git"]
 vault = ["dep:leyline-sealed", "dep:leyline-helpers", "dep:leyline-vault-protocol"]
+# `git`: commit, pull and push with the person's chosen git program
+# (docs/adr/0025). The app turns it on; the `leyline` command, which Claude
+# can run, builds without it, so it has no way to commit, pull or push.
+git = []
 
 [dependencies]
 crc32fast = "1.5.6"
@@ -45,6 +49,10 @@ miniz_oxide = "0.9.1"
 tempfile = "3.27.0"
 
 # The login tests read and deliver values, which only feature `vault` can.
+[[test]]
+name = "git_two_people"
+required-features = ["git"]
+
 [[test]]
 name = "logins"
 required-features = ["vault"]

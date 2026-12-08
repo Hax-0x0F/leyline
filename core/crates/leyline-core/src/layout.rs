@@ -93,6 +93,26 @@ fn has_extension(name: &str, extension: &str) -> bool {
     name.len() > extension.len() && name.ends_with(extension)
 }
 
+/// Whether `path` (relative, `/` between parts) is a file that the
+/// workspace layout reads, decided as reading decides with the default
+/// limits. A file that is gone counts by its path.
+#[cfg(feature = "git")]
+pub(crate) fn is_workspace_file(path: &str) -> bool {
+    let limits = Limits::default();
+    let parts: Vec<&str> = path.split('/').collect();
+    let Some((name, folders)) = parts.split_last() else {
+        return false;
+    };
+    let mut role = DirRole::Root;
+    for part in folders {
+        match decide(&role, part, true, &limits) {
+            Action::Descend(next) => role = next,
+            _ => return false,
+        }
+    }
+    matches!(decide(&role, name, false, &limits), Action::Read(_))
+}
+
 /// Decides what to do with an entry named `name` in a folder with `role`.
 pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limits) -> Action {
     if name == ".DS_Store" || (matches!(role, DirRole::Root) && name == ".git") {

@@ -3,8 +3,9 @@
 //!
 //! A note is not written while a merge, rebase, cherry-pick or revert is in
 //! progress, or when it holds conflict markers. Leyline finds this out by
-//! reading names in the git directory, as git's own prompt does: it never
-//! starts git, and never reads git's settings.
+//! reading names in the git directory, as git's own prompt does: this check
+//! starts no git and reads none of git's settings. Commit, pull and push
+//! are in `git_ops`.
 
 use std::fmt;
 use std::io::Read;

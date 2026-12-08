@@ -140,21 +140,21 @@ Part of [Glossary](../glossary.md).
 ### Commit
 
 - **PL:** Commit (decided), chosen on 2026-12-08.
-- **Is:** a git commit of chosen files in a git workspace, made by a person's click with their own name and email from local state. It stays on this computer until a push. Proposed, not built.
+- **Is:** a git commit of chosen files in a git workspace, made by a person's click with their own name and email from local state. It stays on this computer until a push.
 - **Is not:** a [change set](claude.md#change-set), a save, or anything Claude or a delegation can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
 
 ### Pull
 
 - **PL:** Pull (decided), chosen on 2026-12-08.
-- **Is:** fetching a git workspace's remote and merging its changes, by a fast-forward when possible and otherwise by a merge. Proposed, not built.
+- **Is:** fetching a git workspace's remote and merging its changes, by a fast-forward when possible and otherwise by a merge.
 - **Is not:** a rebase, or anything that discards local commits or unsaved text.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
 ### Push
 
 - **PL:** Push (decided), chosen on 2026-12-08.
-- **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave. Proposed, not built.
+- **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave.
 - **Is not:** a force push, [publishing](outside-leyline.md#publishing) to a task tracker, or anything a plan, a delegation or Claude can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 

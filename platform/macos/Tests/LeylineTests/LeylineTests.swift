@@ -1029,10 +1029,11 @@ extension NoteEditingTests {
     }
 
     /// Issue #49: the key exchange is a line of its own under the target,
-    /// and the bar grows to hold it at every width, in EN and PL.
+    /// and the bar grows to hold it at every width.
     @Test func theKeyExchangeLineFitsUnderTheTarget() {
         let first = ConnectionBar.wrappable("ops@192.0.2.10:2222 · SSH (ssh)")
-        for line in ["Key exchange: mlkem768x25519-sha256", "Wymiana kluczy: sntrup761x25519-sha512"] {
+        for name in ["mlkem768x25519-sha256", "diffie-hellman-group-exchange-sha256"] {
+            let line = LSf("Key exchange: %@", name)
             for width in [420, 700, 1400] as [CGFloat] {
                 let (plain, w1) = makeBar(width: width, state: "Connected", buttons: ["Disconnect"], target: first)
                 let (withKex, w2) = makeBar(width: width, state: "Connected", buttons: ["Disconnect"], target: first + "\n" + line)

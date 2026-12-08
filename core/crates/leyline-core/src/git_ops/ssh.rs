@@ -155,6 +155,11 @@ fn options(key: &Path, known_hosts: &Path) -> Result<Vec<String>, GitError> {
         "ForwardX11=no".to_owned(),
         "ClearAllForwardings=yes".to_owned(),
         "PermitLocalCommand=no".to_owned(),
+        // A connection master from the person's `~/.ssh/config`
+        // (`ControlMaster`, `ControlPersist`) would leave its own session
+        // and outlive a cancel; none is made or used.
+        "ControlMaster=no".to_owned(),
+        "ControlPath=none".to_owned(),
         "ConnectTimeout=30".to_owned(),
         "ServerAliveInterval=15".to_owned(),
         "ServerAliveCountMax=4".to_owned(),
@@ -274,6 +279,11 @@ fn run_probe(
         "ForwardAgent=no".to_owned(),
         "ClearAllForwardings=yes".to_owned(),
         "PermitLocalCommand=no".to_owned(),
+        // A connection master from the person's `~/.ssh/config`
+        // (`ControlMaster`, `ControlPersist`) would leave its own session
+        // and outlive a cancel; none is made or used.
+        "ControlMaster=no".to_owned(),
+        "ControlPath=none".to_owned(),
         "ConnectTimeout=30".to_owned(),
     ] {
         args.push("-o".into());

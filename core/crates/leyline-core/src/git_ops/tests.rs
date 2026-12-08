@@ -328,6 +328,8 @@ fn ssh_command_quotes_paths() {
     assert!(command.contains("'IdentitiesOnly=yes'"));
     assert!(command.contains("'BatchMode=yes'"));
     assert!(command.contains("'StrictHostKeyChecking=yes'"));
+    assert!(command.contains("'ControlMaster=no'"));
+    assert!(command.contains("'ControlPath=none'"));
     assert!(command.contains("'IdentityFile \"/synthetic/keys/it'\\''s.pub\"'"));
     assert!(command.contains("known 100%%"));
     let bad = GitSettings {

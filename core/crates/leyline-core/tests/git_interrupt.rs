@@ -236,25 +236,46 @@ fn cancel_when_started(pid_file: PathBuf, cancel: GitCancel) -> std::thread::Joi
     })
 }
 
-/// Waits for the process to be gone; `kill -0` fails for a process that
-/// does not exist.
+/// Waits for the process to be gone. A process that ended but was not
+/// collected (a zombie) counts as gone: the stand-in `ssh` was a child of
+/// git, which ended first, so it belongs to PID 1, and in a container
+/// whose PID 1 is not an init that collects children (as in CI) it stays a
+/// zombie for good, which `kill -0` still finds.
 fn assert_gone(pid: &str) {
     let started = Instant::now();
-    loop {
-        let alive = Command::new("/bin/sh")
-            .args(["-c", &format!("kill -0 {pid} 2>/dev/null")])
-            .status()
-            .expect("sh")
-            .success();
-        if !alive {
-            return;
-        }
+    while running(pid) {
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "ssh {pid} is still running"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Whether the process runs: on Linux, from its state in
+/// `/proc/<pid>/stat`, where `Z` is a zombie and `X` is dead.
+#[cfg(target_os = "linux")]
+fn running(pid: &str) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    // `pid (name) state …`: the name may hold spaces and parentheses.
+    let state = stat
+        .rsplit_once(')')
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .unwrap_or("");
+    !matches!(state, "Z" | "X" | "")
+}
+
+/// Whether the process runs: `kill -0` fails for one that does not exist.
+/// macOS collects orphans through launchd, so no zombie stays.
+#[cfg(not(target_os = "linux"))]
+fn running(pid: &str) -> bool {
+    Command::new("/bin/sh")
+        .args(["-c", &format!("kill -0 {pid} 2>/dev/null")])
+        .status()
+        .expect("sh")
+        .success()
 }
 
 #[test]

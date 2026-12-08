@@ -272,7 +272,7 @@ impl Workspace {
 
     /// Notes whose file name is `missing`'s, also in another case or
     /// Unicode form: the note's own space first.
-    fn same_name(&self, note: &str, missing: &str) -> Vec<String> {
+    pub(crate) fn same_name(&self, note: &str, missing: &str) -> Vec<String> {
         let name = missing.rsplit('/').next().unwrap_or(missing);
         if name.is_empty() {
             return Vec::new();

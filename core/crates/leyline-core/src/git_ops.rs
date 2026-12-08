@@ -18,6 +18,7 @@
 
 mod merge;
 mod parse;
+mod rename;
 mod runner;
 mod ssh;
 

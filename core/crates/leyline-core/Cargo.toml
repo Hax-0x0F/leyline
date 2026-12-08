@@ -54,6 +54,10 @@ name = "git_two_people"
 required-features = ["git"]
 
 [[test]]
+name = "git_renames"
+required-features = ["git"]
+
+[[test]]
 name = "logins"
 required-features = ["vault"]
 

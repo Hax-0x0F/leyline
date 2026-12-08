@@ -64,7 +64,7 @@ that reading the workspace did not read: a path through a symbolic link
 leads nowhere, because reading never follows links.
 
 - **An object** is found by its id, wherever its file is now. If the link's path does not lead to that file, `stale` holds the fixed destination. An access id that the resource no longer has sets `access_missing`, and the resource opens instead. No object with the id, or several, is broken (`NoObject`, `SeveralObjects`).
-- **A note** is found by its path: a note or procedure file that was read there. Otherwise it is broken (`NoFile`), with suggestions: notes with the same file name, also in another case or Unicode form, the note's own space first, at most `MAX_SUGGESTIONS` (20).
+- **A note** is found by its path: a note or procedure file that was read there. Otherwise it is broken (`NoFile`), with suggestions: notes with the same file name, also in another case or Unicode form, the note's own space first, at most `MAX_SUGGESTIONS` (20). In a git workspace, `note_suggestions(note, missing, Some(&git))` first offers the rename of the missing file, as git recorded it ([Git: rename suggestions](git.md#rename-suggestions)); it runs git, so a shell calls it off its main thread, while `LinkState` keeps reading only memory.
 - **A path that leaves the workspace** is broken (`OutsideWorkspace`): an absolute path, or `..` above the workspace folder. `..` up to the workspace's own top folder is inside it.
 - Web, mail and other links are `NotResolved`. Leyline opens no link by itself: a shell opens an object's details or a note, and shows a web address before it goes to the browser.
 
@@ -129,7 +129,7 @@ conflict.
 
 ### Limits
 
-- **Renames outside Leyline:** a broken link gets suggestions only from notes with the same file name. The rename that git recorded is not offered: git records no renames, it finds them by comparing two commits, which would need the core to read git's objects and packs. That is left for later.
+- **Renames outside Leyline:** outside git, or without a chosen git, a broken link gets suggestions only from notes with the same file name. A rename that was never committed, or that git does not detect as one (a file changed too much), is not found.
 - **Saving is not one step.** The move and each note are written one after another. If a later save fails, the earlier ones stay, and the links left behind are listed again by `links_to_fix`.
 - **A rename that changes only case** (`backups.md` to `Backups.md`) is refused as a similar name, as for a new note.
 - **Links to other files** (`Other`), such as pictures, are neither resolved nor moved with a note.

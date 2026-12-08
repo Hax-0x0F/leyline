@@ -143,6 +143,26 @@ paths and `file://`, give `UnsupportedRemote`.
 - **Host keys:** when `ssh` refuses the host key, the core runs `ssh` once more against the host with an empty temporary known hosts file, `StrictHostKeyChecking=accept-new` and every way to log in turned off, so `ssh` records the key the host shows and then fails to log in. It returns `HostKey` with the host, port, key type, fingerprint and the fingerprints Leyline knew for that host before (none for a new host). After the person confirms, `confirm_host_key` writes exactly that line to Leyline's known hosts file, in place of other keys for the same names, through a temporary file readable only by this user.
 - The person's `~/.ssh/config` still applies, as ADR 0025 says.
 
+### Rename suggestions
+
+For a broken link to a missing note (issue #54, ADR 0025, section 10),
+`GitWorkspace::renamed(path)` finds where git recorded the note went, with
+the same runner and checks. `git log --follow` follows a file back from a
+path that exists. From a path that is gone it shows only the commit that
+deleted it (`D`), not the rename, as a test with git 2.56.1 on 2026-12-08
+showed. So the core asks `git log --follow -M --name-status -z
+--max-count=1 -- <path>` for that commit, then `git diff-tree -r -M
+--name-status -z <commit>^ <commit>` for its renames, and takes the one from
+the missing path. A chain of renames is followed up to eight steps, to a
+path that the working tree has. A root commit, a plain delete or a path
+that git never had gives `None`.
+
+`Workspace::note_suggestions(note, missing, git)` offers that note first when
+the workspace has it, then the notes with the same file name
+([Links in notes](note-links.md#links-in-notes)). A git error leaves only
+the second source. Without a chosen git, only the same file name is offered,
+as ADR 0018 says.
+
 ### Local state
 
 The git part of local state (`LocalState::git`, a `GitLocal`) holds the
@@ -171,4 +191,5 @@ git on `PATH` and fails, never skips, without it:
 
 - **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, no call had an argument of section 7, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
 - An HTTPS remote, keys outside the allow list, `.gitmodules`, a detached `HEAD`, no upstream and a repository above the workspace are refused.
+- `tests/git_renames.rs`: a note renamed twice in two commits is found at its place now and suggested before a note with the same file name; a deleted note and a path git never had give nothing; a path outside the workspace is refused; every `log` and `diff-tree` call has `--no-ext-diff --no-textconv`.
 - A `pre-commit` hook in the repository and a filter named by `.gitattributes` never run; a commit without an author or of an unchanged path is refused, and only the named path is committed.

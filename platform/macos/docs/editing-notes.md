@@ -95,8 +95,11 @@ reading tab. The core does the writing and decides what is allowed
   another file was moved, the alert says to look in the Trash. If another
   program renamed the note in the workspace at the same moment (a sync
   tool's conflict copy), the alert names its new name, says it was not
-  moved, and that another file may be in the Trash. Nothing is ever
-  deleted for good. The move is by path; what that leaves open, and File
+  moved, and that another file may be in the Trash. In a folder nothing
+  is deleted for good. In a `.leyline` file the command is Delete Note…
+  and it is final, as a file has no Trash; the note then stays only in the
+  file's backups on this computer
+  ([Editing `.leyline` files](editing-leyline-files.md#editing-leyline-files)). The move is by path; what that leaves open, and File
   Provider folders, are in the core's README.
 - **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
   Dropbox) has a warning under its bar that names the copy. The copy is not

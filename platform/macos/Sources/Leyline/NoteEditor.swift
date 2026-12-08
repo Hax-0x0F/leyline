@@ -59,7 +59,7 @@ enum NoteText {
         switch refusal {
         case .archive:
             LF("In a .leyline file, notes are not renamed or moved, and links are not fixed, yet. Edit the text of each note instead.")
-        case let .readOnly(reasons) where reasons.contains(.notRead):
+        case let .readOnly(reasons) where reasons.contains(.notRead) || reasons.contains(.inStore):
             LF("This file opens read-only, so notes cannot be edited.") + " " + FileText.readOnly(reasons)
         case let .readOnly(reasons) where reasons.contains(.newerSchema):
             LN("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Notes cannot be edited.")

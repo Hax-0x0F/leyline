@@ -144,6 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
+    @objc func showFileBackups(_ sender: Any?) {
+        guard let workspace = main?.currentWorkspace else { return }
+        Task { await FileBackupsCommand.show(workspace, window: main.window) }
+    }
+
     // MARK: Open Recent
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -156,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             item.representedObject = url.path
             item.target = self
             item.toolTip = D(url.path)
-            item.image = NSImage(systemSymbolName: FilePlace.isFile(url) ? "doc" : "folder", accessibilityDescription: nil)
+            item.image = NSImage(systemSymbolName: FilePlace.looksLikeFile(url) ? "doc" : "folder", accessibilityDescription: nil)
             menu.addItem(item)
         }
         if !recent.isEmpty { menu.addItem(.separator()) }
@@ -167,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(openExampleWorkspace(_:)) { return WorkspaceStore.exampleURL != nil }
+        if item.action == #selector(showFileBackups(_:)) { return main?.currentWorkspace?.isFile ?? false }
         return true
     }
 
@@ -219,6 +225,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // takes ⌘⌫ from the editor: a disabled item lets the key through.
         file.add(LN("Move to Trash"), #selector(MainWindowController.moveNoteToTrash(_:)), "\u{8}")
         file.add(LN("Rename or Move…"), #selector(MainWindowController.moveNoteCommand(_:)))
+        file.separator()
+        // A `.leyline` file's backups on this computer (ADR 0015, Saving).
+        file.add(LF("Show Backups in Finder"), #selector(showFileBackups(_:)), target: self)
         file.separator()
         file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
         file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])

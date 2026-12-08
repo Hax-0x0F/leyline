@@ -974,6 +974,33 @@ func chooseFile(message: String) async -> String? {
 enum SettingsPane: String {
     case vaults
     case logins
+    case files
+}
+
+/// The Files pane: how many backups of each `.leyline` file this computer
+/// keeps (ADR 0015: "Backups follow a local limit that the user can see").
+struct FilesPaneView: View {
+    @State private var backups = FilePlace.backups
+
+    var body: some View {
+        Form {
+            Section {
+                Stepper(value: $backups, in: FilePlace.backupRange) {
+                    Text(LTf("Backups kept of each file: %lld", Int64(backups)))
+                }
+                .accessibilityValue(String(backups))
+                .accessibilityIdentifier("settings.files.backups")
+                .onChange(of: backups) { FilePlace.backups = backups }
+            } header: {
+                Text(LT(".leyline files"))
+            } footer: {
+                Text(LT("Leyline keeps a backup each time it saves a .leyline file, on this computer only. A deleted note stays only in them, until newer saves replace them. File › Show Backups in Finder shows those of an open file. A new number applies to files opened after the change."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 240, idealHeight: 640, maxHeight: .infinity)
+    }
 }
 
 /// The settings window's toolbar of panes (HIG, Settings: a visible,
@@ -992,9 +1019,10 @@ final class SettingsTabs: NSTabViewController {
     }
 }
 
-/// The standard settings window (App menu, ⌘,), with two panes: Vaults
-/// (where vaults are, the bw program and the automatic lock) and Logins
-/// (the person's own logins for personal login slots). Minimise and zoom
+/// The standard settings window (App menu, ⌘,), with three panes: Vaults
+/// (where vaults are, the bw program and the automatic lock), Logins (the
+/// person's own logins for personal login slots) and Files (backups of
+/// `.leyline` files). Minimise and zoom
 /// are off.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
@@ -1007,6 +1035,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let panes: [(SettingsPane, String, String, AnyView)] = [
             (.vaults, LT("Vaults"), "lock.rectangle.stack", AnyView(SettingsView(model: model))),
             (.logins, LT("Logins"), "person.badge.key", AnyView(LoginsPaneView(model: model))),
+            (.files, LT("Files"), "doc.on.doc", AnyView(FilesPaneView())),
         ]
         for (pane, label, symbol, view) in panes {
             let host = NSHostingController(rootView: view)

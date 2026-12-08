@@ -14,8 +14,9 @@ The core reads, checks and saves the file
 shell asks and reports.
 
 - **Opening:** File › Open Workspace… takes a folder or a `.leyline` file.
-  A file also opens from Open Recent, which shows it with a document symbol,
-  by a drop on the window, and from the Finder or the Dock icon. The app's
+  A file also opens from Open Recent, which shows it with a document symbol
+  (by its `.leyline` extension, so that a share that cannot be reached
+  never blocks the menu), by a drop on the window, and from the Finder or the Dock icon. The app's
   Info.plist exports the type under the bundle id (`run.sh`). The core
   checks the whole file before anything is shown.
 - **Refused files:** a file encrypted with age is refused with
@@ -26,6 +27,11 @@ shell asks and reports.
   version does not read, opens read-only. An alert says why when it opens.
   The bars and the dimmed commands say it again. Saving would rewrite the
   whole file and lose what was not read, so nothing is offered.
+- **A backup opened from the store** opens read-only too: a change saved
+  there would be removed when older backups are pruned, and the core
+  refuses it. The alert says so and offers **Save a Copy…**, which saves
+  the backup as it is in a new file, outside the store, to open and
+  change.
 - **Volume:** a file on a network share or in a synced folder is named once
   for each path, as untested there, with the risk of a conflict. On a volume
   that cannot replace a file in one step (HFS+, exFAT, FAT), the same alert
@@ -86,11 +92,17 @@ shell asks and reports.
   their tooltips say why. The core has no such calls for a file.
 - **After a crash:** the core removes files that a stopped save left only
   when their bytes are kept elsewhere. Any other one holds a version found
-  nowhere else, and an alert names it with **Show in Finder**. Leyline never
+  nowhere else, and an alert names it with **Show in Finder**. Its name
+  starts with a dot, so the alert says how to show hidden files in the
+  Finder (Command-Shift-Period). Leyline never
   deletes it.
 - **Backups and bases** are kept in
   `~/Library/Application Support/<bundle id>/Files`, on this computer only.
-  Five backups of each file are kept. A Debug build takes
+  Settings › Files sets how many backups of each file are kept (five by
+  default, 1 to 50); a new number applies to files opened after the
+  change. File › **Show Backups in Finder** selects the open file's
+  backups, which keep a deleted note until newer saves replace them. A
+  backup opens read-only, with Save a Copy (above). A Debug build takes
   `--file-store <folder>`.
 - Drafts of notes work as in a folder, outside the file's folder.
 - Strings are in their own catalogue,
@@ -103,12 +115,17 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 
 - *Alerts:* a destructive button is never the default. Delete has no
   default, so Return does not delete. Keep Editing is the Escape button.
+  When a difference needs the person's choice, no button is the default
+  ("to make people read rather than press Return, avoid any default").
   The conflict alert has four buttons, one more than the three the page
   advises. The flow needs reapplying, a copy and reloading, and the
   destructive Reload needs a cancel next to it.
 - *Menus:* "Show when an item is unavailable, often dimmed". Rename or
   Move… is dimmed in a file, with the reason in its tooltip. Move to Trash
-  takes the title of what it does in a file.
+  takes the title of what it does in a file. Show Backups in Finder is
+  dimmed unless the current workspace is a file.
+- *Settings:* backups of `.leyline` files get a pane of their own, Files,
+  next to Vaults and Logins, as the setting belongs to neither.
 - *File management* (macOS): Open is in the File menu, with Open Recent
   and the system's open panel. The save panel of a copy lets the person
   choose its name and place ("Save must allow name, format, and

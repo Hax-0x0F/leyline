@@ -88,14 +88,22 @@ impl SaveStore {
         })
     }
 
-    /// The folder of one `.leyline` file, by its path.
-    fn folder(&self, file: &Path) -> io::Result<PathBuf> {
+    /// Where the base and backups of the `.leyline` file at `file` (its
+    /// [`SingleFile::path`](super::SingleFile::path)) are kept, for a shell
+    /// that shows them. The folder may not exist yet.
+    #[must_use]
+    pub fn folder_of(&self, file: &Path) -> PathBuf {
         let digest = <Sha256 as Digest>::digest(file.as_os_str().as_encoded_bytes());
         let name = digest.iter().fold(String::new(), |mut name, b| {
             let _ = write!(name, "{b:02x}");
             name
         });
-        let folder = self.root.join(name);
+        self.root.join(name)
+    }
+
+    /// The folder of one `.leyline` file, by its path, made if needed.
+    fn folder(&self, file: &Path) -> io::Result<PathBuf> {
+        let folder = self.folder_of(file);
         match fs::DirBuilder::new().mode(0o700).create(&folder) {
             Ok(()) => Ok(folder),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {

@@ -22,7 +22,7 @@ enum ObjectText {
         switch refusal {
         case .archive:
             LF("This change cannot be saved in a .leyline file.")
-        case let .readOnly(reasons) where reasons.contains(.notRead):
+        case let .readOnly(reasons) where reasons.contains(.notRead) || reasons.contains(.inStore):
             LF("This file opens read-only, so spaces and resources cannot be edited.") + " " + FileText.readOnly(reasons)
         case let .readOnly(reasons) where reasons.contains(.newerSchema):
             LO("This workspace opens read-only: some files have a newer schema or fields that this version of Leyline does not know. Spaces and resources cannot be edited.")

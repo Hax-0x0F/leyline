@@ -389,6 +389,22 @@
         }
       }
     },
+    ".leyline files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".leyline files"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki .leyline"
+          }
+        }
+      }
+    },
     "A vault entry is used with the user name above. Leyline reads its password only when you connect.": {
       "localizations": {
         "en": {
@@ -497,6 +513,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Automatyczna blokada"
+          }
+        }
+      }
+    },
+    "Backups kept of each file: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backups kept of each file: %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backupy każdego pliku: %lld"
           }
         }
       }
@@ -917,6 +949,22 @@
         }
       }
     },
+    "Files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki"
+          }
+        }
+      }
+    },
     "It is no longer there.": {
       "localizations": {
         "en": {
@@ -1233,6 +1281,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zapomni, gdzie na tym komputerze jest ten sejf, i zablokuje go. Obszar roboczy się nie zmieni. Logowania, które go używają, poproszą o ponowne skonfigurowanie sejfu, a przed każdym potwierdzonym użyciem Leyline zapyta ponownie."
+          }
+        }
+      }
+    },
+    "Leyline keeps a backup each time it saves a .leyline file, on this computer only. A deleted note stays only in them, until newer saves replace them. File › Show Backups in Finder shows those of an open file. A new number applies to files opened after the change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps a backup each time it saves a .leyline file, on this computer only. A deleted note stays only in them, until newer saves replace them. File › Show Backups in Finder shows those of an open file. A new number applies to files opened after the change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline robi backup przy każdym zapisie pliku .leyline, tylko na tym komputerze. Usunięta notatka zostaje tylko w nich, dopóki nowsze zapisy ich nie zastąpią. Plik › Pokaż backupy w Finderze pokazuje backupy otwartego pliku. Nowa liczba dotyczy plików otwartych po zmianie."
           }
         }
       }

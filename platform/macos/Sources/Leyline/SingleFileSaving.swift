@@ -413,23 +413,49 @@ enum FileSaveFlow {
     /// A place where a file already is gets asked for again. Returns
     /// whether the copy was saved.
     static func saveCopy(_ failure: FileFailure, in workspace: LoadedWorkspace, window: NSWindow?) async -> Bool {
-        let original = URL(fileURLWithPath: failure.file.path())
+        await saveCopy(of: failure.file, whole: false, in: workspace, window: window) { target in
+            await NoteWrites.shared.saveCopy(failure, to: target)
+        }
+    }
+
+    /// Saves the file as it is, as a new file: for a backup opened from
+    /// the store, which opens read-only.
+    static func saveWholeCopy(_ file: OpenFile, in workspace: LoadedWorkspace, window: NSWindow?) async -> Bool {
+        await saveCopy(of: file, whole: true, in: workspace, window: window) { target in
+            await Task.detached(priority: .userInitiated) { () -> FileSaveError? in
+                do {
+                    _ = try file.saveWholeCopy(to: target.path)
+                    return nil
+                } catch let error as FileSaveError {
+                    return error
+                } catch {
+                    return .Other(message: error.localizedDescription)
+                }
+            }.value
+        }
+    }
+
+    private static func saveCopy(of file: OpenFile, whole: Bool, in workspace: LoadedWorkspace, window: NSWindow?,
+                                 save: (URL) async -> FileSaveError?) async -> Bool {
+        let original = URL(fileURLWithPath: file.path())
         while true {
-            guard let target = await chooseCopy(of: original, window: window) else { return false }
-            if let error = await NoteWrites.shared.saveCopy(failure, to: target) {
+            guard let target = await chooseCopy(of: original, whole: whole, window: window) else { return false }
+            if let error = await save(target) {
                 DebugBridge.log("file copy not saved error=\(error)")
                 if case .Edit(_, .exists) = error {
                     await tell(LFf("“%@” is already there", D(target.lastPathComponent)),
                                LF("Leyline never replaces a file with a copy. Choose another name."), window: window)
                     continue
                 }
-                await tell(LF("The copy was not saved"), FileText.saveFailure(error) + "\n\n" + LF("Your change is still here."), window: window)
+                await tell(LF("The copy was not saved"), FileText.saveFailure(error) + (whole ? "" : "\n\n" + LF("Your change is still here.")), window: window)
                 return false
             }
             DebugBridge.log("file copy saved path=\(target.path.debugDescription)")
             let alert = NSAlert()
             alert.messageText = LF("A copy was saved")
-            var info = LFf("Your change is in “%@”. The file you opened did not change.", D(target.lastPathComponent))
+            var info = whole
+                ? LFf("The file is copied to “%@”. Open the copy to change it.", D(target.lastPathComponent))
+                : LFf("Your change is in “%@”. The file you opened did not change.", D(target.lastPathComponent))
             if workspace.copyOnly, target.deletingLastPathComponent().path == original.deletingLastPathComponent().path {
                 info += " " + LF("The copy is on the same volume, so it too can only be saved as a copy.")
             }
@@ -444,7 +470,7 @@ enum FileSaveFlow {
     }
 
     /// The save panel for a copy, next to the file, with "copy" in its name.
-    private static func chooseCopy(of original: URL, window: NSWindow?) async -> URL? {
+    private static func chooseCopy(of original: URL, whole: Bool, window: NSWindow?) async -> URL? {
         #if DEBUG
         if let next = nextCopy {
             nextCopy = nil
@@ -458,12 +484,19 @@ enum FileSaveFlow {
         if Alerts.answer != nil { return nil }
         #endif
         let panel = NSSavePanel()
-        panel.directoryURL = original.deletingLastPathComponent()
-        panel.nameFieldStringValue = LFf("%@ copy", original.deletingPathExtension().lastPathComponent) + "." + FilePlace.fileExtension
+        // A backup's folder is the store, where a copy is refused: start in
+        // Documents instead.
+        panel.directoryURL = whole
+            ? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            : original.deletingLastPathComponent()
+        panel.nameFieldStringValue = (whole ? LF("Recovered from a backup") : LFf("%@ copy", original.deletingPathExtension().lastPathComponent))
+            + "." + FilePlace.fileExtension
         panel.allowedContentTypes = [FilePlace.contentType]
         panel.canCreateDirectories = true
         panel.prompt = LF("Save a Copy")
-        panel.message = LF("Your change is saved in a new file. The file you opened stays as it is.")
+        panel.message = whole
+            ? LF("The file is saved as a new file, which you can open and change.")
+            : LF("Your change is saved in a new file. The file you opened stays as it is.")
         let response: NSApplication.ModalResponse = if let window { await panel.beginSheetModal(for: window) } else { panel.runModal() }
         return response == .OK ? panel.url : nil
     }

@@ -73,6 +73,14 @@ enum FilePlace {
         set { LocalDefaults.store.set(min(max(newValue, backupRange.lowerBound), backupRange.upperBound), forKey: backupsKey) }
     }
 
+    /// Whether a recent path names a `.leyline` file, by its extension
+    /// alone: menus ask while they open, on the main thread, where a path on
+    /// a network share that cannot be reached would block (`isFile` reads
+    /// the disk).
+    nonisolated static func looksLikeFile(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == fileExtension
+    }
+
     /// The paths whose volume notice was shown, with the volume it named.
     private static let noticesKey = "FileVolumeNotices"
 
@@ -155,6 +163,9 @@ enum FileText {
         if reasons.contains(.refused) {
             parts.append(LF("Part of it was refused when it was checked."))
         }
+        if reasons.contains(.inStore) {
+            parts.append(LF("It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it."))
+        }
         return parts.joined(separator: " ")
     }
 
@@ -219,6 +230,29 @@ enum FileText {
     }
 }
 
+// MARK: - Backups
+
+/// File › Show Backups in Finder: the backups that Leyline keeps of an open
+/// `.leyline` file on this computer, which hold a deleted note until newer
+/// saves replace them. A backup opens read-only, with Save a Copy.
+@MainActor
+enum FileBackupsCommand {
+    static func show(_ workspace: LoadedWorkspace, window: NSWindow?) async {
+        guard let file = workspace.file else { return }
+        let backups = await Task.detached(priority: .userInitiated) { file.backups() }.value
+        DebugBridge.log("file backups shown count=\(backups.backups.count)")
+        guard !backups.backups.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = LFf("No backups of “%@” yet", D(workspace.url.lastPathComponent))
+            alert.informativeText = LFf("Leyline keeps a backup of the file each time it saves it, on this computer only. Settings › Files sets how many are kept (now %lld).", Int64(FilePlace.backups))
+            alert.addButton(withTitle: LF("OK"))
+            _ = await Alerts.run(alert, in: window)
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting(backups.backups.map { URL(fileURLWithPath: $0) })
+    }
+}
+
 // MARK: - Notices after opening
 
 /// What Leyline says once a `.leyline` file is open: that it opens
@@ -239,8 +273,14 @@ enum FileNotices {
             let alert = NSAlert()
             alert.messageText = LFf("“%@” opens read-only", D(name))
             alert.informativeText = FileText.readOnly(reasons) + "\n\n" + LF("You can read it, but Leyline does not change or save it.")
-            alert.addButton(withTitle: LF("OK"))
-            _ = await Alerts.run(alert, in: window)
+            // A backup opened from the store: the way out is a copy.
+            let inStore = reasons.contains(.inStore)
+            if inStore { alert.addButton(withTitle: LF("Save a Copy…")) }
+            let ok = alert.addButton(withTitle: LF("OK"))
+            if inStore { ok.keyEquivalent = "\u{1b}" }
+            if Alerts.index(await Alerts.run(alert, in: window)) == 0, inStore, let file = workspace.file {
+                _ = await FileSaveFlow.saveWholeCopy(file, in: workspace, window: window)
+            }
         }
         if let volume = workspace.volume, let title = FileText.volumeTitle(volume, name: D(name)),
            workspace.writing.refusal == nil,
@@ -262,6 +302,7 @@ enum FileNotices {
         alert.messageText = LFf("A save of “%@” did not finish", D(name))
         let names = kept.prefix(8).map { "“" + D(URL(fileURLWithPath: $0.path).lastPathComponent) + "”" }
         alert.informativeText = LFf("Leyline found files next to it that a save left: %@. They hold a version that is nowhere else, so Leyline did not delete them. To see what is in one, open a copy of it with a name that ends in .leyline.", names.joined(separator: ", "))
+            + " " + LF("Their names start with a dot, so the Finder hides them: press Command-Shift-Period in its window to show them.")
         alert.addButton(withTitle: LF("Show in Finder"))
         alert.addButton(withTitle: LF("OK"))
         if Alerts.index(await Alerts.run(alert, in: window)) == 0 {

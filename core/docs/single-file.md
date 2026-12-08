@@ -121,8 +121,9 @@ shell, which opens such a file read-only and offers a copy elsewhere
 
 Each `.leyline` file has a folder named by the SHA-256 of the path it was
 opened at, with `base.leyline` (the version last opened or saved) and backups
-named by time and version. `keep` sets how many backups stay; the shell shows
-it as a setting. Pruning removes only a backup whose bytes still have the
+named by time and version. `keep` sets how many backups stay; the macOS shell shows
+it in Settings › Files, and File › Show Backups in Finder shows a file's
+backups (`SaveStore::folder_of`, [macOS](../../platform/macos/docs/editing-leyline-files.md#editing-leyline-files)). Pruning removes only a backup whose bytes still have the
 version in its name, so one that a person or a program changed is kept. The
 store's own temporary files that a crash left (`.<pid>-<n>.tmp`) are removed
 at the next backup once they are an hour old. A moved or copied file has another path, so it starts

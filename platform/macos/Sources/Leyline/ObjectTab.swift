@@ -623,6 +623,9 @@ final class ObjectTabController: NSViewController {
         guard let model else { return false }
         let mine = model.form
         let base = model.base
+        // The name as it was: after the reload, an object that is gone has
+        // only its path.
+        let name = objectName
         _ = await WorkspaceStore.shared.reload(workspaceID)
         guard let workspace else { return false }
         do {
@@ -654,7 +657,7 @@ final class ObjectTabController: NSViewController {
             onStateChange?()
             return true
         } catch let error as ObjectWriteError {
-            await refuse(error)
+            await refuse(error, name: name)
             endEditing()
             return false
         } catch {
@@ -694,7 +697,8 @@ final class ObjectTabController: NSViewController {
 
     /// Says why no form can be shown, with Show in Finder for a file that
     /// can be edited by hand.
-    private func refuse(_ error: ObjectWriteError) async {
+    private func refuse(_ error: ObjectWriteError, name: String? = nil) async {
+        let objectName = name ?? self.objectName
         let title: String, info: String
         var byHand = false
         switch error {

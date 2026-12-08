@@ -163,6 +163,15 @@ pub enum WriteBlock {
     },
 }
 
+/// Where a file's backups are on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FileBackups {
+    /// The folder of the file's base and backups.
+    pub folder: String,
+    /// The backups' paths, the newest first.
+    pub backups: Vec<String>,
+}
+
 /// A change that passed its checks and waits to be saved. It names the
 /// version of its file that it was based on, so saving it after another
 /// change of the same file is refused.
@@ -669,6 +678,35 @@ impl OpenFile {
     /// As [`OpenFile::save_copy`].
     pub fn save_whole_copy(&self, to: String) -> Result<String, FileSaveError> {
         self.copy(&[], &to)
+    }
+
+    /// The folder that holds this file's backups and base, on this
+    /// computer, and the backups in it, the newest first. For a file in the
+    /// store, the folder it is in.
+    #[must_use]
+    pub fn backups(&self) -> FileBackups {
+        let file = self.lock();
+        let folder = if self.in_store {
+            file.path()
+                .parent()
+                .map_or_else(PathBuf::new, Path::to_path_buf)
+        } else {
+            self.store.folder_of(file.path())
+        };
+        let backups = if self.in_store {
+            Vec::new()
+        } else {
+            self.store
+                .backups(file.path())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|b| b.path.display().to_string())
+                .collect()
+        };
+        FileBackups {
+            folder: folder.display().to_string(),
+            backups,
+        }
     }
 
     /// Whether the file is in Leyline's store of bases and backups, such

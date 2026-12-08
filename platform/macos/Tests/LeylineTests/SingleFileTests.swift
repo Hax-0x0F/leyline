@@ -162,7 +162,7 @@ extension NoteEditingTests {
 /// never overwritten, Save a Copy, and deleting for good.
 extension NoteEditingTests {
     /// Opens the test file with a tab on its note.
-    private func openFileNote() async throws -> (URL, URL, LoadedWorkspace, DocumentTabController) {
+    func openFileNote() async throws -> (URL, URL, LoadedWorkspace, DocumentTabController) {
         let (root, url) = try Self.makeFile()
         guard case let .success(workspace) = await WorkspaceStore.shared.open(url),
               let document = workspace.core.document(path: Self.fileNote)
@@ -462,5 +462,46 @@ extension NoteEditingTests {
             return 0 // Save
         }
         #expect(await tab.mayClose())
+    }
+
+    @Test func aBackupOpenedFromTheStoreIsReadOnlyAndOffersACopy() async throws {
+        let (root, url, workspace, tab) = try await openFileNote()
+        defer { Self.closeFile(root, workspace) }
+        tab.beginEditing()
+        tab.debugSetText("# Backups\n\nSaved once.\n", append: false)
+        #expect(await tab.save() == .saved)
+        let backups = try #require(workspace.file?.backups())
+        let backup = try #require(backups.backups.first)
+        guard case let .success(opened) = await WorkspaceStore.shared.open(URL(fileURLWithPath: backup)) else { throw CocoaError(.fileReadUnknown) }
+        defer { WorkspaceStore.shared.close(opened.id) }
+        #expect(opened.writing.refusal == .readOnly(reasons: [.inStore]))
+        let copy = root.appendingPathComponent("recovered.leyline")
+        FileSaveFlow.nextCopy = copy
+        var asked: [NSAlert] = []
+        Alerts.answer = { alert in
+            asked.append(alert)
+            return asked.count == 1 ? 0 : 1 // Save a Copy…, then OK
+        }
+        await FileNotices.afterOpen(opened, window: nil)
+        #expect(asked.first?.buttons.map(\.title) == [LF("Save a Copy…"), LF("OK")])
+        #expect(asked.first?.informativeText.contains(FileText.readOnly([.inStore])) == true)
+        #expect(Self.entry(copy, Self.fileNote) == Self.entry(URL(fileURLWithPath: backup), Self.fileNote))
+    }
+
+    @Test func showBackupsSaysWhenAFileHasNone() async throws {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+        defer { Self.closeFile(root, workspace) }
+        #expect(workspace.file?.backups().backups.isEmpty == true)
+        var titles: [String] = []
+        Alerts.answer = { alert in
+            titles.append(alert.messageText)
+            return 0
+        }
+        await FileBackupsCommand.show(workspace, window: nil)
+        #expect(titles == [LFf("No backups of “%@” yet", "lab.leyline")])
+        // Open Recent tells a file by its name alone, without the disk.
+        #expect(FilePlace.looksLikeFile(URL(fileURLWithPath: "/Volumes/gone/lab.leyline")))
+        #expect(!FilePlace.looksLikeFile(URL(fileURLWithPath: "/Volumes/gone/lab")))
     }
 }

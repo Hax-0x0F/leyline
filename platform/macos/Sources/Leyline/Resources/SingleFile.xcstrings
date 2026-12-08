@@ -385,6 +385,22 @@
         }
       }
     },
+    "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest w folderze backupów Leyline na tym komputerze, gdzie starsze backupy są usuwane, gdy powstają nowe. Zapisz go jako kopię w innym miejscu (Save a Copy) i otwórz kopię, aby ją zmienić."
+          }
+        }
+      }
+    },
     "Its volume or folder is read-only, so only a copy can be saved.": {
       "localizations": {
         "en": {
@@ -444,7 +460,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie mógł zachować backup pliku na tym komputerze, więc go nie podmienił."
+            "value": "Leyline nie mógł zachować backupu pliku na tym komputerze, więc go nie podmienił."
           }
         }
       }
@@ -513,6 +529,22 @@
         }
       }
     },
+    "Leyline keeps a backup of the file each time it saves it, on this computer only. Settings › Files sets how many are kept (now %lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps a backup of the file each time it saves it, on this computer only. Settings › Files sets how many are kept (now %lld)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline robi backup pliku przy każdym jego zapisie, tylko na tym komputerze. Ustawienia › Pliki określają, ile ich zostaje (teraz %lld)."
+          }
+        }
+      }
+    },
     "Leyline never replaces a file with a copy. Choose another name.": {
       "localizations": {
         "en": {
@@ -541,6 +573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline otworzył plik ponownie w wersji z dysku. Twój tekst jest nadal tutaj: sprawdź go i zapisz."
+          }
+        }
+      }
+    },
+    "No backups of “%@” yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No backups of “%@” yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma jeszcze backupów pliku „%@”"
           }
         }
       }
@@ -721,6 +769,22 @@
         }
       }
     },
+    "Recovered from a backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovered from a backup"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odzyskane z backupu"
+          }
+        }
+      }
+    },
     "Reload": {
       "localizations": {
         "en": {
@@ -829,6 +893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapis pliku .leyline na network share nie jest przetestowany. Inny komputer może nie widzieć, że plik jest właśnie zapisywany, więc możliwy jest konflikt i utrata zmiany."
+          }
+        }
+      }
+    },
+    "Show Backups in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Backups in Finder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż backupy w Finderze"
           }
         }
       }
@@ -956,7 +1036,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plik i folder kopii zapasowych Leyline leżą jeden w drugim. Narzędzie synchronizacji mogłoby skopiować kopie zapasowe albo Leyline mógłby usunąć zmianę zapisaną między nimi, więc nic nie zostało zapisane."
+            "value": "Plik i folder backupów Leyline leżą jeden w drugim. Narzędzie synchronizacji mogłoby skopiować backupy albo Leyline mógłby usunąć zmianę zapisaną między nimi, więc nic nie zostało zapisane."
           }
         }
       }
@@ -1025,6 +1105,22 @@
         }
       }
     },
+    "The file is copied to “%@”. Open the copy to change it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is copied to “%@”. Open the copy to change it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik skopiowano do „%@”. Otwórz kopię, aby ją zmienić."
+          }
+        }
+      }
+    },
     "The file is locked, so only a copy can be saved.": {
       "localizations": {
         "en": {
@@ -1085,6 +1181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik jest tylko do odczytu. Jeśli ma być zmieniany, zezwól na zapis w oknie informacji Findera (Pokaż informacje, ⌘I)."
+          }
+        }
+      }
+    },
+    "The file is saved as a new file, which you can open and change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is saved as a new file, which you can open and change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik zostanie zapisany jako nowy plik, który możesz otworzyć i zmienić."
           }
         }
       }
@@ -1309,6 +1421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wolumin lub folder, w którym jest plik, jest tylko do odczytu, więc Leyline nie może tam zastąpić pliku."
+          }
+        }
+      }
+    },
+    "Their names start with a dot, so the Finder hides them: press Command-Shift-Period in its window to show them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their names start with a dot, so the Finder hides them: press Command-Shift-Period in its window to show them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich nazwy zaczynają się od kropki, więc Finder je ukrywa: naciśnij Command-Shift-Kropka w jego oknie, aby je pokazać."
           }
         }
       }

@@ -69,6 +69,24 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   Telnet and VNC, in EN and PL. Nothing is cut with an ellipsis or clipped.
   Both texts carry their words as the accessibility value (`ssh.state`,
   `ssh.target`). Tests lay the bar out in a window at several widths.
+- **Key exchange** (issue #49): once an SSH login is accepted, a line under
+  the target names the key exchange that OpenSSH negotiated, such as
+  "Key exchange: mlkem768x25519-sha256" ("Wymiana kluczy: …"). It stays
+  until the next Connect. It is the name only: no judgement and no
+  notification. OpenSSH logs the name only at debug level 1 (`ssh -v`,
+  `LogLevel=DEBUG1`), as `debug1: kex: algorithm: <name>` from `choose_kex()`
+  in `kex.c`. The tab does not raise the whole log to that level, because
+  debug level 1 also logs the server's version text before the host key is
+  checked, and the outcome is read from that log. It adds
+  `LogVerbose=kex.c:choose_kex():*`, which writes that one line to the log
+  file and nothing to the terminal. The name comes from the client's own list
+  and is shown only if it is a plain algorithm name (`SSHKeyExchange`). SFTP
+  shows none: `sftp` has no log file, so the line would reach the terminal.
+  A version of OpenSSH that renames `choose_kex()` shows no line, and nothing
+  else changes. Evidence: `man ssh` and `man ssh_config` (`-v`, `-E`,
+  `LogLevel`, `LogVerbose`) of OpenSSH 10.5p1 on macOS 27.2, pages dated
+  11 July 2026, and a throwaway `sshd` on 127.0.0.1 with `KexAlgorithms` set
+  to `mlkem768x25519-sha256` and to `curve25519-sha256`, both on 2026-12-08.
 - **Session records:** start, end, resource, access entry, account, method,
   the key's fingerprint and the outcome; never the content or a secret. The
   core has no local log yet, so they are kept in memory for this run

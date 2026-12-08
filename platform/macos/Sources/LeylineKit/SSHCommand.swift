@@ -122,6 +122,13 @@ public enum SSHCommand {
             "-F", "/dev/null", // no user or system configuration
             "-E", input.logFile,
             "-o", "LogLevel=VERBOSE",
+            // One debug line more, only in the log file: the key exchange
+            // that was negotiated (`kex: algorithm: …`, read by
+            // `SSHKeyExchange`). Not `-v` or `LogLevel=DEBUG1`, which also log
+            // the server's own version text before the host key is checked;
+            // `SSHOutcome.read` searches this log. Never for sftp, which has
+            // no log file: the line would reach the terminal.
+            "-o", "LogVerbose=kex.c:choose_kex():*",
         ] + shared
         if let port = input.port { args += ["-p", String(port)] }
         args += ["-l", input.user, "-t", "--", input.host]

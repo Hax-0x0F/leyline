@@ -609,6 +609,22 @@
         }
       }
     },
+    "Key exchange: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key exchange: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wymiana kluczy: %@"
+          }
+        }
+      }
+    },
     "Leyline cannot open %@": {
       "localizations": {
         "en": {

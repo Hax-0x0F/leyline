@@ -1021,6 +1021,23 @@ extension NoteEditingTests {
         }
         #expect(Self.longStates[0].count > 80)
     }
+
+    /// Issue #49: the key exchange is a line of its own under the target,
+    /// and the bar grows to hold it at every width, in EN and PL.
+    @Test func theKeyExchangeLineFitsUnderTheTarget() {
+        let first = ConnectionBar.wrappable("ops@192.0.2.10:2222 · SSH (ssh)")
+        for line in ["Key exchange: mlkem768x25519-sha256", "Wymiana kluczy: sntrup761x25519-sha512"] {
+            for width in [420, 700, 1400] as [CGFloat] {
+                let (plain, w1) = makeBar(width: width, state: "Connected", buttons: ["Disconnect"], target: first)
+                let (withKex, w2) = makeBar(width: width, state: "Connected", buttons: ["Disconnect"], target: first + "\n" + line)
+                _ = (w1, w2)
+                let context = Comment(rawValue: "\(width) pt: \(line)")
+                #expect(withKex.frame.height >= plain.frame.height + Self.lineHeight(withKex.targetLabel.font!) - 1, context)
+                #expect(withKex.targetLabel.frame.maxY <= withKex.bounds.height, context)
+                #expect(Self.plain(withKex.targetLabel.accessibilityValue())?.hasSuffix(line) == true, context)
+            }
+        }
+    }
 }
 
 // MARK: - Links in notes (ADR 0018, decided on 2026-12-04)

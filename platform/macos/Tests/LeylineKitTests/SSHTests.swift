@@ -30,7 +30,7 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
                        "NumberOfPasswordPrompts=1", "PreferredAuthentications=password", "PubkeyAuthentication=no",
                        "IdentityAgent=none", "IdentityFile=none", "KbdInteractiveAuthentication=no",
                        "GSSAPIAuthentication=no", "ForwardAgent=no", "ControlPath=none", "ProxyCommand=none",
-                       "EscapeChar=none", "LogLevel=VERBOSE"] {
+                       "EscapeChar=none", "LogLevel=VERBOSE", "LogVerbose=kex.c:choose_kex():*"] {
             #expect(joined.contains(option), "missing \(option)")
         }
         #expect(!joined.contains("BatchMode=yes"))

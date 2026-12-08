@@ -57,6 +57,9 @@ final class SSHTabController: NSViewController {
 
     private(set) var state: SSHState = .idle { didSet { stateChanged() } }
     private(set) var lastChoice: SSHLoginChoice?
+    /// The key exchange that OpenSSH negotiated for the last SSH connection
+    /// (`SSHKeyExchange`), shown under the target. SFTP and Telnet have none.
+    private(set) var keyExchange: String?
     /// Called when the state changes, so the tab's symbol can follow.
     var onStateChange: (() -> Void)?
 
@@ -227,11 +230,21 @@ final class SSHTabController: NSViewController {
         actionButton.isHidden = !canConnect
         logInAsButton.isHidden = !canLogInAs
         // After the buttons: the bar's height depends on which of them show.
-        bar.set(state: text, target: LSf("%@ · %@", targetText, accessName))
+        bar.set(state: text, target: barTarget)
         terminal.acceptsInput = state.isRunning
         view.setAccessibilityLabel(text)
         onStateChange?()
         DebugBridge.log("ssh state \(debugState)")
+    }
+
+    /// The bar's second part: the target and access entry, then the key
+    /// exchange on a line of its own once it is known.
+    var barTarget: String {
+        let target = LSf("%@ · %@", targetText, accessName)
+        guard let keyExchange else { return target }
+        // `ConnectionBar.wrappable` looks at the end of the whole text, so
+        // the first line gets it here.
+        return ConnectionBar.wrappable(target) + "\n" + LSf("Key exchange: %@", keyExchange)
     }
 
     /// The text for an ended connection, its symbol and colour.
@@ -273,6 +286,8 @@ final class SSHTabController: NSViewController {
     /// confirmed for this connection (decided on 2026-12-02).
     func connect(logInAs: Bool = false) {
         guard canConnect else { return }
+        // The last connection's key exchange says nothing about the next.
+        keyExchange = nil
         if kind == .telnet {
             Alerts.task(owner: alertOwner) { [self] in
                 guard await confirmPlainText() else {
@@ -605,12 +620,15 @@ final class SSHTabController: NSViewController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, self.state == .connecting, let log = self.logFile else { return }
+                let text = self.sftpOutput == nil ? (try? String(contentsOf: log, encoding: .utf8)) ?? "" : ""
                 let outcome = if let output = self.sftpOutput {
                     output.outcome(exitCode: nil)
                 } else {
-                    SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: nil)
+                    SSHOutcome.read(log: text, exitCode: nil)
                 }
                 if outcome == .authenticated {
+                    // Set before the state, which redraws the bar.
+                    if self.kind == .ssh { self.keyExchange = SSHKeyExchange.read(log: text) }
                     // The outcome is known now; nothing more of sftp's
                     // output is kept.
                     self.sftpOutput?.loginAccepted()
@@ -737,7 +755,7 @@ final class SSHTabController: NSViewController {
         case let .ended(o): "ended:\(Self.resultName(o))"
         case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
         }
-        return "state=\(name) target=\(targetText.debugDescription) kind=\(kind)"
+        return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-")"
     }
 }
 

@@ -6,10 +6,12 @@
 #   1. an access entry that needs a route is refused, with no connection;
 #   2. first use: the host key's fingerprint to confirm first, then the
 #      core's picker (Log In As…), and a password typed in the terminal,
-#      exactly one attempt on the server;
+#      exactly one attempt on the server; the tab names the key exchange
+#      that OpenSSH and the server agree on by default (issue #49);
 #   3. Polish and wide text, and a resize that the server sees;
 #   4. disconnect and reconnect, which asks for the login again but not for
-#      the host key;
+#      the host key; the server offers only a classic key exchange for the
+#      reconnection, and the tab names it (issue #49);
 #   5. a wrong password: one failed attempt, then nothing more;
 #  5b. a paused server after the key was confirmed: "cannot be reached", not
 #      a changed key, and the tab connects again once it answers;
@@ -172,6 +174,21 @@ until /usr/bin/ssh-keyscan -T 3 -t ed25519 -p "$port2" 127.0.0.1 2>/dev/null | g
   i=$((i + 1)); [ $i -lt 30 ] || fail "sshd did not listen on the second port"; sleep 0.3
 done
 
+# The key exchange that the system's OpenSSH and the server agree on: the
+# first of the client's default list that the server also offers.
+client_kex="$(/usr/bin/ssh -F /dev/null -G 127.0.0.1 | sed -n 's/^kexalgorithms //p' | tr ',' '\n')"
+server_kex="$(dk exec "$name" /usr/sbin/sshd -T 2>/dev/null | sed -n 's/^kexalgorithms //p' | tr ',' '\n')"
+default_kex="$(printf '%s\n' "$client_kex" | while read -r k; do printf '%s\n' "$server_kex" | grep -qx "$k" && { echo "$k"; break; }; done)"
+[ -n "$default_kex" ] || fail "no key exchange that the client and the server share"
+# Restarts the server with its configuration and waits for both ports.
+server_reload() {
+  dk exec "$name" sh -c 'kill -HUP 1'
+  i=0
+  until /usr/bin/ssh-keyscan -T 3 -t ed25519 -p "$port" 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; do
+    i=$((i + 1)); [ $i -lt 30 ] || fail "sshd did not come back"; sleep 0.3
+  done
+}
+
 # Synthetic keys and passwords, made now.
 for k in alice bob; do /usr/bin/ssh-keygen -q -t ed25519 -N '' -C "synthetic-$k" -f "$tmp/$k"; done
 alice_fp="$(/usr/bin/ssh-keygen -lf "$tmp/alice.pub" | cut -d ' ' -f 2)"
@@ -323,6 +340,7 @@ wait_screen "password:"
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state connected
+"$ui" ssh-state | grep -q " kex=$default_kex " || fail "the tab does not name the key exchange $default_kex: $("$ui" ssh-state)"
 [ "$(wc -l <"$tmp/state/known_hosts" | tr -d ' ')" = 1 ] || fail "known_hosts should hold one key"
 "$ui" snapshot ssh-connected >/dev/null
 [ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "expected one accepted password"
@@ -351,6 +369,10 @@ echo "== 4. disconnect and reconnect"
 n=$(lines)
 "$ui" ssh-disconnect >/dev/null
 wait_state "ended:ended"
+# A classic key exchange only, for this reconnection.
+dk exec "$name" sh -c 'echo "KexAlgorithms curve25519-sha256" >>/etc/ssh/sshd_config'
+server_reload
+n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
 typed_in_terminal "$n" box
@@ -359,6 +381,10 @@ tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "a known hos
 "$ui" ssh-type "$pw" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state connected
+"$ui" ssh-state | grep -q " kex=curve25519-sha256 " || fail "the tab does not name the classic key exchange: $("$ui" ssh-state)"
+"$ui" snapshot ssh-classic-kex >/dev/null
+dk exec "$name" sh -c 'sed -i "/^KexAlgorithms /d" /etc/ssh/sshd_config'
+server_reload
 "$ui" ssh-type "exit" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state "ended:ended"

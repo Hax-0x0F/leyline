@@ -24,7 +24,10 @@ private func input(host: String = "192.0.2.10", port: UInt16? = 2222,
             }
             // Every `-o` value of ssh is also given to sftp.
             let values = { (args: [String]) in Set(zip(args, args.dropFirst()).filter { $0.0 == "-o" }.map(\.1)) }
-            #expect(values(ssh).subtracting(["LogLevel=VERBOSE"]).isSubset(of: values(sftp)))
+            #expect(values(ssh).subtracting(["LogLevel=VERBOSE", "LogVerbose=kex.c:choose_kex():*"]).isSubset(of: values(sftp)))
+            // sftp has no log file: a forced debug line would reach the
+            // person's terminal.
+            #expect(!joined.contains("LogVerbose"))
         }
     }
 

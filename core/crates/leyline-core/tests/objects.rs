@@ -737,3 +737,40 @@ fn only_spaces_and_resources_can_be_written() {
     ));
     assert!(!dir.path().join("spaces/.hidden").exists());
 }
+
+/// ADR 0023: only the values that change are written. The form cannot
+/// tell an empty list or mapping written by hand from a missing field, so a
+/// save that does not change it keeps it.
+#[test]
+fn an_unrelated_save_keeps_empty_lists_and_mappings() {
+    let dir = workspace_dir();
+    let resource = "schema: leyline/v0\nkind: resource\nid: dddddddd-0000-4000-8000-000000000010\n\
+                    name: r\ntype: device\naddress: 192.0.2.1\ntags: []\naccess: []\n";
+    put(dir.path(), RESOURCE_PATH, resource.as_bytes());
+    edit_resource(dir.path(), |form| {
+        form.address = Some("192.0.2.2".to_owned());
+    })
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), RESOURCE_PATH),
+        resource.replace("192.0.2.1", "192.0.2.2")
+    );
+
+    let space = "schema: leyline/v0\nkind: space\nid: dddddddd-0000-4000-8000-000000000002\n\
+                 name: Lab\ntags: []\ndefaults: {}\n";
+    put(dir.path(), "spaces/lab/space.yml", space.as_bytes());
+    let (_, workspace) = open(dir.path());
+    let (mut form, version) = space_form(&workspace, "spaces/lab/space.yml");
+    form.name = "Lab two".to_owned();
+    save(
+        dir.path(),
+        "spaces/lab/space.yml",
+        ObjectForm::Space(&form),
+        Base::Read(version),
+    )
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), "spaces/lab/space.yml"),
+        space.replace("name: Lab", "name: Lab two")
+    );
+}

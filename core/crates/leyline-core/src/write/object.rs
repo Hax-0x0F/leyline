@@ -423,18 +423,18 @@ impl Workspace {
         if target.kind != wanted {
             return Err(WriteError::NotAnObject(NotAnObject::WrongKind));
         }
-        let raw = match change.base {
-            Base::New => None,
-            Base::Read(base) => Some(self.editable(change.path, base)?),
+        let (raw, read) = match change.base {
+            Base::New => (None, None),
+            Base::Read(base) => {
+                let (raw, read) = self.editable(change.path, base)?;
+                (Some(raw), Some(read))
+            }
         };
         let id = match raw.and_then(|r| r.get("id")).and_then(Value::as_str) {
             Some(id) => Id(id.to_owned()),
             None => Id(new_uuid()?),
         };
-        let value = match change.form {
-            ObjectForm::Space(form) => space_value(raw, form, &id),
-            ObjectForm::Resource(form) => resource_value(raw, form, &id)?,
-        };
+        let value = object_value(raw, read, change.form, &id)?;
         if change.secrets == SecretCheck::Look {
             let found = suspected_fields(&value);
             if !found.is_empty() {
@@ -488,8 +488,8 @@ impl Workspace {
 
     /// The fields of the object at `path`, if a form may change it: the
     /// file was read as that version, passed the checks of a single file,
-    /// and is not generated.
-    fn editable(&self, path: &str, base: Version) -> Result<&Value, WriteError> {
+    /// and is not generated. Gives the fields as read and the object.
+    fn editable(&self, path: &str, base: Version) -> Result<(&Value, &Object), WriteError> {
         let document = self
             .documents()
             .iter()
@@ -509,10 +509,11 @@ impl Workspace {
         if file.raw.get("source").is_some() {
             return Err(WriteError::NotEditable(NotEditable::Generated));
         }
-        if file.object.is_none() {
-            return Err(WriteError::NotEditable(NotEditable::NotChecked));
-        }
-        Ok(&file.raw)
+        let object = file
+            .object
+            .as_ref()
+            .ok_or(WriteError::NotEditable(NotEditable::NotChecked))?;
+        Ok((&file.raw, object))
     }
 
     /// Checks the new text of a file as reading does, and the workspace
@@ -666,6 +667,77 @@ fn defaults_value(defaults: &Defaults) -> Option<Value> {
     set_value(&mut map, "telnet", route_defaults(defaults.telnet.as_ref()));
     set_value(&mut map, "vnc", route_defaults(defaults.vnc.as_ref()));
     (!map.is_empty()).then_some(Value::Object(map))
+}
+
+/// The fields that a space's form holds.
+const SPACE_KEYS: &[&str] = &["name", "description", "tags", "defaults"];
+/// The fields that a resource's form holds.
+const RESOURCE_KEYS: &[&str] = &[
+    "name", "type", "category", "platform", "version", "model", "serial", "status", "location",
+    "parent", "address", "tags", "access",
+];
+
+/// The object's new value. A field of an existing object that the form
+/// did not change keeps the value it was read with, so a save does not
+/// touch it: the form cannot tell `tags: []`, `access: []` or
+/// `defaults: {}` from a missing field.
+fn object_value(
+    raw: Option<&Value>,
+    read: Option<&Object>,
+    form: ObjectForm<'_>,
+    id: &Id,
+) -> Result<Value, WriteError> {
+    let (mut value, before) = match form {
+        ObjectForm::Space(form) => (
+            space_value(raw, form, id),
+            match read {
+                Some(Object::Space(space)) => Some(space_value(raw, &SpaceForm::of(space), id)),
+                _ => None,
+            },
+        ),
+        ObjectForm::Resource(form) => (
+            resource_value(raw, form, id)?,
+            match read {
+                Some(Object::Resource(resource)) => {
+                    Some(resource_value(raw, &ResourceForm::of(resource), id)?)
+                }
+                _ => None,
+            },
+        ),
+    };
+    let (Some(Value::Object(raw)), Some(Value::Object(before)), Value::Object(new)) =
+        (raw, &before, &mut value)
+    else {
+        return Ok(value);
+    };
+    let keys = match form {
+        ObjectForm::Space(_) => SPACE_KEYS,
+        ObjectForm::Resource(_) => RESOURCE_KEYS,
+    };
+    keep_unchanged(new, raw, before, keys);
+    Ok(value)
+}
+
+/// Puts back each of `keys` as it was read where the form's value is the
+/// one the form was made with.
+fn keep_unchanged(
+    new: &mut Map<String, Value>,
+    raw: &Map<String, Value>,
+    before: &Map<String, Value>,
+    keys: &[&str],
+) {
+    for key in keys {
+        if new.get(*key) == before.get(*key) {
+            match raw.get(*key) {
+                Some(value) => {
+                    new.insert((*key).to_owned(), value.clone());
+                }
+                None => {
+                    new.remove(*key);
+                }
+            }
+        }
+    }
 }
 
 fn space_value(raw: Option<&Value>, form: &SpaceForm, id: &Id) -> Value {

@@ -63,25 +63,12 @@ fn edit(root: &Path, change: impl FnOnce(&mut ResourceForm)) -> Result<SavedObje
     )
 }
 
-/// ADR 0023: "Only the text of the values that change is replaced." An
-/// empty list written by hand is not a value the person changed.
-#[test]
-fn an_unrelated_save_keeps_an_empty_tag_list() {
-    let text = format!("{HEAD}address: 192.0.2.1\ntags: []\n");
-    let dir = dir_with(&text);
-    edit(dir.path(), |f| f.address = Some("192.0.2.2".to_owned())).expect("saved");
-    assert_eq!(
-        read(dir.path(), PATH),
-        text.replace("192.0.2.1", "192.0.2.2")
-    );
-}
-
 /// ADR 0023: "A comment on a line of its own stays, also above a removed
 /// item." A comment inside a removed access entry is lost.
 #[test]
 fn a_comment_on_its_own_line_inside_a_removed_entry_stays() {
     let text = format!(
-        "{HEAD}access:\n  - id: ssh\n    protocol: ssh\n    # Port 22 is closed from the VPN; ask the owner.\n    port: 2222\n  - id: web\n    protocol: web\n    url: https://r.example.com/\n"
+        "{HEAD}access:\n  - id: ssh\n    protocol: ssh\n    # Port 22 is closed from the VPN.\n    port: 2222\n  - id: web\n    protocol: web\n    url: https://r.example.com/\n"
     );
     let dir = dir_with(&text);
     edit(dir.path(), |f| {

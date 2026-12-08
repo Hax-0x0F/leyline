@@ -48,6 +48,7 @@ the fields a person changes. `SpaceForm::of` and `ResourceForm::of` make one
 from an object that was read.
 
 - **Text fields:** `None` or an empty text leaves the field out. Tags and lists: an empty list leaves the field out. `defaults` that set nothing are left out.
+- **A field the form did not change** stays as it was read, even where the form cannot tell it from a missing field, such as `tags: []`, `access: []` or `defaults: {}`. Only a field whose value differs from the one read is written.
 - **Status:** `active` is the default, so it is written only when the file already has `status`, or the status is another one.
 - **Access entries** are in the form's order. An entry with an `id` keeps the rest of its fields, such as `identity`. An entry that is not in the form is removed. An entry without an `id` is new; one with an id that the file does not have is refused (`NoSuchAccess`).
 - **Fields the form does not hold** stay as they are: `facts`, `intended`, `macs`, `evidence`, `verified`, `links`, `source`, an entry's `identity`, and fields that schema v0 does not know (a workspace with those opens read-only anyway).

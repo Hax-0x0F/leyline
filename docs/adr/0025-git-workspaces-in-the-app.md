@@ -1,6 +1,6 @@
 # 0025: A git workspace is committed, pulled and pushed from the app with the system git
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Amends: [0003](0003-workspace-data.md)
 

@@ -155,3 +155,10 @@ commit message; `git-merge-side` writes a version's text. Identifiers:
 `git.notPulled`, `git.progress`, `git.cancel`, `git.notice`, `git.fetch`,
 `git.pull`, `git.commit`, `git.push`, `git.commit.*`, `git.push.*`,
 `git.merge.window`, `git.merge.*` and `settings.git.*`.
+
+`scripts/ui-git.sh` is the GUI loop test. It builds the repository in
+`.build/ui/git-test`, with host keys and a key made by `ssh-keygen` for the
+run, a stand-in `ssh` and a git wrapper that reports 2.54.0, and launches
+the app with logins in memory. Its header lists the fourteen steps. It
+prints `PASS: git workspaces`. A person checks the rest: the open panel of
+Choose Key… and Settings, keyboard use of the sheets, and VoiceOver.

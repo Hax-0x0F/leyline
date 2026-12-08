@@ -56,7 +56,7 @@ def main():
         f"{tool('rustc', '--version')}, {tool('swift', '--version')}."
     )
     print("Written by `run.sh --update`. The meaning of each result is in README.md.")
-    print("The live run at the end is filled in by hand: copy it back after a new run.")
+    print("The live run at the end was filled in by hand; run.sh live-all writes the Live checks.")
     print()
     print(f"FreeRDP build options that matter here: {kept}.")
     print()
@@ -89,11 +89,15 @@ def main():
             "Record the date, the server, the output, and the logon attempts that\n"
             "the server counted (Security log events 4624 and 4625).\n"
         )
-    if "## Live checks of the second slice" not in old:
+    # run.sh live-all writes the Live checks section; until then, a note.
+    placeholder = "## Live checks of the second slice\n\nNot run yet."
+    if placeholder in old:
+        old = old[: old.index(placeholder)].rstrip() + "\n"
+    if "## Live checks" not in old:
         old += (
-            "\n## Live checks of the second slice\n\n"
-            "Not run yet. The steps and what to check on the server are in\n"
-            'second-slice.md, "Live checks of the second slice". Record each check here.\n'
+            "\n## Live checks\n\n"
+            "Not run yet. `./run.sh live-all` writes this section: see\n"
+            '"The unattended live run" in third-slice.md.\n'
         )
     print(old, end="")
 

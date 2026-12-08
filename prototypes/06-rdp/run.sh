@@ -10,6 +10,9 @@
 #     [--check clipboard,redirection,arc,hardware-off] [--drive DIR]
 #     [--gfx auto|none|avc420|avc444|progressive|rfx] [--keyboard-layout 0x415]
 #                            the second slice's live checks (README.md)
+#   ./run.sh live-all --host H --user U --fingerprint F [--ssh TARGET]
+#     [--outage shutdown|pf] [--big] [--only session,clipboard,...]
+#                            every live check, unattended, outside herdr
 set -eu
 cd "$(dirname "$0")"
 
@@ -72,6 +75,13 @@ live)
   build
   echo "Live run: the app connects; the helper runs in its sandbox."
   exec "$app" --live --helper "$helper" --profile "$profile" "$@"
+  ;;
+live-all)
+  shift
+  build
+  # Every live check, unattended: README.md, "The unattended live run".
+  exec python3 -I live_all.py --app "$app" --helper "$helper" --profile "$profile" \
+    --results "$(pwd)/results.md" "$@"
   ;;
 "" | --update) ;;
 *)

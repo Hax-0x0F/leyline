@@ -98,6 +98,16 @@ final class Reconnector: @unchecked Sendable {
         return current >= 0 && shutdown(current, SHUT_RDWR) == 0
     }
 
+    /// Holds another password from now on (the live check of a refused
+    /// login on reconnection). The old one is zeroed.
+    func replacePassword(with new: [UInt8]) {
+        lock.lock(); defer { lock.unlock() }
+        if password != nil {
+            password!.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
+        }
+        password = new
+    }
+
     /// Forgets the password (zeroed) and the socket. Called when the session
     /// ends, in any way.
     func drop() {

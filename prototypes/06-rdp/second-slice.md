@@ -90,6 +90,10 @@ and the live checks that the coordinator runs. The last automated run is in
 
 ## Live checks of the second slice
 
+`./run.sh live-all` runs these checks without a person at the Mac or the
+server: see [third-slice.md](third-slice.md#the-unattended-live-run). The
+steps below are for a run by hand.
+
 Add `--check` to the session command. During the session, commands typed
 in the terminal drive the checks: `offer`, `paste text|html|dib|files`,
 `cancel`, `off`, `resize W H [SCALE]`, `keys-pl`, `person-vs-agent`,
@@ -127,10 +131,11 @@ Run the PowerShell commands in the session, as the test user.
    `a` with an ogonek (U+0105).
    `person-vs-agent` types an agent's text and then a space as the person:
    the agent's text stops at the space.
-5. **ARC** (`--check arc`). Block the server's port in the Mac's firewall,
-   or unplug the cable, for 30 s. The helper asks for a new socket, then
-   for the password. Press Return first: no reconnection, and no 4625. Then
-   repeat and type the password: the session comes back; count the 4624.
+5. **Reconnection** (on by default since the third slice). Type `drop`,
+   or block the server's port in the Mac's firewall for 30 s: the session
+   comes back on its own with the password the app holds; count the 4624.
+   Then type `wrong-password` and `drop`: one 4625, no second attempt, and
+   the window asks to connect again.
 6. **Crash.** During a file copy and during a video, `kill -ABRT` the
    helper's process: the window says that the session ended, and no `.part`
    file is left.

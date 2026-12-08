@@ -1,13 +1,30 @@
 // The opt-in live run against a real server. A person starts it from a
-// normal terminal (not herdr) with ./run.sh live; nothing else calls it.
+// normal terminal (not herdr) with ./run.sh live, or live_all.py drives it
+// with --machine; nothing else calls it.
 import AppKit
+import CryptoKit
 import Darwin
 import Foundation
 
 enum Live {
+    /// --machine: every helper event as `EVENT <json>`, and the app's own
+    /// results as `APP <json>`, one per line, for live_all.py.
+    nonisolated(unsafe) static var machine = false
+
     static func say(_ s: String) {
-        print(s)
+        if machine { app("say", ["text": s]) } else { print(s) }
         fflush(stdout)
+    }
+
+    /// One result of the app's, for live_all.py (machine mode only).
+    static func app(_ what: String, _ fields: [String: Any] = [:]) {
+        guard machine else { return }
+        var f = fields
+        f["what"] = what
+        if let d = try? JSONSerialization.data(withJSONObject: f, options: [.sortedKeys]) {
+            print("APP " + String(decoding: d, as: UTF8.self))
+            fflush(stdout)
+        }
     }
 
     static func fail(_ s: String) -> Never {
@@ -16,7 +33,8 @@ enum Live {
     }
 
     /// The password from the terminal without echo, or from standard input
-    /// when it is not a terminal. Never from arguments or the environment.
+    /// when it is not a terminal (its first line). Never from arguments or
+    /// the environment.
     static func readPassword(prompt: String) -> [UInt8] {
         var buf = [Int8](repeating: 0, count: 1025)
         defer { memset_s(&buf, buf.count, 0, buf.count) }
@@ -34,12 +52,28 @@ enum Live {
         return out
     }
 
+    /// One line from standard input, read byte by byte so that nothing is
+    /// buffered past it (the password line comes first).
+    static func readCommand() -> String? {
+        var out: [UInt8] = []
+        var c: UInt8 = 0
+        while true {
+            let n = read(0, &c, 1)
+            if n != 1 { return out.isEmpty ? nil : String(decoding: out, as: UTF8.self) }
+            if c == 0x0A { return String(decoding: out, as: UTF8.self) }
+            out.append(c)
+        }
+    }
+
     static func run() {
+        machine = CommandLine.arguments.contains("--machine")
         guard let helperPath = argValue("--helper"), let profile = argValue("--profile"),
               let host = argValue("--host"), let user = argValue("--user")
         else { fail("usage: --live --helper P --profile P --host H --user U [--port N] [--fingerprint F]") }
         let port = UInt16(argValue("--port") ?? "3389") ?? 3389
         let fingerprint = argValue("--fingerprint")
+        // Reconnection as decided on 2026-12-08, unless --no-reconnect.
+        let reconnect = fingerprint != nil && !CommandLine.arguments.contains("--no-reconnect")
 
         var password: [UInt8] = []
         if fingerprint != nil {
@@ -52,7 +86,6 @@ enum Live {
         var template = Array("\(NSTemporaryDirectory())leyline-p6-live.XXXXXX".utf8CString)
         guard let dirPtr = mkdtemp(&template) else { fail("mkdtemp") }
         let dir = String(cString: dirPtr)
-        defer { try? FileManager.default.removeItem(atPath: dir) }
 
         say("Connecting to \(host):\(port) from the app (the helper has no network).")
         let sock: Int32
@@ -60,12 +93,14 @@ enum Live {
         let pipe: SecretPipe
         do { pipe = try SecretPipe(password) } catch { fail("\(error)") }
         let length = password.count
+        // The app holds the password for this session only, to reconnect.
+        let rc = Reconnector(host: host, port: port, password: reconnect ? password : nil)
         password.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
 
         var args = ["--host", host, "--port", String(port), "--user", user, "--config-dir", dir,
                     "--sandbox", profile]
         args += fingerprint.map { ["--fingerprint", $0] } ?? ["--first-use"]
-        // The second slice's checks: see README.md, "The live run".
+        // The live checks: see second-slice.md and README.md.
         let checks = Set((argValue("--check") ?? "").split(separator: ",").map(String.init))
         var spawn = Helper.Spawn(executable: helperPath, arguments: args, configDir: dir,
                                  socketFd: sock, passwordFd: fingerprint == nil ? nil : pipe.readFd,
@@ -75,7 +110,8 @@ enum Live {
         spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG"]
         if let k = argValue("--keyboard-layout") { spawn.arguments += ["--keyboard-layout", k] }
         if checks.contains("clipboard") || checks.contains("redirection") { spawn.arguments.append("--clipboard") }
-        if checks.contains("arc") { spawn.arguments.append("--reconnect") }
+        if reconnect { spawn.arguments.append("--reconnect") }
+        if let d = argValue("--reconnect-delay-ms") { spawn.arguments += ["--reconnect-delay-ms", d] }
         if checks.contains("hardware-off") { spawn.arguments.append("--hardware-gdi") }
         if let d = argValue("--drive") {
             let real = URL(fileURLWithPath: d).resolvingSymlinksInPath().path
@@ -84,19 +120,26 @@ enum Live {
             free(t)
             spawn.arguments += ["--drive", real]
         }
-        let downloads = NSHomeDirectory() + "/Downloads/leyline-p6"
+        let downloads = argValue("--downloads") ?? NSHomeDirectory() + "/Downloads/leyline-p6"
         try? FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
-        let bridge = ClipBridge(board: SystemClipboard(), downloads: downloads, putOnPasteboard: true)
+        // The Mac's pasteboard needs a GUI login; without one (an account
+        // logged in over SSH only) the app's own clipboard in memory stands
+        // in, and live_all.py fills it with `local`.
+        let memory = argValue("--clipboard-store") == "memory"
+        let board: LocalClipboard = memory ? MemoryClipboard() : SystemClipboard()
+        let bridge = ClipBridge(board: board, downloads: downloads, putOnPasteboard: !memory)
         let session: Session
         do {
             session = try Session(spawn, title: "Prototype 6: \(host)", also: { ev in
+                if machine { print("EVENT " + ev.raw); fflush(stdout) }
                 bridge.handle(ev)
-                serve(ev, host: host, port: port)
+                rc.handle(ev)
             })
         } catch { fail("\(error)") }
         bridge.helper = session.helper
-        liveHelper = session.helper
-        if !checks.isEmpty { commands(session, bridge: bridge, checks: checks) }
+        rc.helper = session.helper
+        rc.adopt(socket: sock)
+        commands(session, bridge: bridge, board: board as? MemoryClipboard, rc: rc)
         close(sock)
         close(pipe.readFd)
 
@@ -106,73 +149,72 @@ enum Live {
         var firstFrameSaid = false
         while true {
             let evs = session.helper.snapshot()
-            for ev in evs[printed...] where ev.name != "frame" { describe(ev) }
+            if !machine { for ev in evs[printed...] where ev.name != "frame" { describe(ev) } }
             printed = evs.count
             if !firstFrameSaid, let t = session.onMain({ $0.firstFrameAt }) {
                 firstFrameSaid = true
-                say(String(format: "First frame shown %.0f ms after the helper started.", (t - session.spawnedAt) * 1000))
+                let ms = (t - session.spawnedAt) * 1000
+                say(String(format: "First frame shown %.0f ms after the helper started.", ms))
+                app("first_frame", ["ms": Int(ms)])
             }
             if now() - lastTick >= 5, firstFrameSaid {
                 let n = session.onMain { $0.shownFrames }
-                say(String(format: "Frames shown in the last 5 s: %d (%.1f per second).", n - lastCount, Double(n - lastCount) / (now() - lastTick)))
+                let fps = Double(n - lastCount) / (now() - lastTick)
+                if !machine { say(String(format: "Frames shown in the last 5 s: %d (%.1f per second).", n - lastCount, fps)) }
+                app("fps", ["frames": n - lastCount, "fps": (fps * 10).rounded() / 10])
                 lastCount = n
                 lastTick = now()
             }
             if let e = session.helper.exited {
-                for ev in session.helper.snapshot()[printed...] where ev.name != "frame" { describe(ev) }
+                if !machine { for ev in session.helper.snapshot()[printed...] where ev.name != "frame" { describe(ev) } }
                 say("The helper ended: \(e.text).")
-                if fingerprint != nil {
-                    let left = pipe.unread()
-                    say("Password bytes the helper did not read: \(left) of \(length).")
+                let unread = fingerprint != nil ? pipe.unread() : 0
+                if fingerprint != nil { say("Password bytes the helper did not read: \(unread) of \(length).") }
+                let ended = session.helper.last("ended")?.json ?? [:]
+                if ended["needs_person"] as? Bool == true {
+                    say("Reconnecting stopped: \(ended["message"] ?? ""). Connect again? Start the command again; the password was dropped.")
                 }
                 say("Count the logon attempts on the server for this user and time (Windows: Security log, events 4624 and 4625).")
+                rc.drop()
+                bridge.removePartials()
+                // The helper's folder goes as soon as the helper has ended.
+                try? FileManager.default.removeItem(atPath: dir)
+                app("ended", ["exit": e.code.map { Int($0) } as Any, "signal": e.signal.map { Int($0) } as Any,
+                              "outcome": ended["outcome"] ?? "", "needs_person": ended["needs_person"] ?? false,
+                              "password_unread": unread, "password_length": length,
+                              "folder_left": FileManager.default.fileExists(atPath: dir),
+                              "partials": partials(downloads).count,
+                              "window": session.onMain { $0.statusText }])
                 break
             }
             usleep(100_000)
         }
         pipe.closeAll()
-        if fingerprint == nil || session.onMain({ $0.firstFrameAt }) == nil {
+        if machine || fingerprint == nil || session.onMain({ $0.firstFrameAt }) == nil {
             exit(0)
         }
         say("Close the window to quit.")
     }
 
-    nonisolated(unsafe) static var liveHelper: Helper?
-
-    /// A new socket for ARC, and the password again only after the person
-    /// typed it.
-    static func serve(_ ev: HelperEvent, host: String, port: UInt16) {
-        guard let h = liveHelper else { return }
-        let tag = UInt32(ev.json["tag"] as? Int ?? 0)
-        if ev.name == "socket_needed" {
-            say("ARC: the helper asks for a new connection; the app opens it.")
-            if let fd = try? tcpConnect(host: host, port: port) { h.sendFd(tag, fd); close(fd) } else { h.sendFd(tag, nil) }
-        } else if ev.name == "password_needed" {
-            say("ARC: NLA needs the password again. Type it to allow the reconnection, or press Return to refuse.")
-            var pw = readPassword(prompt: "Password again: ")
-            if pw.isEmpty { h.sendFd(tag, nil); return }
-            if let p = try? SecretPipe(pw) { h.sendFd(tag, p.readFd); p.closeAll() }
-            pw.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
-        }
-    }
-
-    /// Commands typed in the terminal during a live check.
-    static func commands(_ s: Session, bridge: ClipBridge, checks: Set<String>) {
+    /// Commands on standard input during a session. A person types them;
+    /// live_all.py sends them in machine mode.
+    static func commands(_ s: Session, bridge: ClipBridge, board: MemoryClipboard?, rc: Reconnector) {
         say("""
-        Commands: offer (send the Mac's clipboard), paste text|html|dib|files, cancel, \
-        off (redirection switch), resize W H [SCALE], keys-pl, person-vs-agent, stats, quit.
-        Downloads go to ~/Downloads/leyline-p6.
+        Commands: offer (send the local clipboard), paste text|html|dib|files, cancel, \
+        off (redirection switch), resize W H [SCALE], keys-pl, person-vs-agent, stats, \
+        drop (cut the link), crash, end (end the session), quit.
         """)
         Thread.detachNewThread {
-            while let line = readLine() {
+            while let line = readCommand() {
                 let p = line.split(separator: " ").map(String.init)
                 guard let verb = p.first else { continue }
+                let rest = p.dropFirst().joined(separator: " ")
                 switch verb {
                 case "offer": bridge.offer()
                 case "paste": s.helper.send("clip paste \(p.dropFirst().first ?? "text")")
                 case "cancel": s.helper.send("clip cancel")
                 case "off": s.helper.send("redirect off")
-                case "resize": s.helper.send("resize " + p.dropFirst().joined(separator: " "))
+                case "resize": s.helper.send("resize " + rest)
                 case "keys-pl":
                     // Shift+A, AltGr+A (U+0105 on the Polish programmers layout)
                     for (c, d) in [("0x2A", "down"), ("0x1E", "down"), ("0x1E", "up"), ("0x2A", "up"),
@@ -187,11 +229,78 @@ enum Live {
                     s.helper.send("stats")
                     let u = usageOf(s.helper.pid)
                     say(String(format: "Helper CPU time %.1f s, memory %.1f MB.", u.cpu, Double(u.mem) / 1_048_576))
+                    app("stats", ["cpu_s": u.cpu, "mem_mb": Double(u.mem) / 1_048_576,
+                                  "frames": s.onMain { $0.shownFrames }])
                     for l in s.helper.logs() where l.contains("H.264 decoder") { say("FreeRDP: \(l)") }
+                case "drop":
+                    // An outage as the client sees it, without root: the
+                    // socket is shut down under the helper.
+                    app("dropped", ["ok": rc.cutLink()])
+                case "crash": s.helper.send("crash")
+                case "end":
+                    let t0 = now()
+                    let (e, killed) = s.end()
+                    app("end", ["exit": e?.code.map { Int($0) } as Any, "killed": killed,
+                                "ms": Int((now() - t0) * 1000)])
+                case "wrong-password":
+                    // For the refused-login check: the next reconnection
+                    // uses a password that the server refuses (one 4625).
+                    rc.replacePassword(with: Array("wrong-\(UInt32.random(in: 0...UInt32.max))".utf8))
+                    app("wrong_password_held")
+                case "helper": s.helper.send(rest)
+                case "local":
+                    guard let board else { say("local needs --clipboard-store memory"); continue }
+                    localCommand(board, p.dropFirst().first ?? "", p.dropFirst(2).joined(separator: " "))
+                case "got":
+                    got(bridge, rest)
                 case "quit": s.helper.send("quit")
                 default: say("unknown command")
                 }
             }
+        }
+    }
+
+    /// Fills the app's clipboard in memory: `local text HEX`, `local html
+    /// HEX` (UTF-8, hex-encoded), `local dib FILE.bmp`, `local files DIR`,
+    /// `local clear`.
+    static func localCommand(_ board: MemoryClipboard, _ kind: String, _ value: String) {
+        let bytes: (String) -> Data = { hex in
+            var d = Data()
+            var it = hex.makeIterator()
+            while let a = it.next(), let b = it.next(), let v = UInt8(String([a, b]), radix: 16) { d.append(v) }
+            return d
+        }
+        switch kind {
+        case "text": board.items["text"] = RdpFormats.unicodeText(String(decoding: bytes(value), as: UTF8.self))
+        case "html": board.items["html"] = RdpFormats.cfHtml(String(decoding: bytes(value), as: UTF8.self))
+        case "dib":
+            if let d = FileManager.default.contents(atPath: value), d.count > 14 { board.items["dib"] = d.subdata(in: 14..<d.count) }
+        case "files": board.filesRoot = value
+        case "clear": board.items = [:]; board.filesRoot = nil
+        default: say("local text|html|dib|files|clear")
+        }
+        app("local", ["kind": kind, "kinds": board.kinds])
+    }
+
+    /// What arrived from the server, for comparison: text and HTML decoded,
+    /// a picture by size and SHA-256, files by their hashes.
+    static func got(_ bridge: ClipBridge, _ kind: String) {
+        switch kind {
+        case "files":
+            let r = bridge.result ?? [:]
+            app("got", ["kind": "files", "result": r["result"] ?? "", "files": r["files"] ?? 0,
+                        "hashes": treeHashes(bridge.downloads), "partials": partials(bridge.downloads).count])
+        default:
+            guard let d = bridge.got(kind) else { app("got", ["kind": kind, "none": true]); return }
+            var f: [String: Any] = ["kind": kind, "bytes": d.count,
+                                    "sha256": SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()]
+            if kind == "text" { f["value"] = RdpFormats.fromUnicodeText(d) }
+            if kind == "html" { f["value"] = RdpFormats.fragment(d) }
+            if kind == "dib", d.count >= 12 {
+                f["width"] = Int(Int32(littleEndian: d.subdata(in: 4..<8).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }))
+                f["height"] = Int(Int32(littleEndian: d.subdata(in: 8..<12).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }))
+            }
+            app("got", f)
         }
     }
 
@@ -214,6 +323,9 @@ enum Live {
         case "clip_file_needed", "socket_needed", "password_needed": break
         case "connected": say("Connected (\(v("t_ms")) ms).")
         case "surfaces": say("Picture: \(v("width")) x \(v("height")).")
+        case "connection_lost": say("Connection lost (\(v("freerdp_error_name"))). Reconnecting.")
+        case "reconnect_attempt": say("Reconnecting: attempt \(v("n")) of \(v("of")).")
+        case "reconnect_result": say("Attempt \(v("n")): \(v("ok") == "1" || v("ok") == "true" ? "back" : v("freerdp_error_name")).")
         case "ended":
             say("Ended: \(v("outcome")) - \(j["message"].map { "\($0)" } ?? "") FreeRDP: \(v("freerdp_error_name")); second connection refused: \(v("second_connection_refused")).")
         default: say("Helper: \(ev.raw)")

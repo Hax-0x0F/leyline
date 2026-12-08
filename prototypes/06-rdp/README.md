@@ -1,6 +1,6 @@
 # Prototype 6 on macOS: an RDP helper over FreeRDP 3
 
-The first two macOS slices of [prototype 6](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation):
+The first three macOS slices of [prototype 6](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation):
 a Rust helper with Leyline's own binding to FreeRDP 3, a small Swift app
 (`RdpProbe`) that shows the helper's picture, and a synthetic RDP server for
 the tests. It follows the [decision of 2026-12-02](../../docs/rdp-clients.md#decision-2026-12-02).
@@ -13,6 +13,7 @@ It is **a throwaway test kit**: not the macOS shell and not core code.
 ./run.sh live --host <host> --user <user>                        # first use
 ./run.sh live --host <host> --user <user> --fingerprint <sha256> # one session
 ./run.sh live ... --fingerprint <sha256> --check clipboard # second-slice.md
+./run.sh live-all ... --fingerprint <sha256> --ssh <target> # every live check
 ```
 
 Needs macOS 26 or later, Xcode's Swift, Rust 1.100, `python3` and FreeRDP
@@ -45,9 +46,7 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
 
 - The helper has no network. Seatbelt can only name `localhost` or `*` as a remote host, so it cannot limit a process to one server. The app connects instead, and the helper's profile denies all network access. FreeRDP gets the socket through its `TCPConnect` transport callback.
 - The helper makes one connection and one login attempt. Its `TCPConnect` hands over the socket once and refuses every later call. `AuthenticateEx` and `RetryDialog` always refuse. FreeRDP's auto-reconnect is off. In test L6, FreeRDP's own `freerdp_connect` asked for a second connection after a transport error, and this refusal stopped it.
-- Reconnection (`--reconnect`) follows the [rule of 2026-12-08](../../docs/prototypes/6-to-11.md#6-rdp-and-helper-isolation). After a lost link, and only when the server sent no reason of its own, the helper makes up to 5 attempts with `freerdp_reconnect`, 1, 2, 4, 8 and 8 s apart. Each attempt gets one new socket from the app over fd 5. NLA then asks `AuthenticateEx`, which asks the app for the password only if the server's certificate matched in this attempt. The app holds the password for this session only, checks the same match itself (`Reconnect.swift`), and drops it when the session ends. A refused login, a changed identity or an app without a password stops the attempts at once; so does the fifth failure. The window then asks the person to connect again.
-- The app sets TCP keepalive on its sockets as FreeRDP does on its own (5 s idle, every 2 s, 3 probes), so an idle session notices a silent outage within about 11 s.
-- Ending a session from the app: `quit` on fd 0. The helper calls `freerdp_disconnect`, which tells the server, and exits with 0. The app then removes the helper's folder. The Windows session stays disconnected on the server, as after the Windows client's Disconnect: RDP has no client request to sign out.
+- Reconnection (`--reconnect`) follows the rule of 2026-12-08: up to 5 attempts, each with a new socket from the app, and the password that the app holds only after the identity matched again. See [third-slice.md](third-slice.md#reconnection).
 - The server's identity: with `ExternalCertificateManagement`, FreeRDP passes every certificate to `VerifyX509Certificate`, also one that a CA would accept. The helper accepts only the expected SHA-256 of the certificate or of its public key (SubjectPublicKeyInfo), for this session. First use prints both and ends.
 - The password comes through fd 3 and is read only after the identity matched, so first use and a wrong server never read it. It never goes through arguments or the environment. Zeroing is best effort: see the comment in `helper/src/secret.rs`.
 - Only NLA is on. TLS-only and RDP security are off, so there is no fallback in which the password would follow the connection.
@@ -125,10 +124,12 @@ errors (FreeRDP's server only refuses), so the mapping to the helper's
 outcomes is a unit test. A real Windows server, codecs other than
 uncompressed bits, and the network between two machines.
 
-## The second slice
+## The second and third slices
 
 The redirection switch, the findings of the second slice and its live
-checks are in [second-slice.md](second-slice.md).
+checks are in [second-slice.md](second-slice.md). Reconnection, ending a
+session, the removed drive, `FREERDP_PREFIX` and the unattended live run
+are in [third-slice.md](third-slice.md).
 
 ## The live run
 
@@ -164,7 +165,7 @@ must be one. Copy the output into the live run section of
 - The app opens every clipboard file and passes descriptors; the helper's sandbox has no rule for clipboard files.
 - The shared folder is reachable only through a Seatbelt extension that the switch releases.
 - The redirection switch is one way and lives in the helper's code; FreeRDP's channels stay open.
-- A reconnection gets its socket from the app; the password is passed again only if the app allows it. (Replaced in the third slice by the rule of 2026-12-08, above.)
+- A reconnection gets its socket from the app; the password is passed again only if the app allows it. The third slice replaced this with the rule of 2026-12-08.
 - Input that the app marks as an agent's is queued at 15 ms per key and dropped at the person's first input; `agent resume` follows only after the person hands control back.
 
 ## Licences
@@ -192,4 +193,5 @@ why it needs trustd, are open.
 | `server/synth-server.c` | the synthetic NLA server |
 | `helper/` | the Rust helper: `ffi.rs` (binding), `session.rs` (FreeRDP, input, ARC), `channels.rs` (channels, drive, switch), `clip.rs`, `fdpass.rs`, `b64.rs`, `identity.rs`, `secret.rs`, `surface.rs` (IOSurface and Mach), `sandbox.rs`, `errors.rs`, `helper.sb` |
 | `app/` | RdpProbe: `Helper.swift` (spawn, events, surfaces, descriptors), `Reconnect.swift` (sockets and the password for reconnection), `Clipboard.swift`, `SessionWindow.swift`, `Tests.swift`, `Tests2.swift`, `Tests3.swift`, `Live.swift` |
+| `live_all.py` | the unattended live run; standard library only |
 | `results.md` | the last run, written by `run.sh --update` |

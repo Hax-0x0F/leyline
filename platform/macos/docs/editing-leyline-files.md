@@ -102,3 +102,15 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 example workspace when it runs. It covers opening, an age file, a read-only
 file, a synced folder, saving notes and resources, conflicts with Reapply,
 Reload and a copy, an older version put back, and deleting a note.
+
+`scripts/ui-leyline.sh` is the GUI loop test. It packs the example
+workspace into `.build/ui/leyline-test/file/lab.leyline` and launches the
+Debug app with `--file-store`, `--drafts` and `--file-copy-to <path>`,
+which stands in for the save panel. It checks the file with `unzip` while
+it saves a note, reapplies after a change made elsewhere, saves a copy,
+refuses an older version put back, deletes a note and saves a resource.
+It also opens an age file, a read-only file and a file in a synced
+folder, and saves only a copy on an exFAT disk image made with `hdiutil`.
+It prints `PASS: editing .leyline files`. A person checks the rest: a drop
+on the window and the Dock icon, a double-click in the Finder, Open Recent,
+the save panel and a network share.

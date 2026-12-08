@@ -138,7 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             alert.alertStyle = .warning
             alert.messageText = Lf("“%@” could not be opened", failure.url.lastPathComponent)
             alert.informativeText = failure.message
-            if let window = main.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            // Through Alerts, so the Debug bridge reads and answers it.
+            _ = await Alerts.run(alert, in: main.window)
             return nil
         }
     }

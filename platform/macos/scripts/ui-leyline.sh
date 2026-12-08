@@ -183,6 +183,8 @@ wait_log "$n" 'alert shown title="A copy was saved"'
 entry "$copy" "$note" | grep -q "In the copy." || fail "the copy does not hold the change"
 
 echo "== 5. an older version put back"
+# Open again: after Save a Copy the app still has the version before it.
+launch --open "$file"
 cp "$file" "$test_dir/older.leyline"
 edit_note "# Backups
 

@@ -1377,6 +1377,22 @@
         }
       }
     },
+    "older on disk: a saved change is missing there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "older on disk: a saved change is missing there"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "starsze na dysku: brakuje tam zapisanej zmiany"
+          }
+        }
+      }
+    },
     "“%@” can only be saved as a copy": {
       "localizations": {
         "en": {

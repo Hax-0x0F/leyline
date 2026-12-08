@@ -122,11 +122,13 @@ extension FileText {
         }
     }
 
-    /// Which side changed a place, or why it needs a choice.
-    static func outcome(_ outcome: DifferenceOutcome) -> String {
+    /// Which side changed a place, or why it needs a choice. When an older
+    /// version was put back, what differs on disk is a saved change that
+    /// the older version lacks.
+    static func outcome(_ outcome: DifferenceOutcome, restoredOlder: Bool = false) -> String {
         switch outcome {
         case .mine: LF("changed by you")
-        case .theirs: LF("changed on disk")
+        case .theirs: restoredOlder ? LF("older on disk: a saved change is missing there") : LF("changed on disk")
         case .both: LF("changed the same way in both")
         case .changedOnBoth: LF("changed differently in both, so it needs your choice")
         case .deletedAndChanged: LF("deleted in one and changed in the other, so it needs your choice")
@@ -136,14 +138,14 @@ extension FileText {
 
     /// The comparison of the version you opened, yours and the one on
     /// disk, at most `limit` places.
-    static func comparison(_ comparison: FileComparison?, names: (String) -> String?, limit: Int = 12) -> String {
+    static func comparison(_ comparison: FileComparison?, names: (String) -> String?, restoredOlder: Bool = false, limit: Int = 12) -> String {
         guard let comparison else { return LF("The file on disk could not be read, so Leyline could not compare the two versions.") }
         guard !comparison.differences.isEmpty else { return LF("No object or note differs. The change is in the bytes of the file only.") }
         var lines = [comparison.withBase
             ? LF("What differs:")
             : LF("Leyline does not know the version you opened, so every difference needs your choice:")]
         for difference in comparison.differences.prefix(limit) {
-            lines.append(place(difference.place, names: names) + ": " + outcome(difference.outcome))
+            lines.append(place(difference.place, names: names) + ": " + outcome(difference.outcome, restoredOlder: restoredOlder))
         }
         if comparison.differences.count > limit {
             lines.append(LFf("and %lld more", Int64(comparison.differences.count - limit)))
@@ -254,7 +256,7 @@ enum FileSaveFlow {
                        window: window)
             return .written
         }
-        let comparison = FileText.comparison(conflict.comparison, names: names(in: workspace))
+        let comparison = FileText.comparison(conflict.comparison, names: names(in: workspace), restoredOlder: conflict.restoredOlder)
         let alert = NSAlert()
         if conflict.restoredOlder || conflict.kind == .removed {
             if conflict.restoredOlder {

@@ -307,6 +307,10 @@ extension NoteEditingTests {
         #expect(await tab.save() == .notSaved)
         #expect(asked.first?.messageText == LFf("An older version of “%@” is on disk", "lab.leyline"))
         #expect(asked.first?.buttons.map(\.title) == [LF("Save a Copy…"), LF("Keep Editing")])
+        // What differs on disk is then a saved change that the older
+        // version lacks, never "changed on disk".
+        #expect(FileText.outcome(.theirs, restoredOlder: true) == LF("older on disk: a saved change is missing there"))
+        #expect(FileText.outcome(.theirs) == LF("changed on disk"))
         #expect(try Data(contentsOf: url) == original)
         #expect(tab.editing)
     }

@@ -212,8 +212,13 @@ enum FileText {
 /// which did not finish left with a version that is nowhere else.
 @MainActor
 enum FileNotices {
+    /// The open workspaces that were told about already: opening a file
+    /// that is open (Open Recent, a drop) only shows it.
+    private static var told: Set<UUID> = []
+
     static func afterOpen(_ workspace: LoadedWorkspace, window: NSWindow?) async {
-        guard workspace.isFile else { return }
+        guard workspace.isFile, !told.contains(workspace.id) else { return }
+        told.insert(workspace.id)
         let name = workspace.url.lastPathComponent
         if case let .readOnly(reasons) = workspace.writing.refusal {
             DebugBridge.log("file read-only reasons=\(reasons)")

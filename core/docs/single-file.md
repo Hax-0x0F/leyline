@@ -41,7 +41,7 @@ A change is checked first and saved second, so that one checked change can
 be saved in place or as a copy:
 
 - `SingleFile::note_change` checks a note as `Workspace::save_note` does in a folder ([Writing notes](writing-notes.md#writing-notes)). It checks the place in the layout, a new note's name, the size, secrets, the version the text was based on and UTF-8 on disk. The byte order mark and CR LF breaks are kept.
-- `SingleFile::note_removal` checks that the note is still the version that was read. The removed note stays in the backups of the store until they are pruned. There is no Trash for a file inside an archive, so the shell asks before it removes a note.
+- `SingleFile::note_removal` checks that the note is still the version that was read. The note is removed for good: it stays only in the backups of the store until they are pruned. There is no Trash for a file inside an archive, so the shell asks before it removes a note.
 - `SingleFile::object_change` checks a space or resource as `Workspace::save_object` does ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)): the form, a generated resource, secrets in every text field, the minimal edit of the YAML text, and the result read again with the whole workspace.
 - Each gives a `FileChange`: the path, the new bytes (none for a removal), the version the change was based on, the file's new version, and for an object its id and access entries' ids. `FileChange::edits` gives what `SingleFile::save` and `save_copy` take.
 - `SingleFile::can_write` says whether the file can be changed at all: not when it opens read-only, for the reasons that `Report::read_only_reasons` gives.
@@ -109,7 +109,9 @@ Each `.leyline` file has a folder named by the SHA-256 of the path it was
 opened at, with `base.leyline` (the version last opened or saved) and backups
 named by time and version. `keep` sets how many backups stay; the shell shows
 it as a setting. A moved or copied file has another path, so it starts
-without a base or backups.
+without a base or backups. Opening replaces the base with the opened
+version, because the base is the version this person started from; an
+earlier saved version is then only in the backups.
 
 ### After a crash
 
@@ -144,8 +146,9 @@ Sources, read on 2026-12-08: Syncthing's FAQ and configuration
 (<https://docs.syncthing.net/users/faq.html>, `markerName`, docs for v2.1.0),
 Dropbox's help on macOS and File Provider
 (<https://help.dropbox.com/installs/macos-support-for-expected-changes>,
-updated 2025-03-14), and `statfs(2)` on macOS. The iCloud Drive path is
-not confirmed by an Apple page.
+updated 2025-03-14), and `statfs(2)` on macOS. Apple does not document the
+iCloud Drive path ([finding](../../docs/findings/single-file.md#icloud-drives-folder-is-found-by-an-undocumented-path)).
+The kind is only a hint for the shell and blocks nothing.
 
 ### Synced folders and network shares
 

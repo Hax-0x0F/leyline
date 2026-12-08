@@ -56,3 +56,15 @@ object or note.
 
 - Evidence: `markdown_is_compared_by_section` and `a_change_that_no_field_or_section_shows_is_never_hidden` in `core/crates/leyline-core/tests/single_file.rs` failed before the fix.
 - Confidence: confirmed (2026-12-08)
+
+## iCloud Drive's folder is found by an undocumented path
+
+`SingleFile::volume` reports a file under `~/Library/Mobile Documents` as
+synced, because iCloud Drive keeps its files there
+(`~/Library/Mobile Documents/com~apple~CloudDocs`). No Apple page that states
+this path was found, so it may change. Dropbox's `~/Library/CloudStorage`
+and Syncthing's `.stfolder` marker are in their vendors' documentation. The
+result is only a hint for the shell and blocks nothing.
+
+- Evidence: the folder `~/Library/Mobile Documents/com~apple~CloudDocs` exists on macOS 27.2.1 with iCloud Drive on (2026-12-08). The vendor check of the same day found an Apple page for none of it; the Dropbox and Syncthing pages are cited in `core/docs/single-file.md#volumes`.
+- Confidence: unknown (2026-12-08); low, because Apple may move the folder without notice.

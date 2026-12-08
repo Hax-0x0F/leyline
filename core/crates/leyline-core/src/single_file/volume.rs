@@ -130,6 +130,10 @@ fn file_system(dir: &OwnedFd) -> (String, Option<bool>) {
 /// Syncthing with another marker, are not found.
 fn synced(dir: &OwnedFd, path: &Path) -> bool {
     let text = path.to_string_lossy();
+    // `CloudStorage` is in Dropbox's help; `Mobile Documents` is iCloud
+    // Drive's folder as observed, which Apple does not document. Either is
+    // only a hint for the shell and blocks nothing.
+    // docs/findings/single-file.md#icloud-drives-folder-is-found-by-an-undocumented-path
     if text.contains("/Library/CloudStorage/") || text.contains("/Library/Mobile Documents/") {
         return true;
     }

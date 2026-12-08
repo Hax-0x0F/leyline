@@ -757,6 +757,32 @@ fn the_store_removes_its_own_temporary_files_that_a_crash_left() {
 }
 
 #[test]
+fn a_neighbours_temporary_files_are_not_this_files_leftovers() {
+    assert!(super::is_temp_of(
+        ".work.leyline.42-0badf00d-3.leyline-tmp",
+        ".work.leyline."
+    ));
+    assert!(!super::is_temp_of(
+        ".work.leyline.old.leyline.42-0badf00d-3.leyline-tmp",
+        ".work.leyline."
+    ));
+    assert!(!super::is_temp_of(
+        ".work.leyline.notes.leyline-tmp",
+        ".work.leyline."
+    ));
+    let s = setup();
+    let folder = s.path.parent().expect("parent");
+    let neighbour = folder.join(".work.leyline.old.leyline.42-0badf00d-3.leyline-tmp");
+    fs::write(&neighbour, fs::read(&s.path).expect("read")).expect("write");
+    let file = s.open();
+    assert_eq!(
+        file.clean_leftovers(&s.store, &s.limits).expect("clean"),
+        []
+    );
+    assert!(neighbour.exists());
+}
+
+#[test]
 fn cleaning_up_never_touches_a_save_that_is_running() {
     let s = setup();
     let mut file = s.open();

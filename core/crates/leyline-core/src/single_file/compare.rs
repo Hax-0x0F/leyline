@@ -293,6 +293,15 @@ fn units<'a, F>(
             return;
         }
         Some(outcome) if mine.is_none() || theirs.is_none() || base.is_none() && mine == theirs => {
+            // Added on both sides with the same parts but other bytes, such
+            // as a YAML comment: taking either side would drop the other's
+            // bytes, so it needs a choice.
+            let [_, raw_mine, raw_theirs] = raw;
+            let outcome = if base.is_none() && mine.is_some() && raw_mine != raw_theirs {
+                ChangedBy::Conflict(ChoiceNeeded::Both)
+            } else {
+                outcome
+            };
             out.push(Difference {
                 place: whole,
                 outcome,

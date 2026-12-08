@@ -828,7 +828,7 @@ impl SingleFile {
             let Ok(name) = entry.file_name().to_str() else {
                 continue;
             };
-            if !(name.starts_with(&prefix) && name.ends_with(TEMP_SUFFIX)) {
+            if !is_temp_of(name, &prefix) {
                 continue;
             }
             let Some((fd, version)) = self.unused(name, limits) else {
@@ -871,6 +871,31 @@ impl SingleFile {
         };
         Some((fd, version))
     }
+}
+
+/// Whether `name` is a temporary file that [`Temp::create`] names for the
+/// file whose prefix is `.<file name>.`: then `<pid>-<hex>-<n>` and the
+/// suffix. A neighbour such as `<file name>.old.leyline` has temporary files
+/// with the same start, which are not this file's.
+fn is_temp_of(name: &str, prefix: &str) -> bool {
+    let Some(middle) = name
+        .strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix(TEMP_SUFFIX))
+    else {
+        return false;
+    };
+    let parts: Vec<&str> = middle.split('-').collect();
+    let digits = |s: &str, hex: bool| {
+        !s.is_empty()
+            && s.chars().all(|c| {
+                if hex {
+                    c.is_ascii_hexdigit()
+                } else {
+                    c.is_ascii_digit()
+                }
+            })
+    };
+    matches!(parts.as_slice(), [pid, nanos, n] if digits(pid, false) && digits(nanos, true) && digits(n, false))
 }
 
 enum Locked {

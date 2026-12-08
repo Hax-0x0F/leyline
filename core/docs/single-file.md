@@ -94,7 +94,9 @@ a `Conflict`: the same field or section changed differently (`Both`), a
 deletion against a change (`DeletedAndChanged`), or no base (`NoBase`).
 Without a base, whole objects and notes are compared, and every difference
 needs a choice. A change that no field or section shows, such as a YAML
-comment, is reported for the whole object or note. Nothing is combined: the
+comment, is reported for the whole object or note. An object or note added
+on both sides with the same fields or sections but other bytes is a
+`Conflict` (`Both`), as taking either side would drop the other's bytes. Nothing is combined: the
 person reviews the result before it is saved.
 
 ### The store
@@ -122,7 +124,9 @@ earlier saved version is then only in the backups.
 
 ### After a crash
 
-`clean_leftovers` looks at the temporary files of this file. It removes only
+`clean_leftovers` looks at the temporary files of this file, named exactly
+as a save names them; those of a neighbour such as `<name>.old.leyline` are
+not its own. It removes only
 those whose bytes are the file on disk, a backup or the base, each read under
 a lock just before it is removed. It lists the others, which hold a version
 that is nowhere else, for a person. A temporary file that a running save holds

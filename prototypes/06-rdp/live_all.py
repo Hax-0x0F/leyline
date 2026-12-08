@@ -2194,7 +2194,13 @@ class Run(GatewayChecks):
                     f"{'; '.join(parts) or 'no in-session load'}; helper "
                     f"CPU {st.get('cpu_s', 0):.1f} s, memory {st.get('mem_mb', 0):.1f} "
                     f"MB; after resize: {surf.get('width')} x {surf.get('height')}; "
-                    f"server logons in this session: {logons}{'; ' + str(decoder) if decoder else ''}",
+                    f"server logons in this session: {logons}{'; ' + str(decoder) if decoder else ''}"
+                    + (
+                        "; FreeRDP's VideoToolbox decoder ignores this option, so the decoder is Apple's choice "
+                        "(docs/findings/rdp.md#the-hardware-option-does-not-reach-videotoolbox)"
+                        if extra
+                        else ""
+                    ),
                 )
             finally:
                 p.finish()
@@ -2415,10 +2421,18 @@ class Run(GatewayChecks):
 
 
 def table_text(detail):
-    """A detail for results.md: the repo's prose is English, and its
-    checks refuse Polish letters there, so every character outside ASCII
-    is written as its escape (the test text stays readable as \\u0105)."""
-    return detail.encode("ascii", "backslashreplace").decode("ascii").replace("|", "\\|")
+    """A detail for results.md, as one Markdown table cell: every
+    character outside ASCII is written as its escape (the repo's checks
+    refuse Polish letters; the test text stays readable as \\u0105), line
+    breaks become spaces, and the characters that Markdown reads in a cell
+    are escaped: | ends the cell, [ and ] make FreeRDP's log tags such as
+    [DEBUG][com.freerdp.codec] reference links, ` starts code, and < and >
+    make the HTML test fragment inline HTML."""
+    text = detail.encode("ascii", "backslashreplace").decode("ascii")
+    text = " ".join(text.split())
+    for ch in "|[]`<>":
+        text = text.replace(ch, "\\" + ch)
+    return text
 
 
 def write_results(path, res, cfg, started):

@@ -60,6 +60,13 @@ class HtmlCheck(unittest.TestCase):
     def test_a_result_row_holds_ascii_only(self):
         self.assertEqual(live_all.table_text("typed: 'A\u0105' | x"), "typed: 'A\\u0105' \\| x")
 
+    def test_a_result_row_is_one_markdown_cell(self):
+        detail = "['FreeRDP: [DEBUG][com.freerdp.codec] - decoder: `hardware`'] a\n\"<b>\" |"
+        self.assertEqual(
+            live_all.table_text(detail),
+            "\\['FreeRDP: \\[DEBUG\\]\\[com.freerdp.codec\\] - decoder: \\`hardware\\`'\\] a \"\\<b\\>\" \\|",
+        )
+
     def test_nothing_on_the_clipboard(self):
         self.assertEqual(live_all.cf_html(None), ("", True, 0))
 

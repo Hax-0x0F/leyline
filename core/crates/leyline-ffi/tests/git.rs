@@ -279,6 +279,9 @@ fn settings_commit_and_push_through_the_ffi() {
     assert!(sheet.pushed_before);
     assert_eq!(sheet.commit_count, 0);
 
+    // A cancel with nothing running does not reach the next operation.
+    repo.cancel();
+    repo.set_timeout_seconds(60);
     // A pull with nothing new, and the workspace read again.
     let pulled = repo.pull(Arc::clone(&logins)).expect("pull");
     assert_eq!(pulled.outcome, PullOutcome::NothingNew);

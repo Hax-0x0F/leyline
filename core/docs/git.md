@@ -38,6 +38,29 @@ Only `src/git_ops/runner.rs` starts git. Every call gets:
 - **A check of its arguments** before git starts (`refused_argument`): only the subcommands the core uses, and never an argument of ADR 0025, section 7. Refused: a force push in any form (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, a `+` refspec), `--delete`, `-d` and a refspec with an empty source, `--mirror`, `--prune`, `--hard`, `--amend`, a merge strategy (`-s`, `--strategy`, `-X`, `--strategy-option`), `--autostash` and `--rebase`. Also refused: the subcommands `reset`, `checkout`, `restore`, `clean`, `stash`, `rebase`, `cherry-pick`, `revert`, `branch`, `tag`, `pull`, `clone` and others. Paths after `--` are data and are not looked at. A refused call returns `Forbidden` and never reaches git; in a debug build it also panics, because only a bug in the core can build one.
 - **Its log:** `GitWorkspace::calls` gives the arguments of every call, which the two-person test checks.
 - **Bounded output:** at most 64 MiB from standard output, after which the call is stopped, and the first 64 KiB of error output, which the core reads to the end so git never waits.
+- **Its own process group,** so stopping a call reaches git and every program it started, such as `ssh` ([Cancelling and time limits](#cancelling-and-time-limits)).
+
+### Cancelling and time limits
+
+`fetch`, `pull` and `push` take a `GitCancel`, a flag that the shell sets
+from any thread. Every git call also has a time limit,
+`DEFAULT_GIT_TIMEOUT` (ten minutes) unless `GitWorkspace::set_timeout`
+sets another. When the flag is set or the limit passes, the core sends
+`SIGTERM` to the call's process group, and `SIGKILL` two seconds later if it
+is still running. Git removes its lock files on `SIGTERM`. The operation
+fails with `Cancelled` or `TimedOut`. A flag set before a call starts
+refuses the call before git runs.
+
+What an interruption leaves:
+
+- **Fetch:** the branch, index and working tree are as they were; a fetch never moves them. Remote-tracking refs are either as they were or updated, since git updates each ref in one step.
+- **Pull:** the fetch is the only part that is ended. A cancel after it stops the pull before the merge starts. The merge (a fast-forward or a merge commit) is local, and neither a cancel nor the time limit ends it. So a pull leaves the repository either not merged at all, done, or as a merge in progress with its conflicts, which the merge sheet handles.
+- **Push:** the remote updates its branch in one step, so it either got the commit or did not; the next fetch shows which. Locally only the remote-tracking ref can change.
+
+`tests/git_interrupt.rs` cancels a fetch and a pull while a stand-in `ssh`
+hangs, and lets a fetch run over a short limit. Each time the refs, index
+and status are unchanged, no merge started, no lock file is left, the `ssh`
+process is gone, and the next pull works.
 
 ### Which git
 
@@ -154,7 +177,7 @@ time for a workspace.
 
 - `git_program_version(path)` for the settings: the version line, `lacks_security_fix` for the warning, `too_old`.
 - `OpenWorkspace::open_git(GitPaths)` returns a `GitRepo`, or the reason it cannot (`GitFailure`, with the config key and file, `NotAtTop`, `NoUpstream` and so on).
-- `GitRepo`: `status`, `commit(paths, message, logins)`, `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`. A commit, pull, finish or abort returns the workspace read again.
+- `GitRepo`: `status`, `commit(paths, message, logins)`, `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`, `cancel()` (stops the fetch, pull or push that runs now, from any thread) and `set_timeout_seconds`. A commit, pull, finish or abort returns the workspace read again.
 - **Host keys:** a call that meets an unknown or changed host key fails with `GitFailure::HostKey` and a `HostKeyPrompt` (host, port, key type, fingerprint, earlier fingerprints, token). After the person confirms, `confirm_host_key(token)` keeps it, and the shell runs the call again. Each token works once.
 - **Local state** goes through `Logins`, which holds the workspace's local state: `git_settings`, `set_git_author`, `bind_git_key(url, key_file)` (the path must end in `.pub`, and the file must be a public key), `unbind_git_key`, `set_git_audience`. Each change is saved in the keychain at once. A successful push records itself there.
 
@@ -196,7 +219,6 @@ descriptions and pushes, and drops every key binding.
 ### What remains
 
 - **A bug in git** can still be reached by repository content. Only a fixed git protects against known ones, and Leyline warns about an old one without refusing it.
-- **A slow remote:** `ssh` stops after its time limits, but nothing else limits how long a fetch or push takes, and a call cannot be cancelled yet.
 - **A conflict in a binary file, or one over the size limit,** has no text to show; the person resolves it with another tool, or by `Resolution::Delete`.
 - **Prototypes:** the two-person test uses a stand-in `ssh`, so a real `sshd`, an agent and `~/.ssh/config` are not tested here.
 

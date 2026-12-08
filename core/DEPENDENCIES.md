@@ -19,7 +19,7 @@ are both compatible with GPL-3.0-or-later.
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | values for schema validation, JSON output |
 | `saphyr-parser` | 0.4.1 | MIT OR Apache-2.0 | YAML events with positions; the core builds values itself so it can refuse aliases, tags and duplicate keys |
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | `pattern` in schema v0 |
-| `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | reading a folder with `openat` and `O_NOFOLLOW` |
+| `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | reading a folder with `openat` and `O_NOFOLLOW`; with the `process` feature, ending a git call's process group ([core: Git](docs/git.md#cancelling-and-time-limits)) |
 | `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | file names that differ only in Unicode form, and search |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | inflating deflate entries of `.leyline` files, without default features; see [ZIP](#zip) |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | the CRC-32 of each entry of a `.leyline` file |

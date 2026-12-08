@@ -464,6 +464,13 @@ pub enum GitFailure {
         /// The argument.
         argument: String,
     },
+    /// The person cancelled; git and its `ssh` were ended.
+    Cancelled,
+    /// A git call took longer than its limit and was ended.
+    TimedOut {
+        /// The limit, in seconds.
+        seconds: u64,
+    },
     /// Git failed.
     Failed {
         /// Git's words.
@@ -537,6 +544,8 @@ impl From<GitError> for GitFailure {
             GitError::Forbidden { argument } => GitFailure::Forbidden { argument },
             // `NotUtf8Path`, `Failed` and variants added later.
             GitError::NotUtf8Path => GitFailure::NotUtf8Path,
+            GitError::Cancelled => GitFailure::Cancelled,
+            GitError::TimedOut { seconds } => GitFailure::TimedOut { seconds },
             other => GitFailure::Failed {
                 message: other.to_string(),
             },
@@ -598,6 +607,9 @@ pub struct GitRepo {
     /// Host keys waiting for the person, by token.
     questions: Mutex<BTreeMap<u64, core::HostKeyQuestion>>,
     next_token: Mutex<u64>,
+    /// The flag of the fetch, pull or push that runs now, for
+    /// [`GitRepo::cancel`].
+    running: Mutex<Option<core::GitCancel>>,
 }
 
 // UniFFI passes owned values across the boundary, so arguments are owned.
@@ -620,6 +632,7 @@ impl OpenWorkspace {
             workspace: Arc::clone(&self),
             questions: Mutex::new(BTreeMap::new()),
             next_token: Mutex::new(1),
+            running: Mutex::new(None),
         }))
     }
 }
@@ -662,6 +675,17 @@ impl GitRepo {
             .ok_or(GitFailure::NotFromFolder)?;
         let workspace = core::Workspace::read(folder.as_ref(), &self.workspace.limits);
         Ok(self.workspace.reread(folder, workspace))
+    }
+
+    /// A new flag for a fetch, pull or push that starts now, kept so that
+    /// [`GitRepo::cancel`] reaches it.
+    fn start(&self) -> core::GitCancel {
+        let cancel = core::GitCancel::new();
+        *self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel.clone());
+        cancel
     }
 
     fn limits(&self) -> &Limits {
@@ -736,7 +760,7 @@ impl GitRepo {
     /// See [`GitFailure`]; `HostKey` asks the person first.
     pub fn fetch(&self, logins: Arc<Logins>) -> Result<(), GitFailure> {
         self.inner
-            .fetch(&logins.git_local())
+            .fetch(&logins.git_local(), &self.start())
             .map_err(|e| self.failure(e))
     }
 
@@ -783,7 +807,7 @@ impl GitRepo {
             new_remote_confirmed: approval.new_remote_confirmed,
         };
         self.inner
-            .push(&approval, &logins.git_local())
+            .push(&approval, &logins.git_local(), &self.start())
             .map_err(|e| self.failure(e))?;
         logins.change_git(
             |git| {
@@ -804,7 +828,7 @@ impl GitRepo {
     pub fn pull(&self, logins: Arc<Logins>) -> Result<PullDone, GitFailure> {
         let result = self
             .inner
-            .pull(&logins.git_local())
+            .pull(&logins.git_local(), &self.start())
             .map_err(|e| self.failure(e))?;
         let outcome = match result {
             core::PullResult::FastForward { head } => PullOutcome::FastForward { head },
@@ -894,6 +918,27 @@ impl GitRepo {
     pub fn abort_merge(&self) -> Result<Arc<OpenWorkspace>, GitFailure> {
         self.inner.abort_merge().map_err(|e| self.failure(e))?;
         self.reread()
+    }
+
+    /// Stops the fetch, pull or push that runs now, from any thread: git
+    /// and its `ssh` are ended, and the operation fails with `Cancelled`.
+    /// A pull whose fetch is done stops before its merge; a merge that
+    /// started is never ended, so the repository is never left halfway.
+    pub fn cancel(&self) {
+        if let Some(cancel) = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            cancel.cancel();
+        }
+    }
+
+    /// Sets the time limit of each git call; the default is ten minutes.
+    pub fn set_timeout_seconds(&self, seconds: u32) {
+        self.inner
+            .set_timeout(std::time::Duration::from_secs(u64::from(seconds.max(1))));
     }
 
     /// Keeps the host key the person confirmed. Each token is used once.

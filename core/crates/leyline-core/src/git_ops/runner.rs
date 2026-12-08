@@ -7,9 +7,14 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Signal, kill_process_group};
 
 use super::GitError;
 
@@ -131,7 +136,13 @@ pub(crate) struct Runner {
     work_tree: PathBuf,
     git_dir: PathBuf,
     log: Mutex<Vec<Vec<String>>>,
+    /// The time limit of each call, in milliseconds.
+    timeout: AtomicU64,
 }
+
+/// The time limit of one git call, unless the shell sets another: long
+/// enough for a large fetch on a slow line.
+pub const DEFAULT_GIT_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// One call: the subcommand, its arguments, and what it needs.
 pub(crate) struct Call<'a> {
@@ -144,6 +155,20 @@ pub(crate) struct Call<'a> {
     pub(crate) config: Vec<String>,
     pub(crate) stdin: Option<Vec<u8>>,
     pub(crate) limit: usize,
+    /// Whether the call may be stopped: by default after the runner's time
+    /// limit.
+    pub(crate) stop: CallStop,
+}
+
+/// How one call may be stopped.
+#[derive(Clone, Debug)]
+pub(crate) enum CallStop {
+    /// After the runner's time limit.
+    Timeout,
+    /// After the time limit, or when the person cancels.
+    Cancel(GitCancel),
+    /// Never.
+    Never,
 }
 
 impl<'a> Call<'a> {
@@ -159,6 +184,7 @@ impl<'a> Call<'a> {
             config: Vec::new(),
             stdin: None,
             limit: MAX_OUTPUT,
+            stop: CallStop::Timeout,
         }
     }
 }
@@ -261,7 +287,21 @@ impl Runner {
             work_tree: work_tree.to_owned(),
             git_dir: work_tree.join(".git"),
             log: Mutex::new(Vec::new()),
+            timeout: AtomicU64::new(
+                u64::try_from(DEFAULT_GIT_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
+            ),
         }
+    }
+
+    pub(crate) fn set_timeout(&self, timeout: Duration) {
+        self.timeout.store(
+            u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+            Ordering::SeqCst,
+        );
+    }
+
+    pub(crate) fn timeout(&self) -> Duration {
+        Duration::from_millis(self.timeout.load(Ordering::SeqCst))
     }
 
     /// The arguments of every call so far, in order, as text.
@@ -301,7 +341,12 @@ impl Runner {
             );
         }
         let ssh = call.ssh.unwrap_or_else(|| "false".to_owned());
-        spawn(&self.git, &full, Some(&ssh), call.stdin, call.limit)
+        let stop = match call.stop {
+            CallStop::Timeout => Stop::After(self.timeout()),
+            CallStop::Cancel(cancel) => Stop::Cancel(self.timeout(), cancel),
+            CallStop::Never => Stop::Never,
+        };
+        spawn(&self.git, &full, Some(&ssh), call.stdin, call.limit, &stop)
     }
 }
 
@@ -313,17 +358,37 @@ pub(crate) fn version(git: &Path) -> Result<Output, GitError> {
         Some("false"),
         None,
         64 * 1024,
+        &Stop::After(Duration::from_secs(30)),
     )
 }
 
-/// Starts `program` with `args` in the fixed environment, and reads its
-/// output up to `limit` bytes.
+/// How a call may be stopped before it ends by itself.
+#[derive(Clone, Debug)]
+pub(crate) enum Stop {
+    /// Never: a step that must finish once it started, such as the local
+    /// merge, so the repository is never left halfway.
+    Never,
+    /// After the time limit.
+    After(Duration),
+    /// After the time limit, or when the person cancels.
+    Cancel(Duration, GitCancel),
+}
+
+/// How long git may take to stop after `SIGTERM` before it gets `SIGKILL`.
+/// Git removes its lock files on `SIGTERM`.
+const GRACE: Duration = Duration::from_secs(2);
+
+/// Starts `program` with `args` in the fixed environment, in a process group
+/// of its own, and reads its output up to `limit` bytes. When `stop` says
+/// so, the whole group (git and the `ssh` it started) gets `SIGTERM`, and
+/// `SIGKILL` after [`GRACE`].
 pub(crate) fn spawn(
     program: &Path,
     args: &[OsString],
     ssh: Option<&str>,
     stdin: Option<Vec<u8>>,
     limit: usize,
+    stop: &Stop,
 ) -> Result<Output, GitError> {
     let mut command = Command::new(program);
     command
@@ -331,6 +396,7 @@ pub(crate) fn spawn(
         .env_clear()
         .envs(fixed_environment())
         .current_dir("/")
+        .process_group(0)
         .stdin(if stdin.is_some() {
             Stdio::piped()
         } else {
@@ -348,9 +414,15 @@ pub(crate) fn spawn(
             command.env("SSH_AUTH_SOCK", socket);
         }
     }
+    if let Stop::Cancel(_, cancel) = stop
+        && cancel.is_cancelled()
+    {
+        return Err(GitError::Cancelled);
+    }
     let mut child = command.spawn().map_err(|e| GitError::Program {
         message: e.to_string(),
     })?;
+    let group = Pid::from_child(&child);
     let writer = match (child.stdin.take(), stdin) {
         (Some(mut pipe), Some(bytes)) => Some(std::thread::spawn(move || {
             let _ = pipe.write_all(&bytes);
@@ -374,28 +446,36 @@ pub(crate) fn spawn(
             kept
         })
     });
-    let mut stdout = Vec::new();
-    let mut too_much = false;
-    if let Some(pipe) = child.stdout.take() {
-        let mut limited = pipe.take(limit as u64 + 1);
-        let _ = limited.read_to_end(&mut stdout);
-        if stdout.len() > limit {
-            too_much = true;
-            let _ = child.kill();
-        }
+    let overflow = Arc::new(AtomicBool::new(false));
+    let output = child.stdout.take().map(|pipe| {
+        let overflow = Arc::clone(&overflow);
+        std::thread::spawn(move || {
+            let mut stdout = Vec::new();
+            let _ = pipe.take(limit as u64 + 1).read_to_end(&mut stdout);
+            if stdout.len() > limit {
+                overflow.store(true, Ordering::SeqCst);
+            }
+            stdout
+        })
+    });
+    let (status, stopped) = wait(&mut child, group, stop, &overflow)?;
+    if stopped.is_some() {
+        // Whatever git started and left behind, such as `ssh`.
+        let _ = kill_process_group(group, Signal::KILL);
     }
-    let status = child.wait().map_err(|e| GitError::Program {
-        message: e.to_string(),
-    })?;
     if let Some(writer) = writer {
         let _ = writer.join();
     }
+    let stdout = output.and_then(|o| o.join().ok()).unwrap_or_default();
     let stderr = errors
         .and_then(|e| e.join().ok())
         .map_or_else(String::new, |bytes| {
             String::from_utf8_lossy(&bytes).into_owned()
         });
-    if too_much {
+    if let Some(reason) = stopped {
+        return Err(reason);
+    }
+    if overflow.load(Ordering::SeqCst) {
         return Err(GitError::Failed {
             message: "git gave more output than Leyline reads".to_owned(),
         });
@@ -405,4 +485,80 @@ pub(crate) fn spawn(
         stdout,
         stderr,
     })
+}
+
+/// Waits for git to end, and ends its process group when `stop` says so
+/// or its output is too large. Gives the exit status and why it was ended.
+fn wait(
+    child: &mut std::process::Child,
+    group: Pid,
+    stop: &Stop,
+    overflow: &AtomicBool,
+) -> Result<(std::process::ExitStatus, Option<GitError>), GitError> {
+    let started = Instant::now();
+    let mut stopped: Option<(GitError, Instant)> = None;
+    let mut wait = Duration::from_millis(2);
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| GitError::Program {
+            message: e.to_string(),
+        })? {
+            return Ok((status, stopped.map(|(reason, _)| reason)));
+        }
+        match &stopped {
+            None => {
+                if let Some(reason) = stop_reason(stop, started, overflow) {
+                    let _ = kill_process_group(group, Signal::TERM);
+                    stopped = Some((reason, Instant::now()));
+                }
+            }
+            Some((_, at)) if at.elapsed() > GRACE => {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+            Some(_) => {}
+        }
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_millis(25));
+    }
+}
+
+fn stop_reason(stop: &Stop, started: Instant, overflow: &AtomicBool) -> Option<GitError> {
+    if overflow.load(Ordering::SeqCst) {
+        return Some(GitError::Failed {
+            message: "git gave more output than Leyline reads".to_owned(),
+        });
+    }
+    match stop {
+        Stop::Cancel(_, cancel) if cancel.is_cancelled() => Some(GitError::Cancelled),
+        Stop::After(limit) | Stop::Cancel(limit, _) if started.elapsed() > *limit => {
+            Some(GitError::TimedOut {
+                seconds: limit.as_secs(),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// A way for the person to stop a fetch, pull or push that is running. A
+/// clone shares the same flag; it never clears.
+#[derive(Clone, Debug, Default)]
+pub struct GitCancel(Arc<AtomicBool>);
+
+impl GitCancel {
+    /// A new flag, not set.
+    #[must_use]
+    pub fn new() -> GitCancel {
+        GitCancel::default()
+    }
+
+    /// Stops the operation: the git call that runs now is ended, and no
+    /// other call that can be cancelled starts.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether [`GitCancel::cancel`] was called.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
 }

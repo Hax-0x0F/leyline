@@ -31,7 +31,7 @@ leyline-sealed = { path = "../leyline-sealed", optional = true }
 leyline-vault-protocol = { path = "../leyline-vault-protocol", optional = true }
 miniz_oxide = { version = "0.9.1", default-features = false }
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
-rustix = { version = "1.1.6", features = ["fs"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
 saphyr-parser = "0.4.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -51,6 +51,10 @@ tempfile = "3.27.0"
 # The login tests read and deliver values, which only feature `vault` can.
 [[test]]
 name = "git_two_people"
+required-features = ["git"]
+
+[[test]]
+name = "git_interrupt"
 required-features = ["git"]
 
 [[test]]

@@ -29,12 +29,13 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{AtFlags, FileType};
 
 pub use parse::GIT_MINIMUM;
+pub use runner::{DEFAULT_GIT_TIMEOUT, GitCancel};
 
 use crate::local::{GitAuthor, GitLocal};
 use crate::source::{FolderSource, GitRepository, Source};
 use crate::workspace::Workspace;
 use parse::RemoteUrl;
-use runner::{Call, Runner};
+use runner::{Call, CallStop, Runner};
 
 /// The most commits listed as not pulled or not pushed.
 pub const MAX_GIT_COMMITS: usize = 200;
@@ -465,6 +466,13 @@ pub enum GitError {
         /// The argument.
         argument: String,
     },
+    /// The person cancelled the operation; git and its `ssh` were ended.
+    Cancelled,
+    /// A git call took longer than its time limit and was ended.
+    TimedOut {
+        /// The limit, in seconds.
+        seconds: u64,
+    },
     /// Git failed.
     Failed {
         /// Git's own words.
@@ -553,6 +561,10 @@ impl fmt::Display for GitError {
             GitError::Forbidden { argument } => {
                 write!(f, "Leyline never runs git with {argument}")
             }
+            GitError::Cancelled => f.write_str("the operation was cancelled"),
+            GitError::TimedOut { seconds } => {
+                write!(f, "git took longer than {seconds} seconds and was stopped")
+            }
             GitError::Failed { message } => write!(f, "git failed: {message}"),
         }
     }
@@ -637,6 +649,13 @@ impl GitWorkspace {
     #[must_use]
     pub fn version(&self) -> &GitVersion {
         &self.version
+    }
+
+    /// Sets the time limit of each git call from now on; the default is
+    /// [`DEFAULT_GIT_TIMEOUT`]. A call over it is ended
+    /// ([`GitError::TimedOut`]), except the local merge of a pull.
+    pub fn set_timeout(&self, timeout: std::time::Duration) {
+        self.runner.set_timeout(timeout);
     }
 
     /// The arguments of every git call so far, in order, each starting
@@ -901,29 +920,40 @@ impl GitWorkspace {
         mut call: Call<'_>,
         parsed: &RemoteUrl,
         command: String,
+        cancel: &GitCancel,
     ) -> Result<runner::Output, GitError> {
         call.ssh = Some(command);
+        call.stop = CallStop::Cancel(cancel.clone());
         let output = self.runner.run(call)?;
         if !output.ok() && ssh::host_key_refused(&output.stderr) {
-            let question = ssh::probe(&self.settings, parsed)?;
+            let stop = runner::Stop::Cancel(self.runner.timeout(), cancel.clone());
+            let question = ssh::probe(&self.settings, parsed, &stop)?;
             return Err(GitError::HostKey(Box::new(question)));
         }
         Ok(output)
     }
 
     /// Fetches the upstream remote's branches, with the key bound to it.
-    /// Changes no file in the working tree.
+    /// Changes no file in the working tree and never moves the branch.
+    /// `cancel` ends it; a cancelled or timed-out fetch leaves the branch and
+    /// working tree as they were, and remote-tracking refs either as they
+    /// were or updated.
     ///
     /// # Errors
     ///
     /// See [`GitError`]; [`GitError::HostKey`] asks the person about the
-    /// host key.
-    pub fn fetch(&self, local: &GitLocal) -> Result<(), GitError> {
+    /// host key; [`GitError::Cancelled`], [`GitError::TimedOut`].
+    pub fn fetch(&self, local: &GitLocal, cancel: &GitCancel) -> Result<(), GitError> {
         let repo = self.repo()?;
-        self.fetch_repo(&repo, local)
+        self.fetch_repo(&repo, local, cancel)
     }
 
-    fn fetch_repo(&self, repo: &Repo, local: &GitLocal) -> Result<(), GitError> {
+    fn fetch_repo(
+        &self,
+        repo: &Repo,
+        local: &GitLocal,
+        cancel: &GitCancel,
+    ) -> Result<(), GitError> {
         let (parsed, command) = self.ssh_for(&repo.url, local)?;
         let call = Call::new(
             "fetch",
@@ -935,7 +965,7 @@ impl GitWorkspace {
                 repo.remote.as_str(),
             ],
         );
-        let output = self.network(call, &parsed, command)?;
+        let output = self.network(call, &parsed, command, cancel)?;
         if output.ok() {
             Ok(())
         } else {
@@ -1021,14 +1051,23 @@ impl GitWorkspace {
 
     /// Pushes exactly the commit that the sheet showed to the branch it
     /// named, never forced. The caller records the push in local state
-    /// ([`GitLocal::record_push`]) when it succeeds.
+    /// ([`GitLocal::record_push`]) when it succeeds. `cancel` ends it; then
+    /// the remote either got the commit or did not (a remote updates its
+    /// branch in one step), which the next fetch shows. Nothing local
+    /// changes but the remote-tracking ref.
     ///
     /// # Errors
     ///
     /// [`GitError::SheetOutOfDate`] if anything on the sheet changed;
     /// [`GitError::PushRejected`] if the remote refused, for example
-    /// because it has commits that are not here.
-    pub fn push(&self, approval: &PushApproval, local: &GitLocal) -> Result<(), GitError> {
+    /// because it has commits that are not here; [`GitError::Cancelled`],
+    /// [`GitError::TimedOut`].
+    pub fn push(
+        &self,
+        approval: &PushApproval,
+        local: &GitLocal,
+        cancel: &GitCancel,
+    ) -> Result<(), GitError> {
         let repo = self.repo()?;
         if repo.merging {
             return Err(GitError::Merging);
@@ -1059,7 +1098,7 @@ impl GitWorkspace {
                 refspec.as_str(),
             ],
         );
-        let output = self.network(call, &parsed, command)?;
+        let output = self.network(call, &parsed, command, cancel)?;
         if output.ok() {
             return Ok(());
         }

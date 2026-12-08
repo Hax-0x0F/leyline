@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 
 use super::parse;
-use super::runner::Call;
+use super::runner::{Call, CallStop, GitCancel};
 use super::{
     ConflictFile, ConflictSide, GitError, GitWorkspace, MergeProblem, PullResult, Repo, Resolution,
     author, author_switches, check_path,
@@ -30,11 +30,16 @@ impl GitWorkspace {
     /// uncommitted changes; Leyline never stashes. Unsaved text and drafts
     /// are outside the working tree and stay as they are.
     ///
+    /// `cancel` and the time limit end the fetch. Once it is done, a
+    /// cancel stops the pull before the merge starts; the local merge
+    /// itself is never ended, so a pull is either not merged at all, or
+    /// done, or a merge in progress with its conflicts.
+    ///
     /// # Errors
     ///
     /// See [`GitError`]; [`GitError::Uncommitted`] lists the files to
-    /// commit first.
-    pub fn pull(&self, local: &GitLocal) -> Result<PullResult, GitError> {
+    /// commit first; [`GitError::Cancelled`], [`GitError::TimedOut`].
+    pub fn pull(&self, local: &GitLocal, cancel: &GitCancel) -> Result<PullResult, GitError> {
         let repo = self.repo()?;
         if repo.merging {
             return Err(GitError::Merging);
@@ -50,7 +55,10 @@ impl GitWorkspace {
         if !blocked.is_empty() {
             return Err(GitError::Uncommitted { paths: blocked });
         }
-        self.fetch_repo(&repo, local)?;
+        self.fetch_repo(&repo, local, cancel)?;
+        if cancel.is_cancelled() {
+            return Err(GitError::Cancelled);
+        }
         // The fetch may have made the upstream ref for the first time.
         let repo = self.repo()?;
         let upstream = repo.upstream.clone().ok_or_else(|| GitError::NoUpstream {
@@ -82,6 +90,8 @@ impl GitWorkspace {
             ],
         );
         call.config = author_switches(&author);
+        // Never ended halfway: see the method's documentation.
+        call.stop = CallStop::Never;
         let output = self.runner.run(call)?;
         if output.ok() {
             return Ok(PullResult::Merged {
@@ -98,10 +108,9 @@ impl GitWorkspace {
     }
 
     fn fast_forward(&self, upstream: &str) -> Result<PullResult, GitError> {
-        self.ok(Call::new(
-            "merge",
-            ["--ff-only", "--no-stat", "--no-verify", upstream],
-        ))?;
+        let mut call = Call::new("merge", ["--ff-only", "--no-stat", "--no-verify", upstream]);
+        call.stop = CallStop::Never;
+        self.ok(call)?;
         Ok(PullResult::FastForward {
             head: self.head()?.ok_or_else(parse::bad_output)?,
         })

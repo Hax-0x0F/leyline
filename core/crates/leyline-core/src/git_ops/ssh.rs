@@ -184,7 +184,11 @@ static PROBES: AtomicU64 = AtomicU64::new(0);
 
 /// Asks the host of `url` for its key, without logging in, and compares it
 /// with Leyline's known hosts file. `None` if the host showed no key.
-pub(crate) fn probe(settings: &GitSettings, url: &RemoteUrl) -> Result<HostKeyQuestion, GitError> {
+pub(crate) fn probe(
+    settings: &GitSettings,
+    url: &RemoteUrl,
+    stop: &runner::Stop,
+) -> Result<HostKeyQuestion, GitError> {
     let RemoteUrl::Ssh {
         user, host, port, ..
     } = url
@@ -213,7 +217,7 @@ pub(crate) fn probe(settings: &GitSettings, url: &RemoteUrl) -> Result<HostKeyQu
         .map_err(|e| GitError::Program {
             message: e.to_string(),
         })?;
-    let result = run_probe(settings, user.as_deref(), host, *port, &temporary);
+    let result = run_probe(settings, user.as_deref(), host, *port, &temporary, stop);
     let lines = read_limited(&temporary, MAX_KNOWN_HOSTS);
     let _ = fs::remove_file(&temporary);
     result?;
@@ -246,6 +250,7 @@ fn run_probe(
     host: &str,
     port: Option<u16>,
     temporary: &Path,
+    stop: &runner::Stop,
 ) -> Result<(), GitError> {
     let mut args: Vec<OsString> = Vec::new();
     for option in [
@@ -286,7 +291,7 @@ fn run_probe(
     args.push(host.into());
     args.push("true".into());
     // The exit code is not looked at: logging in must fail.
-    runner::spawn(&settings.ssh, &args, None, None, 64 * 1024).map(|_| ())
+    runner::spawn(&settings.ssh, &args, None, None, 64 * 1024, stop).map(|_| ())
 }
 
 /// A known hosts line: its host names, key type and key blob. Hashed names

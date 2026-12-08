@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use leyline_core::{
-    Base, Drafts, FolderSource, GitAuthor, GitError, GitLocal, GitOperation, GitSettings,
-    GitWorkspace, Limits, NoteChange, PullResult, PushApproval, Resolution, SecretCheck, Workspace,
-    WriteError,
+    Base, Drafts, FolderSource, GitAuthor, GitCancel, GitError, GitLocal, GitOperation,
+    GitSettings, GitWorkspace, Limits, NoteChange, PullResult, PushApproval, Resolution,
+    SecretCheck, Workspace, WriteError,
 };
 
 const NOTE: &str = "spaces/lab/notes/router01.md";
@@ -231,7 +231,9 @@ fn push(person: &Person, git: &GitWorkspace) -> Result<(), GitError> {
         head: info.head.clone(),
         new_remote_confirmed: !info.pushed_before,
     };
-    with_host_key(git, || git.push(&approval, &person.local))
+    with_host_key(git, || {
+        git.push(&approval, &person.local, &GitCancel::new())
+    })
 }
 
 /// Section 7, written out again so the test does not trust the runner's
@@ -390,7 +392,7 @@ fn two_people_edit_one_workspace_and_nothing_is_lost() {
         new_remote_confirmed: false,
     };
     assert_eq!(
-        a_git.push(&unconfirmed, &a.local),
+        a_git.push(&unconfirmed, &a.local, &GitCancel::new()),
         Err(GitError::NewRemoteNotConfirmed)
     );
     push(&a, &a_git).expect("A pushes");
@@ -436,7 +438,8 @@ fn two_people_edit_one_workspace_and_nothing_is_lost() {
     let draft_text = "# Backups\n\nUnsaved: check the tapes.\n";
     b_drafts.save(OTHER_NOTE, None, draft_text).expect("draft");
     let other_before = b.read(OTHER_NOTE);
-    let pulled = with_host_key(&b_git, || b_git.pull(&b.local)).expect("B pulls");
+    let pulled =
+        with_host_key(&b_git, || b_git.pull(&b.local, &GitCancel::new())).expect("B pulls");
     assert_eq!(pulled, PullResult::Conflicts(vec![NOTE.to_owned()]));
     // The resource merged without a conflict.
     let merged_resource = b.read(RESOURCE);
@@ -454,7 +457,10 @@ fn two_people_edit_one_workspace_and_nothing_is_lost() {
     );
     assert!(b_git.status().expect("status").merging);
     // Nothing else may push or pull until it ends.
-    assert_eq!(b_git.pull(&b.local), Err(GitError::Merging));
+    assert_eq!(
+        b_git.pull(&b.local, &GitCancel::new()),
+        Err(GitError::Merging)
+    );
 
     // 5. The three versions match the base, B's text and A's text.
     let limits = Limits::default();
@@ -507,7 +513,7 @@ fn two_people_edit_one_workspace_and_nothing_is_lost() {
     heads.push(remote_head(&git, &remote));
 
     // A pulls by fast-forward.
-    let pulled = a_git.pull(&a.local).expect("A pulls");
+    let pulled = a_git.pull(&a.local, &GitCancel::new()).expect("A pulls");
     assert!(
         matches!(pulled, PullResult::FastForward { .. }),
         "{pulled:?}"
@@ -615,7 +621,7 @@ fn https_remotes_and_unsafe_config_are_refused() {
             email: "ann@example.com".to_owned(),
         })
         .expect("author");
-    match git_ws.fetch(&local) {
+    match git_ws.fetch(&local, &GitCancel::new()) {
         Err(GitError::HttpsNotYet { url }) => {
             assert_eq!(url, "https://example.com/x.git");
         }

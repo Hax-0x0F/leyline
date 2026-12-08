@@ -181,22 +181,6 @@
         }
       }
     },
-    "%@ shows another key than the one you trusted. Someone may be between this computer and the remote. Trust the new key only if the remote’s owner told you that it changed, and compare the fingerprint with them.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ shows another key than the one you trusted. Someone may be between this computer and the remote. Trust the new key only if the remote’s owner told you that it changed, and compare the fingerprint with them."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ pokazuje inny klucz niż ten, któremu zaufano. Ktoś może być między tym komputerem a remote. Zaufaj nowemu kluczowi tylko wtedy, gdy właściciel remote powiedział, że klucz się zmienił, i porównaj z nim odcisk klucza."
-          }
-        }
-      }
-    },
     "%@ still has conflict markers at line %lld.": {
       "localizations": {
         "en": {
@@ -2173,6 +2157,22 @@
         }
       }
     },
+    "Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: %@ pokazuje inny klucz niż ten, któremu zaufano dla git. Pod tym adresem może odpowiadać inny serwer. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
+          }
+        }
+      }
+    },
     "Merge Conflicts — %@": {
       "localizations": {
         "en": {
@@ -4017,22 +4017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zaufaj i kontynuuj"
-          }
-        }
-      }
-    },
-    "Trust the New Key": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trust the New Key"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zaufaj nowemu kluczowi"
           }
         }
       }

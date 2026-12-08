@@ -416,6 +416,40 @@ extension NoteEditingTests {
         #expect(model.status?.notPushedCount == 2)
     }
 
+    @Test func aChangedHostKeyStopsWithBothFingerprintsAndIsNeverKept() async throws {
+        let (lab, workspace, model) = try await openGit()
+        defer { closeGit(lab, workspace) }
+        GitWorkspaceModel.debugKeyFile = lab.key.path
+        var alerts: [NSAlert] = []
+        Alerts.answer = { alert in
+            alerts.append(alert)
+            return alert.messageText == LGf("Trust the host key of %@?", "example.com") ? 1 : 0
+        }
+        await model.refresh()
+        _ = await model.chooseKey(for: try #require(model.remote?.url))
+        await model.fetch()
+        #expect(alerts.map(\.messageText) == [LGf("Trust the host key of %@?", "example.com")])
+        let knownHosts = GitPlace.knownHosts
+        let kept = try String(contentsOf: knownHosts, encoding: .utf8)
+
+        // The server now shows another key.
+        let other = "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGQ2NjYzMjE4YjJkNjVmZTQ5ZDk0NjQ5N2E0ZGM1"
+        let script = try String(contentsOf: lab.ssh, encoding: .utf8).replacingOccurrences(of: GitLab.hostKey, with: other)
+        try script.write(to: lab.ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lab.ssh.path)
+        alerts = []
+        await model.fetch()
+        let stop = try #require(alerts.first)
+        #expect(alerts.count == 1)
+        #expect(stop.messageText == LGf("The host key of %@ changed", "example.com"))
+        #expect(stop.alertStyle == .critical)
+        #expect(stop.buttons.map(\.title) == [LG("OK")])
+        let facts = DebugBridge.accessoryFacts(of: stop)
+        #expect(facts.contains { $0.hasPrefix("SHA256:") })
+        #expect(facts.filter { $0.hasPrefix("SHA256:") }.count == 2)
+        #expect(try String(contentsOf: knownHosts, encoding: .utf8) == kept)
+    }
+
     @Test func aBrokenLinkOffersTheRenameGitRecordedMarkedAsFromGit() async throws {
         let (lab, workspace, model) = try await openGit()
         defer { closeGit(lab, workspace) }

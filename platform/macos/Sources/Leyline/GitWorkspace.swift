@@ -346,31 +346,41 @@ final class GitWorkspaceModel {
         return Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 1
     }
 
-    /// A remote's host key that Leyline does not know, or that changed: the
-    /// fingerprint, and a choice (ADR 0025, section 3). Cancel is the
-    /// default. A changed key shows the fingerprints Leyline knew.
+    /// A remote's host key that Leyline does not know: the fingerprint,
+    /// and a choice (ADR 0025, section 3). Cancel is the default. A changed
+    /// key is a hard stop with only OK, as in the SSH tab (decided by the
+    /// coordinator on 2026-12-08): the new key is never kept.
     private func trustHostKey(_ prompt: HostKeyPrompt) async -> Bool {
-        Alerts.index(await Alerts.run(Self.hostKeyAlert(prompt), in: sheetWindow)) == 1
+        let alert = Self.hostKeyAlert(prompt)
+        let answer = Alerts.index(await Alerts.run(alert, in: sheetWindow))
+        if !prompt.previous.isEmpty {
+            DebugBridge.log("git host key changed: stopped")
+            return false
+        }
+        return answer == 1
     }
 
     static func hostKeyAlert(_ prompt: HostKeyPrompt) -> NSAlert {
         let alert = NSAlert()
         let host = prompt.port == 22 ? D(prompt.host) : "\(D(prompt.host)):\(prompt.port)"
-        let changed = !prompt.previous.isEmpty
-        alert.alertStyle = changed ? .critical : .warning
-        alert.messageText = changed ? LGf("The host key of %@ changed", host) : LGf("Trust the host key of %@?", host)
-        alert.informativeText = changed
-            ? LGf("%@ shows another key than the one you trusted. Someone may be between this computer and the remote. Trust the new key only if the remote’s owner told you that it changed, and compare the fingerprint with them.", host)
-            : LGf("This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it.", host)
         var facts: [AlertFacts.Line] = [.text(LGf("Key: %@", D(prompt.keyType))), .exact(D(prompt.fingerprint), label: LG("Fingerprint"))]
-        if changed {
+        if !prompt.previous.isEmpty {
+            alert.alertStyle = .critical
+            alert.messageText = LGf("The host key of %@ changed", host)
+            alert.informativeText = LGf("Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.", host)
             facts.append(.text(LG("Fingerprints Leyline knew for this host:")))
             facts += prompt.previous.map { .exact(D($0), label: LG("Earlier fingerprint")) }
+            alert.accessoryView = AlertFacts.view(facts)
+            alert.addButton(withTitle: LG("OK"))
+            return alert
         }
+        alert.alertStyle = .warning
+        alert.messageText = LGf("Trust the host key of %@?", host)
+        alert.informativeText = LGf("This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it.", host)
         facts.append(.text(LG("Leyline keeps the key in its own list for git on this computer, never in your ~/.ssh/known_hosts.")))
         alert.accessoryView = AlertFacts.view(facts)
         alert.addButton(withTitle: LG("Cancel"))
-        alert.addButton(withTitle: changed ? LG("Trust the New Key") : LG("Trust and Continue"))
+        alert.addButton(withTitle: LG("Trust and Continue"))
         return alert
     }
 

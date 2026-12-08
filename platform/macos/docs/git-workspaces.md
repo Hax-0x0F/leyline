@@ -47,9 +47,11 @@ saves use, so the workspaces that come back replace each other in order.
   reason: it waits for Leyline's own credential helper.
 - **Host keys:** an unknown host key stops the operation and shows its
   type and fingerprint; **Trust and Continue** keeps it in Leyline's own
-  known hosts file for git and runs the operation again. A changed key is a
-  critical alert with the new and the earlier fingerprints and **Trust the
-  New Key**. Cancel is the default of both.
+  known hosts file for git and runs the operation again, and Cancel is the
+  default. A changed key is a hard stop, as in the SSH tab: a critical
+  alert with the new and the earlier fingerprints, the explanation that
+  another server may answer and nothing was sent, and only OK. The new key
+  is never kept (decided on 2026-12-08).
 - **Commit…** lists every change. Leyline's files are checked; other files
   are unchecked and marked as not checked for secrets, and checking one
   shows a warning. The message starts with a line that names the changed
@@ -91,12 +93,14 @@ saves use, so the workspaces that come back replace each other in order.
 
 ### Limits
 
-- **No readable difference per file** on the commit sheet, which ADR 0025
-  asks for: the core has no call for it yet.
-- **No suggested author** from the person's global git config: the shell
-  does not read it, and the core has no call for it.
-- **A changed host key can be trusted** here, as ADR 0025 says, while the
-  SSH tab stops hard at a changed key.
+- **No readable difference per file** on the commit sheet, which ADR 0025,
+  section 4 asks for: the core's API has no call that gives it, so the sheet
+  lists each file with its kind of change only.
+- **No suggested author:** ADR 0025, section 4 allows suggesting the name
+  and e-mail address of the person's global git config. The shell never
+  reads that file and the core's API has no call for it, so the person
+  types them the first time.
+- **No way to accept a changed host key** in this version; see Host keys.
 - **A save waits** while a fetch, pull or push runs, because git calls go
   through the queue of saves to keep the workspaces in order. Cancel ends
   the operation. A broken link's menu does not wait: it offers the notes
@@ -112,8 +116,8 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
   take long and its files are compared side by side.
 - *Alerts:* a button that cancels is titled Cancel. Push, Abort Merge and
   Continue Anyway are never the default; Abort Merge has the destructive
-  style. The host key and the second push confirmation make Cancel the
-  default.
+  style. An unknown host key and the second push confirmation make Cancel
+  the default; a changed host key offers only OK.
 - *Progress indicators:* fetch, pull and push show what they do, and
   Cancel stops them when that is harmless; a merge that started is not
   stopped.

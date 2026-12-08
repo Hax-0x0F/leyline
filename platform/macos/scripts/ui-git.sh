@@ -25,8 +25,8 @@
 #   8. another conflict is aborted after its confirmation: HEAD is as
 #      before, and no merge waits;
 #   9. Cancel stops a fetch that hangs;
-#  10. a changed host key shows both fingerprints, and Cancel keeps the
-#      old one;
+#  10. a changed host key is a hard stop with only OK and both
+#      fingerprints, and the old key stays;
 #  11. a broken link to a note that git recorded as renamed offers the new
 #      note, marked as from git (#54);
 #  12. a config key outside the allow list turns git operations off, with
@@ -404,13 +404,13 @@ known_before="$(cat "$test_dir/state/known_hosts")"
 n=$(lines)
 post git-fetch >/dev/null
 go_on "$n"
-wait_log "$n" 'alert shown title="The host key of example.com changed"'
+wait_log "$n" 'alert shown title="The host key of example.com changed" buttons=\["OK"\]'
 "$ui" alert | grep -qF "$fp2" || fail "the new fingerprint is not shown"
 "$ui" alert | grep -qF "$fp1" || fail "the earlier fingerprint is not shown"
 "$ui" snapshot git-host-key-changed >/dev/null
 "$ui" alert-press 0 >/dev/null
 sleep 1
-[ "$(cat "$test_dir/state/known_hosts")" = "$known_before" ] || fail "Cancel changed the known hosts file"
+[ "$(cat "$test_dir/state/known_hosts")" = "$known_before" ] || fail "the stop changed the known hosts file"
 host_line host1 >"$test_dir/hostkey"
 
 echo "== 11. a rename git recorded (#54)"

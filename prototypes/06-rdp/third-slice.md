@@ -75,11 +75,14 @@ it, and the R9 test would then fail.
 
 ## FREERDP_PREFIX
 
-`FREERDP_PREFIX=<folder> ./run.sh` builds the helper and the synthetic
-server against the FreeRDP in that folder (`lib/pkgconfig` first in
-`PKG_CONFIG_PATH`, `bin` first in `PATH`, an rpath to `lib`). `build.rs`
-checks that pkg-config found `freerdp3` there and fixes the folder at build
-time. `helper.sb` names `@LIBROOT@`, which the helper replaces with it, so
+`FREERDP_PREFIX=<folder> ./run.sh` builds the helper against the FreeRDP
+in that folder, as [platform/macos/freerdp](../../platform/macos/freerdp/README.md#contract-for-the-kit)
+asks: `build.rs` sets `PKG_CONFIG_LIBDIR` to its `lib/pkgconfig`, so no
+`.pc` file of Homebrew's is seen, links with an rpath to `lib`, checks that
+pkg-config found `freerdp3` there and fixes the folder at build time. The
+synthetic server and `winpr-hash` need `libfreerdp-server3`, which that
+prefix leaves out, so they keep Homebrew's FreeRDP (changed in the fourth
+slice: before, the server was built against both). `helper.sb` names `@LIBROOT@`, which the helper replaces with it, so
 the sandbox reads that folder instead of `/opt/homebrew`. Libraries that
 the prefix links from elsewhere are then outside the sandbox, and the
 helper fails where it first reads one.

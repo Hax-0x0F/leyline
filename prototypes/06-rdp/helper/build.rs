@@ -14,8 +14,10 @@ use std::process::Command;
 const PACKAGES: &str = "freerdp3 freerdp-client3 winpr3";
 
 /// FreeRDP from `FREERDP_PREFIX` (include, lib, lib/pkgconfig) when it is
-/// set, otherwise what pkg-config finds (Homebrew). The prefix's own `.pc`
-/// files come first; their dependencies may still come from elsewhere.
+/// set, otherwise what pkg-config finds (Homebrew). With a prefix, only its
+/// own `.pc` files are visible (`PKG_CONFIG_LIBDIR`, as
+/// platform/macos/freerdp/README.md asks), so no dependency comes from
+/// Homebrew.
 fn prefix() -> Option<String> {
     env::var("FREERDP_PREFIX").ok().filter(|p| !p.is_empty())
 }
@@ -23,11 +25,8 @@ fn prefix() -> Option<String> {
 fn pkg_config(flag: &str) -> Vec<String> {
     let mut cmd = Command::new("pkg-config");
     if let Some(p) = prefix() {
-        let mut path = format!("{p}/lib/pkgconfig");
-        if let Ok(old) = env::var("PKG_CONFIG_PATH") {
-            path = format!("{path}:{old}");
-        }
-        cmd.env("PKG_CONFIG_PATH", path);
+        cmd.env("PKG_CONFIG_LIBDIR", format!("{p}/lib/pkgconfig"));
+        cmd.env_remove("PKG_CONFIG_PATH");
     }
     let out = cmd
         .arg(flag)
@@ -481,6 +480,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=FREERDP_PREFIX");
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
+    println!("cargo:rerun-if-env-changed=PKG_CONFIG_LIBDIR");
     // The folder that the helper's Seatbelt profile lets it read FreeRDP and
     // its libraries from (@LIBROOT@ in helper.sb). Fixed at build time, so
     // no argument at run time can widen it.

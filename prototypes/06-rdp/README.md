@@ -18,11 +18,12 @@ It is **a throwaway test kit**: not the macOS shell and not core code.
 
 Needs macOS 26 or later, Xcode's Swift, Rust 1.100, `python3` and FreeRDP
 3.34 from Homebrew (`brew install freerdp`; it brings `winpr-hash` and the
-server library). With `FREERDP_PREFIX=<folder>`, `run.sh` and `build.rs`
-use a FreeRDP built into that folder (`include`, `lib`, `lib/pkgconfig`,
-`bin`) instead, and the helper's sandbox allows reading that folder instead
-of `/opt/homebrew`. The folder is fixed when the helper is built. The build goes to `$TMPDIR/leyline-p6-build`. The tests
-take about four minutes, open a few windows and write about 10 MB of
+server library). With `FREERDP_PREFIX=<folder>`, the helper uses a FreeRDP
+built into that folder (`include`, `lib`, `lib/pkgconfig`), such as
+`platform/macos/freerdp`'s, and its sandbox reads that folder instead of
+`/opt/homebrew`; the synthetic server keeps Homebrew's
+([third-slice.md](third-slice.md#freerdp_prefix)). The build goes to `$TMPDIR/leyline-p6-build`. The tests
+take about five minutes, open a few windows and write about 10 MB of
 synthetic files into the run's temporary folder. `P6_ONLY=clipboard,ARC`
 runs only the steps whose names start with those words. [results.md](results.md) holds
 the last run. Facts about FreeRDP on macOS are in

@@ -16,19 +16,20 @@
 set -eu
 cd "$(dirname "$0")"
 
-# FREERDP_PREFIX: a FreeRDP 3 built into one folder (include, lib,
-# lib/pkgconfig, bin) is used instead of Homebrew's. The helper's sandbox
-# then allows reading that folder instead of /opt/homebrew (build.rs).
-rpath=""
+# FREERDP_PREFIX: the helper uses a FreeRDP 3 built into one folder
+# (include, lib, lib/pkgconfig), such as the one platform/macos/freerdp
+# builds, instead of Homebrew's. build.rs then sees only that folder's .pc
+# files, links it with an rpath, and lets the helper's sandbox read it
+# instead of /opt/homebrew. The synthetic server and winpr-hash need
+# libfreerdp-server3, which such a prefix leaves out: they keep Homebrew's.
+# They are separate processes, so the two builds never meet in one.
 if [ -n "${FREERDP_PREFIX:-}" ]; then
   [ -f "$FREERDP_PREFIX/lib/pkgconfig/freerdp3.pc" ] || {
     echo "FREERDP_PREFIX has no lib/pkgconfig/freerdp3.pc: $FREERDP_PREFIX" >&2
     exit 2
   }
-  PKG_CONFIG_PATH="$FREERDP_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-  PATH="$FREERDP_PREFIX/bin:$PATH"
-  export PKG_CONFIG_PATH PATH
-  rpath="-Wl,-rpath,$FREERDP_PREFIX/lib"
+  FREERDP_PREFIX="$(cd "$FREERDP_PREFIX" && pwd -P)"
+  export FREERDP_PREFIX
 fi
 
 if [ "$(uname -s)" != Darwin ]; then
@@ -45,7 +46,10 @@ pkg-config --exists 'freerdp3 >= 3.34' winpr3 freerdp-server3 || {
   echo "FreeRDP 3.34 or later is needed: brew install freerdp, or FREERDP_PREFIX" >&2
   exit 2
 }
-echo "FreeRDP $(pkg-config --modversion freerdp3) from $(pkg-config --variable=prefix freerdp3)"
+echo "FreeRDP $(pkg-config --modversion freerdp3) from $(pkg-config --variable=prefix freerdp3) (server)"
+if [ -n "${FREERDP_PREFIX:-}" ]; then
+  echo "FreeRDP $(PKG_CONFIG_LIBDIR="$FREERDP_PREFIX/lib/pkgconfig" pkg-config --modversion freerdp3) from $FREERDP_PREFIX (helper)"
+fi
 
 # The build stays outside the repository, so that no linter reads it.
 build_dir="${TMPDIR:-/tmp}/leyline-p6-build"
@@ -58,9 +62,8 @@ build() {
   mkdir -p "$build_dir"
   # shellcheck disable=SC2046 # pkg-config prints separate flags
   # -Wno-deprecated-declarations: WinPR's own headers use its deprecated types.
-  # shellcheck disable=SC2086 # $rpath is empty or one flag
   cc -O1 -Wall -Wno-deprecated-declarations -o "$server" server/synth-server.c server/channels.c \
-    $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3) $rpath
+    $(pkg-config --cflags --libs freerdp-server3 freerdp3 winpr3)
   (cd helper && CARGO_TARGET_DIR="$build_dir/target" cargo build --quiet --release --locked)
   swift build --quiet -c release --scratch-path "$build_dir/swiftpm"
 }

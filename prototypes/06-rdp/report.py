@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import os
 import platform
 import re
 import subprocess
@@ -46,13 +47,16 @@ def main():
     counts = {}
     for r in rows:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
+    # run.sh exports FREERDP_PREFIX when the helper uses a prefix; the
+    # synthetic server always uses Homebrew's FreeRDP.
+    source = "FREERDP_PREFIX (platform/macos/freerdp)" if os.environ.get("FREERDP_PREFIX") else "Homebrew"
     mac = platform.mac_ver()[0]
     build = tool("sw_vers", "-buildVersion")
     print("# Results of prototype 6 on macOS")
     print()
     print(
         f"Run on {datetime.date.today().isoformat()}, macOS {mac} ({build}), "
-        f"{platform.machine()}, FreeRDP {library.split()[-1]} from Homebrew, "
+        f"{platform.machine()}, FreeRDP {library.split()[-1]} in the helper from {source}, "
         f"{tool('rustc', '--version')}, {tool('swift', '--version')}."
     )
     print("Written by `run.sh --update`. The meaning of each result is in README.md.")

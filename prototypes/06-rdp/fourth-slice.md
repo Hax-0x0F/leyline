@@ -266,11 +266,22 @@ a `Host` entry with that key. FreeRDP's source suggests one NTLM logon per
 connection: 1 for WebSocket, 2 for HTTP, 3 for RPC over HTTP (two
 channels and the bind). The first run shows what Windows logs.
 
+The lab's VM is both the gateway and the RDP server, so both read one
+Security log. In the first run on 2026-12-08, G3 counted the gateway's
+single 4625 at the server as well. The run now treats the log as shared
+when `--gateway` and `--host` name the same host or address, or when the
+two SSH targets report the same computer name. It then reads the log
+once, for the session's and the gateway's accounts, and counts each event
+once, as it counts the server's logons, so its own SSH logons stay out.
+The result's detail says that the log is shared. G1 and G4 check that
+single count and add nothing. G3 passes on one 4625 and no 4624 since the
+check began. With a separate gateway the checks are unchanged.
+
 | Id | Check |
 |---|---|
 | G1 | a session through the gateway, per transport |
 | G2 | a gateway that does not match: no logon at the gateway or the server |
-| G3 | a wrong gateway password: one 4625 at the gateway, none at the server |
+| G3 | a wrong gateway password: one 4625 at the gateway, none at the server; on a shared log, one 4625 and no 4624 |
 | G4, G5 | reconnection through the gateway; a refused gateway login on reconnection |
 | L | each profile with the minimum and the default settings, and the outage |
 

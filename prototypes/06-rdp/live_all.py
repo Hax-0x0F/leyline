@@ -713,6 +713,32 @@ $r.gateway = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Ter
   StartTime = $since } -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 """
 
+# When the gateway and the server are one machine: one read of the Security
+# log for the session's and the gateway's accounts, so that no event is
+# counted for both sides. No matching event is an empty list; any other
+# error, such as a denied read, fails the script.
+SHARED_EVENTS = r"""
+$since = [DateTime]::Parse((U '@SINCE@'), $null, 'RoundtripKind')
+$users = @((U '@USERS@') -split "`n")
+$r = @{}
+try {
+  $f = @{ LogName = 'Security'; Id = 4624, 4625; StartTime = $since }
+  $ev = @(Get-WinEvent -FilterHashtable $f -ErrorAction Stop)
+} catch {
+  if ("$($_.FullyQualifiedErrorId)" -notlike 'NoMatchingEventsFound*') { throw }
+  $ev = @()
+}
+$r.security = @($ev | ForEach-Object {
+    $x = [xml]$_.ToXml(); $d = @{}
+    foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+    if ($users -contains $d.TargetUserName) {
+      @{ id = $_.Id; type = [int]$d.LogonType; process = "$($d.LogonProcessName)".Trim() }
+    }
+  })
+$r.gateway = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TerminalServices-Gateway/Operational';
+  StartTime = $since } -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+"""
+
 # A window to measure in, 1280 x 720 at 0,0: a target that changes colour
 # when clicked (and records where), a line that echoes typed keys, a line
 # whose text changes on marker text-N (with the server's time), and a page
@@ -848,6 +874,32 @@ def parse_time(iso):
     return datetime.datetime.fromisoformat(f"{head}.{frac}+00:00").timestamp()
 
 
+def account(user):
+    """The account name without a domain."""
+    return user.split("\\")[-1].split("@")[0]
+
+
+def addresses(host):
+    """The addresses a name resolves to, or an empty set."""
+    try:
+        return {a[4][0] for a in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return set()
+
+
+def shared_logons(events, gateway_ids=()):
+    """One Security log read once for the gateway and the server: the RDP
+    sign-ins counted as rdp_logons counts the server's, so the run's own
+    SSH logons stay out, and RD Gateway's own events by id."""
+    out = rdp_logons(events)
+    ids = {}
+    for i in gateway_ids or []:
+        ids[str(i)] = ids.get(str(i), 0) + 1
+    out["gateway_events"] = dict(sorted(ids.items()))
+    out["shared"] = True
+    return out
+
+
 class GatewayChecks:
     """Run's steps for RD Gateway and the link profiles."""
 
@@ -874,11 +926,59 @@ class GatewayChecks:
             "gateway_events": dict(sorted(ids.items())),
         }
 
+    def shared_log(self):
+        """Why the gateway and the server share one Security log, or ''.
+        Asked once, before the checks, so its SSH logons fall outside them."""
+        if hasattr(self, "_shared"):
+            return self._shared
+        cfg, why = self.cfg, ""
+        if cfg.gateway:
+            if cfg.gateway.lower().rstrip(".") == cfg.host.lower().rstrip("."):
+                why = "the same host"
+            elif addresses(cfg.gateway) & addresses(cfg.host):
+                why = "the same address"
+            elif self.win and self.gwin:
+                try:
+                    a, b = (w.ps("$env:COMPUTERNAME").splitlines()[-1].strip().lower() for w in (self.win, self.gwin))
+                    why = "the same computer name" if a and a == b else ""
+                except (RuntimeError, IndexError):
+                    why = ""
+        self._shared = why
+        return why
+
+    def counts(self, t, g):
+        """The logons since t at the server and since g at the gateway, as
+        (gateway, server). On a shared Security log, one count of both
+        accounts as the gateway's, and None for the server."""
+        if not self.shared_log():
+            return self.gw_counts(g), self.logons_since(t)
+        reader, since = (self.gwin, g) if self.gwin else (self.win, t)
+        if not reader or not since:
+            return None, None
+        users = list(dict.fromkeys(account(u) for u in (self.cfg.user, self.cfg.gateway_user or self.cfg.user)))
+        try:
+            r = reader.ps_json(SHARED_EVENTS.replace("@SINCE@", b64(since)).replace("@USERS@", b64("\n".join(users))))
+        except RuntimeError as e:
+            return {"error": str(e)[-200:], "shared": True}, None
+        r = r or {}
+        return shared_logons(r.get("security"), r.get("gateway")), None
+
+    def logs_text(self, gw, srv):
+        """The detail's part on logons."""
+        if gw and gw.get("shared"):
+            shown = {k: v for k, v in gw.items() if k != "shared"}
+            return (
+                f"the gateway and the server share one Security log ({self.shared_log()}), "
+                f"each event counted once: {shown}"
+            )
+        return f"gateway: {gw}; server: {srv}"
+
     def gateway(self):
         cfg = self.cfg
         if not cfg.gateway:
             self.res.add("G0", "gateway", "RD Gateway", None, "not checked: no --gateway")
             return
+        self.shared_log()
         expect = {"websocket": 1, "http": 2, "rpc": 3}
         for transport in [t for t in cfg.transports.split(",") if t]:
             t, g = self.server_time(), self.gw_since()
@@ -891,7 +991,17 @@ class GatewayChecks:
             finally:
                 ended = p.finish()
             time.sleep(3)
-            gw, srv = self.gw_counts(g), self.logons_since(t)
+            gw, srv = self.counts(t, g)
+            if gw and gw.get("shared"):
+                logs = (
+                    f"{self.logs_text(gw, srv)} (FreeRDP's source suggests {expect.get(transport)} NTLM "
+                    "logons at the gateway)"
+                )
+            else:
+                logs = (
+                    f"gateway logons of its account: {gw} (FreeRDP's source suggests {expect.get(transport)} NTLM "
+                    f"logons); server logons: {srv}"
+                )
             self.res.add(
                 f"G1-{transport}",
                 "gateway",
@@ -900,8 +1010,7 @@ class GatewayChecks:
                 and (gw is None or (gw.get("4625") == 0 and gw.get("4624", 0) >= 1))
                 and (srv is None or (srv.get("4625") == 0 and srv.get("4624", 0) >= 1)),
                 f"connected: {ok}; first frame after {first.get('ms', '-')} ms; sockets the app opened on request: "
-                f"{sockets}; outcome {ended.get('outcome')}; gateway logons of its account: {gw} (FreeRDP's source "
-                f"suggests {expect.get(transport)} NTLM logons); server logons: {srv}",
+                f"{sockets}; outcome {ended.get('outcome')}; {logs}",
             )
             if self.win:
                 self.win.logoff_rdp()
@@ -916,7 +1025,7 @@ class GatewayChecks:
         p = self.probe("gw-identity", gateway={"transport": transport, "fingerprint": "00" * 32})
         ended = p.finish(60)
         time.sleep(3)
-        gw, srv = self.gw_counts(g), self.logons_since(t)
+        gw, srv = self.counts(t, g)
         self.res.add(
             "G2",
             "gateway",
@@ -925,7 +1034,7 @@ class GatewayChecks:
             and (gw is None or gw.get("4624", 0) + gw.get("4625", 0) == 0)
             and (srv is None or srv.get("4624", 0) + srv.get("4625", 0) == 0),
             f"outcome {ended.get('outcome')}; password bytes unread: {ended.get('password_unread')} of "
-            f"{ended.get('password_length')}; gateway: {gw}; server: {srv}",
+            f"{ended.get('password_length')}; {self.logs_text(gw, srv)}",
         )
         # A wrong password at the gateway: one refusal, no retry.
         t, g = self.server_time(), self.gw_since()
@@ -934,15 +1043,17 @@ class GatewayChecks:
         p = self.probe("gw-wrong-password", gateway={"transport": transport}, passwords=lines)
         ended = p.finish(60)
         time.sleep(10)
-        gw, srv = self.gw_counts(g), self.logons_since(t)
+        gw, srv = self.counts(t, g)
         self.res.add(
             "G3",
             "gateway",
             "A wrong gateway password: one refused login at the gateway, no retry, the server never reached",
             ended.get("outcome") == "gateway_logon_failed"
             and (gw is None or gw.get("4625") == 1)
-            and (srv is None or srv.get("4624", 0) + srv.get("4625", 0) == 0),
-            f"outcome {ended.get('outcome')}; gateway after 10 s more: {gw}; server: {srv}; the session's password "
+            and (srv is None or srv.get("4624", 0) + srv.get("4625", 0) == 0)
+            # On a shared log the server's side is the same count: no sign-in at all.
+            and (not (gw and gw.get("shared")) or gw.get("4624") == 0),
+            f"outcome {ended.get('outcome')}; after 10 s more, {self.logs_text(gw, srv)}; the session's password "
             f"bytes unread: {ended.get('password_unread')} of {ended.get('password_length')}",
         )
 
@@ -957,7 +1068,7 @@ class GatewayChecks:
             p.send("drop")
             back = p.wait_ev("reconnected", 120)
             time.sleep(5)
-            gw, srv = self.gw_counts(g), self.logons_since(t)
+            gw, srv = self.counts(t, g)
             self.res.add(
                 "G4",
                 "gateway",
@@ -965,7 +1076,7 @@ class GatewayChecks:
                 bool(back) and (gw is None or gw.get("4625") == 0) and (srv is None or srv.get("4625") == 0),
                 f"attempts: {[e.get('freerdp_error_name') or e.get('ok') for e in p.ev('reconnect_result')]}; "
                 f"passwords asked for: {[e.get('peer') for e in p.ev('password_needed')]}; "
-                f"gateway: {gw}; server: {srv}",
+                f"{self.logs_text(gw, srv)}",
             )
             t2, g2 = self.server_time(), self.gw_since()
             n = len(p.ev("reconnect_attempt"))
@@ -974,7 +1085,7 @@ class GatewayChecks:
             p.send("drop")
             ended = p.wait_app("ended", 120) or {}
             time.sleep(10)
-            gw, srv = self.gw_counts(g2), self.logons_since(t2)
+            gw, srv = self.counts(t2, g2)
             self.res.add(
                 "G5",
                 "gateway",
@@ -984,8 +1095,8 @@ class GatewayChecks:
                 and ended.get("needs_person") is True
                 and len(p.ev("reconnect_attempt")) - n == 1
                 and (gw is None or gw.get("4625") == 1),
-                f"outcome {ended.get('outcome')}; attempts: {len(p.ev('reconnect_attempt')) - n}; gateway since: {gw}; "
-                f"server since: {srv}",
+                f"outcome {ended.get('outcome')}; attempts: {len(p.ev('reconnect_attempt')) - n}; since: "
+                f"{self.logs_text(gw, srv)}",
             )
         finally:
             p.finish()
@@ -1157,6 +1268,7 @@ class GatewayChecks:
                 "L0", "link", "Link profiles", None, "not checked: they shape the link to RD Gateway (--gateway)"
             )
             return
+        self.shared_log()
         for profile in ("none", "poor", "bad", "minimum"):
             if not self.wait_profile(profile):
                 self.res.add(f"L-{profile}", "link", f"Profile {profile}", False, "the profile never showed")
@@ -1214,19 +1326,25 @@ class GatewayChecks:
             if self.win:
                 before_ids, after_ids = session_ids(sessions_before), session_ids(sessions_after)
                 same = bool(before_ids) and before_ids == after_ids
-            gw, srv = self.gw_counts(g), self.logons_since(t)
+            gw, srv = self.counts(t, g)
             ended = (p.app("ended") or [{}])[0]
             self.res.add(
                 "L-outage",
                 "link",
                 "Outage (30 s, then Bad): the session comes back within 30 s after the link returns, "
                 "with its ARC cookie and no failed login, or says that it cannot",
-                (bool(back) and took is not None and took <= 30 and (srv is None or srv.get("4625") == 0))
+                (
+                    bool(back)
+                    and took is not None
+                    and took <= 30
+                    and (srv is None or srv.get("4625") == 0)
+                    and (not (gw and gw.get("shared")) or gw.get("4625") == 0)
+                )
                 or ended.get("needs_person") is True,
                 f"ARC cookie before: {bool(cookie)}; link down noticed: {down is not None}; back "
                 f"{took} s after the link returned; attempts: "
                 f"{[e.get('freerdp_error_name') or e.get('ok') for e in p.ev('reconnect_result')]}; the same "
-                f"Windows session before and after: {same}; gateway: {gw}; server: {srv}; "
+                f"Windows session before and after: {same}; {self.logs_text(gw, srv)}; "
                 f"ended: {ended.get('outcome', 'no')}",
             )
         finally:

@@ -52,8 +52,8 @@ if (-not (Test-Path RDS:\GatewayServer\RAP\Lab-RAP)) {
 }
 
 # Transports on. Windows Server 2025's RDS: drive has no Transport node; the
-# WMI class has. Types seen on 26100: 0 and 1 on TCP 443 (RPC over HTTP and
-# HTTP), 2 on UDP 3391.
+# WMI class has. Its qualifiers do not name the types; on 26100, types 0 and
+# 1 both listen on TCP 443 and type 2 on UDP 3391.
 $gw = Get-CimInstance -Namespace root\CIMV2\TerminalServices -ClassName Win32_TSGatewayServerSettings
 foreach ($type in 0, 1, 2) {
     Invoke-CimMethod -InputObject $gw -MethodName EnableTransport -Arguments @{ Enable = $true; TransportType = [uint16]$type } | Out-Null

@@ -87,7 +87,8 @@ virsh start leyline-rdgw
 
 To remove the lab: `virsh undefine leyline-rdgw --nvram --snapshots-metadata`,
 delete its volumes from the `default` pool with `virsh vol-delete`, then
-delete `~/leyline-lab/rdgw`.
+delete `~/leyline-lab/rdgw`. The two ISO volumes are copies of the files in
+`~/leyline-lab/iso` (about 9 GB); once no VM uses them, delete either copy.
 
 ## Limits
 
@@ -95,9 +96,14 @@ delete `~/leyline-lab/rdgw`.
   first 10, or it shuts down on its own. `slmgr /xpr` shows the date.
 - RD Gateway's UDP transport listens on UDP 3391, not 443. On 26100 the
   `RDS:` drive has no transport settings; `rdgw-setup.ps1` uses the WMI
-  class `Win32_TSGatewayServerSettings`, where types 0 and 1 (RPC over HTTP
-  and HTTP) share TCP 443 and type 2 is UDP 3391.
-- The firewall scope was checked from the allowed client only. No second
+  class `Win32_TSGatewayServerSettings`. It does not name its transport
+  types; types 0 and 1 both listen on TCP 443 and type 2 on UDP 3391.
+- Without credentials, `/remoteDesktopGateway/` (HTTP transport, with an
+  `RDG-Connection-Id` header) and `/rpc/rpcproxy.dll` (RPC over HTTP) both
+  answer 401 with Negotiate and NTLM. The HTTP transport also offers Basic
+  and Digest.
+- The scoped rules allow 443 (TCP, and UDP for IIS QUIC), 3391, 3389 and
+  SSH from one client address. The scope was checked from that client only. No second
   machine tested that other addresses are refused. Inbound rules that allow
   any port from any address remain for Windows app packages and Remote
   Desktop shadowing. `rdgw-setup.ps1` turns off Wi-Fi Direct's rules, which
@@ -107,5 +113,3 @@ delete `~/leyline-lab/rdgw`.
 - Microsoft publishes no hash for the evaluation ISO. The virtio-win ISO's
   hash is checked against the copy inside the project's RPM, whose MD5 is
   published.
-- The scoped rules allow 443 (TCP, and UDP for IIS QUIC), 3391, 3389 and
-  SSH from one client address only.

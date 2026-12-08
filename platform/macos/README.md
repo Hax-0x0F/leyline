@@ -190,6 +190,7 @@ automation below. On Linux it skips this step.
 | Page | Covers |
 |---|---|
 | [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
+| [Editing spaces and resources](docs/editing-objects.md) | the forms for spaces, resources and access entries, refusals, secrets and conflicts |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |
 | [Web tab](docs/web-tab.md) | web panels in a space's own web store |
 | [Quick unlock](docs/quick-unlock.md) | unlocking a vault with Touch ID: its rules, screens and checks by hand |

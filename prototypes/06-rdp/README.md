@@ -36,7 +36,7 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
   resolves and connects to the server
   starts the helper with posix_spawn ->  fd 0  commands (quit, click, text)
                                          fd 1  events, one JSON line each
-                                         fd 2  FreeRDP's log
+                                         fd 2  FreeRDP's log (all of it)
                                          fd 3  the password, until EOF
                                          fd 4  the connected TCP socket
                                          fd 5  a UNIX socket for descriptors
@@ -52,7 +52,7 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
 - The server's identity: with `ExternalCertificateManagement`, FreeRDP passes every certificate to `VerifyX509Certificate`, also one that a CA would accept. The helper accepts only the expected SHA-256 of the certificate or of its public key (SubjectPublicKeyInfo), for this session. First use prints both and ends.
 - The password comes through fd 3 and is read only after the identity matched, so first use and a wrong server never read it. It never goes through arguments or the environment. Zeroing is best effort: see the comment in `helper/src/secret.rs`.
 - Only NLA is on. TLS-only and RDP security are off, so there is no fallback in which the password would follow the connection.
-- Channels: the helper's own `LoadChannels` loads only what the session names: `cliprdr`, `rdpdr` with one shared folder, and `drdynvc` with `rdpgfx` and `disp`. FreeRDP's `freerdp_client_load_addins` is not used: it always adds `ainput` and, with `rdpdr`, `rdpsnd`. Channel callbacks run in the helper's loop (`SynchronousStaticChannels`, `SynchronousDynamicChannels`), so no channel thread writes the picture while the helper copies it.
+- Channels: the helper's own `LoadChannels` loads only what the session names: `cliprdr`, `rdpdr` with one shared folder, and `drdynvc` with `rdpgfx` and `disp`. FreeRDP's `freerdp_client_load_addins` is not used: it always adds `ainput` and, with `rdpdr`, `rdpsnd` with its fake backend; `--audio-fake` adds that one alone, as a diagnostic (third-slice.md). Channel callbacks run in the helper's loop (`SynchronousStaticChannels`, `SynchronousDynamicChannels`), so no channel thread writes the picture while the helper copies it.
 - Clipboard: the app owns the Mac's pasteboard (the sandbox denies it to the helper) and exchanges each format in its RDP form, in Base64 on the command and event lines. Files never pass as paths: for each file the helper asks the app, which opens it and sends the descriptor over fd 5 (`SCM_RIGHTS`), read-only to upload and write-only to a `.part` file to download. The app renames a finished file and removes `.part` files when a copy ends in any other way. An offer that comes before the server's Monitor Ready waits for it: the helper announces the last offer on Monitor Ready, also after a reconnection.
 - FreeRDP's GDI decodes at 32 bpp into the helper's buffer. The helper copies whole frames into two IOSurfaces in turn, at most 120 a second, and after the server's frame-end marker when the server sends markers.
 - The helper applies [helper.sb](helper/helper.sb) to itself with `sandbox_init` before it reads the password or a byte from the server. See [below](#seatbelt).
@@ -94,7 +94,7 @@ letters. Then `RdpProbe --test` runs each test with its own server:
 | Crash (C1, C2) | SIGABRT and SIGKILL of the helper during a session |
 | Sandbox (S0 to S17) | each probe runs once in the sandbox and once without it, as a control |
 | Clipboard and files (K1 to K11) | text with Polish, Greek, Japanese and an emoji, HTML and a DIB image, both ways, byte for byte; one file, folders three deep, 1,000 small files and non-ASCII names, both ways; a cancel on each side; a dropped connection during a copy |
-| Redirection switch (R1 to R11) | see [second-slice.md](second-slice.md#the-redirection-switch) |
+| Redirection switch (R1 to R12) | see [second-slice.md](second-slice.md#the-redirection-switch) |
 | Picture (G, D) | no GFX, AVC420, AVC444, progressive and RemoteFX: frames per second, input to picture, the helper's CPU and memory, a pixel; FreeRDP's hardware option off; a window resize with AVC420 and progressive |
 | Input (I2, I3) | scan codes with Shift, AltGr and Ctrl and the Polish layout; the person's input against an agent's |
 | Frames (F1) | frames read while the window is visible, covered, hidden and minimised |

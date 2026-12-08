@@ -146,12 +146,15 @@ enum Live {
         // rdpdr's own log says whether the server sent User Logged On and
         // which devices were announced; it goes into the events file
         // when the session ends (third-slice.md).
-        spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG,com.freerdp.channels.rdpdr.client:DEBUG"]
+        spawn.extraEnv = ["WLOG_FILTER=com.freerdp.codec:DEBUG,com.freerdp.channels.rdpdr.client:DEBUG,"
+            + "com.freerdp.channels.rdpsnd.client:DEBUG"]
         if let k = argValue("--keyboard-layout") { spawn.arguments += ["--keyboard-layout", k] }
         if checks.contains("clipboard") || checks.contains("redirection") { spawn.arguments.append("--clipboard") }
         if reconnect { spawn.arguments.append("--reconnect") }
         if let d = argValue("--reconnect-delay-ms") { spawn.arguments += ["--reconnect-delay-ms", d] }
         if checks.contains("hardware-off") { spawn.arguments.append("--hardware-gdi") }
+        // A diagnostic: the fake audio channel next to rdpdr (channels.rs).
+        if CommandLine.arguments.contains("--audio-fake") { spawn.arguments.append("--audio-fake") }
         if let d = argValue("--drive") {
             let real = URL(fileURLWithPath: d).resolvingSymlinksInPath().path
             guard let t = sandbox_extension_issue_file("leyline.prototype6.drive", real, 0) else { fail("no extension for \(real)") }
@@ -221,7 +224,11 @@ enum Live {
                 if gateway != nil {
                     say("And on the gateway: its Security log, and Microsoft-Windows-TerminalServices-Gateway/Operational.")
                 }
-                for l in session.helper.logs().filter({ $0.contains("rdpdr") }).suffix(200) {
+                // FreeRDP's log is in helper.log, in the folder removed
+                // below; the channels' lines go into the events file.
+                let channelLog = session.helper.logs()
+                    .filter { $0.contains("rdpdr") || $0.contains("rdpsnd") }
+                for l in channelLog.suffix(300) {
                     app("freerdp_log", ["line": l])
                 }
                 rc.drop()

@@ -44,6 +44,12 @@ pub struct Plan {
     pub drive: Option<(String, CString)>,
     pub gfx: bool,
     pub disp: bool,
+    /// A diagnostic, off by default: join the static `rdpsnd` channel with
+    /// FreeRDP's fake audio backend, which plays nothing. FreeRDP's own
+    /// clients always add it with rdpdr (`client/common/cmdline.c`,
+    /// lines 6874 to 6890, 3.34.1); whether Windows starts drive
+    /// redirection without it is open (docs/findings/rdp.md).
+    pub audio_fake: bool,
     pub fd_sock: Option<RawFd>,
 }
 
@@ -98,6 +104,11 @@ pub fn consume_extension() -> Result<(), String> {
 }
 
 fn load(channels: *mut c_void, settings: *mut c_void, name: &CStr) -> bool {
+    load_with(channels, settings, name, settings)
+}
+
+/// Loads a static channel, passing `data` as its entry's extended data.
+fn load_with(channels: *mut c_void, settings: *mut c_void, name: &CStr, data: *mut c_void) -> bool {
     // SAFETY: FreeRDP's add-in lookup and loader, with live objects.
     unsafe {
         let entry = ffi::freerdp_load_channel_addin_entry(
@@ -107,7 +118,7 @@ fn load(channels: *mut c_void, settings: *mut c_void, name: &CStr) -> bool {
             ffi::ADDIN_CHANNEL_STATIC | ffi::ADDIN_CHANNEL_ENTRYEX,
         );
         !entry.is_null()
-            && ffi::freerdp_channels_client_load_ex(channels, settings, entry, settings) == 0
+            && ffi::freerdp_channels_client_load_ex(channels, settings, entry, data) == 0
     }
 }
 
@@ -143,6 +154,16 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
         ok &= add_drive(settings, path);
         ok &= load(channels, settings, c"rdpdr");
         loaded.push("rdpdr");
+    }
+    if plan.audio_fake {
+        // rdpsnd reads its arguments as ADDIN_ARGV from the entry's data;
+        // without "sys:fake" it would pick the Mac's audio backend. The
+        // argv lives as long as the channel, so it is not freed.
+        let argv = [c"rdpsnd".as_ptr(), c"sys:fake".as_ptr()];
+        // SAFETY: FreeRDP copies the strings into a new ADDIN_ARGV.
+        let args = unsafe { ffi::freerdp_addin_argv_new(argv.len(), argv.as_ptr()) };
+        ok &= !args.is_null() && load_with(channels, settings, c"rdpsnd", args);
+        loaded.push("rdpsnd");
     }
     if plan.gfx || plan.disp {
         let mut dynamic = Vec::new();

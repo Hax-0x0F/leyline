@@ -73,8 +73,16 @@ FreeRDP's rdpdr sends its drives once the server sends User Logged On
 (`rdpdr_main.c`, `device_announce`, 3.34.1, read on 2026-12-08). The helper
 needs nothing for that. In the third live run on 2026-12-08, Windows
 dropped a connection 0.85 s after it was up and had no `\\tsclient` after
-the reconnection; the live run now records rdpdr's log (V15b) to show
-whether User Logged On came.
+the reconnection. In the fourth run, a clean session never got the drive.
+
+FreeRDP's log goes to the helper's standard error (`main.rs`,
+`log_to_stderr`). Through standard output, WLog's default for INFO and
+DEBUG, a buffered pipe held its lines until the helper exited, so the app
+missed them (R12 failed). The live run keeps rdpdr's and rdpsnd's lines in
+the events file and sums them up: V15b for the switch session; when the
+drive did not appear, V15c for a second session with `--audio-fake`, the
+fake `rdpsnd` channel that FreeRDP's own clients always add next to rdpdr.
+R12 checks that the drive is still announced with it.
 
 The offsets come from the headers through `build.rs`, and `ffi.rs` checks
 the struct sizes. The stand-in relies on FreeRDP's layout of

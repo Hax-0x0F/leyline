@@ -31,6 +31,8 @@ final class Helper: @unchecked Sendable {
     /// Lines on standard output that are not events: FreeRDP's own log
     /// below WARN goes there (WLog's console appender).
     private(set) var logLines: [String] = []
+    /// The helper's standard error, where it sends FreeRDP's whole log.
+    private var stderrPath = ""
     private let stdinFd: Int32
     /// The app's end of the descriptor socket (fdpass.rs in the helper).
     let fdSock: Int32?
@@ -78,6 +80,7 @@ final class Helper: @unchecked Sendable {
 
         var inPipe: [Int32] = [0, 0], outPipe: [Int32] = [0, 0]
         guard pipe(&inPipe) == 0, pipe(&outPipe) == 0 else { throw ProbeError("pipe") }
+        stderrPath = s.stderrPath
         let errFd = open(s.stderrPath, O_WRONLY | O_CREAT | O_APPEND, 0o600)
         var pair: [Int32] = [-1, -1]
         if s.fdSocket {
@@ -243,7 +246,14 @@ final class Helper: @unchecked Sendable {
         }
     }
 
-    func logs() -> [String] { lock.lock(); defer { lock.unlock() }; return logLines }
+    /// FreeRDP's log: the helper writes it to standard error (main.rs),
+    /// read here from its file, after any line that came on standard
+    /// output. Empty once the file is removed.
+    func logs() -> [String] {
+        lock.lock(); let out = logLines; lock.unlock()
+        let err = ((try? String(contentsOfFile: stderrPath, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        return out + err
+    }
     func all(_ name: String) -> [HelperEvent] { snapshot().filter { $0.name == name } }
     func last(_ name: String) -> HelperEvent? { snapshot().last { $0.name == name } }
 

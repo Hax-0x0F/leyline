@@ -165,6 +165,8 @@ unsafe extern "C" {
         data: *mut c_void,
     ) -> c_int;
     pub fn freerdp_register_addin_provider(provider: AddinProvider, flags: DWORD) -> c_int;
+    /// `ADDIN_ARGV*`, owned by the caller (freerdp/settings.h, 3.34).
+    pub fn freerdp_addin_argv_new(argc: usize, argv: *const *const c_char) -> *mut c_void;
     pub fn freerdp_device_new(kind: u32, count: usize, args: *const *const c_char) -> *mut c_void;
     pub fn freerdp_device_free(device: *mut c_void);
     pub fn freerdp_device_collection_add(settings: *mut Settings, device: *mut c_void) -> BOOL;
@@ -427,6 +429,10 @@ const _: () = {
 
 #[link(name = "winpr3")]
 unsafe extern "C" {
+    pub fn WLog_GetRoot() -> *mut c_void;
+    pub fn WLog_GetLogAppender(log: *mut c_void) -> *mut c_void;
+    pub fn WLog_ConfigureAppender(appender: *mut c_void, setting: *const c_char, value: *mut c_void)
+        -> BOOL;
     pub fn WaitForMultipleObjects(
         count: DWORD,
         handles: *const HANDLE,

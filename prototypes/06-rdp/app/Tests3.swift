@@ -232,6 +232,40 @@ extension Tests {
                "reconnected: \(s.helper.first("reconnected") != nil); drives announced in the first connection \(byConn(1)), in the second \(byConn(2))")
     }
 
+    /// The rdpdr log that the live run keeps shows the channel's states and
+    /// the drive's registration, and the diagnostic fake audio channel
+    /// joins without stopping the drive. In the fourth live run on
+    /// 2026-12-08 that log showed nothing from the server at all.
+    func driveLogAndFakeAudio(_ fx: Fixtures) throws {
+        let name = "drive-log"
+        let server = try Server(lab: lab, mode: "static", name: name)
+        let ext = sandbox_extension_issue_file("leyline.prototype6.drive", fx.shared, 0)
+        guard let ext else { throw ProbeError("no extension") }
+        let sock = try tcpConnect(host: "127.0.0.1", port: server.port)
+        let pw = try SecretPipe(lab.password)
+        var sp = spawn(name, port: server.port, fingerprint: lab.certSha256, socket: sock, password: pw)
+        sp.arguments += ["--drive", fx.shared, "--audio-fake"]
+        sp.driveToken = String(cString: ext)
+        free(ext)
+        sp.extraEnv = ["WLOG_FILTER=com.freerdp.channels.rdpdr.client:DEBUG"]
+        let s = try Session(sp, title: "Prototype 6: \(name)")
+        close(sock); pw.closeAll()
+        defer { s.close(); server.stop() }
+        let announced = server.wait("device_announced", timeout: 15) != nil
+        usleep(500_000)
+        let loaded = s.helper.first("channels_loaded")?.json
+        let names = loaded?["names"] as? [String] ?? []
+        let log = s.helper.logs().filter { $0.contains("rdpdr") }
+        let onStdout = s.helper.logLines.filter { $0.contains("rdpdr") }.count
+        let transitions = log.filter { $0.contains("transition from") }.count
+        let registered = log.contains { $0.contains("registered") }
+        record("R12", "redirection",
+               "With the fake audio channel the drive is still announced, and rdpdr's log shows its states and the drive",
+               announced && names.contains("rdpsnd") && loaded?["ok"] as? Bool == true && transitions > 0 && registered
+                   && onStdout == 0 && s.helper.exited == nil,
+               "drive announced: \(announced); channels: \(names), ok: \(str(loaded?["ok"])); rdpdr log: \(log.count) lines, \(transitions) state transitions, drive registered: \(registered); rdpdr lines on standard output: \(onStdout); helper running: \(s.helper.exited == nil)")
+    }
+
     // MARK: ending a session
 
     func endFromApp() throws {
@@ -270,6 +304,7 @@ extension Tests {
             ("reconnect without a password", reconnectWithoutPassword),
             ("switch then reconnect", { try self.switchThenReconnect(fx) }),
             ("drive after reconnect", { try self.driveAfterReconnect(fx) }),
+            ("drive log", { try self.driveLogAndFakeAudio(fx) }),
             ("end from the app", endFromApp),
         ]
     }

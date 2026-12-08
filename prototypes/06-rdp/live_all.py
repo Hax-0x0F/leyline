@@ -443,6 +443,12 @@ $r.input_languages = @([System.Windows.Forms.InputLanguage]::InstalledInputLangu
   ForEach-Object { $_.Culture.Name + ' ' + $_.LayoutName })
 """
 
+# Whether the session sees the Mac's drive.
+SESSION_TSCLIENT = r"""
+$r.tsclient = (net view '\\tsclient' 2>&1 | Out-String).Trim()
+$r.exists = Test-Path '\\tsclient\Leyline'
+"""
+
 # The server's own test tree, with hashes (by relative path).
 SERVER_TREE = r"""
 $root = @ROOT@
@@ -999,9 +1005,12 @@ def rdpdr_summary(lines):
     if not lines:
         return "no rdpdr lines in FreeRDP's log"
     return (
-        f"drives registered with the server: {sum('registered' in x and 'FILESYSTEM' in x.upper() for x in lines)}; "
+        f"server announces: {sum('server announces version' in x for x in lines)}; "
+        f"state transitions: {sum('transition from' in x for x in lines)}; "
         f"lines naming USER_LOGGEDON: {sum('USER_LOGGEDON' in x for x in lines)}; "
-        f"ignored packets: {sum('ignoring' in x for x in lines)}; {len(lines)} lines in probe-switch.events"
+        f"drives registered with the server: {sum('registered' in x and 'Leyline' in x for x in lines)}; "
+        f"ignored or refused packets: {sum('ignoring' in x or 'aborting' in x for x in lines)}; "
+        f"{len(lines)} rdpdr or rdpsnd lines in the probe's events file"
     )
 
 
@@ -2050,6 +2059,7 @@ class Run(GatewayChecks):
         # A clean server: the drive is announced at a fresh logon, not in a
         # session that an earlier step left disconnected.
         w.logoff_rdp()
+        after = {}
         p = self.probe("switch", ["--check", "redirection", "--drive", drive])
         try:
             if not p.connected():
@@ -2137,6 +2147,33 @@ class Run(GatewayChecks):
         lines = [a.get("line", "") for a in p.app("freerdp_log")]
         self.res.add(
             "V15b", "redirection", "rdpdr in the switch session, from FreeRDP's log", None, rdpdr_summary(lines)
+        )
+        if after.get("before_exists") is not True:
+            self.drive_with_fake_audio(drive)
+
+    def drive_with_fake_audio(self, drive):
+        """V15c, a diagnostic when the drive did not appear: one session
+        with the same drive and the fake rdpsnd channel that FreeRDP's own
+        clients add next to rdpdr (channels.rs, audio_fake)."""
+        w = self.win
+        w.logoff_rdp()
+        p = self.probe("switch-audio", ["--check", "redirection", "--drive", drive, "--audio-fake"])
+        got = {}
+        try:
+            if not p.connected():
+                raise RuntimeError("no session")
+            time.sleep(5)
+            got = w.in_session("tsclient", SESSION_TSCLIENT, 60)
+        finally:
+            p.finish()
+        lines = [a.get("line", "") for a in p.app("freerdp_log")]
+        self.res.add(
+            "V15c",
+            "redirection",
+            "Diagnostic: the drive with the fake audio channel joined",
+            None,
+            f"\\\\tsclient\\Leyline present: {got.get('exists')}; net view: {got.get('tsclient')!r}; "
+            f"channels: {(p.ev('channels_loaded') or [{}])[0].get('names')}; {rdpdr_summary(lines)}",
         )
 
     # -- picture

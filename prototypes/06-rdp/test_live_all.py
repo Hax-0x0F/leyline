@@ -74,8 +74,9 @@ class Verdicts(unittest.TestCase):
 
     def test_rdpdr_summary_counts_the_drive_and_user_logged_on(self):
         lines = [
-            "[INFO][com.freerdp.channels.rdpdr.client] - registered [FILESYSTEM] device #1: Leyline",
-            "[DEBUG][com.freerdp.channels.rdpdr.client] - state RDPDR_CHANNEL_STATE_USER_LOGGEDON",
+            "[INFO][com.freerdp.channels.rdpdr.client] - registered [ drive] device #1: Leyline (type= 8 id= 1)",
+            "[DEBUG][com.freerdp.channels.rdpdr.client] - [RDPDR] transition from RDPDR_CHANNEL_STATE_READY "
+            "to RDPDR_CHANNEL_STATE_USER_LOGGEDON",
         ]
         self.assertIn("drives registered with the server: 1", live_all.rdpdr_summary(lines))
         self.assertIn("USER_LOGGEDON: 1", live_all.rdpdr_summary(lines))

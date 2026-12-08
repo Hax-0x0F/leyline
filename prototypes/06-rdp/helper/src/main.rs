@@ -23,7 +23,7 @@
 //!            --config-dir DIR [--sandbox PROFILE] [--size WxH] [--to-app]
 //!            [--gfx none|auto|raw|avc420|avc444|progressive|rfx] [--disp]
 //!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
-//!            [--clipboard] [--drive PATH --drive-token-fd N]
+//!            [--clipboard] [--drive PATH --drive-token-fd N] [--audio-fake]
 //!            [--fd-socket N] [--reconnect [--reconnect-attempts 1..5]
 //!            [--reconnect-delay-ms MS]]
 //!            [--gateway HOST [--gateway-port P] --gateway-transport
@@ -64,7 +64,8 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
-            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use" => {
+            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use"
+            | "--audio-fake" => {
                 flags.push(a)
             }
             k if k.starts_with("--") => {
@@ -92,6 +93,22 @@ fn version() {
     println!("{cfg}");
 }
 
+/// FreeRDP's log goes to standard error, which C does not buffer. By
+/// default WLog's console writes up to INFO to standard output: through a
+/// buffered pipe there, its lines reached the app only when the helper
+/// exited, mixed into the event lines (test R12, and the fourth live run
+/// on 2026-12-08). Standard output then carries only events.
+fn log_to_stderr() {
+    // SAFETY: WinPR's root logger and its console appender; the setting
+    // and value are NUL-terminated strings that WinPR only reads.
+    unsafe {
+        let appender = ffi::WLog_GetLogAppender(ffi::WLog_GetRoot());
+        if !appender.is_null() {
+            ffi::WLog_ConfigureAppender(appender, c"outputstream".as_ptr(), c"stderr".as_ptr() as *mut _);
+        }
+    }
+}
+
 fn main() {
     let (v, flags) = parse();
     let has = |f: &str| flags.iter().any(|x| x == f);
@@ -108,6 +125,7 @@ fn main() {
         })
     };
     let config_dir = need("--config-dir");
+    log_to_stderr();
 
     // Seatbelt first: before the password, before any byte from the server.
     if let Some(profile) = get("--sandbox") {
@@ -213,6 +231,7 @@ fn main() {
         drive,
         gfx: gfx != "none",
         disp: has("--disp"),
+        audio_fake: has("--audio-fake"),
         fd_sock: get("--fd-socket").map(|s| s.parse().unwrap_or_else(|_| usage("--fd-socket"))),
     };
     let opts = session::Options {

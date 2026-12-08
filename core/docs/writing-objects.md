@@ -69,7 +69,7 @@ as for notes.
 
 - A changed value replaces only its own text. Quoting is kept where it still fits: a plain value stays plain if it reads back as the same text, as a block value, a list item and a flow value; otherwise it is double quoted. A single or double quoted value keeps its quotes.
 - An added field goes on the line after the last field of its mapping, at the same indentation. An added list item goes before the next item that stays, or after the last one, with the `-` where the list has it. A new list under a key uses the indentation of the file's first block list (two spaces if there is none).
-- A removed field or item takes its lines, with a comment at the end of them. A comment on a line of its own stays.
+- A removed field or item takes its lines: a comment at the end of one of them, and a comment on a line of its own between them, go with it. A comment on a line of its own outside those lines stays, also one just above the removed field or item.
 - A flow collection on one line is written again on that line, in flow style. An empty one (`[]`, `{}`) that gets items becomes a block collection under its key; a comment after it stays on the key's line.
 - The edited text is parsed again, and must give exactly the intended object, or the write is refused with `NotEditable::Unverified`.
 

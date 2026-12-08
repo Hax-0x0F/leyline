@@ -800,3 +800,31 @@ fn a_suspect_in_a_field_the_form_does_not_show_asks_and_says_so() {
     }
     assert_eq!(read(dir.path(), RESOURCE_PATH), resource);
 }
+
+/// ADR 0023: a removed access entry takes its lines, a comment on a line of
+/// its own between them too. A comment on a line of its own outside them,
+/// such as one just above the entry or the next one, stays.
+#[test]
+fn a_removed_entry_takes_the_comments_inside_it_and_leaves_those_outside() {
+    let dir = workspace_dir();
+    let resource = RESOURCE
+        .replace(
+            "access:\n  - id: ssh\n",
+            "access:\n  # The console.\n  - id: ssh\n",
+        )
+        .replace(
+            "    protocol: ssh\n",
+            "    protocol: ssh\n    # Port 22 is closed from the VPN.\n",
+        );
+    put(dir.path(), RESOURCE_PATH, resource.as_bytes());
+    edit_resource(dir.path(), |form| {
+        form.access.remove(0);
+    })
+    .expect("saved");
+    let after = read(dir.path(), RESOURCE_PATH);
+    assert!(
+        after.contains("access:\n  # The console.\n  # The web panel.\n  - id: panel\n"),
+        "{after}"
+    );
+    assert!(!after.contains("Port 22"), "{after}");
+}

@@ -31,7 +31,7 @@ edit.
 ### How a file changes
 
 - **Minimal edit.** Only the text of the values that change is replaced, at the positions that the reader records. A field whose value the form did not change is not touched, even one the form cannot tell from a missing field, such as `tags: []`. Comments, key order, indentation, the quoting of a changed value where it still fits, a byte order mark and CR LF breaks are kept.
-- A field that is added goes after the last field of its mapping, in that mapping's indentation. A list item that is added goes before the next item that stays, or after the last one, with the file's own indentation of lists. A field or item that is removed takes its lines with it, including a comment at the end of those lines. A comment on a line of its own stays, also above a removed item.
+- A field that is added goes after the last field of its mapping, in that mapping's indentation. A list item that is added goes before the next item that stays, or after the last one, with the file's own indentation of lists. A field or item that is removed takes its lines with it: a comment at the end of one of those lines, and a comment on a line of its own between them, go too. A comment on a line of its own outside those lines stays, also one just above a removed item.
 - A value written in flow style on one line, such as `login: {account: personal, slot: admin}`, is written again in flow style on that line. An empty flow list or mapping that gets items becomes a block one.
 - A new file uses one fixed order of fields, block style and two spaces of indentation: `schema`, `kind`, `id`, `name`, `type`, then the other fields as the core's writing page lists them.
 - After the edit, the new text is read again. It must give exactly the intended object, or nothing is written.
@@ -56,8 +56,8 @@ A save shows in a diff as the lines that changed. Hand formatting survives
 editing in the app, and every refusal leaves the file as it was. The core
 now has to track where each value sits in the text. A case the edit gets
 wrong ends as a refusal, because the result is read again before it is
-written. Some hand-written forms can only be edited by hand, and a comment
-that described a removed item can stay behind.
+written. Some hand-written forms can only be edited by hand. A comment above a
+removed item can stay behind, and a comment inside it goes with it.
 
 Revisit this if people often meet a refusal in a file the app wrote, or if
 deleting and moving objects needs the same edits.

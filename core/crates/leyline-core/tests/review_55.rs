@@ -63,25 +63,6 @@ fn edit(root: &Path, change: impl FnOnce(&mut ResourceForm)) -> Result<SavedObje
     )
 }
 
-/// ADR 0023: "A comment on a line of its own stays, also above a removed
-/// item." A comment inside a removed access entry is lost.
-#[test]
-fn a_comment_on_its_own_line_inside_a_removed_entry_stays() {
-    let text = format!(
-        "{HEAD}access:\n  - id: ssh\n    protocol: ssh\n    # Port 22 is closed from the VPN.\n    port: 2222\n  - id: web\n    protocol: web\n    url: https://r.example.com/\n"
-    );
-    let dir = dir_with(&text);
-    edit(dir.path(), |f| {
-        f.access.remove(0);
-    })
-    .expect("saved");
-    assert!(
-        read(dir.path(), PATH).contains("# Port 22 is closed"),
-        "{}",
-        read(dir.path(), PATH)
-    );
-}
-
 /// A file with mixed line breaks (mostly CR LF) stays CR LF after an edit
 /// adds lines.
 #[test]

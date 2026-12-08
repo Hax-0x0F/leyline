@@ -657,6 +657,8 @@ impl Editor<'_> {
             dashes.push(dash);
         }
         let dash_column = column(self.text, dashes[0]);
+        // A removed item takes every line from its `-` to its end, own-line
+        // comments between them too; one above the `-` stays (ADR 0023).
         for (index, key) in old_keys.iter().enumerate() {
             if !new_keys.contains(key) {
                 let start = line_start(self.text, dashes[index]);

@@ -32,7 +32,9 @@ and the live checks that the coordinator runs. The last automated run is in
   reconnection does not announce it again (R10). FreeRDP itself is
   unchanged.
 - **Never opened (R7):** the client joins only `cliprdr`, `rdpdr` and
-  `drdynvc`, announces one file system device, and refuses the dynamic
+  `drdynvc`, and since 2026-12-09 `rdpsnd` with its fake backend next to
+  the drive ([third-slice.md](third-slice.md#the-drive-needs-rdpsnd-decision-of-2026-12-09)),
+  announces one file system device, and refuses the dynamic
   channels for audio input, USB (`URBDRC`), cameras and touch input that
   the server tries. No printer, smart card, serial or parallel port is
   announced. The profile denies every Mach lookup except the three it

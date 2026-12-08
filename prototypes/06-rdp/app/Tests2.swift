@@ -300,7 +300,9 @@ extension Tests {
         _ = server.wait("dvc_probe", after: 3, timeout: 6)
         let probes = server.all("dvc_probe")
         let loaded = s.helper.first("channels_loaded")?.json["names"] as? [String] ?? []
-        let never = Set(joinedChannels) == ["cliprdr", "rdpdr", "drdynvc"] && devices == [8] && !probes.isEmpty
+        // rdpsnd comes with the drive, with its fake backend, which plays
+        // nothing (third-slice.md, decision of 2026-12-09).
+        let never = Set(joinedChannels) == ["cliprdr", "rdpdr", "rdpsnd", "drdynvc"] && devices == [8] && !probes.isEmpty
             && probes.allSatisfy { $0["opened"] as? Bool == false }
         record("R7", "redirection", "Printers, smart cards, serial and parallel ports, USB, camera and audio input are never opened", never,
                "static channels the client joined: \(joinedChannels); devices announced: types \(devices) (8 = file system); dynamic channels the server tried: \(probes.map { "\($0["name"] ?? "?")=\($0["opened"] ?? "?")" }); helper loaded: \(loaded)")

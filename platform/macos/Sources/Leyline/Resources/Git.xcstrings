@@ -1853,18 +1853,18 @@
         }
       }
     },
-    "Install git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or later, for example with Homebrew (brew install git), then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell.": {
+    "Install a git with the fix: one of 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1, a later release in the same line, or 2.57 or later, for example with Homebrew (brew install git). Then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or later, for example with Homebrew (brew install git), then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell."
+            "value": "Install a git with the fix: one of 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1, a later release in the same line, or 2.57 or later, for example with Homebrew (brew install git). Then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zainstaluj git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 lub nowszy, na przykład przez Homebrew (brew install git), i wybierz go w Ustawienia › Git. Git dostawcy, na przykład Apple, może mieć poprawkę bez nowego numeru; Leyline nie umie tego sprawdzić."
+            "value": "Zainstaluj git z poprawką: jedną z wersji 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 i 2.56.1, późniejsze wydanie z tej samej linii albo 2.57 lub nowszą, na przykład przez Homebrew (brew install git). Potem wybierz go w Ustawienia › Git. Git dostawcy, na przykład Apple, może mieć poprawkę bez nowego numeru; Leyline nie umie tego sprawdzić."
           }
         }
       }
@@ -3381,6 +3381,22 @@
         }
       }
     },
+    "The host key of %@ changed. Leyline does not accept a new key for a host it already knows.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host key of %@ changed. Leyline does not accept a new key for a host it already knows."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz hosta %@ się zmienił. Leyline nie przyjmuje nowego klucza dla hosta, który już zna."
+          }
+        }
+      }
+    },
     "The key “%@” in %@ can make git start other programs, so Leyline runs no git operations here. Remove the key with another tool; Leyline never edits this file.": {
       "localizations": {
         "en": {
@@ -3393,6 +3409,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucz „%@” w %@ może sprawić, że git uruchomi inne programy, więc Leyline nie wykonuje tu operacji git. Usuń ten klucz innym narzędziem; Leyline nigdy nie zmienia tego pliku."
+          }
+        }
+      }
+    },
+    "The key “%@” is given more than once in %@. Git would use a value that Leyline does not show, so Leyline runs no git operations here. Keep one line with another tool; Leyline never edits this file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key “%@” is given more than once in %@. Git would use a value that Leyline does not show, so Leyline runs no git operations here. Keep one line with another tool; Leyline never edits this file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz „%@” występuje w %@ więcej niż raz. Git użyłby wartości, której Leyline nie pokazuje, więc Leyline nie wykonuje tu operacji git. Zostaw jeden wiersz innym narzędziem; Leyline nigdy nie zmienia tego pliku."
           }
         }
       }
@@ -3637,18 +3669,18 @@
         }
       }
     },
-    "The repository’s .git folder is not at the top of this workspace’s folder, so Leyline runs no git operations here.": {
+    "The repository’s .git folder is not at the top of this workspace’s folder, or keeps its data in another folder, so Leyline runs no git operations here.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The repository’s .git folder is not at the top of this workspace’s folder, so Leyline runs no git operations here."
+            "value": "The repository’s .git folder is not at the top of this workspace’s folder, or keeps its data in another folder, so Leyline runs no git operations here."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Folder .git repozytorium nie jest na górze folderu tego obszaru roboczego, więc Leyline nie wykonuje tu operacji git."
+            "value": "Folder .git repozytorium nie jest na górze folderu tego obszaru roboczego albo trzyma swoje dane w innym folderze, więc Leyline nie wykonuje tu operacji git."
           }
         }
       }
@@ -3665,6 +3697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rozwiązanie nie zostało zapisane"
+          }
+        }
+      }
+    },
+    "The value of “%@” in %@ is not one Leyline passes to git: a remote or branch name with other characters, or a fetch refspec other than the standard one. Leyline runs no git operations here. Change it with another tool; Leyline never edits this file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The value of “%@” in %@ is not one Leyline passes to git: a remote or branch name with other characters, or a fetch refspec other than the standard one. Leyline runs no git operations here. Change it with another tool; Leyline never edits this file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartość „%@” w %@ nie jest taka, jaką Leyline przekazuje do git: nazwa zdalnego repozytorium lub gałęzi z innymi znakami albo refspec pobierania inny niż standardowy. Leyline nie wykonuje tu operacji git. Zmień ją innym narzędziem; Leyline nigdy nie zmienia tego pliku."
           }
         }
       }
@@ -3813,18 +3861,18 @@
         }
       }
     },
-    "This git (%@) does not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.": {
+    "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This git (%@) does not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout."
+            "value": "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten git (%@) nie ma poprawki GHSA-vp2w-7xxj-jvxr. Wrogi serwer może uruchomić kod na tym komputerze podczas pull lub checkout."
+            "value": "Ten git (%@) może nie mieć poprawki GHSA-vp2w-7xxj-jvxr. Wrogi serwer może uruchomić kod na tym komputerze podczas pull lub checkout."
           }
         }
       }

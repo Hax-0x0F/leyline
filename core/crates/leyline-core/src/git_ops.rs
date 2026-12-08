@@ -357,6 +357,24 @@ pub enum GitError {
         /// The file, relative to the workspace.
         file: String,
     },
+    /// The repository's config gives a key more than once that Leyline
+    /// reads as one value, such as a second `remote.<name>.url`. Git would
+    /// use a value the person never saw.
+    ConfigRepeated {
+        /// The key, as git lists it.
+        key: String,
+        /// The file, relative to the workspace.
+        file: String,
+    },
+    /// A key on the allow list has a value that Leyline does not pass to
+    /// git: a remote or branch name that is not plain, or a fetch refspec
+    /// other than the standard one.
+    ConfigValue {
+        /// The key, as git lists it.
+        key: String,
+        /// The file, relative to the workspace.
+        file: String,
+    },
     /// No branch is checked out.
     Detached,
     /// The branch has no upstream branch on a remote.
@@ -389,6 +407,13 @@ pub enum GitError {
     HostKey(Box<HostKeyQuestion>),
     /// `ssh` refused the host key, and its key could not be read.
     HostKeyUnreadable,
+    /// The host key changed: Leyline never replaces a known key. The
+    /// person removes the old one from Leyline's known hosts file after
+    /// checking the new one with the host's administrator.
+    HostKeyChanged {
+        /// The host.
+        host: String,
+    },
     /// The remote is not SSH.
     NotSsh,
     /// No author is set in local state, or it is not valid.
@@ -501,6 +526,12 @@ impl fmt::Display for GitError {
             GitError::ConfigKey { key, file } => {
                 write!(f, "{file} has the key {key}, which Leyline does not allow")
             }
+            GitError::ConfigRepeated { key, file } => {
+                write!(f, "{file} gives the key {key} more than once")
+            }
+            GitError::ConfigValue { key, file } => {
+                write!(f, "{file} has a value of {key} that Leyline does not allow")
+            }
             GitError::Detached => f.write_str("no branch is checked out"),
             GitError::NoUpstream { branch } => {
                 write!(f, "the branch {branch} has no upstream branch on a remote")
@@ -528,6 +559,12 @@ impl fmt::Display for GitError {
                 question.fingerprint
             ),
             GitError::HostKeyUnreadable => f.write_str("the host key could not be read"),
+            GitError::HostKeyChanged { host } => {
+                write!(
+                    f,
+                    "the host key of {host} changed; Leyline does not replace it"
+                )
+            }
             GitError::NotSsh => f.write_str("the remote is not an SSH remote"),
             GitError::NoAuthor => f.write_str("no author name and e-mail address are set"),
             GitError::BadMessage => f.write_str("the commit message is empty or too long"),
@@ -680,6 +717,29 @@ impl GitWorkspace {
         if !is_dir {
             return Err(GitError::NotAtTop);
         }
+        // Each of these makes git keep config, refs or objects in another
+        // folder, anywhere on the disk: a linked worktree's `commondir` and
+        // `gitdir`, and borrowed objects. A `.git` copied by a sync tool
+        // can name any path.
+        for elsewhere in [
+            ".git/commondir",
+            ".git/gitdir",
+            ".git/objects/info/alternates",
+        ] {
+            if rustix::fs::statat(root, elsewhere, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
+                return Err(GitError::NotAtTop);
+            }
+        }
+        // Remotes defined in files of the old layout, which git reads for a
+        // repository named without a `/`, such as `host:repo.git`.
+        for folder in ["remotes", "branches"] {
+            if let Some(name) = first_entry(root, folder) {
+                return Err(GitError::ConfigKey {
+                    key: format!("{folder}/{name}"),
+                    file: format!(".git/{folder}/{name}"),
+                });
+            }
+        }
         if rustix::fs::statat(root, ".gitmodules", AtFlags::SYMLINK_NOFOLLOW).is_ok() {
             return Err(GitError::Submodules);
         }
@@ -691,11 +751,8 @@ impl GitWorkspace {
             return Err(output.failed());
         }
         let entries = parse::config_entries(&output.stdout);
-        if let Some((key, _)) = entries.iter().find(|(k, _)| !parse::allowed_key(k)) {
-            return Err(GitError::ConfigKey {
-                key: key.clone(),
-                file: ".git/config".to_owned(),
-            });
+        if let Some(problem) = parse::config_problem(&entries) {
+            return Err(problem);
         }
         if entries.iter().any(|(k, v)| k == "core.bare" && v == "true") {
             return Err(GitError::NotAtTop);
@@ -714,10 +771,10 @@ impl GitWorkspace {
             .strip_prefix("refs/heads/")
             .ok_or(GitError::Detached)?
             .to_owned();
+        // Each key is there at most once (`config_problem`).
         let value = |key: String| {
             entries
                 .iter()
-                .rev()
                 .find(|(k, _)| *k == key)
                 .map(|(_, v)| v.clone())
         };
@@ -734,14 +791,17 @@ impl GitWorkspace {
             return Err(no_upstream());
         }
         let url = value(format!("remote.{remote}.url")).ok_or_else(no_upstream)?;
-        let upstream = self.runner.run(Call::new(
-            "rev-parse",
-            ["--verify", "-q", "--symbolic-full-name", "@{upstream}"],
-        ))?;
-        let upstream = upstream
+        // The ref that the core's own fetch refspec writes; not read from
+        // the remote's fetch refspecs.
+        let tracking = tracking_ref(&remote, &remote_branch);
+        let upstream = self
+            .runner
+            .run(Call::new(
+                "rev-parse",
+                ["--verify", "-q", tracking.as_str()],
+            ))?
             .ok()
-            .then(|| upstream.text().trim().to_owned())
-            .filter(|u| !u.is_empty());
+            .then_some(tracking);
         Ok(Repo {
             branch,
             remote,
@@ -928,6 +988,12 @@ impl GitWorkspace {
         if !output.ok() && ssh::host_key_refused(&output.stderr) {
             let stop = runner::Stop::Cancel(self.runner.timeout(), cancel.clone());
             let question = ssh::probe(&self.settings, parsed, &stop)?;
+            // The words can come from the server after login. A key that
+            // Leyline already knows is not a host key problem: report the
+            // failure as git gave it.
+            if question.previous.contains(&question.fingerprint) {
+                return Ok(output);
+            }
             return Err(GitError::HostKey(Box::new(question)));
         }
         Ok(output)
@@ -955,6 +1021,14 @@ impl GitWorkspace {
         cancel: &GitCancel,
     ) -> Result<(), GitError> {
         let (parsed, command) = self.ssh_for(&repo.url, local)?;
+        // The URL that was shown and bound, never the remote's name: git
+        // would fetch from the remote's first URL and read its other keys.
+        // Only the upstream branch, into its remote-tracking ref.
+        let refspec = format!(
+            "+refs/heads/{}:{}",
+            repo.remote_branch,
+            tracking_ref(&repo.remote, &repo.remote_branch)
+        );
         let call = Call::new(
             "fetch",
             [
@@ -962,7 +1036,10 @@ impl GitWorkspace {
                 "--no-recurse-submodules",
                 "--no-write-fetch-head",
                 "--quiet",
-                repo.remote.as_str(),
+                "--refmap=",
+                "--",
+                repo.url.as_str(),
+                refspec.as_str(),
             ],
         );
         let output = self.network(call, &parsed, command, cancel)?;
@@ -1087,6 +1164,8 @@ impl GitWorkspace {
         }
         let (parsed, command) = self.ssh_for(&repo.url, local)?;
         let refspec = format!("{}:refs/heads/{}", approval.head, repo.remote_branch);
+        // The one URL on the sheet, never the remote's name: git pushes to
+        // every URL of a remote.
         let call = Call::new(
             "push",
             [
@@ -1094,12 +1173,17 @@ impl GitWorkspace {
                 "--no-verify",
                 "--recurse-submodules=no",
                 "--no-follow-tags",
-                repo.remote.as_str(),
+                "--",
+                repo.url.as_str(),
                 refspec.as_str(),
             ],
         );
         let output = self.network(call, &parsed, command, cancel)?;
         if output.ok() {
+            // A push to a URL updates no remote-tracking ref; a fetch of the
+            // branch does, so the commits no longer show as not pushed. The
+            // push is done whatever the fetch does.
+            let _ = self.fetch_repo(&repo, local, cancel);
             return Ok(());
         }
         let text = output.text();
@@ -1162,6 +1246,37 @@ fn strip_credentials(url: &str) -> String {
         }
         None => url.to_owned(),
     }
+}
+
+/// The remote-tracking ref that the core's fetch writes for `branch` of
+/// `remote`. Both names are plain ([`parse::plain_name`]).
+fn tracking_ref(remote: &str, branch: &str) -> String {
+    format!("refs/remotes/{remote}/{branch}")
+}
+
+/// The name of the first entry in `.git/<folder>`, if it has one. A link
+/// or a file in its place counts as an entry.
+fn first_entry(root: &std::os::fd::OwnedFd, folder: &str) -> Option<String> {
+    use rustix::fs::{Dir, Mode, OFlags, openat};
+    let path = format!(".git/{folder}");
+    let stat = rustix::fs::statat(root, path.as_str(), AtFlags::SYMLINK_NOFOLLOW).ok()?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::Directory {
+        return Some(String::new());
+    }
+    let Ok(fd) = openat(
+        root,
+        path.as_str(),
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) else {
+        return Some(String::new());
+    };
+    let Ok(dir) = Dir::read_from(&fd) else {
+        return Some(String::new());
+    };
+    dir.filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n != "." && n != "..")
 }
 
 /// A path that may be given to git: relative, in the workspace, not in

@@ -355,6 +355,21 @@ pub enum GitFailure {
         /// The file.
         file: String,
     },
+    /// A key that may be given once is given more than once, such as a
+    /// second `remote.<name>.url`.
+    ConfigRepeated {
+        /// The key.
+        key: String,
+        /// The file.
+        file: String,
+    },
+    /// A key on the allow list has a value Leyline does not pass to git.
+    ConfigValue {
+        /// The key.
+        key: String,
+        /// The file.
+        file: String,
+    },
     /// No branch is checked out.
     Detached,
     /// The branch has no upstream.
@@ -389,6 +404,11 @@ pub enum GitFailure {
     },
     /// The host key could not be read.
     HostKeyUnreadable,
+    /// The host key changed; Leyline never replaces a known key.
+    HostKeyChanged {
+        /// The host.
+        host: String,
+    },
     /// The remote is not SSH.
     NotSsh,
     /// No author is set.
@@ -504,6 +524,8 @@ impl From<GitError> for GitFailure {
             GitError::NotSafe => GitFailure::NotSafe,
             GitError::Submodules => GitFailure::Submodules,
             GitError::ConfigKey { key, file } => GitFailure::ConfigKey { key, file },
+            GitError::ConfigRepeated { key, file } => GitFailure::ConfigRepeated { key, file },
+            GitError::ConfigValue { key, file } => GitFailure::ConfigValue { key, file },
             GitError::Detached => GitFailure::Detached,
             GitError::NoUpstream { branch } => GitFailure::NoUpstream { branch },
             GitError::HttpsNotYet { url } => GitFailure::HttpsNotYet { url },
@@ -512,6 +534,7 @@ impl From<GitError> for GitFailure {
             GitError::NotAPublicKey { path } => GitFailure::NotAPublicKey { path },
             // A host key needs the repository's token; see `GitRepo::run`.
             GitError::HostKey(_) | GitError::HostKeyUnreadable => GitFailure::HostKeyUnreadable,
+            GitError::HostKeyChanged { host } => GitFailure::HostKeyChanged { host },
             GitError::NotSsh => GitFailure::NotSsh,
             GitError::NoAuthor => GitFailure::NoAuthor,
             GitError::BadMessage => GitFailure::BadMessage,
@@ -941,11 +964,13 @@ impl GitRepo {
             .set_timeout(std::time::Duration::from_secs(u64::from(seconds.max(1))));
     }
 
-    /// Keeps the host key the person confirmed. Each token is used once.
+    /// Keeps the host key the person confirmed, for a host Leyline did not
+    /// know. Each token is used once.
     ///
     /// # Errors
     ///
-    /// `UnknownToken`, or the file could not be written.
+    /// `UnknownToken`; `HostKeyChanged` for a changed key, which is never
+    /// replaced; or the file could not be written.
     pub fn confirm_host_key(&self, token: u64) -> Result<(), GitFailure> {
         let question = self
             .questions
@@ -953,6 +978,11 @@ impl GitRepo {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&token)
             .ok_or(GitFailure::UnknownToken)?;
+        if question.changed() {
+            return Err(GitFailure::HostKeyChanged {
+                host: question.host,
+            });
+        }
         self.inner
             .confirm_host_key(&question)
             .map_err(GitFailure::from)

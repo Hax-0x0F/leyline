@@ -61,7 +61,11 @@ Every call starts git with a cleared environment plus a fixed list, so `GIT_*` v
 
 **The repository's config is checked first.** Local config cannot be skipped, only overridden, and driver keys have names that no list of overrides can cover. Before each operation, the core reads `.git/config` (and `config.worktree`) with `git config --local --list --no-includes -z` and compares every key with an allow list: the repository format, `core` keys that start no program, `remote.<name>.url` and `.fetch`, and `branch.<name>.remote` and `.merge`. Any other key, such as `include.*`, `filter.*`, `diff.*`, `merge.*`, `hook.*`, `credential.*`, `url.*` or `lfs.*`, turns git operations off for that workspace. The shell names the key and the file. Leyline never edits `.git/config` itself. The allow list was accepted by the user on 2026-12-08. The list allows keys instead of forbidding them, because new git versions add keys that run programs (`hook.<name>.command` is recent).
 
-**Only a repository at the workspace's top.** Git operations run only when `.git` is at the workspace folder (`AtTop` in [core: writing notes](../../core/docs/writing-notes.md#what-remains)), with `--git-dir` and `--work-tree` given. A repository above the workspace, such as a home folder's settings repository, gets none.
+**One value for each key, and plain values.** Added after the review of #56. A key that is given twice also turns git operations off, except `remote.<name>.fetch`. With two `remote.<name>.url` lines, git pushes to both and fetches from the first, while Leyline would show one. Remote and branch names, in keys and values, must be plain: letters, digits, `.`, `_`, `/` and `-`, starting with a letter or digit, without `..`. A name such as `--upload-pack=<command>` would otherwise reach git as an option. A fetch refspec must be the standard `+refs/heads/*:refs/remotes/<name>/*` or its single-branch form. The core's own git calls name every option from a fixed list for each subcommand, and the runner refuses any other.
+
+**The shown URL, never the remote's name.** A fetch, pull or push passes git the one URL that the person saw and bound a key to, after `--`, with an explicit refspec: `git fetch -- <url> +refs/heads/<branch>:refs/remotes/<remote>/<branch>` and `git push -- <url> <commit>:refs/heads/<branch>`. Git then reads no other key of that remote.
+
+**Only a repository at the workspace's top.** Git operations run only when `.git` is at the workspace folder (`AtTop` in [core: writing notes](../../core/docs/writing-notes.md#what-remains)), with `--git-dir` and `--work-tree` given. A repository above the workspace, such as a home folder's settings repository, gets none. Neither does a `.git` folder whose `commondir`, `gitdir` or `objects/info/alternates` puts its data in another folder.
 
 **Limits.** These switches cover what git documents. A bug in git can still be reached by repository content, as GHSA-vp2w-7xxj-jvxr shows. Only a fixed git version protects against known bugs, and Leyline warns about an old one without enforcing it ([section 1](#1-the-system-git-program-does-every-git-operation)).
 
@@ -78,7 +82,7 @@ Leyline's [core](../../core/README.md) never reads a private key or returns a to
 
 **The binding.** As for logins ([ADR 0004](0004-secrets.md)), each remote is bound in local state to one key fingerprint or one token reference, for its scheme, host and port. Leyline's helper is an executable inside the app, named by its absolute path in `-c credential.helper=<path>`. It asks the core over a private channel and answers only when git's `protocol` and `host` match the binding, with `quit=true`, so no other helper is asked. A remote whose URL changed since the binding was made gets nothing, and the person binds it again. For SSH, `IdentitiesOnly` keeps the agent from offering other keys to the host.
 
-**Host keys.** `ssh` checks the remote's host key with `StrictHostKeyChecking=yes` against a known hosts file. An unknown or changed key stops the pull or push, and the shell shows the fingerprint and asks the person, as for an SSH connection ([ADR 0004](0004-secrets.md)). A confirmed key is written to a known hosts file that Leyline keeps in local state.
+**Host keys.** `ssh` checks the remote's host key with `StrictHostKeyChecking=yes` against a known hosts file. An unknown or changed key stops the pull or push. For an unknown key the shell shows the fingerprint and asks the person, as for an SSH connection ([ADR 0004](0004-secrets.md)). A confirmed key is written to a known hosts file that Leyline keeps in local state. A changed key is never replaced, and the core refuses it as well as the shell.
 
 **What this does not cover.** The person's `~/.ssh/config` still applies, so a `Host` alias or `ProxyCommand` there acts as the person set it. Claude's Bash can reach the agent socket unless the Claude Code sandbox blocks it ([ADR 0005](0005-claude-code-sessions.md), prototype 1). The helper's channel to the core must be out of that sandbox's reach too. The helper and the code that reads the token belong to a crate that does not serve Claude (`scripts/check_boundaries.py`).
 
@@ -95,7 +99,7 @@ A commit is local: nothing leaves the computer. It still needs a person's click 
 
 A push sends the commits to everyone who can read the remote. It runs only after a person's click on a sheet that shows:
 
-- the remote's name and URL, without any user name or token in it, and its host in large type;
+- the remote's name and URL, without any user name or token in it, and its host in large type. This URL is the only place the push goes ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off));
 - the branch on the remote, and the commits and files that will leave (`@{upstream}..HEAD`);
 - the sentence: everyone who can read this repository on this host, now or later, may get these changes, and Leyline cannot see who that is;
 - the person's own description of the audience, if they wrote one: an optional text for each remote, kept in local state and never read from shared data.

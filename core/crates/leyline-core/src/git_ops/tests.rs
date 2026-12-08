@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use super::parse::{self, RemoteUrl};
 use super::runner::{NEVER_SUBCOMMANDS, refused_argument};
-use super::{ChangeKind, GitSettings, check_path, ssh, strip_credentials};
+use super::{ChangeKind, GitError, GitSettings, check_path, ssh, strip_credentials};
 
 #[test]
 fn versions_and_the_security_fix() {
@@ -93,6 +93,13 @@ fn only_allowed_config_keys() {
         "branch.main.pushremote",
         "branch.main.rebase",
         "remote..url",
+        "remote.--update-head-ok.url",
+        "remote.--upload-pack=touch x; git-upload-pack.fetch",
+        "remote.-x.url",
+        "remote.a..b.url",
+        "remote.ssh://example.com/x.git.url",
+        "branch.-x.remote",
+        "branch.x y.merge",
         "user.signingkey",
         "user.useconfigonly",
         "user.x.name",
@@ -105,6 +112,129 @@ fn only_allowed_config_keys() {
         "",
     ] {
         assert!(!parse::allowed_key(key), "{key}");
+    }
+}
+
+#[test]
+fn plain_names() {
+    for name in ["origin", "Up.Stream", "feature/x", "a_b-c", "0"] {
+        assert!(parse::plain_name(name), "{name}");
+    }
+    for name in [
+        "",
+        "-x",
+        "--upload-pack=x",
+        ".x",
+        "/x",
+        "a..b",
+        "a b",
+        "a:b",
+        "a@b",
+        "ą",
+    ] {
+        assert!(!parse::plain_name(name), "{name}");
+    }
+}
+
+fn entries(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    list.iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
+}
+
+/// A key that git reads as one value is given once, and values that reach
+/// git are plain.
+#[test]
+fn config_values_and_repeats() {
+    let good = [
+        ("core.bare", "false"),
+        ("remote.origin.url", "ssh://example.com/x.git"),
+        ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+        (
+            "remote.origin.fetch",
+            "+refs/heads/main:refs/remotes/origin/main",
+        ),
+        ("branch.main.remote", "origin"),
+        ("branch.main.merge", "refs/heads/main"),
+        ("branch.local.remote", "."),
+    ];
+    assert_eq!(parse::config_problem(&entries(&good)), None);
+    let repeated = |key: &str| GitError::ConfigRepeated {
+        key: key.to_owned(),
+        file: ".git/config".to_owned(),
+    };
+    let value = |key: &str| GitError::ConfigValue {
+        key: key.to_owned(),
+        file: ".git/config".to_owned(),
+    };
+    for (list, problem) in [
+        (
+            &[
+                ("remote.origin.url", "ssh://example.com/evil.git"),
+                ("remote.origin.url", "ssh://example.com/legit.git"),
+            ][..],
+            repeated("remote.origin.url"),
+        ),
+        (
+            &[("core.bare", "false"), ("core.bare", "true")],
+            repeated("core.bare"),
+        ),
+        (
+            &[("branch.main.remote", "a"), ("branch.main.remote", "b")],
+            repeated("branch.main.remote"),
+        ),
+        (
+            &[
+                ("branch.main.merge", "refs/heads/a"),
+                ("branch.main.merge", "refs/heads/b"),
+            ],
+            repeated("branch.main.merge"),
+        ),
+        (
+            &[("remote.origin.fetch", "+refs/heads/main:refs/heads/main")],
+            value("remote.origin.fetch"),
+        ),
+        (
+            &[("remote.origin.fetch", "+refs/heads/*:refs/remotes/other/*")],
+            value("remote.origin.fetch"),
+        ),
+        (
+            &[(
+                "remote.origin.fetch",
+                "+refs/heads/dev:refs/remotes/origin/main",
+            )],
+            value("remote.origin.fetch"),
+        ),
+        (
+            &[("remote.origin.fetch", "refs/heads/*:refs/remotes/origin/*")],
+            value("remote.origin.fetch"),
+        ),
+        (
+            &[("remote.origin.fetch", "+refs/tags/*:refs/tags/*")],
+            value("remote.origin.fetch"),
+        ),
+        (
+            &[("remote.origin.url", "--upload-pack=x")],
+            value("remote.origin.url"),
+        ),
+        (
+            &[("branch.main.remote", "--update-head-ok")],
+            value("branch.main.remote"),
+        ),
+        (
+            &[("branch.main.merge", "refs/heads/--x")],
+            value("branch.main.merge"),
+        ),
+        (
+            &[("branch.main.merge", "refs/tags/v1")],
+            value("branch.main.merge"),
+        ),
+    ] {
+        assert_eq!(
+            parse::config_problem(&entries(list)),
+            Some(problem),
+            "{list:?}"
+        );
     }
 }
 
@@ -150,6 +280,72 @@ fn section_seven_is_refused() {
     assert!(refused_argument("anything", &[]).is_some());
 }
 
+/// An option the core does not pass is refused, whatever it is: a name
+/// read from the repository never becomes one.
+#[test]
+fn only_the_cores_options_pass() {
+    for (sub, list) in [
+        ("fetch", &["--update-head-ok", "origin"][..]),
+        (
+            "fetch",
+            &["--upload-pack=touch x; git-upload-pack", "origin"],
+        ),
+        ("fetch", &["--quiet", "--refmap=+refs/heads/*:refs/heads/*"]),
+        ("push", &["--receive-pack=x", "origin"]),
+        ("push", &["--exec=x", "origin"]),
+        ("push", &["--porcelain", "--", "-x", "abc:refs/heads/main"]),
+        (
+            "fetch",
+            &["--", "-x", "+refs/heads/main:refs/remotes/o/main"],
+        ),
+        ("merge", &["--no-ff", "--allow-unrelated-histories", "x"]),
+        ("rev-parse", &["--git-path", "x"]),
+        ("log", &["--output=/tmp/x"]),
+        ("log", &["--max-count=1x"]),
+        ("check-attr", &["--source=-x"]),
+        ("cat-file", &["--batch"]),
+        ("config", &["--global", "--list"]),
+    ] {
+        assert!(
+            refused_argument(sub, &args(list)).is_some(),
+            "{sub} {list:?}"
+        );
+    }
+}
+
+/// The repository and refspecs of a fetch and a push follow `--` and are
+/// still checked.
+#[test]
+fn refspecs_after_the_separator() {
+    for (sub, list) in [
+        (
+            "push",
+            &["--", "ssh://example.com/x.git", "+abc:refs/heads/main"][..],
+        ),
+        (
+            "push",
+            &["--", "ssh://example.com/x.git", ":refs/heads/main"],
+        ),
+        (
+            "fetch",
+            &[
+                "--",
+                "ssh://example.com/x.git",
+                "+refs/heads/main:refs/heads/main",
+            ],
+        ),
+        (
+            "fetch",
+            &["--", "ssh://example.com/x.git", "refs/heads/main"],
+        ),
+    ] {
+        assert!(
+            refused_argument(sub, &args(list)).is_some(),
+            "{sub} {list:?}"
+        );
+    }
+}
+
 #[test]
 fn ordinary_calls_pass() {
     for (sub, list) in [
@@ -174,6 +370,34 @@ fn ordinary_calls_pass() {
         ("add", &["--all", "--", "-d", "+x", ":y"]),
         ("diff-tree", &["-r", "-M", "--name-status"]),
         ("fetch", &["--no-tags", "--quiet", "origin"]),
+        (
+            "fetch",
+            &[
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--no-write-fetch-head",
+                "--quiet",
+                "--refmap=",
+                "--",
+                "ssh://example.com/x.git",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ],
+        ),
+        (
+            "push",
+            &[
+                "--porcelain",
+                "--",
+                "git@example.com:x.git",
+                "0123abcd:refs/heads/main",
+            ],
+        ),
+        ("merge", &["--ff-only", "--", "refs/remotes/origin/main"]),
+        ("log", &["--max-count=50", "--follow", "--", "a.md"]),
+        (
+            "check-attr",
+            &["-z", "--source=0123abcd", "merge", "--", "a"],
+        ),
     ] {
         assert_eq!(refused_argument(sub, &args(list)), None, "{sub} {list:?}");
     }
@@ -382,4 +606,46 @@ fn leyline_files_by_path() {
     ] {
         assert!(!crate::layout::is_workspace_file(path), "{path}");
     }
+}
+
+/// Only a key for a host that Leyline did not know is kept; a changed key
+/// is never replaced, also when the question is out of date.
+#[test]
+fn a_changed_host_key_is_never_confirmed() {
+    const OLD: &str = "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHBm9gzgThkmHzSKF9aBG2fBZ4xEKkkF0r0SRt1oZpmd";
+    const NEW: &str =
+        "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGQ2NjYzMjE4YjJkNjVmZTQ5ZDk0NjQ5N2E0ZGM1";
+    let temp = tempfile::tempdir().expect("temp dir");
+    let known = temp.path().join("known_hosts");
+    let settings = GitSettings {
+        git: PathBuf::from("/usr/bin/git"),
+        ssh: PathBuf::from("/usr/bin/ssh"),
+        known_hosts: known.clone(),
+    };
+    let question = |line: &str, previous: &[&str]| super::HostKeyQuestion {
+        host: "example.com".to_owned(),
+        port: 22,
+        key_type: "ssh-ed25519".to_owned(),
+        fingerprint: "SHA256:new".to_owned(),
+        previous: previous.iter().map(|p| (*p).to_owned()).collect(),
+        line: line.to_owned(),
+    };
+    let changed = Err(GitError::HostKeyChanged {
+        host: "example.com".to_owned(),
+    });
+
+    // Unknown: kept.
+    ssh::confirm(&settings, &question(OLD, &[])).expect("unknown key");
+    assert_eq!(std::fs::read_to_string(&known).expect("read").trim(), OLD);
+    // Changed, as asked.
+    assert_eq!(
+        ssh::confirm(&settings, &question(NEW, &["SHA256:old"])),
+        changed
+    );
+    // Asked as unknown, but another key was kept since.
+    assert_eq!(ssh::confirm(&settings, &question(NEW, &[])), changed);
+    assert_eq!(std::fs::read_to_string(&known).expect("read").trim(), OLD);
+    // The same key again changes nothing.
+    ssh::confirm(&settings, &question(OLD, &[])).expect("same key");
+    assert_eq!(std::fs::read_to_string(&known).expect("read").trim(), OLD);
 }

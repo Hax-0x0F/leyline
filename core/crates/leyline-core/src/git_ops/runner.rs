@@ -98,31 +98,184 @@ pub(crate) const NEVER_SUBCOMMANDS: &[&str] = &[
     "gc",
 ];
 
+/// The options the core passes, for each subcommand. An argument before
+/// `--` that starts with `-` and is not here is refused, so a name read
+/// from the repository can never become an option. Values that the core
+/// computes are checked by [`allowed_value`].
+const OPTIONS: &[(&str, &[&str])] = &[
+    ("add", &["--all"]),
+    ("cat-file", &["-s"]),
+    ("check-attr", &["-z"]),
+    (
+        "commit",
+        &[
+            "--no-verify",
+            "--no-gpg-sign",
+            "--cleanup=strip",
+            "--file=-",
+            "--only",
+            "--no-edit",
+        ],
+    ),
+    ("config", &["--local", "--list", "--no-includes", "-z"]),
+    (
+        "diff",
+        &[
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            "--name-only",
+            "-z",
+            "--cached",
+        ],
+    ),
+    (
+        "diff-tree",
+        &[
+            "-r",
+            "-M",
+            "--name-status",
+            "-z",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-commit-id",
+        ],
+    ),
+    (
+        "fetch",
+        &[
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--no-write-fetch-head",
+            "--quiet",
+            "--refmap=",
+        ],
+    ),
+    (
+        "log",
+        &[
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--follow",
+            "-M",
+            "--name-status",
+            "-z",
+            "--format=%x00%H",
+            super::parse::COMMIT_FORMAT,
+        ],
+    ),
+    ("ls-files", &["-u", "-z"]),
+    (
+        "merge",
+        &[
+            "--no-edit",
+            "--no-gpg-sign",
+            "--no-verify",
+            "--no-ff",
+            "--no-log",
+            "--no-stat",
+            "--no-autostash",
+            "--ff-only",
+            "--abort",
+        ],
+    ),
+    ("merge-base", &["--is-ancestor"]),
+    (
+        "push",
+        &[
+            "--porcelain",
+            "--no-verify",
+            "--recurse-submodules=no",
+            "--no-follow-tags",
+        ],
+    ),
+    ("rev-list", &["--count"]),
+    ("rev-parse", &["--verify", "-q", "--symbolic-full-name"]),
+    ("rm", &["-q", "--ignore-unmatch"]),
+    (
+        "status",
+        &[
+            "--porcelain=v2",
+            "-z",
+            "--branch",
+            "--untracked-files=all",
+            "--no-renames",
+            "--ignore-submodules=all",
+        ],
+    ),
+    ("symbolic-ref", &["-q"]),
+];
+
+/// Options with a value that the core computes: a count, or a commit.
+fn allowed_value(sub: &str, arg: &str) -> bool {
+    let digits = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit());
+    let hex = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_hexdigit());
+    match sub {
+        "log" => arg.strip_prefix("--max-count=").is_some_and(digits),
+        "check-attr" => arg.strip_prefix("--source=").is_some_and(hex),
+        _ => false,
+    }
+}
+
+fn allowed_option(sub: &str, arg: &str) -> bool {
+    OPTIONS
+        .iter()
+        .find(|(s, _)| *s == sub)
+        .is_some_and(|(_, list)| list.contains(&arg))
+        || allowed_value(sub, arg)
+}
+
 /// The argument that makes a call forbidden, if any. `sub` is the
-/// subcommand; `args` are its arguments. Paths after `--` are data, not
-/// arguments, and are not looked at.
+/// subcommand; `args` are its arguments. Before `--`, an argument that
+/// starts with `-` must be one the core passes ([`OPTIONS`]); paths after
+/// `--` are data. The repository and refspec of `fetch` and `push` follow
+/// `--` too, and are still checked: a push refspec never forces or
+/// deletes, and a fetch writes only remote-tracking refs.
 pub(crate) fn refused_argument(sub: &str, args: &[OsString]) -> Option<String> {
     if !SUBCOMMANDS.contains(&sub) || NEVER_SUBCOMMANDS.contains(&sub) {
         return Some(sub.to_owned());
     }
+    let mut options = true;
+    let mut positional = 0usize;
     for arg in args {
         let Some(arg) = arg.to_str() else {
             return Some(arg.to_string_lossy().into_owned());
         };
-        if arg == "--" {
-            break;
+        if options && arg == "--" {
+            options = false;
+            continue;
         }
-        if NEVER.contains(&arg) || NEVER_PREFIX.iter().any(|p| arg.starts_with(p)) {
+        if options && arg.starts_with('-') {
+            // Section 7 first, so a forbidden option is named as such;
+            // then the list of options the core passes.
+            if NEVER.contains(&arg)
+                || NEVER_PREFIX.iter().any(|p| arg.starts_with(p))
+                || (sub == "merge" && arg.starts_with("-s"))
+                || !allowed_option(sub, arg)
+            {
+                return Some(arg.to_owned());
+            }
+            continue;
+        }
+        positional += 1;
+        // The first positional of `fetch` and `push` is the repository;
+        // the others are refspecs.
+        let refspec = matches!(sub, "fetch" | "push") && positional > 1;
+        // A `+` refspec forces; an empty source deletes.
+        if sub == "push" && refspec && (arg.starts_with('+') || arg.starts_with(':')) {
             return Some(arg.to_owned());
         }
-        // A `+` refspec forces; an empty source deletes.
-        if sub == "push" && !arg.starts_with('-') && (arg.starts_with('+') || arg.starts_with(':'))
+        if sub == "fetch"
+            && refspec
+            && !arg
+                .split_once(':')
+                .is_some_and(|(_, dst)| dst.starts_with("refs/remotes/"))
         {
             return Some(arg.to_owned());
         }
-        // `-s` chooses a merge strategy; elsewhere (`cat-file -s`) it does
-        // not.
-        if sub == "merge" && arg.starts_with("-s") {
+        if matches!(sub, "fetch" | "push") && !refspec && arg.starts_with('-') {
             return Some(arg.to_owned());
         }
     }

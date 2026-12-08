@@ -224,7 +224,7 @@ final class GitWorkspaceModel {
     @discardableResult
     private func refuse(_ failure: GitFailure) -> Bool {
         switch failure {
-        case .ConfigKey, .Submodules, .NotAtTop, .NotSafe, .Detached, .NoUpstream, .BadSetting, .NotGit, .TooOld, .Program:
+        case .ConfigKey, .ConfigRepeated, .ConfigValue, .Submodules, .NotAtTop, .NotSafe, .Detached, .NoUpstream, .BadSetting, .NotGit, .TooOld, .Program:
             repo = nil
             repoCore = nil
             status = nil

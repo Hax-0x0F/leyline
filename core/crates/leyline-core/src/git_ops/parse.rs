@@ -110,12 +110,87 @@ pub(crate) fn allowed_key(key: &str) -> bool {
         "user" => matches!(rest, "name" | "email"),
         "remote" => rest
             .rsplit_once('.')
-            .is_some_and(|(name, k)| !name.is_empty() && matches!(k, "url" | "fetch")),
+            .is_some_and(|(name, k)| plain_name(name) && matches!(k, "url" | "fetch")),
         "branch" => rest
             .rsplit_once('.')
-            .is_some_and(|(name, k)| !name.is_empty() && matches!(k, "remote" | "merge")),
+            .is_some_and(|(name, k)| plain_name(name) && matches!(k, "remote" | "merge")),
         _ => false,
     }
+}
+
+/// Whether a remote or branch name may reach git: letters, digits, `.`,
+/// `_`, `/` and `-`, starting with a letter or digit, without `..`. A name
+/// from `.git/config` that starts with `-` would be read as an option
+/// (`--upload-pack=…`), so anything else is refused.
+pub(crate) fn plain_name(name: &str) -> bool {
+    name.bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'/' | b'-'))
+        && !name.contains("..")
+}
+
+/// The first problem in the repository's config entries, in the order git
+/// lists them: a key outside the allow list, a key given more than once
+/// (git would use one value and Leyline show another: a second
+/// `remote.<name>.url` gets every push), or a value that Leyline does not
+/// pass on. Only `remote.<name>.fetch` may repeat, and only in the
+/// standard forms ([`standard_fetch`]).
+pub(crate) fn config_problem(entries: &[(String, String)]) -> Option<GitError> {
+    let file = || ".git/config".to_owned();
+    for (index, (key, value)) in entries.iter().enumerate() {
+        if !allowed_key(key) {
+            return Some(GitError::ConfigKey {
+                key: key.clone(),
+                file: file(),
+            });
+        }
+        let (section, rest) = key.split_once('.').unwrap_or((key, ""));
+        let (name, field) = rest.rsplit_once('.').unwrap_or(("", rest));
+        let repeats = !(section == "remote" && field == "fetch");
+        if repeats && entries[..index].iter().any(|(k, _)| k == key) {
+            return Some(GitError::ConfigRepeated {
+                key: key.clone(),
+                file: file(),
+            });
+        }
+        let value_ok = match (section, field) {
+            ("remote", "fetch") => standard_fetch(name, value),
+            ("remote", "url") => !value.is_empty() && !value.starts_with('-'),
+            // `.` is a local upstream: no remote, so no git operations.
+            ("branch", "remote") => value == "." || plain_name(value),
+            ("branch", "merge") => value.strip_prefix("refs/heads/").is_some_and(plain_name),
+            _ => true,
+        };
+        if !value_ok {
+            return Some(GitError::ConfigValue {
+                key: key.clone(),
+                file: file(),
+            });
+        }
+    }
+    None
+}
+
+/// The fetch refspecs that `git clone` and `git remote add` write:
+/// `+refs/heads/*:refs/remotes/<remote>/*`, or the single-branch form
+/// `+refs/heads/<b>:refs/remotes/<remote>/<b>`. Another refspec could
+/// force-update local branches on a fetch, or make another remote branch
+/// look like the upstream. The core passes its own refspec and `--refmap=`
+/// to `git fetch`, so it never uses these; a repository with another one
+/// is refused all the same, as a sign of a config Leyline does not expect.
+pub(crate) fn standard_fetch(remote: &str, value: &str) -> bool {
+    if value == format!("+refs/heads/*:refs/remotes/{remote}/*") {
+        return true;
+    }
+    value
+        .strip_prefix("+refs/heads/")
+        .and_then(|rest| rest.split_once(':'))
+        .is_some_and(|(branch, dst)| {
+            plain_name(branch) && dst == format!("refs/remotes/{remote}/{branch}")
+        })
 }
 
 /// The branch line and entries of `git status --porcelain=v2 -z --branch`.

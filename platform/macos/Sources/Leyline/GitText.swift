@@ -12,11 +12,11 @@ enum GitText {
     /// fixed git. Shown as text in Settings and the git window, and in an
     /// alert before each operation.
     static func securityWarning(_ info: GitProgramInfo) -> String {
-        LGf("This git (%@) does not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.", D(info.number))
+        LGf("This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.", D(info.number))
     }
 
     static var securityFixText: String {
-        LG("Install git 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or later, for example with Homebrew (brew install git), then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell.")
+        LG("Install a git with the fix: one of 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1, a later release in the same line, or 2.57 or later, for example with Homebrew (brew install git). Then choose it in Settings › Git. A vendor’s git, such as Apple’s, may have the fix without a new number; Leyline cannot tell.")
     }
 
     /// Why git operations do not run for a workspace, or why one failed, in
@@ -27,10 +27,12 @@ enum GitText {
         case let .Program(message): LGf("Git could not start: %@", D(message))
         case .NotGit: LG("The program chosen in Settings › Git is not git.")
         case let .TooOld(version): LGf("Leyline needs git 2.45.0 or later. This one says “%@”.", D(version))
-        case .NotAtTop: LG("The repository’s .git folder is not at the top of this workspace’s folder, so Leyline runs no git operations here.")
+        case .NotAtTop: LG("The repository’s .git folder is not at the top of this workspace’s folder, or keeps its data in another folder, so Leyline runs no git operations here.")
         case .NotSafe: LG("Git refuses this repository because another user of this Mac owns it.")
         case .Submodules: LG("This workspace has submodules (.gitmodules), so Leyline runs no git operations here.")
         case let .ConfigKey(key, file): LGf("The key “%@” in %@ can make git start other programs, so Leyline runs no git operations here. Remove the key with another tool; Leyline never edits this file.", D(key), D(file))
+        case let .ConfigRepeated(key, file): LGf("The key “%@” is given more than once in %@. Git would use a value that Leyline does not show, so Leyline runs no git operations here. Keep one line with another tool; Leyline never edits this file.", D(key), D(file))
+        case let .ConfigValue(key, file): LGf("The value of “%@” in %@ is not one Leyline passes to git: a remote or branch name with other characters, or a fetch refspec other than the standard one. Leyline runs no git operations here. Change it with another tool; Leyline never edits this file.", D(key), D(file))
         case .Detached: LG("No branch is checked out, so Leyline runs no git operations here. Check out a branch with another tool.")
         case let .NoUpstream(branch): LGf("The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool.", D(branch))
         case let .HttpsNotYet(url): LGf("Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool.", D(GitRules.shownURL(url)))
@@ -38,6 +40,7 @@ enum GitText {
         case let .NotBound(url): LGf("No key is bound to %@ on this computer. Choose its public key file first.", D(GitRules.shownURL(url)))
         case let .NotAPublicKey(path): LGf("%@ is not an OpenSSH public key file.", D(path))
         case .HostKey, .HostKeyUnreadable: LG("Leyline could not read the remote’s host key.")
+        case let .HostKeyChanged(host): LGf("The host key of %@ changed. Leyline does not accept a new key for a host it already knows.", D(host))
         case .NotSsh: LG("The remote is not an SSH remote.")
         case .NoAuthor: LG("Commits need an author: your name and e-mail address on this computer.")
         case .BadMessage: LG("The message is empty or too long.")

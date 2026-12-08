@@ -35,7 +35,7 @@ Only `src/git_ops/runner.rs` starts git. Every call gets:
 - **A cleared environment** and a fixed list: `PATH=/usr/bin:/bin`, `LC_ALL=C`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` set to `/dev/null`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=true`, `GIT_PAGER=cat` and `GIT_ALLOW_PROTOCOL=ssh`. Also `GIT_NO_LAZY_FETCH=1` (a partial clone would fetch while the core only reads), `GIT_NO_REPLACE_OBJECTS=1`, `GIT_OPTIONAL_LOCKS=0` and `GIT_LITERAL_PATHSPECS=1` (a path is never a pattern). `GIT_SSH_COMMAND` is `false` for every call that does not reach a remote. `HOME` is not set. The only value taken from the app's environment is `SSH_AUTH_SOCK`, for a call that reaches a remote.
 - **`--git-dir` and `--work-tree`** of the workspace folder, whose path comes from the folder's open handle and is checked to name the same folder.
 - **The same `-c` switches:** `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `core.attributesFile=/dev/null`, `core.askPass=`, `core.symlinks=false`, `core.pager=cat`, `ssh.variant=ssh`, `submodule.recurse=false`, `fetch.recurseSubmodules=false`, `push.recurseSubmodules=no`, `credential.helper=`, `http.followRedirects=false`, `merge.conflictStyle=merge`, `commit.gpgSign=false`, `tag.gpgSign=false`, `gc.auto=0`, `maintenance.auto=false`, `color.ui=false` and `user.useConfigOnly=true`. `diff`, `log` and `diff-tree` also get `--no-ext-diff --no-textconv`.
-- **A check of its arguments** before git starts (`refused_argument`): only the subcommands the core uses, and never an argument of ADR 0025, section 7. Refused: a force push in any form (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, a `+` refspec), `--delete`, `-d` and a refspec with an empty source, `--mirror`, `--prune`, `--hard`, `--amend`, a merge strategy (`-s`, `--strategy`, `-X`, `--strategy-option`), `--autostash` and `--rebase`. Also refused: the subcommands `reset`, `checkout`, `restore`, `clean`, `stash`, `rebase`, `cherry-pick`, `revert`, `branch`, `tag`, `pull`, `clone` and others. Paths after `--` are data and are not looked at. A refused call returns `Forbidden` and never reaches git; in a debug build it also panics, because only a bug in the core can build one.
+- **A check of its arguments** before git starts (`refused_argument`): only the subcommands the core uses, and never an argument of ADR 0025, section 7. Refused: a force push in any form (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, a `+` refspec), `--delete`, `-d` and a refspec with an empty source, `--mirror`, `--prune`, `--hard`, `--amend`, a merge strategy (`-s`, `--strategy`, `-X`, `--strategy-option`), `--autostash` and `--rebase`. Also refused: the subcommands `reset`, `checkout`, `restore`, `clean`, `stash`, `rebase`, `cherry-pick`, `revert`, `branch`, `tag`, `pull`, `clone` and others. Before `--`, an argument that starts with `-` must be on a fixed list of the options the core passes to that subcommand (`OPTIONS` in `runner.rs`), plus `--max-count=<digits>` for `log` and `--source=<commit id>` for `check-attr`. Anything else is refused, so a name read from the repository can never become an option such as `--upload-pack=…` or `--update-head-ok`. Paths after `--` are data and are not looked at. The repository and refspec of `fetch` and `push` also come after `--`, and they are still checked: a push refspec never starts with `+` or `:`, a fetch refspec writes only under `refs/remotes/`, and the repository never starts with `-`. A refused call returns `Forbidden` and never reaches git; in a debug build it also panics, because only a bug in the core can build one.
 - **Its log:** `GitWorkspace::calls` gives the arguments of every call, which the two-person test checks.
 - **Bounded output:** at most 64 MiB from standard output, after which the call is stopped, and the first 64 KiB of error output, which the core reads to the end so git never waits.
 - **Its own process group,** so stopping a call reaches git and every program it started, such as `ssh` ([Cancelling and time limits](#cancelling-and-time-limits)).
@@ -77,16 +77,18 @@ environment, and every operation runs it again first.
 `GitWorkspace::open` and every operation check, in this order:
 
 1. The git version.
-2. **The repository is at the workspace's top:** the workspace was read with `GitRepository::AtTop`, and `.git` is a folder, not a link or a `.git` file. A repository above the workspace, a linked worktree and a bare repository get no git operations (`NotAtTop`).
+2. **The repository is at the workspace's top:** the workspace was read with `GitRepository::AtTop`, and `.git` is a folder, not a link or a `.git` file. A repository above the workspace, a linked worktree and a bare repository get no git operations (`NotAtTop`). So does a `.git` folder that keeps config, refs or objects in another folder: one with `commondir`, `gitdir` or `objects/info/alternates`. A `.git` copied by a sync tool can name any path there. A file in `.git/remotes` or `.git/branches` defines a remote in git's old layout, which git reads for a repository named without a `/`; it gives `ConfigKey` with that file.
 3. **No `.gitmodules`** in the workspace (`Submodules`).
 4. **The repository's config** (`git config --local --list --no-includes -z`), against the allow list accepted on 2026-12-08: `core.repositoryformatversion`, `filemode`, `bare`, `logallrefupdates`, `ignorecase`, `precomposeunicode`, `symlinks`, `autocrlf`, `eol`, `safecrlf`, `quotepath`, `checkstat`, `trustctime` and `untrackedcache`; `extensions.objectformat` and `refstorage`; `remote.<name>.url` and `.fetch`; `branch.<name>.remote` and `.merge`; and `user.name` and `user.email`, added by the user on 2026-12-08 (they start no program, and the author of a commit comes from local state through `-c` anyway). Any other key, such as `include.path`, `filter.*`, `hook.*`, `credential.*`, `url.*`, `user.signingKey` or `remote.<name>.pushurl`, gives `ConfigKey` with the key and `.git/config`. `extensions.worktreeConfig` is not allowed, so git never reads `config.worktree`. Leyline never edits the file; the person removes the key with another tool.
-5. **A branch with an upstream:** `HEAD` names a branch (`Detached` otherwise), and the branch has `branch.<name>.remote` (a remote, not `.`) and `.merge` (`NoUpstream`). Git's own `safe.directory` check stays on: a repository of another user gives `NotSafe`.
+
+   Each key is read as one value, so a key given twice gives `ConfigRepeated`. Git would otherwise use a value that Leyline does not show: with two `remote.<name>.url` lines, git pushes to both and fetches from the first, while the sheet shows the last. Only `remote.<name>.fetch` may repeat. Values that reach git must be plain, or they give `ConfigValue`: a remote or branch name in a key or in `branch.<name>.remote` has only letters, digits, `.`, `_`, `/` and `-`, starts with a letter or digit, and has no `..`. `branch.<name>.merge` is `refs/heads/` and such a name. A fetch refspec is `+refs/heads/*:refs/remotes/<name>/*` or `+refs/heads/<branch>:refs/remotes/<name>/<branch>`. Another refspec could force-update local branches or make another remote branch look like the upstream. The core passes its own refspec anyway (below), so it never uses these.
+5. **A branch with an upstream:** `HEAD` names a branch (`Detached` otherwise), and the branch has `branch.<name>.remote` (a remote, not `.`) and `.merge` (`NoUpstream`). The upstream is `refs/remotes/<remote>/<branch>`, the ref that the core's fetch writes, whatever the remote's fetch refspecs say. Git's own `safe.directory` check stays on: a repository of another user gives `NotSafe`.
 
 ### Status
 
 `status` reads `git status --porcelain=v2 -z --untracked-files=all
---no-renames`, and the commits in `HEAD..@{upstream}` (not pulled, as of the
-last fetch) and `@{upstream}..HEAD` (not pushed), newest first, at most 200
+--no-renames`, and the commits in `HEAD..<upstream>` (not pulled, as of the
+last fetch) and `<upstream>..HEAD` (not pushed), newest first, at most 200
 of each with the total count, each with its author, e-mail address, date
 and first line. `GitChange::leyline` says whether a path is a file of the
 workspace layout; `tracked` whether git tracks it. `merging` says that a
@@ -120,16 +122,22 @@ from the sheet. If any changed, it is refused (`SheetOutOfDate`), so the
 person approves exactly what leaves. A first push to a URL needs
 `new_remote_confirmed`, the second confirmation that names the host
 (`NewRemoteNotConfirmed`). The core runs `git push --porcelain --no-verify
---recurse-submodules=no --no-follow-tags <remote> <commit>:refs/heads/<branch>`:
-the commit by its id, never forced, no tags. A rejected push returns
+--recurse-submodules=no --no-follow-tags -- <url> <commit>:refs/heads/<branch>`:
+the commit by its id, never forced, no tags. `<url>` is the URL the sheet
+showed and the key is bound to, never the remote's name: git pushes to every
+URL of a remote and reads its other keys. A push to a URL updates no
+remote-tracking ref, so after a push succeeds the core fetches the branch.
+The push counts as done whatever that fetch does. A rejected push returns
 `PushRejected` with git's reason, such as `fetch first`; the only offer is a
 pull. After a push succeeds, the caller records it with
 `GitLocal::record_push` and saves local state.
 
 ### Pull and conflicts
 
-`pull` is `git fetch --no-tags --no-recurse-submodules` of the upstream
-remote, then:
+`pull` is a fetch, then a merge. The fetch is `git fetch --no-tags
+--no-recurse-submodules --no-write-fetch-head --quiet --refmap= -- <url>
++refs/heads/<branch>:refs/remotes/<remote>/<branch>`: the bound URL, as for a
+push, and only the upstream branch, into its remote-tracking ref. Then:
 
 - nothing when `HEAD` already has the remote's commit (`NothingNew`);
 - `git merge --ff-only` when it can move forward (`FastForward`);
@@ -166,7 +174,7 @@ paths and `file://`, give `UnsupportedRemote`.
 
 - **The key:** each remote URL is bound in local state to one public key file (`GitLocal::bind_key`). The core reads that file only to check that it is one OpenSSH public key line and to show its fingerprint; it never reads a private key. A remote without a binding, or whose URL changed since, gets nothing (`NotBound`).
 - **`GIT_SSH_COMMAND`** is the chosen `ssh` with `IdentitiesOnly=yes`, `IdentityFile` set to the public key file (the agent signs; a private key next to it is read by `ssh` only), `BatchMode=yes`, `StrictHostKeyChecking=yes`, `UserKnownHostsFile` set to Leyline's known hosts file, `GlobalKnownHostsFile /dev/null`, `KnownHostsCommand none`, `UpdateHostKeys=no`, no forwarding, `PermitLocalCommand=no`, `ControlMaster=no` and `ControlPath=none` (a connection master from `~/.ssh/config` would leave git's process group and outlive a cancel), and time limits. Paths are quoted for `sh` and for `ssh`, which expands `%`.
-- **Host keys:** when `ssh` refuses the host key, the core runs `ssh` once more against the host with an empty temporary known hosts file, `StrictHostKeyChecking=accept-new` and every way to log in turned off, so `ssh` records the key the host shows and then fails to log in. It returns `HostKey` with the host, port, key type, fingerprint and the fingerprints Leyline knew for that host before (none for a new host). After the person confirms, `confirm_host_key` writes exactly that line to Leyline's known hosts file, in place of other keys for the same names, through a temporary file readable only by this user.
+- **Host keys:** when `ssh` refuses the host key, the core runs `ssh` once more against the host with an empty temporary known hosts file, `StrictHostKeyChecking=accept-new` and every way to log in turned off, so `ssh` records the key the host shows and then fails to log in. It returns `HostKey` with the host, port, key type, fingerprint and the fingerprints Leyline knew for that host before (none for a new host). The words "Host key verification failed" can also come from the server after login. So when the probed key is one Leyline already knows, the core reports git's failure as it is, not as a host key problem. After the person confirms a key for a new host, `confirm_host_key` writes exactly that line to Leyline's known hosts file, through a temporary file readable only by this user. A changed key is never kept: the core reads the file again and returns `HostKeyChanged` when it has another key for those names, or when the question was about a changed key.
 - The person's `~/.ssh/config` still applies, as ADR 0025 says.
 
 ### For the shell
@@ -178,7 +186,7 @@ time for a workspace.
 - `git_program_version(path)` for the settings: the version line, `lacks_security_fix` for the warning, `too_old`.
 - `OpenWorkspace::open_git(GitPaths)` returns a `GitRepo`, or the reason it cannot (`GitFailure`, with the config key and file, `NotAtTop`, `NoUpstream` and so on).
 - `GitRepo`: `status`, `commit(paths, message, logins)`, `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`, `cancel()` (stops the fetch, pull or push that runs now, from any thread) and `set_timeout_seconds`. A commit, pull, finish or abort returns the workspace read again.
-- **Host keys:** a call that meets an unknown or changed host key fails with `GitFailure::HostKey` and a `HostKeyPrompt` (host, port, key type, fingerprint, earlier fingerprints, token). After the person confirms, `confirm_host_key(token)` keeps it, and the shell runs the call again. Each token works once.
+- **Host keys:** a call that meets an unknown or changed host key fails with `GitFailure::HostKey` and a `HostKeyPrompt` (host, port, key type, fingerprint, earlier fingerprints, token). After the person confirms an unknown key, `confirm_host_key(token)` keeps it, and the shell runs the call again. Each token works once. A token for a changed key gives `HostKeyChanged`, so no shell has to enforce that rule on its own.
 - **Local state** goes through `Logins`, which holds the workspace's local state: `git_settings`, `set_git_author`, `bind_git_key(url, key_file)` (the path must end in `.pub`, and the file must be a public key), `unbind_git_key`, `set_git_audience`. Each change is saved in the keychain at once. A successful push records itself there.
 
 `tests/git.rs` in `leyline-ffi` binds a key, refuses a file that is not a
@@ -225,11 +233,14 @@ descriptions and pushes, and drops every key binding.
 ### Tests
 
 `src/git_ops/tests.rs` checks the parsing of versions, config, status, commits
-and URLs, the allow list, the arguments of section 7 and ordinary calls, the
-SSH command's quoting, and fingerprints. `tests/git_two_people.rs` runs the
+and URLs, the allow list, repeated keys and plain values, the arguments of
+section 7, options outside the core's list, refspecs after `--` and ordinary
+calls, the SSH command's quoting, fingerprints, and that a changed host key
+is never confirmed. `tests/git_two_people.rs` runs the
 git on `PATH` and fails, never skips, without it. Both CI jobs run them: the Linux job through `scripts/check.sh`, the macOS job through `platform/macos/scripts/check-macos.sh`:
 
-- **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, no call had an argument of section 7, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
+- **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, and no call had an argument of section 7. Every fetch and push named the URL after `--` with one refspec, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
+- `tests/git_review_poc.rs`, from the review of #56. A second `remote.<name>.url` is refused, as is a remote named `--update-head-ok` or `--upload-pack=…`. So is a `.git` folder with `commondir`, `gitdir`, `alternates` or files of the old remote layout, and a `.git` file. Fetch and push name the URL. A server's "Host key verification failed" with a known key is not shown as a changed key.
 - An HTTPS remote, keys outside the allow list, `.gitmodules`, a detached `HEAD`, no upstream and a repository above the workspace are refused.
 - `tests/git_renames.rs`: a note renamed twice in two commits is found at its place now and suggested before a note with the same file name; a deleted note and a path git never had give nothing; a path outside the workspace is refused; every `log` and `diff-tree` call has `--no-ext-diff --no-textconv`.
 - A `pre-commit` hook in the repository and a filter named by `.gitattributes` never run; a commit without an author or of an unchanged path is refused, and only the named path is committed.

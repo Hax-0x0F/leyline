@@ -328,14 +328,36 @@ fn read_limited(path: &Path, limit: u64) -> Option<String> {
     Some(text)
 }
 
-/// Keeps the key that a person confirmed: Leyline's known hosts file gets
-/// the line the host showed, in place of any other key for the same
-/// names. The file is written to a temporary file, readable only by this
-/// user, and renamed over the old one.
+/// Keeps the key that a person confirmed for a host that Leyline did not
+/// know: Leyline's known hosts file gets the line the host showed. A
+/// changed key is never replaced, whatever the shell asked
+/// ([`GitError::HostKeyChanged`]), and the file is read again here, so a
+/// question asked before another key was kept cannot replace that key.
+/// The file is written to a temporary file, readable only by this user,
+/// and renamed over the old one.
 pub(crate) fn confirm(settings: &GitSettings, question: &HostKeyQuestion) -> Result<(), GitError> {
-    let (hosts, _, _) = parse_line(&question.line).ok_or(GitError::HostKeyUnreadable)?;
+    let (hosts, _, blob) = parse_line(&question.line).ok_or(GitError::HostKeyUnreadable)?;
     let names: Vec<&str> = hosts.split(',').collect();
     let known = read_limited(&settings.known_hosts, MAX_KNOWN_HOSTS).unwrap_or_default();
+    let mut same = false;
+    for (h, _, b) in known.lines().filter_map(parse_line) {
+        if h.split(',').any(|n| names.contains(&n)) {
+            if b != blob {
+                return Err(GitError::HostKeyChanged {
+                    host: question.host.clone(),
+                });
+            }
+            same = true;
+        }
+    }
+    if question.changed() {
+        return Err(GitError::HostKeyChanged {
+            host: question.host.clone(),
+        });
+    }
+    if same {
+        return Ok(());
+    }
     let mut kept: Vec<&str> = known
         .lines()
         .filter(|line| {

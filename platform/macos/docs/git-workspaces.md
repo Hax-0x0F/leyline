@@ -38,9 +38,10 @@ saves use, so the workspaces that come back replace each other in order.
   remote without a click.
 - **No git operations:** the window and the alert of any command name the
   reason: a `.leyline` file, a repository above the workspace, submodules,
-  no branch or no upstream, another user's repository, or a key of
-  `.git/config` outside the allow list, named with the file. Leyline never
-  edits that file.
+  no branch or no upstream, another user's repository, a `.git` folder
+  that keeps its data in another folder, or a key of `.git/config` that is
+  outside the allow list, given twice, or has a value Leyline does not pass
+  to git, named with the file. Leyline never edits that file.
 - **The remote's key:** Choose Key… binds a public key file (`.pub`) to the
   remote's URL, in local state. An operation that finds no binding asks for
   it first. Remove takes the binding away. An HTTPS remote shows the core's
@@ -101,6 +102,8 @@ saves use, so the workspaces that come back replace each other in order.
   reads that file and the core's API has no call for it, so the person
   types them the first time.
 - **No way to accept a changed host key** in this version; see Host keys.
+  The core refuses it too (`HostKeyChanged`), so this does not rest on the
+  shell alone.
 - **A save waits** while a fetch, pull or push runs, because git calls go
   through the queue of saves to keep the workspaces in order. Cancel ends
   the operation. A broken link's menu does not wait: it offers the notes

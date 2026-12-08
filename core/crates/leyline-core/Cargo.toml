@@ -58,6 +58,10 @@ name = "git_interrupt"
 required-features = ["git"]
 
 [[test]]
+name = "git_review_poc"
+required-features = ["git"]
+
+[[test]]
 name = "git_renames"
 required-features = ["git"]
 

@@ -86,6 +86,7 @@ impl GitWorkspace {
                 "--no-log",
                 "--no-stat",
                 "--no-autostash",
+                "--",
                 upstream.as_str(),
             ],
         );
@@ -108,7 +109,10 @@ impl GitWorkspace {
     }
 
     fn fast_forward(&self, upstream: &str) -> Result<PullResult, GitError> {
-        let mut call = Call::new("merge", ["--ff-only", "--no-stat", "--no-verify", upstream]);
+        let mut call = Call::new(
+            "merge",
+            ["--ff-only", "--no-stat", "--no-verify", "--", upstream],
+        );
         call.stop = CallStop::Never;
         self.ok(call)?;
         Ok(PullResult::FastForward {

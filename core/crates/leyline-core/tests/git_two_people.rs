@@ -263,6 +263,13 @@ fn forbidden(sub: &str, argument: &str) -> bool {
         || argument.starts_with("--strategy")
         || argument.starts_with("-X")
         || (argument.starts_with('+') && argument.contains(':'))
+        // Options that a name from `.git/config` could smuggle in (review
+        // of #56, B2).
+        || argument.starts_with("--upload-pack")
+        || argument.starts_with("--receive-pack")
+        || argument.starts_with("--exec")
+        || argument == "--update-head-ok"
+        || (argument.starts_with("--refmap=") && argument != "--refmap=")
 }
 
 fn assert_calls_allowed(calls: &[Vec<String>]) {
@@ -283,6 +290,31 @@ fn assert_calls_allowed(calls: &[Vec<String>]) {
                 !forbidden(sub, argument),
                 "forbidden argument {argument} in {call:?}"
             );
+        }
+        // A fetch or push names the URL after `--`, never a remote: only
+        // options come before it (review of #56, B1 and B2).
+        if sub == "fetch" || sub == "push" {
+            assert!(
+                call[index + 1..end].iter().all(|a| a.starts_with('-')),
+                "{call:?}"
+            );
+            let rest = &call[end..];
+            assert_eq!(rest.len(), 3, "--, the URL and one refspec: {call:?}");
+            assert!(rest[1].starts_with("ssh://"), "{call:?}");
+            let refspec = &rest[2];
+            if sub == "push" {
+                assert!(
+                    !refspec.starts_with('+') && !refspec.starts_with(':'),
+                    "{call:?}"
+                );
+            } else {
+                assert!(
+                    refspec
+                        .split_once(':')
+                        .is_some_and(|(_, dst)| dst.starts_with("refs/remotes/")),
+                    "{call:?}"
+                );
+            }
         }
         assert!(
             call.iter().any(|a| a == "core.hooksPath=/dev/null"),

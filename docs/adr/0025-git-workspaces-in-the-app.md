@@ -29,7 +29,9 @@ Each numbered decision can be accepted or rejected on its own. Facts about git, 
 
 **What changes in the core.** The core starts `git`, and reads the repository's own config through it ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off)). Only one module in the core runs git, with a fixed argument list built by the core. Shells never run git themselves. The `leyline` command, which Claude can run through Bash, gets no command that commits, pulls or pushes.
 
-**Which git.** The person chooses the executable once, as local state. Shared data never names it. Leyline shows its path and version, and runs `git --version` before work. It refuses a version without the fix for GHSA-vp2w-7xxj-jvxr (CVE-2026-111760, "Cloning malicious repositories can lead to arbitrary code execution", published 2026-11-10), whose fixed versions are 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1. On 2026-12-08 the git in Apple's Command Line Tools on a development Mac reported `2.54.0 (Apple Git-157)`. Leyline cannot tell whether Apple backported the fix, so it would refuse it, and the person installs another git. An update of git needs no new approval, because security fixes must not wait; the version check runs each time.
+**Which git.** The person chooses the executable once, as local state. Shared data never names it. Leyline shows its path and version, and runs `git --version` before work. An update of git needs no new approval, because security fixes must not wait; the version check runs each time.
+
+**A git without the latest security fix.** GHSA-vp2w-7xxj-jvxr (CVE-2026-111760, "Cloning malicious repositories can lead to arbitrary code execution", published 2026-11-10) is fixed in 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1. On 2026-12-08 the git in Apple's Command Line Tools on a development Mac reported `2.54.0 (Apple Git-157)`, and Leyline cannot tell whether Apple backported the fix. Decided by the user on 2026-12-08: Leyline warns and does not refuse. Before each operation with such a git, the warning says that a hostile server can run code on this computer during a pull or checkout, and how to install a fixed git. The person can go on.
 
 **Linux packaging.** Whether a Flatpak build reaches a git on the host or ships its own is not checked. ADR 0007's prototype for Silverblue and Bazzite decides it.
 
@@ -57,11 +59,11 @@ Every call starts git with a cleared environment plus a fixed list, so `GIT_*` v
 | HTTP redirects | A credential sent to another host | `-c http.followRedirects=false` ("git will treat all redirects as errors") | git-config(1) |
 | A repository owned by another user | Its config and hooks | git's own `safe.directory` check stays on; Leyline never sets it | git-config(1) |
 
-**The repository's config is checked first.** Local config cannot be skipped, only overridden, and driver keys have names that no list of overrides can cover. Before each operation, the core reads `.git/config` (and `config.worktree`) with `git config --local --list --no-includes -z` and compares every key with an allow list: the repository format, `core` keys that start no program, `remote.<name>.url` and `.fetch`, and `branch.<name>.remote` and `.merge`. Any other key, such as `include.*`, `filter.*`, `diff.*`, `merge.*`, `hook.*`, `credential.*`, `url.*` or `lfs.*`, turns git operations off for that workspace. The shell names the key and the file. Leyline never edits `.git/config` itself. The list allows keys instead of forbidding them, because new git versions add keys that run programs (`hook.<name>.command` is recent).
+**The repository's config is checked first.** Local config cannot be skipped, only overridden, and driver keys have names that no list of overrides can cover. Before each operation, the core reads `.git/config` (and `config.worktree`) with `git config --local --list --no-includes -z` and compares every key with an allow list: the repository format, `core` keys that start no program, `remote.<name>.url` and `.fetch`, and `branch.<name>.remote` and `.merge`. Any other key, such as `include.*`, `filter.*`, `diff.*`, `merge.*`, `hook.*`, `credential.*`, `url.*` or `lfs.*`, turns git operations off for that workspace. The shell names the key and the file. Leyline never edits `.git/config` itself. The allow list was accepted by the user on 2026-12-08. The list allows keys instead of forbidding them, because new git versions add keys that run programs (`hook.<name>.command` is recent).
 
 **Only a repository at the workspace's top.** Git operations run only when `.git` is at the workspace folder (`AtTop` in [core: writing notes](../../core/docs/writing-notes.md#what-remains)), with `--git-dir` and `--work-tree` given. A repository above the workspace, such as a home folder's settings repository, gets none.
 
-**Limits.** These switches cover what git documents. A bug in git can still be reached by repository content, as GHSA-vp2w-7xxj-jvxr shows; the minimum version is the only defence against known ones.
+**Limits.** These switches cover what git documents. A bug in git can still be reached by repository content, as GHSA-vp2w-7xxj-jvxr shows. Only a fixed git version protects against known bugs, and Leyline warns about an old one without enforcing it ([section 1](#1-the-system-git-program-does-every-git-operation)).
 
 ### 3. Credentials
 
@@ -72,7 +74,7 @@ Leyline's [core](../../core/README.md) never reads a private key or returns a to
 | SSH with a key in an agent | The agent (`ssh-agent`, KeePassXC, a hardware key) | The agent signs; `ssh` sees only the public key; git and Leyline see neither | **Yes.** The core sets `GIT_SSH_COMMAND` to the person's chosen `ssh` with `-o IdentitiesOnly=yes`, `-o IdentityFile=<public key file>` and `-o BatchMode=yes` |
 | SSH with a key file on disk | The file | `ssh` reads it | Allowed: the binding names the public key file next to it; Leyline never reads the private key |
 | HTTPS with a token | The person's vault, or the keychain | Leyline's credential helper, then git and the HTTPS connection | **Yes.** Through Leyline's helper only |
-| The person's own credential helper (osxkeychain, Git Credential Manager, libsecret) | That helper's store | The helper and git | Rejected for now: it answers for any host git asks about, so Leyline cannot bind it to one remote |
+| The person's own credential helper (osxkeychain, Git Credential Manager, libsecret) | That helper's store | The helper and git | Rejected for now, decided by the user on 2026-12-08: it answers for any host git asks about, so Leyline cannot bind it to one remote |
 
 **The binding.** As for logins ([ADR 0004](0004-secrets.md)), each remote is bound in local state to one key fingerprint or one token reference, for its scheme, host and port. Leyline's helper is an executable inside the app, named by its absolute path in `-c credential.helper=<path>`. It asks the core over a private channel and answers only when git's `protocol` and `host` match the binding, with `quit=true`, so no other helper is asked. A remote whose URL changed since the binding was made gets nothing, and the person binds it again. For SSH, `IdentitiesOnly` keeps the agent from offering other keys to the host.
 
@@ -147,11 +149,12 @@ With the system git, the core reads a rename with `git log --follow -M --name-st
 
 - Teams use the remotes, keys and agents they already have, and the app can pass the phase 2 test.
 - The core starts a program and reads git config for the first time. The allow list will refuse some existing repositories, for example ones with LFS or their own hooks, until a person removes the keys.
-- A minimum git version must follow git's security advisories, and on macOS the person likely installs a git other than Apple's.
+- The warning about an old git must follow git's security advisories. Whether to install a fixed git, on macOS often one other than Apple's, stays the person's choice.
 - Revisit if gix gets push and working tree updates, or if the allow list refuses too many real workspaces.
 
 ## Rejected alternatives
 
+- **Refusing a git without the fix for GHSA-vp2w-7xxj-jvxr:** most people on macOS would have to install another git before the first pull (rejected by the user on 2026-12-08).
 - **The person's global git config as it is:** it brings filters, hooks, helpers and `url.*` rewrites that Leyline cannot bind to one remote.
 - **Committing and pushing on every save:** it removes the person's approval of what leaves the computer.
 - **Claude committing or pushing through a change set:** a delegation never covers workspace changes, and a change set ends at the save.

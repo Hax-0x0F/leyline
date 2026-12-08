@@ -132,35 +132,35 @@ Part of [Glossary](../glossary.md).
 
 ### Commit
 
-- **PL:** undecided (candidates: Zatwierdź zmiany, Commit)
+- **PL:** Commit (decided), chosen on 2026-12-08.
 - **Is:** a git commit of chosen files in a git workspace, made by a person's click with their own name and email from local state. It stays on this computer until a push. Proposed, not built.
 - **Is not:** a [change set](claude.md#change-set), a save, or anything Claude or a delegation can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
 
 ### Pull
 
-- **PL:** undecided (candidates: Pobierz zmiany, Pull)
+- **PL:** Pull (decided), chosen on 2026-12-08.
 - **Is:** fetching a git workspace's remote and merging its changes, by a fast-forward when possible and otherwise by a merge. Proposed, not built.
 - **Is not:** a rebase, or anything that discards local commits or unsaved text.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
 ### Push
 
-- **PL:** undecided (candidates: Wyślij zmiany, Push)
+- **PL:** Push (decided), chosen on 2026-12-08.
 - **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave. Proposed, not built.
 - **Is not:** a force push, [publishing](outside-leyline.md#publishing) to a task tracker, or anything a plan, a delegation or Claude can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 
 ### Remote
 
-- **PL:** undecided (candidates: Repozytorium zdalne, Remote)
+- **PL:** Remote (decided), chosen on 2026-12-08.
 - **Is:** the git repository that a git workspace pulls from and pushes to: the upstream of its current branch. Everyone who can read it may get what is pushed.
 - **Is not:** a [resource](data.md#resource), or something Leyline can list the readers of.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 
 ### Merge conflict
 
-- **PL:** undecided (candidates: Konflikt scalania, Konflikt git)
+- **PL:** Konflikt git (decided), chosen on 2026-12-08.
 - **Is:** a file that git could not merge during a pull, with conflict markers. The person resolves it with the base, this computer's and the remote's versions side by side.
 - **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a [conflict copy](#conflict-copy).
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)

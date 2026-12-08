@@ -53,21 +53,35 @@ shell asks and reports.
 - **Conflicts:** when the file changed on disk since it was opened, nothing
   is overwritten. The alert lists what differs, by object and field and by
   note section, and which side changed each one, in words. It offers
-  **Reapply My Changes** (the default), **Save a Copy…**, **Reload and
-  Discard My Changes** and **Keep Editing** (Escape). Reapply opens the file
-  again as it is on disk and keeps the change in the editor or form. A note
-  keeps its text and the version it was based on, so a note also changed
-  on disk is still a conflict at the next Save. A form puts back only
-  the fields the person changed. Either way, only Save writes it.
+  **Reapply My Changes**, **Save a Copy…**, **Reload and Discard My
+  Changes** and **Keep Editing** (Escape). Reapply is the default only
+  when nothing needs a choice; when a field or section changed differently
+  on both sides, no button is the default, so Return does not choose.
+  Reapply opens the file again as it is on disk and keeps the change in
+  the editor or form. A note keeps its text and the version it was based
+  on, so a note also changed on disk is still a conflict at the next Save,
+  and its bar names the sections that changed on both sides. A form puts
+  back only the fields the person changed, and its notice names each field
+  that changed on both sides with the value on disk; the form shows the
+  person's value. Either way, only Save writes it.
+- **Removed on disk:** when the note, space or resource being edited was
+  removed from the file on disk, there is nothing to reapply the change to.
+  The alert says so and that the change is still in the form or editor, as
+  in a folder. It offers **Save a Copy…**, **Reload and Discard My
+  Changes** and **Keep Editing**.
 - **An older version put back:** when the file on disk is a version that
-  this computer saved earlier, the alert says that a sync tool or a person
+  this open file started from or replaced, in this run of the app
+  ([core](../../../core/docs/single-file.md#conflicts)), the alert says that a sync tool or a person
   probably put it back. Reloading or reapplying would undo saved changes,
   so it offers only **Save a Copy…** and **Keep Editing**. A file that is
   gone gets the same two choices.
 - **Deleting a note** is final: a file has no Trash. In a file, File › Move
   to Trash reads **Delete Note…**, and the bar's button says so. The
   confirmation names the backups that keep the note on this computer.
-  **Delete** has no default, and Cancel is the Escape button.
+  **Delete** has no default, and Cancel is the Escape button. If the file
+  changed on disk, nothing is deleted: the alert offers **Reload**, to see
+  the note as it is now and delete it again, and **Cancel**. An older
+  version put back or a file that is gone gets only OK.
 - **Not in a file yet:** Rename or Move… and fixing links are dimmed, and
   their tooltips say why. The core has no such calls for a file.
 - **After a crash:** the core removes files that a stopped save left only

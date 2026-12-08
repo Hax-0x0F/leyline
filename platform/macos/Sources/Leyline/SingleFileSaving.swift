@@ -153,6 +153,32 @@ extension FileText {
         return lines.joined(separator: "\n")
     }
 
+    /// The notice after Reapply in a form: the fields that changed
+    /// differently on disk, with the value there. The form shows the
+    /// person's own value.
+    static func reappliedFields(_ conflicts: [FileDifference], id: String?, onDisk: (String) -> String?) -> String? {
+        guard let id else { return nil }
+        let fields: [String] = conflicts.compactMap { difference in
+            guard case let .field(other, field) = difference.place, other == id, field != "(file)" else { return nil }
+            let label = ObjectText.field(field)
+            guard let value = onDisk(field) else { return label }
+            return LFf("%@ (on disk: “%@”)", label, SafeText.line(value.isEmpty ? "—" : value))
+        }
+        guard !fields.isEmpty else { return nil }
+        return LFf("Changed differently on disk too: %@. The form shows your value. Check it before you save.", fields.joined(separator: "; "))
+    }
+
+    /// The line after Reapply in a note's editor: its sections that changed
+    /// differently on disk.
+    static func reappliedSections(_ conflicts: [FileDifference], path: String) -> String? {
+        let sections: [String] = conflicts.compactMap { difference in
+            guard case let .section(other, heading) = difference.place, other == path else { return nil }
+            return heading.isEmpty ? LF("the text before the first heading") : "“" + SafeText.line(heading) + "”"
+        }
+        guard !sections.isEmpty else { return nil }
+        return LFf("These sections changed differently on disk too: %@. The editor shows your text; the next Save compares it with the note on disk.", sections.joined(separator: ", "))
+    }
+
     /// Why a save of a file failed, for an error that is not a conflict or
     /// a volume that cannot exchange the file.
     static func saveFailure(_ error: FileSaveError) -> String {
@@ -203,8 +229,9 @@ enum FileChoice: Equatable {
     /// The change is in a new file; the opened file did not change.
     case copied
     /// Open the file as it is on disk, and put the change back for the
-    /// person to check and save.
-    case reapply
+    /// person to check and save. `conflicts` are the places that changed
+    /// differently on both sides, which the form or editor names.
+    case reapply(conflicts: [FileDifference])
     /// Open the file as it is on disk and drop the change.
     case reload
     /// Nothing changed; the change is still there.
@@ -279,12 +306,15 @@ enum FileSaveFlow {
                        window: window)
             return .written
         }
+        if failure.change.removes() {
+            return await removalConflict(conflict, failure, window: window)
+        }
         let comparison = FileText.comparison(conflict.comparison, names: names(in: workspace), restoredOlder: conflict.restoredOlder)
         let alert = NSAlert()
         if conflict.restoredOlder || conflict.kind == .removed {
             if conflict.restoredOlder {
                 alert.messageText = LFf("An older version of “%@” is on disk", name)
-                alert.informativeText = LF("The file on disk is a version that this computer saved earlier. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files.")
+                alert.informativeText = LF("The file on disk is a version that Leyline had open before a later save. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files.")
                     + "\n\n" + comparison + kept
             } else {
                 alert.messageText = LFf("“%@” is no longer on disk", name)
@@ -299,21 +329,84 @@ enum FileSaveFlow {
         alert.messageText = LFf("“%@” changed on disk", name)
         alert.informativeText = LF("Another program, a sync tool or another computer changed the file after you opened it. Nothing was saved and nothing was overwritten.")
             + "\n\n" + comparison + kept
+        // Return must not choose for the person when a difference needs
+        // their choice: no default button (HIG, Alerts: "to make people
+        // read rather than press Return, avoid any default").
+        let needsChoice = conflict.comparison?.needsChoice ?? false
+        if Self.goneOnDisk(failure.change, in: conflict.comparison) {
+            // What is being edited is no longer in the file on disk: there
+            // is nothing to put the change back on, so no Reapply. The
+            // change stays, as in a folder.
+            alert.informativeText += "\n\n" + (failure.change.id() != nil
+                ? LF("What you are editing was removed from the file on disk, so your changes cannot be put back on it. Your changes are still in the form.")
+                : LF("This note was removed from the file on disk, so your text cannot be put back on it. Your text is still in the editor."))
+            let copy = alert.addButton(withTitle: LF("Save a Copy…"))
+            if needsChoice { copy.keyEquivalent = "" }
+            let reload = alert.addButton(withTitle: LF("Reload and Discard My Changes"))
+            reload.hasDestructiveAction = true
+            let keep = alert.addButton(withTitle: LF("Keep Editing"))
+            keep.keyEquivalent = "\u{1b}"
+            DebugBridge.log("file conflict gone on disk path=\(failure.change.path().debugDescription)")
+            switch Alerts.index(await Alerts.run(alert, in: window)) {
+            case 0: return await saveCopy(failure, in: workspace, window: window) ? .copied : .keepEditing
+            case 1: return .reload
+            default: return .keepEditing
+            }
+        }
         // Four buttons, one more than the HIG's three: the brief asks for
         // reapplying, a copy and reloading, and the destructive Reload needs
         // a cancel (Keep Editing, Escape) next to it (HIG, Alerts).
-        alert.addButton(withTitle: LF("Reapply My Changes"))
+        let reapply = alert.addButton(withTitle: LF("Reapply My Changes"))
+        if needsChoice { reapply.keyEquivalent = "" }
         alert.addButton(withTitle: LF("Save a Copy…"))
         let reload = alert.addButton(withTitle: LF("Reload and Discard My Changes"))
         reload.hasDestructiveAction = true
         let keep = alert.addButton(withTitle: LF("Keep Editing"))
         keep.keyEquivalent = "\u{1b}"
         switch Alerts.index(await Alerts.run(alert, in: window)) {
-        case 0: return .reapply
+        case 0: return .reapply(conflicts: (conflict.comparison?.differences ?? []).filter { $0.outcome == .changedOnBoth })
         case 1: return await saveCopy(failure, in: workspace, window: window) ? .copied : .keepEditing
         case 2: return .reload
         default: return .keepEditing
         }
+    }
+
+    /// Whether the object or note that `change` saves was removed in the
+    /// file on disk while it was changed here.
+    static func goneOnDisk(_ change: PendingChange, in comparison: FileComparison?) -> Bool {
+        guard let comparison, !change.removes() else { return false }
+        let id = change.id(), path = change.path()
+        return comparison.differences.contains { difference in
+            guard difference.outcome == .deletedAndChanged else { return false }
+            switch difference.place {
+            case let .object(other): return other == id
+            case let .note(other): return id == nil && other == path
+            default: return false
+            }
+        }
+    }
+
+    /// Delete Note… found the file changed on disk. Nothing was deleted.
+    /// Reapplying or a copy without the note would not fit a deletion: the
+    /// person reloads and chooses Delete Note… again on the note as it is.
+    private static func removalConflict(_ conflict: FileConflict, _ failure: FileFailure, window: NSWindow?) async -> FileChoice {
+        let name = FileText.name(failure)
+        DebugBridge.log("file conflict on delete path=\(failure.change.path().debugDescription)")
+        let alert = NSAlert()
+        alert.messageText = LF("The note was not deleted")
+        if conflict.restoredOlder || conflict.kind == .removed {
+            alert.informativeText = (conflict.restoredOlder
+                ? LFf("An older version of “%@” is on disk. A sync tool or a person probably put it back. Nothing was deleted or overwritten.", name)
+                : LFf("“%@” is no longer on disk: it was moved, renamed or removed. Nothing was deleted.", name))
+            alert.addButton(withTitle: LF("OK"))
+            _ = await Alerts.run(alert, in: window)
+            return .keepEditing
+        }
+        alert.informativeText = LFf("“%@” changed on disk after you opened it, so nothing was deleted. Reload the file to see the note as it is now, then delete it again if you still want to.", name)
+        alert.addButton(withTitle: LF("Reload"))
+        let cancel = alert.addButton(withTitle: LF("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        return Alerts.index(await Alerts.run(alert, in: window)) == 0 ? .reload : .keepEditing
     }
 
     /// Asks where the copy goes, saves it there, and offers to open it.

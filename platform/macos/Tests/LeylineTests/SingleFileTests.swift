@@ -395,4 +395,72 @@ extension NoteEditingTests {
         #expect(Self.entry(url, Self.switchFile)?.contains("address: 192.0.2.13") == true)
         #expect(Self.entry(url, "spaces/lab/notes/elsewhere.md") != nil)
     }
+
+    /// Another computer changes the resource's address in the file.
+    static func changeAddressElsewhere(_ url: URL, to address: String) throws {
+        let store = url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("other-store")
+        let other = try openFile(path: url.path, storePath: store.path, backups: 5, limits: defaultLimits())
+        var edit = try other.workspace().editResource(file: switchFile)
+        edit.form.address = address
+        let change = try other.resourceChange(path: switchFile, form: edit.form, baseVersion: edit.version, acceptSuspectedSecrets: false)
+        _ = try other.save(change: change)
+    }
+
+    @Test func aFieldChangedOnBothSidesHasNoDefaultAndIsNamedAfterReapply() async throws {
+        let (root, url, workspace, tab) = try await openFileObject(.resource(file: Self.switchFile))
+        defer { Self.closeFile(root, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.13"
+        try Self.changeAddressElsewhere(url, to: "192.0.2.77")
+        var asked: [NSAlert] = []
+        Alerts.answer = { alert in
+            asked.append(alert)
+            return 0 // Reapply My Changes
+        }
+        #expect(await tab.save() == .notSaved)
+        // Return chooses nothing: a difference needs the person's choice.
+        let alert = try #require(asked.first)
+        #expect(alert.buttons.first?.title == LF("Reapply My Changes"))
+        #expect(alert.buttons.allSatisfy { $0.keyEquivalent != "\r" })
+        // The form keeps the person's value and names the value on disk.
+        #expect(tab.model?.address == "192.0.2.13")
+        let notice = try #require(tab.model?.notice)
+        #expect(notice.contains(LFf("%@ (on disk: “%@”)", ObjectText.field("address"), "192.0.2.77")))
+    }
+
+    @Test func deletingANoteThatChangedOnDiskOffersOnlyReload() async throws {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url),
+              let document = workspace.core.document(path: Self.fileNote)
+        else { throw CocoaError(.fileReadUnknown) }
+        defer { Self.closeFile(root, workspace) }
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        try Self.changeElsewhere(url)
+        var asked: [NSAlert] = []
+        Alerts.answer = { alert in
+            asked.append(alert)
+            return 0 // Delete, then Reload
+        }
+        #expect(await tab.trash() == false)
+        #expect(Self.entry(url, Self.fileNote) != nil)
+        let alert = try #require(asked.last)
+        #expect(alert.messageText == LF("The note was not deleted"))
+        #expect(alert.buttons.map(\.title) == [LF("Reload"), LF("Cancel")])
+        // Reloaded: the note can be deleted on the file as it is now.
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.core.document(path: "spaces/lab/notes/elsewhere.md") != nil)
+    }
+
+    @Test func savingInTheClosePromptThenReloadingLetsTheTabClose() async throws {
+        let (root, url, workspace, tab) = try await openFileObject(.resource(file: Self.switchFile))
+        defer { Self.closeFile(root, workspace) }
+        #expect(await tab.beginEditing())
+        tab.model?.address = "192.0.2.14"
+        try Self.changeElsewhere(url)
+        Alerts.answer = { alert in
+            if alert.messageText == LFf("“%@” changed on disk", "lab.leyline") { return 2 } // Reload and Discard
+            return 0 // Save
+        }
+        #expect(await tab.mayClose())
+    }
 }

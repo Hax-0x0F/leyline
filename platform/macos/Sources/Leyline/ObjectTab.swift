@@ -536,7 +536,7 @@ final class ObjectTabController: NSViewController {
             closeOrEnd()
             DebugBridge.log("object reloaded path=\(path.debugDescription)")
             return .discarded
-        case .reapply:
+        case let .reapply(conflicts):
             if isNew {
                 // A new object has nothing on disk to put changes on: the
                 // form stays, and its next save is checked against the file
@@ -546,7 +546,7 @@ final class ObjectTabController: NSViewController {
                 onStateChange?()
                 return .notSaved
             }
-            return await reapply() ? .notSaved : .discarded
+            return await reapply(conflicts: conflicts, id: failure.change.id()) ? .notSaved : .discarded
         case .keepEditing:
             return .notSaved
         }
@@ -619,7 +619,7 @@ final class ObjectTabController: NSViewController {
     /// Reads the file again and puts the person's changes on it. The form
     /// stays open, so the person checks the result and saves. Returns
     /// whether the form is still open.
-    private func reapply() async -> Bool {
+    private func reapply(conflicts: [FileDifference] = [], id: String? = nil) async -> Bool {
         guard let model else { return false }
         let mine = model.form
         let base = model.base
@@ -644,6 +644,9 @@ final class ObjectTabController: NSViewController {
             default:
                 return true
             }
+            if let fields = FileText.reappliedFields(conflicts, id: id, onDisk: { Self.value($0, of: model.base) }) {
+                model.notice = [fields, model.notice].compactMap { $0 }.joined(separator: " ")
+            }
             if model.notice == nil {
                 model.notice = LO("The file was read again and your changes were put back on it. Check them, then save.")
             }
@@ -657,6 +660,35 @@ final class ObjectTabController: NSViewController {
         } catch {
             endEditing()
             return false
+        }
+    }
+
+    /// A top-level field's value in a form, as text, for the notice after
+    /// Reapply; `nil` for a field that has no one value, such as the
+    /// access entries.
+    static func value(_ field: String, of form: ObjectFormValue) -> String? {
+        switch form {
+        case let .resource(r):
+            switch field {
+            case "name": return r.name
+            case "type": return "\(r.resourceType)"
+            case "category": return r.category ?? ""
+            case "platform": return r.platform ?? ""
+            case "version": return r.version ?? ""
+            case "model": return r.model ?? ""
+            case "serial": return r.serial ?? ""
+            case "status": return "\(r.status)"
+            case "address": return r.address ?? ""
+            case "tags": return r.tags.joined(separator: ", ")
+            default: return nil
+            }
+        case let .space(s):
+            switch field {
+            case "name": return s.name
+            case "description": return s.description ?? ""
+            case "tags": return s.tags.joined(separator: ", ")
+            default: return nil
+            }
         }
     }
 
@@ -712,7 +744,8 @@ final class ObjectTabController: NSViewController {
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = [.command]
         switch Alerts.index(await Alerts.run(alert, in: view.window)) {
-        case 0: return await save() == .saved
+        // Discarded after a conflict leaves nothing to save either.
+        case 0: return await save() != .notSaved
         case 2: return true
         default: return false
         }

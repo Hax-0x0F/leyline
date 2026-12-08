@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (on disk: “%@”)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (on disk: “%@”)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (na dysku: „%@”)"
+          }
+        }
+      }
+    },
     "%@ as a whole": {
       "localizations": {
         "en": {
@@ -145,6 +161,22 @@
         }
       }
     },
+    "An older version of “%@” is on disk. A sync tool or a person probably put it back. Nothing was deleted or overwritten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An older version of “%@” is on disk. A sync tool or a person probably put it back. Nothing was deleted or overwritten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku jest starsza wersja pliku „%@”. Prawdopodobnie przywróciło ją narzędzie synchronizacji albo ktoś ręcznie. Nic nie zostało usunięte ani nadpisane."
+          }
+        }
+      }
+    },
     "Another copy of Leyline is saving this file now. Save again in a moment.": {
       "localizations": {
         "en": {
@@ -189,6 +221,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Każdy, kto ma kopię pliku lub dostęp do jego folderu, dostanie to po zapisaniu."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Changed differently on disk too: %@. The form shows your value. Check it before you save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed differently on disk too: %@. The form shows your value. Check it before you save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dysku zmieniono też inaczej: %@. Formularz pokazuje Twoją wartość. Sprawdź ją przed zapisaniem."
           }
         }
       }
@@ -657,6 +721,22 @@
         }
       }
     },
+    "Reload": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wczytaj ponownie"
+          }
+        }
+      }
+    },
     "Reload and Discard My Changes": {
       "localizations": {
         "en": {
@@ -1025,18 +1105,18 @@
         }
       }
     },
-    "The file on disk is a version that this computer saved earlier. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files.": {
+    "The file on disk is a version that Leyline had open before a later save. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file on disk is a version that this computer saved earlier. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files."
+            "value": "The file on disk is a version that Leyline had open before a later save. A sync tool or a person probably put it back. Nothing was overwritten. Reloading it or reapplying your change would undo work that was already saved, so save your version as a copy and compare the two files."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plik na dysku to wersja zapisana wcześniej na tym komputerze. Prawdopodobnie przywróciło ją narzędzie synchronizacji albo ktoś ręcznie. Nic nie zostało nadpisane. Ponowne wczytanie albo ponowne naniesienie zmiany cofnęłoby zmiany, które już zapisano, więc zapisz swoją wersję jako kopię (Save a Copy) i porównaj oba pliki."
+            "value": "Plik na dysku to wersja, która była otwarta w Leyline przed późniejszym zapisem. Prawdopodobnie przywróciło ją narzędzie synchronizacji albo ktoś ręcznie. Nic nie zostało nadpisane. Ponowne wczytanie albo ponowne naniesienie zmiany cofnęłoby zmiany, które już zapisano, więc zapisz swoją wersję jako kopię (Save a Copy) i porównaj oba pliki."
           }
         }
       }
@@ -1180,7 +1260,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie usunięto notatki"
+            "value": "Notatka nie została usunięta"
           }
         }
       }
@@ -1229,6 +1309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wolumin lub folder, w którym jest plik, jest tylko do odczytu, więc Leyline nie może tam zastąpić pliku."
+          }
+        }
+      }
+    },
+    "These sections changed differently on disk too: %@. The editor shows your text; the next Save compares it with the note on disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These sections changed differently on disk too: %@. The editor shows your text; the next Save compares it with the note on disk."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te sekcje zmieniono na dysku też inaczej: %@. Edytor pokazuje Twój tekst; następne Zapisz porówna go z notatką na dysku."
           }
         }
       }
@@ -1297,6 +1393,22 @@
         }
       }
     },
+    "This note was removed from the file on disk, so your text cannot be put back on it. Your text is still in the editor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note was removed from the file on disk, so your text cannot be put back on it. Your text is still in the editor."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta notatka została usunięta z pliku na dysku, więc nie można ponownie nanieść na nią Twojego tekstu. Twój tekst nadal jest w edytorze."
+          }
+        }
+      }
+    },
     "This volume (%@) cannot replace a file in one step, so Leyline never overwrites the file here. Each save offers to save a copy instead.": {
       "localizations": {
         "en": {
@@ -1325,6 +1437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Co się różni:"
+          }
+        }
+      }
+    },
+    "What you are editing was removed from the file on disk, so your changes cannot be put back on it. Your changes are still in the form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you are editing was removed from the file on disk, so your changes cannot be put back on it. Your changes are still in the form."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To, co edytujesz, zostało usunięte z pliku na dysku, więc nie można na to ponownie nanieść Twoich zmian. Twoje zmiany nadal są w formularzu."
           }
         }
       }
@@ -1537,6 +1665,22 @@
         }
       }
     },
+    "the text before the first heading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the text before the first heading"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tekst przed pierwszym nagłówkiem"
+          }
+        }
+      }
+    },
     "“%@” can only be saved as a copy": {
       "localizations": {
         "en": {
@@ -1585,6 +1729,22 @@
         }
       }
     },
+    "“%@” changed on disk after you opened it, so nothing was deleted. Reload the file to see the note as it is now, then delete it again if you still want to.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” changed on disk after you opened it, so nothing was deleted. Reload the file to see the note as it is now, then delete it again if you still want to."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik „%@” zmienił się na dysku po otwarciu, więc nic nie zostało usunięte. Wczytaj plik ponownie, aby zobaczyć notatkę w obecnej postaci, a potem usuń ją jeszcze raz, jeśli nadal chcesz."
+          }
+        }
+      }
+    },
     "“%@” is already there": {
       "localizations": {
         "en": {
@@ -1629,6 +1789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pliku „%@” nie ma już na dysku"
+          }
+        }
+      }
+    },
+    "“%@” is no longer on disk: it was moved, renamed or removed. Nothing was deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer on disk: it was moved, renamed or removed. Nothing was deleted."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliku „%@” nie ma już na dysku: został przeniesiony, przemianowany lub usunięty. Nic nie zostało usunięte."
           }
         }
       }

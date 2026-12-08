@@ -343,6 +343,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// The `.leyline` file was opened again after a conflict, and the text
     /// in the editor waits for the person to check it and save.
     private(set) var reapplied = false
+    /// After Reapply: the note's sections that changed differently on disk.
+    private(set) var reappliedSections: String?
     /// How long the editor waits after a change before it keeps a draft.
     static var draftInterval: Duration = .seconds(2)
     private var draftTask: Task<Void, Never>?
@@ -581,6 +583,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         var warnings: [String] = []
         if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
         if editing, reapplied { warnings.append(LF("Leyline opened the file again as it is on disk. Your text is still here: check it and save.")) }
+        if editing, reapplied, let reappliedSections { warnings.append(reappliedSections) }
         if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
         if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
         if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
@@ -1088,9 +1091,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             if self.workspace?.core.document(path: path) == nil { onGone?() }
             DebugBridge.log("note reloaded path=\(path.debugDescription)")
             return .discarded
-        case .reapply:
+        case let .reapply(conflicts):
             _ = await WorkspaceStore.shared.reload(workspaceID)
             reapplied = true
+            reappliedSections = FileText.reappliedSections(conflicts, path: path)
             updateBar()
             DebugBridge.log("note reapplied path=\(path.debugDescription)")
             return .notSaved

@@ -3,7 +3,7 @@
 A Windows Server 2025 evaluation VM with the RD Gateway role, under libvirt
 on a Linux KVM host. Slice 6d of prototype 6 uses it to test RD Gateway over
 HTTP, WebSocket and RPC. The kit was written for an atomic Fedora host
-(Bazzite) and works on any Fedora-like host with libvirt.
+(Bazzite).
 
 Everything here is synthetic. The gateway name is `rdgw.lab.example.com`,
 and the addresses in the scripts come from 192.0.2.0/24. Give your own on
@@ -49,7 +49,8 @@ the parents allow search only. The SELinux label covers only `rdgw/vm`:
 mkdir -p ~/leyline-lab/rdgw/vm
 setfacl -m u:qemu:x ~ ~/leyline-lab ~/leyline-lab/rdgw
 setfacl -m u:qemu:rwx ~/leyline-lab/rdgw/vm
-sudo semanage fcontext -a -t virt_image_t "$HOME/leyline-lab/rdgw/vm(/.*)?"
+# semanage wants the canonical path: /var/home on atomic Fedora, not /home
+sudo semanage fcontext -a -t virt_image_t "$(realpath ~)/leyline-lab/rdgw/vm(/.*)?"
 sudo restorecon -Rv ~/leyline-lab/rdgw/vm
 ```
 
@@ -63,9 +64,11 @@ NIC's name and its NetworkManager profile in place of `enp8s0` and
 ```sh
 MAC=$(cat /sys/class/net/enp8s0/address)
 sudo nmcli con add type bridge ifname br0 con-name br0 bridge.stp no \
-     bridge.mac-address "$MAC" ipv4.method auto ipv6.method auto
+     bridge.mac-address "$MAC" ipv4.method auto ipv6.method auto \
+     connection.autoconnect-ports yes
 sudo nmcli con add type bridge-slave ifname enp8s0 master br0 con-name br0-port-enp8s0
 sudo nmcli con modify "Wired connection 1" connection.autoconnect no
+sudo nmcli con up br0-port-enp8s0   # takes enp8s0 from the old profile
 sudo nmcli con up br0
 ```
 
@@ -80,8 +83,7 @@ address. The kit assumes the bridge.
 
 1. `fetch.sh` (can run before the privileged steps).
 2. The privileged steps.
-3. `prepare.sh`, then `create-vm.sh`. The install takes about 20 minutes.
-   The VM reports its address through the guest agent:
+3. `prepare.sh`, then `create-vm.sh`. The VM reports its address through the guest agent:
    `virsh domifaddr leyline-rdgw --source agent`.
 4. `virsh snapshot-create-as leyline-rdgw clean-install`, with the VM shut
    down and the unattend CD ejected.

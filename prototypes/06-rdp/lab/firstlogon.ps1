@@ -21,6 +21,13 @@ $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -Fi
 if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
 Set-Service sshd -StartupType Automatic
 Start-Service sshd
+# A fresh workgroup NIC may land in the Public profile; make sure SSH is
+# reachable there. rdgw-setup.ps1 narrows the rule later.
+if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' `
+        -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+}
+Set-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -Enabled True -Profile Any -RemoteAddress LocalSubnet
 Say "sshd: $((Get-Service sshd).Status)"
 
 # The lab's public key for administrators. sshd ignores the file unless only

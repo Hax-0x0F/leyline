@@ -59,13 +59,18 @@ Restart-Service TSGateway
 
 # Firewall: the role's rules and Remote Desktop's allow any address; narrow
 # them to the client. A new scoped rule would not narrow an existing allow.
+# Only the RD Gateway and Remote Desktop rules are turned on; every other
+# allow rule on these ports (WinRM over HTTPS, for one) keeps its state.
+Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
+Get-NetFirewallRule -Direction Inbound | Where-Object DisplayName -like 'Remote Desktop Gateway*' |
+    Enable-NetFirewallRule
 $ports = '443', '3391', '3389'
 Get-NetFirewallRule -Direction Inbound -Action Allow | Where-Object {
     $f = $_ | Get-NetFirewallPortFilter
     @($f.LocalPort | Where-Object { $ports -contains $_ }).Count -gt 0
 } | ForEach-Object {
-    Set-NetFirewallRule -InputObject $_ -RemoteAddress $Client -Enabled True
-    "scoped: $($_.DisplayName)"
+    Set-NetFirewallRule -InputObject $_ -RemoteAddress $Client
+    "scoped: $($_.DisplayName) (enabled: $($_.Enabled))"
 }
 Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue |
     Set-NetFirewallRule -RemoteAddress $Client, $KvmHost

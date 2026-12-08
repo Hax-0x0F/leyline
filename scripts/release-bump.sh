@@ -4,8 +4,12 @@
 #   core/Cargo.toml                 [workspace.package] version, shared by all crates
 #   core/Cargo.lock                 the workspace crates' entries (the [[package]] blocks
 #                                   with no `source`), edited as text: no network, no cache
-#   platform/macos/run.sh           CFBundleShortVersionString of the generated Info.plist
-# Not wired yet: notarisation and a build number (CFBundleVersion stays 1), and the GNOME
+#   platform/macos/run.sh           CFBundleShortVersionString and CFBundleVersion of the
+#                                   generated Info.plist, both the version: Apple's rule for
+#                                   macOS is one to three period-separated integers that
+#                                   increase before each distributed build, and every
+#                                   distributed build is a release with a new version
+# Not wired yet: notarisation, and the GNOME
 # and KDE shells, which do not exist yet. Signing is wired: scripts/release.sh package
 # builds with the Developer ID identity from platform/macos/local.env and stops, exit 3,
 # at notarisation, or earlier when no such identity is configured.
@@ -18,7 +22,10 @@ case "$version" in
 esac
 
 sed -i.bak "/^\[workspace.package\]/,/^\[/ s/^version = \".*\"/version = \"$version\"/" core/Cargo.toml
-sed -i.bak "s|<key>CFBundleShortVersionString</key><string>[^<]*</string>|<key>CFBundleShortVersionString</key><string>$version</string>|" platform/macos/run.sh
+sed -i.bak \
+    -e "s|<key>CFBundleShortVersionString</key><string>[^<]*</string>|<key>CFBundleShortVersionString</key><string>$version</string>|" \
+    -e "s|<key>CFBundleVersion</key><string>[^<]*</string>|<key>CFBundleVersion</key><string>$version</string>|" \
+    platform/macos/run.sh
 rm -f core/Cargo.toml.bak platform/macos/run.sh.bak
 
 # Edit core/Cargo.lock as text. `cargo update --workspace` needs a registry cache even
@@ -62,4 +69,7 @@ fi
 mv "$lock_new" "$lock"
 
 grep -q "^version = \"$version\"" core/Cargo.toml || { echo "release-bump: core/Cargo.toml was not updated" >&2; exit 1; }
-grep -q "<string>$version</string>" platform/macos/run.sh || { echo "release-bump: platform/macos/run.sh was not updated" >&2; exit 1; }
+for key in CFBundleShortVersionString CFBundleVersion; do
+    grep -q "<key>$key</key><string>$version</string>" platform/macos/run.sh ||
+        { echo "release-bump: $key in platform/macos/run.sh was not updated" >&2; exit 1; }
+done

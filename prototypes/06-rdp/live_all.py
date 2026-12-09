@@ -2517,34 +2517,108 @@ def table_text(detail):
     return text
 
 
-def write_results(path, res, cfg, started):
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    for marker in ("## Live checks of the second slice", "## Live checks"):
-        if marker in text:
-            text = text[: text.index(marker)].rstrip() + "\n"
-            break
+# Rows that every run writes, whatever --only says: they are replaced by
+# id, so a partial run does not take their area (V27 is in "files").
+ALWAYS = ("V0", "V27")
+
+
+def parse_live_section(text):
+    """The Live checks section of results.md: (what came before it, the
+    lines saying which runs wrote it, its rows as (id, area, line))."""
+    i = text.find("## Live checks")
+    if i < 0:
+        return text.rstrip() + "\n", [], []
+    before, section = text[:i].rstrip() + "\n", text[i:]
+    runs, rows = [], []
+    for line in section.splitlines():
+        if line.startswith("- 20"):
+            runs.append(line)
+        elif line.startswith("Written by `run.sh live-all` on "):
+            # The format before 2026-12-09: one full run.
+            runs.append(f"- {line.split(' on ', 1)[1].split(',')[0]}: every area")
+        elif line.startswith("| ") and not line.startswith("| Id |"):
+            cells = line[2:].split(" | ", 4)
+            if len(cells) == 5:
+                rows.append((cells[0], cells[1], line))
+    return before, runs, rows
+
+
+def merge_live_rows(old, new, only):
+    """The section's rows after this run. A full run (no --only) replaces
+    them all. A partial run replaces the areas that it wrote, in place, and
+    keeps every other area's rows; rows in ALWAYS are replaced by id."""
+    if not only:
+        return [line for _, _, line in new]
+    areas = {area for rid, area, _ in new if rid not in ALWAYS}
+    new_ids = {rid for rid, _, _ in new}
+    out, placed = [], set()
+    for rid, area, line in old:
+        if area in areas:
+            if area not in placed:
+                out += [n for r, a, n in new if a == area and r not in ALWAYS]
+                placed.add(area)
+            continue
+        if rid in new_ids:
+            out += [n for r, _, n in new if r == rid]
+            placed.add(rid)
+            continue
+        out.append(line)
+    out += [n for r, a, n in new if a not in placed and r not in placed]
+    return out
+
+
+def live_section(before, runs, rows, mac):
     counts = {}
-    for r in res.rows:
-        counts[r[3]] = counts.get(r[3], 0) + 1
-    mac = subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True, check=False).stdout.strip()
+    for line in rows:
+        result = line[2:].split(" | ", 4)[3]
+        counts[result] = counts.get(result, 0) + 1
     out = [
+        before.rstrip(),
         "",
         "## Live checks",
         "",
-        f"Written by `run.sh live-all` on {started:%Y-%m-%d}, from macOS {mac}, against the lab",
-        f"server with its test account. Drop: {cfg.outage}. The server's address, account and",
-        "fingerprints are not recorded here. What each check does is in third-slice.md.",
+        f"Written by `run.sh live-all`, from macOS {mac}, against the lab server",
+        "with its test account. The server's address, account and fingerprints",
+        "are not recorded here. What each check does is in third-slice.md. The",
+        "runs that wrote the rows below, by area:",
+        "",
+        *runs,
         "",
         ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) + ".",
         "",
         "| Id | Area | Check | Result | What happened |",
         "|---|---|---|---|---|",
+        *rows,
     ]
-    for rid, area, test, result, detail in res.rows:
-        out.append(f"| {rid} | {area} | {test} | {result} | {table_text(detail)} |")
+    return "\n".join(out) + "\n"
+
+
+def write_results(path, res, cfg, started):
+    """Replaces the rows of the areas that this run wrote. With --only, the
+    rows of the other areas stay, so a partial run adds to a full one."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    before, runs, old = parse_live_section(text)
+    new = [
+        (rid, area, f"| {rid} | {area} | {test} | {result} | {table_text(detail)} |")
+        for rid, area, test, result, detail in res.rows
+    ]
+    only = [x for x in (cfg.only or "").split(",") if x]
+    areas = sorted({area for rid, area, _ in new if rid not in ALWAYS})
+    this = f"- {started:%Y-%m-%d %H:%M}: " + (
+        f"areas {', '.join(areas)} (`--only {','.join(only)}`)" if only else "every area"
+    )
+    this += f", drop: {cfg.outage}"
+    if only:
+        # A run of the same areas replaces an earlier one's line.
+        runs = [r for r in runs if not r.endswith(f"(`--only {','.join(only)}`), drop: {cfg.outage}")]
+        runs.append(this)
+    else:
+        runs = [this]
+    mac = subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True, check=False).stdout.strip()
+    rows = merge_live_rows(old, new, only)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text + "\n".join(out) + "\n")
+        f.write(live_section(before, runs, rows, mac))
 
 
 def main():

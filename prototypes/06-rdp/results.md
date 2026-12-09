@@ -126,11 +126,15 @@ GFX/H.264. The local tests above cover the first two.
 
 ## Live checks
 
-Written by `run.sh live-all` on 2026-12-09, from macOS 27.2.1, against the lab
-server with its test account. Drop: shutdown. The server's address, account and
-fingerprints are not recorded here. What each check does is in third-slice.md.
+Written by `run.sh live-all`, from macOS 27.2.1, against the lab server
+with its test account. The server's address, account and fingerprints
+are not recorded here. What each check does is in third-slice.md. The
+runs that wrote the rows below, by area:
 
-5 INFO, 36 PASS.
+- 2026-12-09: every area
+- 2026-12-09 01:43: areas link (`--only profiles`), drop: shutdown
+
+2 FAIL, 7 INFO, 37 PASS.
 
 | Id | Area | Check | Result | What happened |
 |---|---|---|---|---|
@@ -175,3 +179,8 @@ fingerprints are not recorded here. What each check does is in third-slice.md.
 | G4 | gateway | After a dropped link the session comes back through the gateway, with no refused login | PASS | attempts: \['ERRBASE_SUCCESS'\]; passwords asked for: \['gateway', 'server'\]; the gateway and the server share one Security log (the same host), each event counted once: {'4624': 7, '4625': 0, 'types': \['4624/3', '4624/3', '4624/3', '4624/10', '4624/3', '4624/3', '4624/3'\], 'gateway_events': {'200': 2, '300': 2, '302': 2, '303': 1}} |
 | G5 | gateway | A refused gateway login on reconnection stops at once: one refusal, no second attempt, the person is asked | PASS | outcome gateway_logon_failed; attempts: 1; since: the gateway and the server share one Security log (the same host), each event counted once: {'4624': 0, '4625': 1, 'types': \['4625/3'\], 'gateway_events': {'303': 1}} |
 | V27 | files | Nothing of the run is left in $TMPDIR (helper folders, offered files) | PASS | left: 0 |
+| L-bad-minimum | link | Profile bad, minimum settings: usable, text, bytes, click, key to echo, fps | PASS | rtt_ms: 437; usable_s: 21.1; first_frame_s: 13.6; idle_bytes_per_min: 3164; click_ms: \[1274, 482, 446, 2083, 408\]; key_median_ms: 459; key_p95_ms: 538; scroll_bytes_per_min: 692658; scroll_fps_median: 21.2; text_readable_s: \[0.5, 0.4, 0.4\]; clicks_landed: 5 of 5; keys_arrived: 10 of 10, in order: True; lost_link: False; server_logons: {'4624': 4, '4625': 0, 'types': \['4624/10', '4624/3', '4624/3', '4624/3'\]}; outcome: disconnected |
+| L-bad-default | link | Profile bad, default settings: usable, text, bytes, click, key to echo, fps | INFO | rtt_ms: 500; usable_s: 25.9; first_frame_s: 15.9; idle_bytes_per_min: 122174; click_ms: \[621, 512, 442, 420, 467\]; key_median_ms: 455; key_p95_ms: 705; scroll_bytes_per_min: 799842; scroll_fps_median: 6.5; text_readable_s: \[1.2, 0.4, 0.5\]; clicks_landed: 5 of 5; keys_arrived: 10 of 10, in order: True; lost_link: False; server_logons: {'4624': 4, '4625': 0, 'types': \['4624/10', '4624/3', '4624/3', '4624/3'\]}; outcome: disconnected |
+| L-minimum-minimum | link | Profile minimum, minimum settings: usable, text, bytes, click, key to echo, fps, 15 minutes connected | FAIL | rtt_ms: 846; error: no session; server_logons: {'4624': 3, '4625': 0, 'types': \['4624/3', '4624/3', '4624/3'\]}; outcome: other |
+| L-minimum-default | link | Profile minimum, default settings: usable, text, bytes, click, key to echo, fps | INFO | rtt_ms: 861; usable_s: 39.6; first_frame_s: 28.3; idle_bytes_per_min: 147529; click_ms: \[1053, 1035, 3007, 893, 1006\]; key_median_ms: 1111; key_p95_ms: 2952; scroll_bytes_per_min: 324569; scroll_fps_median: 1.2; text_readable_s: \[2.4, 0.8, 0.8\]; clicks_landed: 5 of 5; keys_arrived: 10 of 10, in order: True; lost_link: False; server_logons: {'4624': 4, '4625': 0, 'types': \['4624/10', '4624/3', '4624/3', '4624/3'\]}; outcome: disconnected |
+| L-outage | link | Outage | FAIL | the gap before the outage never showed |

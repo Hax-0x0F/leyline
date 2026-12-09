@@ -7,6 +7,7 @@ were not kept.
 """
 
 import base64
+import datetime
 import importlib.util
 import os
 import stat
@@ -94,6 +95,70 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(live_all.removed_drive_verdict(True, True, [3]))
         self.assertFalse(live_all.removed_drive_verdict(False, True, [3]))
         self.assertFalse(live_all.removed_drive_verdict(True, False, []))
+
+
+class LiveSection(unittest.TestCase):
+    OLD = """# Results
+
+text
+
+## Live checks
+
+Written by `run.sh live-all` on 2026-12-09, from macOS 27.2.1, against the lab
+server with its test account.
+
+1 INFO, 3 PASS.
+
+| Id | Area | Check | Result | What happened |
+|---|---|---|---|---|
+| V0 | mac | Where | INFO | old mac |
+| V3 | clipboard | Text | PASS | old text |
+| L-none-default | link | None | PASS | old link |
+| V27 | files | Nothing left | PASS | old left |
+"""
+
+    def write(self, rows, only):
+        path = os.path.join(tempfile.mkdtemp(prefix="leyline-p6-test."), "results.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(self.OLD)
+        res = live_all.Results([])
+        for r in rows:
+            res.rows.append(r)
+        cfg = types.SimpleNamespace(only=only, outage="shutdown")
+        live_all.write_results(path, res, cfg, datetime.datetime(2026, 12, 9, 3, 20))
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_partial_run_replaces_only_its_areas(self):
+        text = self.write(
+            [
+                ("V0", "mac", "Where", "INFO", "new mac"),
+                ("L-bad-minimum", "link", "Bad", "FAIL", "new bad"),
+                ("V27", "files", "Nothing left", "PASS", "new left"),
+            ],
+            "profiles",
+        )
+        rows = [x for x in text.splitlines() if x.startswith("| ") and not x.startswith("| Id")]
+        self.assertEqual(
+            rows,
+            [
+                "| V0 | mac | Where | INFO | new mac |",
+                "| V3 | clipboard | Text | PASS | old text |",
+                "| L-bad-minimum | link | Bad | FAIL | new bad |",
+                "| V27 | files | Nothing left | PASS | new left |",
+            ],
+        )
+        self.assertIn("- 2026-12-09: every area", text)
+        self.assertIn("- 2026-12-09 03:20: areas link (`--only profiles`), drop: shutdown", text)
+        self.assertIn("1 FAIL, 1 INFO, 2 PASS.", text)
+        self.assertTrue(text.startswith("# Results\n\ntext\n\n## Live checks"))
+
+    def test_a_full_run_replaces_everything(self):
+        text = self.write([("V3", "clipboard", "Text", "FAIL", "new")], "")
+        rows = [x for x in text.splitlines() if x.startswith("| ") and not x.startswith("| Id")]
+        self.assertEqual(rows, ["| V3 | clipboard | Text | FAIL | new |"])
+        self.assertIn("- 2026-12-09 03:20: every area, drop: shutdown", text)
+        self.assertNotIn("- 2026-12-09: every area\n", text)
 
 
 class Profiles(unittest.TestCase):

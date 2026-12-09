@@ -1231,6 +1231,21 @@ def band(ms):
 SCHEDULE = ("none", "poor", "bad", "minimum")
 
 
+def vm_address(gateway):
+    """The gateway VM's IPv4 address, for netem.sh --vm."""
+    try:
+        return socket.gethostbyname(gateway)
+    except OSError:
+        return "<the VM's address>"
+
+
+def netem_command(name, client, vm):
+    """The command the person runs on the KVM host for profile `name`:
+    netem.sh shapes TCP between both addresses only (lab/netem.sh)."""
+    cmd = "outage" if name == "outage" else f"apply {name}"
+    return f"sudo ./netem.sh {cmd} --client {client} --vm {vm}"
+
+
 def passed(name, seen):
     """Whether band `seen` comes after profile `name` in the schedule."""
     return name in SCHEDULE and seen in SCHEDULE and SCHEDULE.index(seen) > SCHEDULE.index(name)
@@ -1519,9 +1534,8 @@ class GatewayChecks:
         person first; in schedule mode, follows netem.sh schedule."""
         cfg = self.cfg
         if cfg.profiles == "wait":
-            cmd = "outage" if name == "outage" else f"apply {name}"
             addr = local_address(cfg.gateway, cfg.gateway_port)
-            print(f"\nOn the KVM host: sudo ./netem.sh {cmd} --client {addr}", flush=True)
+            print(f"\nOn the KVM host: {netem_command(name, addr, vm_address(cfg.gateway))}", flush=True)
             print("Press Enter here once it is applied (for outage: right after you start it).", flush=True)
             with open("/dev/tty", encoding="utf-8") as tty:
                 tty.readline()

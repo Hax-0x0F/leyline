@@ -146,12 +146,25 @@ need `--gateway`. The gateway's link to the server stays the lab's.
 
 ### Shaping on the KVM host
 
-[lab/netem.sh](lab/netem.sh) runs on the KVM host, as root. It finds the
-VM's macvtap device through libvirt and shapes only TCP port 443 between
-the Mac's address and the VM, in both directions. Towards the VM it uses
-netem on the device's egress. From the VM it redirects the device's
-ingress to an `ifb` device with its own netem. SSH to the VM, which the
-run uses to read the gateway's logs, passes unchanged.
+[lab/netem.sh](lab/netem.sh) runs on the KVM host, as root. It shapes
+only TCP between the Mac's address and the VM's address and port 443, in
+both directions, on the lower device of the VM's macvtap (the host's
+NIC): it reads that device from the macvtap's link (`macvtap3@enp8s0`),
+which it finds through libvirt, or takes `--dev`. From the VM, netem on
+the lower device's egress; towards the VM, its ingress redirected to an
+`ifb` device with its own netem. SSH to the VM, which the run uses to read
+the gateway's logs, and every other packet of the host pass unchanged.
+
+The first version shaped the macvtap device itself, and on 2026-12-09 it
+shaped nothing: with Bad applied, TCP connects took 10 ms, the egress
+netem had seen 0 of 559 packets and the ingress one 6 of 1380. Frames from
+the NIC reach the guest through macvtap's rx handler and the tap queue,
+and the guest's frames leave through the lower device, so neither passes
+the macvtap's own qdiscs. tc ingress on the lower device runs before that
+rx handler. On the lower device `apply` replaces the root qdisc with a
+prio whose other band passes everything, `clear` removes only what the
+script added (the device gets its default qdisc back), and `apply` refuses
+to run when the device has an ingress qdisc of its own.
 
 | Profile | Each direction |
 |---|---|
@@ -164,16 +177,17 @@ The round trip and jitter of the profile table are split between the two
 directions. The loss applies in each direction, so a round trip loses
 about twice the table's share. The queue holds about half a second at the
 profile's rate, so a burst ends in loss, not in minutes of delay. The
-script has not run yet: there was no Linux host in this slice, and it
-passed only `shellcheck`. Its first use is `sudo ./netem.sh status`, then
-`apply poor` and `status` again.
+version on the lower device has passed only `shellcheck`. Its first use
+is `sudo ./netem.sh status`, then `apply bad` with both addresses, a TCP
+connect from the Mac to the VM's 443 (about 400 ms more), and `status`
+again: the netem qdiscs' packet counts must grow.
 
 ```sh
-sudo ./netem.sh apply none|poor|bad|minimum --client <Mac's address>
-sudo ./netem.sh outage --client <Mac's address>     # 30 s, then Bad
-sudo ./netem.sh schedule --client <Mac's address>   # every profile in turn
-sudo ./netem.sh clear
-sudo ./netem.sh status
+sudo ./netem.sh apply none|poor|bad|minimum --client <Mac> --vm <VM> [--dev <NIC>]
+sudo ./netem.sh outage --client <Mac> --vm <VM> [--dev <NIC>]    # 30 s, then Bad
+sudo ./netem.sh schedule --client <Mac> --vm <VM> [--dev <NIC>]  # every profile in turn
+sudo ./netem.sh clear [--dev <NIC>]
+sudo ./netem.sh status [--dev <NIC>]
 ```
 
 `schedule` applies none (10 minutes), Poor (20), Bad (25), Minimum (45),
@@ -187,8 +201,9 @@ Root never runs in herdr, so the person starts the script. Two ways:
 
 - `--profiles wait` (the default): `live_all.py` prints the command for
   each step and waits for Enter on the terminal.
-- `--profiles schedule`: the person starts `sudo ./netem.sh schedule` on
-  the KVM host and `live_all.py` on the Mac at about the same time.
+- `--profiles schedule`: the person starts `sudo ./netem.sh schedule
+  --client <Mac> --vm <VM>` on the KVM host and `live_all.py` on the Mac at
+  about the same time.
   `live_all.py` measures the TCP round trip to the gateway's port every
   few seconds and starts each profile's sessions when the round trip falls
   in that profile's band. No clock is shared and no sudo is needed after

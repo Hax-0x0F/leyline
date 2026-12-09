@@ -105,6 +105,17 @@ class Profiles(unittest.TestCase):
         self.assertFalse(live_all.passed("poor", "between"))
         self.assertFalse(live_all.passed("poor", "outage"))
 
+    def test_the_netem_command_names_both_addresses(self):
+        self.assertEqual(
+            live_all.netem_command("bad", "192.0.2.10", "192.0.2.20"),
+            "sudo ./netem.sh apply bad --client 192.0.2.10 --vm 192.0.2.20",
+        )
+        self.assertEqual(
+            live_all.netem_command("outage", "192.0.2.10", "192.0.2.20"),
+            "sudo ./netem.sh outage --client 192.0.2.10 --vm 192.0.2.20",
+        )
+        self.assertEqual(live_all.vm_address("192.0.2.20"), "192.0.2.20")
+
     def test_the_run_stops_waiting_for_a_profile_that_went_by(self):
         run = live_all.Run(types.SimpleNamespace(profiles="schedule", gateway="g", gateway_port=443), None, None, None)
         old_rtt, old_sleep = live_all.rtt, live_all.time.sleep

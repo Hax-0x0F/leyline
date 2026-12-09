@@ -20,7 +20,7 @@ the command line.
 | `create-vm.sh` | KVM host | defines the VM, checks that a snapshot works, starts the install |
 | `rdgw-setup.ps1` | VM | RD Gateway role, certificate, CAP, RAP, transports, firewall scope |
 | `check-from-client.sh` | client | TCP 443 and the served certificate's SHA-256, read-only |
-| `netem.sh` | KVM host, root | the link profiles on the VM's macvtap device ([fourth-slice.md](../fourth-slice.md#link-profiles)) |
+| `netem.sh` | KVM host, root | the link profiles on the lower device of the VM's macvtap ([fourth-slice.md](../fourth-slice.md#link-profiles)) |
 
 `prepare.sh` writes the passwords to `~/leyline-lab/secrets/rdgw-admin` and
 `rdgw-user` with mode 0600 and never prints them. The rendered answer file
@@ -59,8 +59,10 @@ after this runs without `sudo`:
   between the host and its own guests. Run every VM check and SSH session
   from the client. The guest agent still reports the VM's address to the
   host.
-- `netem` on the macvtap device (`macvtapN`) needs `sudo`: `netem.sh`,
-  run by the person, never in herdr.
+- `netem` on the macvtap's lower device (`enp8s0` here), for TCP between
+  the client and the VM's port 443 only, needs `sudo`: `netem.sh`, run by
+  the person, never in herdr. The macvtap device's own qdiscs see none of
+  the guest's traffic ([fourth-slice.md](../fourth-slice.md#shaping-on-the-kvm-host)).
 
 ## Order
 

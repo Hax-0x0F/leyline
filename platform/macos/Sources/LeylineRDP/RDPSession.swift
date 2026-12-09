@@ -221,7 +221,7 @@ public final class RDPSession: @unchecked Sendable {
         guard !started else { throw RDPSessionError.alreadyStarted }
         guard access(helperPath, X_OK) == 0 else { throw RDPSessionError.noHelper(helperPath) }
         started = true
-        DispatchQueue.global(qos: .userInitiated).async { [self] in launch() }
+        DispatchQueue.global(qos: .userInitiated).async { self.launch() }
     }
 
     private func launch() {
@@ -237,7 +237,7 @@ public final class RDPSession: @unchecked Sendable {
     private func launchOrThrow() throws {
         // A private folder of the session's: the helper's HOME, its
         // FreeRDP folder, and the links of files offered from the Mac.
-        let base = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath
+        let base = realPath(NSTemporaryDirectory()) ?? NSTemporaryDirectory()
         let work = "\(base)/leyline-rdp-\(UUID().uuidString)"
         let helperDir = "\(work)/helper"
         try FileManager.default.createDirectory(atPath: helperDir, withIntermediateDirectories: true,
@@ -265,8 +265,7 @@ public final class RDPSession: @unchecked Sendable {
         var tokenFd: Int32?
         var args = try arguments(helperDir: helperDir)
         if let folder = options.sharedFolder {
-            let real = (folder as NSString).resolvingSymlinksInPath
-            guard let token = issueDriveExtension(real) else {
+            guard let real = realPath(folder), let token = issueDriveExtension(real) else {
                 throw RDPSessionError.cannotStart("no Seatbelt extension for the shared folder")
             }
             tokenFd = try filledPipe(Array(token.utf8))
@@ -287,10 +286,12 @@ public final class RDPSession: @unchecked Sendable {
                                 driveTokenFd: tokenFd, toApp: true)
         let p: HelperProcess
         do {
+            // The session lives while its helper runs, even if the tab let
+            // it go, so the end still drops the password and the folder.
             p = try HelperProcess(spawn,
-                                  onEvent: { [weak self] ev in self?.handle(ev) },
-                                  onSurfaces: { [weak self] list in self?.post(.surfaces(list)) },
-                                  onEnd: { [weak self] exit in self?.helperEnded(exit) })
+                                  onEvent: { ev in self.handle(ev) },
+                                  onSurfaces: { list in self.post(.surfaces(list)) },
+                                  onEnd: { exit in self.helperEnded(exit) })
         } catch {
             reconnection.drop()
             throw RDPSessionError.cannotStart("\(error)")
@@ -450,6 +451,15 @@ public final class RDPSession: @unchecked Sendable {
 @_silgen_name("sandbox_extension_issue_file")
 private func sandbox_extension_issue_file(_ cls: UnsafePointer<CChar>, _ path: UnsafePointer<CChar>,
                                           _ flags: UInt32) -> UnsafeMutablePointer<CChar>?
+
+/// The real path, with every link resolved and /private kept: Seatbelt's
+/// rules and extensions name real paths. NSString's resolvingSymlinksInPath
+/// drops /private, so it is not used here.
+func realPath(_ path: String) -> String? {
+    guard let r = realpath(path, nil) else { return nil }
+    defer { free(r) }
+    return String(cString: r)
+}
 
 /// The extension class that helper.sb names.
 let driveExtensionClass = "leyline.rdp.drive"

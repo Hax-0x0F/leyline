@@ -92,6 +92,23 @@ import Testing
         #expect(r.names.last == "ended")
     }
 
+    @Test func aSessionThatTheTabLetGoStillCleansUpWhenItsHelperEnds() throws {
+        let r = Recorder()
+        var pid: pid_t = 0
+        var folder = ""
+        do {
+            let s = session("session", recorder: r)
+            try s.start()
+            _ = r.wait { if case .connected = $0 { true } else { nil } }
+            pid = try #require(s.helperPID)
+            folder = try #require(s.helperFolder)
+        }
+        #expect(FileManager.default.fileExists(atPath: folder))
+        kill(pid, SIGTERM)
+        #expect(r.waitEnd()?.helperExit.signal == SIGTERM)
+        #expect(!FileManager.default.fileExists(atPath: folder))
+    }
+
     @Test func aRefusedLoginIsReported() throws {
         let r = Recorder()
         let s = session("refused", recorder: r)

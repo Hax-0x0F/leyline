@@ -1,10 +1,9 @@
 # RDP
 
-The RDP session's parts in the macOS app: the helper, its sandbox, how the
-app packages and signs it, and what it cannot do yet. The RDP tab comes in a
-later task; this page covers what it builds on. The design and the tests
-behind it are [prototype 6](../../../prototypes/06-rdp/README.md) and
-[ADR 0026](../../../docs/adr/0026-rdp-helper-confinement.md).
+An RDP session in the macOS app runs in a sandboxed helper that the app
+starts, feeds and packages. The RDP tab itself does not exist yet. The
+design and its tests come from [prototype 6](../../../prototypes/06-rdp/README.md)
+and [ADR 0026](../../../docs/adr/0026-rdp-helper-confinement.md).
 
 ## What runs where
 
@@ -101,14 +100,14 @@ identity is set. Library validation was tested with each kind on macOS
 | Apple Development (Team ID) | passes | no entitlement |
 | Self-signed release identity (no Team ID) | fails: "mapping process and mapped file (non-platform) have different Team IDs" | `com.apple.security.cs.disable-library-validation` |
 
-So with the self-signed release identity, and only then, the helper alone
-gets `com.apple.security.cs.disable-library-validation`. The app and the
-other helpers get nothing. The reason is in a comment next to it in
-`run.sh`. What the helper can load stays narrow: Hardened Runtime still
+With the self-signed release identity, and only then, the helper gets
+`com.apple.security.cs.disable-library-validation`; the app and the other
+helpers get nothing. A comment in `run.sh` gives the reason. The helper
+still cannot load much else: Hardened Runtime still
 ignores `DYLD_*` variables, the app starts it with its own small
 environment, its only rpath is `Contents/Frameworks`, and its sandbox reads
-no other folder of libraries. A Developer ID identity has a Team ID, so the
-exception goes away with it.
+no other folder of libraries. A Developer ID identity has a Team ID and
+needs no exception.
 
 ## The Swift client
 
@@ -158,11 +157,12 @@ FreeRDP, so CI runs them.
 prototype 6's synthetic RDP server on 127.0.0.1: first use, a wrong
 identity, sessions pinned by certificate and by key, a pixel of the
 picture, a refused password, a dropped link and reconnection, text and
-files in both directions, the switch, H.264 inside the sandbox, the
-sandbox's self-test, and `RDPPasteboard` on a named pasteboard. With
+files in both directions, the shared folder with rdpsnd before the switch
+and refused after it, H.264 inside the sandbox, the sandbox's self-test,
+and `RDPPasteboard` on a named pasteboard. With
 `--bundle` it uses the helper that `run.sh` packaged and signed. It needs a
 GUI login for the pasteboard, and Homebrew's FreeRDP for the server and
-`winpr-hash` only. On 2026-12-09 all 36 tests passed with both helpers, the
+`winpr-hash` only. On 2026-12-09 all 39 tests passed with both helpers, the
 bundled one signed with the self-signed release identity.
 
 `scripts/check-macos.sh` lints and unit-tests the real helper when
@@ -177,5 +177,4 @@ bundled one signed with the self-signed release identity.
 - arm64 only, like the app. No Kerberos, smart cards or audio.
 - The session does not offer RD Gateway yet, though the helper supports it
   (prototype 6, fourth slice).
-- The Linux shells confine the helper with their own tools; this page is
-  about macOS only.
+- The Linux shells will confine the helper with their own tools.

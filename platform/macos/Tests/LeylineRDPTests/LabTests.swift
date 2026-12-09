@@ -170,6 +170,9 @@ struct LabTests {
         let sample = (0..<8).map { pixel(surfaces[index], x: 40 + 90 * $0, y: 100) }
         #expect(sample.contains { $0[0] != 0 || $0[1] != 0 || $0[2] != 0 })
         #expect(server.logons == 1)
+        // No shared folder, so no rdpsnd.
+        let channels = server.all("client_channels").first?["channels"] as? [String] ?? []
+        #expect(!channels.contains { $0.hasPrefix("rdpsnd:") })
 
         let pid = try #require(s.helperPID)
         let raw = try #require(processArgsAndEnv(pid))
@@ -290,6 +293,34 @@ struct LabTests {
         #expect(!server.all("clip_received").contains { $0["utf8_hex"] as? String == hex("przed") })
         s.end()
         _ = r.waitEnd(15)
+    }
+
+    @Test func theSharedFolderWorksUntilTheSwitch() throws {
+        let server = try SyntheticServer(lab, name: "drive")
+        defer { server.stop() }
+        let r = Recorder(), shared = tempFolder("lab-shared")
+        defer { try? FileManager.default.removeItem(atPath: shared) }
+        let doc = Data("plik z dysku ą".utf8)
+        try doc.write(to: URL(fileURLWithPath: "\(shared)/doc.txt"))
+        var o = RDPOptions()
+        o.sharedFolder = shared
+        let s = session(server, options: o, recorder: r)
+        try s.start()
+        #expect(server.wait("device_announced", timeout: 20) != nil)
+        server.send("drive-copy \\doc.txt")
+        let sha = SHA256.hash(data: doc).map { String(format: "%02x", $0) }.joined()
+        #expect(server.wait("drive_copy")?["sha256"] as? String == sha)
+        // rdpsnd joins with the drive, and only with it (findings, rdp.md).
+        let channels = server.all("client_channels").first?["channels"] as? [String] ?? []
+        #expect(channels.contains { $0.hasPrefix("rdpsnd:") })
+
+        s.turnRedirectionOff()
+        _ = r.wait { if case .redirectionOff = $0 { true } else { nil } }
+        server.send("drive-open \\doc.txt")
+        let opened = server.wait("drive_open")
+        #expect((opened?["status"] as? Int ?? 0) != 0)
+        s.end()
+        #expect(r.waitEnd(15)?.helperExit == RDPHelperExit(code: 0, signal: nil))
     }
 
     @Test func theHelpersSandboxDeniesWhatItMustNot() throws {

@@ -76,6 +76,12 @@ import Testing
         #expect(!b.contains("--clipboard"))
     }
 
+    @Test func realPathsKeepPrivate() throws {
+        let p = try #require(realPath(NSTemporaryDirectory()))
+        #expect(p.hasPrefix("/private/"))
+        #expect(realPath("/nonexistent-\(UUID().uuidString)") == nil)
+    }
+
     @Test func loginRefusalsAreTheOutcomesThatAnotherTryWouldNotFix() {
         #expect(RDPOutcome.logonFailed.isLoginRefused)
         #expect(RDPOutcome.accountLocked.isLoginRefused)

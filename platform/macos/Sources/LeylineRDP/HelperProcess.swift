@@ -63,11 +63,13 @@ final class HelperProcess: @unchecked Sendable {
     private var log: [String] = []
     private var inputClosed = false
 
-    private let onEvent: (HelperEvent) -> Void
-    private let onSurfaces: ([IOSurface]) -> Void
+    // The callbacks hold their session until the helper ended; then they
+    // are dropped, so neither keeps the other alive.
+    private var onEvent: ((HelperEvent) -> Void)?
+    private var onSurfaces: (([IOSurface]) -> Void)?
     /// Called once, after standard output reached its end and the process
     /// was reaped, so every event comes before it.
-    private let onEnd: (RDPHelperExit) -> Void
+    private var onEnd: ((RDPHelperExit) -> Void)?
     private let ending = DispatchGroup()
     private var exitStatus: RDPHelperExit?
 
@@ -118,7 +120,16 @@ final class HelperProcess: @unchecked Sendable {
         posix_spawnattr_init(&attr)
         // Every descriptor that the file actions do not name is closed in
         // the helper: it gets 0 to 6 at most and nothing else of the app.
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
+        // Signals start at their defaults and unblocked: posix_spawn would
+        // otherwise pass on what the app ignores or blocks, and a helper
+        // that ignores SIGTERM would outlive its session.
+        var all = sigset_t(), none = sigset_t()
+        sigfillset(&all)
+        sigemptyset(&none)
+        posix_spawnattr_setsigdefault(&attr, &all)
+        posix_spawnattr_setsigmask(&attr, &none)
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
+                                              | POSIX_SPAWN_SETSIGMASK))
 
         // An environment of its own: no variable of the app's, no secret.
         let env = ["HOME=\(s.configDir)", "TMPDIR=\(s.configDir)/", "WLOG_LEVEL=WARN"]
@@ -160,9 +171,12 @@ final class HelperProcess: @unchecked Sendable {
         if s.toApp { Thread.detachNewThread { [self] in receiveSurfaces() } }
         Thread.detachNewThread { [self] in waitForExit(); ending.leave() }
         ending.notify(queue: .global()) { [self] in
-            lock.lock(); let e = exitStatus; lock.unlock()
+            lock.lock()
+            let e = self.exitStatus, end = self.onEnd
+            self.onEvent = nil; self.onSurfaces = nil; self.onEnd = nil
+            lock.unlock()
             if let fd = fdSock { close(fd) }
-            self.onEnd(e ?? RDPHelperExit(code: nil, signal: nil))
+            end?(e ?? RDPHelperExit(code: nil, signal: nil))
         }
     }
 
@@ -182,7 +196,12 @@ final class HelperProcess: @unchecked Sendable {
 
     private func readEvents(_ fd: Int32) {
         lines(fd) { line in
-            if let ev = HelperEvent(line: line) { onEvent(ev) } else { keepLog(line) }
+            if let ev = HelperEvent(line: line) {
+                lock.lock(); let f = onEvent; lock.unlock()
+                f?(ev)
+            } else {
+                keepLog(line)
+            }
         }
     }
 
@@ -220,7 +239,8 @@ final class HelperProcess: @unchecked Sendable {
                 if let s = IOSurfaceLookupFromMachPort(name) { list.append(s) }
                 mach_port_deallocate(mach_task_self_, name)
             }
-            onSurfaces(list)
+            lock.lock(); let f = onSurfaces; lock.unlock()
+            f?(list)
         }
     }
 

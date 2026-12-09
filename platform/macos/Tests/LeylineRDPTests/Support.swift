@@ -134,11 +134,10 @@ func seen(_ s: RDPSession) -> [String] {
 
 /// A private temporary folder, by its real path.
 func tempFolder(_ name: String) -> String {
-    let base = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath
-    let d = "\(base)/leyline-rdp-test-\(name)-\(UUID().uuidString)"
+    let d = "\(NSTemporaryDirectory())leyline-rdp-test-\(name)-\(UUID().uuidString)"
     try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true,
                                              attributes: [.posixPermissions: 0o700])
-    return d
+    return realPath(d) ?? d
 }
 
 /// The arguments and environment of a running process, as the kernel keeps

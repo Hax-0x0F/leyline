@@ -360,8 +360,9 @@ extension Tests {
         // FreeRDP 3.34 (see session.rs, configure).
         let want = 0x01 | 0x02 | 0x04 | 0x08
         record("P5", "link", "The minimum settings reach FreeRDP: modem, every performance flag that FreeRDP sends off, 16 bits per pixel",
-               perf == want && c["connection_type"] as? Int == 1 && c["color_depth"] as? Int == 16,
-               "connection type \(str(c["connection_type"])), performance flags 0x\(String(perf, radix: 16)) (want 0x\(String(want, radix: 16)); the cursor's shadow and blinking are not sent by FreeRDP 3.34), colour depth \(str(c["color_depth"])); these are sent once, in the connection's Client Info and core data, so each needs a new connection")
+               perf == want && c["connection_type"] as? Int == 1 && c["color_depth"] as? Int == 16
+                   && c["activation_timeout_ms"] as? Int == 60000 && c["gateway_response_timeout_ms"] as? Int == 60000,
+               "activation and gateway response timeouts \(str(c["activation_timeout_ms"])) and \(str(c["gateway_response_timeout_ms"])) ms; connection type \(str(c["connection_type"])), performance flags 0x\(String(perf, radix: 16)) (want 0x\(String(want, radix: 16)); the cursor's shadow and blinking are not sent by FreeRDP 3.34), colour depth \(str(c["color_depth"])); these are sent once, in the connection's Client Info and core data, so each needs a new connection")
     }
 
     func fourthSlice() -> [(String, () throws -> Void)] {

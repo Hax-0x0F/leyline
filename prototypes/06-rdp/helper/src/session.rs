@@ -881,13 +881,15 @@ unsafe extern "C" fn post_connect(instance: *mut c_void) -> BOOL {
     // What the server was told at connect: these change only with a new
     // connection (the Client Info and core data PDUs, the GFX caps).
     // SAFETY: a live context.
-    let (perf, kind, depth) = unsafe {
+    let (perf, kind, depth, ack, gw) = unsafe {
         let context = ffi::read_ptr(instance, ffi::OFF_INSTANCE_CONTEXT);
         let st = ffi::read_ptr(context, ffi::OFF_CONTEXT_SETTINGS);
         (
             ffi::freerdp_settings_get_uint32(st, ffi::KEY_PERFORMANCE_FLAGS),
             ffi::freerdp_settings_get_uint32(st, ffi::KEY_CONNECTION_TYPE),
             ffi::freerdp_settings_get_uint32(st, ffi::KEY_COLOR_DEPTH),
+            ffi::freerdp_settings_get_uint32(st, ffi::KEY_TCP_ACK_TIMEOUT),
+            ffi::freerdp_settings_get_uint32(st, ffi::KEY_GATEWAY_RESPONSE_TIMEOUT),
         )
     };
     with_state(|s| {
@@ -898,6 +900,8 @@ unsafe extern "C" fn post_connect(instance: *mut c_void) -> BOOL {
                 ("performance_flags", jnum(perf)),
                 ("connection_type", jnum(kind)),
                 ("color_depth", jnum(depth)),
+                ("activation_timeout_ms", jnum(ack)),
+                ("gateway_response_timeout_ms", jnum(gw)),
                 ("sockets_from_app", jnum(s.sockets_from_app)),
             ],
         )
@@ -1074,6 +1078,16 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
     // FreeRDP passes this to its H.264 decoder as "hardware off"; with
     // VideoToolbox it has no effect (h264.c, H264_CONTEXT_OPTION_HW_ACCEL).
     st.bool(ffi::KEY_SOFTWARE_GDI, o.software_gdi)?;
+    // FreeRDP waits TcpAckTimeout (9 s by default) for the server's
+    // activation (connection.c, rdp_client_wait_for_activation) and
+    // GatewayResponseTimeout (15 s) for each RD Gateway HTTP answer
+    // (settings.c, 3.34.1). On the Minimum link (64 kbit/s, 800 ms round
+    // trip, 5% loss) a session through the gateway ended with
+    // ERRCONNECT_ACTIVATION_TIMEOUT on 2026-12-09. The app opens the
+    // sockets, so TcpConnectTimeout is not used. 60 s on every link: on a
+    // good one the activation comes long before.
+    st.u32(ffi::KEY_TCP_ACK_TIMEOUT, LINK_TIMEOUT_MS)?;
+    st.u32(ffi::KEY_GATEWAY_RESPONSE_TIMEOUT, LINK_TIMEOUT_MS)?;
     st.bool(ffi::KEY_SUPPORT_DISPLAY_CONTROL, o.plan.disp)?;
     st.bool(ffi::KEY_DYNAMIC_RESOLUTION_UPDATE, o.plan.disp)?;
     st.bool(ffi::KEY_SUPPORT_DYNAMIC_CHANNELS, o.plan.gfx || o.plan.disp)?;
@@ -1315,6 +1329,9 @@ struct Agent {
     next: Option<Instant>,
     sent: u64,
 }
+
+/// FreeRDP's activation and RD Gateway response timeouts (configure).
+const LINK_TIMEOUT_MS: u32 = 60_000;
 
 /// The pace of agent input: one action every 15 ms.
 const AGENT_STEP: std::time::Duration = std::time::Duration::from_millis(15);

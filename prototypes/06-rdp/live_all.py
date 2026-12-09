@@ -1555,6 +1555,15 @@ class GatewayChecks:
             time.sleep(5)
         return False
 
+    def wait_band(self, name, timeout):
+        """Until the round trip to the gateway falls in band `name`."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if band(rtt(self.cfg.gateway, self.cfg.gateway_port)) == name:
+                return True
+            time.sleep(5)
+        return False
+
     def settings_args(self, which):
         common = ["--size", "1280x720"]
         if which == "minimum":
@@ -1743,7 +1752,10 @@ class GatewayChecks:
         ARC cookie within 30 s after the link returns, or says it cannot."""
         cfg = self.cfg
         transport = next((t for t in cfg.transports.split(",") if t), "http")
-        if cfg.profiles == "schedule" and not self.wait_profile("none"):
+        # The gap before the outage is band none again, after Minimum: the
+        # schedule's order does not apply here. On 2026-12-09 wait_profile
+        # took Minimum for a later band and gave up at once.
+        if cfg.profiles == "schedule" and not self.wait_band("none", 3600):
             self.res.add("L-outage", "link", "Outage", False, "the gap before the outage never showed")
             return
         t, g = self.server_time(), self.gw_since()

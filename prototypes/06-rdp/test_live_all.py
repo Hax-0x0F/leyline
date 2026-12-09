@@ -181,6 +181,17 @@ class Profiles(unittest.TestCase):
         )
         self.assertEqual(live_all.vm_address("192.0.2.20"), "192.0.2.20")
 
+    def test_the_outage_waits_for_the_gap_after_minimum(self):
+        run = live_all.Run(types.SimpleNamespace(profiles="schedule", gateway="g", gateway_port=443), None, None, None)
+        seen = iter([900.0, 900.0, 10.0])  # Minimum twice, then the gap (none)
+        old_rtt, old_sleep = live_all.rtt, live_all.time.sleep
+        live_all.rtt = lambda host, port: next(seen)
+        live_all.time.sleep = lambda s: None
+        try:
+            self.assertTrue(run.wait_band("none", 60))
+        finally:
+            live_all.rtt, live_all.time.sleep = old_rtt, old_sleep
+
     def test_the_run_stops_waiting_for_a_profile_that_went_by(self):
         run = live_all.Run(types.SimpleNamespace(profiles="schedule", gateway="g", gateway_port=443), None, None, None)
         old_rtt, old_sleep = live_all.rtt, live_all.time.sleep

@@ -146,5 +146,5 @@ Two ways forward, for the user to choose:
 - Wait for the link rerun with the user (Minimum and the outage), then
   accept. This costs one lab session and settles requirement 3.
 
-The recommendation is the second, because requirement 3 is the one with a
+The user allowed the coordinator to decide. On 2026-12-09 the coordinator chose the first way: the app takes the helper now, and the Minimum and outage reruns stay open in issue #9. The draft recommended the second, because requirement 3 is the one with a
 failed row today. The ADR's status does not change in this draft.

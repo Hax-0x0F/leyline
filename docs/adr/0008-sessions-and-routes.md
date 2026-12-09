@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
-- Updated: 2026-12-02, 2026-12-04
+- Updated: 2026-12-02, 2026-12-04, 2026-12-09
 
 ## Context
 
@@ -189,12 +189,12 @@ Loopback, RDP and the macOS terminal were decided on 2026-12-02, and the RDP soc
   - web panels in each engine: [prototype 4](../prototypes.md#4-web-panels). It checks whether WebKitGTK and Qt WebEngine also bypass the proxy for loopback, and what replaces the content rule in Qt WebEngine. On macOS it does not pass yet: WKWebView bypasses the route for loopback (the two layers against it were decided on 2026-12-02), and the tests with Claude and real routes are open.
   - jump hosts, and how a tunnel is protected for web, RDP and other programs: [prototype 15](../prototypes/12-to-16.md#15-jump-hosts-gates-jump-hosts-in-adr-0008). Jump hosts in phase 3 need it (roadmap).
   - the terminal in the GNOME and KDE shells: [prototype 16](../prototypes/12-to-16.md#16-terminal-gates-the-terminal-in-adr-0008). SSH terminals there wait for a pass on their shell. On macOS the user chose libghostty-vt on 2026-12-02, with the manual tests not tested, and no newer minor version was tested.
-  - RDP: [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation). If it fails, RDP opens in an external program for a person only.
+  - RDP: [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation). If it fails, RDP opens in an external program for a person only. On macOS it passed on 2026-12-09, and the maintainer allowed the app to take the helper ([gate](../../prototypes/06-rdp/gate.md)). Lab reruns of the Minimum profile and the outage are open in issue #9. The GNOME and KDE shells wait for their own runs.
   - the space web store in each web engine: [prototype 4](../prototypes.md#4-web-panels) and [prototype 9](../prototypes/6-to-11.md#9-qt-shell-for-kde-gates-adr-0010) for Qt WebEngine.
   - switching routes with NetBird: its own tests in prototype 3.
 - **Questions for a maintainer:**
   1. Can a user trust a CA for SSH host certificates? Answered on 2026-12-04: yes, locally and for one space ([First connection](#first-connection)). User certificates are in [ADR 0004](0004-secrets.md).
   2. How are jump hosts used for WinBox? The ADR says WinBox needs its own decision.
-  3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Bad, Minimum and Outage) in prototype 6? They are proposed, and the maintainer must accept them before the test.
+  3. Does the maintainer accept the pass criteria for the link profiles (None, Poor, Bad, Minimum and Outage) in prototype 6? Answered on 2026-12-08: yes.
 - **Other ADRs:** it depends on [ADR 0010](0010-qt-shell-for-kde.md) (proposed) for the web engines, the fallbacks for the KDE terminal and Kwi. It points to [ADR 0021](0021-google-sign-in-and-workspace.md) (proposed) for the space web store, [ADR 0006](0006-gateway-and-plans.md) for what a plan or delegation may do with a jump host, and [ADR 0007](0007-platforms-and-packaging.md) for building libghostty-vt.
 - **Ready now?** No. It waits for prototype 3.

@@ -127,8 +127,33 @@ final class RDPPreparedLogin: @unchecked Sendable {
     // What the core records about the attempt, once, when the session
     // ends: a reconnection needs the attempt until then, so the core can
     // write the password again (`hand_rdp_password`). Set by the login's
-    // maker.
+    // maker. Call `finish` or `finishNow`, which run one of them once.
     var onEnded: @MainActor (_ result: LoginResult?) async -> Void = { _ in }
+    /// The same record, made before it returns, for an app that quits: a
+    /// task started then never runs. No reminder after emergency access.
+    var onEndedNow: @MainActor (_ result: LoginResult?) -> Void = { _ in }
+    private var finished = false
+
+    /// Whether this is the first end of the attempt.
+    private func claimEnd() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if finished { return false }
+        finished = true
+        return true
+    }
+
+    /// Records `result` with the core, once (`onEnded`); nil drops the
+    /// attempt with nothing recorded. Later calls do nothing.
+    @MainActor func finish(_ result: LoginResult?) async {
+        guard claimEnd() else { return }
+        await onEnded(result)
+    }
+
+    /// `finish` before it returns (`onEndedNow`), for an app that quits.
+    @MainActor func finishNow(_ result: LoginResult?) {
+        guard claimEnd() else { return }
+        onEndedNow(result)
+    }
 }
 
 /// Why no password could be given. Nothing was sent.
@@ -268,7 +293,7 @@ final class RDPConnection {
         guard stillMine(mine) else {
             // The login was chosen for a tab that is gone: no session, and
             // nothing was read.
-            if case let .ready(login) = prepared { await login.onEnded(nil) }
+            if case let .ready(login) = prepared { await login.finish(nil) }
             return
         }
         switch prepared {
@@ -278,7 +303,7 @@ final class RDPConnection {
             state = .stopped(text, hard: false)
         case let .ready(login):
             guard RDPAddressRule.userIsValid(login.user) else {
-                await login.onEnded(nil)
+                await login.finish(nil)
                 state = .stopped(LR("Leyline refused this user name: it is empty, has control characters or starts with a hyphen. Nothing was sent."),
                                  hard: false)
                 return
@@ -434,7 +459,7 @@ final class RDPConnection {
         do {
             try s.start()
         } catch {
-            Task { await login.onEnded(nil) }
+            Task { await login.finish(nil) }
             stop(hard: false, Self.startFailure(error))
             return
         }
@@ -560,22 +585,10 @@ final class RDPConnection {
             prompts?.reconnectQuestionGone()
         }
         onEvent?("ended outcome=\(end.outcome.rawValue) by-app=\(end.byApp) needs-person=\(end.needsPerson)")
-        // What the core records: nothing when no password was read. A
-        // refusal comes first, also after the session was connected once: a
-        // reconnection whose password the server refused ends the session,
-        // and the core must stop for that entry (ADR 0004). A refusal after
-        // the core gave no password (`passwordFailure`) says nothing about
-        // the entry.
-        let result: LoginResult? = if login?.passwordTaken != true {
-            nil
-        } else if end.outcome.isLoginRefused && login?.passwordFailure == nil {
-            .rejected
-        } else if wasConnected {
-            .accepted
-        } else {
-            .unknown
+        if let login {
+            let result = result(of: login, refusal: end.outcome)
+            Task { await login.finish(result) }
         }
-        if let login { Task { await login.onEnded(result) } }
         if case .stopped(_, true) = state { return }
         if let elsewhere = refusedElsewhere {
             refusedElsewhere = nil
@@ -590,6 +603,18 @@ final class RDPConnection {
         // Disconnect on the reconnect prompt: the link was lost and the
         // person chose not to reconnect.
         state = .ended(declined ? .lost : Self.outcome(end, wasConnected: wasConnected))
+    }
+
+    /// What the core records for `login`: nothing when no password was read.
+    /// A refusal comes first, also after the session was connected once: a
+    /// reconnection whose password the server refused ends the session, and
+    /// the core must stop for that entry (ADR 0004). A refusal after the
+    /// core gave no password (`passwordFailure`) says nothing about the
+    /// entry. `refusal` is the helper's outcome, nil while it runs.
+    private func result(of login: RDPPreparedLogin, refusal: RDPOutcome?) -> LoginResult? {
+        guard login.passwordTaken else { return nil }
+        if let refusal, refusal.isLoginRefused && login.passwordFailure == nil { return .rejected }
+        return connectedAt != nil ? .accepted : .unknown
     }
 
     nonisolated static func outcome(_ end: RDPEnd, wasConnected: Bool) -> RDPTabOutcome {
@@ -612,19 +637,38 @@ final class RDPConnection {
     }
 
     /// The tab closed: whatever runs ends, and nothing connects any more,
-    /// also when a question or the login picker answers later.
+    /// also when a question or the login picker answers later. The login
+    /// attempt ends here, with what is known now: the session's `.ended`
+    /// reaches only a connection that still exists, and the tab lets go of
+    /// this one, so the core would keep the attempt and a typed password
+    /// until the idle time. A reconnection asked for meanwhile gets nothing
+    /// from the core.
     func close() {
         closed = true
+        finishLogin(now: false)
         session?.end()
         endFirstUse()?.end()
     }
 
     /// The app quits: like `close`, but every session has ended and removed
-    /// its folder when this returns.
+    /// its folder, and the core has recorded the login, when this returns.
     func quitting() {
         closed = true
         session?.endNow()
         endFirstUse()?.endNow()
+        finishLogin(now: true)
+    }
+
+    /// Ends the running session's login attempt with the core, once.
+    private func finishLogin(now: Bool) {
+        guard let login else { return }
+        self.login = nil
+        let result = result(of: login, refusal: nil)
+        if now {
+            login.finishNow(result)
+        } else {
+            Task { await login.finish(result) }
+        }
     }
 
     /// Stops waiting for the first-use session, which then has no use.

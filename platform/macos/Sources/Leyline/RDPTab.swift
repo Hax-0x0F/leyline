@@ -736,6 +736,18 @@ final class RDPVaultLogins: RDPLoginSource {
                     await SSHLoginFlow.remindEmergency(used, resourceName: name, window: window())
                 }
             }
+            // The app quits: recorded at once, and the connection's typed
+            // password and key forgotten (`PendingAttempt.ended` without
+            // the wait and the reminder).
+            login.onEndedNow = { result in
+                if let result {
+                    let record = try? logins.finishAttempt(token: token, result: result)
+                    DebugBridge.log("logins recorded result=\(result) stopped=\(record?.stopped ?? false) nothing-sent=\(record?.nothingSent ?? false)")
+                } else {
+                    logins.cancelAttempt(token: token)
+                }
+                logins.disconnect(connection: connection)
+            }
             DebugBridge.log("rdp login ready user=\(info.user) emergency=\(info.emergency)")
             return .ready(login)
         }

@@ -116,6 +116,26 @@ import LeylineRDP
         #expect(rig.login.ended == [.none])
     }
 
+    /// The tab lets go of its connection when it closes, so the session's
+    /// `.ended` reaches nobody: the login attempt ends at the close, and the
+    /// core drops the typed password then, not at the idle time.
+    @Test func closingTheTabEndsTheLoginAttemptAfterTheTabLetGo() async throws {
+        let rig = Rig(user: "session")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        var connection: RDPConnection? = RDPConnection(target: rig.connection.target, helperPath: rdpTestHelperPath(),
+                                                       store: rig.store, logins: rig.login, prompts: rig.prompts)
+        weak var released = connection
+        await connection?.connect()
+        #expect(await rig.until { connection?.state == .connected })
+        let pid = try #require(connection?.session?.helperPID)
+        connection?.close()
+        connection = nil
+        #expect(released == nil)
+        #expect(await rig.until { rig.login.ended == [.accepted] })
+        // The helper ends all the same.
+        #expect(await rig.until { kill(pid, 0) == -1 })
+    }
+
     @Test func quittingEndsTheSessionAndRemovesItsFolderBeforeItReturns() async throws {
         // "hang" ignores quit: the helper has to be killed.
         let rig = Rig(user: "hang")
@@ -127,10 +147,12 @@ import LeylineRDP
         let work = (folder as NSString).deletingLastPathComponent
         #expect(FileManager.default.fileExists(atPath: work))
         rig.connection.quitting()
-        // No wait: the helper was reaped and the folder removed already.
+        // No wait: the helper was reaped, the folder removed and the login
+        // recorded already.
         errno = 0
         #expect(kill(pid, 0) == -1 && errno == ESRCH)
         #expect(!FileManager.default.fileExists(atPath: work))
+        #expect(rig.login.ended == [.accepted])
         #expect(!rig.connection.canConnect)
     }
 
@@ -536,6 +558,7 @@ final class FakeLogin: RDPLoginSource {
             return nil
         }
         login.onEnded = { [weak self] result in self?.ended.append(LoginResultBox(result)) }
+        login.onEndedNow = { [weak self] result in self?.ended.append(LoginResultBox(result)) }
         return .ready(login)
     }
 }

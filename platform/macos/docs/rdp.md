@@ -314,7 +314,10 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   a login chosen later starts no session and is dropped. When the app
   quits, `RDPSession.endNow` sends `quit`, waits 1 s for the helper, kills
   it if it is still running and removes the session's folder before it
-  returns. A changed key ends the session at once; the app does not wait
+  returns. Closing the tab and quitting also end the login attempt then,
+  with what is known at that moment, since the tab lets go of its
+  connection and the session's end reaches nobody: the core records the
+  result and drops a typed password, at once when the app quits. A changed key ends the session at once; the app does not wait
   for the helper to end by itself.
 - **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from
   the SSH and logins catalogues.

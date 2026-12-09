@@ -1440,6 +1440,87 @@ impl LoginChooser {
         Some(leyline_sealed::Delivery::seal(permit, typed.value))
     }
 
+    /// Seals a copy of the typed password of a ticket's connection under
+    /// its permit, and keeps the password, so that later deliveries of the
+    /// same ticket can use it again ([`LoginChooser::typed_again`]). This is
+    /// for an RDP session, whose reconnection uses the password typed for
+    /// it without a new prompt, as the Windows client does (decided on
+    /// 2026-12-09). The password stays for its connection and account only,
+    /// and `disconnect`, `lock_all` and `expire` clear it as any typed
+    /// password; each delivery counts as a use for `expire`. A permit of
+    /// another ticket, or a password not typed for this connection and
+    /// account, gets nothing, and the permit is withdrawn.
+    pub fn typed_copy(
+        &mut self,
+        permit: leyline_sealed::Permit,
+        ticket: &AttemptTicket,
+        now: Instant,
+    ) -> Option<leyline_sealed::Delivery> {
+        let ok = permit.id() == ticket.permit && ticket.attempt.login.mapping.is_none();
+        let mut typed = typed_lock(&self.typed);
+        typed.expire(now);
+        let kept = typed
+            .entries
+            .get_mut(&ticket.attempt.connection)
+            .filter(|t| ok && t.user == ticket.attempt.login.user);
+        if let Some(t) = kept {
+            t.last_use = t.last_use.max(now);
+            return Some(leyline_sealed::Delivery::seal_copy(permit, &t.value));
+        }
+        drop(typed);
+        self.issuer.withdraw(permit);
+        None
+    }
+
+    /// A further delivery of a ticket's typed password, kept by
+    /// [`LoginChooser::typed_copy`], for an RDP session's reconnection.
+    /// `receipt` is the earlier delivery's, which must be this ticket's and
+    /// delivered, and the workspace must be in the generation the ticket was
+    /// issued in, as [`LoginChooser::read_again`] requires. The copy goes
+    /// under a new single-use permit for the same target; the earlier
+    /// receipt is settled and the ticket moved to the new permit only when
+    /// the password is still there, so the result is recorded once, with
+    /// the last receipt.
+    ///
+    /// # Errors
+    ///
+    /// The earlier receipt, unchanged, for a receipt of another permit, one
+    /// not delivered, a vault login, another generation, or a password no
+    /// longer kept: the connection ended, Leyline locked, or it expired.
+    pub fn typed_again(
+        &mut self,
+        ticket: &mut AttemptTicket,
+        receipt: leyline_sealed::Receipt,
+        generation: u64,
+        now: Instant,
+    ) -> Result<leyline_sealed::Delivery, leyline_sealed::Receipt> {
+        let fresh = receipt.permit() == ticket.permit
+            && receipt.outcome() == leyline_sealed::Outcome::Delivered
+            && generation == ticket.generation
+            && ticket.attempt.login.mapping.is_none();
+        if !fresh {
+            return Err(receipt);
+        }
+        let mut typed = typed_lock(&self.typed);
+        typed.expire(now);
+        let Some(kept) = typed
+            .entries
+            .get_mut(&ticket.attempt.connection)
+            .filter(|t| t.user == ticket.attempt.login.user)
+        else {
+            return Err(receipt);
+        };
+        kept.last_use = kept.last_use.max(now);
+        let permit = self.issuer.issue(ticket.target());
+        let id = permit.id();
+        let delivery = leyline_sealed::Delivery::seal_copy(permit, &kept.value);
+        drop(typed);
+        // Checked above: this ticket's, delivered.
+        let _ = self.issuer.settle(receipt);
+        ticket.permit = id;
+        Ok(delivery)
+    }
+
     /// Reads the vault value of a ticket's login again, for a further
     /// delivery of the same attempt, as an RDP session's reconnection
     /// needs. `receipt` is the earlier delivery's, which must be this
@@ -1447,8 +1528,8 @@ impl LoginChooser {
     /// applies, under a new single-use permit for the same target; only
     /// when the vault gives the value is the earlier receipt settled and
     /// the ticket moved to the new permit, so the result is recorded once,
-    /// with the last receipt. A typed password is not kept after its first
-    /// delivery, so it is refused here.
+    /// with the last receipt. A typed password has no vault item, so it is
+    /// refused here; it goes again through [`LoginChooser::typed_again`].
     ///
     /// # Errors
     ///

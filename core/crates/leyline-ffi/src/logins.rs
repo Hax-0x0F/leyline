@@ -894,6 +894,17 @@ enum Pending {
 }
 
 impl Pending {
+    /// The connection of an RDP attempt whose typed password is kept for
+    /// the session's reconnections: the end of the attempt clears it.
+    fn carried_typed(&self) -> Option<ConnectionId> {
+        match self {
+            Self::Piped { ticket, .. } if ticket.attempt().login().mapping.is_none() => {
+                Some(ticket.attempt().connection())
+            }
+            _ => None,
+        }
+    }
+
     /// The binding a click on this step would confirm.
     fn binding(&self) -> Option<&Binding> {
         match self {
@@ -1886,6 +1897,9 @@ impl Logins {
     /// entry stops; one never taken is dropped. Worker-only.
     pub fn cancel_attempt(&self, token: u64) {
         let mut state = self.lock();
+        if let Some(connection) = state.pending.get(&token).and_then(Pending::carried_typed) {
+            state.chooser.disconnect(connection);
+        }
         match state.pending.remove(&token) {
             Some(Pending::Ready { .. }) | None => {}
             Some(Pending::Handed { ticket, handoff }) => {
@@ -2082,11 +2096,15 @@ impl Logins {
     /// reconnection. The core refuses a key other than the one the attempt
     /// was chosen for, and a session attempt that already had the password,
     /// so each matched attempt gets it once. A reconnection reads the vault
-    /// again under a new permit with every check of the first; a typed
-    /// password went with the first and is not kept, so a reconnection
-    /// with it is refused (`Unavailable`). **No value comes back**: the
-    /// shell never holds it. Then call `finish_attempt` once, when the
-    /// session ends. Worker-only.
+    /// again under a new permit with every check of the first. A typed
+    /// password is kept, sealed, for the session's connection and account
+    /// (decided on 2026-12-09, as the Windows client does), and each
+    /// reconnection gets a copy under a new permit, with no new prompt.
+    /// Another key clears it; so do `disconnect`, `lock_all`, the idle time
+    /// (`tick`) and the end of the attempt (`finish_attempt`,
+    /// `cancel_attempt`), after which a reconnection gets `Unavailable`.
+    /// **No value comes back**: the shell never holds it. Then call
+    /// `finish_attempt` once, when the session ends. Worker-only.
     ///
     /// # Errors
     ///
@@ -2114,7 +2132,11 @@ impl Logins {
             }) if sends_value(&attempt) => {
                 if key.is_empty() || key != matched_key {
                     // The attempt was chosen for another key: nothing is
-                    // read, and it is dropped.
+                    // read, it is dropped, and a password typed for it is
+                    // cleared.
+                    if attempt.login().mapping.is_none() {
+                        state.chooser.disconnect(attempt.connection());
+                    }
                     return Err(HandFailure::NotMatched);
                 }
                 let State {
@@ -2127,8 +2149,11 @@ impl Logins {
                 let typed = attempt.login().mapping.is_none();
                 let (permit, ticket) = chooser.issue(*attempt);
                 let delivery = if typed {
+                    // Kept for this session's reconnections (decided on
+                    // 2026-12-09); cleared with the connection, on lock,
+                    // after the idle time and when the attempt finishes.
                     chooser
-                        .typed_delivery(permit, &ticket, Instant::now())
+                        .typed_copy(permit, &ticket, Instant::now())
                         .ok_or(HandFailure::Unavailable)?
                 } else {
                     let mut vault: &VaultHelpers = vaults;
@@ -2139,8 +2164,11 @@ impl Logins {
                 let receipt = delivery.deliver(&mut PipeSink::new(ticket.target(), pipe));
                 if receipt.outcome() != Delivered::Delivered {
                     // Nothing reached the session: the permit stays
-                    // outstanding in the chooser's count, and nothing is
-                    // recorded.
+                    // outstanding in the chooser's count, nothing is
+                    // recorded, and a typed password is not kept.
+                    if typed {
+                        chooser.disconnect(ticket.attempt().connection());
+                    }
                     drop((receipt, ticket));
                     return Err(HandFailure::Pipe);
                 }
@@ -2167,14 +2195,19 @@ impl Logins {
                     key: key.clone(),
                     session_attempt: last,
                 };
-                if key != matched_key || session_attempt <= last {
+                let typed = ticket.attempt().login().mapping.is_none();
+                if key != matched_key {
+                    // The session presented another key: a password typed
+                    // for it is cleared, so no later attempt gets it.
+                    if typed {
+                        state.chooser.disconnect(ticket.attempt().connection());
+                    }
                     state.pending.insert(token, again(ticket, receipt));
                     return Err(HandFailure::NotMatched);
                 }
-                if ticket.attempt().login().mapping.is_none() {
-                    // The typed password went with the first delivery.
+                if session_attempt <= last {
                     state.pending.insert(token, again(ticket, receipt));
-                    return Err(HandFailure::Unavailable);
+                    return Err(HandFailure::NotMatched);
                 }
                 let State {
                     chooser,
@@ -2183,18 +2216,30 @@ impl Logins {
                     generation,
                     ..
                 } = &mut *state;
-                let mut vault: &VaultHelpers = vaults;
-                let delivery = match chooser.read_again(
-                    &mut vault,
-                    &opened.local,
-                    &mut ticket,
-                    receipt,
-                    *generation,
-                ) {
-                    Ok(delivery) => delivery,
-                    Err((receipt, e)) => {
-                        state.pending.insert(token, again(ticket, receipt));
-                        return Err(hand_failure(e));
+                let delivery = if typed {
+                    // The password typed for this session, kept since its
+                    // first delivery, under a new permit.
+                    match chooser.typed_again(&mut ticket, receipt, *generation, Instant::now()) {
+                        Ok(delivery) => delivery,
+                        Err(receipt) => {
+                            state.pending.insert(token, again(ticket, receipt));
+                            return Err(HandFailure::Unavailable);
+                        }
+                    }
+                } else {
+                    let mut vault: &VaultHelpers = vaults;
+                    match chooser.read_again(
+                        &mut vault,
+                        &opened.local,
+                        &mut ticket,
+                        receipt,
+                        *generation,
+                    ) {
+                        Ok(delivery) => delivery,
+                        Err((receipt, e)) => {
+                            state.pending.insert(token, again(ticket, receipt));
+                            return Err(hand_failure(e));
+                        }
                     }
                 };
                 let receipt = delivery.deliver(&mut PipeSink::new(ticket.target(), pipe));
@@ -2237,6 +2282,10 @@ impl Logins {
         result: LoginResult,
     ) -> Result<AttemptRecord, LoginsError> {
         let mut state = self.lock();
+        // The session ended: a password typed for it is not kept.
+        if let Some(connection) = state.pending.get(&token).and_then(Pending::carried_typed) {
+            state.chooser.disconnect(connection);
+        }
         let record = match state.pending.remove(&token) {
             Some(Pending::Ready { attempt, .. }) => {
                 if sends_value(&attempt) {
@@ -2749,4 +2798,98 @@ pub fn check_bw_program(program: String) -> bool {
 #[uniffi::export]
 pub fn check_vault_mapping(mapping: VaultMappingValue) -> Option<MappingCheck> {
     VaultMapping::from(mapping).check().err().map(Into::into)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+
+    use super::*;
+
+    /// Local state in memory.
+    #[derive(Default)]
+    struct Memory(Mutex<BTreeMap<String, Vec<u8>>>);
+
+    impl KeychainStore for Memory {
+        fn load(
+            &self,
+            _service: String,
+            account: String,
+        ) -> Result<Option<Vec<u8>>, KeychainError> {
+            Ok(self.0.lock().expect("lock").get(&account).cloned())
+        }
+
+        fn save(
+            &self,
+            _service: String,
+            account: String,
+            _label: String,
+            bytes: Vec<u8>,
+        ) -> Result<(), KeychainError> {
+            self.0.lock().expect("lock").insert(account, bytes);
+            Ok(())
+        }
+    }
+
+    const KEY: &str = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    /// The end of an RDP attempt clears the password typed for its session
+    /// in the core, also when the shell would not disconnect: the store is
+    /// not reachable through the FFI, so this test is inside the crate.
+    #[test]
+    fn the_end_of_an_rdp_attempt_clears_its_typed_password() {
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../leyline-core/tests/fixtures/logins")
+            .to_string_lossy()
+            .into_owned();
+        let workspace = crate::open_workspace(fixture, crate::default_limits()).expect("workspace");
+        let paths = HelperPaths {
+            vault_helper: "/synthetic/no-such-helper".to_owned(),
+            bw_program: None,
+            bw_data: "/synthetic/bw".to_owned(),
+        };
+        for finish in [true, false] {
+            let logins = open_logins(
+                Arc::clone(&workspace),
+                "/synthetic/workspaces/logins".to_owned(),
+                Arc::new(Memory::default()),
+                paths.clone(),
+                15,
+            )
+            .expect("logins");
+            let address = "192.0.2.23".to_owned();
+            logins.tls_identity_confirmed(1, address.clone(), 3389, KEY.to_owned());
+            let step = logins.manual_login(
+                "spaces/lab/resources/srv-web.yml".to_owned(),
+                "desktop".to_owned(),
+                1,
+                TargetCheck {
+                    address,
+                    port: 3389,
+                    agent_keys: Vec::new(),
+                },
+                "ops".to_owned(),
+                b"typed-synthetic-not-a-secret".to_vec(),
+            );
+            let LoginStep::Ready { token, .. } = step else {
+                panic!("expected a ready attempt, got {step:?}");
+            };
+            let (mut reader, writer) = std::io::pipe().expect("pipe");
+            logins
+                .hand_rdp_password(token, writer.as_raw_fd(), KEY.to_owned(), 0)
+                .expect("handed");
+            drop(writer);
+            reader.read_to_end(&mut Vec::new()).expect("read");
+            assert_eq!(logins.typed.len(), 1, "kept for reconnections");
+            if finish {
+                logins
+                    .finish_attempt(token, LoginResult::Accepted)
+                    .expect("recorded");
+            } else {
+                logins.cancel_attempt(token);
+            }
+            assert!(logins.typed.is_empty(), "finish {finish}");
+        }
+    }
 }

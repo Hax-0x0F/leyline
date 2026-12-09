@@ -3,8 +3,8 @@
 Secret values in memory, and the only way they leave: once, to the target
 they were approved for ([ADR 0004](../../../docs/adr/0004-secrets.md),
 promise 2 in [AGENTS.md](../../../AGENTS.md#two-promises)). It depends only
-on `zeroize` ([DEPENDENCIES.md](../../DEPENDENCIES.md)). Nothing uses it yet:
-vaults, the vault helper and the choice of logins will.
+on `zeroize` ([DEPENDENCIES.md](../../DEPENDENCIES.md)). The vaults, the vault
+helper and the core's choice of logins use it.
 
 ## Why a crate of its own
 
@@ -27,15 +27,15 @@ vaults, the vault helper and the choice of logins will.
 | `TargetId` | the approved use, as a 32-byte digest that the caller computes. In Leyline the core computes it from a confirmed binding, so a change to anything bound (target, account, purpose, …) gives another id. Not secret |
 | `PermitIssuer` | issues a `Permit` for one `TargetId`, takes back each `Receipt` once (`settle`), takes back unused permits (`withdraw`), and counts those still outstanding |
 | `Permit` | leave to send one value to one target. Not `Clone`; private fields, so only an issuer makes one |
-| `Delivery` | `Delivery::seal(permit, value)` consumes both: one permit carries one value. `deliver(sink)` or `cancel()` consumes the delivery. Its `Debug` shows the permit and target, and `<sealed>` for the value |
+| `Delivery` | `Delivery::seal(permit, value)` consumes both: one permit carries one value. `Delivery::seal_copy(permit, &value)` consumes the permit and puts a copy of the value under it, for one approved use that needs the value more than once, such as each reconnection of an RDP session with a typed password; the copy exists only inside the delivery, and the caller keeps and clears the original. `deliver(sink)` or `cancel()` consumes the delivery. Its `Debug` shows the permit and target, and `<sealed>` for the value |
 | `TargetSink` | where a value goes: names its `target()` and `accept`s the bytes. Only adapters that connect to a target implement it, such as the pipe that a program reads its password from. It must keep nothing |
 | `Receipt`, `Outcome`, `Settled` | what happened, without the value: `Delivered`, `WrongTarget { sink }`, `Failed(kind)` or `NotSent` |
 
 ## Rules
 
-- **Once:** a permit is consumed by `seal`, a delivery by `deliver` or
-  `cancel`, and a receipt by `settle`. Using any of them twice does not
-  compile.
+- **Once:** a permit is consumed by `seal` or `seal_copy`, a delivery by
+  `deliver` or `cancel`, and a receipt by `settle`. Using any of them twice
+  does not compile. A value sent again needs a new permit for each copy.
 - **Only to its target:** `deliver` compares the sink's `target()` with the
   permit's, byte for byte. A sink for another target never sees the value; the
   value is cleared and the receipt says `WrongTarget`, so it cannot then be
@@ -78,7 +78,9 @@ can reach swap. Same-user malware is out of scope
   `compile_fail` example gives, so the checks above are the ones that name the
   trait.
 - **Unit tests** (`src/tests.rs`): a value reaches a sink for its target
-  once, with its exact bytes, and is cleared; a sink for another target, also
+  once, with its exact bytes, and is cleared; a copy goes once to its
+  target under a permit of its own, is cleared, and leaves the original
+  whole; a sink for another target, also
   one that differs in a single byte of the digest, never sees it; a sink that
   fails, with the value in its error message, leaves only the error's kind;
   a sink that panics carries no part of the value, and the permit stays

@@ -1,8 +1,10 @@
 //! RDP logins through the FFI: a password goes only to a server whose TLS
 //! key the shell confirmed for the connection, only through
 //! `hand_rdp_password` into the session's pipe, once for each session
-//! attempt that matched that key; a reconnection reads the vault again, and
-//! a typed password goes once. The shell never gets the value back.
+//! attempt that matched that key; a reconnection reads the vault again, or
+//! gets a copy of the password typed for the session until the connection
+//! ends, Leyline locks or the key changes. The shell never gets the value
+//! back.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -152,7 +154,9 @@ fn no_rdp_password_without_a_confirmed_tls_key() {
 }
 
 #[test]
-fn a_typed_password_goes_once_into_the_matched_session_only() {
+fn a_typed_password_carries_over_to_each_matched_reconnection() {
+    // Decided on 2026-12-09: as the Windows client does, the person types
+    // the password once and each reconnection of the session uses it.
     let logins = plain();
     logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
     let token = ready_token(&typed(&logins, 1));
@@ -162,12 +166,58 @@ fn a_typed_password_goes_once_into_the_matched_session_only() {
     assert_eq!(hand(&logins, token, KEY, 0), Ok(TYPED.to_vec()));
     // The same session attempt never gets it twice.
     assert_eq!(hand(&logins, token, KEY, 0), Err(HandFailure::NotMatched));
-    // A reconnection: the typed password went with the first delivery.
-    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::Unavailable));
+    // Each reconnection that matched gets it once, with no new prompt.
+    assert_eq!(hand(&logins, token, KEY, 1), Ok(TYPED.to_vec()));
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::NotMatched));
+    assert_eq!(hand(&logins, token, KEY, 3), Ok(TYPED.to_vec()));
+    assert_eq!(hand(&logins, token, KEY, 2), Err(HandFailure::NotMatched));
     let record = logins
         .finish_attempt(token, LoginResult::Accepted)
         .expect("recorded");
     assert!(!record.stopped && !record.nothing_sent);
+    assert_eq!(hand(&logins, token, KEY, 4), Err(HandFailure::UnknownToken));
+}
+
+/// A typed attempt on connection 1 whose first delivery went, for the
+/// tests of what stops the carried password.
+fn carried() -> (Arc<Logins>, u64) {
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    assert_eq!(hand(&logins, token, KEY, 0), Ok(TYPED.to_vec()));
+    (logins, token)
+}
+
+#[test]
+fn another_key_in_a_reconnection_clears_the_typed_password() {
+    let (logins, token) = carried();
+    assert_eq!(hand(&logins, token, OTHER, 1), Err(HandFailure::NotMatched));
+    // A later attempt that matched the confirmed key gets nothing either.
+    assert_eq!(hand(&logins, token, KEY, 2), Err(HandFailure::Unavailable));
+    // The attempt can still be finished: the password went once.
+    let record = logins
+        .finish_attempt(token, LoginResult::Unknown)
+        .expect("recorded");
+    assert!(record.stopped && !record.nothing_sent);
+}
+
+#[test]
+fn disconnect_lock_and_cancel_stop_the_typed_password() {
+    let (logins, token) = carried();
+    logins.disconnect(1);
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::Unavailable));
+
+    let (logins, token) = carried();
+    logins.lock_all(leyline_ffi::logins::LockEvent::ScreenLocked);
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::Unavailable));
+    // The attempt stays, to be finished.
+    logins
+        .finish_attempt(token, LoginResult::Accepted)
+        .expect("recorded");
+
+    let (logins, token) = carried();
+    logins.cancel_attempt(token);
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::UnknownToken));
 }
 
 #[test]

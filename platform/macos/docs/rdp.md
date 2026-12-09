@@ -229,8 +229,10 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   that this attempt had no password yet, and writes it into the pipe. The
   app never holds the bytes. So no vault is read before the identity
   matched, and a mismatch reads none. A reconnection reads the vault again
-  under a new permit; a typed password goes once, so a reconnection with
-  it ends the session and the person connects again. The core records the
+  under a new permit. A password typed in Leyline is kept, sealed in the
+  core, for the session's reconnections, as the Windows client does: the
+  person types it once (decided on 2026-12-09). Disconnect, locking, the
+  idle time, another key and the end of the session clear it. The core records the
   result: accepted once connected, rejected for a refused login, unknown
   for another end after the password went, and nothing when it never went.
 - **The view** shows the helper's surfaces as a layer's contents, sends

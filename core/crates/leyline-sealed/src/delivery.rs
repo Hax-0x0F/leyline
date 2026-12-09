@@ -218,6 +218,25 @@ impl Delivery {
         }
     }
 
+    /// Puts a copy of `value` under `permit`, and leaves `value` with its
+    /// owner. The permit is consumed: one permit still carries one value.
+    ///
+    /// For a value that one approved use needs more than once, such as a
+    /// typed RDP password that each reconnection of the same session needs
+    /// again (decided on 2026-12-09). Why this is safe: the copy is made
+    /// here, into a buffer of exactly the value's length that never grows,
+    /// and it exists only inside the returned delivery. So it leaves only as
+    /// any delivery does, once and only to a sink for the permit's target,
+    /// and it is cleared when the delivery ends. No caller ever holds the
+    /// copy as a `Sealed`, and only an issuer makes a permit, so each copy
+    /// is one more single-use permit that its issuer counts. Clearing the
+    /// original is its owner's job, as for any `Sealed`.
+    pub fn seal_copy(permit: Permit, value: &Sealed) -> Delivery {
+        let mut bytes = Vec::with_capacity(value.len());
+        bytes.extend_from_slice(value.bytes());
+        Delivery::seal(permit, Sealed::from_vec(bytes))
+    }
+
     /// The permit it came from.
     #[must_use]
     pub fn permit(&self) -> PermitId {

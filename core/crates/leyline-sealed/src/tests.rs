@@ -200,6 +200,41 @@ fn delivers_once_to_its_target_then_clears_the_value() {
 }
 
 #[test]
+fn a_copy_goes_once_to_its_target_and_the_original_stays_with_its_owner() {
+    take_drops();
+    let mut issuer = PermitIssuer::new();
+    let value = marker();
+    let mut sink = Keep::new(A);
+    let first = Delivery::seal_copy(issuer.issue(A), &value).deliver(&mut sink);
+    // Only the copy was cleared; the original is still whole.
+    assert_eq!(take_drops(), vec![(MARKER.len(), true)]);
+    let second = Delivery::seal_copy(issuer.issue(A), &value).deliver(&mut sink);
+    assert_eq!(
+        sink.got,
+        vec![MARKER.as_bytes().to_vec(), MARKER.as_bytes().to_vec()]
+    );
+    // A copy for another target is never seen by its sink, and is cleared.
+    let mut other = Keep::new(B);
+    let wrong = Delivery::seal_copy(issuer.issue(A), &value).deliver(&mut other);
+    assert_eq!(other.got, Vec::<Vec<u8>>::new());
+    assert_eq!(wrong.outcome(), Outcome::WrongTarget { sink: B });
+    // Each copy took one permit of its own.
+    assert_eq!(issuer.outstanding(), 3);
+    for receipt in [first, second, wrong] {
+        issuer.settle(receipt).expect("settled");
+    }
+    drop(value);
+    assert_eq!(
+        take_drops(),
+        vec![
+            (MARKER.len(), true),
+            (MARKER.len(), true),
+            (MARKER.len(), true)
+        ]
+    );
+}
+
+#[test]
 fn a_sink_for_another_target_never_sees_the_value() {
     take_drops();
     let mut issuer = PermitIssuer::new();

@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use leyline_core::model::{LoginMethod, Protocol};
 use leyline_core::{
-    AttemptResult, AutoLockIdle, Caller, CertificateIdentity, ConnectionId, KeySlot, Level,
-    LocalState, LoginChooser, LoginOrigin, MetadataText, MethodsOn, Next, PersonAction, PersonStep,
-    Picked, PickerReason, Purpose, RefState, RefusedReason, Resolved, Target, TargetIdentity,
-    UsableLogin, VaultError, VaultId,
+    AttemptResult, AttemptTicket, AutoLockIdle, Caller, CertificateIdentity, ConnectionId, KeySlot,
+    Level, LocalState, LoginChooser, LoginOrigin, MetadataText, MethodsOn, Next, PersonAction,
+    PersonStep, Picked, PickerReason, Purpose, RefState, RefusedReason, Resolved, Target,
+    TargetIdentity, UsableLogin, VaultError, VaultId,
 };
 use leyline_sealed::Sealed;
 use support::{
@@ -662,6 +662,138 @@ fn manual_password_only_for_its_connection() {
         .type_password(c1, "operator", Sealed::from_vec(support::made_value()), now);
     w.chooser.disconnect(c1);
     assert!(matches!(step(&w, typed, c1), Next::TypePassword { .. }));
+}
+
+/// A ready attempt with a password typed for `user` on connection `c`,
+/// issued: its permit and ticket, and the value typed.
+fn typed_ticket(
+    w: &mut World,
+    c: ConnectionId,
+    user: &str,
+    now: Instant,
+) -> (leyline_sealed::Permit, AttemptTicket, Vec<u8>) {
+    let resource = w.resource("srv-useronly");
+    let target = target_of(&resource);
+    let value = support::made_value();
+    w.chooser
+        .type_password(c, user, Sealed::from_vec(value.clone()), now);
+    let next = w.next_to(
+        &resource,
+        "ssh",
+        &target,
+        pick(UsableLogin::typed(user), false),
+        Purpose::Login,
+        c,
+    );
+    let Next::Ready(attempt) = next else {
+        panic!("expected a ready attempt, got {next:?}");
+    };
+    let (permit, ticket) = w.chooser.issue(attempt);
+    (permit, ticket, value)
+}
+
+/// Delivers to a sink for the ticket's target and returns what it got.
+fn deliver_to(
+    ticket: &AttemptTicket,
+    delivery: leyline_sealed::Delivery,
+) -> (Vec<Vec<u8>>, leyline_sealed::Receipt) {
+    let mut sink = Sink::new(ticket.target());
+    let receipt = delivery.deliver(&mut sink);
+    (sink.got, receipt)
+}
+
+#[test]
+fn a_kept_typed_password_goes_again_to_the_same_ticket_once_per_delivery() {
+    // Decided on 2026-12-09: an RDP reconnection reuses the typed password.
+    let mut w = World::bob();
+    let now = Instant::now();
+    let c = ConnectionId(7);
+    let (permit, mut ticket, value) = typed_ticket(&mut w, c, "operator", now);
+    let first = w
+        .chooser
+        .typed_copy(permit, &ticket, now)
+        .expect("the typed password");
+    let (got, receipt) = deliver_to(&ticket, first);
+    assert_eq!(got, vec![value.clone()]);
+    // Kept for its connection.
+    assert_eq!(w.chooser.typed_passwords().len(), 1);
+    let again = w
+        .chooser
+        .typed_again(&mut ticket, receipt, w.generation, now)
+        .expect("kept");
+    let (got, receipt) = deliver_to(&ticket, again);
+    assert_eq!(got, vec![value.clone()]);
+    // One permit outstanding: the earlier one was settled.
+    assert_eq!(w.chooser.outstanding(), 1);
+    // A receipt that was not delivered gets nothing.
+    let third = w
+        .chooser
+        .typed_again(&mut ticket, receipt, w.generation, now)
+        .expect("kept");
+    let receipt = third.cancel();
+    let receipt = w
+        .chooser
+        .typed_again(&mut ticket, receipt, w.generation, now)
+        .expect_err("not delivered");
+    // The result is recorded once, with the last receipt.
+    w.chooser
+        .record_delivery(&mut w.local, ticket, receipt, AttemptResult::Accepted)
+        .expect("this chooser's receipt");
+    assert_eq!(w.chooser.outstanding(), 0);
+    assert_eq!(w.vault.reads, 0);
+}
+
+#[test]
+fn a_kept_typed_password_stops_on_disconnect_lock_expiry_and_reload() {
+    type Clear = fn(&mut World, ConnectionId, Instant) -> (Instant, u64);
+    let cases: [(&str, Clear); 4] = [
+        ("disconnect", |w, c, now| {
+            w.chooser.disconnect(c);
+            (now, w.generation)
+        }),
+        ("lock_all", |w, _, now| {
+            w.chooser.lock_all();
+            (now, w.generation)
+        }),
+        ("expire", |_, _, now| {
+            (
+                now + AutoLockIdle::default().duration() + Duration::from_secs(1),
+                1,
+            )
+        }),
+        ("reload", |w, _, now| (now, w.generation + 1)),
+    ];
+    for (name, clear) in cases {
+        let mut w = World::bob();
+        let now = Instant::now();
+        let c = ConnectionId(8);
+        let (permit, mut ticket, _) = typed_ticket(&mut w, c, "operator", now);
+        let first = w.chooser.typed_copy(permit, &ticket, now).expect("typed");
+        let (_, receipt) = deliver_to(&ticket, first);
+        let (later, generation) = clear(&mut w, c, now);
+        let receipt = w
+            .chooser
+            .typed_again(&mut ticket, receipt, generation, later)
+            .expect_err(name);
+        assert_eq!(receipt.outcome(), leyline_sealed::Outcome::Delivered);
+        assert_eq!(w.chooser.outstanding(), 1, "{name}: no new permit");
+    }
+}
+
+#[test]
+fn a_typed_copy_needs_the_password_of_its_connection_and_account() {
+    let mut w = World::bob();
+    let now = Instant::now();
+    let (permit, ticket, _) = typed_ticket(&mut w, ConnectionId(9), "operator", now);
+    // Another account typed for the same connection since.
+    w.chooser.type_password(
+        ConnectionId(9),
+        "root",
+        Sealed::from_vec(support::made_value()),
+        now,
+    );
+    assert!(w.chooser.typed_copy(permit, &ticket, now).is_none());
+    assert_eq!(w.chooser.outstanding(), 0, "the permit is withdrawn");
 }
 
 #[test]

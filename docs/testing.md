@@ -79,6 +79,20 @@ Before each run, the user reviews the command and approves any use of their
 subscription. This subset **does not count as a pass for prototype 1**.
 Security tests need a separate account or machine without real secrets.
 
+## GUI loops of the macOS Debug app
+
+The GUI loops (`platform/macos/scripts/ui-*.sh`) start the Debug app only
+through `ui.sh launch`. That command first runs
+[`launch-guard.sh`](../platform/macos/scripts/launch-guard.sh), as
+[ADR 0027](adr/0027-approvals-in-herdr-gui-loops.md) decides. The guard
+refuses a launch without `--logins-state` or `--open`, a path outside
+`platform/macos/.build/ui` and `$TMPDIR/leyline-ui-*`, a path in `~/.ssh`, a
+vault file and any argument it does not know. `ui.sh settings-map-kdbx`
+accepts only the synthetic vault fixtures. `ui.sh` then adds `--ui-test`, and
+with it the app refuses to start without `--logins-state` and stops before any
+login keychain call. `test_launch_guard.py` checks this in
+`check-macos.sh` and needs no GUI session.
+
 ## A separate macOS account for prototype 1
 
 The full macOS tests run in a separate account on a Mac. **It exists, and

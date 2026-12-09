@@ -2,7 +2,8 @@
 # Drives and looks at THIS checkout's Debug app (run.sh --debug), without a
 # person. Debug builds only: a release app has none of this.
 #
-#   ui.sh launch [app arguments]     start it, e.g. launch --open-example
+#   ui.sh launch [app arguments]     start it, e.g. launch --open-example --logins-state <file>;
+#                                    scripts/launch-guard.sh says which arguments it allows
 #   ui.sh snapshot [name] [--window] save PNGs of its windows, print their paths
 #   ui.sh select <object id>         select a sidebar item, and open it
 #   ui.sh open overview <space> [<location id>] | resource <file> | document <path> | report
@@ -150,10 +151,15 @@ cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
 launch)
+  # ADR 0027: synthetic data and local state in memory, or no launch. This
+  # is the only place that starts the Debug app; --ui-test tells the app
+  # that a GUI loop started it, and it then refuses to start without
+  # --logins-state. scripts/test_launch_guard.py checks both.
+  "$here/scripts/launch-guard.sh" launch "$@"
   [ -d "$app" ] || "$here/run.sh" --debug --build-only
   if app_pid >/dev/null; then echo "Already running (pid $(app_pid))"; exit 0; fi
   : >"$log"
-  open -n "$app" --args -ApplePersistenceIgnoreState YES "$@"
+  open -n "$app" --args -ApplePersistenceIgnoreState YES --ui-test "$@"
   i=0
   until grep -q "bridge ready" "$log" 2>/dev/null; do
     i=$((i + 1))
@@ -252,7 +258,11 @@ logins-picker)
   ;;
 settings-open) request action=settings-open ;;
 settings-state) request action=settings-state ;;
-settings-map-kdbx) request action=settings-map-kdbx "vault=${1:?vault, such as kdbx:lab}" "path=${2:?database path}" "key=${3:-}" ;;
+settings-map-kdbx)
+  # Only a synthetic vault fixture, never a real vault (ADR 0027).
+  "$here/scripts/launch-guard.sh" vault-file "${2:?database path}" "${3:-}"
+  request action=settings-map-kdbx "vault=${1:?vault, such as kdbx:lab}" "path=$2" "key=${3:-}"
+  ;;
 settings-remove) request action=settings-remove "vault=${1:?vault}" ;;
 settings-minutes) request action=settings-minutes "value=${1?minutes}" ;;
 settings-close) request action=settings-close ;;
@@ -309,5 +319,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,60p' "$0"; exit 2 ;;
+*) sed -n '2,61p' "$0"; exit 2 ;;
 esac

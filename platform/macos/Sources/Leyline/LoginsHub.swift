@@ -13,6 +13,7 @@ final class KeychainLocalState: KeychainStore, @unchecked Sendable {
         // Tests never use the person's Keychain: it may hold their real
         // state, and on an account without a keychain a search never returns.
         precondition(!TestRun.isActive, "A test reached the Keychain: tests use MemoryLocalState (LoginsHub.keychain)")
+        precondition(!UITestLaunch.isActive, "A GUI loop reached the Keychain: it uses MemoryLocalState (--logins-state)")
         #endif
     }
 
@@ -159,6 +160,7 @@ final class LoginsHub {
     /// a store in memory; a test may set another before it opens a workspace.
     static var keychain: KeychainStore = {
         #if DEBUG
+        UITestLaunch.stopIfRefused()
         if let path = SSHLocal.launchValue("--logins-state") {
             return MemoryLocalState(seed: FileManager.default.contents(atPath: path))
         }

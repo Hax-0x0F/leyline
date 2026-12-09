@@ -42,4 +42,18 @@ import Testing
             _ = SystemBiometrics().availability()
         }
     }
+
+    /// A GUI loop's launch (`--ui-test`, ADR 0027) starts only with local
+    /// state in memory; other Debug launches are not affected.
+    @Test func aGUILoopLaunchNeedsLocalStateInMemory() {
+        #expect(UITestLaunch.refusal(arguments: ["Leyline", "--ui-test", "--open", "/w"]) != nil)
+        #expect(UITestLaunch.refusal(arguments: ["Leyline", "--ui-test", "--logins-state"]) != nil)
+        #expect(UITestLaunch.refusal(arguments: ["Leyline", "--ui-test", "--logins-state", "/s.json"]) == nil)
+        #expect(UITestLaunch.refusal(arguments: ["Leyline", "--open", "/w"]) == nil)
+    }
+
+    /// The test run is no GUI loop's launch, so it is not stopped.
+    @Test func theTestRunIsNoGUILoopLaunch() {
+        #expect(!UITestLaunch.isActive)
+    }
 }

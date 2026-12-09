@@ -24,6 +24,9 @@ if [ -n "${FREERDP_PREFIX:-}" ]; then
 else
   echo "SKIPPED: the RDP helper's FreeRDP build and tests (no FREERDP_PREFIX)"
 fi
+# The GUI loops' launch guard (ADR 0027) and that every loop uses it. No
+# GUI session or Debug app needed.
+python3 -I platform/macos/scripts/test_launch_guard.py
 cd platform/macos
 swift build
 swift test

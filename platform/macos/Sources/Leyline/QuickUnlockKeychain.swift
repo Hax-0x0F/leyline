@@ -35,6 +35,7 @@ final class QuickUnlockKeychain: QuickUnlockItems, @unchecked Sendable {
         #if DEBUG
         // Tests never use the person's Keychain (as for KeychainLocalState).
         precondition(!TestRun.isActive, "A test reached the quick unlock Keychain: tests use a fake QuickUnlockItems")
+        precondition(!UITestLaunch.isActive, "A GUI loop reached the quick unlock Keychain: it needs --logins-state")
         #endif
     }
 
@@ -153,6 +154,7 @@ struct SystemBiometrics: Biometrics {
     init() {
         #if DEBUG
         precondition(!TestRun.isActive, "A test reached LocalAuthentication: tests use a fake Biometrics")
+        precondition(!UITestLaunch.isActive, "A GUI loop reached LocalAuthentication: it needs --logins-state")
         #endif
     }
 
@@ -205,7 +207,9 @@ enum QuickUnlockHub {
     static let shared: QuickUnlock = {
         #if DEBUG
         // The Swift tests and Debug launches with synthetic local state never
-        // reach the Keychain or Touch ID: quick unlock is off there.
+        // reach the Keychain or Touch ID: quick unlock is off there. A GUI
+        // loop's launch without --logins-state ends here, at the start.
+        UITestLaunch.stopIfRefused()
         if TestRun.isActive || SSHLocal.launchValue("--logins-state") != nil {
             return QuickUnlock(items: NoQuickUnlockItems(), biometrics: NoBiometrics(),
                                choices: MemoryQuickUnlockChoices(), clock: ContinuousClockSeconds(), signed: false)

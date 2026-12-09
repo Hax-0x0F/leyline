@@ -110,3 +110,28 @@ enum SSHLocal {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
+
+#if DEBUG
+/// A Debug launch by a GUI loop: `ui.sh launch` adds `--ui-test` after its
+/// guard has passed ([ADR 0027]). Such a launch reads and writes no login
+/// keychain item: it needs `--logins-state`, and the Keychain stores stop it
+/// as they stop a test run. Release builds have none of this.
+enum UITestLaunch {
+    static let isActive: Bool = CommandLine.arguments.contains("--ui-test")
+
+    /// Why a launch with these arguments must not start, or nil.
+    static func refusal(arguments: [String]) -> String? {
+        guard arguments.contains("--ui-test") else { return nil }
+        if let i = arguments.firstIndex(of: "--logins-state"), i + 1 < arguments.count { return nil }
+        return "--ui-test needs --logins-state <file>: a GUI loop never uses the login keychain (ADR 0027)"
+    }
+
+    /// Ends the process before anything reaches the Keychain, if this
+    /// launch is refused. Called by the first users of local state.
+    static func stopIfRefused() {
+        guard let reason = refusal(arguments: CommandLine.arguments) else { return }
+        FileHandle.standardError.write(Data("Leyline: \(reason)\n".utf8))
+        exit(78) // EX_CONFIG
+    }
+}
+#endif

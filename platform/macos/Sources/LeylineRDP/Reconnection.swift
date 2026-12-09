@@ -43,8 +43,10 @@ final class Reconnection: @unchecked Sendable {
     /// Called, on the helper's event thread, with the host and port of a
     /// socket refused because they are not the session's.
     private let onElsewhere: (@Sendable (_ host: String, _ port: UInt16?) -> Void)?
-    /// Whether the server's certificate matched in this attempt.
-    private var matched = false
+    /// What the helper reported with `certificate matched` in this
+    /// attempt, or nil before a match. The writer gets it, so the core
+    /// checks the key that the server presented.
+    private var matched: RDPFingerprints?
     /// The session attempt now running: 0 for the first connection, then
     /// one more for each socket given.
     private var attempt: UInt32 = 0
@@ -75,14 +77,14 @@ final class Reconnection: @unchecked Sendable {
         switch ev.name {
         case "certificate":
             guard ev.string("peer") ?? "server" == "server" else { return }
-            lock.lock(); matched = ev.string("result") == "matched"; lock.unlock()
+            lock.lock(); matched = ev.string("result") == "matched" ? ev.fingerprints : nil; lock.unlock()
         case "socket_needed":
             // A new attempt checks the identity again.
             let tag = UInt32(ev.int("tag") ?? 0)
             let asked = ev.string("host"), askedPort = ev.int("port")
             let mine = isTarget(host: asked, port: askedPort)
             lock.lock()
-            matched = false
+            matched = nil
             if mine { attempt += 1 } else { socketsRefused += 1 }
             lock.unlock()
             guard mine else {
@@ -111,16 +113,17 @@ final class Reconnection: @unchecked Sendable {
 
     private func givePassword(_ tag: UInt32, _ peer: String, _ helper: HelperProcess) {
         lock.lock()
-        let writer = (peer == "server" && matched) ? password : nil
+        let fingerprints = peer == "server" ? matched : nil
+        let writer = fingerprints != nil ? password : nil
         let n = attempt
         // One password for each matched attempt.
-        if writer != nil { matched = false }
+        if writer != nil { matched = nil }
         lock.unlock()
         var wrote = false
         var readEnd: Int32?
-        if let writer, let (r, w) = try? emptyPipe() {
+        if let writer, let fingerprints, let (r, w) = try? emptyPipe() {
             readEnd = r
-            wrote = writer(w, n)
+            wrote = writer(w, n, fingerprints)
             close(w)
         }
         defer { if let readEnd { close(readEnd) } }
@@ -136,6 +139,6 @@ final class Reconnection: @unchecked Sendable {
     /// The session ended: nothing more is given. The app holds no password,
     /// so there is nothing to clear.
     func drop() {
-        lock.lock(); matched = false; lock.unlock()
+        lock.lock(); matched = nil; lock.unlock()
     }
 }

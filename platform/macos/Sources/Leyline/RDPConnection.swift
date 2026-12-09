@@ -89,14 +89,17 @@ final class RDPPreparedLogin: @unchecked Sendable {
     private var failure: RDPPasswordFailure?
 
     /// `hand` writes the password into the pipe for session attempt
-    /// `attempt`, or says in words why it cannot.
+    /// `attempt`, or says in words why it cannot. `matchedKey` is the key
+    /// (`sha256/…`) that the helper reported the server presented when the
+    /// certificate matched, or "" when it named none: the core compares it
+    /// with the key the login was chosen for and gives nothing for another.
     init(user: String, emergency: Bool,
-         hand: @escaping @Sendable (_ pipe: Int32, _ attempt: UInt32) -> RDPPasswordFailure?) {
+         hand: @escaping @Sendable (_ pipe: Int32, _ attempt: UInt32, _ matchedKey: String) -> RDPPasswordFailure?) {
         self.user = user
         self.emergency = emergency
         let box = Box()
-        password = { pipe, attempt in
-            let failure = hand(pipe, attempt)
+        password = { pipe, attempt, matched in
+            let failure = hand(pipe, attempt, RDPFingerprintText.spki(hex: matched.publicKeySHA256) ?? "")
             box.record(failure)
             return failure == nil
         }

@@ -525,6 +525,18 @@ import Testing
         _ = r.waitEnd()
     }
 
+    /// The writer gets the key that the helper reported with each match,
+    /// not the confirmed one, so the core's check of it can fail.
+    @Test func theWriterGetsTheKeyThatTheHelperMatchedInEachAttempt() throws {
+        let r = Recorder(), pw = CountingPassword(password)
+        let s = session("reconnect-other", password: pw, recorder: r)
+        try s.start()
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        #expect(pw.matchedKeys == [String(repeating: "cd", count: 32), String(repeating: "ef", count: 32)])
+        s.end()
+        _ = r.waitEnd()
+    }
+
     /// Another child of the app, such as a vault helper or git that the
     /// core starts, inherits every descriptor without FD_CLOEXEC. One that
     /// outlived an app crash would hold the helper's input open, and the

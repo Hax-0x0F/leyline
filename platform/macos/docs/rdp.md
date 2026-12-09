@@ -120,7 +120,8 @@ creates an `RDPSession` with:
   certificate or of its public key that the person confirmed;
 - an `RDPPasswordWriter`, called only for a confirmed identity, once for
   each attempt in which the helper reported that the server's certificate
-  matched it, with the write end of the pipe that the helper reads. The
+  matched it, with the write end of the pipe that the helper reads and the
+  fingerprints that the helper reported with that match. The
   helper waits for the password on its pipe, which starts empty, so a wrong
   identity never calls the writer and no vault is read for it. The writer
   runs on a queue of its own, never on the helper's event thread, and must
@@ -252,11 +253,13 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   confirmed key for the connection (`tlsIdentityConfirmed`), so the core's
   rule for RDP passwords allows one and the binding names the key. The
   session's `RDPPasswordWriter` calls the core's `handRdpPassword` with the
-  write end of the helper's pipe, the confirmed key and the session attempt
-  (0, then one more for each new socket), only after the helper reported that the
-  certificate matched. The core reads the vault (or takes the typed
-  password), checks that the key is the one the attempt was chosen for and
-  that this attempt had no password yet, and writes it into the pipe. The
+  write end of the helper's pipe, the key that the helper reported with
+  `certificate matched` (not the confirmed key, so the core's check can
+  fail) and the session attempt (0, then one more for each new socket),
+  only after the helper reported that the certificate matched. The core
+  checks that the key is the one the attempt was chosen for and that this
+  attempt had no password yet, then reads the vault (or takes the typed
+  password) and writes it into the pipe. The
   app never holds the bytes. So no vault is read before the identity
   matched, and a mismatch reads none. A reconnection reads the vault again
   under a new permit. A password typed in Leyline is kept, sealed in the
@@ -318,7 +321,8 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
 
 `swift test` checks the tab's logic against the stand-in helper
 (`RDPTabTests`): first use before any login, the password read once and
-only after the identity matched, none for a mismatch, the reconnect prompt
+only after the identity matched, none for a mismatch, nothing from the
+core for a match reported with another key, the reconnect prompt
 and the grace, no prompt for a server redirection before the first
 `connected`, a redirection to another server that ends with its reason
 and no password, one to the same server that gets the password once, the switches off by default and again after each session, a

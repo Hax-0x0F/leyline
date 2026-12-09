@@ -187,10 +187,15 @@ if scenario.hasPrefix("mismatch") {
     }
     end("identity_mismatch", 11)
 }
-emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
+// The real helper names what the server presented with each result
+// (session.rs). "matched-other" reports a match with another key, as a
+// helper that breaks the rule might: the core must give it nothing.
+emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))]
+    + (scenario == "matched-other" ? otherFingerprints : fingerprints))
 let password = readAll(3)
 seen("password \(String(decoding: password, as: UTF8.self))")
 if scenario == "refused" { end("logon_failed", 12) }
+if scenario == "matched-other" { end(password.isEmpty ? "no_credentials" : "logon_failed", 12) }
 // Server redirection: before the first `connected`, FreeRDP opens a new
 // connection to the server that the first one named, and the helper asks
 // the app for its socket, with no lost link (session.rs, `Sock::Ask`).
@@ -204,7 +209,8 @@ if scenario == "redirect" || scenario == "redirect-away" {
                                         ("peer", json("server"))]) {
         seen("redirect socket \(sock >= 0)")
         close(sock)
-        emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
+        emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))]
+            + fingerprints)
     } else {
         seen("redirect socket refused")
     }
@@ -285,7 +291,9 @@ func loseLink() {
             emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + fingerprints)
             // A helper that asks anyway: the app must refuse.
         } else {
-            emit("certificate", [("peer", json("server")), ("result", json("matched"))])
+            // "reconnect-other": a match reported with another key.
+            emit("certificate", [("peer", json("server")), ("result", json("matched"))]
+                + (scenario == "reconnect-other" ? otherFingerprints : fingerprints))
         }
         if let fd = ask("password_needed", [("peer", json("server"))]) {
             seen("reconnect password \(String(decoding: readAll(fd), as: UTF8.self))")

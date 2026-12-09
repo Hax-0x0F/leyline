@@ -15,6 +15,8 @@ import LeylineRDP
 @Suite(.serialized) struct RDPTabTests {
     /// The stand-in's public key, as the tab keeps it.
     let standInKey = "sha256/" + Data(repeating: 0xCD, count: 32).base64EncodedString()
+    /// The stand-in's other key, for a changed identity.
+    let otherKey = "sha256/" + Data(repeating: 0xEF, count: 32).base64EncodedString()
 
     @Test func firstUseAsksBeforeAnyLoginAndKeepsTheKey() async throws {
         let rig = Rig(user: "session")
@@ -197,6 +199,32 @@ import LeylineRDP
         #expect(rig.login.reads == 1)
         #expect(await rig.until { rig.login.ended == [.rejected] })
         #expect(rig.connection.canConnect)
+    }
+
+    /// The core's key check with the key that the helper matched: a
+    /// helper that reports a match with another key gets nothing from the
+    /// core, and the same login with the confirmed key gets the password.
+    @Test func theCoreGivesNothingWhenTheHelperMatchedAnotherKey() async throws {
+        // "refused" matches the confirmed key, takes the password and is
+        // refused by the server; "matched-other" reports another key.
+        for (scenario, matched) in [("refused", standInKey), ("matched-other", otherKey)] {
+            let rig = Rig(user: scenario, logins: { try? CoreLogin(port: $0, user: scenario) })
+            let core = try #require(rig.source as? CoreLogin)
+            try rig.store.confirm(standInKey, for: rig.connection.alias)
+            await rig.connection.connect()
+            #expect(await rig.until { if case .ended = rig.connection.state { true } else { false } },
+                    "\(scenario): \(rig.connection.state) \(rig.log)")
+            #expect(core.handed.map(\.key) == [matched])
+            if matched == standInKey {
+                #expect(core.handed.map(\.failure) == [nil])
+                #expect(rig.connection.state == .ended(.loginRefused(.logonFailed)))
+            } else {
+                #expect(core.handed.map(\.failure) == [.NotMatched])
+                if case .ended(.noPassword) = rig.connection.state {} else {
+                    Issue.record("\(scenario): not ended without a password: \(rig.connection.state)")
+                }
+            }
+        }
     }
 
     @Test func aLinkLostAfterTheFirstSecondsAsksBeforeReconnecting() async throws {
@@ -382,16 +410,22 @@ final class Rig {
     private(set) var log: [String] = []
     private let folder: String
 
-    init(user: String, expected: [String] = [], closed: Bool = false) {
+    /// The tab's login source: `login`, or the one `logins` made for the
+    /// listener's port.
+    let source: RDPLoginSource
+
+    init(user: String, expected: [String] = [], closed: Bool = false,
+         logins: ((UInt16) -> RDPLoginSource?)? = nil) {
         listener = TestListener()
         if closed { listener.stop() }
         folder = NSTemporaryDirectory() + "leyline-rdp-tab-\(UUID().uuidString)"
         store = CertificateKeyStore(file: URL(fileURLWithPath: folder).appendingPathComponent("certificates"))
         login = FakeLogin(user: user)
+        source = logins?(listener.port) ?? login
         let target = RDPConnection.Target(workspaceDataID: "11111111-1111-4111-8111-111111111111",
                                           resourceID: "22222222-2222-4222-8222-222222222222", accessID: "rdp",
                                           host: "127.0.0.1", port: listener.port, expected: expected, emergency: false)
-        connection = RDPConnection(target: target, helperPath: rdpTestHelperPath(), store: store, logins: login,
+        connection = RDPConnection(target: target, helperPath: rdpTestHelperPath(), store: store, logins: source,
                                    prompts: prompts)
         prompts.connection = connection
         login.note = { [weak self] in self?.log.append($0) }
@@ -483,13 +517,112 @@ final class FakeLogin: RDPLoginSource {
         note("prepare")
         if hold { await withCheckedContinuation { held = $0 } }
         let counter = counter
-        let login = RDPPreparedLogin(user: user, emergency: false) { pipe, _ in
+        let login = RDPPreparedLogin(user: user, emergency: false) { pipe, _, _ in
             counter.add()
             let bytes = Array("zażółć-\(UUID().uuidString.prefix(6))".utf8)
             _ = bytes.withUnsafeBufferPointer { write(pipe, $0.baseAddress, $0.count) }
             return nil
         }
         login.onEnded = { [weak self] result in self?.ended.append(LoginResultBox(result)) }
+        return .ready(login)
+    }
+}
+
+/// Logins from the core's `Logins`, as `RDPVaultLogins` asks for them, on a
+/// synthetic workspace with one RDP access entry on 127.0.0.1 and a
+/// password typed in Leyline: no vault, no keychain, no window.
+@MainActor
+final class CoreLogin: RDPLoginSource {
+    static let typed = "typed-synthetic-not-a-secret"
+    private let root: URL
+    private let logins: Logins
+    private let port: UInt16
+    /// The stand-in helper's scenario, which it reads from the user name.
+    private let user: String
+    private let calls = Handed()
+    private let file = "spaces/lab/resources/desktop.yml"
+
+    /// Each call of the password writer: the key it passed to the core, and
+    /// the core's refusal or nil.
+    var handed: [(key: String, failure: HandFailure?)] { calls.list }
+
+    private final class Handed: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [(key: String, failure: HandFailure?)] = []
+        var list: [(key: String, failure: HandFailure?)] { lock.lock(); defer { lock.unlock() }; return items }
+        func add(_ key: String, _ failure: HandFailure?) { lock.lock(); items.append((key, failure)); lock.unlock() }
+    }
+
+    private final class MemoryStore: KeychainStore, @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: Data] = [:]
+        func load(service: String, account: String) throws -> Data? {
+            lock.lock(); defer { lock.unlock() }
+            return items[account]
+        }
+        func save(service: String, account: String, label: String, bytes: Data) throws {
+            lock.lock(); items[account] = bytes; lock.unlock()
+        }
+    }
+
+    init(port: UInt16, user: String) throws {
+        self.port = port
+        self.user = user
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-rdp-core-\(UUID().uuidString)")
+        let resources = root.appendingPathComponent("spaces/lab/resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0e2e-4000-8000-000000000003\nname: RDP\n"
+            .write(to: root.appendingPathComponent("leyline.yml"), atomically: true, encoding: .utf8)
+        try "schema: leyline/v0\nkind: space\nid: eeeeeeee-0e2e-4000-8000-000000000030\nname: Lab\n"
+            .write(to: root.appendingPathComponent("spaces/lab/space.yml"), atomically: true, encoding: .utf8)
+        try """
+        schema: leyline/v0
+        kind: resource
+        id: eeeeeeee-0e2e-4000-8000-000000000301
+        name: desktop
+        type: device
+        address: 127.0.0.1
+        access:
+          - id: desktop
+            protocol: rdp
+            port: \(port)
+
+        """.write(to: root.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        let workspace = try openWorkspace(path: root.path, limits: defaultLimits())
+        let paths = HelperPaths(vaultHelper: root.appendingPathComponent("no-helper").path, bwProgram: nil,
+                                bwData: root.appendingPathComponent("bw").path)
+        logins = try openLogins(workspace: workspace, location: root.path, keychain: MemoryStore(), paths: paths,
+                                autoLockMinutes: 15)
+    }
+
+    deinit {
+        logins.lockAll(event: .person)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
+        let connection: UInt64 = 1
+        logins.tlsIdentityConfirmed(connection: connection, address: "127.0.0.1", port: port, spki: key)
+        let step = logins.manualLogin(resourceFile: file, access: "desktop", connection: connection,
+                                      target: TargetCheck(address: "127.0.0.1", port: port, agentKeys: []),
+                                      user: user, password: LoginRules.bytes(Self.typed))
+        guard case let .ready(token, _) = step else { return .refused("not ready: \(step)") }
+        let (logins, calls) = (logins, calls)
+        let login = RDPPreparedLogin(user: user, emergency: false) { pipe, attempt, matchedKey in
+            do {
+                try logins.handRdpPassword(token: token, pipe: pipe, matchedKey: matchedKey, sessionAttempt: attempt)
+                calls.add(matchedKey, nil)
+                return nil
+            } catch {
+                let failure = (error as? HandFailure) ?? .Pipe
+                calls.add(matchedKey, failure)
+                return RDPPasswordFailure(hand: failure)
+            }
+        }
+        login.onEnded = { result in
+            if let result { _ = try? logins.finishAttempt(token: token, result: result) } else { logins.cancelAttempt(token: token) }
+            logins.disconnect(connection: connection)
+        }
         return .ready(login)
     }
 }

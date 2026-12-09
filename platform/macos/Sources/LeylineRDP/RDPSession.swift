@@ -34,14 +34,17 @@ public enum RDPIdentity: Sendable, Equatable {
 /// that the helper reads it from, and returns whether it did. `attempt` is 0
 /// for the first connection, then one more for each new socket that the
 /// session gave (a reconnection, or a redirection to the same server).
-/// Called only for a confirmed identity, only after the helper reported
-/// that the server's certificate matched it in that attempt, and once per
-/// attempt: a wrong identity never calls it. The session closes `pipe`
-/// afterwards and holds no password. It runs on a queue of its own, never
-/// on the helper's event thread, and must not wait for a person. The app's
-/// writer asks the core (`Logins.handRdpPassword`), so the bytes never
-/// pass through the app.
-public typealias RDPPasswordWriter = @Sendable (_ pipe: Int32, _ attempt: UInt32) -> Bool
+/// `matched` holds the fingerprints that the helper reported with
+/// `certificate matched` in that attempt: what the server presented, not
+/// what the person confirmed, so the writer's own check of the key can
+/// fail. Called only for a confirmed identity, only after the helper
+/// reported that match, and once per attempt: a wrong identity never calls
+/// it. The session closes `pipe` afterwards and holds no password. It runs
+/// on a queue of its own, never on the helper's event thread, and must not
+/// wait for a person. The app's writer asks the core
+/// (`Logins.handRdpPassword`), which compares the matched key with the one
+/// the login was chosen for, so the bytes never pass through the app.
+public typealias RDPPasswordWriter = @Sendable (_ pipe: Int32, _ attempt: UInt32, _ matched: RDPFingerprints) -> Bool
 
 /// How the session draws and what it redirects.
 public struct RDPOptions: Sendable, Equatable {
@@ -371,16 +374,6 @@ public final class RDPSession: @unchecked Sendable {
         deliver.async { [onEvent] in onEvent(ev) }
     }
 
-    private func fingerprints(_ ev: HelperEvent) -> RDPFingerprints {
-        // The helper prints "02:6A:...", as a person compares it; the app
-        // keeps one form.
-        func plain(_ key: String) -> String {
-            (ev.string(key) ?? "").filter(\.isHexDigit).lowercased()
-        }
-        return RDPFingerprints(certificateSHA256: plain("certificate_sha256"),
-                               publicKeySHA256: plain("public_key_sha256"))
-    }
-
     private func handle(_ ev: HelperEvent) {
         lock.lock(); let p = process, r = reconnection, b = bridge; lock.unlock()
         if let p, let r { r.handle(ev, p) }
@@ -396,9 +389,9 @@ public final class RDPSession: @unchecked Sendable {
         switch ev.name {
         case "certificate" where (ev.string("peer") ?? "server") == "server":
             switch ev.string("result") {
-            case "matched": givePassword()
-            case "first_use": closePasswordWriter(); post(.firstUse(fingerprints(ev)))
-            case "mismatch": closePasswordWriter(); post(.identityMismatch(fingerprints(ev)))
+            case "matched": givePassword(ev.fingerprints)
+            case "first_use": closePasswordWriter(); post(.firstUse(ev.fingerprints))
+            case "mismatch": closePasswordWriter(); post(.identityMismatch(ev.fingerprints))
             default: closePasswordWriter()
             }
         case "connected": post(.connected)
@@ -434,8 +427,9 @@ public final class RDPSession: @unchecked Sendable {
 
     /// The certificate matched the confirmed identity: the writer puts the
     /// password, once, into the pipe that the helper is waiting on, and the
-    /// pipe closes. A reconnection asks the writer again (`Reconnection`).
-    private func givePassword() {
+    /// pipe closes. `matched` is what the helper reported it matched. A
+    /// reconnection asks the writer again (`Reconnection`).
+    private func givePassword(_ matched: RDPFingerprints) {
         lock.lock()
         let writer = passwordWriter
         passwordWriter = nil
@@ -444,7 +438,7 @@ public final class RDPSession: @unchecked Sendable {
         let source = passwordSource
         passwordQueue.async {
             defer { close(writer) }
-            _ = source?(writer, 0)
+            _ = source?(writer, 0, matched)
         }
     }
 

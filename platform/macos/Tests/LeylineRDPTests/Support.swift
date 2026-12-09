@@ -212,15 +212,18 @@ final class CountingPassword: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
     private var numbers: [UInt32] = []
+    private var keys: [String] = []
     let bytes: [UInt8]
     init(_ s: String) { bytes = Array(s.utf8) }
     var calls: Int { lock.lock(); defer { lock.unlock() }; return n }
     /// The session attempt of each call, in order.
     var attempts: [UInt32] { lock.lock(); defer { lock.unlock() }; return numbers }
+    /// The public key that the helper matched, for each call in order.
+    var matchedKeys: [String] { lock.lock(); defer { lock.unlock() }; return keys }
     /// Writes the password into the session's pipe, as the core does.
     var source: RDPPasswordWriter {
-        { [self] pipe, attempt in
-            lock.lock(); n += 1; numbers.append(attempt); lock.unlock()
+        { [self] pipe, attempt, matched in
+            lock.lock(); n += 1; numbers.append(attempt); keys.append(matched.publicKeySHA256); lock.unlock()
             writeAll(pipe, bytes)
             return true
         }

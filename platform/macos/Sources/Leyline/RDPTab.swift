@@ -713,9 +713,11 @@ final class RDPVaultLogins: RDPLoginSource {
                 return .refused(LR("RDP logs in with a password only. Choose a login with a password. Nothing was sent."))
             }
             let pending = PendingAttempt(logins: logins, token: token, connection: connection, emergency: info.emergency)
-            let login = RDPPreparedLogin(user: info.user, emergency: info.emergency) { pipe, attempt in
+            let login = RDPPreparedLogin(user: info.user, emergency: info.emergency) { pipe, attempt, matchedKey in
                 do {
-                    try logins.handRdpPassword(token: token, pipe: pipe, matchedKey: key, sessionAttempt: attempt)
+                    // The key the helper saw, not `key`: the core's check
+                    // that they are the same is only real this way.
+                    try logins.handRdpPassword(token: token, pipe: pipe, matchedKey: matchedKey, sessionAttempt: attempt)
                     return nil
                 } catch {
                     return RDPPasswordFailure(hand: (error as? HandFailure) ?? .Pipe)

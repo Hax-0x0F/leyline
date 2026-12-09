@@ -13,6 +13,17 @@ struct HelperEvent {
     func int(_ key: String) -> Int? { json[key] as? Int }
     func bool(_ key: String) -> Bool { json[key] as? Bool ?? false }
 
+    /// The fingerprints of a `certificate` event. The helper prints
+    /// "02:6A:...", as a person compares it; the app keeps one form, and an
+    /// empty one when the event has none.
+    var fingerprints: RDPFingerprints {
+        func plain(_ key: String) -> String {
+            (string(key) ?? "").filter(\.isHexDigit).lowercased()
+        }
+        return RDPFingerprints(certificateSHA256: plain("certificate_sha256"),
+                               publicKeySHA256: plain("public_key_sha256"))
+    }
+
     /// Parses one line, or nil when it is not an event.
     init?(line: String) {
         guard let json = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],

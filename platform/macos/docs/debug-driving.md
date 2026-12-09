@@ -12,11 +12,17 @@ whether the console session is yours, the screen is unlocked, sleep is
 prevented, and the process chain has Accessibility and Screen Recording. Its
 exit status is the number of required checks that failed.
 
+`ui.sh launch` runs [`launch-guard.sh`](../scripts/launch-guard.sh) first
+([ADR 0027](../../../docs/adr/0027-approvals-in-herdr-gui-loops.md)). It needs
+`--logins-state` and `--open` or `--open-example`, and absolute paths under
+`.build/ui` or `$TMPDIR/leyline-ui-*`.
+
 ```sh
 platform/macos/run.sh --debug --build-only
 S=platform/macos/scripts/ui.sh
-$S launch --open-example --select <space id>   # or --open <folder>, --document <path>,
-                                               # --appearance dark, --palette <query>
+$S launch --open-example --logins-state "$PWD/platform/macos/.build/ui/logins.json" \
+  --select <space id>          # or --open <folder>, --document <path>,
+                               # --appearance dark, --palette <query>
 $S select <object id>          # select a sidebar item and open it
 $S open document spaces/lab/notes/backups.md
 $S open overview lab           # or: resource <file>, report

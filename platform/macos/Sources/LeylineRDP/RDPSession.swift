@@ -412,7 +412,7 @@ public final class RDPSession: @unchecked Sendable {
         case "redirection_off": post(.redirectionOff)
         case "channel" where ev.string("name") == "cliprdr" && ev.bool("connected"):
             // The helper announces the offer on Monitor Ready.
-            if let p, let b { p.send(b.offerCommand()) }
+            if let p, let b { b.offer { p.send($0) } }
         case "ended":
             let outcome = RDPOutcome(rawValue: ev.string("outcome") ?? "") ?? .other
             lock.lock(); lastOutcome = outcome; needsPerson = ev.bool("needs_person"); lock.unlock()
@@ -494,7 +494,8 @@ public final class RDPSession: @unchecked Sendable {
     /// The local clipboard changed: offer its formats to the server.
     public func clipboardChanged() {
         lock.lock(); let b = bridge; lock.unlock()
-        if let b { command(b.offerCommand()) }
+        // The formats are read on the main thread, whoever calls this.
+        b?.offer { [weak self] in self?.command($0) }
     }
 
     /// Asks the server's clipboard for one format.

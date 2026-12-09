@@ -402,6 +402,36 @@ import Testing
         _ = r.waitEnd()
     }
 
+    /// AppKit's pasteboard belongs to the main thread. The helper's events
+    /// arrive on a thread of their own, and `RDPPasteboard.kinds` read there
+    /// crashed the app (EXC_BAD_ACCESS in `NSPasteboard stringForType:`).
+    /// Whoever asks, the session reads the clipboard on the main thread: the
+    /// offer when the channel comes up, a request for text, a request for
+    /// files, and the offer after `clipboardChanged()` called from here.
+    @Test func theClipboardIsReadOnlyOnTheMainThread() throws {
+        let root = tempFolder("main-thread")
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try "treść".write(toFile: "\(root)/plik.txt", atomically: true, encoding: .utf8)
+        let board = ThreadRecordingClipboard(root: root)
+        #expect(!Thread.isMainThread)  // the caller is a background thread
+        let r = Recorder()
+        let s = session("session", clipboard: board, recorder: r)
+        try s.start()
+        // The channel came up: the offer, then the server asked for text
+        // and for files, and the app opened the file it listed.
+        #expect(eventually { seen(s).contains { $0.hasPrefix("upload file plik.txt") } })
+        #expect(seen(s).contains { $0.hasPrefix("data text ") })
+        let before = board.reads.count
+        s.clipboardChanged()
+        #expect(eventually { board.reads.count >= before + 3 })
+        s.end()
+        _ = r.waitEnd()
+
+        let reads = board.reads
+        #expect(Set(reads.map(\.what)) == ["kinds", "data text", "filesRoot"])
+        #expect(reads.filter { !$0.onMain }.isEmpty, "read off the main thread: \(reads.filter { !$0.onMain })")
+    }
+
     @Test func filesFromTheServerStayInTheDownloadFolderAndOnlyWholeOnesRemain() throws {
         let r = Recorder(), downloads = tempFolder("down")
         defer { try? FileManager.default.removeItem(atPath: downloads) }
@@ -496,4 +526,32 @@ import Testing
         s.end()
         _ = r.waitEnd()
     }
+}
+
+/// A clipboard that offers text and files and notes whether each read was
+/// on the main thread. Its members are `nonisolated` so that the thread
+/// they run on is the caller's, whatever the protocol declares.
+final class ThreadRecordingClipboard: RDPLocalClipboard, @unchecked Sendable {
+    struct Read: CustomStringConvertible {
+        let what: String
+        let onMain: Bool
+        var description: String { "\(what) onMain=\(onMain)" }
+    }
+
+    private let lock = NSLock()
+    private var list: [Read] = []
+    private let root: String
+    init(root: String) { self.root = root }
+
+    var reads: [Read] { lock.lock(); defer { lock.unlock() }; return list }
+    private func note(_ what: String) {
+        lock.lock(); list.append(Read(what: what, onMain: Thread.isMainThread)); lock.unlock()
+    }
+
+    nonisolated var kinds: [RDPClipboardKind] { note("kinds"); return [.text, .files] }
+    nonisolated func data(_ kind: RDPClipboardKind) -> Data? {
+        note("data \(kind.rawValue)")
+        return kind == .text ? RDPFormats.unicodeText("text of the Mac") : nil
+    }
+    nonisolated var filesRoot: String? { note("filesRoot"); return root }
 }

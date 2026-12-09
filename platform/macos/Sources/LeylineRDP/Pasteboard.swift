@@ -22,7 +22,11 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
         if let s = staged { try? FileManager.default.removeItem(atPath: s) }
     }
 
+    /// The three reads below check their thread: AppKit's pasteboard crashes
+    /// the process when read elsewhere (see `RDPLocalClipboard`).
+    @MainActor
     public var kinds: [RDPClipboardKind] {
+        dispatchPrecondition(condition: .onQueue(.main))
         var k: [RDPClipboardKind] = []
         if pb.string(forType: .string) != nil { k.append(.text) }
         if pb.data(forType: .html) != nil { k.append(.html) }
@@ -31,7 +35,9 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
         return k
     }
 
+    @MainActor
     public func data(_ kind: RDPClipboardKind) -> Data? {
+        dispatchPrecondition(condition: .onQueue(.main))
         switch kind {
         case .text: return pb.string(forType: .string).map(RDPFormats.unicodeText)
         case .html: return pb.string(forType: .html).map(RDPFormats.cfHtml)
@@ -45,6 +51,7 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
         }
     }
 
+    @MainActor
     private func fileURLs() -> [URL] {
         (pb.readObjects(forClasses: [NSURL.self],
                                           options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
@@ -52,7 +59,9 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
 
     /// Files on the pasteboard are offered from a folder of links, so one
     /// root holds them all.
+    @MainActor
     public var filesRoot: String? {
+        dispatchPrecondition(condition: .onQueue(.main))
         let urls = fileURLs()
         guard !urls.isEmpty else { return nil }
         lock.lock(); defer { lock.unlock() }

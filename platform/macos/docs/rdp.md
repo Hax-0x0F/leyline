@@ -128,6 +128,13 @@ creates an `RDPSession` with:
 - `RDPOptions` (size, scale, graphics, display control, clipboard, a shared
   folder, keyboard layout, reconnection), a local clipboard
   (`RDPPasteboard` is the Mac's) and a folder for files from the server.
+  The session reads the local clipboard only on the main thread, whoever
+  asks: AppKit's pasteboard belongs to it, and a read on the helper's event
+  thread crashed the app (`EXC_BAD_ACCESS` in `NSPasteboard stringForType:`,
+  a `ui-rdp.sh` run on 2026-12-09). The requirements of `RDPLocalClipboard`
+  are `@MainActor`; `ClipboardBridge` hops with `DispatchQueue.main.async`
+  (never `sync`), reads there, and a serial queue of the bridge builds and
+  sends the answers in the order asked.
 
 `start()` connects off the caller's thread and starts the helper. Events
 come on the queue the tab gives, in order: `firstUse` and

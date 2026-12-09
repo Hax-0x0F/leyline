@@ -19,13 +19,20 @@ public enum RDPClipboardKind: String, Sendable, CaseIterable {
 
 /// The local clipboard, with each format already in its RDP form
 /// (`RDPFormats`). The app supplies one; `RDPPasteboard` is the Mac's.
+///
+/// Every read is on the main actor, because AppKit's pasteboard belongs to
+/// the main thread: `stringForType:` on the helper's event thread crashed the
+/// app with EXC_BAD_ACCESS in `RDPPasteboard.kinds` (seen in a `ui-rdp.sh`
+/// run on 2026-12-09, once Share clipboard was on). `ClipboardBridge` hops
+/// to the main thread for each read. A clipboard that is plain memory, as
+/// `RDPMemoryClipboard` is, may declare its members `nonisolated`.
 public protocol RDPLocalClipboard: AnyObject, Sendable {
     /// The formats on offer now.
-    var kinds: [RDPClipboardKind] { get }
+    @MainActor var kinds: [RDPClipboardKind] { get }
     /// One format's data, or nil.
-    func data(_ kind: RDPClipboardKind) -> Data?
+    @MainActor func data(_ kind: RDPClipboardKind) -> Data?
     /// The folder whose contents are offered as files, or nil.
-    var filesRoot: String? { get }
+    @MainActor var filesRoot: String? { get }
 }
 
 /// A clipboard in memory, for tests and for a session without the Mac's.
@@ -161,11 +168,18 @@ enum ClipboardNews {
 }
 
 /// Connects a helper's clipboard events with a local clipboard and a folder
-/// for files that arrive. Runs on the helper's event thread.
+/// for files that arrive. `handle` runs on the helper's event thread, which
+/// never reads the clipboard itself: it hops to the main thread, reads there
+/// and sends the answer from there. The hop is `async`, never `sync`: the
+/// event thread keeps reading, and the main thread may be blocked for a
+/// moment (`RDPSession.endNow`).
 final class ClipboardBridge: @unchecked Sendable {
     let board: RDPLocalClipboard
     let downloads: String
     private let lock = NSLock()
+    /// Answers are built here, one after the other, so they leave in the
+    /// order the server asked, as they did when the event thread built them.
+    private let answers = DispatchQueue(label: "leyline.rdp.clipboard.answers", qos: .userInitiated)
     private var offered: [OfferedFile] = []
     private var offeredRoot = ""
     private var incoming: [Int: (name: String, dir: Bool)] = [:]
@@ -176,7 +190,24 @@ final class ClipboardBridge: @unchecked Sendable {
         self.downloads = downloads
     }
 
-    func offerCommand() -> String { "clip offer " + board.kinds.map(\.rawValue).joined(separator: " ") }
+    /// Runs `body` on the main thread, in the order of the calls.
+    private func onMain(_ body: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated(body) }
+    }
+
+    /// Reads the formats on the main thread, then passes the `clip offer`
+    /// line to `send`, which runs there.
+    func offer(_ send: @escaping @Sendable (String) -> Void) {
+        let board = self.board
+        onMain { send("clip offer " + board.kinds.map(\.rawValue).joined(separator: " ")) }
+    }
+
+    /// What the main thread read for a request of the server's.
+    private enum Reply: Sendable {
+        case files(root: String)
+        case data(RDPClipboardKind, Data)
+        case none
+    }
 
     func handle(_ ev: HelperEvent, _ helper: HelperProcess, _ news: (ClipboardNews) -> Void) {
         switch ev.name {
@@ -184,15 +215,29 @@ final class ClipboardBridge: @unchecked Sendable {
             let kinds = (ev.json["formats"] as? [String] ?? []).compactMap(RDPClipboardKind.init(rawValue:))
             news(.remoteFormats(kinds))
         case "clip_request":
-            let kind = RDPClipboardKind(rawValue: ev.string("format") ?? "")
-            if kind == .files, let root = board.filesRoot {
-                let list = listTree(root)
-                lock.lock(); offered = list; offeredRoot = root; lock.unlock()
-                helper.send("clip data files " + fileGroupDescriptor(list).base64EncodedString())
-            } else if let kind, let d = board.data(kind) {
-                helper.send("clip data \(kind.rawValue) " + d.base64EncodedString())
-            } else {
-                helper.send("clip nodata \(ev.string("format") ?? "")")
+            let name = ev.string("format") ?? ""
+            let kind = RDPClipboardKind(rawValue: name)
+            let board = self.board, answers = self.answers
+            onMain {
+                let reply: Reply
+                if kind == .files, let root = board.filesRoot { reply = .files(root: root) }
+                else if let kind, let d = board.data(kind) { reply = .data(kind, d) }
+                else { reply = .none }
+                // The folder is listed and the answer encoded off the main
+                // thread, in order: a large tree or picture would stall the
+                // interface.
+                answers.async { [self] in
+                    switch reply {
+                    case .files(let root):
+                        let list = listTree(root)
+                        lock.lock(); offered = list; offeredRoot = root; lock.unlock()
+                        helper.send("clip data files " + fileGroupDescriptor(list).base64EncodedString())
+                    case .data(let kind, let d):
+                        helper.send("clip data \(kind.rawValue) " + d.base64EncodedString())
+                    case .none:
+                        helper.send("clip nodata \(name)")
+                    }
+                }
             }
         case "clip_data":
             guard ev.bool("ok"), let kind = RDPClipboardKind(rawValue: ev.string("format") ?? ""),

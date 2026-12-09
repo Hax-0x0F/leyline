@@ -51,6 +51,85 @@ import Testing
         #expect(!seen(s).contains { $0.hasPrefix("password") })
     }
 
+    @Test func aWrongIdentityNeverAsksTheSourceForThePassword() throws {
+        let r = Recorder(), pw = CountingPassword(password)
+        let s = session("mismatch", password: pw, recorder: r)
+        try s.start()
+        #expect(try #require(r.waitEnd()).outcome == .identityMismatch)
+        #expect(pw.calls == 0)
+    }
+
+    @Test func thePasswordIsAskedForOnceAfterTheIdentityMatchedAlsoWithReconnection() throws {
+        let r = Recorder(), pw = CountingPassword(password), l = Listener()
+        defer { l.stop() }
+        let s = session("reconnect", password: pw, listener: l, recorder: r)
+        try s.start()
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        // The first connection read it from the source; the attempt after
+        // the lost link got the held copy.
+        #expect(eventually { seen(s).contains("password \(password)") })
+        #expect(eventually { seen(s).contains("reconnect password \(password)") })
+        #expect(pw.calls == 1)
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func aRefusedLoginAsksForThePasswordOnce() throws {
+        let r = Recorder(), pw = CountingPassword(password)
+        let s = session("refused", password: pw, recorder: r)
+        try s.start()
+        _ = try #require(r.waitEnd())
+        #expect(pw.calls == 1)
+    }
+
+    @Test func askingBeforeReconnectingOpensNoSocketUntilTheAnswer() throws {
+        let r = Recorder(), l = Listener()
+        defer { l.stop() }
+        var o = RDPOptions()
+        o.askBeforeReconnecting = true
+        let s = session("session", options: o, listener: l, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.send(.text("lose-link"))
+        #expect(r.wait { if case .reconnectQuestion = $0 { true } else { nil } } == true)
+        usleep(300_000)
+        #expect(l.count == 1)
+        #expect(r.first { if case .reconnected = $0 { true } else { nil } } == nil)
+        s.answerReconnect(true)
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        #expect(l.count == 2)
+        let names = r.names
+        let lost = try #require(names.firstIndex(of: "connectionLost"))
+        let asked = try #require(names.firstIndex(of: "reconnectQuestion"))
+        #expect(lost < asked)
+        // A second lost link asks again.
+        s.send(.text("lose-link"))
+        #expect(eventually { r.names.filter { $0 == "reconnectQuestion" }.count == 2 })
+        s.answerReconnect(false)
+        let end = try #require(r.waitEnd())
+        #expect(end.outcome == .reconnectFailed)
+        #expect(end.needsPerson)
+        #expect(!end.byApp)
+        #expect(l.count == 2)
+        #expect(r.names.last == "ended")
+    }
+
+    @Test func endingWhileTheQuestionWaitsEndsTheSession() throws {
+        let r = Recorder()
+        var o = RDPOptions()
+        o.askBeforeReconnecting = true
+        let s = session("session", options: o, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.send(.text("lose-link"))
+        _ = r.wait { if case .reconnectQuestion = $0 { true } else { nil } }
+        s.end(timeout: 3)
+        let end = try #require(r.waitEnd())
+        #expect(end.byApp)
+        #expect(end.helperExit.signal == nil)
+        #expect(r.names.last == "ended")
+    }
+
     @Test func aSessionGetsDescriptorsSurfacesAndFramesAndNoSecretInArgumentsOrEnvironment() throws {
         let r = Recorder()
         var o = RDPOptions()

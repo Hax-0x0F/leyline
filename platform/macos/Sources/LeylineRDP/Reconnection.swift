@@ -6,6 +6,10 @@
 // helper enforces the same rule on its side (session.rs); this is the
 // second check. The password is dropped when the session ends.
 //
+// With `askFirst`, the first new connection after a lost link waits until
+// the app answers (the tab's reconnect prompt): no socket is opened before
+// a yes, and a no refuses it, which ends the session.
+//
 // RD Gateway is not offered by the session yet, so a request for the
 // gateway's password is always refused.
 import Darwin
@@ -24,11 +28,43 @@ final class Reconnection: @unchecked Sendable {
     private(set) var socketsGiven = 0
     private(set) var passwordsGiven = 0
     private(set) var passwordsRefused = 0
+    private let askFirst: Bool
+    private let ask: () -> Void
+    /// The app said yes for this lost link: its next attempts go without
+    /// asking again.
+    private var allowed = false
+    /// A socket request that waits for the app's answer.
+    private var waiting: (tag: UInt32, helper: HelperProcess)?
 
-    init(host: String, port: UInt16, password: [UInt8]?) {
+    init(host: String, port: UInt16, password: [UInt8]? = nil, askFirst: Bool = false,
+         ask: @escaping () -> Void = {}) {
         self.host = host
         self.port = port
         self.password = password
+        self.askFirst = askFirst
+        self.ask = ask
+    }
+
+    /// Keeps the session's password for the attempts after a lost link.
+    func hold(_ bytes: [UInt8]) {
+        lock.lock(); defer { lock.unlock() }
+        if password != nil { wipe(&password!) }
+        password = bytes
+    }
+
+    /// The app's answer to the question about a lost link.
+    func answer(_ yes: Bool) {
+        lock.lock()
+        let w = waiting
+        waiting = nil
+        if w != nil { allowed = yes }
+        lock.unlock()
+        guard let w else { return }
+        if yes {
+            queue.async { [self] in giveSocket(w.tag, w.helper) }
+        } else {
+            w.helper.sendFd(w.tag, nil)
+        }
     }
 
     deinit { drop() }
@@ -42,16 +78,28 @@ final class Reconnection: @unchecked Sendable {
         case "certificate":
             guard ev.string("peer") ?? "server" == "server" else { return }
             lock.lock(); matched = ev.string("result") == "matched"; lock.unlock()
+        case "connection_lost", "reconnected":
+            // Each lost link is asked about again.
+            lock.lock(); allowed = false; lock.unlock()
         case "socket_needed":
             // A new attempt checks the identity again.
-            lock.lock(); matched = false; lock.unlock()
             let tag = UInt32(ev.int("tag") ?? 0)
+            lock.lock()
+            matched = false
+            let mustAsk = askFirst && !allowed
+            if mustAsk { waiting = (tag, helper) }
+            lock.unlock()
+            if mustAsk {
+                ask()
+                return
+            }
             queue.async { [self] in giveSocket(tag, helper) }
         case "password_needed":
             let tag = UInt32(ev.int("tag") ?? 0)
             let peer = ev.string("peer") ?? "server"
             queue.async { [self] in givePassword(tag, peer, helper) }
         case "ended":
+            lock.lock(); waiting = nil; lock.unlock()
             drop()
         default: break
         }

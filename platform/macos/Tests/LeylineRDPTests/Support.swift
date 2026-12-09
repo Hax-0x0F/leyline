@@ -116,6 +116,7 @@ final class Recorder: @unchecked Sendable {
             case .loginRefused: "loginRefused"
             case .connectionLost: "connectionLost"
             case .reconnecting: "reconnecting"
+            case .reconnectQuestion: "reconnectQuestion"
             case .reconnected: "reconnected"
             case .remoteClipboard: "remoteClipboard"
             case .clipboardData: "clipboardData"

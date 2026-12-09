@@ -31,8 +31,11 @@ public enum RDPIdentity: Sendable, Equatable {
 }
 
 /// Gives the session's password once, as UTF-8 bytes, or nil when there is
-/// none. Called at start only for a confirmed identity. The session holds the
-/// bytes for reconnection and zeroes them when it ends.
+/// none. Called only for a confirmed identity, and only after the helper
+/// reported that the server's certificate matched it: a wrong identity never
+/// calls it. It runs on the session's event thread while the helper waits
+/// for the password, so it must not wait for a person. The session holds
+/// the bytes for reconnection and zeroes them when it ends.
 public typealias RDPPasswordSource = @Sendable () -> [UInt8]?
 
 /// How the session draws and what it redirects.
@@ -53,6 +56,9 @@ public struct RDPOptions: Sendable, Equatable {
     public var keyboardLayout: UInt32?
     /// Up to five attempts after a lost link, with the held password.
     public var reconnect = true
+    /// After a lost link, the attempts wait until the app answers
+    /// `RDPSessionEvent.reconnectQuestion` with `answerReconnect`.
+    public var askBeforeReconnecting = false
 
     public init() {}
 }
@@ -128,6 +134,9 @@ public enum RDPSessionEvent {
     case loginRefused(RDPOutcome)
     case connectionLost
     case reconnecting(attempt: Int, of: Int)
+    /// With `askBeforeReconnecting`: the link was lost, and the attempts
+    /// wait for `answerReconnect`. Asked once for each lost link.
+    case reconnectQuestion
     case reconnected
     /// The formats that the server's clipboard offers now.
     case remoteClipboard([RDPClipboardKind])
@@ -181,6 +190,9 @@ public final class RDPSession: @unchecked Sendable {
     private var lastOutcome: RDPOutcome?
     private var needsPerson = false
     private var workDir: String?
+    /// The write end of the helper's password pipe, until the certificate
+    /// matched (then it gets the password) or the session cannot use it.
+    private var passwordWriter: Int32?
 
     /// `helper` is the helper's executable, `Contents/Helpers/leyline-rdp-helper`
     /// in the app. `downloads` receives files pasted from the server.
@@ -253,12 +265,14 @@ public final class RDPSession: @unchecked Sendable {
         }
         defer { close(sock) }
 
-        var password: [UInt8]?
-        if case .confirmed = identity { password = passwordSource?() }
+        // The helper reads the password only after the identity matched,
+        // and the app asks for it only then too (`givePassword`): the pipe
+        // starts empty.
         var passwordFd: Int32?
         if case .confirmed = identity {
-            // Read by the helper only after the identity matched.
-            passwordFd = try filledPipe(password ?? [])
+            let (readEnd, writeEnd) = try emptyPipe()
+            passwordFd = readEnd
+            lock.lock(); passwordWriter = writeEnd; lock.unlock()
         }
         defer { if let p = passwordFd { close(p) } }
 
@@ -274,8 +288,9 @@ public final class RDPSession: @unchecked Sendable {
         defer { if let t = tokenFd { close(t) } }
 
         let reconnection = Reconnection(host: target.host, port: target.port,
-                                        password: options.reconnect ? password : nil)
-        if password != nil { wipe(&password!) }
+                                        askFirst: options.askBeforeReconnecting) { [weak self] in
+            self?.post(.reconnectQuestion)
+        }
         let bridge = clipboard.map {
             ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
         }
@@ -349,9 +364,10 @@ public final class RDPSession: @unchecked Sendable {
         switch ev.name {
         case "certificate" where (ev.string("peer") ?? "server") == "server":
             switch ev.string("result") {
-            case "first_use": post(.firstUse(fingerprints(ev)))
-            case "mismatch": post(.identityMismatch(fingerprints(ev)))
-            default: break
+            case "matched": givePassword()
+            case "first_use": closePasswordWriter(); post(.firstUse(fingerprints(ev)))
+            case "mismatch": closePasswordWriter(); post(.identityMismatch(fingerprints(ev)))
+            default: closePasswordWriter()
             }
         case "connected": post(.connected)
         case "frame": post(.frame(index: ev.int("surface") ?? 0))
@@ -381,8 +397,37 @@ public final class RDPSession: @unchecked Sendable {
         post(.ended(RDPEnd(outcome: outcome, needsPerson: person, byApp: byApp, helperExit: exit)))
     }
 
+    /// The certificate matched the confirmed identity: asks the source for
+    /// the password, once, and writes it into the pipe that the helper is
+    /// waiting on. With reconnection on, the session holds it until it ends.
+    private func givePassword() {
+        lock.lock()
+        let writer = passwordWriter, r = reconnection
+        passwordWriter = nil
+        lock.unlock()
+        guard let writer else { return }
+        defer { close(writer) }
+        guard var password = passwordSource?() else { return }
+        writeAll(writer, password)
+        if options.reconnect, let r {
+            // The held copy shares the buffer; wipe below copies first.
+            r.hold(password)
+        }
+        wipe(&password)
+    }
+
+    /// No password goes to the helper in this session: its read ends empty.
+    private func closePasswordWriter() {
+        lock.lock()
+        let writer = passwordWriter
+        passwordWriter = nil
+        lock.unlock()
+        if let writer { close(writer) }
+    }
+
     /// Drops the password, removes partial downloads and the session's folder.
     private func cleanUp() {
+        closePasswordWriter()
         lock.lock()
         let r = reconnection, b = bridge, work = workDir
         reconnection = nil
@@ -429,13 +474,22 @@ public final class RDPSession: @unchecked Sendable {
     /// The redirection switch: one way, for the rest of the session.
     public func turnRedirectionOff() { command("redirect off") }
 
+    /// The answer to `reconnectQuestion`: `true` makes the attempts, `false`
+    /// ends the session (`reconnectFailed`, the person decides).
+    public func answerReconnect(_ yes: Bool) {
+        lock.lock(); let r = reconnection; lock.unlock()
+        r?.answer(yes)
+    }
+
     /// Ends the session: the helper disconnects and exits, or is killed after
     /// `timeout` seconds. `.ended` follows.
     public func end(timeout: Double = 5) {
         lock.lock()
         endedByApp = true
-        let p = process
+        let p = process, r = reconnection
         lock.unlock()
+        // An unanswered question holds the helper: it gets no socket.
+        r?.answer(false)
         guard let p else { return }
         p.send("quit")
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {

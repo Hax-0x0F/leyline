@@ -118,8 +118,11 @@ creates an `RDPSession` with:
 - an `RDPTarget` from the resource's address: host, port, user and domain;
 - an `RDPIdentity`: `.firstUse`, or `.confirmed` with the SHA-256 of the
   certificate or of its public key that the person confirmed;
-- an `RDPPasswordSource`, called once at start and only for a confirmed
-  identity;
+- an `RDPPasswordSource`, called once and only for a confirmed identity,
+  when the helper reports that the server's certificate matched it. The
+  helper waits for the password on its pipe, which starts empty, so a wrong
+  identity never calls the source and no vault is read for it. The source
+  runs on the session's event thread and must not wait for a person;
 - `RDPOptions` (size, scale, graphics, display control, clipboard, a shared
   folder, keyboard layout, reconnection), a local clipboard
   (`RDPPasteboard` is the Mac's) and a folder for files from the server.
@@ -127,14 +130,20 @@ creates an `RDPSession` with:
 `start()` connects off the caller's thread and starts the helper. Events
 come on the queue the tab gives, in order: `firstUse` and
 `identityMismatch` with both fingerprints, `connected`, `surfaces` and
-`frame`, `loginRefused`, `connectionLost`, `reconnecting` and
-`reconnected`, the clipboard's events, `redirectionOff`, and always
+`frame`, `loginRefused`, `connectionLost`, `reconnecting`,
+`reconnectQuestion` and `reconnected`, the clipboard's events, `redirectionOff`, and always
 `ended` last, with the outcome, whether the person must decide, whether the
 app ended it and how the process ended. A frame can name a surface just
 before the surfaces arrive; the tab shows it with the next frame.
 
+With `RDPOptions.askBeforeReconnecting`, the first new connection after a
+lost link waits: the session reports `reconnectQuestion` once for each lost
+link, opens no socket, and `answerReconnect(true)` makes the attempts, while
+`answerReconnect(false)` or `end` refuses the socket and the session ends
+with `reconnect_failed`.
+
 The tab calls `resize`, `send` for input, `clipboardChanged`, `paste`,
-`cancelFileCopy`, `turnRedirectionOff` and `end`. `end` asks the helper to
+`cancelFileCopy`, `turnRedirectionOff`, `answerReconnect` and `end`. `end` asks the helper to
 quit and kills it after a timeout. When the session ends in any way, it
 zeroes the held password, removes unfinished downloads and deletes its
 folder, which held the helper's HOME and FreeRDP's files.

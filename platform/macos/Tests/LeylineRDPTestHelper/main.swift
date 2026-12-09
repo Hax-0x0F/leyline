@@ -185,7 +185,9 @@ emit("frame", [("n", "1"), ("surface", "0")])
 
 if scenario == "crash" { abort() }
 
-if scenario.hasPrefix("reconnect") {
+/// A lost link and the helper's first attempt: a new socket from the app,
+/// the identity again, then the held password.
+func loseLink() {
     emit("connection_lost")
     emit("reconnect_attempt", [("n", "1"), ("of", "5")])
     guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("peer", json("server"))]) else {
@@ -203,11 +205,14 @@ if scenario.hasPrefix("reconnect") {
     if let fd = ask("password_needed", [("peer", json("server"))]) {
         seen("reconnect password \(String(decoding: readAll(fd), as: UTF8.self))")
         emit("reconnected", [("attempts", "1")])
+        emit("frame", [("n", "3"), ("surface", "0")])
     } else {
         seen("reconnect password refused")
         end("identity_mismatch", 11, needsPerson: true)
     }
 }
+
+if scenario.hasPrefix("reconnect") { loseLink() }
 
 // ---- commands from the app ----
 
@@ -270,6 +275,12 @@ while let line = readLine(strippingNewline: true) {
         let w = Int(parts.count > 1 ? parts[1] : "") ?? 64, h = Int(parts.count > 2 ? parts[2] : "") ?? 48
         makeSurfaces(w, h)
         emit("frame", [("n", "2"), ("surface", "1")])
+    // Typed text that stands for what a server does, for the app's GUI
+    // loop: a lost link, or the server ending the session.
+    case "text" where parts.count > 1 && parts[1] == "lose-link":
+        loseLink()
+    case "text" where parts.count > 1 && parts[1] == "log-off":
+        end("disconnected", 0)
     case "redirect":
         emit("redirection_off", [("was_on", "true")])
     case "clip" where parts.count > 1:

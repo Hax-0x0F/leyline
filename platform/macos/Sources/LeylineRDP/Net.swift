@@ -83,6 +83,29 @@ func filledPipe(_ bytes: [UInt8]) throws -> Int32 {
     return p[0]
 }
 
+/// An empty pipe whose ends close on exec, so no other child of the app
+/// holds the write end open: the helper sees the end of the password when
+/// the session closes it.
+func emptyPipe() throws -> (read: Int32, write: Int32) {
+    var p: [Int32] = [-1, -1]
+    guard pipe(&p) == 0 else { throw HelperError("pipe") }
+    _ = fcntl(p[0], F_SETFD, FD_CLOEXEC)
+    _ = fcntl(p[1], F_SETFD, FD_CLOEXEC)
+    return (p[0], p[1])
+}
+
+/// Writes every byte, or stops at the first error. A pipe takes 16 KiB
+/// without blocking; a password is at most 1024 bytes.
+func writeAll(_ fd: Int32, _ bytes: [UInt8]) {
+    var off = 0
+    while off < bytes.count {
+        let n = bytes[off...].withUnsafeBufferPointer { write(fd, $0.baseAddress, $0.count) }
+        if n < 0 && errno == EINTR { continue }
+        if n <= 0 { return }
+        off += n
+    }
+}
+
 /// Zeroes a buffer in place. Best effort: a copy that Swift made earlier
 /// (copy on write) is not reached.
 func wipe(_ bytes: inout [UInt8]) {

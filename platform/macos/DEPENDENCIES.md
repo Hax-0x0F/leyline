@@ -37,12 +37,36 @@ with GPL-3.0-or-later.
 The build leaves out Kitty graphics (`-Dvt-features=-kitty-graphics`), so the
 library has no file or shared memory calls (prototype 16).
 
+## RDP: FreeRDP and OpenSSL
+
+The RDP helper (`core/crates/leyline-rdp-helper`) links FreeRDP 3's client
+libraries and OpenSSL. [scripts/build-freerdp.sh](scripts/build-freerdp.sh)
+builds both from the pinned official source tarballs, after it checks each
+tarball's SHA-256, into one prefix with no file from Homebrew. `run.sh`
+copies the five libraries into `Contents/Frameworks`. Options, pins and the
+licence review of the compiled sources: [freerdp/README.md](freerdp/README.md).
+Checked on 2026-12-08.
+
+| Library | Version | Licence | Source | Use |
+|---|---|---|---|---|
+| FreeRDP, with WinPR | 3.34.1 | Apache-2.0 | `https://pub.freerdp.com/releases/freerdp-3.34.1.tar.gz` | linked by the helper: RDP, its channels and codecs |
+| OpenSSL | 3.5.10 (long-term release) | Apache-2.0 | GitHub release `openssl-3.5.10` of `openssl/openssl` | linked by FreeRDP: TLS, NTLM's MD4 and RC4 |
+| Unicode CLDR data in WinPR's `WindowsZones.c` | `windowsZones.xml`, as generated into FreeRDP 3.34.1 | Unicode-3.0 | FreeRDP's tarball | compiled into libwinpr3: the time zone table |
+
+All three are compatible with GPL-3.0-or-later. FreeRDP and OpenSSL ship no
+`NOTICE` file. The Unicode License v3 text is not in FreeRDP's tarball:
+[freerdp/WindowsZones-Unicode-3.0.txt](freerdp/WindowsZones-Unicode-3.0.txt)
+is the notice from the `LICENSE` file of the `unicode-org/cldr` repository,
+taken on 2026-12-09.
+
 ## Licence notices
 
 `build-vt.sh` copies the licence files of libghostty-vt and of each library
 linked into it to `.build/ghostty-vt/licenses/`, and `run.sh` puts them in the
-app bundle at `Contents/Resources/Licenses/`. A build that ships the app must
-keep them.
+app bundle at `Contents/Resources/Licenses/`. It adds FreeRDP's and OpenSSL's
+licence files from the prefix's `licenses/` and the CLDR notice as
+`FreeRDP-WindowsZones-Unicode-3.0.txt`. A build that ships the app must keep
+them.
 
 ## Updating
 

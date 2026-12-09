@@ -36,7 +36,7 @@ An ad hoc signature has no Team ID, so Hardened Runtime refuses the bundle's
 own library. The spike therefore gives the helpers that load it
 `com.apple.security.cs.disable-library-validation`. With one signing identity
 for the app and its libraries this key should not be needed
-([FreeRDP's release step](../../../platform/macos/freerdp/README.md#what-the-release-step-needs));
+([FreeRDP's release step](../../../platform/macos/freerdp/README.md#in-the-app));
 the spike does not check that.
 
 ## How the helper gets its inputs

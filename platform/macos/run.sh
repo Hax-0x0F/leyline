@@ -36,6 +36,19 @@ done
 
 scripts/build-core.sh
 scripts/build-vt.sh
+# FreeRDP and OpenSSL for the RDP helper, built from pinned sources into one
+# prefix (freerdp/README.md). The first build downloads 65 MB and takes
+# about a minute; later runs reuse the prefix. The helper builds only
+# against this prefix, never against Homebrew (docs/rdp.md).
+echo "FreeRDP for the RDP helper: scripts/build-freerdp.sh"
+freerdp_prefix="$(scripts/build-freerdp.sh | tail -n 1)"
+[ -f "$freerdp_prefix/lib/pkgconfig/freerdp3.pc" ] || {
+  echo "scripts/build-freerdp.sh printed no prefix" >&2
+  exit 1
+}
+core="$(cd "$here/../../core" && pwd -P)"
+(cd "$core" && FREERDP_PREFIX="$freerdp_prefix" MACOSX_DEPLOYMENT_TARGET=26.0 \
+  cargo build --locked --release -p leyline-rdp-helper)
 swift build -c "$config"
 bin="$(swift build -c "$config" --show-bin-path)"
 
@@ -56,6 +69,29 @@ cp "$bin/Leyline" "$app/Contents/MacOS/Leyline"
 # The vault helper and OpenSSH's askpass helper, which the app starts.
 cp "$here/.build/leyline-ffi/bin/leyline-vault-helper" "$here/.build/leyline-ffi/bin/leyline-askpass" \
   "$app/Contents/Helpers/"
+# The RDP helper, one process for each RDP session (docs/rdp.md), and the
+# FreeRDP and OpenSSL libraries that it links, under the names of their
+# install ids (@rpath/<name>). The helper's build rpath names the prefix;
+# it is replaced by Contents/Frameworks, so the bundle never loads a
+# library from the build machine. The libraries find each other through
+# their own rpath, @loader_path. A stub helper, built without FreeRDP,
+# stops the build here.
+rdp_helper="$app/Contents/Helpers/leyline-rdp-helper"
+cp "$core/target/release/leyline-rdp-helper" "$rdp_helper"
+mkdir -p "$app/Contents/Frameworks"
+for lib in libfreerdp3.3.dylib libfreerdp-client3.3.dylib libwinpr3.3.dylib libssl.3.dylib libcrypto.3.dylib; do
+  cp -L "$freerdp_prefix/lib/$lib" "$app/Contents/Frameworks/$lib"
+  chmod u+w "$app/Contents/Frameworks/$lib"
+done
+otool -l "$rdp_helper" | awk '$1 == "path" && $2 !~ /^@/ { print $2 }' | while read -r rpath; do
+  install_name_tool -delete_rpath "$rpath" "$rdp_helper" 2>/dev/null
+done
+install_name_tool -add_rpath @executable_path/../Frameworks "$rdp_helper"
+if otool -L "$rdp_helper" "$app/Contents/Frameworks/"*.dylib | grep -E '^[[:space:]]' |
+  grep -v -E '^[[:space:]]+(@rpath/|/usr/lib/|/System/Library/)' | grep -q .; then
+  echo "The RDP helper or a library links something outside the bundle and the system" >&2
+  exit 1
+fi
 cp -R "$bin/Leyline_Leyline.bundle" "$app/Contents/Resources/"
 # The synthetic example workspace, offered when no workspace is open.
 cp -R "$here/fixtures/example-workspace" "$app/Contents/Resources/Example Workspace"
@@ -70,8 +106,14 @@ printf '"NSLocalNetworkUsageDescription" = "Leyline otwiera panele WWW urzÄ…dzeÅ
 # catalogue (Liquid Glass, dark appearance) and an .icns for the Finder.
 Icon/build.sh "$work_icon"
 cp "$work_icon/Assets.car" "$work_icon/Leyline.icns" "$app/Contents/Resources/"
-# Licence notices of the terminal library and what is linked into it.
+# Licence notices of the terminal library and what is linked into it, and of
+# FreeRDP and OpenSSL, which the RDP helper links (DEPENDENCIES.md). FreeRDP's
+# WinPR carries a time zone table made from Unicode CLDR data, whose notice
+# is not in FreeRDP's tarball.
 cp -R "$here/.build/ghostty-vt/licenses" "$app/Contents/Resources/Licenses"
+cp "$freerdp_prefix/licenses/FreeRDP-LICENSE" "$freerdp_prefix/licenses/OpenSSL-LICENSE.txt" \
+  "$app/Contents/Resources/Licenses/"
+cp "$here/freerdp/WindowsZones-Unicode-3.0.txt" "$app/Contents/Resources/Licenses/FreeRDP-WindowsZones-Unicode-3.0.txt"
 
 debug_keys=""
 if [ "$config" = debug ]; then
@@ -152,10 +194,50 @@ PLIST
 work="$(mktemp -d)"
 trap 'rm -rf "$work" "$work_icon"' EXIT
 signing_profile_entitlements "$id" "$app" "$work"
-for helper in "$app/Contents/Helpers/"*; do signing_sign "$helper"; done
+# FreeRDP's and OpenSSL's libraries before the helper that loads them.
+for lib in "$app/Contents/Frameworks/"*.dylib; do signing_sign "$lib"; done
+# Library validation: with Hardened Runtime the helper loads only libraries
+# with its own Team ID. A self-signed certificate has no Team ID, and macOS
+# then refuses FreeRDP's libraries ("mapping process and mapped file
+# (non-platform) have different Team IDs", tested on macOS 27.2.1 on
+# 2026-12-09), so the helper could not start. For that identity only, the
+# helper, and nothing else, gets com.apple.security.cs.disable-library-
+# validation. The libraries it may load stay limited: Hardened Runtime
+# still ignores DYLD_* variables, the app starts it with its own small
+# environment, its rpath names only Contents/Frameworks, and its Seatbelt
+# profile reads no other folder of libraries. An Apple Development or
+# Developer ID identity has a Team ID and needs no exception.
+rdp_entitlements=""
+if [ "$sign_kind" = "self-signed" ]; then
+  rdp_entitlements="$work/rdp-helper.entitlements"
+  cat >"$rdp_entitlements" <<ENTITLEMENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>
+ENTITLEMENTS
+fi
+for helper in "$app/Contents/Helpers/"*; do
+  if [ "$helper" = "$rdp_helper" ]; then
+    signing_sign "$helper" "$rdp_entitlements"
+  else
+    signing_sign "$helper"
+  fi
+done
 signing_sign "$app" "$sign_entitlements"
 [ -z "$sign_entitlements" ] || sign_label="$sign_label, provisioning profile"
 codesign --verify --strict --deep "$app"
+# The signed helper must load the signed libraries from the bundle. With
+# Hardened Runtime, library validation refuses a library from another
+# signer, and the helper would then fail to start (docs/rdp.md#signing).
+"$rdp_helper" --version 2>&1 | grep -q '^library: FreeRDP 3' || {
+  echo "The RDP helper does not start from the bundle:" >&2
+  "$rdp_helper" --version >&2 || true
+  exit 1
+}
 if [ "$config" = release ] && grep -aq LeylineDebugChannel "$app/Contents/MacOS/Leyline"; then
   echo "The release app contains the Debug automation" >&2
   exit 1

@@ -3,8 +3,8 @@
 [scripts/build-freerdp.sh](../scripts/build-freerdp.sh) builds the FreeRDP 3 client libraries that
 the RDP helper links, and OpenSSL, from the pinned official source tarballs. The result is one
 relocatable prefix with no file from Homebrew. Leyline ships this FreeRDP inside the app (decided on
-2026-12-08), so users need no Homebrew and the helper's sandbox no longer reads `/opt/homebrew`. The
-helper is not in the app yet: see [the release step](#what-the-release-step-needs).
+2026-12-08), so users need no Homebrew and the helper's sandbox no longer reads `/opt/homebrew`
+([In the app](#in-the-app)).
 
 ```sh
 platform/macos/scripts/build-freerdp.sh   # prints the prefix on its last line
@@ -115,9 +115,8 @@ The five shipped libraries take 9,599,344 bytes (9.2 MiB): libcrypto 4,999,824, 
 libwinpr3 1,063,752, libssl 979,456 and libfreerdp-client3 443,280. The headers take 5.1 MB and do not ship.
 
 CI, proposed and not applied: not on every run, because the build takes about a minute but downloads 65
-MB, and nothing in `check.sh` needs it while the helper is not in the app. Once the release includes
-the helper, build it in the release job and in a weekly or manual job. That job checks the pins, the
-`otool` checks and a helper build. Cache the prefix by the script's stamp.
+MB. `run.sh` builds it, so the release does too. A weekly or manual job could check the pins, the
+`otool` checks and a helper build, with the prefix cached by the script's stamp.
 
 ## Licences
 
@@ -130,17 +129,15 @@ Both are compatible with GPL-3.0-or-later ([ADR 0014](../../../docs/adr/0014-lic
 script copies both files into `licenses/`. Of the 376 FreeRDP sources compiled with these options,
 369 carry the Apache-2.0 header and six are FreeRDP's own files without one. The last holds
 third-party data: `winpr/libwinpr/timezone/WindowsZones.c`, a table generated from Unicode CLDR's
-`windowsZones.xml` ([open question](#open-questions)). Nothing from `third-party/` is compiled. A search of the compiled sources for MIT, BSD, ISC and
+`windowsZones.xml`; the app carries its Unicode License v3 notice ([WindowsZones-Unicode-3.0.txt](WindowsZones-Unicode-3.0.txt)). Nothing from `third-party/` is compiled. A search of the compiled sources for MIT, BSD, ISC and
 public-domain notices found only `winpr/libwinpr/utils/collections/HashTable.c`, which says it is
 based on public-domain code and needs no notice.
 
-## What the release step needs
+## In the app
 
-- Run this script, then copy each library into `Leyline.app/Contents/Frameworks` under the name of its id (`libfreerdp3.3.dylib`, `libfreerdp-client3.3.dylib`, `libwinpr3.3.dylib`, `libssl.3.dylib`, `libcrypto.3.dylib`), following the symlinks.
-- Give the helper the rpath `@executable_path/../Frameworks`, or the path that matches its place in the bundle.
-- Sign each dylib with the app's identity and Hardened Runtime (`codesign --force --options runtime --timestamp`) before the app itself. The build leaves an ad-hoc signature, and Hardened Runtime loads only libraries that the same team signed.
-- In the helper's Seatbelt profile, replace the `/opt/homebrew` read rule with one for `Contents/Frameworks`.
-- Copy `licenses/` into the app's notices, next to [DEPENDENCIES.md](../DEPENDENCIES.md)'s list.
+`run.sh` runs this script, builds the helper against the prefix and puts both into the app; the
+release builds the prefix the same way, and ordinary CI runs do not build it. What runs where,
+the signing and the library validation result: [docs/rdp.md](../docs/rdp.md).
 
 ## Findings
 
@@ -195,6 +192,5 @@ from OpenSSL 3.5. Which framework pulls them in was not checked.
 
 ## Open questions
 
-- `WindowsZones.c` is generated from Unicode CLDR data. Should the app carry the Unicode License v3 notice for it? Its text is not in the FreeRDP tarball.
 - Universal (arm64 and x86_64) libraries, if the app becomes universal.
 - Whether the release builds this prefix itself or uses one stored as a release artifact.

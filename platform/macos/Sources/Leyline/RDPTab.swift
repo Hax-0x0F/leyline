@@ -34,7 +34,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
     private var pendingFrame: Int?
     private var resizeTask: Task<Void, Never>?
     private var clipboardTimer: Timer?
-    private var pasteboardCount = NSPasteboard.general.changeCount
+    private var pasteboardCount = RDPLocal.pasteboard.changeCount
 
     init(connection: RDPConnection, resourceName: String, accessName: String) {
         self.connection = connection
@@ -335,12 +335,12 @@ final class RDPTabController: NSViewController, RDPPrompts {
     private func updateClipboardTimer() {
         let wanted = state == .connected && connection.sharedNow.clipboard
         if wanted, clipboardTimer == nil {
-            pasteboardCount = NSPasteboard.general.changeCount
+            pasteboardCount = RDPLocal.pasteboard.changeCount
             connection.clipboardChanged()
             clipboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let count = NSPasteboard.general.changeCount
+                    let count = RDPLocal.pasteboard.changeCount
                     if count != self.pasteboardCount {
                         self.pasteboardCount = count
                         self.connection.clipboardChanged()
@@ -360,8 +360,8 @@ final class RDPTabController: NSViewController, RDPPrompts {
     }
 
     private func clipboardData(_ kind: RDPClipboardKind, _ data: Data) {
-        RDPPasteboard.put(kind, data)
-        pasteboardCount = NSPasteboard.general.changeCount
+        RDPPasteboard.put(kind, data, on: RDPLocal.pasteboard)
+        pasteboardCount = RDPLocal.pasteboard.changeCount
     }
 
     // MARK: RDPPrompts

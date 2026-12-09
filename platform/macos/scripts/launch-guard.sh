@@ -127,7 +127,7 @@ check_launch() {
     case "$flag" in
     # Paths the app reads or writes.
     --open | --file-store | --drafts | --logins-state | --file-copy-to | \
-      --ssh-state-dir | --web-state-dir | --git-state-dir | \
+      --ssh-state-dir | --web-state-dir | --git-state-dir | --rdp-state-dir | --rdp-helper | \
       --git-program | --git-ssh-program | --ssh-agent-socket)
       [ $# -gt 0 ] || refuse "$flag needs a value"
       check_path "$flag" "$1"

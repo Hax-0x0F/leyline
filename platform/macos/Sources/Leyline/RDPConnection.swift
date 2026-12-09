@@ -179,7 +179,7 @@ final class RDPConnection {
     /// The desktop's size for the next connection, and on resize.
     var desktop = RDPDesktopSize(width: 1024, height: 768, scale: 100)
     /// The local clipboard, when the clipboard is shared.
-    var makeClipboard: (String) -> RDPLocalClipboard? = { RDPPasteboard(stagingParent: $0) }
+    var makeClipboard: (String) -> RDPLocalClipboard? = { RDPPasteboard(stagingParent: $0, pasteboard: RDPLocal.pasteboard) }
 
     var onStateChange: (() -> Void)?
     var onSurfaces: (([IOSurface]) -> Void)?
@@ -441,6 +441,9 @@ final class RDPConnection {
         case .reconnectQuestion:
             let since = connectedAt.map { now().timeIntervalSince($0) }
             if RDPReconnectRule.asks(connectedFor: since, reconnectedBefore: reconnected) {
+                // No attempt runs while the person decides.
+                let attempt = state
+                state = .connectionLost
                 onEvent?("reconnect asked")
                 let mine = generation
                 Task {
@@ -448,6 +451,7 @@ final class RDPConnection {
                     guard mine == generation, state.isRunning else { return }
                     onEvent?("reconnect answered \(yes)")
                     if !yes { lostByCheck = true }
+                    if yes, case .reconnecting = attempt { state = attempt }
                     session?.answerReconnect(yes)
                 }
             } else {

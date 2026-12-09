@@ -7,7 +7,8 @@ Part of [Leyline for macOS](../README.md).
 Version 1 opens a resource's `ssh` access entry in a terminal tab, and
 `sftp` and `telnet` entries in the same tab ([below](#sftp-telnet-and-vnc)).
 Web entries open in a [web tab](web-tab.md#web-tab), and `vnc` entries in macOS Screen
-Sharing. RDP, WinBox and connector entries are listed but do not open yet.
+Sharing. RDP entries open in an [RDP tab](rdp.md#the-rdp-tab). WinBox and
+connector entries are listed but do not open yet.
 
 - **Opening** follows [ADR 0020](../../../docs/adr/0020-main-window.md#opening-a-resource):
   a single click or the arrow keys only select. Double-click or Return opens

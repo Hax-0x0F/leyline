@@ -84,6 +84,8 @@ import LeylineRDP
         clock = clock.addingTimeInterval(RDPReconnectRule.grace + 1)
         rig.connection.send(.text("lose-link"))
         #expect(await rig.until { rig.prompts.calls.contains("reconnect") })
+        // While the person decides, no attempt runs and the bar says so.
+        #expect(rig.prompts.stateWhenAsked == .connectionLost)
         #expect(await rig.until { rig.connection.state == .connected && rig.log.contains("reconnected") })
         #expect(rig.listener.count == 2)
         // The held password went again; the source was asked once.
@@ -206,6 +208,7 @@ final class Rig {
                                           host: "127.0.0.1", port: listener.port, expected: expected, emergency: false)
         connection = RDPConnection(target: target, helperPath: rdpTestHelperPath(), store: store, logins: login,
                                    prompts: prompts)
+        prompts.connection = connection
         login.note = { [weak self] in self?.log.append($0) }
         connection.onEvent = { [weak self] in self?.log.append($0) }
     }
@@ -239,8 +242,12 @@ final class FakePrompts: RDPPrompts {
     func identityChanged(confirmed: String, offered: RDPFingerprints) async { calls.append("changed") }
     func notExpected(key: String, expected: [String], confirmedBefore: Bool) async { calls.append("not-expected") }
 
+    var stateWhenAsked: RDPState?
+    weak var connection: RDPConnection?
+
     func askReconnect() async -> Bool {
         calls.append("reconnect")
+        stateWhenAsked = connection?.state
         return reconnect
     }
 }

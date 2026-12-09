@@ -1,7 +1,7 @@
 # RDP
 
 An RDP session in the macOS app runs in a sandboxed helper that the app
-starts, feeds and packages. The RDP tab itself does not exist yet. The
+starts, feeds and packages, and is shown in [an RDP tab](#the-rdp-tab). The
 design and its tests come from [prototype 6](../../../prototypes/06-rdp/README.md)
 and [ADR 0026](../../../docs/adr/0026-rdp-helper-confinement.md).
 
@@ -176,6 +176,92 @@ bundled one signed with the self-signed release identity.
 
 `scripts/check-macos.sh` lints and unit-tests the real helper when
 `FREERDP_PREFIX` is set.
+
+## The RDP tab
+
+An `rdp` access entry opens in a tab (`RDPTab.swift`, its logic in
+`RDPConnection.swift`), like an SSH entry: double-click or Return, the
+context menu, Session › Open Access, Open in New Tab and Log In As….
+
+- **The address:** the core has no RDP target call yet, so the tab checks
+  the resolved entry with the SSH tab's rules (`SessionOpening.rdpAddress`):
+  an entry with a route, or one that cannot be known, is refused; the host
+  must be a plain name or address (`RDPAddressRule`); the port is 3389 when
+  none is set, and 0 is refused.
+- **The server's identity first** (**provisional** until ADR 0008 is
+  accepted, as the SSH tab's host keys). Without a confirmed key, a session
+  with `.firstUse` and no password reads the certificate and ends. The
+  question shows the key's fingerprint (`sha256/` and base64, the SPKI hash
+  that a workspace's `tls_spki` and the web tab use) and the certificate's
+  SHA-256 as a certificate viewer shows it, with Cancel as the default.
+  **The confirmed key** is kept in
+  `~/Library/Application Support/<bundle id>/rdp/certificates`, next to the
+  SSH tab's `ssh/known_hosts` and the web tab's `web/certificates`, with
+  the web tab's store and rules (`CertificateKeyStore`): one `alias
+  sha256/…` line each, mode 0600 in a 0700 folder, public values only, and
+  a key once kept is never replaced. The alias is a digest of the
+  workspace, resource, access entry, host and port (`RDPIdentityAlias`),
+  so the file holds no names or addresses. Shared data holds nothing new.
+  The key, not the certificate, is pinned, so a renewal with the same key
+  needs nothing.
+- **A changed key** is a hard stop with only OK: the confirmed key, the
+  presented key and the presented certificate, and nothing was sent. The
+  workspace's expected keys are compared on every connection; one that is
+  not expected stops before any connection.
+- **The login** follows the core's `Logins` with the SSH tab's screens
+  (`SSHLoginFlow` with `rdp: true`): binding, emergency screen, unlock,
+  quick unlock, the picker (without the terminal's choice) and a password
+  typed in Leyline. A key cannot log in to RDP and is refused. One attempt.
+- **The password's path:** the core's `handPassword` reads the vault (or
+  takes the typed password) and serves it once on a private socket, the
+  askpass handoff. The tab's `RDPPasswordSource` calls it only when the
+  session asks, after the helper reported that the certificate matched;
+  it reads the socket (`RDPLocal.readHandedPassword`) and the session
+  writes the bytes into the helper's pipe and holds them for reconnection
+  until it ends. So no vault is read before the identity matched, and a
+  mismatch reads none. The bytes pass through Swift arrays that are zeroed
+  where the code holds them (best effort); they never go into a log,
+  argument, environment, the Debug bridge or a view. The core records the
+  result: accepted once connected, rejected for a refused login, unknown
+  for another end after the password went, and nothing when it never went.
+- **The view** shows the helper's surfaces as a layer's contents, sends
+  mouse moves and left clicks, typed characters as Unicode text, and keys
+  that type none (and Control combinations) as scan codes. Command stays
+  with the Mac's menus. The desktop follows the tab's size in pixels, with
+  the display's scale, 0.4 s after the window stops changing (`resize`).
+- **The bar** says each state in words with a symbol: checking the
+  server's identity, choosing the login, connecting, connected, the
+  connection was lost, reconnecting (attempt n of m), and how it ended
+  (disconnected, the server ended it, the login or the account refused,
+  not reachable, lost, the helper stopped). Its second line names what is
+  shared.
+- **Switches:** Share Clipboard and Share a Folder… (an open panel), off by
+  default and for the next connection only; while a session runs they show
+  what it shares, and **Stop Sharing** calls `turnRedirectionOff`, which
+  ends both for the rest of the session. With the clipboard shared, a
+  change on the Mac's clipboard is offered to the server, and text, HTML
+  or a picture from the server is put on the Mac's; files are not taken.
+- **Reconnecting** (the [reconnect prompt](../../../docs/glossary/working-on-connections.md#reconnect-prompt)):
+  the session runs with `askBeforeReconnecting`. A link lost in the first
+  10 s of a connection that a person started comes back without a question
+  (`RDPReconnectRule`); later, or after a reconnection, the tab asks first.
+  The helper checks the identity again before the held password goes.
+- **Ending:** Disconnect (⇧⌘D), closing the tab, the workspace or the app
+  ask first while a session runs, as for SSH, and end the helper.
+- **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from
+  the SSH and logins catalogues.
+
+`swift test` checks the tab's logic against the stand-in helper
+(`RDPTabTests`): first use before any login, the password read once and
+only after the identity matched, none for a mismatch, the reconnect prompt
+and the grace, the switches off by default, and `ended` always last.
+`scripts/ui-rdp.sh` drives the app with the stand-in helper
+([Debug driving](debug-driving.md)).
+
+Not in the tab yet: RD Gateway, Kerberos, smart cards, audio, several
+monitors, a right click, dragging and the scroll wheel (the helper's input
+takes moves and left clicks only), dead keys and input methods, and files
+on the clipboard.
 
 ## Limits
 

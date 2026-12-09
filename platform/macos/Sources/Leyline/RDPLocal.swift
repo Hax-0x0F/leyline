@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import LeylineKit
@@ -44,6 +45,16 @@ enum RDPLocal {
         if let path = SSHLocal.launchValue("--rdp-helper") { return path }
         #endif
         return Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/leyline-rdp-helper").path
+    }
+
+    /// The clipboard that a shared clipboard uses: the Mac's. A GUI loop's
+    /// launch (`--ui-test`, Debug only) uses a named pasteboard of its own,
+    /// so the loop never reads or changes the person's clipboard.
+    @MainActor static var pasteboard: NSPasteboard {
+        #if DEBUG
+        if UITestLaunch.isActive { return NSPasteboard(name: NSPasteboard.Name("leyline.ui-test.rdp")) }
+        #endif
+        return .general
     }
 
     /// Reads the one password that the core hands over a private socket

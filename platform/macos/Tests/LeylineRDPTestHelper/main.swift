@@ -154,6 +154,13 @@ let fingerprints: [(String, String)] = [
     ("public_key_sha256", json(String(repeating: "cd", count: 32))),
 ]
 
+/// Another certificate with another key, for the scenarios of a changed
+/// identity.
+let otherFingerprints: [(String, String)] = [
+    ("certificate_sha256", json(Array(repeating: "12", count: 32).joined(separator: ":"))),
+    ("public_key_sha256", json(String(repeating: "ef", count: 32))),
+]
+
 func end(_ outcome: String, _ code: Int32, needsPerson: Bool = false) -> Never {
     emit("ended", [("outcome", json(outcome)), ("needs_person", needsPerson ? "true" : "false")])
     exit(code)
@@ -166,7 +173,7 @@ if flags.contains("--first-use") {
     end("first_use", 10)
 }
 if scenario == "mismatch" {
-    emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + fingerprints)
+    emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + otherFingerprints)
     // The password stays unread in its pipe.
     end("identity_mismatch", 11)
 }

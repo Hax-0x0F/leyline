@@ -300,6 +300,29 @@ $S quit
   `web.forward`, `web.reload`, `web.security`, `web.address`, `web.message`,
   `web.panel`, `web.panel.button`, `web.view`, `web.login.user` and
   `web.login.password`.
+- **The RDP tab:** `ui.sh ssh-open <file> <access>` opens an RDP entry too.
+  `rdp-state` (state, user, switches, the picture's size and the bar's
+  words), `rdp-connect`, `rdp-disconnect`, `rdp-stop-sharing`, `rdp-share
+  clipboard-on|clipboard-off|folder-off | folder <path>` (the switches for
+  the next connection, as the open panel's choice) and `rdp-type <text>`
+  (text as if typed) drive the selected RDP tab. The login goes through
+  `logins-picker` as for SSH; no password is logged. Launch flags:
+  `--rdp-state-dir <folder>` for the confirmed keys and `--rdp-helper
+  <path>` for another helper. Identifiers: `rdp.bar`, `rdp.state`,
+  `rdp.target`, `rdp.desktop`, `rdp.shareClipboard`, `rdp.shareFolder`,
+  `rdp.stopSharing`, `rdp.disconnect`, `rdp.logInAs` and `rdp.connect`.
+- **The RDP loop test,** `scripts/ui-rdp.sh`, runs the tab with the
+  stand-in helper (`Tests/LeylineRDPTestHelper`, copied to
+  `.build/ui/rdp-test`), so it needs no RDP server: a listener on 127.0.0.1
+  takes the app's TCP connections and sends nothing. The stand-in reads the
+  typed text `lose-link` as a lost link and the user `mismatch` as another
+  certificate. In light and dark, English and Polish, it checks the
+  first-use question before any login step, the picker with a password
+  typed in Leyline, the connected desktop at the tab's size, a link lost in
+  the first seconds coming back without a question, the reconnect prompt
+  later, the switches off by default and Stop Sharing, the hard stop for a
+  changed key, and no password in the bridge's log. It saves screenshots
+  with `snapshot --window` and lists them in `.build/ui/rdp-shots.txt`.
 - **The web loop test,** `scripts/ui-web.sh`, needs panels that are not on
   loopback, because web tabs block loopback by design. It starts a
   disposable container (`python:3-alpine`, in a local Docker context,

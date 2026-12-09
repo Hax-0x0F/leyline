@@ -51,6 +51,9 @@
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
+#   ui.sh rdp-state | rdp-connect | rdp-disconnect | rdp-stop-sharing   the selected RDP tab
+#   ui.sh rdp-type <text>            text as if typed (the stand-in helper: lose-link, log-off)
+#   ui.sh rdp-share clipboard-on|clipboard-off|folder-off | folder <path>   the switches for the next connection
 #   ui.sh web-state | web-consent | web-reload | web-back   the selected web tab
 #   ui.sh web-new-tab                Session › Open in New Tab
 #   ui.sh web-js <script>            run a script in the page, as its own script; logs the result
@@ -303,6 +306,18 @@ ssh-resize) request action=ssh-resize "width=${1:?width}" "height=${2:?height}" 
 ssh-disconnect) request action=ssh-disconnect ;;
 ssh-reconnect) request action=ssh-reconnect ;;
 sessions) done_pattern="sessions done" request action=sessions ;;
+rdp-state) request action=rdp-state ;;
+rdp-type) request action=rdp-type "value=${1?text}" ;;
+rdp-share)
+  case "${1:-}" in
+  clipboard-on | clipboard-off | folder-off) request action=rdp-share "value=$1" ;;
+  folder) request action=rdp-share value=folder "path=${2:?absolute folder path}" ;;
+  *) echo "usage: $0 rdp-share clipboard-on|clipboard-off|folder-off | folder <path>" >&2; exit 2 ;;
+  esac
+  ;;
+rdp-stop-sharing) request action=rdp-stop-sharing ;;
+rdp-disconnect) request action=rdp-disconnect ;;
+rdp-connect) request action=rdp-connect ;;
 web-state) request action=web-state ;;
 web-new-tab) request action=web-new-tab ;;
 web-consent) request action=web-consent ;;
@@ -326,5 +341,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,61p' "$0"; exit 2 ;;
+*) sed -n '2,64p' "$0"; exit 2 ;;
 esac

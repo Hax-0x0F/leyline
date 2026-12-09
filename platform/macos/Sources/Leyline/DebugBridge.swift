@@ -271,6 +271,7 @@ enum DebugBridge {
         default:
             if SSHDebug.handle(action, info, request: id, main: main) { return }
             if WebDebug.handle(action, info, request: id, main: main) { return }
+            if RDPDebug.handle(action, info, request: id, main: main) { return }
             if SettingsDebug.handle(action, info, request: id, main: main) { return }
             if ObjectsDebug.handle(action, info, request: id, main: main) { return }
             if GitDebug.handle(action, info, request: id, main: main) { return }

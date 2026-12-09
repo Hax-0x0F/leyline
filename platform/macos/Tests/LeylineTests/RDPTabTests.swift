@@ -227,6 +227,18 @@ import LeylineRDP
         }
     }
 
+    /// A refusal ends the session after it was connected once: the
+    /// password no longer works, so the core must stop for it (ADR 0004).
+    @Test func aLoginRefusedAfterAReconnectionIsRecordedAsRejected() async throws {
+        let rig = Rig(user: "reconnect-refused")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        await rig.connection.connect()
+        #expect(await rig.until { rig.connection.state == .ended(.loginRefused(.logonFailed)) })
+        #expect(rig.log.contains("connected"))
+        #expect(rig.login.reads == 2)
+        #expect(await rig.until { rig.login.ended == [.rejected] })
+    }
+
     @Test func aLinkLostAfterTheFirstSecondsAsksBeforeReconnecting() async throws {
         let rig = Rig(user: "session")
         try rig.store.confirm(standInKey, for: rig.connection.alias)

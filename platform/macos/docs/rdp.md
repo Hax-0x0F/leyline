@@ -267,9 +267,9 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   person types it once (decided on 2026-12-09). Disconnect, locking, the
   idle time, another key and the end of the session clear it. The core
   records the result when the session ends, because each reconnection
-  needs the attempt until then: accepted if it connected, rejected for a
-  refused login, unknown for another end after the password went, and
-  nothing when it never went. The reminder after emergency access comes
+  needs the attempt until then: rejected for a refused login, also one
+  after a reconnection, accepted if it connected, unknown for another end
+  after the password went, and nothing when it never went. The reminder after emergency access comes
   then too.
 - **The view** shows the helper's surfaces as a layer's contents, sends
   mouse moves and left clicks, typed characters as Unicode text, and keys

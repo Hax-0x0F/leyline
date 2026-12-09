@@ -297,6 +297,9 @@ func loseLink() {
         }
         if let fd = ask("password_needed", [("peer", json("server"))]) {
             seen("reconnect password \(String(decoding: readAll(fd), as: UTF8.self))")
+            // The server refuses the password that worked before, as after
+            // a change of password during the session.
+            if scenario == "reconnect-refused" { end("logon_failed", 12) }
             emit("reconnected", [("attempts", String(n))])
             emit("frame", [("n", "3"), ("surface", "0")])
             return

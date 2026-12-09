@@ -560,13 +560,18 @@ final class RDPConnection {
             prompts?.reconnectQuestionGone()
         }
         onEvent?("ended outcome=\(end.outcome.rawValue) by-app=\(end.byApp) needs-person=\(end.needsPerson)")
-        // What the core records: nothing when no password was read.
+        // What the core records: nothing when no password was read. A
+        // refusal comes first, also after the session was connected once: a
+        // reconnection whose password the server refused ends the session,
+        // and the core must stop for that entry (ADR 0004). A refusal after
+        // the core gave no password (`passwordFailure`) says nothing about
+        // the entry.
         let result: LoginResult? = if login?.passwordTaken != true {
             nil
+        } else if end.outcome.isLoginRefused && login?.passwordFailure == nil {
+            .rejected
         } else if wasConnected {
             .accepted
-        } else if end.outcome.isLoginRefused {
-            .rejected
         } else {
             .unknown
         }

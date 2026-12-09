@@ -102,7 +102,7 @@ The profile allows the lookup, and the App Sandbox has no entitlement that
 takes it away.
 
 - Evidence: `grep -c '(global-name "' application.sb` gives 170; its lines 664, 718 and 377; spike probes `exec-true`, `read-etc-hosts`, `mach-*` in runs `a-seatbelt` and `c-sandbox`; the app's own check `INFO app pasteboard`.
-- Confidence: likely (2026-12-08), for the pasteboard; confirmed for the rest
+- Confidence: confirmed (2026-12-09): in a GUI login, the App Sandbox helpers of options B and C wrote to and read the pasteboard (the spike run after the move to core)
 
 ## An XPC service runs one process for all of the app's connections
 

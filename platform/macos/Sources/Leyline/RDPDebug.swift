@@ -21,7 +21,14 @@ enum RDPDebug {
             log("rdp \(connection.debugState) desktop=\(size) bar=\(tab.bar.stateLabel.stringValue.debugDescription) target=\(tab.bar.targetLabel.stringValue.debugDescription)")
         case "rdp-type":
             // Text as if typed; the stand-in helper reads `lose-link` and
-            // `log-off` as what a server does.
+            // `log-off` as what a server does. Only in a GUI loop, as
+            // `rdp-share` with a folder: the request can come from any
+            // process of this user (DebugBridge), and the text goes to the
+            // server as keystrokes.
+            guard UITestLaunch.isActive else {
+                log("error rdp-type needs a launch with --ui-test (ADR 0027)")
+                return true
+            }
             connection.send(.text(info["value"] ?? ""))
             log("rdp typed")
         case "rdp-share":

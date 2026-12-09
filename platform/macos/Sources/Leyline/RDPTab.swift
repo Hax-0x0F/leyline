@@ -35,6 +35,8 @@ final class RDPTabController: NSViewController, RDPPrompts {
     private var resizeTask: Task<Void, Never>?
     private var clipboardTimer: Timer?
     private var pasteboardCount = RDPLocal.pasteboard.changeCount
+    /// The reconnect prompt while it is open.
+    private var reconnectPrompt: NSAlert?
 
     init(connection: RDPConnection, resourceName: String, accessName: String) {
         self.connection = connection
@@ -432,7 +434,18 @@ final class RDPTabController: NSViewController, RDPPrompts {
 
     func askReconnect() async -> Bool {
         let alert = Self.reconnectAlert(resourceName: resourceName)
+        reconnectPrompt = alert
+        defer { if reconnectPrompt === alert { reconnectPrompt = nil } }
         return Alerts.index(await Alerts.run(alert, in: view.window)) == 0
+    }
+
+    func reconnectQuestionGone() {
+        guard let alert = reconnectPrompt else { return }
+        reconnectPrompt = nil
+        // The session is over: the prompt closes as if Disconnect was chosen.
+        if let parent = alert.window.sheetParent {
+            parent.endSheet(alert.window, returnCode: .alertSecondButtonReturn)
+        }
     }
 
     /// The reconnect prompt: Leyline never reconnects by itself after the

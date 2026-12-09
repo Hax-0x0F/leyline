@@ -60,8 +60,8 @@ public struct RDPOptions: Sendable, Equatable {
     public var keyboardLayout: UInt32?
     /// Up to five attempts after a lost link, with the held password.
     public var reconnect = true
-    /// After a lost link, the attempts wait until the app answers
-    /// `RDPSessionEvent.reconnectQuestion` with `answerReconnect`.
+    /// After a lost link, the helper waits, with no deadline, until the app
+    /// answers `RDPSessionEvent.reconnectQuestion` with `answerReconnect`.
     public var askBeforeReconnecting = false
 
     public init() {}
@@ -138,8 +138,9 @@ public enum RDPSessionEvent {
     case loginRefused(RDPOutcome)
     case connectionLost
     case reconnecting(attempt: Int, of: Int)
-    /// With `askBeforeReconnecting`: the link was lost, and the attempts
-    /// wait for `answerReconnect`. Asked once for each lost link.
+    /// With `askBeforeReconnecting`: the link was lost, and the helper
+    /// waits for `answerReconnect`, with no socket open. Asked once for
+    /// each lost link.
     case reconnectQuestion
     case reconnected
     /// The formats that the server's clipboard offers now.
@@ -200,6 +201,8 @@ public final class RDPSession: @unchecked Sendable {
     /// The write end of the helper's password pipe, until the certificate
     /// matched (then it gets the password) or the session cannot use it.
     private var passwordWriter: Int32?
+    /// The helper asked `reconnect_question` and waits for the answer.
+    private var questionOpen = false
 
     /// `helper` is the helper's executable, `Contents/Helpers/leyline-rdp-helper`
     /// in the app. `downloads` receives files pasted from the server.
@@ -295,10 +298,7 @@ public final class RDPSession: @unchecked Sendable {
         defer { if let t = tokenFd { close(t) } }
 
         let reconnection = Reconnection(host: target.host, port: target.port,
-                                        password: options.reconnect ? passwordSource : nil,
-                                        askFirst: options.askBeforeReconnecting) { [weak self] in
-            self?.post(.reconnectQuestion)
-        }
+                                        password: options.reconnect ? passwordSource : nil)
         let bridge = clipboard.map {
             ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
         }
@@ -339,7 +339,10 @@ public final class RDPSession: @unchecked Sendable {
         if options.displayControl { a.append("--disp") }
         if options.clipboard && clipboard != nil { a.append("--clipboard") }
         if let k = options.keyboardLayout { a += ["--keyboard-layout", String(format: "0x%x", k)] }
-        if options.reconnect { a.append("--reconnect") }
+        if options.reconnect {
+            a.append("--reconnect")
+            if options.askBeforeReconnecting { a.append("--ask-reconnect") }
+        }
         return a
     }
 
@@ -380,6 +383,9 @@ public final class RDPSession: @unchecked Sendable {
         case "connected": post(.connected)
         case "frame": post(.frame(index: ev.int("surface") ?? 0))
         case "connection_lost": post(.connectionLost)
+        case "reconnect_question":
+            lock.lock(); questionOpen = true; lock.unlock()
+            post(.reconnectQuestion)
         case "reconnect_attempt": post(.reconnecting(attempt: ev.int("n") ?? 0, of: ev.int("of") ?? 0))
         case "reconnected": post(.reconnected)
         case "redirection_off": post(.redirectionOff)
@@ -480,10 +486,15 @@ public final class RDPSession: @unchecked Sendable {
     public func turnRedirectionOff() { command("redirect off") }
 
     /// The answer to `reconnectQuestion`: `true` makes the attempts, `false`
-    /// ends the session (`reconnectFailed`, the person decides).
+    /// ends the session as `end()` does. Only the first answer to an open
+    /// question counts; any other is ignored.
     public func answerReconnect(_ yes: Bool) {
-        lock.lock(); let r = reconnection; lock.unlock()
-        r?.answer(yes)
+        lock.lock()
+        let open = questionOpen
+        questionOpen = false
+        lock.unlock()
+        guard open else { return }
+        if yes { command("reconnect go") } else { end() }
     }
 
     /// Ends the session: the helper disconnects and exits, or is killed after
@@ -491,10 +502,10 @@ public final class RDPSession: @unchecked Sendable {
     public func end(timeout: Double = 5) {
         lock.lock()
         endedByApp = true
-        let p = process, r = reconnection
+        let p = process
+        questionOpen = false
         lock.unlock()
-        // An unanswered question holds the helper: it gets no socket.
-        r?.answer(false)
+        // An open question ends too: the helper takes `quit` as its answer.
         guard let p else { return }
         p.send("quit")
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {

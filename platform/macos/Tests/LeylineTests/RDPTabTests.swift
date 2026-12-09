@@ -101,6 +101,29 @@ import LeylineRDP
         #expect(rig.log.last?.hasPrefix("ended") == true)
     }
 
+    @Test func disconnectWhileTheReconnectPromptIsOpenEndsTheSessionAndClosesThePrompt() async throws {
+        let rig = Rig(user: "session")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        var clock = Date()
+        rig.connection.now = { clock }
+        rig.prompts.holdReconnect = true
+        await rig.connection.connect()
+        #expect(await rig.until { rig.connection.state == .connected })
+        clock = clock.addingTimeInterval(RDPReconnectRule.grace + 1)
+        rig.connection.send(.text("lose-link"))
+        #expect(await rig.until { rig.connection.askingReconnect })
+        rig.connection.disconnect()
+        #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+        // The prompt closed with the session, and its late answer (yes)
+        // opened nothing.
+        #expect(rig.prompts.calls == ["reconnect", "gone"])
+        #expect(!rig.connection.askingReconnect)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(rig.listener.count == 1)
+        #expect(rig.login.reads == 1)
+        #expect(rig.log.last?.hasPrefix("ended") == true)
+    }
+
     @Test func aLinkLostInTheFirstSecondsReconnectsWithoutAsking() async throws {
         let rig = Rig(user: "session")
         try rig.store.confirm(standInKey, for: rig.connection.alias)
@@ -246,10 +269,21 @@ final class FakePrompts: RDPPrompts {
     var stateWhenAsked: RDPState?
     weak var connection: RDPConnection?
 
+    /// Holds the reconnect prompt open until `reconnectQuestionGone`.
+    var holdReconnect = false
+    private var held: CheckedContinuation<Bool, Never>?
+
     func askReconnect() async -> Bool {
         calls.append("reconnect")
         stateWhenAsked = connection?.state
-        return reconnect
+        guard holdReconnect else { return reconnect }
+        return await withCheckedContinuation { held = $0 }
+    }
+
+    func reconnectQuestionGone() {
+        calls.append("gone")
+        held?.resume(returning: true)
+        held = nil
     }
 }
 

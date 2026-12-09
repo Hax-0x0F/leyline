@@ -38,7 +38,11 @@
 //!   server's certificate matched the confirmed identity in this attempt.
 //!   A refused login, a changed identity or an app without the password
 //!   ends the attempts at once; so does the fifth failure. The app then
-//!   asks the person.
+//!   asks the person. With `--ask-reconnect`, the helper first reports
+//!   `reconnect_question` and waits, with no deadline, until the app
+//!   answers `reconnect go` (the attempts start) or `reconnect stop` or
+//!   `quit` (the session ends as the app's); one question for each lost
+//!   link, so no request for a socket waits on a person.
 //! - **The person's input wins.** Input that the app marks as an agent's
 //!   (`agent ...`) is queued and sent at a typing pace; any input of the
 //!   person's drops what is left of the queue and refuses further agent
@@ -76,6 +80,9 @@ pub struct Options {
     pub keyboard_layout: Option<u32>,
     /// Reconnect after a lost link (`--reconnect`).
     pub reconnect: bool,
+    /// Ask the app before the first attempt after each lost link
+    /// (`--ask-reconnect`).
+    pub ask_reconnect: bool,
     /// At most 5 attempts.
     pub reconnect_attempts: u32,
     /// The wait before the first attempt; it doubles for each next one, up
@@ -1442,6 +1449,8 @@ fn command(context: *mut c_void, agent: &mut Agent, cmd: &str) -> bool {
         }
         "clip" => clip::command(rest),
         "redirect" if rest == "off" => channels::redirection_off(),
+        // An answer with no question waiting (it came too late): nothing to do.
+        "reconnect" => {}
         // For the tests: can the helper itself open this path now?
         "probe-path" => {
             let r = std::fs::read_dir(rest).map(|d| d.count());
@@ -1858,6 +1867,35 @@ fn pause(ctl: &Control, ms: u32) -> bool {
     }
 }
 
+/// The app's answer to `reconnect_question`, taken out of `lines`: true for
+/// `reconnect go`, false for `reconnect stop` or `quit` (left in place, so
+/// the session ends as the app's). Other commands wait for the session.
+fn take_answer(lines: &mut VecDeque<String>) -> Option<bool> {
+    if lines.iter().any(|c| c == "quit") {
+        return Some(false);
+    }
+    while let Some(i) = lines.iter().position(|c| c.starts_with("reconnect")) {
+        match lines.remove(i).as_deref() {
+            Some("reconnect go") => return Some(true),
+            Some("reconnect stop") => return Some(false),
+            _ => emit("bad_command", &[("command", jstr("reconnect"))]),
+        }
+    }
+    None
+}
+
+/// Waits, with no deadline, for the app's answer (`take_answer`). The
+/// helper sends nothing meanwhile: no socket or password is asked for.
+fn wait_for_answer(ctl: &Control) -> bool {
+    loop {
+        if let Some(go) = take_answer(&mut ctl.lines.lock().unwrap()) {
+            return go;
+        }
+        // SAFETY: a live event handle and a bounded wait.
+        unsafe { ffi::WaitForMultipleObjects(1, &ctl.event, 0, 1000) };
+    }
+}
+
 /// Up to `reconnect_attempts` attempts after a lost link (the rule is at
 /// the top of this file).
 ///
@@ -1871,6 +1909,13 @@ unsafe fn reconnect(
     ctl: &Control,
 ) -> Reconnect {
     let of = o.reconnect_attempts.clamp(1, 5);
+    if o.ask_reconnect {
+        let start = with_state(|s| s.start);
+        emit("reconnect_question", &[("t_ms", ms(start))]);
+        if !wait_for_answer(ctl) {
+            return Reconnect::Quit;
+        }
+    }
     for n in 1..=of {
         if !pause(ctl, reconnect_delay(o.reconnect_delay_ms, n)) {
             return Reconnect::Quit;
@@ -1977,6 +2022,24 @@ mod tests {
             a,
             vec![Action::Unicode(0x105, true), Action::Unicode(0x105, false)]
         );
+    }
+
+    #[test]
+    fn the_question_waits_for_go_or_stop_and_keeps_other_commands() {
+        let mut q: VecDeque<String> = ["move 1 2", "text a"].map(String::from).into();
+        assert_eq!(take_answer(&mut q), None);
+        q.push_back("reconnect go".into());
+        assert_eq!(take_answer(&mut q), Some(true));
+        assert_eq!(q, ["move 1 2", "text a"].map(String::from));
+        q.push_back("reconnect maybe".into());
+        q.push_back("reconnect stop".into());
+        assert_eq!(take_answer(&mut q), Some(false));
+        assert_eq!(q.len(), 2);
+        q.push_back("reconnect go".into());
+        q.push_back("quit".into());
+        // An end wins over a yes, and stays for the session to see.
+        assert_eq!(take_answer(&mut q), Some(false));
+        assert!(q.iter().any(|c| c == "quit"));
     }
 
     #[test]

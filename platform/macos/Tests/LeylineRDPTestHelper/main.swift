@@ -18,7 +18,8 @@ var args: [String: String] = [:]
 var flags: Set<String> = []
 do {
     var it = CommandLine.arguments.dropFirst().makeIterator()
-    let bare: Set<String> = ["--first-use", "--to-app", "--clipboard", "--disp", "--reconnect"]
+    let bare: Set<String> = ["--first-use", "--to-app", "--clipboard", "--disp", "--reconnect",
+                             "--ask-reconnect"]
     while let a = it.next() {
         if bare.contains(a) { flags.insert(a) } else { args[a] = it.next() ?? "" }
     }
@@ -192,31 +193,55 @@ emit("frame", [("n", "1"), ("surface", "0")])
 
 if scenario == "crash" { abort() }
 
-/// A lost link and the helper's first attempt: a new socket from the app,
-/// the identity again, then the held password.
+/// With --ask-reconnect, the question and the wait for the app's answer, with
+/// no deadline, as session.rs does: true for "reconnect go", false for
+/// "reconnect stop" or "quit".
+func waitForAnswer() -> Bool {
+    emit("reconnect_question")
+    while let line = readLine(strippingNewline: true) {
+        seen("command \(line)")
+        switch line {
+        case "reconnect go": return true
+        case "reconnect stop", "quit": return false
+        // The real helper keeps other commands for the session; the
+        // stand-in only notes them.
+        default: break
+        }
+    }
+    return false
+}
+
+/// A lost link and the helper's attempts: a new socket from the app for
+/// each, the identity again, then the password in a new pipe. A refused
+/// socket is a failed attempt, not the end, as FreeRDP's reconnection is.
 func loseLink() {
     emit("connection_lost")
-    emit("reconnect_attempt", [("n", "1"), ("of", "5")])
-    guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("peer", json("server"))]) else {
-        seen("reconnect socket refused")
-        end("reconnect_failed", 15, needsPerson: true)
-    }
-    seen("reconnect socket \(sock >= 0)")
-    close(sock)
-    if scenario == "reconnect-mismatch" {
-        emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + fingerprints)
-        // A helper that asks anyway: the app must refuse.
-    } else {
-        emit("certificate", [("peer", json("server")), ("result", json("matched"))])
-    }
-    if let fd = ask("password_needed", [("peer", json("server"))]) {
-        seen("reconnect password \(String(decoding: readAll(fd), as: UTF8.self))")
-        emit("reconnected", [("attempts", "1")])
-        emit("frame", [("n", "3"), ("surface", "0")])
-    } else {
+    if flags.contains("--ask-reconnect") && !waitForAnswer() { end("disconnected", 0) }
+    for n in 1...5 {
+        emit("reconnect_attempt", [("n", String(n)), ("of", "5")])
+        guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("peer", json("server"))]) else {
+            seen("reconnect socket refused")
+            emit("reconnect_result", [("n", String(n)), ("ok", "false")])
+            continue
+        }
+        seen("reconnect socket \(sock >= 0)")
+        close(sock)
+        if scenario == "reconnect-mismatch" {
+            emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + fingerprints)
+            // A helper that asks anyway: the app must refuse.
+        } else {
+            emit("certificate", [("peer", json("server")), ("result", json("matched"))])
+        }
+        if let fd = ask("password_needed", [("peer", json("server"))]) {
+            seen("reconnect password \(String(decoding: readAll(fd), as: UTF8.self))")
+            emit("reconnected", [("attempts", String(n))])
+            emit("frame", [("n", "3"), ("surface", "0")])
+            return
+        }
         seen("reconnect password refused")
-        end("identity_mismatch", 11, needsPerson: true)
+        end(scenario == "reconnect-mismatch" ? "identity_mismatch" : "no_credentials", 11, needsPerson: true)
     }
+    end("reconnect_failed", 15, needsPerson: true)
 }
 
 if scenario.hasPrefix("reconnect") { loseLink() }

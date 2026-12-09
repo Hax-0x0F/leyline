@@ -7,9 +7,10 @@
 // `hand_rdp_password` the third (once per matched attempt). The app holds
 // no password: the writer puts it into a new pipe each time.
 //
-// With `askFirst`, the first new connection after a lost link waits until
-// the app answers (the tab's reconnect prompt): no socket is opened before
-// a yes, and a no refuses it, which ends the session.
+// The question before reconnecting is the helper's (`--ask-reconnect`): it
+// reports `reconnect_question` and asks for no socket until the session
+// answers (`RDPSession.answerReconnect`), so a socket request here is
+// always answered at once.
 //
 // RD Gateway is not offered by the session yet, so a request for the
 // gateway's password is always refused.
@@ -31,38 +32,12 @@ final class Reconnection: @unchecked Sendable {
     private(set) var socketsGiven = 0
     private(set) var passwordsGiven = 0
     private(set) var passwordsRefused = 0
-    private let askFirst: Bool
-    private let ask: () -> Void
-    /// The app said yes for this lost link: its next attempts go without
-    /// asking again.
-    private var allowed = false
-    /// A socket request that waits for the app's answer.
-    private var waiting: (tag: UInt32, helper: HelperProcess)?
 
-    init(host: String, port: UInt16, password: RDPPasswordWriter? = nil, askFirst: Bool = false,
-         ask: @escaping () -> Void = {}) {
+    init(host: String, port: UInt16, password: RDPPasswordWriter? = nil) {
         self.host = host
         self.port = port
         self.password = password
-        self.askFirst = askFirst
-        self.ask = ask
     }
-
-    /// The app's answer to the question about a lost link.
-    func answer(_ yes: Bool) {
-        lock.lock()
-        let w = waiting
-        waiting = nil
-        if w != nil { allowed = yes }
-        lock.unlock()
-        guard let w else { return }
-        if yes {
-            queue.async { [self] in giveSocket(w.tag, w.helper) }
-        } else {
-            w.helper.sendFd(w.tag, nil)
-        }
-    }
-
 
     /// Called with each helper event. Requests are answered on a queue of
     /// their own, so a slow connection never holds up the helper's events.
@@ -73,28 +48,15 @@ final class Reconnection: @unchecked Sendable {
             lock.lock(); matched = ev.string("result") == "matched"; lock.unlock()
         case "reconnect_attempt":
             lock.lock(); attempt = UInt32(ev.int("n") ?? 0); lock.unlock()
-        case "connection_lost", "reconnected":
-            // Each lost link is asked about again.
-            lock.lock(); allowed = false; lock.unlock()
         case "socket_needed":
             // A new attempt checks the identity again.
             let tag = UInt32(ev.int("tag") ?? 0)
-            lock.lock()
-            matched = false
-            let mustAsk = askFirst && !allowed
-            if mustAsk { waiting = (tag, helper) }
-            lock.unlock()
-            if mustAsk {
-                ask()
-                return
-            }
+            lock.lock(); matched = false; lock.unlock()
             queue.async { [self] in giveSocket(tag, helper) }
         case "password_needed":
             let tag = UInt32(ev.int("tag") ?? 0)
             let peer = ev.string("peer") ?? "server"
             queue.async { [self] in givePassword(tag, peer, helper) }
-        case "ended":
-            lock.lock(); waiting = nil; lock.unlock()
         default: break
         }
     }
@@ -136,6 +98,6 @@ final class Reconnection: @unchecked Sendable {
     /// The session ended: nothing more is given. The app holds no password,
     /// so there is nothing to clear.
     func drop() {
-        lock.lock(); waiting = nil; lock.unlock()
+        lock.lock(); matched = false; lock.unlock()
     }
 }

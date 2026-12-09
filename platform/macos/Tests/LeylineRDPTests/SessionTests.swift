@@ -91,28 +91,74 @@ import Testing
         let s = session("session", options: o, listener: l, recorder: r)
         try s.start()
         _ = r.wait { if case .connected = $0 { true } else { nil } }
+        // The question is the helper's: it waits, with no socket asked for.
+        #expect(try s.arguments(helperDir: "/x").contains("--ask-reconnect"))
         s.send(.text("lose-link"))
         #expect(r.wait { if case .reconnectQuestion = $0 { true } else { nil } } == true)
         usleep(300_000)
         #expect(l.count == 1)
-        #expect(r.first { if case .reconnected = $0 { true } else { nil } } == nil)
+        #expect(r.first { if case .reconnecting = $0 { true } else { nil } } == nil)
         s.answerReconnect(true)
         #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
         #expect(l.count == 2)
+        #expect(seen(s).contains("command reconnect go"))
         let names = r.names
         let lost = try #require(names.firstIndex(of: "connectionLost"))
         let asked = try #require(names.firstIndex(of: "reconnectQuestion"))
         #expect(lost < asked)
-        // A second lost link asks again.
+        // A second lost link asks again; no ends the session as the app's.
         s.send(.text("lose-link"))
         #expect(eventually { r.names.filter { $0 == "reconnectQuestion" }.count == 2 })
         s.answerReconnect(false)
         let end = try #require(r.waitEnd())
+        #expect(end.byApp)
+        #expect(end.outcome == .disconnected)
+        #expect(end.helperExit.signal == nil)
+        #expect(l.count == 2)
+        #expect(seen(s).filter { $0 == "command reconnect go" }.count == 1)
+        #expect(r.names.last == "ended")
+    }
+
+    @Test func onlyTheFirstAnswerToAnOpenQuestionGoesToTheHelper() throws {
+        let r = Recorder(), l = Listener()
+        defer { l.stop() }
+        var o = RDPOptions()
+        o.askBeforeReconnecting = true
+        let s = session("session", options: o, listener: l, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        // No question is open: nothing is sent.
+        s.answerReconnect(true)
+        s.send(.text("lose-link"))
+        _ = r.wait { if case .reconnectQuestion = $0 { true } else { nil } }
+        s.answerReconnect(true)
+        s.answerReconnect(false)
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        usleep(200_000)
+        #expect(seen(s).filter { $0.hasPrefix("command reconnect") } == ["command reconnect go"])
+        #expect(!r.names.contains("ended"))
+        s.end()
+        #expect(r.waitEnd()?.byApp == true)
+    }
+
+    @Test func aServerGoneAfterTheLostLinkEndsAfterTheAttempts() throws {
+        let r = Recorder(), l = Listener()
+        var o = RDPOptions()
+        o.askBeforeReconnecting = true
+        let s = session("session", options: o, listener: l, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        l.stop()
+        s.send(.text("lose-link"))
+        _ = r.wait { if case .reconnectQuestion = $0 { true } else { nil } }
+        s.answerReconnect(true)
+        // Each refused socket is one failed attempt, as with FreeRDP, and
+        // no attempt asks the person again.
+        let end = try #require(r.waitEnd())
         #expect(end.outcome == .reconnectFailed)
         #expect(end.needsPerson)
-        #expect(!end.byApp)
-        #expect(l.count == 2)
-        #expect(r.names.last == "ended")
+        #expect(r.names.filter { $0 == "reconnectQuestion" }.count == 1)
+        #expect(seen(s).filter { $0 == "reconnect socket refused" }.count == 5)
     }
 
     @Test func endingWhileTheQuestionWaitsEndsTheSession() throws {

@@ -65,6 +65,8 @@ protocol RDPPrompts: AnyObject {
     func notExpected(key: String, expected: [String], confirmedBefore: Bool) async
     /// The reconnect prompt after a lost link.
     func askReconnect() async -> Bool
+    /// The session ended while the reconnect prompt was open: close it.
+    func reconnectQuestionGone()
 }
 
 /// One login for one connection, chosen before the session starts. Its
@@ -200,7 +202,10 @@ final class RDPConnection {
     private var login: RDPPreparedLogin?
     private var connectedAt: Date?
     private var reconnected = false
-    private var lostByCheck = false
+    /// The reconnect prompt is open; the helper waits for its answer.
+    private(set) var askingReconnect = false
+    /// The person answered the reconnect prompt with Disconnect.
+    private var declinedReconnect = false
     /// The first-use session's report.
     private var firstUse: CheckedContinuation<RDPFirstUseResult, Never>?
     /// Each connect gets its own number; events of an older one are dropped.
@@ -444,20 +449,26 @@ final class RDPConnection {
             state = .connectionLost
             onEvent?("connection lost")
         case .reconnectQuestion:
+            // The helper asks once for each lost link and waits; one prompt
+            // at a time all the same.
+            guard !askingReconnect else { return }
             let since = connectedAt.map { now().timeIntervalSince($0) }
             if RDPReconnectRule.asks(connectedFor: since, reconnectedBefore: reconnected) {
-                // No attempt runs while the person decides.
-                let attempt = state
+                // No attempt runs while the person decides: the helper
+                // opens nothing until it has the answer.
                 state = .connectionLost
+                askingReconnect = true
                 onEvent?("reconnect asked")
                 let mine = generation
+                let asked = session
                 Task {
                     let yes = await prompts?.askReconnect() ?? false
-                    guard mine == generation, state.isRunning else { return }
+                    guard mine == generation, askingReconnect, let asked, asked === session else { return }
+                    askingReconnect = false
                     onEvent?("reconnect answered \(yes)")
-                    if !yes { lostByCheck = true }
-                    if yes, case .reconnecting = attempt { state = attempt }
-                    session?.answerReconnect(yes)
+                    if !yes { declinedReconnect = true }
+                    // No ends the session as Disconnect does.
+                    asked.answerReconnect(yes)
                 }
             } else {
                 onEvent?("reconnect without asking")
@@ -490,7 +501,12 @@ final class RDPConnection {
         session = nil
         self.login = nil
         sharedNow = RDPSharing()
-        lostByCheck = false
+        let declined = declinedReconnect
+        declinedReconnect = false
+        if askingReconnect {
+            askingReconnect = false
+            prompts?.reconnectQuestionGone()
+        }
         onEvent?("ended outcome=\(end.outcome.rawValue) by-app=\(end.byApp) needs-person=\(end.needsPerson)")
         // What the core records: nothing when no password was read.
         let result: LoginResult? = if login?.passwordTaken != true {
@@ -508,7 +524,9 @@ final class RDPConnection {
             state = .ended(.noPassword(failure.text))
             return
         }
-        state = .ended(Self.outcome(end, wasConnected: wasConnected))
+        // Disconnect on the reconnect prompt: the link was lost and the
+        // person chose not to reconnect.
+        state = .ended(declined ? .lost : Self.outcome(end, wasConnected: wasConnected))
     }
 
     nonisolated static func outcome(_ end: RDPEnd, wasConnected: Bool) -> RDPTabOutcome {

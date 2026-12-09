@@ -138,11 +138,14 @@ come on the queue the tab gives, in order: `firstUse` and
 app ended it and how the process ended. A frame can name a surface just
 before the surfaces arrive; the tab shows it with the next frame.
 
-With `RDPOptions.askBeforeReconnecting`, the first new connection after a
-lost link waits: the session reports `reconnectQuestion` once for each lost
-link, opens no socket, and `answerReconnect(true)` makes the attempts, while
-`answerReconnect(false)` or `end` refuses the socket and the session ends
-with `reconnect_failed`.
+With `RDPOptions.askBeforeReconnecting`, the helper runs with
+`--ask-reconnect`: after each lost link it reports `reconnect_question`
+and waits, with no deadline, before its first attempt, so no socket is
+asked for while a person decides. The session reports `reconnectQuestion`;
+`answerReconnect(true)` sends `reconnect go`, and `answerReconnect(false)`
+ends the session as `end` does. Only the first answer to an open question
+counts. A refused socket during the attempts is one failed attempt, as
+FreeRDP counts it; no attempt asks again.
 
 The tab calls `resize`, `send` for input, `clipboardChanged`, `paste`,
 `cancelFileCopy`, `turnRedirectionOff`, `answerReconnect` and `end`. `end` asks the helper to
@@ -249,8 +252,10 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   the session runs with `askBeforeReconnecting`. A link lost in the first
   10 s of a connection that a person started comes back without a question
   (`RDPReconnectRule`); later, or after a reconnection, the tab asks first.
-  The helper checks the identity again before the core writes the
-  password into a new pipe.
+  The prompt is one at a time, and Disconnect on it ends the session (the
+  bar says the connection was lost). Ending the session in another way
+  closes an open prompt. The helper checks the identity again before the
+  core writes the password into a new pipe.
 - **Ending:** Disconnect (⇧⌘D), closing the tab, the workspace or the app
   ask first while a session runs, as for SSH, and end the helper.
 - **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from

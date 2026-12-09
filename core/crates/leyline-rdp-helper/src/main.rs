@@ -29,7 +29,7 @@
 //!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
 //!            [--clipboard] [--drive PATH --drive-token-fd N]
 //!            [--fd-socket N] [--reconnect [--reconnect-attempts 1..5]
-//!            [--reconnect-delay-ms MS]]
+//!            [--reconnect-delay-ms MS] [--ask-reconnect]]
 //!            [--gateway HOST [--gateway-port P] --gateway-transport
 //!             http|websocket|rpc (--gateway-fingerprint SHA256 |
 //!             --gateway-first-use) [--gateway-user U --gateway-password-fd N]]
@@ -109,6 +109,7 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
             | "--disp"
             | "--hardware-gdi"
             | "--reconnect"
+            | "--ask-reconnect"
             | "--gateway-first-use"
             | "--control" => flags.push(a),
             k if k.starts_with("--") => {
@@ -248,6 +249,9 @@ fn main() {
             password_fd,
         }
     });
+    if has("--ask-reconnect") && !has("--reconnect") {
+        usage("--ask-reconnect needs --reconnect");
+    }
     if gateway.is_some() && get("--fd-socket").is_none() {
         usage("--gateway needs --fd-socket: the app opens the gateway's connections");
     }
@@ -312,6 +316,7 @@ fn main() {
                 .unwrap_or_else(|_| usage("--keyboard-layout: hex"))
         }),
         reconnect: has("--reconnect"),
+        ask_reconnect: has("--ask-reconnect"),
         reconnect_attempts: get("--reconnect-attempts").map_or(5, |s| {
             s.parse()
                 .ok()

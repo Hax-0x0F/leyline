@@ -14,6 +14,16 @@ platform/macos/scripts/build-core.sh
   --test git_two_people --test git_renames --test git_interrupt &&
   cargo test --locked -p leyline-ffi --test git)
 platform/macos/scripts/build-vt.sh
+# The RDP helper builds for real only against the FreeRDP prefix, which
+# ordinary CI runs do not build (docs/rdp.md#building). With FREERDP_PREFIX
+# set, lint it and run its unit tests here; without it, the workspace's
+# steps in scripts/check.sh cover its stub.
+if [ -n "${FREERDP_PREFIX:-}" ]; then
+  (cd core && cargo clippy --locked -p leyline-rdp-helper --all-targets -- -D warnings &&
+    cargo test --locked -p leyline-rdp-helper)
+else
+  echo "SKIPPED: the RDP helper's FreeRDP build and tests (no FREERDP_PREFIX)"
+fi
 cd platform/macos
 swift build
 swift test

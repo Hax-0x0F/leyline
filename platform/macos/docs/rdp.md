@@ -154,6 +154,20 @@ directions, file copies, the switch, a crash, a kill after the end's
 timeout and an unreachable server. They need no display, no server and no
 FreeRDP, so CI runs them.
 
+[scripts/rdp-lab.sh](../scripts/rdp-lab.sh) adds the real helper against
+prototype 6's synthetic RDP server on 127.0.0.1: first use, a wrong
+identity, sessions pinned by certificate and by key, a pixel of the
+picture, a refused password, a dropped link and reconnection, text and
+files in both directions, the switch, H.264 inside the sandbox, the
+sandbox's self-test, and `RDPPasteboard` on a named pasteboard. With
+`--bundle` it uses the helper that `run.sh` packaged and signed. It needs a
+GUI login for the pasteboard, and Homebrew's FreeRDP for the server and
+`winpr-hash` only. On 2026-12-09 all 36 tests passed with both helpers, the
+bundled one signed with the self-signed release identity.
+
+`scripts/check-macos.sh` lints and unit-tests the real helper when
+`FREERDP_PREFIX` is set.
+
 ## Limits
 
 - `sandbox_init` with a profile string is deprecated. ADR 0026 lists when

@@ -57,7 +57,8 @@ public struct RDPOptions: Sendable, Equatable {
     public init() {}
 }
 
-/// The SHA-256 fingerprints of a server's certificate, in hex.
+/// The SHA-256 fingerprints of a server's certificate: 64 lowercase hex
+/// digits each. `RDPIdentity.confirmed` takes either.
 public struct RDPFingerprints: Sendable, Equatable {
     public let certificateSHA256: String
     public let publicKeySHA256: String
@@ -323,8 +324,13 @@ public final class RDPSession: @unchecked Sendable {
     }
 
     private func fingerprints(_ ev: HelperEvent) -> RDPFingerprints {
-        RDPFingerprints(certificateSHA256: ev.string("certificate_sha256") ?? "",
-                        publicKeySHA256: ev.string("public_key_sha256") ?? "")
+        // The helper prints "02:6A:...", as a person compares it; the app
+        // keeps one form.
+        func plain(_ key: String) -> String {
+            (ev.string(key) ?? "").filter(\.isHexDigit).lowercased()
+        }
+        return RDPFingerprints(certificateSHA256: plain("certificate_sha256"),
+                               publicKeySHA256: plain("public_key_sha256"))
     }
 
     private func handle(_ ev: HelperEvent) {

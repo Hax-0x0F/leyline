@@ -9,16 +9,20 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     private var staged: String?
     /// Where the links to offered files are made: a folder of the session's.
     private let stagingParent: String
+    private let pb: NSPasteboard
 
-    /// `stagingParent` is a private folder that the session removes.
-    public init(stagingParent: String) { self.stagingParent = stagingParent }
+    /// `stagingParent` is a private folder that the session removes. Tests
+    /// pass a named pasteboard instead of the general one.
+    public init(stagingParent: String, pasteboard: NSPasteboard = .general) {
+        self.stagingParent = stagingParent
+        self.pb = pasteboard
+    }
 
     deinit {
         if let s = staged { try? FileManager.default.removeItem(atPath: s) }
     }
 
     public var kinds: [RDPClipboardKind] {
-        let pb = NSPasteboard.general
         var k: [RDPClipboardKind] = []
         if pb.string(forType: .string) != nil { k.append(.text) }
         if pb.data(forType: .html) != nil { k.append(.html) }
@@ -28,7 +32,6 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     }
 
     public func data(_ kind: RDPClipboardKind) -> Data? {
-        let pb = NSPasteboard.general
         switch kind {
         case .text: return pb.string(forType: .string).map(RDPFormats.unicodeText)
         case .html: return pb.string(forType: .html).map(RDPFormats.cfHtml)
@@ -43,7 +46,7 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     }
 
     private func fileURLs() -> [URL] {
-        (NSPasteboard.general.readObjects(forClasses: [NSURL.self],
+        (pb.readObjects(forClasses: [NSURL.self],
                                           options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     }
 
@@ -67,8 +70,7 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
 
     /// Puts what the server sent on the pasteboard. Main thread.
     @MainActor
-    public static func put(_ kind: RDPClipboardKind, _ data: Data) {
-        let pb = NSPasteboard.general
+    public static func put(_ kind: RDPClipboardKind, _ data: Data, on pb: NSPasteboard = .general) {
         switch kind {
         case .text:
             pb.clearContents()

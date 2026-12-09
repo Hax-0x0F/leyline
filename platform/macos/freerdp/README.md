@@ -100,23 +100,17 @@ system ones. The kit's full run gave 63 PASS, 5 INFO and 2 FAIL. R9 fails as in 
 results. S7 fails the same way with the unchanged kit on Homebrew: the control run without the
 sandbox could not look up the pasteboard from this terminal session either. NLA with NTLM (L3 to
 L7), clipboard and files (K1 to K11), the switch (R1 to R8), and every codec (G) passed. The H.264
-rows logged no decode failures, and the Homebrew rule was gone from the profile.
-
-The same helper, copied into `Probe.app/Contents/MacOS` with the libraries in `Contents/Frameworks`
-and the rpath changed to `@executable_path/../Frameworks`, ran with the prefix moved away.
-`DYLD_PRINT_LIBRARIES` showed every FreeRDP and OpenSSL library loaded from `Contents/Frameworks`.
+rows logged no decode failures, and the Homebrew rule was gone from the profile. In the app's bundle,
+`DYLD_PRINT_LIBRARIES` showed every library loaded from `Contents/Frameworks` (2026-12-09).
 
 ## Time and size
 
 A clean build, downloads included, took 54 s on an Apple M2 Pro with 10 cores (2026-12-08). The
-tarballs are 65 MB and the work folder 397 MB.
-
-The five shipped libraries take 9,599,344 bytes (9.2 MiB): libcrypto 4,999,824, libfreerdp3 2,113,032,
+tarballs are 65 MB and the work folder 397 MB. The five shipped libraries take 9,599,344 bytes (9.2 MiB): libcrypto 4,999,824, libfreerdp3 2,113,032,
 libwinpr3 1,063,752, libssl 979,456 and libfreerdp-client3 443,280. The headers take 5.1 MB and do not ship.
 
-CI, proposed and not applied: not on every run, because the build takes about a minute but downloads 65
-MB. `run.sh` builds it, so the release does too. A weekly or manual job could check the pins, the
-`otool` checks and a helper build, with the prefix cached by the script's stamp.
+`run.sh` builds the prefix, so the release does too; CI does not, as it downloads 65 MB. Proposed, not
+applied: a weekly or manual job for the pins, the `otool` checks and a helper build, cached by stamp.
 
 ## Licences
 
@@ -135,9 +129,7 @@ based on public-domain code and needs no notice.
 
 ## In the app
 
-`run.sh` runs this script, builds the helper against the prefix and puts both into the app; the
-release builds the prefix the same way, and ordinary CI runs do not build it. What runs where,
-the signing and the library validation result: [docs/rdp.md](../docs/rdp.md).
+`run.sh` runs this script and puts the helper and the libraries into the app: [docs/rdp.md](../docs/rdp.md#packaging).
 
 ## Findings
 
@@ -190,7 +182,16 @@ from OpenSSL 3.5. Which framework pulls them in was not checked.
 - Evidence: `rdp-helper --version` from the bundle layout, 2026-12-08.
 - Confidence: observed once (2026-12-08)
 
+### A self-signed identity fails library validation
+
+With Hardened Runtime, macOS refused FreeRDP's libraries in the helper when both were signed with the
+self-signed release certificate: "mapping process and mapped file (non-platform) have different Team
+IDs". It has no Team ID. An Apple Development identity passed. The fix: [Signing](../docs/rdp.md#signing).
+
+- Evidence: `run.sh --build-only` with each identity, the bundled helper's `--version`, and
+  `scripts/rdp-lab.sh --bundle`, which passed with the entitlement.
+- Confidence: confirmed on macOS 27.2.1 (2026-12-09)
+
 ## Open questions
 
 - Universal (arm64 and x86_64) libraries, if the app becomes universal.
-- Whether the release builds this prefix itself or uses one stored as a release artifact.

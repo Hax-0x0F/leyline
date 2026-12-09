@@ -150,7 +150,7 @@ func makeSurfaces(_ w: Int, _ h: Int) {
 // ---- the connection ----
 
 let fingerprints: [(String, String)] = [
-    ("certificate_sha256", json(String(repeating: "ab", count: 32))),
+    ("certificate_sha256", json(Array(repeating: "AB", count: 32).joined(separator: ":"))),
     ("public_key_sha256", json(String(repeating: "cd", count: 32))),
 ]
 

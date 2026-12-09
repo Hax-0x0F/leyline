@@ -705,7 +705,7 @@ final class SSHTabController: NSViewController {
     }
 
     /// Asks before running sessions end: one question for all of them.
-    static func confirmEnding(_ sessions: [SSHTabController], reason: Ending, window: NSWindow?) async -> Bool {
+    static func confirmEnding(_ sessions: [any RunningSessionTab], reason: Ending, window: NSWindow?) async -> Bool {
         guard let first = sessions.first else { return true }
         let alert = NSAlert()
         if sessions.count == 1 {
@@ -760,6 +760,10 @@ final class SSHTabController: NSViewController {
         }
         return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-")"
     }
+}
+
+extension SSHTabController: RunningSessionTab {
+    var sessionIsRunning: Bool { state.isRunning }
 }
 
 /// What `sftp` shows until the login is accepted, to read the outcome: at

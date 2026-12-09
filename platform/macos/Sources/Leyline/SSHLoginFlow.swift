@@ -62,9 +62,10 @@ enum SSHLoginFlow {
     /// emergency one (ADR 0004). `web`: a web tab's login, which is filled
     /// into the page, never typed in a terminal. `autoOnly`: a web tab's
     /// auto, when a page with a login form loads, which never opens the
-    /// picker by itself.
+    /// picker by itself. `rdp`: an RDP tab's login, which goes to its
+    /// helper and is never typed in a terminal.
     static func run(_ request: LoginRequest, resourceName: String, accessName: String, agentKeys: [SSHPublicKey],
-                    logInAs: Bool = false, web: Bool = false, autoOnly: Bool = false,
+                    logInAs: Bool = false, web: Bool = false, rdp: Bool = false, autoOnly: Bool = false,
                     window: NSWindow?) async -> LoginFlowResult {
         let logins = request.logins
         let r = request
@@ -135,7 +136,7 @@ enum SSHLoginFlow {
                 if autoOnly { return .pickerNeeded(pickerText(reason)) }
                 switch await picker(reason: reason, prefill: prefill, slot: slot, logins: logins, agentKeys: agentKeys,
                                     resourceFile: r.resourceFile, resourceName: resourceName, accessName: accessName,
-                                    web: web, window: window) {
+                                    web: web, rdp: rdp, window: window) {
                 case .cancel: return .cancelled
                 case let .setUpSlot(slot):
                     // Nothing was sent. The person connects again after
@@ -561,7 +562,7 @@ enum SSHLoginFlow {
     /// vaults are offered for unlocking.
     static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
                        resourceFile: String, resourceName: String, accessName: String, web: Bool = false,
-                       window: NSWindow?) async -> PickerChoice {
+                       rdp: Bool = false, window: NSWindow?) async -> PickerChoice {
         let statuses = await offMain { logins.vaultStatuses() }
         let results = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: "", limit: 50) }
         let alert = NSAlert()
@@ -587,7 +588,7 @@ enum SSHLoginFlow {
             view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
         }
 
-        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, terminal: !web)
+        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, terminal: !web && !rdp)
         model.fill(results: results, keys: agentKeys,
                    locked: statuses.filter { !$0.unlocked }.map(\.vault))
         search.target = model
@@ -617,9 +618,15 @@ enum SSHLoginFlow {
 
         // A web page takes any user name without control characters; OpenSSH
         // has its own rules.
-        let valid: (String) -> Bool = web
-            ? { !$0.isEmpty && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
-            : { sshUserIsValid(user: $0) }
+        // An RDP user name goes to the helper as one argument, also as
+        // DOMAIN\user or user@domain.
+        let valid: (String) -> Bool = if rdp {
+            { RDPAddressRule.userIsValid($0) }
+        } else if web {
+            { !$0.isEmpty && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
+        } else {
+            { sshUserIsValid(user: $0) }
+        }
         while true {
             let index = Alerts.index(await Alerts.run(alert, in: window))
             if index == 2 {
@@ -647,7 +654,8 @@ enum SSHLoginFlow {
             default:
                 let problem = NSAlert()
                 problem.messageText = LS("This user name cannot be used")
-                problem.informativeText = web ? LL("Type a user name without control characters.") : LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
+                problem.informativeText = rdp ? LR("Type a user name without control characters, not starting with a hyphen.")
+                    : web ? LL("Type a user name without control characters.") : LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
                 problem.addButton(withTitle: LS("OK"))
                 _ = await Alerts.run(problem, in: window)
             }

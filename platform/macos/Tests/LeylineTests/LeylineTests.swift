@@ -835,8 +835,8 @@ extension NoteEditingTests {
 /// of its own for every connect, so two tabs of one entry never share one.
 @MainActor @Suite struct SecondTabTests {
     @Test func everyEntryThatOpensInATabCanHaveAnother() {
-        for p in [AccessProtocol.ssh, .sftp, .telnet, .web] { #expect(SessionOpening.opensInTab(p)) }
-        for p in [AccessProtocol.vnc, .rdp, .winbox, .mcp] { #expect(!SessionOpening.opensInTab(p)) }
+        for p in [AccessProtocol.ssh, .sftp, .telnet, .web, .rdp] { #expect(SessionOpening.opensInTab(p)) }
+        for p in [AccessProtocol.vnc, .winbox, .mcp] { #expect(!SessionOpening.opensInTab(p)) }
     }
 
     @Test func eachConnectDrawsItsOwnConnection() {

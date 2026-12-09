@@ -98,6 +98,20 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func fire() { run() }
 }
 
+/// The host and port of an `rdp` entry, or why it cannot be opened.
+enum RDPAddressOutcome: Equatable {
+    case ready(host: String, port: UInt16)
+    case refused(SshRefusal)
+}
+
+/// A tab whose session may run: closing it, its workspace or the app asks
+/// first.
+@MainActor
+protocol RunningSessionTab: AnyObject {
+    var resourceName: String { get }
+    var sessionIsRunning: Bool { get }
+}
+
 @MainActor
 enum SessionOpening {
     /// The access entries of the resource in `file`, in file order, or `nil`
@@ -123,11 +137,11 @@ enum SessionOpening {
         return item
     }
 
-    /// Log In As… for each SSH and SFTP entry, after the entries: the
+    /// Log In As… for each SSH, SFTP and RDP entry, after the entries: the
     /// picker on request, the way to choose an emergency login (ADR 0004).
     /// One entry gives one item; more give one item each, named.
     static func addLogInAs(to menu: NSMenu, entries: [AccessDetails], run: @escaping (AccessDetails) -> Void) {
-        let usable = entries.filter { $0.protocol == .ssh || $0.protocol == .sftp }
+        let usable = entries.filter { $0.protocol == .ssh || $0.protocol == .sftp || $0.protocol == .rdp }
         guard !usable.isEmpty else { return }
         menu.addItem(.separator())
         for entry in usable {
@@ -143,16 +157,39 @@ enum SessionOpening {
     /// Sharing.
     nonisolated static func opensInTab(_ p: AccessProtocol) -> Bool {
         switch p {
-        case .ssh, .sftp, .telnet, .web: true
-        case .vnc, .rdp, .winbox, .mcp: false
+        case .ssh, .sftp, .telnet, .web, .rdp: true
+        case .vnc, .winbox, .mcp: false
         }
     }
 
     /// Whether entries of this protocol open in this version.
     nonisolated static func opens(_ p: AccessProtocol) -> Bool {
         switch p {
-        case .ssh, .sftp, .telnet, .vnc, .web: true
-        case .rdp, .winbox, .mcp: false
+        case .ssh, .sftp, .telnet, .vnc, .web, .rdp: true
+        case .winbox, .mcp: false
+        }
+    }
+
+    /// The host and port of an `rdp` entry, or why it cannot be opened, as
+    /// the core says it for SSH entries.
+    nonisolated static func rdpAddress(_ entry: AccessDetails) -> RDPAddressOutcome {
+        switch entry.route {
+        case let .set(value, _): return .refused(.routeNeeded(route: value))
+        case let .unknown(level): return .refused(.routeUnknown(level: level))
+        case .notSet: break
+        }
+        let host: String
+        switch entry.host {
+        case let .set(value, _): host = value
+        case .notSet: return .refused(.hostNotSet)
+        case let .unknown(level): return .refused(.hostUnknown(level: level))
+        }
+        guard RDPAddressRule.hostIsValid(host) else { return .refused(.hostInvalid) }
+        switch entry.port {
+        case .set(0, _): return .refused(.portInvalid)
+        case let .set(value, _): return .ready(host: host, port: value)
+        case .notSet: return .ready(host: host, port: RDPAddressRule.defaultPort)
+        case let .unknown(level): return .refused(.portUnknown(level: level))
         }
     }
 
@@ -244,6 +281,9 @@ extension MainWindowController {
     /// The web session of the selected tab, if it is one.
     var selectedWeb: WebTabController? { selected?.controller as? WebTabController }
 
+    /// The RDP session of the selected tab, if it is one.
+    var selectedRDP: RDPTabController? { selected?.controller as? RDPTabController }
+
     /// Opens a resource: the entry named, the only one, or a menu.
     func openResource(_ workspace: LoadedWorkspace, _ node: ResourceNode, access: String?, newTab: Bool = false) {
         guard let entries = SessionOpening.entries(workspace, node.file) else {
@@ -312,6 +352,13 @@ extension MainWindowController {
                 session.connect(logInAs: logInAs && session.canLogInAs)
             }
             if let web = existing.controller as? WebTabController, web.state.isStopped { web.open() }
+            if let rdp = existing.controller as? RDPTabController, rdp.canConnect, !rdp.state.isRunning {
+                rdp.connect(logInAs: logInAs)
+            }
+            return
+        }
+        if entryProtocol == .rdp {
+            openRDP(workspace, file: file, accessID: accessID, details: details, logInAs: logInAs)
             return
         }
         if isWeb {
@@ -370,6 +417,55 @@ extension MainWindowController {
             DebugBridge.log("web tab opened access=\(accessID)")
             controller.open()
         }
+    }
+
+    /// Opens an RDP entry in a tab. The core has no RDP target call yet, so
+    /// the resolved entry is checked here with the SSH tab's rules: no route,
+    /// a plain host, a port that is not 0 (3389 when none is set).
+    private func openRDP(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails,
+                         logInAs: Bool) {
+        let resourceName = D(details.name)
+        guard let entry = SessionOpening.entries(workspace, file)?.first(where: { $0.id == accessID }) else {
+            refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.noAccess), debug: "no-access")
+            return
+        }
+        let host: String, port: UInt16
+        switch SessionOpening.rdpAddress(entry) {
+        case let .refused(reason):
+            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+            return
+        case let .ready(h, p):
+            (host, port) = (h, p)
+        }
+        guard let resourceID = details.fields?.id else {
+            refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.noResource), debug: "no-resource")
+            return
+        }
+        SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: resourceID)
+        let accessName = SessionOpening.name(entry)
+        let target = RDPConnection.Target(workspaceDataID: workspace.dataID, resourceID: resourceID, accessID: accessID,
+                                          host: host, port: port, expected: entry.identity?.tlsSpki ?? [],
+                                          emergency: entry.emergency)
+        let logins = RDPVaultLogins(workspace: workspace, file: file, accessID: accessID, host: host, port: port,
+                                    resourceName: resourceName, accessName: accessName)
+        let connection = RDPConnection(target: target, helperPath: RDPLocal.helperPath, store: RDPLocal.identities,
+                                       logins: logins, prompts: nil)
+        let controller = RDPTabController(connection: connection, resourceName: resourceName, accessName: accessName)
+        logins.window = { [weak controller] in controller?.view.window }
+        let space = workspace.spaceName(details.spaceFolder)
+        let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
+        let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
+                      symbol: controller.symbol, controller: controller)
+        controller.onStateChange = { [weak self, weak tab, weak controller] in
+            guard let self, let tab, let controller else { return }
+            if tab.symbol != controller.symbol {
+                tab.symbol = controller.symbol
+                self.tabChanged()
+            }
+        }
+        addTab(tab)
+        DebugBridge.log("rdp tab opened access=\(accessID)")
+        controller.connect(logInAs: logInAs)
     }
 
     /// Opens a VNC entry in macOS Screen Sharing, for a person only, after
@@ -439,7 +535,7 @@ extension MainWindowController {
     /// entry (SSH, SFTP, Telnet or web), or the selected resource's entry in
     /// a new tab.
     @objc func openAccessInNewTab(_ sender: Any?) {
-        if selectedWeb != nil || selectedSession != nil, case let .session(id, file, access)? = selected?.content,
+        if selectedWeb != nil || selectedSession != nil || selectedRDP != nil, case let .session(id, file, access)? = selected?.content,
            let workspace = WorkspaceStore.shared.workspace(id) {
             openAccess(workspace, file: file, accessID: access, newTab: true)
             return
@@ -450,13 +546,13 @@ extension MainWindowController {
     }
 
     @objc func reconnectSession(_ sender: Any?) {
-        if let web = selectedWeb { web.reloadPage(sender) } else { selectedSession?.connect() }
+        if let web = selectedWeb { web.reloadPage(sender) } else if let rdp = selectedRDP { rdp.connect() } else { selectedSession?.connect() }
     }
 
     /// Session › Log In As…: the selected SSH or SFTP tab connects with the
     /// picker opened on request; a web tab fills the chosen login.
     @objc func logInAsSession(_ sender: Any?) {
-        if let web = selectedWeb { web.logInAs(sender) } else { selectedSession?.logInAs(sender) }
+        if let web = selectedWeb { web.logInAs(sender) } else if let rdp = selectedRDP { rdp.logInAs(sender) } else { selectedSession?.logInAs(sender) }
     }
 
     /// Session › Fill Here: the selected web tab fills the field that the
@@ -466,7 +562,9 @@ extension MainWindowController {
     @objc func webBack(_ sender: Any?) { selectedWeb?.goBack(sender) }
     @objc func webForward(_ sender: Any?) { selectedWeb?.goForward(sender) }
     @objc func webStop(_ sender: Any?) { selectedWeb?.stopLoading(sender) }
-    @objc func disconnectSession(_ sender: Any?) { selectedSession?.disconnect(sender) }
+    @objc func disconnectSession(_ sender: Any?) {
+        if let rdp = selectedRDP { rdp.disconnect(sender) } else { selectedSession?.disconnect(sender) }
+    }
 
     func validateSessionItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
@@ -475,10 +573,11 @@ extension MainWindowController {
             return false
         case #selector(openAccessInNewTab(_:)):
             if case .resource? = selected?.content { return true }
-            return selectedWeb != nil || selectedSession != nil
-        case #selector(disconnectSession(_:)): return selectedSession?.state.isRunning ?? false
+            return selectedWeb != nil || selectedSession != nil || selectedRDP != nil
+        case #selector(disconnectSession(_:)): return selectedRDP?.state.isRunning ?? selectedSession?.state.isRunning ?? false
         case #selector(logInAsSession(_:)):
             if let web = selectedWeb { return web.filler.canLogInAs }
+            if let rdp = selectedRDP { return rdp.canLogInAs }
             return selectedSession?.canLogInAs ?? false
         case #selector(fillHereInSession(_:)): return selectedWeb?.filler.canFillHere ?? false
         case #selector(webBack(_:)): return selectedWeb?.canGoBack ?? false
@@ -491,6 +590,7 @@ extension MainWindowController {
                 return web.canReload
             }
             item.title = LS("Reconnect…")
+            if let rdp = selectedRDP { return rdp.canConnect }
             return selectedSession?.canConnect ?? false
         default: return true
         }

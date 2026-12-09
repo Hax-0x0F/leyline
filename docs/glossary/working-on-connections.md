@@ -44,6 +44,18 @@ Part of [Glossary](../glossary.md).
 - **PL:** Przekierowanie (decided)
 - **Is:** what an RDP session shares between this computer and the remote one: the clipboard, drives, printers, smart cards, audio and other devices. It is off before Claude controls the session.
 - **Is not:** a route, or the server redirecting a connection to another host.
+
+### Shared folder
+
+- **PL:** Udostępniony folder (in use)
+- **Is:** one folder of this Mac that an RDP session lets the server read and change, as a drive. The person turns it on for one connection; it is off by default, and the bar says what is shared.
+- **Is not:** a file sync, a network share, or the clipboard.
+
+### Reconnect prompt
+
+- **PL:** Pytanie o ponowne połączenie (in use)
+- **Is:** the question that an RDP tab asks after a lost link before it connects again. A link lost in the first seconds of a connection that a person just started is tried again without it.
+- **Is not:** a reconnection that Leyline starts by itself later, which it never does.
 - **ADR:** [0012](../adr/0012-shared-views.md#using-a-web-panel-or-console); facts in [RDP clients](../rdp-clients.md#4-claudes-viewing-and-control)
 
 ### RD Gateway

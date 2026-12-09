@@ -1,0 +1,580 @@
+import Foundation
+import IOSurface
+import LeylineFFI
+import LeylineKit
+import LeylineRDP
+
+/// The state of an RDP tab's connection, shown as text in its bar.
+enum RDPState: Equatable {
+    /// Not connected: nothing started yet, or the person cancelled.
+    case idle
+    /// A first connection reads the server's identity, without a login.
+    case checkingIdentity
+    /// The identity is confirmed; the login is being chosen (ADR 0004).
+    case choosingLogin
+    /// The helper runs and the login is not accepted yet.
+    case connecting
+    case connected
+    /// The link was lost: the reconnect prompt asks, or the attempts start.
+    case connectionLost
+    case reconnecting(attempt: Int, of: Int)
+    case ended(RDPTabOutcome)
+    /// Leyline did not connect, and says why. `hard` stops have no way
+    /// around them in this version.
+    case stopped(String, hard: Bool)
+
+    /// A session runs: Disconnect ends it, closing the tab asks first.
+    var isRunning: Bool {
+        switch self {
+        case .connecting, .connected, .connectionLost, .reconnecting: true
+        default: false
+        }
+    }
+}
+
+/// How a session ended, for the bar.
+enum RDPTabOutcome: Equatable {
+    /// The person disconnected.
+    case disconnected
+    /// The server ended the session, such as a logoff.
+    case endedByServer
+    /// The server refused the login or the account.
+    case loginRefused(RDPOutcome)
+    /// The server could not be reached, or the connection failed before the
+    /// login.
+    case unreachable
+    /// The link was lost and no attempt brought it back, or the person did
+    /// not reconnect.
+    case lost
+    /// The helper crashed or was killed.
+    case helperFailed
+    /// The password could not be read from its vault; nothing was sent.
+    case noPassword(String)
+    case other
+}
+
+/// The questions and stops that a person answers, in the native UI.
+@MainActor
+protocol RDPPrompts: AnyObject {
+    /// First use: trust this key? `matchesExpected` is nil when the
+    /// workspace lists no key.
+    func trustFirstUse(_ fingerprints: RDPFingerprints, matchesExpected: Bool?) async -> Bool
+    /// A hard stop: the server presents another key than the confirmed one.
+    func identityChanged(confirmed: String, offered: RDPFingerprints) async
+    /// A hard stop: the key is not one that the workspace expects.
+    func notExpected(key: String, expected: [String], confirmedBefore: Bool) async
+    /// The reconnect prompt after a lost link.
+    func askReconnect() async -> Bool
+}
+
+/// One login for one connection, chosen before the session starts. Its
+/// password source is called by the session only after the server's
+/// certificate matched; until then no vault is read.
+final class RDPPreparedLogin: @unchecked Sendable {
+    let user: String
+    let emergency: Bool
+    let password: RDPPasswordSource
+    private let lock = NSLock()
+    private var taken = false
+    private var failure: RDPPasswordFailure?
+
+    /// `read` gives the password, or a reason in words why it cannot.
+    init(user: String, emergency: Bool, read: @escaping @Sendable () -> Result<[UInt8], RDPPasswordFailure>) {
+        self.user = user
+        self.emergency = emergency
+        let box = Box()
+        password = {
+            let result = read()
+            box.record(result)
+            if case let .success(bytes) = result { return bytes }
+            return nil
+        }
+        box.owner = self
+    }
+
+    /// Whether the session asked for the password (a vault was read).
+    var passwordTaken: Bool { lock.lock(); defer { lock.unlock() }; return taken }
+    /// Why the password could not be given, in words.
+    var passwordFailure: RDPPasswordFailure? { lock.lock(); defer { lock.unlock() }; return failure }
+
+    fileprivate func record(_ result: Result<[UInt8], RDPPasswordFailure>) {
+        lock.lock()
+        taken = true
+        if case let .failure(f) = result { failure = f }
+        lock.unlock()
+    }
+
+    /// Passes a call of the password source to its login, without a cycle.
+    private final class Box: @unchecked Sendable {
+        weak var owner: RDPPreparedLogin?
+        func record(_ result: Result<[UInt8], RDPPasswordFailure>) { owner?.record(result) }
+    }
+
+    // What the core records about the attempt. Set by the login's maker.
+    var onAccepted: @MainActor () async -> Void = {}
+    var onEnded: @MainActor (_ result: LoginResult?) async -> Void = { _ in }
+}
+
+/// Why no password could be given. Nothing was sent.
+struct RDPPasswordFailure: Error, Sendable {
+    /// The core's refusal, or nil when the handed password could not be read.
+    let hand: HandFailure?
+
+    @MainActor var text: String {
+        hand.map(SSHLoginFlow.handText) ?? LR("Leyline could not pass the password to the RDP session. Nothing was sent.")
+    }
+}
+
+/// How the tab chooses a login: the core's steps in the native UI.
+@MainActor
+protocol RDPLoginSource: AnyObject {
+    func prepare(logInAs: Bool) async -> RDPLoginPreparation
+}
+
+enum RDPLoginPreparation {
+    case ready(RDPPreparedLogin)
+    case cancelled
+    case refused(String)
+}
+
+/// What the switches share with the server. Off by default: the person
+/// turns each on for the next connection (glossary: Redirection).
+struct RDPSharing: Equatable {
+    var clipboard = false
+    /// One folder of this Mac, or nil.
+    var folder: String?
+
+    var isOn: Bool { clipboard || folder != nil }
+}
+
+/// The logic of one RDP tab without its view: the server's identity first,
+/// then the login, then the session, its events and its end. Every
+/// connection starts with a person's click (ADR 0004).
+@MainActor
+final class RDPConnection {
+    struct Target {
+        let workspaceDataID: String
+        let resourceID: String
+        let accessID: String
+        let host: String
+        let port: UInt16
+        /// The workspace's expected keys (`tls_spki`), compared on every
+        /// connection, never trusted by themselves.
+        let expected: [String]
+        let emergency: Bool
+    }
+
+    let target: Target
+    let helperPath: String
+    let store: CertificateKeyStore
+    weak var prompts: RDPPrompts?
+    let logins: RDPLoginSource
+
+    private(set) var state: RDPState = .idle { didSet { onStateChange?() } }
+    /// The user of the running or last session, for the bar.
+    private(set) var user: String?
+    /// What the next connection shares, and what the running one shares.
+    var sharing = RDPSharing() { didSet { onStateChange?() } }
+    private(set) var sharedNow = RDPSharing()
+    /// The desktop's size for the next connection, and on resize.
+    var desktop = RDPDesktopSize(width: 1024, height: 768, scale: 100)
+    /// The local clipboard, when the clipboard is shared.
+    var makeClipboard: (String) -> RDPLocalClipboard? = { RDPPasteboard(stagingParent: $0) }
+
+    var onStateChange: (() -> Void)?
+    var onSurfaces: (([IOSurface]) -> Void)?
+    var onFrame: ((Int) -> Void)?
+    var onRemoteClipboard: (([RDPClipboardKind]) -> Void)?
+    var onClipboardData: ((RDPClipboardKind, Data) -> Void)?
+    /// Every event as it arrives, for tests and the Debug bridge's log.
+    var onEvent: ((String) -> Void)?
+    /// The clock, which tests move forward.
+    var now: () -> Date = { Date() }
+
+    private(set) var session: RDPSession?
+    private var login: RDPPreparedLogin?
+    private var connectedAt: Date?
+    private var reconnected = false
+    private var lostByCheck = false
+    /// The first-use session's report.
+    private var firstUse: CheckedContinuation<RDPFirstUseResult, Never>?
+    /// Each connect gets its own number; events of an older one are dropped.
+    private var generation = 0
+
+    init(target: Target, helperPath: String, store: CertificateKeyStore, logins: RDPLoginSource, prompts: RDPPrompts?) {
+        self.target = target
+        self.helperPath = helperPath
+        self.store = store
+        self.logins = logins
+        self.prompts = prompts
+    }
+
+    var alias: String {
+        RDPIdentityAlias.make(workspace: target.workspaceDataID, resource: target.resourceID, access: target.accessID,
+                              host: target.host, port: target.port)
+    }
+
+    /// Whether a person can connect now: not while running or choosing, and
+    /// not after a hard stop.
+    var canConnect: Bool {
+        if case .stopped(_, true) = state { return false }
+        return !state.isRunning && state != .checkingIdentity && state != .choosingLogin
+    }
+
+    // MARK: Connecting
+
+    /// The identity first, then the login, then the session.
+    func connect(logInAs: Bool = false) async {
+        guard canConnect else { return }
+        generation += 1
+        let mine = generation
+        user = nil
+        connectedAt = nil
+        reconnected = false
+        guard let key = await confirmedKey(), mine == generation else { return }
+        state = .choosingLogin
+        let prepared = await logins.prepare(logInAs: logInAs)
+        guard mine == generation else { return }
+        switch prepared {
+        case .cancelled:
+            state = .idle
+        case let .refused(text):
+            state = .stopped(text, hard: false)
+        case let .ready(login):
+            guard RDPAddressRule.userIsValid(login.user) else {
+                await login.onEnded(nil)
+                state = .stopped(LR("Leyline refused this user name: it is empty, has control characters or starts with a hyphen. Nothing was sent."),
+                                 hard: false)
+                return
+            }
+            start(key: key, login: login)
+        }
+    }
+
+    /// The confirmed key, after asking on first use; nil after a stop, a
+    /// cancel or a failure, with the state set.
+    private func confirmedKey() async -> String? {
+        state = .checkingIdentity
+        if let key = store.key(for: alias) {
+            if !target.expected.isEmpty && !target.expected.contains(key) {
+                stop(hard: true, LRf("Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.",
+                                     key, target.expected.map(D).joined(separator: ", ")))
+                await prompts?.notExpected(key: key, expected: target.expected, confirmedBefore: true)
+                return nil
+            }
+            return key
+        }
+        switch await readFirstUse() {
+        case let .fingerprints(fp):
+            guard let key = RDPFingerprintText.spki(hex: fp.publicKeySHA256) else {
+                stop(hard: false, LR("Leyline could not read the server’s certificate, so it did not connect."))
+                return nil
+            }
+            switch CertificateDecision.decide(systemTrusted: false, offered: key, confirmed: nil, expected: target.expected) {
+            case let .notExpected(key, expected, _):
+                stop(hard: true, LRf("Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.",
+                                     key, expected.map(D).joined(separator: ", ")))
+                await prompts?.notExpected(key: key, expected: expected, confirmedBefore: false)
+                return nil
+            case let .firstUse(_, matches):
+                guard await prompts?.trustFirstUse(fp, matchesExpected: matches) == true else {
+                    state = .idle
+                    onEvent?("first-use declined")
+                    return nil
+                }
+                do {
+                    try store.confirm(key, for: alias)
+                } catch {
+                    stop(hard: false, LR("Leyline could not save the confirmed key, so it did not connect."))
+                    return nil
+                }
+                onEvent?("identity confirmed")
+                return key
+            default:
+                stop(hard: false, LR("Leyline could not read the server’s certificate, so it did not connect."))
+                return nil
+            }
+        case .unreachable:
+            stop(hard: false, LRf("%@ cannot be reached: Leyline could not read the server’s certificate, so it did not connect. Check that the computer is on and that the network or VPN to it works, then reconnect.",
+                                  addressText))
+            return nil
+        case let .failed(text):
+            stop(hard: false, text)
+            return nil
+        }
+    }
+
+    enum RDPFirstUseResult {
+        case fingerprints(RDPFingerprints)
+        case unreachable
+        case failed(String)
+    }
+
+    /// A session with no identity: the helper reports the certificate's
+    /// fingerprints and ends. No login, no password.
+    private func readFirstUse() async -> RDPFirstUseResult {
+        var options = RDPOptions()
+        options.clipboard = false
+        options.reconnect = false
+        options.displayControl = false
+        var seen: RDPFingerprints?
+        return await withCheckedContinuation { continuation in
+            firstUse = continuation
+            let s = RDPSession(helper: helperPath, target: RDPTarget(host: target.host, port: target.port, user: "leyline"),
+                               identity: .firstUse, password: nil, options: options) { [weak self] event in
+                guard let self else { return }
+                switch event {
+                case let .firstUse(fp): seen = fp
+                case let .ended(end):
+                    let result: RDPFirstUseResult = if let seen {
+                        .fingerprints(seen)
+                    } else if end.outcome == .network {
+                        .unreachable
+                    } else {
+                        .failed(LR("Leyline could not read the server’s certificate, so it did not connect."))
+                    }
+                    self.firstUse?.resume(returning: result)
+                    self.firstUse = nil
+                default: break
+                }
+            }
+            do {
+                try s.start()
+            } catch {
+                firstUse = nil
+                continuation.resume(returning: .failed(Self.startFailure(error)))
+            }
+        }
+    }
+
+    static func startFailure(_ error: Error) -> String {
+        if case RDPSessionError.noHelper = error {
+            return LR("Leyline’s RDP helper is missing from the app, so it cannot connect.")
+        }
+        return LR("Leyline could not start the RDP session.")
+    }
+
+    var addressText: String {
+        let host = target.host.contains(":") ? "[\(D(target.host))]" : D(target.host)
+        return target.port == RDPAddressRule.defaultPort ? host : "\(host):\(target.port)"
+    }
+
+    private func stop(hard: Bool, _ text: String) {
+        state = .stopped(text, hard: hard)
+    }
+
+    /// Starts the session with the confirmed key and the chosen login.
+    private func start(key: String, login: RDPPreparedLogin) {
+        guard let hex = RDPFingerprintText.hex(spki: key) else {
+            stop(hard: false, LR("Leyline could not read the confirmed key, so it did not connect."))
+            return
+        }
+        var options = RDPOptions()
+        options.width = desktop.width
+        options.height = desktop.height
+        options.scale = desktop.scale
+        options.clipboard = sharing.clipboard
+        options.sharedFolder = sharing.folder
+        options.askBeforeReconnecting = true
+        let (domain, name) = Self.split(user: login.user)
+        let downloads = NSTemporaryDirectory()
+        let clipboard = sharing.clipboard ? makeClipboard(downloads) : nil
+        let mine = generation
+        let s = RDPSession(helper: helperPath, target: RDPTarget(host: target.host, port: target.port, user: name, domain: domain),
+                           identity: .confirmed(hex), password: login.password, options: options,
+                           clipboard: clipboard, downloads: nil) { [weak self] event in
+            guard let self, mine == self.generation else { return }
+            self.handle(event)
+        }
+        do {
+            try s.start()
+        } catch {
+            Task { await login.onEnded(nil) }
+            stop(hard: false, Self.startFailure(error))
+            return
+        }
+        session = s
+        self.login = login
+        user = login.user
+        sharedNow = sharing
+        state = .connecting
+        onEvent?("started user=\(login.user)")
+    }
+
+    /// `DOMAIN\user` to the domain and the user; any other form as it is.
+    nonisolated static func split(user: String) -> (domain: String?, user: String) {
+        if let slash = user.firstIndex(of: "\\") {
+            let domain = String(user[..<slash])
+            let name = String(user[user.index(after: slash)...])
+            if !domain.isEmpty && !name.isEmpty { return (domain, name) }
+        }
+        return (nil, user)
+    }
+
+    // MARK: Events
+
+    private func handle(_ event: RDPSessionEvent) {
+        switch event {
+        case .firstUse:
+            // A confirmed session never reports first use.
+            break
+        case let .identityMismatch(fp):
+            onEvent?("identity mismatch")
+            let confirmed = store.key(for: alias) ?? ""
+            stop(hard: true, LRf("Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
+                                 confirmed, RDPFingerprintText.spki(hex: fp.publicKeySHA256) ?? fp.publicKeySHA256))
+            Task { await prompts?.identityChanged(confirmed: confirmed, offered: fp) }
+        case .connected:
+            connectedAt = now()
+            state = .connected
+            onEvent?("connected")
+            if let login { Task { await login.onAccepted() } }
+        case let .surfaces(list):
+            onSurfaces?(list)
+        case let .frame(index):
+            onFrame?(index)
+        case let .loginRefused(outcome):
+            onEvent?("login refused \(outcome.rawValue)")
+        case .connectionLost:
+            state = .connectionLost
+            onEvent?("connection lost")
+        case .reconnectQuestion:
+            let since = connectedAt.map { now().timeIntervalSince($0) }
+            if RDPReconnectRule.asks(connectedFor: since, reconnectedBefore: reconnected) {
+                onEvent?("reconnect asked")
+                let mine = generation
+                Task {
+                    let yes = await prompts?.askReconnect() ?? false
+                    guard mine == generation, state.isRunning else { return }
+                    onEvent?("reconnect answered \(yes)")
+                    if !yes { lostByCheck = true }
+                    session?.answerReconnect(yes)
+                }
+            } else {
+                onEvent?("reconnect without asking")
+                session?.answerReconnect(true)
+            }
+        case let .reconnecting(attempt, of):
+            state = .reconnecting(attempt: attempt, of: of)
+        case .reconnected:
+            reconnected = true
+            state = .connected
+            onEvent?("reconnected")
+        case let .remoteClipboard(kinds):
+            onRemoteClipboard?(kinds)
+        case let .clipboardData(kind, data):
+            onClipboardData?(kind, data)
+        case .filesReceived:
+            break
+        case .redirectionOff:
+            sharedNow = RDPSharing()
+            onEvent?("redirection off")
+            onStateChange?()
+        case let .ended(end):
+            ended(end)
+        }
+    }
+
+    private func ended(_ end: RDPEnd) {
+        let wasConnected = connectedAt != nil
+        let login = self.login
+        session = nil
+        self.login = nil
+        sharedNow = RDPSharing()
+        lostByCheck = false
+        onEvent?("ended outcome=\(end.outcome.rawValue) by-app=\(end.byApp) needs-person=\(end.needsPerson)")
+        // What the core records: nothing when no password was read.
+        let result: LoginResult? = if login?.passwordTaken != true {
+            nil
+        } else if wasConnected {
+            .accepted
+        } else if end.outcome.isLoginRefused {
+            .rejected
+        } else {
+            .unknown
+        }
+        if let login { Task { await login.onEnded(result) } }
+        if case .stopped(_, true) = state { return }
+        if let failure = login?.passwordFailure {
+            state = .ended(.noPassword(failure.text))
+            return
+        }
+        state = .ended(Self.outcome(end, wasConnected: wasConnected))
+    }
+
+    nonisolated static func outcome(_ end: RDPEnd, wasConnected: Bool) -> RDPTabOutcome {
+        if end.helperExit.signal != nil && !end.byApp { return .helperFailed }
+        if end.byApp { return .disconnected }
+        if end.outcome.isLoginRefused { return .loginRefused(end.outcome) }
+        switch end.outcome {
+        case .reconnectFailed: return .lost
+        case .network: return wasConnected ? .lost : .unreachable
+        case .disconnected: return wasConnected ? .endedByServer : .unreachable
+        default: return .other
+        }
+    }
+
+    // MARK: Commands
+
+    /// The person's Disconnect, or closing the tab.
+    func disconnect() {
+        session?.end()
+    }
+
+    /// The window's new size.
+    func resize(_ size: RDPDesktopSize) {
+        guard size != desktop else { return }
+        desktop = size
+        session?.resize(width: size.width, height: size.height, scale: size.scale)
+    }
+
+    func send(_ input: RDPInput) {
+        guard state == .connected else { return }
+        session?.send(input)
+    }
+
+    /// Stops sharing the clipboard and the folder for the rest of the
+    /// session (the helper's one-way switch).
+    func stopSharing() {
+        guard state.isRunning, sharedNow.isOn else { return }
+        session?.turnRedirectionOff()
+    }
+
+    func clipboardChanged() {
+        guard state == .connected, sharedNow.clipboard else { return }
+        session?.clipboardChanged()
+    }
+
+    func paste(_ kind: RDPClipboardKind) {
+        guard sharedNow.clipboard else { return }
+        session?.paste(kind)
+    }
+
+    var debugState: String {
+        let name: String = switch state {
+        case .idle: "idle"
+        case .checkingIdentity: "checking-identity"
+        case .choosingLogin: "choosing-login"
+        case .connecting: "connecting"
+        case .connected: "connected"
+        case .connectionLost: "connection-lost"
+        case let .reconnecting(a, of): "reconnecting:\(a)/\(of)"
+        case let .ended(o): "ended:\(Self.outcomeName(o))"
+        case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
+        }
+        return "state=\(name) user=\(user ?? "-") share-clipboard=\(sharing.clipboard) share-folder=\(sharing.folder != nil) shared-now=\(sharedNow.isOn)"
+    }
+
+    nonisolated static func outcomeName(_ o: RDPTabOutcome) -> String {
+        switch o {
+        case .disconnected: "disconnected"
+        case .endedByServer: "ended-by-server"
+        case let .loginRefused(r): "login-refused-\(r.rawValue)"
+        case .unreachable: "unreachable"
+        case .lost: "lost"
+        case .helperFailed: "helper-failed"
+        case .noPassword: "no-password"
+        case .other: "other"
+        }
+    }
+}

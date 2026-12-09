@@ -1,0 +1,1110 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ cannot be reached: Leyline could not read the server’s certificate, so it did not connect. Check that the computer is on and that the network or VPN to it works, then reconnect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cannot be reached: Leyline could not read the server’s certificate, so it did not connect. Check that the computer is on and that the network or VPN to it works, then reconnect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można połączyć się z %@: Leyline nie odczytał certyfikatu serwera, więc się nie połączył. Sprawdź, czy komputer jest włączony i czy sieć lub VPN do niego działa, a potem połącz ponownie."
+          }
+        }
+      }
+    },
+    "An RDP session takes its password from Leyline: choose a vault entry, or type the password in Leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An RDP session takes its password from Leyline: choose a vault entry, or type the password in Leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja RDP dostaje hasło od Leyline: wybierz wpis z sejfu albo wpisz hasło w Leyline."
+          }
+        }
+      }
+    },
+    "Certificate (SHA-256):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate (SHA-256):"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat (SHA-256):"
+          }
+        }
+      }
+    },
+    "Certificate that the server presents (SHA-256):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate that the server presents (SHA-256):"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat przedstawiony przez serwer (SHA-256):"
+          }
+        }
+      }
+    },
+    "Checking the server’s identity…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the server’s identity…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie tożsamości serwera…"
+          }
+        }
+      }
+    },
+    "Choose the folder that the server may read and change for the next connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder that the server may read and change for the next connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz folder, który serwer może czytać i zmieniać podczas następnego połączenia."
+          }
+        }
+      }
+    },
+    "Connecting… Leyline tries this one login once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting… Leyline tries this one login once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Łączenie… Leyline próbuje tego jednego logowania jeden raz."
+          }
+        }
+      }
+    },
+    "Expected key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oczekiwany klucz"
+          }
+        }
+      }
+    },
+    "Fingerprint of the certificate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the certificate"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk certyfikatu"
+          }
+        }
+      }
+    },
+    "Fingerprint of the confirmed key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the confirmed key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk potwierdzonego klucza"
+          }
+        }
+      }
+    },
+    "Fingerprint of the key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk klucza"
+          }
+        }
+      }
+    },
+    "Fingerprint of the presented certificate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the presented certificate"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk przedstawionego certyfikatu"
+          }
+        }
+      }
+    },
+    "Fingerprint of the presented key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint of the presented key"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk przedstawionego klucza"
+          }
+        }
+      }
+    },
+    "Its key is one of the keys that the workspace expects. That alone does not prove which computer answers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its key is one of the keys that the workspace expects. That alone does not prove which computer answers."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego klucz jest jednym z kluczy oczekiwanych przez obszar roboczy. Samo to nie dowodzi, który komputer odpowiada."
+          }
+        }
+      }
+    },
+    "Key (SHA-256):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key (SHA-256):"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz (SHA-256):"
+          }
+        }
+      }
+    },
+    "Key that the server presents (SHA-256):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key that the server presents (SHA-256):"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz przedstawiony przez serwer (SHA-256):"
+          }
+        }
+      }
+    },
+    "Key that you confirmed (SHA-256):": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key that you confirmed (SHA-256):"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz potwierdzony przez Ciebie (SHA-256):"
+          }
+        }
+      }
+    },
+    "Keys that the workspace expects:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys that the workspace expects:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucze oczekiwane przez obszar roboczy:"
+          }
+        }
+      }
+    },
+    "Leyline could not pass the password to the RDP session. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not pass the password to the RDP session. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie przekazał hasła do sesji RDP. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline could not read the confirmed key, so it did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not read the confirmed key, so it did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie odczytał potwierdzonego klucza, więc się nie połączył."
+          }
+        }
+      }
+    },
+    "Leyline could not read the server’s certificate, so it did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not read the server’s certificate, so it did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie odczytał certyfikatu serwera, więc się nie połączył."
+          }
+        }
+      }
+    },
+    "Leyline could not save the confirmed key, so it did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not save the confirmed key, so it did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie zapisał potwierdzonego klucza, więc się nie połączył."
+          }
+        }
+      }
+    },
+    "Leyline could not start the RDP session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not start the RDP session."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie uruchomił sesji RDP."
+          }
+        }
+      }
+    },
+    "Leyline keeps the key on this computer, for this access entry only, and stops if it ever changes. No password is sent before you trust it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps the key on this computer, for this access entry only, and stops if it ever changes. No password is sent before you trust it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje klucz na tym komputerze, tylko dla tego dostępu, i zatrzymuje się, jeśli kiedyś się zmieni. Zanim mu zaufasz, żadne hasło nie zostanie wysłane."
+          }
+        }
+      }
+    },
+    "Leyline refused this user name: it is empty, has control characters or starts with a hyphen. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline refused this user name: it is empty, has control characters or starts with a hyphen. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline odrzucił tę nazwę użytkownika: jest pusta, ma znaki sterujące albo zaczyna się od łącznika. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the key that you confirmed for this server is not one that the workspace expects now. Another device may be answering at this address. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the key that you confirmed for this server is not one that the workspace expects now. Another device may be answering at this address. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz potwierdzony przez Ciebie dla tego serwera nie jest teraz jednym z kluczy oczekiwanych przez obszar roboczy. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz potwierdzony przez Ciebie dla tego serwera, %1$@, nie jest teraz jednym z kluczy oczekiwanych przez obszar roboczy (%2$@). Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the server presents a certificate whose key is not one that the workspace expects. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the server presents a certificate whose key is not one that the workspace expects. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: serwer przedstawia certyfikat, którego klucz nie jest jednym z kluczy oczekiwanych przez obszar roboczy. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the server presents a certificate with another key than the one you confirmed. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the server presents a certificate with another key than the one you confirmed. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: serwer przedstawia certyfikat z innym kluczem niż ten, który potwierdzono. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala zaakceptować nowego klucza."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: serwer przedstawia certyfikat z kluczem %1$@, który nie jest jednym z kluczy oczekiwanych przez obszar roboczy (%2$@). Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: klucz certyfikatu serwera się zmienił. Potwierdzono %1$@; serwer przedstawia teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala zaakceptować nowego klucza."
+          }
+        }
+      }
+    },
+    "Leyline’s RDP helper is missing from the app, so it cannot connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline’s RDP helper is missing from the app, so it cannot connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W aplikacji brakuje pomocnika RDP Leyline, więc nie może się połączyć."
+          }
+        }
+      }
+    },
+    "Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowań z sejfów nie można używać dla tego obszaru roboczego na tym komputerze, więc Leyline nie może przekazać hasła do sesji RDP."
+          }
+        }
+      }
+    },
+    "RDP logs in with a password only. Choose a login with a password. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RDP logs in with a password only. Choose a login with a password. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RDP loguje się tylko hasłem. Wybierz logowanie z hasłem. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz ponownie"
+          }
+        }
+      }
+    },
+    "Reconnect now? Leyline checks the server’s identity again before it sends the password. The server may still keep your session open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect now? Leyline checks the server’s identity again before it sends the password. The server may still keep your session open."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączyć ponownie teraz? Leyline jeszcze raz sprawdzi tożsamość serwera, zanim wyśle hasło. Serwer może wciąż utrzymywać Twoją sesję."
+          }
+        }
+      }
+    },
+    "Reconnecting (attempt %lld of %lld)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting (attempt %lld of %lld)…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponowne łączenie (próba %1$lld z %2$lld)…"
+          }
+        }
+      }
+    },
+    "Remote desktop, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote desktop, %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulpit zdalny, %@"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnij"
+          }
+        }
+      }
+    },
+    "Share a Folder…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share a Folder…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępniaj folder…"
+          }
+        }
+      }
+    },
+    "Share Clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Clipboard"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępniaj schowek"
+          }
+        }
+      }
+    },
+    "Shared with the server: nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared with the server: nothing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnione serwerowi: nic"
+          }
+        }
+      }
+    },
+    "Shared with the server: the clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared with the server: the clipboard"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnione serwerowi: schowek"
+          }
+        }
+      }
+    },
+    "Shared with the server: the clipboard and the folder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared with the server: the clipboard and the folder %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnione serwerowi: schowek i folder %@"
+          }
+        }
+      }
+    },
+    "Shared with the server: the folder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared with the server: the folder %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnione serwerowi: folder %@"
+          }
+        }
+      }
+    },
+    "Shares nothing with the server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shares nothing with the server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nie udostępnia serwerowi"
+          }
+        }
+      }
+    },
+    "Stop Sharing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Sharing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymaj udostępnianie"
+          }
+        }
+      }
+    },
+    "The certificate is not the expected one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The certificate is not the expected one"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat nie jest oczekiwanym certyfikatem"
+          }
+        }
+      }
+    },
+    "The connection could not be made. Check that the computer is on and that the network or VPN to it works, then reconnect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection could not be made. Check that the computer is on and that the network or VPN to it works, then reconnect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się nawiązać połączenia. Sprawdź, czy komputer jest włączony i czy sieć lub VPN do niego działa, a potem połącz ponownie."
+          }
+        }
+      }
+    },
+    "The connection ended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection ended."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie się zakończyło."
+          }
+        }
+      }
+    },
+    "The connection to %@ was lost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to %@ was lost"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie z %@ zostało utracone"
+          }
+        }
+      }
+    },
+    "The connection was lost, and Leyline did not reconnect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost, and Leyline did not reconnect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zostało utracone, a Leyline nie połączył się ponownie."
+          }
+        }
+      }
+    },
+    "The connection was lost.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zostało utracone."
+          }
+        }
+      }
+    },
+    "The RDP session stopped unexpectedly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RDP session stopped unexpectedly."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja RDP nieoczekiwanie się zatrzymała."
+          }
+        }
+      }
+    },
+    "The server ended the session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server ended the session."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer zakończył sesję."
+          }
+        }
+      }
+    },
+    "The server refused the login method: it does not accept NTLM. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login method: it does not accept NTLM. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił metodę logowania: nie przyjmuje NTLM. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server refused the login: the account has expired. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login: the account has expired. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie: konto wygasło. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server refused the login: the account is disabled. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login: the account is disabled. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie: konto jest wyłączone. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server refused the login: the account is locked. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login: the account is locked. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie: konto jest zablokowane. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server refused the login: the account may not log in now or from here. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login: the account may not log in now or from here. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie: konto nie może się teraz zalogować albo nie z tego miejsca. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server refused the login: the password must be changed first. Leyline stopped after one attempt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the login: the password must be changed first. Leyline stopped after one attempt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił logowanie: najpierw trzeba zmienić hasło. Leyline zatrzymał się po jednej próbie."
+          }
+        }
+      }
+    },
+    "The server’s certificate changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server’s certificate changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certyfikat serwera się zmienił"
+          }
+        }
+      }
+    },
+    "The workspace lists no expected key for this access entry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace lists no expected key for this access entry."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy nie podaje oczekiwanego klucza dla tego dostępu."
+          }
+        }
+      }
+    },
+    "This is the first connection to %@ from this computer. Compare the fingerprints with the server itself before you trust it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the first connection to %@ from this computer. Compare the fingerprints with the server itself before you trust it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To pierwsze połączenie z %@ z tego komputera. Zanim zaufasz, porównaj odciski z samym serwerem."
+          }
+        }
+      }
+    },
+    "Trust the certificate of %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust the certificate of %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufać certyfikatowi %@?"
+          }
+        }
+      }
+    },
+    "Type a user name without control characters, not starting with a hyphen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a user name without control characters, not starting with a hyphen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz nazwę użytkownika bez znaków sterujących, niezaczynającą się od łącznika."
+          }
+        }
+      }
+    },
+    "Will share the clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will share the clipboard"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępni schowek"
+          }
+        }
+      }
+    },
+    "Will share the clipboard and the folder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will share the clipboard and the folder %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępni schowek i folder %@"
+          }
+        }
+      }
+    },
+    "Will share the folder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will share the folder %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępni folder %@"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

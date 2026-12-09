@@ -57,7 +57,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Leyline",
-            dependencies: ["LeylineKit", "LeylineFFI", "LeylineTerminal"],
+            dependencies: ["LeylineKit", "LeylineFFI", "LeylineTerminal", "LeylineRDP"],
             resources: [.process("Resources")],
             swiftSettings: vtHeaders
         ),
@@ -79,10 +79,11 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // The app's own logic that is not in LeylineKit: what a resource's
-        // details show, and the Debug bridge's checks.
+        // details show, the Debug bridge's checks, and the RDP tab against
+        // the stand-in helper.
         .testTarget(
             name: "LeylineTests",
-            dependencies: ["Leyline", "LeylineKit", "LeylineFFI"],
+            dependencies: ["Leyline", "LeylineKit", "LeylineFFI", "LeylineRDP", "LeylineRDPTestHelper"],
             swiftSettings: vtHeaders
         ),
     ]

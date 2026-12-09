@@ -613,6 +613,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         tabByID[tab.id] = nil
         (tab.controller as? SSHTabController)?.tabClosed()
         (tab.controller as? WebTabController)?.tabClosed()
+        (tab.controller as? RDPTabController)?.tabClosed()
         tab.controller.view.removeFromSuperview()
         window?.isDocumentEdited = !unsavedTabs().isEmpty
         render(reveal: wasActive)
@@ -862,10 +863,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    /// Session tabs with a running SSH session, of one workspace or of all.
-    func runningSessions(in workspace: UUID? = nil) -> [SSHTabController] {
+    /// Session tabs with a running SSH or RDP session, of one workspace or
+    /// of all.
+    func runningSessions(in workspace: UUID? = nil) -> [any RunningSessionTab] {
         tabs.compactMap { tab in
-            guard let session = tab.controller as? SSHTabController, session.state.isRunning,
+            guard let session = tab.controller as? any RunningSessionTab, session.sessionIsRunning,
                   workspace == nil || tab.content.workspace == workspace else { return nil }
             return session
         }
@@ -878,7 +880,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard await reviewUnsaved(in: workspace) else { return false }
         let sessions = runningSessions(in: workspace)
         guard !sessions.isEmpty else { return true }
-        if sessions.count == 1, let tab = tabs.first(where: { $0.controller === sessions[0] }) { select(tab) }
+        if sessions.count == 1, let tab = tabs.first(where: { $0.controller === sessions[0] as AnyObject }) { select(tab) }
         return await SSHTabController.confirmEnding(sessions, reason: workspace == nil ? .quit : .workspace, window: window)
     }
 
@@ -891,6 +893,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     private func mayClose(_ tab: Tab) async -> Bool {
         if let session = tab.controller as? SSHTabController {
+            select(tab)
+            return await session.mayClose()
+        }
+        if let session = tab.controller as? RDPTabController {
             select(tab)
             return await session.mayClose()
         }

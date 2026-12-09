@@ -24,7 +24,9 @@ Leyline.app (not sandboxed)                leyline-rdp-helper (Seatbelt)
 
 - The helper (`core/crates/leyline-rdp-helper`) runs FreeRDP 3 for one
   session. It has no network: the app opens every socket and passes it in.
-  The app also opens every clipboard file and passes a descriptor.
+  The app also opens every clipboard file and passes a descriptor. Inside
+  a copied folder it follows no link, so the server gets only what the
+  folder holds.
 - The password reaches the helper only through a pipe, never through
   arguments or the environment. The helper reads it only after the server's
   certificate matched the confirmed identity, and zeroes its copies (best

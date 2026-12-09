@@ -107,8 +107,12 @@ struct OfferedFile: Equatable {
 }
 
 /// Lists a folder for a FileGroupDescriptorW, folders before their contents.
-/// Hidden names are left out; symbolic links are followed one level, as the
-/// pasteboard's files are offered from a folder of links.
+/// Hidden names are left out. The pasteboard's files are offered from a
+/// folder of links, one per copied item, so a link directly in `root` is
+/// followed. Below it a link is left out and never followed (lstat): a
+/// copied folder that held a link to the home folder would offer the home
+/// folder, and a link cycle would recurse until the path grew too long.
+/// Only folders and regular files are listed: no FIFOs or devices.
 func listTree(_ root: String) -> [OfferedFile] {
     var out: [OfferedFile] = []
     func walk(_ rel: String) {
@@ -118,14 +122,46 @@ func listTree(_ root: String) -> [OfferedFile] {
         for n in names {
             let r = rel.isEmpty ? n : "\(rel)/\(n)"
             var st = stat()
-            guard stat("\(root)/\(r)", &st) == 0 else { continue }
-            let dir = (st.st_mode & S_IFMT) == S_IFDIR
+            let found = rel.isEmpty ? stat("\(root)/\(r)", &st) : lstat("\(root)/\(r)", &st)
+            guard found == 0 else { continue }
+            let kind = st.st_mode & S_IFMT
+            guard kind == S_IFDIR || kind == S_IFREG else { continue }
+            let dir = kind == S_IFDIR
             out.append(OfferedFile(rel: r, dir: dir, size: dir ? 0 : UInt64(st.st_size)))
             if dir { walk(r) }
         }
     }
     walk("")
     return out
+}
+
+/// Opens a file that `listTree` listed, for reading, or returns -1. As in
+/// the listing, only the first name may be a link (the pasteboard's); each
+/// later one is opened in its folder with O_NOFOLLOW, so a folder swapped
+/// for a link after the listing is not followed either, and the path
+/// cannot leave `root` with "..". Only a regular file opens; O_NONBLOCK
+/// keeps a FIFO put in its place from blocking the open.
+func openOffered(root: String, rel: String) -> Int32 {
+    let parts = rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return -1 }
+    var fd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+    for (i, name) in parts.enumerated() {
+        guard fd >= 0 else { return -1 }
+        var flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK
+        if i < parts.count - 1 { flags |= O_DIRECTORY }
+        if i > 0 { flags |= O_NOFOLLOW }
+        let next = openat(fd, name, flags)
+        close(fd)
+        fd = next
+    }
+    guard fd >= 0 else { return -1 }
+    var st = stat()
+    guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG else {
+        close(fd)
+        return -1
+    }
+    _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+    return fd
 }
 
 /// FileGroupDescriptorW: a count, then one 592-byte FILEDESCRIPTORW each.
@@ -262,7 +298,7 @@ final class ClipboardBridge: @unchecked Sendable {
             var fd: Int32 = -1
             lock.lock()
             if ev.string("mode") == "read", index >= 0, index < offered.count, !offered[index].dir {
-                fd = open("\(offeredRoot)/\(offered[index].rel)", O_RDONLY | O_CLOEXEC)
+                fd = openOffered(root: offeredRoot, rel: offered[index].rel)
             } else if ev.string("mode") == "write", let f = incoming[index], !f.dir {
                 let part = "\(downloads)/\(f.name).part"
                 let parent = (part as NSString).deletingLastPathComponent

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import LeylineRDP
@@ -42,6 +43,37 @@ import Testing
         #expect(d.withUnsafeBytes { $0.load(fromByteOffset: last + 68, as: UInt32.self) } == 5)
         let name = (0..<12).map { UInt16(d[last + 72 + 2 * $0]) | UInt16(d[last + 73 + 2 * $0]) << 8 }
         #expect(String(decoding: name, as: UTF16.self) == "b\\c\\plik.txt")
+    }
+
+    /// The offered folder is the pasteboard's folder of links, one per
+    /// copied item, so a link there is followed. Below it a link is neither
+    /// listed nor followed, so a copied folder offers only what is in it.
+    @Test func linksBelowTheOfferedFolderAreNeitherListedNorFollowed() throws {
+        let base = tempFolder("links")
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let fm = FileManager.default
+        let root = "\(base)/offer", copied = "\(base)/copied", outside = "\(base)/outside"
+        for d in [root, "\(copied)/sub", outside] { try fm.createDirectory(atPath: d, withIntermediateDirectories: true) }
+        try "ours".write(toFile: "\(copied)/sub/a.txt", atomically: true, encoding: .utf8)
+        try "not offered".write(toFile: "\(outside)/secret.txt", atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(atPath: "\(root)/copied", withDestinationPath: copied)
+        try fm.createSymbolicLink(atPath: "\(copied)/out", withDestinationPath: outside)  // a folder outside
+        try fm.createSymbolicLink(atPath: "\(copied)/sub/up", withDestinationPath: copied)  // a cycle
+        try fm.createSymbolicLink(atPath: "\(copied)/secret.txt", withDestinationPath: "\(outside)/secret.txt")
+        #expect(listTree(root).map(\.rel) == ["copied", "copied/sub", "copied/sub/a.txt"])
+
+        let fd = openOffered(root: root, rel: "copied/sub/a.txt")
+        #expect(fd >= 0)
+        if fd >= 0 { close(fd) }
+        // A name that the listing left out, or a folder swapped for a link
+        // after it, opens nothing.
+        try fm.removeItem(atPath: "\(copied)/sub")
+        try fm.createSymbolicLink(atPath: "\(copied)/sub", withDestinationPath: outside)
+        try "not offered".write(toFile: "\(outside)/a.txt", atomically: true, encoding: .utf8)
+        for rel in ["copied/sub/a.txt", "copied/out/secret.txt", "copied/secret.txt", "copied/../outside/secret.txt",
+                    "copied/sub/up/sub/a.txt", "copied"] {
+            #expect(openOffered(root: root, rel: rel) == -1, "\(rel)")
+        }
     }
 
     @Test func namesFromTheServerStayInsideTheDownloadFolder() {

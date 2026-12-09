@@ -133,7 +133,8 @@ creates an `RDPSession` with:
 come on the queue the tab gives, in order: `firstUse` and
 `identityMismatch` with both fingerprints, `connected`, `surfaces` and
 `frame`, `loginRefused`, `connectionLost`, `reconnecting`,
-`reconnectQuestion` and `reconnected`, the clipboard's events, `redirectionOff`, and always
+`reconnectQuestion` and `reconnected`, the clipboard's events, `redirectionOff`,
+`elsewhereRefused` (below), and always
 `ended` last, with the outcome, whether the person must decide, whether the
 app ended it and how the process ended. A frame can name a surface just
 before the surfaces arrive; the tab shows it with the next frame.
@@ -146,6 +147,18 @@ asked for while a person decides. The session reports `reconnectQuestion`;
 ends the session as `end` does. Only the first answer to an open question
 counts. A refused socket during the attempts is one failed attempt, as
 FreeRDP counts it; no attempt asks again.
+
+The app gives a new socket only for the session's own host and port
+(`Reconnection`). A request for another one, such as a server that sends
+the session on to another server, gets no socket and no password; the
+session reports `elsewhereRefused` with that host and port and ends. The
+real helper already refuses a second socket within one attempt when there
+is no RD Gateway, so this is the second check (`Reconnection.swift`).
+The app numbers the session attempts that the writer gets: 0 for the
+first connection, then one more for each socket given, so a redirection
+to the same server, or a second lost link, is a new attempt. The helper's
+own count starts at 1 again after each lost link, and the core gives the
+password only to a higher attempt than the last.
 
 The tab calls `resize`, `send` for input, `clipboardChanged`, `paste`,
 `cancelFileCopy`, `turnRedirectionOff`, `answerReconnect` and `end`. `end` asks the helper to
@@ -223,7 +236,7 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   rule for RDP passwords allows one and the binding names the key. The
   session's `RDPPasswordWriter` calls the core's `handRdpPassword` with the
   write end of the helper's pipe, the confirmed key and the session attempt
-  (0, then each reconnection), only after the helper reported that the
+  (0, then one more for each new socket), only after the helper reported that the
   certificate matched. The core reads the vault (or takes the typed
   password), checks that the key is the one the attempt was chosen for and
   that this attempt had no password yet, and writes it into the pipe. The
@@ -232,9 +245,12 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   under a new permit. A password typed in Leyline is kept, sealed in the
   core, for the session's reconnections, as the Windows client does: the
   person types it once (decided on 2026-12-09). Disconnect, locking, the
-  idle time, another key and the end of the session clear it. The core records the
-  result: accepted once connected, rejected for a refused login, unknown
-  for another end after the password went, and nothing when it never went.
+  idle time, another key and the end of the session clear it. The core
+  records the result when the session ends, because each reconnection
+  needs the attempt until then: accepted if it connected, rejected for a
+  refused login, unknown for another end after the password went, and
+  nothing when it never went. The reminder after emergency access comes
+  then too.
 - **The view** shows the helper's surfaces as a layer's contents, sends
   mouse moves and left clicks, typed characters as Unicode text, and keys
   that type none (and Control combinations) as scan codes. Command stays
@@ -244,7 +260,8 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   server's identity, choosing the login, connecting, connected, the
   connection was lost, reconnecting (attempt n of m), and how it ended
   (disconnected, the server ended it, the login or the account refused,
-  not reachable, lost, the helper stopped). A stop for the server's
+  not reachable, lost, the helper stopped, the server tried to move the
+  session to another server). A stop for the server's
   identity says it in one short line ("Stopped: the server's identity
   changed"); the fingerprints are only in the sheet. Its second line is
   the target (`user@host:port` in monospace, never broken) and the access
@@ -283,7 +300,8 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
 (`RDPTabTests`): first use before any login, the password read once and
 only after the identity matched, none for a mismatch, the reconnect prompt
 and the grace, no prompt for a server redirection before the first
-`connected`, the switches off by default and again after each session, a
+`connected`, a redirection to another server that ends with its reason
+and no password, one to the same server that gets the password once, the switches off by default and again after each session, a
 tab closed at each step connecting nothing, quitting that leaves no helper
 or folder behind, and `ended` always last.
 `scripts/ui-rdp.sh` drives the app with the stand-in helper

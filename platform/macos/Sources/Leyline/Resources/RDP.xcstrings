@@ -449,6 +449,22 @@
         }
       }
     },
+    "Leyline stopped: the server tried to move the session to another server, %@. Leyline connects only to this entry’s address, so it did not connect there and sent nothing to it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped: the server tried to move the session to another server, %@. Leyline connects only to this entry’s address, so it did not connect there and sent nothing to it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się: serwer próbował przenieść sesję na inny serwer, %@. Leyline łączy się tylko z adresem tego wpisu, więc nie połączył się z nim i nic mu nie wysłał."
+          }
+        }
+      }
+    },
     "Leyline’s RDP helper is missing from the app, so it cannot connect.": {
       "localizations": {
         "en": {

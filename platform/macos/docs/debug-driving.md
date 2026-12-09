@@ -317,13 +317,16 @@ $S quit
   stand-in helper (`Tests/LeylineRDPTestHelper`, copied to
   `.build/ui/rdp-test`), so it needs no RDP server: a listener on 127.0.0.1
   takes the app's TCP connections and sends nothing. The stand-in reads the
-  typed text `lose-link` as a lost link and the user `mismatch` as another
-  certificate. In light and dark, English and Polish, it checks the
-  first-use question before any login step, the picker with a password
-  typed in Leyline, the connected desktop at the tab's size, a link lost in
-  the first seconds coming back without a question, the reconnect prompt
-  later, the switches off by default and Stop Sharing, the hard stop for a
-  changed key, and no password in the bridge's log. It saves screenshots
+  typed text `lose-link` as a lost link, the user `mismatch` as another
+  certificate and the user `redirect-away` as a server that sends the
+  session to another server. In light and dark, English and Polish, it
+  checks the first-use question before any login step, the picker with a
+  password typed in Leyline, the connected desktop at the tab's size, a
+  link lost in the first seconds coming back without a question, the
+  reconnect prompt later, both reconnections without a new password
+  prompt, the switches off by default and Stop Sharing, the hard stop for a
+  changed key, no password in the bridge's log, and the stop for a
+  redirection to another server. It saves screenshots
   with `snapshot --window` and lists them in `.build/ui/rdp-shots.txt`.
 - **The web loop test,** `scripts/ui-web.sh`, needs panels that are not on
   loopback, because web tabs block loopback by design. It starts a

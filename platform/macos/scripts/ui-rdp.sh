@@ -10,15 +10,18 @@
 #      no login before Trust and Connect, then the core's picker, a password
 #      typed in Leyline for this connection only, and the session connected,
 #      with the desktop at the tab's size;
-#   2. a link lost in the first seconds comes back without a question;
+#   2. a link lost in the first seconds comes back without a question, with
+#      the password typed in step 1 and no new prompt for it;
 #   3. a link lost later asks first (the reconnect prompt), and Reconnect
-#      brings it back;
+#      brings it back, again without a password prompt;
 #   4. the switches are off by default; the clipboard and a folder turned on
 #      for the next connection are shown in the bar, and Stop Sharing turns
 #      both off for the rest of the session;
 #   5. a changed server identity: a hard stop that shows both keys, with
 #      no password asked for;
-#   6. the typed password is never in the bridge's log.
+#   6. the typed password is never in the bridge's log;
+#   7. a server that sends the session to another server: no socket and
+#      no password go there, and the bar says why.
 # The first run also checks that the desktop follows the window's size.
 #
 # Screenshots for a design review go to .build/ui/snapshots, named
@@ -140,6 +143,18 @@ access:
     protocol: rdp
     port: $port
 EOF
+cat >"$ws/spaces/bench/resources/moved.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000e4
+name: moved
+type: device
+address: 127.0.0.1
+access:
+  - id: rdp
+    protocol: rdp
+    port: $port
+EOF
 cat >"$ws/spaces/bench/resources/changed.yml" <<EOF
 schema: leyline/v0
 kind: resource
@@ -201,6 +216,7 @@ for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
   wait_log "$n" "rdp event reconnect without asking"
   wait_log "$n" "rdp event reconnected"
   if tail -n +"$((n + 1))" "$log" | grep -q "alert shown"; then fail "a question came for a link lost in the first seconds"; fi
+  if tail -n +"$((n + 1))" "$log" | grep -q "logins step"; then fail "the reconnection asked for the password again"; fi
   # After the first seconds, whose window the screenshot would eat.
   shot connected
 
@@ -215,6 +231,7 @@ for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
   "$ui" alert-press 0 >/dev/null
   wait_log "$n" "rdp event reconnected"
   wait_state connected
+  if tail -n +"$((n + 1))" "$log" | grep -q "logins step"; then fail "the reconnection asked for the password again"; fi
 
   echo "-- 4. the switches"
   "$ui" rdp-state | grep -q "share-clipboard=false share-folder=false shared-now=false" ||
@@ -262,6 +279,19 @@ for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
 
   echo "-- 6. no password in the log"
   if grep -qF "$pw" "$log"; then fail "the typed password is in the bridge's log"; fi
+
+  echo "-- 7. a redirection to another server"
+  n=$(lines)
+  "$ui" ssh-open spaces/bench/resources/moved.yml rdp >/dev/null
+  wait_log "$n" "alert shown title="
+  "$ui" alert-press 1 >/dev/null
+  wait_log "$n" "logins step picker"
+  # The stand-in asks for a socket at rdp2.example.com for this user.
+  "$ui" logins-picker typed-here redirect-away "$pw" >/dev/null
+  "$ui" alert-press 0 >/dev/null
+  wait_log "$n" "rdp event elsewhere refused rdp2.example.com"
+  wait_state "ended:elsewhere"
+  shot elsewhere
   first=false
 done
 

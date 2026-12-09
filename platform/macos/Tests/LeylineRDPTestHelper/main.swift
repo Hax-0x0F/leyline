@@ -192,15 +192,36 @@ if scenario == "refused" { end("logon_failed", 12) }
 // Server redirection: before the first `connected`, FreeRDP opens a new
 // connection to the server that the first one named, and the helper asks
 // the app for its socket, with no lost link (session.rs, `Sock::Ask`).
-if scenario == "redirect" {
-    guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("port", args["--port"] ?? "3389"),
-                                           ("peer", json("server"))]) else {
+// "redirect" names the same host and port, then asks for the password
+// twice in that attempt; "redirect-away" names another host, and asks for
+// the password anyway, as a helper that breaks the rule might.
+if scenario == "redirect" || scenario == "redirect-away" {
+    let away = scenario == "redirect-away"
+    let host = away ? "rdp2.example.com" : args["--host"] ?? ""
+    if let sock = ask("socket_needed", [("host", json(host)), ("port", args["--port"] ?? "3389"),
+                                        ("peer", json("server"))]) {
+        seen("redirect socket \(sock >= 0)")
+        close(sock)
+        emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
+    } else {
         seen("redirect socket refused")
-        end("network", 13)
     }
-    seen("redirect socket \(sock >= 0)")
-    close(sock)
-    emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
+    for label in ["redirect password", "redirect password again"] {
+        if let fd = ask("password_needed", [("peer", json("server"))]) {
+            seen("\(label) \(String(decoding: readAll(fd), as: UTF8.self))")
+        } else {
+            seen("\(label) refused")
+        }
+    }
+    if away {
+        // FreeRDP would fail without the socket; the stand-in waits, so
+        // the test sees that the app ends the session.
+        while let line = readLine(strippingNewline: true) {
+            seen("command \(line)")
+            if line == "quit" { break }
+        }
+        end("disconnected", 0)
+    }
 }
 if let token = args["--drive-token-fd"].flatMap(Int32.init) {
     seen("drive \(args["--drive"] ?? "") token \(readAll(token).count)")
@@ -239,7 +260,8 @@ func loseLink() {
     if flags.contains("--ask-reconnect") && !waitForAnswer() { end("disconnected", 0) }
     for n in 1...5 {
         emit("reconnect_attempt", [("n", String(n)), ("of", "5")])
-        guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("peer", json("server"))]) else {
+        guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("port", args["--port"] ?? "3389"),
+                                               ("peer", json("server"))]) else {
             seen("reconnect socket refused")
             emit("reconnect_result", [("n", String(n)), ("ok", "false")])
             continue

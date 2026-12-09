@@ -32,7 +32,8 @@ public enum RDPIdentity: Sendable, Equatable {
 
 /// Writes the session's password into `pipe`, the write end of the pipe
 /// that the helper reads it from, and returns whether it did. `attempt` is 0
-/// for the first connection, then the number of the reconnection attempt.
+/// for the first connection, then one more for each new socket that the
+/// session gave (a reconnection, or a redirection to the same server).
 /// Called only for a confirmed identity, only after the helper reported
 /// that the server's certificate matched it in that attempt, and once per
 /// attempt: a wrong identity never calls it. The session closes `pipe`
@@ -158,6 +159,12 @@ public enum RDPSessionEvent {
     /// The redirection switch took effect: no clipboard or shared folder
     /// for the rest of the session.
     case redirectionOff
+    /// The server sent the session on to another host or port (server
+    /// redirection), and the helper asked for a socket there. It got none,
+    /// so no password went there either, and the session ends: Leyline
+    /// connects only to the approved target. `port` is nil when the helper
+    /// named none.
+    case elsewhereRefused(host: String, port: UInt16?)
     /// Always the last event.
     case ended(RDPEnd)
 }
@@ -307,7 +314,12 @@ public final class RDPSession: @unchecked Sendable {
         defer { if let t = tokenFd { close(t) } }
 
         let reconnection = Reconnection(host: target.host, port: target.port,
-                                        password: options.reconnect ? passwordSource : nil)
+                                        password: options.reconnect ? passwordSource : nil,
+                                        onElsewhere: { [weak self] host, port in
+                                            guard let self else { return }
+                                            post(.elsewhereRefused(host: host, port: port))
+                                            end()
+                                        })
         let bridge = clipboard.map {
             ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
         }

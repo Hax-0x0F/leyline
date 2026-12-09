@@ -12,6 +12,21 @@
 // answers (`RDPSession.answerReconnect`), so a socket request here is
 // always answered at once.
 //
+// Each socket goes only to the approved target: the host and port of the
+// session. A server that sends the session on to another host or port
+// (server redirection) gets no socket, so no password either, and the
+// session reports why (promise 2; a redirection to another server is out
+// of scope for v0.3.0). The real helper gives FreeRDP one socket per
+// attempt and refuses a second one itself (session.rs, `tcp_connect`), so
+// this is the second check.
+//
+// The app numbers the session attempts itself: 0 is the first connection,
+// and each socket given here starts the next one, whether a reconnection
+// or a redirection to the same host asked for it. The core gives a
+// password once per attempt number and only to a higher one, so the
+// helper's own count, which starts at 1 again after each lost link, is
+// not used.
+//
 // RD Gateway is not offered by the session yet, so a request for the
 // gateway's password is always refused.
 import Darwin
@@ -25,18 +40,33 @@ final class Reconnection: @unchecked Sendable {
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "leyline.rdp.reconnection")
     private let password: RDPPasswordWriter?
+    /// Called, on the helper's event thread, with the host and port of a
+    /// socket refused because they are not the session's.
+    private let onElsewhere: (@Sendable (_ host: String, _ port: UInt16?) -> Void)?
     /// Whether the server's certificate matched in this attempt.
     private var matched = false
-    /// The reconnection attempt now running, as the helper numbers it.
+    /// The session attempt now running: 0 for the first connection, then
+    /// one more for each socket given.
     private var attempt: UInt32 = 0
     private(set) var socketsGiven = 0
+    private(set) var socketsRefused = 0
     private(set) var passwordsGiven = 0
     private(set) var passwordsRefused = 0
 
-    init(host: String, port: UInt16, password: RDPPasswordWriter? = nil) {
+    init(host: String, port: UInt16, password: RDPPasswordWriter? = nil,
+         onElsewhere: (@Sendable (_ host: String, _ port: UInt16?) -> Void)? = nil) {
         self.host = host
         self.port = port
         self.password = password
+        self.onElsewhere = onElsewhere
+    }
+
+    /// Whether a socket request names the session's own target. Host names
+    /// are compared without case; a request without a host or port is not
+    /// the target.
+    func isTarget(host other: String?, port otherPort: Int?) -> Bool {
+        guard let other, let otherPort else { return false }
+        return other.lowercased() == host.lowercased() && otherPort == Int(port)
     }
 
     /// Called with each helper event. Requests are answered on a queue of
@@ -46,12 +76,20 @@ final class Reconnection: @unchecked Sendable {
         case "certificate":
             guard ev.string("peer") ?? "server" == "server" else { return }
             lock.lock(); matched = ev.string("result") == "matched"; lock.unlock()
-        case "reconnect_attempt":
-            lock.lock(); attempt = UInt32(ev.int("n") ?? 0); lock.unlock()
         case "socket_needed":
             // A new attempt checks the identity again.
             let tag = UInt32(ev.int("tag") ?? 0)
-            lock.lock(); matched = false; lock.unlock()
+            let asked = ev.string("host"), askedPort = ev.int("port")
+            let mine = isTarget(host: asked, port: askedPort)
+            lock.lock()
+            matched = false
+            if mine { attempt += 1 } else { socketsRefused += 1 }
+            lock.unlock()
+            guard mine else {
+                queue.async { helper.sendFd(tag, nil) }
+                onElsewhere?(asked ?? "", askedPort.flatMap { UInt16(exactly: $0) })
+                return
+            }
             queue.async { [self] in giveSocket(tag, helper) }
         case "password_needed":
             let tag = UInt32(ev.int("tag") ?? 0)

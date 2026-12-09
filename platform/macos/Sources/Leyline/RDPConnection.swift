@@ -50,6 +50,9 @@ enum RDPTabOutcome: Equatable {
     case helperFailed
     /// The password could not be read from its vault; nothing was sent.
     case noPassword(String)
+    /// The server sent the session on to another host or port, which
+    /// Leyline does not connect to; nothing went there. The text names it.
+    case elsewhere(String)
     case other
 }
 
@@ -115,8 +118,10 @@ final class RDPPreparedLogin: @unchecked Sendable {
         func record(_ result: RDPPasswordFailure?) { owner?.record(result) }
     }
 
-    // What the core records about the attempt. Set by the login's maker.
-    var onAccepted: @MainActor () async -> Void = {}
+    // What the core records about the attempt, once, when the session
+    // ends: a reconnection needs the attempt until then, so the core can
+    // write the password again (`hand_rdp_password`). Set by the login's
+    // maker.
     var onEnded: @MainActor (_ result: LoginResult?) async -> Void = { _ in }
 }
 
@@ -206,6 +211,9 @@ final class RDPConnection {
     private(set) var askingReconnect = false
     /// The person answered the reconnect prompt with Disconnect.
     private var declinedReconnect = false
+    /// The server sent the session to this other host or port, which got
+    /// no socket; the session ends because of it.
+    private var refusedElsewhere: String?
     /// The first-use session's report.
     private var firstUse: CheckedContinuation<RDPFirstUseResult, Never>?
     /// The first-use session, so that closing the tab ends it.
@@ -247,6 +255,7 @@ final class RDPConnection {
         user = nil
         connectedAt = nil
         reconnected = false
+        refusedElsewhere = nil
         guard let key = await confirmedKey(mine), stillMine(mine) else { return }
         state = .choosingLogin
         let prepared = await logins.prepare(logInAs: logInAs, key: key)
@@ -431,6 +440,16 @@ final class RDPConnection {
         onEvent?("started user=\(login.user)")
     }
 
+    /// A host and port as the bar shows them: the port only when it is not
+    /// the session's, an IPv6 address in brackets then. The server chose
+    /// the host, so it is cut to a DNS name's length and its control and
+    /// reordering characters are made visible (`SafeText`).
+    nonisolated static func address(host: String, port: UInt16?, usual: UInt16) -> String {
+        let name = host.isEmpty ? "?" : D(String(host.prefix(255)))
+        guard let port, port != usual else { return name }
+        return name.contains(":") ? "[\(name)]:\(port)" : "\(name):\(port)"
+    }
+
     /// `DOMAIN\user` to the domain and the user; any other form as it is.
     nonisolated static func split(user: String) -> (domain: String?, user: String) {
         if let slash = user.firstIndex(of: "\\") {
@@ -459,7 +478,6 @@ final class RDPConnection {
             connectedAt = now()
             state = .connected
             onEvent?("connected")
-            if let login { Task { await login.onAccepted() } }
         case let .surfaces(list):
             onSurfaces?(list)
         case let .frame(index):
@@ -511,6 +529,11 @@ final class RDPConnection {
             sharedNow = RDPSharing()
             onEvent?("redirection off")
             onStateChange?()
+        case let .elsewhereRefused(host, port):
+            // The session ends by itself; the bar says why when it has.
+            let shown = Self.address(host: host, port: port, usual: target.port)
+            refusedElsewhere = shown
+            onEvent?("elsewhere refused \(shown)")
         case let .ended(end):
             ended(end)
         }
@@ -543,6 +566,11 @@ final class RDPConnection {
         }
         if let login { Task { await login.onEnded(result) } }
         if case .stopped(_, true) = state { return }
+        if let elsewhere = refusedElsewhere {
+            refusedElsewhere = nil
+            state = .ended(.elsewhere(elsewhere))
+            return
+        }
         if let failure = login?.passwordFailure {
             state = .ended(.noPassword(failure.text))
             return
@@ -651,6 +679,7 @@ final class RDPConnection {
         case .lost: "lost"
         case .helperFailed: "helper-failed"
         case .noPassword: "no-password"
+        case .elsewhere: "elsewhere"
         case .other: "other"
         }
     }

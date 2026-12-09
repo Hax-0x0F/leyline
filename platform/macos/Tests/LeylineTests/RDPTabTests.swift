@@ -144,8 +144,37 @@ import LeylineRDP
         #expect(rig.prompts.calls.isEmpty)
         #expect(!states.contains(.connectionLost))
         #expect(!rig.log.contains("connection lost"))
+        // The same server: a new session attempt, which got the password.
+        #expect(rig.login.reads == 2)
         rig.connection.disconnect()
         #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+    }
+
+    @Test func aRedirectionToAnotherServerEndsWithItsReasonAndSendsNothingThere() async throws {
+        let rig = Rig(user: "redirect-away")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        await rig.connection.connect()
+        #expect(await rig.until { rig.connection.state == .ended(.elsewhere("rdp2.example.com")) })
+        #expect(rig.log.contains("elsewhere refused rdp2.example.com"))
+        // Only the first connection, to the entry's own address.
+        #expect(rig.listener.count == 1)
+        #expect(rig.login.reads == 1)
+        #expect(rig.prompts.calls.isEmpty)
+        // The password went to the approved server and no login followed.
+        #expect(await rig.until { rig.login.ended == [.unknown] })
+        let (text, _, _) = RDPTabController.describe(rig.connection.state)
+        #expect(text.contains("rdp2.example.com"))
+        #expect(rig.connection.canConnect)
+    }
+
+    @Test func anotherPortIsShownWithTheHost() {
+        #expect(RDPConnection.address(host: "rdp2.example.com", port: 3389, usual: 3389) == "rdp2.example.com")
+        #expect(RDPConnection.address(host: "rdp2.example.com", port: 3390, usual: 3389) == "rdp2.example.com:3390")
+        #expect(RDPConnection.address(host: "2001:db8::2", port: 3390, usual: 3389) == "[2001:db8::2]:3390")
+        #expect(RDPConnection.address(host: "", port: nil, usual: 3389) == "?")
+        // The server's text: no reordering, and no longer than a DNS name.
+        #expect(RDPConnection.address(host: "a\u{202E}b", port: nil, usual: 3389) == "a\u{FFFD}b")
+        #expect(RDPConnection.address(host: String(repeating: "x", count: 900), port: nil, usual: 3389).count == 255)
     }
 
     @Test func aKeyThatTheWorkspaceNoLongerExpectsStopsBeforeAnyConnection() async throws {

@@ -75,6 +75,69 @@ import Testing
         _ = r.waitEnd()
     }
 
+    @Test func eachLostLinkNumbersItsAttemptsAfterTheLastOne() throws {
+        // The helper counts from 1 again after each lost link; the core
+        // gives the password only to a higher attempt, so the app counts.
+        let r = Recorder(), pw = CountingPassword(password), l = Listener()
+        defer { l.stop() }
+        let s = session("reconnect", password: pw, listener: l, recorder: r)
+        try s.start()
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        s.send(.text("lose-link"))
+        #expect(eventually { r.names.filter { $0 == "reconnected" }.count == 2 })
+        #expect(pw.attempts == [0, 1, 2])
+        #expect(l.count == 3)
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func aRedirectionToTheSameServerIsANewAttemptThatGetsThePasswordOnce() throws {
+        let r = Recorder(), pw = CountingPassword(password), l = Listener()
+        defer { l.stop() }
+        let s = session("redirect", password: pw, listener: l, recorder: r)
+        try s.start()
+        #expect(r.wait { if case .connected = $0 { true } else { nil } } == true)
+        #expect(seen(s).contains("redirect socket true"))
+        #expect(seen(s).contains("redirect password \(password)"))
+        #expect(seen(s).contains("redirect password again refused"))
+        #expect(pw.attempts == [0, 1])
+        #expect(l.count == 2)
+        #expect(r.first { if case .elsewhereRefused = $0 { true } else { nil } } == nil)
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func aRedirectionToAnotherServerGetsNoSocketAndNoPasswordAndEndsTheSession() throws {
+        let r = Recorder(), pw = CountingPassword(password), l = Listener()
+        defer { l.stop() }
+        let s = session("redirect-away", password: pw, listener: l, recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        let elsewhere: [String]? = r.first {
+            if case let .elsewhereRefused(host, port) = $0 { [host, port.map(String.init) ?? "-"] } else { nil }
+        }
+        #expect(elsewhere == ["rdp2.example.com", String(l.port)])
+        #expect(seen(s).contains("redirect socket refused"))
+        #expect(seen(s).contains("redirect password refused"))
+        #expect(seen(s).contains("redirect password again refused"))
+        // Only the first connection, to the approved target, had it.
+        #expect(pw.attempts == [0])
+        #expect(l.count == 1)
+        // The app ended the session; the helper did not have to.
+        #expect(end.byApp)
+        #expect(seen(s).contains("command quit"))
+        #expect(r.names.last == "ended")
+    }
+
+    @Test func onlyTheSessionsOwnHostAndPortGetASocket() {
+        let rc = Reconnection(host: "RDP.example.com", port: 3389)
+        #expect(rc.isTarget(host: "rdp.example.com", port: 3389))
+        #expect(!rc.isTarget(host: "rdp2.example.com", port: 3389))
+        #expect(!rc.isTarget(host: "rdp.example.com", port: 3390))
+        #expect(!rc.isTarget(host: nil, port: 3389))
+        #expect(!rc.isTarget(host: "rdp.example.com", port: nil))
+    }
+
     @Test func aRefusedLoginAsksForThePasswordOnce() throws {
         let r = Recorder(), pw = CountingPassword(password)
         let s = session("refused", password: pw, recorder: r)

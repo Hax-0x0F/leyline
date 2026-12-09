@@ -122,6 +122,7 @@ final class Recorder: @unchecked Sendable {
             case .clipboardData: "clipboardData"
             case .filesReceived: "filesReceived"
             case .redirectionOff: "redirectionOff"
+            case .elsewhereRefused: "elsewhereRefused"
             case .ended: "ended"
             }
         }
@@ -196,13 +197,16 @@ func pixel(_ s: IOSurface, x: Int, y: Int) -> [UInt8] {
 final class CountingPassword: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
+    private var numbers: [UInt32] = []
     let bytes: [UInt8]
     init(_ s: String) { bytes = Array(s.utf8) }
     var calls: Int { lock.lock(); defer { lock.unlock() }; return n }
+    /// The session attempt of each call, in order.
+    var attempts: [UInt32] { lock.lock(); defer { lock.unlock() }; return numbers }
     /// Writes the password into the session's pipe, as the core does.
     var source: RDPPasswordWriter {
-        { [self] pipe, _ in
-            lock.lock(); n += 1; lock.unlock()
+        { [self] pipe, attempt in
+            lock.lock(); n += 1; numbers.append(attempt); lock.unlock()
             writeAll(pipe, bytes)
             return true
         }

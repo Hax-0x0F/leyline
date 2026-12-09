@@ -267,6 +267,8 @@ final class RDPTabController: NSViewController, RDPPrompts {
         case .lost: (LR("The connection was lost, and Leyline did not reconnect."), "exclamationmark.triangle.fill", .systemOrange)
         case .helperFailed: (LR("The RDP session stopped unexpectedly"), "exclamationmark.triangle.fill", .systemOrange)
         case let .noPassword(text): (text, "exclamationmark.triangle.fill", .systemOrange)
+        case let .elsewhere(address): (LRf("Leyline stopped: the server tried to move the session to another server, %@. Leyline connects only to this entry’s address, so it did not connect there and sent nothing to it.", address),
+                                       "xmark.octagon.fill", .systemRed)
         case .other: (LR("The connection ended"), "circle", .secondaryLabelColor)
         }
     }
@@ -714,13 +716,16 @@ final class RDPVaultLogins: RDPLoginSource {
             }
             let name = resourceName
             let window = window
-            login.onAccepted = {
-                if let used = await pending.finish(.accepted) {
+            // Recorded when the session ends, not when it connects: the
+            // core keeps the attempt, and a typed password, for the
+            // session's reconnections until `finish_attempt`.
+            login.onEnded = { result in
+                guard let result else { pending.abandon(); return }
+                let used = await pending.finish(result)
+                await pending.ended(result)
+                if let used {
                     await SSHLoginFlow.remindEmergency(used, resourceName: name, window: window())
                 }
-            }
-            login.onEnded = { result in
-                if let result { await pending.ended(result) } else { pending.abandon() }
             }
             DebugBridge.log("rdp login ready user=\(info.user) emergency=\(info.emergency)")
             return .ready(login)

@@ -84,9 +84,10 @@ wait_state() {
   fail "the RDP tab never reached state $1"
 }
 
-# shot <step>: this app's windows, sheets included.
+# shot <step>: this app's windows, sheets included. It never brings the app
+# to the front: a GUI loop must not take the person's focus, so the window
+# may draw as inactive.
 shot() {
-  "$ui" activate >/dev/null
   sleep 0.5
   "$ui" snapshot "rdp-$1-$appearance-$lang" --window | grep '^png ' | sed 's/^png //' >>"$tmp/shots"
 }

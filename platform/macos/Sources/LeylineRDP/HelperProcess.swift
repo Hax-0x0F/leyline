@@ -71,6 +71,8 @@ final class HelperProcess: @unchecked Sendable {
     /// was reaped, so every event comes before it.
     private var onEnd: ((RDPHelperExit) -> Void)?
     private let ending = DispatchGroup()
+    /// Left once the process was reaped, for `waitForExit(timeout:)`.
+    private let reaped = DispatchGroup()
     private var exitStatus: RDPHelperExit?
 
     /// Only one spawn at a time: the registered Mach ports belong to the
@@ -166,10 +168,11 @@ final class HelperProcess: @unchecked Sendable {
 
         ending.enter()
         ending.enter()
+        reaped.enter()
         Thread.detachNewThread { [self] in readEvents(outFd); ending.leave() }
         Thread.detachNewThread { [self] in readLog(errFd) }
         if s.toApp { Thread.detachNewThread { [self] in receiveSurfaces() } }
-        Thread.detachNewThread { [self] in waitForExit(); ending.leave() }
+        Thread.detachNewThread { [self] in waitForExit(); reaped.leave(); ending.leave() }
         ending.notify(queue: .global()) { [self] in
             lock.lock()
             let e = self.exitStatus, end = self.onEnd
@@ -257,6 +260,12 @@ final class HelperProcess: @unchecked Sendable {
     }
 
     var exited: RDPHelperExit? { lock.lock(); defer { lock.unlock() }; return exitStatus }
+
+    /// Blocks until the process was reaped, at most `timeout` seconds.
+    /// Whether it was.
+    func waitForExit(timeout: Double) -> Bool {
+        reaped.wait(timeout: .now() + timeout) == .success
+    }
 
     /// One command line. Ignored once the helper has ended.
     func send(_ command: String) {

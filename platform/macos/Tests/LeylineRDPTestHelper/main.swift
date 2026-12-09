@@ -173,15 +173,35 @@ if flags.contains("--first-use") {
     emit("certificate", [("peer", json("server")), ("result", json("first_use"))] + fingerprints)
     end("first_use", 10)
 }
-if scenario == "mismatch" {
+if scenario.hasPrefix("mismatch") {
     emit("certificate", [("peer", json("server")), ("result", json("mismatch"))] + otherFingerprints)
-    // The password stays unread in its pipe.
+    // The password stays unread in its pipe. "mismatch-stays" ends only
+    // when the app ends the session.
+    if scenario == "mismatch-stays" {
+        while let line = readLine(strippingNewline: true) {
+            seen("command \(line)")
+            if line == "quit" { break }
+        }
+    }
     end("identity_mismatch", 11)
 }
 emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
 let password = readAll(3)
 seen("password \(String(decoding: password, as: UTF8.self))")
 if scenario == "refused" { end("logon_failed", 12) }
+// Server redirection: before the first `connected`, FreeRDP opens a new
+// connection to the server that the first one named, and the helper asks
+// the app for its socket, with no lost link (session.rs, `Sock::Ask`).
+if scenario == "redirect" {
+    guard let sock = ask("socket_needed", [("host", json(args["--host"] ?? "")), ("port", args["--port"] ?? "3389"),
+                                           ("peer", json("server"))]) else {
+        seen("redirect socket refused")
+        end("network", 13)
+    }
+    seen("redirect socket \(sock >= 0)")
+    close(sock)
+    emit("certificate", [("peer", json("server")), ("result", json("matched")), ("by", json("certificate"))])
+}
 if let token = args["--drive-token-fd"].flatMap(Int32.init) {
     seen("drive \(args["--drive"] ?? "") token \(readAll(token).count)")
 }

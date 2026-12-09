@@ -54,6 +54,99 @@ import LeylineRDP
         #expect(!rig.connection.canConnect)
     }
 
+    @Test func aChangedIdentityEndsTheSessionWithoutWaitingForTheHelper() async throws {
+        let rig = Rig(user: "mismatch-stays")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        await rig.connection.connect()
+        #expect(await rig.until { rig.log.last?.hasPrefix("ended") == true })
+        #expect(rig.log.last?.contains("by-app=true") == true)
+        if case .stopped(_, true) = rig.connection.state {} else { Issue.record("not a hard stop: \(rig.connection.state)") }
+        #expect(rig.login.reads == 0)
+    }
+
+    @Test func closingTheTabDuringTheFirstUseReadConnectsNothing() async throws {
+        let rig = Rig(user: "session")
+        let connecting = Task { await rig.connection.connect() }
+        // The stand-in reports at once, so no 20 ms poll: only yields until
+        // the connect waits for the first-use session.
+        for _ in 0..<1000 where rig.connection.state != .checkingIdentity { await Task.yield() }
+        #expect(rig.connection.state == .checkingIdentity)
+        rig.connection.close()
+        await connecting.value
+        #expect(rig.prompts.calls.isEmpty)
+        #expect(!rig.log.contains("prepare"))
+        #expect(rig.store.key(for: rig.connection.alias) == nil)
+        #expect(rig.connection.session == nil)
+        #expect(!rig.connection.canConnect)
+    }
+
+    @Test func closingTheTabDuringTheTrustQuestionKeepsNothingAndConnectsNothing() async throws {
+        let rig = Rig(user: "session")
+        rig.prompts.holdTrust = true
+        let connecting = Task { await rig.connection.connect() }
+        #expect(await rig.until { rig.prompts.calls == ["trust"] })
+        rig.connection.close()
+        // The person trusts the key after the tab closed.
+        rig.prompts.answerTrust(true)
+        await connecting.value
+        #expect(rig.store.key(for: rig.connection.alias) == nil)
+        #expect(!rig.log.contains("prepare"))
+        #expect(rig.connection.session == nil)
+        #expect(rig.login.reads == 0)
+        #expect(rig.listener.count == 1)
+    }
+
+    @Test func closingTheTabWhileTheLoginIsChosenStartsNoSession() async throws {
+        let rig = Rig(user: "session")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        rig.login.hold = true
+        let connecting = Task { await rig.connection.connect() }
+        #expect(await rig.until { rig.log.contains("prepare") })
+        rig.connection.close()
+        rig.login.release()
+        await connecting.value
+        #expect(!rig.log.contains { $0.hasPrefix("started") })
+        #expect(rig.connection.session == nil)
+        #expect(rig.listener.count == 0)
+        #expect(rig.login.reads == 0)
+        // The chosen login is dropped, not recorded.
+        #expect(rig.login.ended == [.none])
+    }
+
+    @Test func quittingEndsTheSessionAndRemovesItsFolderBeforeItReturns() async throws {
+        // "hang" ignores quit: the helper has to be killed.
+        let rig = Rig(user: "hang")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        await rig.connection.connect()
+        #expect(await rig.until { rig.connection.state == .connected })
+        let pid = try #require(rig.connection.session?.helperPID)
+        let folder = try #require(rig.connection.session?.helperFolder)
+        let work = (folder as NSString).deletingLastPathComponent
+        #expect(FileManager.default.fileExists(atPath: work))
+        rig.connection.quitting()
+        // No wait: the helper was reaped and the folder removed already.
+        errno = 0
+        #expect(kill(pid, 0) == -1 && errno == ESRCH)
+        #expect(!FileManager.default.fileExists(atPath: work))
+        #expect(!rig.connection.canConnect)
+    }
+
+    @Test func aRedirectionBeforeTheFirstConnectedIsNotALostConnection() async throws {
+        let rig = Rig(user: "redirect")
+        try rig.store.confirm(standInKey, for: rig.connection.alias)
+        var states: [RDPState] = []
+        rig.connection.onStateChange = { states.append(rig.connection.state) }
+        await rig.connection.connect()
+        #expect(await rig.until { rig.connection.state == .connected })
+        // The second socket went to the helper, and no one was asked.
+        #expect(rig.listener.count == 2)
+        #expect(rig.prompts.calls.isEmpty)
+        #expect(!states.contains(.connectionLost))
+        #expect(!rig.log.contains("connection lost"))
+        rig.connection.disconnect()
+        #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+    }
+
     @Test func aKeyThatTheWorkspaceNoLongerExpectsStopsBeforeAnyConnection() async throws {
         let rig = Rig(user: "session", expected: ["sha256/" + Data(repeating: 1, count: 32).base64EncodedString()])
         try rig.store.confirm(standInKey, for: rig.connection.alias)
@@ -162,10 +255,11 @@ import LeylineRDP
         #expect(rig.connection.sharedNow.clipboard && rig.connection.sharedNow.folder == folder)
         rig.connection.stopSharing()
         #expect(await rig.until { !rig.connection.sharedNow.isOn })
-        // The choice for the next connection stays.
-        #expect(rig.connection.sharing.isOn)
         rig.connection.disconnect()
         #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+        // The switches held for that connection only: the next shares
+        // nothing until the person turns them on again.
+        #expect(rig.connection.sharing == RDPSharing())
     }
 
     @Test func endedIsAlwaysLastAlsoWhenTheHelperCrashes() async throws {
@@ -258,9 +352,19 @@ final class FakePrompts: RDPPrompts {
     var reconnect = true
     private(set) var calls: [String] = []
 
+    /// Holds the trust question open until `answerTrust`.
+    var holdTrust = false
+    private var heldTrust: CheckedContinuation<Bool, Never>?
+
     func trustFirstUse(_ fingerprints: RDPFingerprints, matchesExpected: Bool?) async -> Bool {
         calls.append("trust")
-        return trust
+        guard holdTrust else { return trust }
+        return await withCheckedContinuation { heldTrust = $0 }
+    }
+
+    func answerTrust(_ yes: Bool) {
+        heldTrust?.resume(returning: yes)
+        heldTrust = nil
     }
 
     func identityChanged(confirmed: String, offered: RDPFingerprints) async { calls.append("changed") }
@@ -298,8 +402,18 @@ final class FakeLogin: RDPLoginSource {
 
     var reads: Int { counter.value }
 
+    /// Holds the choice open until `release`, like a picker.
+    var hold = false
+    private var held: CheckedContinuation<Void, Never>?
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+
     func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
         note("prepare")
+        if hold { await withCheckedContinuation { held = $0 } }
         let counter = counter
         let login = RDPPreparedLogin(user: user, emergency: false) { pipe, _ in
             counter.add()

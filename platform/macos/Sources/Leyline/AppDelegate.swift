@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func applicationWillTerminate(_ notification: Notification) {
         for tab in main?.tabs ?? [] {
             (tab.controller as? SSHTabController)?.quitting()
-            (tab.controller as? RDPTabController)?.tabClosed()
+            (tab.controller as? RDPTabController)?.quitting()
         }
         // Vaults lock and their helpers end; open sessions end with the app.
         LoginsHub.shared.lockAll(.person)

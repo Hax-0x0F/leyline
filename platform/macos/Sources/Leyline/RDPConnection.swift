@@ -208,8 +208,12 @@ final class RDPConnection {
     private var declinedReconnect = false
     /// The first-use session's report.
     private var firstUse: CheckedContinuation<RDPFirstUseResult, Never>?
+    /// The first-use session, so that closing the tab ends it.
+    private var firstUseSession: RDPSession?
     /// Each connect gets its own number; events of an older one are dropped.
     private var generation = 0
+    /// The tab closed or the app quits: nothing connects any more.
+    private(set) var closed = false
 
     init(target: Target, helperPath: String, store: CertificateKeyStore, logins: RDPLoginSource, prompts: RDPPrompts?) {
         self.target = target
@@ -227,13 +231,15 @@ final class RDPConnection {
     /// Whether a person can connect now: not while running or choosing, and
     /// not after a hard stop.
     var canConnect: Bool {
+        if closed { return false }
         if case .stopped(_, true) = state { return false }
         return !state.isRunning && state != .checkingIdentity && state != .choosingLogin
     }
 
     // MARK: Connecting
 
-    /// The identity first, then the login, then the session.
+    /// The identity first, then the login, then the session. A tab closed
+    /// meanwhile stops the steps after each wait (`stillMine`).
     func connect(logInAs: Bool = false) async {
         guard canConnect else { return }
         generation += 1
@@ -241,10 +247,15 @@ final class RDPConnection {
         user = nil
         connectedAt = nil
         reconnected = false
-        guard let key = await confirmedKey(), mine == generation else { return }
+        guard let key = await confirmedKey(mine), stillMine(mine) else { return }
         state = .choosingLogin
         let prepared = await logins.prepare(logInAs: logInAs, key: key)
-        guard mine == generation else { return }
+        guard stillMine(mine) else {
+            // The login was chosen for a tab that is gone: no session, and
+            // nothing was read.
+            if case let .ready(login) = prepared { await login.onEnded(nil) }
+            return
+        }
         switch prepared {
         case .cancelled:
             state = .idle
@@ -261,9 +272,13 @@ final class RDPConnection {
         }
     }
 
+    /// Whether the connect numbered `mine` may go on: the tab is open and no
+    /// newer connect started.
+    private func stillMine(_ mine: Int) -> Bool { !closed && mine == generation }
+
     /// The confirmed key, after asking on first use; nil after a stop, a
-    /// cancel or a failure, with the state set.
-    private func confirmedKey() async -> String? {
+    /// cancel, a failure or a closed tab, with the state set.
+    private func confirmedKey(_ mine: Int) async -> String? {
         state = .checkingIdentity
         if let key = store.key(for: alias) {
             if !target.expected.isEmpty && !target.expected.contains(key) {
@@ -274,7 +289,9 @@ final class RDPConnection {
             }
             return key
         }
-        switch await readFirstUse() {
+        let read = await readFirstUse()
+        guard stillMine(mine) else { return nil }
+        switch read {
         case let .fingerprints(fp):
             guard let key = RDPFingerprintText.spki(hex: fp.publicKeySHA256) else {
                 stop(hard: false, LR("Leyline could not read the server’s certificate, so it did not connect."))
@@ -287,7 +304,10 @@ final class RDPConnection {
                 await prompts?.notExpected(key: key, expected: expected, confirmedBefore: false)
                 return nil
             case let .firstUse(_, matches):
-                guard await prompts?.trustFirstUse(fp, matchesExpected: matches) == true else {
+                let trusted = await prompts?.trustFirstUse(fp, matchesExpected: matches) == true
+                // A tab closed while the question was open keeps nothing.
+                guard stillMine(mine) else { return nil }
+                guard trusted else {
                     state = .idle
                     onEvent?("first-use declined")
                     return nil
@@ -336,6 +356,7 @@ final class RDPConnection {
                 switch event {
                 case let .firstUse(fp): seen = fp
                 case let .ended(end):
+                    self.firstUseSession = nil
                     let result: RDPFirstUseResult = if let seen {
                         .fingerprints(seen)
                     } else if end.outcome == .network {
@@ -350,6 +371,7 @@ final class RDPConnection {
             }
             do {
                 try s.start()
+                firstUseSession = s
             } catch {
                 firstUse = nil
                 continuation.resume(returning: .failed(Self.startFailure(error)))
@@ -430,6 +452,8 @@ final class RDPConnection {
             break
         case let .identityMismatch(fp):
             onEvent?("identity mismatch")
+            // The helper ends by itself too; the app does not wait for it.
+            session?.end()
             let confirmed = store.key(for: alias) ?? ""
             stop(hard: true, LRf("Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
                                  confirmed, RDPFingerprintText.spki(hex: fp.publicKeySHA256) ?? fp.publicKeySHA256))
@@ -501,6 +525,8 @@ final class RDPConnection {
         session = nil
         self.login = nil
         sharedNow = RDPSharing()
+        // The switches hold for one connection only (glossary: Redirection).
+        sharing = RDPSharing()
         let declined = declinedReconnect
         declinedReconnect = false
         if askingReconnect {
@@ -543,9 +569,36 @@ final class RDPConnection {
 
     // MARK: Commands
 
-    /// The person's Disconnect, or closing the tab.
+    /// The person's Disconnect.
     func disconnect() {
         session?.end()
+    }
+
+    /// The tab closed: whatever runs ends, and nothing connects any more,
+    /// also when a question or the login picker answers later.
+    func close() {
+        closed = true
+        session?.end()
+        endFirstUse()?.end()
+    }
+
+    /// The app quits: like `close`, but every session has ended and removed
+    /// its folder when this returns.
+    func quitting() {
+        closed = true
+        session?.endNow()
+        endFirstUse()?.endNow()
+    }
+
+    /// Stops waiting for the first-use session, which then has no use.
+    private func endFirstUse() -> RDPSession? {
+        let s = firstUseSession
+        firstUseSession = nil
+        if let waiting = firstUse {
+            firstUse = nil
+            waiting.resume(returning: .failed(""))
+        }
+        return s
     }
 
     /// The window's new size.

@@ -194,11 +194,11 @@ fn a_descriptor_that_is_not_a_pipe_gets_nothing() {
     assert_eq!(std::fs::read(&path).expect("read"), Vec::<u8>::new());
 }
 
-#[test]
-fn a_reconnection_reads_the_vault_again_once_per_matched_attempt() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let helper = support::fake_vault_helper(dir.path());
-    let logins = logins(helper, dir.path().join("bw").to_string_lossy().into_owned());
+/// Logins with the synthetic Vaultwarden vault mapped and unlocked, and the
+/// token of a ready attempt from it for the confirmed key.
+fn vault_attempt(dir: &std::path::Path) -> (Arc<Logins>, u64) {
+    let helper = support::fake_vault_helper(dir);
+    let logins = logins(helper, dir.join("bw").to_string_lossy().into_owned());
     logins
         .set_vault_mapping(
             "vaultwarden".to_owned(),
@@ -220,6 +220,26 @@ fn a_reconnection_reads_the_vault_again_once_per_matched_attempt() {
         step = logins.connect(FILE.to_owned(), "desktop".to_owned(), 1, server());
     }
     let token = ready_token(&step);
+    (logins, token)
+}
+
+/// `hand`, which must answer within a second: it runs on the session's
+/// password queue, and nobody is there to answer a question.
+fn hand_quickly(logins: &Logins, token: u64, attempt: u32) -> Result<Vec<u8>, HandFailure> {
+    let started = std::time::Instant::now();
+    let result = hand(logins, token, KEY, attempt);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "the hand waited {:?}",
+        started.elapsed()
+    );
+    result
+}
+
+#[test]
+fn a_reconnection_reads_the_vault_again_once_per_matched_attempt() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (logins, token) = vault_attempt(dir.path());
     let reads = || {
         support::requests(dir.path())
             .iter()
@@ -232,12 +252,27 @@ fn a_reconnection_reads_the_vault_again_once_per_matched_attempt() {
     assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::NotMatched));
     assert_eq!(hand(&logins, token, OTHER, 2), Err(HandFailure::NotMatched));
     assert_eq!(reads(), 2);
-    // After a lock, a reconnection gets nothing, and the attempt can
-    // still be finished.
+    // After a lock, a reconnection gets nothing at once, with no question
+    // to a person, and the attempt can still be finished.
     logins.lock_all(leyline_ffi::logins::LockEvent::Person);
-    assert!(hand(&logins, token, KEY, 2).is_err());
+    assert_eq!(hand_quickly(&logins, token, 2), Err(HandFailure::Locked));
+    assert_eq!(reads(), 2);
     let record = logins
         .finish_attempt(token, LoginResult::Accepted)
         .expect("recorded");
     assert!(!record.stopped && !record.nothing_sent);
+}
+
+#[test]
+fn a_vault_locked_before_the_first_hand_fails_at_once_and_reads_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (logins, token) = vault_attempt(dir.path());
+    // The vault locks while the session reaches the server.
+    logins.lock_all(leyline_ffi::logins::LockEvent::Person);
+    assert_eq!(hand_quickly(&logins, token, 0), Err(HandFailure::Locked));
+    let reads = support::requests(dir.path())
+        .iter()
+        .filter(|r| r.contains("\"read\""))
+        .count();
+    assert_eq!(reads, 0);
 }

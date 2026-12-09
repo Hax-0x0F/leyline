@@ -286,11 +286,19 @@ final class RDPTabController: NSViewController, RDPPrompts {
         return await SSHTabController.confirmEnding([self], reason: .tab, window: view.window)
     }
 
-    /// The tab is gone or the app quits: the session ends; it removes its
+    /// The tab is gone: the session ends, and a connection still checking
+    /// the identity or choosing the login stops. The session removes its
     /// own folder and drops the password when its helper has ended.
     func tabClosed() {
         clipboardTimer?.invalidate()
-        connection.disconnect()
+        connection.close()
+    }
+
+    /// The app quits now and cannot wait: the helpers end, killed if they
+    /// do not, and their folders are gone when this returns.
+    func quitting() {
+        clipboardTimer?.invalidate()
+        connection.quitting()
     }
 
     // MARK: The desktop

@@ -274,6 +274,10 @@ public final class RDPSession: @unchecked Sendable {
             throw RDPSessionError.cannotConnect("\(error)")
         }
         defer { close(sock) }
+        // The app quit or the tab closed while the server was reached: no
+        // helper starts, and `launch` removes the folder.
+        lock.lock(); let endedEarly = endedByApp; lock.unlock()
+        if endedEarly { throw RDPSessionError.cannotStart("ended before the helper started") }
 
         // The helper reads the password only after the identity matched,
         // and the app asks for it only then too (`givePassword`): the pipe
@@ -511,6 +515,28 @@ public final class RDPSession: @unchecked Sendable {
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
             if p.exited == nil { p.kill(SIGKILL) }
         }
+    }
+
+    /// Ends the session before this call returns, for an app that quits and
+    /// cannot wait: the helper gets `quit` and `grace` seconds, then it is
+    /// killed; the password is dropped and the session's folder removed.
+    /// `.ended` may still be posted, but nothing has to receive it.
+    public func endNow(grace: Double = 1) {
+        lock.lock()
+        endedByApp = true
+        let p = process
+        questionOpen = false
+        lock.unlock()
+        if let p {
+            p.send("quit")
+            if !p.waitForExit(timeout: grace) {
+                p.kill(SIGKILL)
+                _ = p.waitForExit(timeout: 1)
+            }
+        }
+        // Without a process, `launch` may still reach the server; it sees
+        // `endedByApp` and starts no helper.
+        cleanUp()
     }
 }
 

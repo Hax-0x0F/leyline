@@ -257,14 +257,25 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   closes an open prompt. The helper checks the identity again before the
   core writes the password into a new pipe.
 - **Ending:** Disconnect (⇧⌘D), closing the tab, the workspace or the app
-  ask first while a session runs, as for SSH, and end the helper.
+  ask first while a session runs, as for SSH, and end the helper. A tab
+  closed while the identity is read or the login is chosen ends the
+  first-use session, and after each wait the connection checks that its
+  tab is still open: a later answer to the trust question keeps no key, and
+  a login chosen later starts no session and is dropped. When the app
+  quits, `RDPSession.endNow` sends `quit`, waits 1 s for the helper, kills
+  it if it is still running and removes the session's folder before it
+  returns. A changed key ends the session at once; the app does not wait
+  for the helper to end by itself.
 - **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from
   the SSH and logins catalogues.
 
 `swift test` checks the tab's logic against the stand-in helper
 (`RDPTabTests`): first use before any login, the password read once and
 only after the identity matched, none for a mismatch, the reconnect prompt
-and the grace, the switches off by default, and `ended` always last.
+and the grace, no prompt for a server redirection before the first
+`connected`, the switches off by default and again after each session, a
+tab closed at each step connecting nothing, quitting that leaves no helper
+or folder behind, and `ended` always last.
 `scripts/ui-rdp.sh` drives the app with the stand-in helper
 ([Debug driving](debug-driving.md)).
 

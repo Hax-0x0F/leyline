@@ -135,6 +135,16 @@ creates an `RDPSession` with:
   are `@MainActor`; `ClipboardBridge` hops with `DispatchQueue.main.async`
   (never `sync`), reads there, and a serial queue of the bridge builds and
   sends the answers in the order asked.
+  The app does not ignore SIGPIPE, so a write to a closed pipe would end
+  it with signal 13. Each pipe that the RDP code writes to sets
+  `F_SETNOSIGPIPE`, and each socket sets `SO_NOSIGPIPE`. A command sent
+  after the helper's end closed fails with `EPIPE`, and `HelperProcess.send`
+  takes that as the end of the input.
+  The app does not ignore SIGPIPE, so a write to a closed pipe would end
+  it with signal 13. Each pipe that the RDP code writes to sets
+  `F_SETNOSIGPIPE`, and each socket sets `SO_NOSIGPIPE`. A command sent
+  after the helper's end closed fails with `EPIPE`, and `HelperProcess.send`
+  takes that as the end of the input.
 
 `start()` connects off the caller's thread and starts the helper. Events
 come on the queue the tab gives, in order: `firstUse` and

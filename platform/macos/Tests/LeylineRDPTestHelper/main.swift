@@ -234,6 +234,18 @@ emit("frame", [("n", "1"), ("surface", "0")])
 
 if scenario == "crash" { abort() }
 
+// The helper's standard input is gone, but the helper lives: the app's next
+// command goes to a pipe with no reader, as it does in the moment between a
+// helper's death and the app noticing it. It ends only when it is killed.
+if scenario == "stdin-closed" {
+    // The session's spawn leaves its staging copies of the descriptors open
+    // above 6 (HelperProcess.init), among them a second reader of this pipe.
+    close(0)
+    for fd in Int32(7)..<64 { close(fd) }
+    seen("stdin closed")
+    while true { sleep(1) }
+}
+
 /// With --ask-reconnect, the question and the wait for the app's answer, with
 /// no deadline, as session.rs does: true for "reconnect go", false for
 /// "reconnect stop" or "quit".

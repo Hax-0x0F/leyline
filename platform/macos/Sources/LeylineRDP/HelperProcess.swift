@@ -98,6 +98,12 @@ final class HelperProcess: @unchecked Sendable {
         guard pipe(&inPipe) == 0, pipe(&outPipe) == 0, pipe(&errPipe) == 0 else {
             throw HelperError("pipe: \(String(cString: strerror(errno)))")
         }
+        // A command written after the helper's read end closed fails with
+        // EPIPE instead of raising SIGPIPE, which the app does not ignore and
+        // which ends the whole process. The window lasts from the helper's
+        // death to `waitForExit` setting `inputClosed`; a helper that closed
+        // its input and lives on keeps it open as long as it likes.
+        _ = fcntl(inPipe[1], F_SETNOSIGPIPE, 1)
         var pair: [Int32] = [-1, -1]
         if s.fdSocket {
             guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { throw HelperError("socketpair") }
@@ -275,7 +281,11 @@ final class HelperProcess: @unchecked Sendable {
         var off = 0
         while off < line.count {
             let n = line[off...].withUnsafeBufferPointer { write(stdinFd, $0.baseAddress, $0.count) }
-            if n <= 0 { break }
+            if n < 0 && errno == EINTR { continue }
+            if n <= 0 {
+                if n < 0 && errno == EPIPE { inputClosed = true }  // nobody reads it any more
+                break
+            }
             off += n
         }
     }

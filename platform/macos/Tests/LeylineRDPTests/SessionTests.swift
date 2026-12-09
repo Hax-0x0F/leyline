@@ -374,6 +374,32 @@ import Testing
         #expect(s.helperPID == nil)
     }
 
+    /// The app does not ignore SIGPIPE, and the pipe to the helper's standard
+    /// input had no F_SETNOSIGPIPE. A command sent after the helper's read end
+    /// closed, and before the app had reaped it and set `inputClosed`, killed
+    /// the whole process with signal 13: a typed key after a helper crash, the
+    /// `quit` of `end()`, the clipboard timer. In the test runner it took the
+    /// whole `swift test` run down once. The stand-in closes its standard input
+    /// and stays alive, which makes the window as long as the test needs. The
+    /// body runs in a child process, so that without the fix the test fails
+    /// instead of ending the run.
+    @Test func aCommandAfterTheHelperClosedItsInputIsAnErrorNotASignal() async {
+        await #expect(processExitsWith: .success) {
+            let r = Recorder()
+            let l = Listener()
+            let s = RDPSession(helper: testHelperPath(),
+                               target: RDPTarget(host: "127.0.0.1", port: l.port, user: "stdin-closed"),
+                               identity: .confirmed(String(repeating: "ab", count: 32)),
+                               password: CountingPassword("x").source,
+                               queue: r.queue, onEvent: r.add)
+            try s.start()
+            let closed = eventually { seen(s).contains("stdin closed") }
+            guard closed else { exit(2) }
+            for _ in 0..<5 { s.send(.text("after the input closed")) }
+            s.endNow(grace: 0.3)
+        }
+    }
+
     @Test func aMissingHelperIsAnError() {
         let s = RDPSession(helper: "/nonexistent/leyline-rdp-helper",
                            target: RDPTarget(host: "127.0.0.1", user: "u"), identity: .firstUse,

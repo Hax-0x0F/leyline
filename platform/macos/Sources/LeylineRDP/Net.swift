@@ -69,6 +69,7 @@ func keepAlive(_ fd: Int32) {
 func filledPipe(_ bytes: [UInt8]) throws -> Int32 {
     var p: [Int32] = [-1, -1]
     guard pipe(&p) == 0 else { throw HelperError("pipe") }
+    _ = fcntl(p[1], F_SETNOSIGPIPE, 1)  // like every pipe the app writes to
     var off = 0
     while off < bytes.count {
         let n = bytes[off...].withUnsafeBufferPointer { write(p[1], $0.baseAddress, $0.count) }

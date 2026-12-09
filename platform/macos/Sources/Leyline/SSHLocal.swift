@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import LeylineKit
@@ -108,6 +109,80 @@ enum SSHLocal {
     static func writePrivate(_ text: String, to url: URL) throws {
         try Data(text.utf8).write(to: url, options: .withoutOverwriting)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
+/// Whether the app may come to the front. A person's launch brings it there.
+/// A GUI loop's launch (`ui.sh launch`, `open -g`) must not: it drives the app
+/// through AX and the debug channel and leaves the person's work on top.
+/// Release builds have no GUI loops, so they always do.
+enum AppActivation {
+    /// Whether a launch with these arguments activates the app.
+    static func activates(arguments: [String]) -> Bool {
+        #if DEBUG
+        return !arguments.contains("--ui-test")
+        #else
+        return true
+        #endif
+    }
+
+    /// Brings the app to the front, unless a GUI loop started it.
+    @MainActor static func activateAtLaunch() {
+        guard activates(arguments: CommandLine.arguments) else { return }
+        NSApp.activate()
+    }
+
+    /// The window level of every window in a GUI loop. A window of an app
+    /// that is not active still comes over the windows of other apps when it
+    /// is ordered front (`showWindow`, `makeKeyAndOrderFront`: a GUI loop's
+    /// first window did, with `open -g`). Below the normal level it stays
+    /// under every ordinary window of every app, and the AX tree, the debug
+    /// channel and `screencapture -l` (by window id; `uitool windows` takes
+    /// layers below 20) still reach it.
+    static let loopLevel = NSWindow.Level(rawValue: -1)
+
+    /// Puts a window under the person's windows if a GUI loop started the
+    /// app. Sheets follow their parent. A person's launch is not touched.
+    @MainActor static func keepBehind(_ window: NSWindow) {
+        guard !window.isSheet else { return }
+        let level = level(for: window.level, arguments: CommandLine.arguments)
+        if level != window.level { window.level = level }
+    }
+
+    /// The level a window gets in a launch with these arguments.
+    static func level(for level: NSWindow.Level, arguments: [String]) -> NSWindow.Level {
+        activates(arguments: arguments) ? level : NSWindow.Level(rawValue: min(level.rawValue, loopLevel.rawValue))
+    }
+
+    /// Makes a window key and orders it front, as a person's launch does. In
+    /// a GUI loop it goes under the other apps' windows first.
+    @MainActor static func show(_ window: NSWindow?) {
+        guard let window else { return }
+        keepBehind(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// In a GUI loop, also puts under the person's windows every window that
+    /// nothing above made: an alert or a panel without a parent, a window
+    /// of a framework. Windows made by the app call `show` and are behind
+    /// before they appear; this one acts on the next update of a window.
+    @MainActor static func keepAllWindowsBehind() {
+        guard !activates(arguments: CommandLine.arguments) else { return }
+        NSApp.windows.forEach(keepBehind)
+        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { note in
+            guard let window = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated { keepBehind(window) }
+        }
+    }
+
+    /// Selects items in the Finder, which comes to the front. A GUI loop
+    /// leaves the Finder alone for the same reason.
+    @MainActor static func revealInFinder(_ urls: [URL]) {
+        guard activates(arguments: CommandLine.arguments) else {
+            DebugBridge.log("reveal in Finder skipped in a GUI loop count=\(urls.count)")
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 }
 

@@ -186,7 +186,7 @@ final class LinksToFixWindows {
     func show(_ workspace: LoadedWorkspace, main: MainWindowController) {
         if let window = windows[workspace.id] {
             models[workspace.id]?.reload()
-            window.makeKeyAndOrderFront(nil)
+            AppActivation.show(window)
             return
         }
         let id = workspace.id
@@ -220,7 +220,7 @@ final class LinksToFixWindows {
         window.identifier = NSUserInterfaceItemIdentifier("links.window")
         windows[id] = window
         models[id] = model
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
     }
 
     func close(_ id: UUID) {

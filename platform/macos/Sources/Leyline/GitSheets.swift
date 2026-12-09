@@ -33,7 +33,7 @@ enum GitSheet {
                 parent.beginSheet(sheet)
             } else {
                 sheet.center()
-                sheet.makeKeyAndOrderFront(nil)
+                AppActivation.show(sheet)
             }
         }
     }

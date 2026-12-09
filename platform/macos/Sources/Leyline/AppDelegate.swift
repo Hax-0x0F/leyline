@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var pendingOpen: [URL] = []
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        AppActivation.keepAllWindowsBehind()
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = buildMainMenu()
     }
@@ -23,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         LoginsHub.shared.start()
         OpenQuickly.shared.main = main
         main.showWindow(nil)
-        NSApp.activate()
+        // A GUI loop's launch stays behind the person's work (open -g).
+        AppActivation.activateAtLaunch()
         DebugBridge.start(main: main)
 
         Task {

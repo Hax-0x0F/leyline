@@ -79,9 +79,11 @@ enum WebDebug {
     /// The pasteboard's contents are put back afterwards.
     private static func paste(_ text: String, focus: String, web: WebTabController, log: @escaping (String) -> Void) {
         guard let view = web.webView, let window = view.window else { log("error no page"); return }
-        // A page has focus only in the key window, as when a person types.
+        // A page has focus only in the key window, and a window is key only in
+        // the active app, as when a person types. So this activates the app
+        // even in a GUI loop; only ui-web.sh reaches it (web-paste).
         NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         window.makeFirstResponder(view)
         Task {
             try? await Task.sleep(for: .milliseconds(300))
@@ -112,8 +114,11 @@ enum WebDebug {
         guard let view = web.webView, let window = view.window else { log("error no page"); return }
         let frame = child ? web.filler.childFrames.last : nil
         if child && frame == nil { log("error no frame"); return }
+        // The page gets the focus event only in the key window, which needs
+        // the active app. It activates the app even in a GUI loop; only
+        // ui-web.sh reaches it (web-focus).
         NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         window.makeFirstResponder(view)
         Task {
             try? await Task.sleep(for: .milliseconds(200))

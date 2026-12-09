@@ -17,6 +17,15 @@ exit status is the number of required checks that failed.
 `--logins-state` and `--open` or `--open-example`, and absolute paths under
 `.build/ui` or `$TMPDIR/leyline-ui-*`.
 
+The app stays behind the person's work. `open -g` is not enough: with
+`--ui-test` the app does not activate itself at launch, does not select
+items in the Finder, and puts every window at level -1, under the ordinary
+windows of all other apps (`AppActivation` in `SSHLocal.swift`). The AX tree,
+the debug channel and `snapshot --window` (by window id) still reach them. The
+exceptions are `web-paste` and `web-focus`, which activate the app (a page
+takes focus only in the key window), so a loop that uses them takes the
+keyboard from the person.
+
 ```sh
 platform/macos/run.sh --debug --build-only
 S=platform/macos/scripts/ui.sh
@@ -281,7 +290,7 @@ $S quit
   `web-state`, `web-consent` (the button on the tab's panel), `web-reload`,
   `web-back`, `web-new-tab` (Session › Open in New Tab), `web-login [user]
   [password]` (fills the HTTP login form; the password is never logged),
-  `web-paste <text> <element id>` (activates the window, focuses the element
+  `web-paste <text> <element id>` (activates the app and its window, which a page needs to take focus; focuses the element
   and sends ⌘V through the main menu, then puts the pasteboard back) and
   `web-stores-remove` drive and read it. **`web-js <script>` runs a script in
   the page, as the page's own script, and writes its result to the bridge's

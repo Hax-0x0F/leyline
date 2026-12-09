@@ -1083,8 +1083,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func show(current: LoadedWorkspace?, pane: SettingsPane? = nil) {
         if let pane { select(pane) }
         if window?.isVisible != true { window?.center() }
+        if let window { AppActivation.keepBehind(window) }
         showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         Task {
             await model.refresh(preferring: current)
             await model.checkProgram()
@@ -1229,7 +1230,7 @@ enum SettingsDebug {
             else { log("error no sheet"); return true }
             // Through the application, as a typed key goes: key equivalents
             // first (the sheet's Cancel), then the key window.
-            sheet.makeKeyAndOrderFront(nil)
+            AppActivation.show(sheet)
             NSApp.sendEvent(event)
             log("settings slot escape sent")
         case "settings-close":

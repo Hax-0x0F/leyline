@@ -718,7 +718,7 @@ final class ObjectTabController: NSViewController {
         alert.addButton(withTitle: LO("OK"))
         if byHand { alert.addButton(withTitle: LO("Show in Finder")) }
         if Alerts.index(await Alerts.run(alert, in: view.window)) == 1, let workspace {
-            NSWorkspace.shared.activateFileViewerSelecting([workspace.url.appendingPathComponent(path)])
+            AppActivation.revealInFinder([workspace.url.appendingPathComponent(path)])
         }
     }
 

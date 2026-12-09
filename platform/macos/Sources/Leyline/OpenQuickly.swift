@@ -75,7 +75,7 @@ final class OpenQuickly: NSObject, NSTextFieldDelegate, NSTableViewDataSource, N
         } else {
             p.center()
         }
-        p.makeKeyAndOrderFront(nil)
+        AppActivation.show(p)
         p.makeFirstResponder(field)
         field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
     }

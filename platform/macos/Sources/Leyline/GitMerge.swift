@@ -304,7 +304,7 @@ final class GitMergeWindows {
     func show(_ git: GitWorkspaceModel) async {
         let id = git.workspaceID
         if let window = windows[id], let model = models[id] {
-            window.makeKeyAndOrderFront(nil)
+            AppActivation.show(window)
             await model.load()
             return
         }
@@ -321,7 +321,7 @@ final class GitMergeWindows {
         model.window = window
         windows[id] = window
         models[id] = model
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         await model.load()
     }
 

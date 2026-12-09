@@ -265,7 +265,7 @@ final class GitWindows {
     func show(_ workspace: LoadedWorkspace) {
         let model = GitModels.shared.model(workspace.id)
         if let window = windows[workspace.id] {
-            window.makeKeyAndOrderFront(nil)
+            AppActivation.show(window)
             Task { await model.refresh() }
             return
         }
@@ -280,7 +280,7 @@ final class GitWindows {
         window.identifier = NSUserInterfaceItemIdentifier("git.window")
         model.window = window
         windows[workspace.id] = window
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         DebugBridge.log("git window shown")
         Task { await model.refresh() }
     }

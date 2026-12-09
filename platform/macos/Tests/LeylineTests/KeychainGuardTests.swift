@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Leyline
@@ -55,5 +56,25 @@ import Testing
     /// The test run is no GUI loop's launch, so it is not stopped.
     @Test func theTestRunIsNoGUILoopLaunch() {
         #expect(!UITestLaunch.isActive)
+    }
+
+    /// A GUI loop's launch stays behind the person's work (`open -g`): the
+    /// app does not bring itself to the front. A person's launch does.
+    @Test func aGUILoopLaunchDoesNotActivateTheApp() {
+        #expect(!AppActivation.activates(arguments: ["Leyline", "--ui-test", "--logins-state", "/s.json"]))
+        #expect(!AppActivation.activates(arguments: ["Leyline", "--ui-test"]))
+        #expect(AppActivation.activates(arguments: ["Leyline"]))
+        #expect(AppActivation.activates(arguments: ["Leyline", "--open", "/w"]))
+    }
+
+    /// In a GUI loop every window, also a floating panel or an alert, stays
+    /// under the normal windows of other apps. A person's windows keep their
+    /// level.
+    @Test func aGUILoopKeepsWindowsBehindOtherApps() {
+        let loop = ["Leyline", "--ui-test", "--logins-state", "/s.json"]
+        for level in [NSWindow.Level.normal, .floating, .modalPanel, .statusBar] {
+            #expect(AppActivation.level(for: level, arguments: loop) < .normal)
+            #expect(AppActivation.level(for: level, arguments: ["Leyline"]) == level)
+        }
     }
 }

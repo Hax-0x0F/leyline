@@ -83,7 +83,7 @@ final class CheckReportWindows {
 
     func show(_ workspace: LoadedWorkspace, main: MainWindowController) {
         if let window = windows[workspace.id] {
-            window.makeKeyAndOrderFront(nil)
+            AppActivation.show(window)
             return
         }
         let view = CheckReportView(
@@ -101,7 +101,7 @@ final class CheckReportWindows {
         window.setFrameAutosaveName("CheckReport")
         window.identifier = NSUserInterfaceItemIdentifier("report.window")
         windows[workspace.id] = window
-        window.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
     }
 
     func close(_ id: UUID) {

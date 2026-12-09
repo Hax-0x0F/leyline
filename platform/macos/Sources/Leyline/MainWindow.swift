@@ -96,6 +96,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         w.toolbarStyle = .unified
         w.identifier = NSUserInterfaceItemIdentifier("main.window")
         super.init(window: w)
+        AppActivation.keepBehind(w)
         w.delegate = self
 
         let areaView = NSView()
@@ -212,7 +213,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             showNoSpaces(workspace)
             CheckReportWindows.shared.show(workspace, main: self)
         }
-        window?.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         Task {
             await FileNotices.afterOpen(workspace, window: window)
             await recoverDrafts(workspace)
@@ -375,7 +376,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         } else {
             return false
         }
-        window?.makeKeyAndOrderFront(nil)
+        AppActivation.show(window)
         return true
     }
 

@@ -698,7 +698,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             editor.didChangeText()
         }
         editor.setSelectedRange(NSRange(location: target.location + (inserted as NSString).length, length: 0))
-        view.window?.makeKeyAndOrderFront(nil)
+        AppActivation.show(view.window)
         view.window?.makeFirstResponder(editor)
         DebugBridge.log("link inserted path=\(note.debugDescription) markdown=\(markdown.debugDescription)")
     }

@@ -249,7 +249,7 @@ enum FileBackupsCommand {
             _ = await Alerts.run(alert, in: window)
             return
         }
-        NSWorkspace.shared.activateFileViewerSelecting(backups.backups.map { URL(fileURLWithPath: $0) })
+        AppActivation.revealInFinder(backups.backups.map { URL(fileURLWithPath: $0) })
     }
 }
 
@@ -306,7 +306,7 @@ enum FileNotices {
         alert.addButton(withTitle: LF("Show in Finder"))
         alert.addButton(withTitle: LF("OK"))
         if Alerts.index(await Alerts.run(alert, in: window)) == 0 {
-            NSWorkspace.shared.activateFileViewerSelecting(kept.map { URL(fileURLWithPath: $0.path) })
+            AppActivation.revealInFinder(kept.map { URL(fileURLWithPath: $0.path) })
         }
     }
 }

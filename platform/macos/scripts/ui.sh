@@ -160,7 +160,12 @@ launch)
   if app_pid >/dev/null; then echo "Already running (pid $(app_pid))"; exit 0; fi
   : >"$log"
   # -g: GUI loops drive the app through AX and the debug channel, so it
-  # need not come to the front over the person's work.
+  # need not come to the front over the person's work. -g alone is not
+  # enough: the app activates itself at launch unless it sees --ui-test
+  # (AppActivation). Only web-paste and web-focus activate it, as a page
+  # takes focus only in the key window. Windows go to level -1, under every
+  # ordinary window of other apps, for the same reason (-g does not stop an
+  # inactive app's window from coming over them).
   open -g -n "$app" --args -ApplePersistenceIgnoreState YES --ui-test "$@"
   i=0
   until grep -q "bridge ready" "$log" 2>/dev/null; do

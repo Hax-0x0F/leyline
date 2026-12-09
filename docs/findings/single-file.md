@@ -16,6 +16,19 @@ external drives HFS+.
 - Evidence: `crates/leyline-core/tests/manual/save-on-shared-folders.sh` (`init`, then `run` with 50 saves) on 40 MB disk images made with `hdiutil create -fs <type>`: APFS and case-sensitive APFS saved 50 of 50; HFS+, ExFAT and MS-DOS gave `no-exchange` 50 of 50. macOS 27.2.1 (arm64), commit d6a5e48.
 - Confidence: confirmed (2026-12-08)
 
+## exFAT has no rename without replace and no hard links
+
+On exFAT, `renamex_np` with `RENAME_EXCL` and `link` both fail with
+`ENOTSUP` (os error 45), so a copy saved by putting a temporary file in
+place failed with "The copy was not saved" on the volumes that need a
+copy. An exclusive create (`O_CREAT | O_EXCL`) works there and refuses a
+name that exists with `EEXIST`. `SingleFile::save_copy` now writes the copy
+in place with one when both fail. A reader can see that copy half written,
+which the rename avoids, so it is the last way tried.
+
+- Evidence: on an 8 MB image made with `hdiutil create -fs ExFAT`, macOS 27.2.1, `os.link` gave `ENOTSUP`, `renamex_np(..., RENAME_EXCL)` gave `ENOTSUP`, and `os.open(..., O_CREAT | O_EXCL)` created the file once and then gave `EEXIST`. `platform/macos/scripts/ui-leyline.sh` step 11 failed to save a copy on such an image before the fix.
+- Confidence: confirmed (2026-12-09)
+
 ## An older version that a sync tool restores looks like a change made elsewhere
 
 The base for comparing is the version that this computer opened or saved

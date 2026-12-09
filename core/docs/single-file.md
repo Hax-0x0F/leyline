@@ -63,7 +63,7 @@ Drafts are kept outside the file, as for a folder ([Drafts](writing-notes.md#dra
 3. **Lock and check.** The original is opened without following a link and locked with `flock`. A lock that another copy of Leyline holds gives `Locked`. A link, a file with more than one hard link, a read-only or locked file is refused (`Unsafe`). Its SHA-256 must still be the version that was opened, else the save is a conflict.
 4. **Keep a backup** of the original's bytes in the store. If that fails, nothing is replaced (`Backup`).
 5. **Exchange** the temporary file and the original in one step: `renameatx_np` with `RENAME_SWAP` on macOS, `renameat2` with `RENAME_EXCHANGE` on Linux. The replaced file is read again. If it is not the version that was opened, another program wrote in the meantime, so the two are exchanged back and the save is a conflict.
-6. **Without an exchange** (`NoExchange`) nothing is replaced. `SingleFile::save_copy` saves the same edits as a new file, with a rename that refuses to replace, or a hard link where such renames are missing.
+6. **Without an exchange** (`NoExchange`) nothing is replaced. `SingleFile::save_copy` saves the same edits as a new file, with a rename that refuses to replace, a hard link where such renames are missing, or, where hard links are missing too (exFAT), a file made with an exclusive create and written in place ([finding](../../docs/findings/single-file.md#exfat-has-no-rename-without-replace-and-no-hard-links)).
 
 ### The archive that is written
 

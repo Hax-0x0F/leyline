@@ -860,9 +860,15 @@ impl SingleFile {
             Err(errno) if unsupported(errno) => {
                 // A hard link refuses to replace too, where renames with
                 // flags are missing.
-                match rustix::fs::linkat(&dir, temp.name.as_str(), &dir, name, AtFlags::empty()) {
+                match link_at(&dir, &temp.name, name) {
                     Ok(()) => {}
                     Err(Errno::EXIST) => return Err(exists()),
+                    // exFAT on macOS has neither: write the copy in place,
+                    // made with an exclusive create so that it still never
+                    // replaces a file. A reader can see it half written,
+                    // which a rename avoids, so this comes last.
+                    // docs/findings/single-file.md#exfat-has-no-rename-without-replace-and-no-hard-links
+                    Err(errno) if unsupported(errno) => write_new(&dir, name, &bytes, exists)?,
                     Err(errno) => return Err(errno.into()),
                 }
             }
@@ -1150,6 +1156,57 @@ fn rename_with(dir: &OwnedFd, from: &str, to: &str, flags: RenameFlags) -> Resul
         return Err(Errno::NOTSUP);
     }
     rustix::fs::renameat_with(dir, from, dir, to, flags)
+}
+
+/// A hard link, which never replaces a file; fails as on a file system
+/// without hard links in tests.
+fn link_at(dir: &OwnedFd, from: &str, to: &str) -> Result<(), Errno> {
+    #[cfg(test)]
+    if tests::NO_LINKS.with(std::cell::Cell::get) {
+        return Err(Errno::NOTSUP);
+    }
+    rustix::fs::linkat(dir, from, dir, to, AtFlags::empty())
+}
+
+/// Makes a file that must not exist yet and writes the bytes to the disk;
+/// `exists` if a file is there. If the write fails, removes the file again,
+/// but only if the name still holds the file that this call made.
+fn write_new(
+    dir: &OwnedFd,
+    name: &str,
+    bytes: &[u8],
+    exists: impl FnOnce() -> SaveError,
+) -> Result<(), SaveError> {
+    let fd = match rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o666),
+    ) {
+        Ok(fd) => fd,
+        Err(Errno::EXIST) => return Err(exists()),
+        Err(Errno::ACCESS | Errno::PERM) => return Err(SaveError::ReadOnlyFolder),
+        Err(errno) => return Err(errno.into()),
+    };
+    let mut file = File::from(fd);
+    let written = (|| {
+        #[cfg(test)]
+        if let Some(errno) = tests::FAIL_COPY.with(std::cell::Cell::take) {
+            return Err(errno.into());
+        }
+        file.write_all(bytes)?;
+        sync(&file)
+    })();
+    if written.is_err() {
+        let ours = rustix::fs::fstat(&file).ok();
+        let there = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).ok();
+        if let (Some(a), Some(b)) = (ours, there)
+            && (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+        {
+            let _ = rustix::fs::unlinkat(dir, name, AtFlags::empty());
+        }
+    }
+    written
 }
 
 fn unsupported(errno: Errno) -> bool {

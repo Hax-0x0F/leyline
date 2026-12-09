@@ -18,6 +18,10 @@ use crate::write::{Base, ConflictKind, Unsafe, Version};
 thread_local! {
     /// Makes renames with flags fail as on a file system without them.
     pub(super) static NO_FLAGS: Cell<bool> = const { Cell::new(false) };
+    /// Makes hard links fail as on a file system without them.
+    pub(super) static NO_LINKS: Cell<bool> = const { Cell::new(false) };
+    /// Makes the next write of a copy made in place fail with this error.
+    pub(super) static FAIL_COPY: Cell<Option<Errno>> = const { Cell::new(None) };
     /// Makes the next write of a temporary file fail with this error.
     pub(super) static FAIL_WRITE: Cell<Option<Errno>> = const { Cell::new(None) };
 }
@@ -687,6 +691,52 @@ fn without_an_exchange_nothing_is_replaced_and_a_copy_can_be_saved() {
     );
     assert_eq!(Version::of(&fs::read(&copy).expect("copy")), version);
     assert_eq!(s.names(), ["work copy.leyline", "work.leyline"]);
+}
+
+#[test]
+fn a_copy_is_saved_without_renames_or_hard_links_as_on_exfat() {
+    let s = setup();
+    let before = fs::read(&s.path).expect("read");
+    let file = s.open();
+    let copy = s.path.with_file_name("work copy.leyline");
+    NO_FLAGS.with(|f| f.set(true));
+    NO_LINKS.with(|f| f.set(true));
+
+    // A write that fails leaves neither a part of the copy nor the
+    // temporary file.
+    FAIL_COPY.with(|f| f.set(Some(Errno::NOSPC)));
+    let error = file
+        .save_copy(&[edit(&file, A, "# A\n\nnew\n")], &copy, &s.limits)
+        .expect_err("full");
+    assert!(matches!(error, SaveError::NoSpace), "{error:?}");
+    assert_eq!(s.names(), ["work.leyline"]);
+
+    // The copy has the bytes, and the temporary file is gone.
+    let version = file
+        .save_copy(&[edit(&file, A, "# A\n\nnew\n")], &copy, &s.limits)
+        .expect("copy");
+    assert_eq!(Version::of(&fs::read(&copy).expect("copy")), version);
+    assert_eq!(s.names(), ["work copy.leyline", "work.leyline"]);
+    assert_eq!(fs::read(&s.path).expect("read"), before);
+
+    // A copy never replaces a file.
+    let error = file
+        .save_copy(&[edit(&file, A, "# A\n\nagain\n")], &copy, &s.limits)
+        .expect_err("exists");
+    assert!(
+        matches!(
+            error,
+            SaveError::Edit {
+                kind: ConflictKind::Exists,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(Version::of(&fs::read(&copy).expect("copy")), version);
+    assert_eq!(s.names(), ["work copy.leyline", "work.leyline"]);
+    NO_FLAGS.with(|f| f.set(false));
+    NO_LINKS.with(|f| f.set(false));
 }
 
 #[test]

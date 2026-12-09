@@ -8,10 +8,11 @@ Each skill folder is named leyline-<name>, holds Markdown files only, and has a
 SKILL.md whose frontmatter has exactly a matching name and a description. Skills
 never pre-approve tools, add hooks or run commands when they load. The copy that
 scripts/fetch_apple_hig.py downloads is never tracked. The skills that the
-baseline manages (humanizer and repo-herdr) are left to the baseline's own
-hash check.
+baseline manages (the .claude/skills folders in .baseline.json's "managed") are
+left to the baseline's own hash check.
 """
 
+import json
 import re
 import subprocess
 import sys
@@ -22,7 +23,9 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ".claude/skills/"
 LOCAL_COPY = SKILLS + "leyline-apple-hig/"
-MANAGED = (SKILLS + "humanizer/", SKILLS + "repo-herdr/")
+# The baseline creates these once and the project fills them in. The baseline's
+# rules call them by name, so they keep it, and are checked like our own.
+BASELINE_NAMED = {"verify"}
 NAME = re.compile(r"leyline-[a-z0-9]+(?:-[a-z0-9]+)*")
 FIELDS = {"name", "description"}
 # `!` before a backtick or a fenced block opened with ```! runs a command when a skill loads.
@@ -58,17 +61,27 @@ def skill_problems(folder: str, text: str) -> list[str]:
     return found
 
 
+def managed_folders(root: Path) -> tuple[str, ...]:
+    """The skill folders the baseline manages, from .baseline.json."""
+    try:
+        managed = json.loads((root / ".baseline.json").read_text(encoding="utf-8")).get("managed", {})
+    except FileNotFoundError:
+        return ()
+    return tuple(sorted({SKILLS + key[len(SKILLS) :].split("/")[0] + "/" for key in managed if key.startswith(SKILLS)}))
+
+
 def file_problems(names: list[str], root: Path = ROOT) -> list[str]:
     found = []
+    managed = managed_folders(root)
     folders = set()
     for name in sorted(names):
-        if not name.startswith(SKILLS) or name.startswith(MANAGED):
+        if not name.startswith(SKILLS) or (managed and name.startswith(managed)):
             continue
         if name.startswith(LOCAL_COPY):
             found.append(f"{name}: the downloaded HIG copy must not be tracked")
             continue
         parts = name[len(SKILLS) :].split("/")
-        if len(parts) < 2 or not NAME.fullmatch(parts[0]):
+        if len(parts) < 2 or not (NAME.fullmatch(parts[0]) or parts[0] in BASELINE_NAMED):
             found.append(f"{name}: skills live in .claude/skills/leyline-<name>/")
             continue
         folders.add(parts[0])

@@ -14,7 +14,9 @@ You check an app in the iOS simulator and report what you saw. You change no fil
    `xcrun simctl`. Prefer the UI hierarchy as text over a screenshot to find and check elements.
 4. Take a screenshot only where the caller asks for one or a check fails: `sim.py shot <task>-<step>`.
    Read each screenshot at most once.
-5. Always end with `sim.py release`, also after a failure.
+5. For jumps while typing or scrolling, use the `apple-ui-check` skill: a recording and `sim.py strip`, not a
+   series of screenshots.
+6. Always end with `sim.py release`, also after a failure.
 
 Report in at most 15 lines: each step with pass or fail and what you saw, the screenshot paths, and the
 exact error of anything that failed. No screenshots inline, no logs beyond the failing lines.

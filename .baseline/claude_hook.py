@@ -226,24 +226,42 @@ def context_tokens(transcript):
     return 0
 
 
+def is_task_agent():
+    """A task agent works in a linked worktree, where the Git dir differs from the common dir."""
+    try:
+        dirs = common.git("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir",
+                          cwd=ROOT).split("\n")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+    return len(dirs) >= 2 and dirs[0] != dirs[1]
+
+
 def prompt():
     """Every turn re-reads the whole context, so a long session costs more with each prompt."""
     data = read_input()
     _, cfg = common.load()
-    limit = cfg.get("context_warn_tokens") or 0
+    task = is_task_agent()
+    limit = cfg.get("task_context_warn_tokens" if task else "context_warn_tokens") or 0
     tokens = context_tokens(data.get("transcript_path") or "") if limit else 0
     if not limit or tokens < limit:
         return 0
     k = tokens // 1000
+    if task:
+        advice = (
+            "Finish the part of the brief you are on and commit it; never stop for context size before "
+            "your first commit. Then, if much of the brief is left, write the report of what is done and "
+            "what is left, and stop: the coordinator starts a fresh agent. A brief update from the "
+            "coordinator is part of this task, not new work.")
+    else:
+        advice = (
+            "At the next natural break, save the state in handoff/HANDOFF.md and suggest that the user "
+            "start a fresh session with /clear. New work goes to a new session or agent, not to this one.")
     print(json.dumps({
         "systemMessage": f"Context: {k}K tokens. Each prompt re-reads all of it; consider a fresh session.",
         "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",
             "additionalContext": (
-                f"Baseline: this session's context is {k}K tokens (warning at {limit // 1000}K). "
-                "At the next natural break, save the state (coordinator: handoff/HANDOFF.md; task agent: "
-                "commit and report) and suggest that the user start a fresh session with /clear. "
-                "New work goes to a new session or agent, not to this one."),
+                f"Baseline: this session's context is {k}K tokens (warning at {limit // 1000}K). {advice}"),
         },
     }))
     return 0

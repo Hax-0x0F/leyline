@@ -7,12 +7,15 @@
   sim.py install PATH.app       # uninstall the app first, then install it
   sim.py launch BUNDLE_ID [ARG...]
   sim.py shot NAME [--px N]     # screenshot, scaled down, saved under screens_dir; prints the path
+  sim.py record start|stop NAME # record the screen to a video under screens_dir
+  sim.py strip VIDEO [--frames N] # N frames of a video in one image, for one look at motion
   sim.py release                # shut the device down and free the slot
 
 Config in .baseline.json: simulators (slots, default 1), simulator_device (device type; default the
 newest iPhone Pro), screens_dir (in the main checkout), screenshot_max_px, simulator_stale_hours.
 """
 import json
+import os
 import plistlib
 import re
 import shutil
@@ -221,6 +224,75 @@ def shot(argv):
     return 0
 
 
+def screens_dir(cfg):
+    out = common_dir().parent / (cfg.get("screens_dir") or "work/screens")
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def record(argv):
+    if len(argv) != 2 or argv[0] not in ("start", "stop") or "/" in argv[1]:
+        sys.exit("usage: sim.py record start|stop NAME")
+    action, name = argv
+    slot = require_slot()
+    pid_file = slot / "record.pid"
+    video = screens_dir(config()) / f"{name}.mp4"
+    if action == "start":
+        if pid_file.exists():
+            sys.exit("a recording is already running; stop it first")
+        proc = subprocess.Popen(["xcrun", "simctl", "io", udid(slot), "recordVideo", "--force", str(video)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        pid_file.write_text(str(proc.pid), encoding="utf-8")
+        time.sleep(1)  # recording starts a moment after the call
+        print(f"recording to {video}")
+        return 0
+    try:
+        pid = int(pid_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit("no recording is running")
+    import signal
+    try:
+        os.kill(pid, signal.SIGINT)  # recordVideo writes the file on SIGINT
+    except ProcessLookupError:
+        pass
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.2)
+    pid_file.unlink(missing_ok=True)
+    print(video)
+    return 0
+
+
+def strip(argv):
+    """Frames spread over the video, scaled down and tiled into one image."""
+    if not argv:
+        sys.exit("usage: sim.py strip VIDEO [--frames N]")
+    video = Path(argv[0])
+    frames = int(argv[2]) if argv[1:2] == ["--frames"] and len(argv) > 2 else 9
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        sys.exit("ffmpeg not installed: brew install ffmpeg")
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                            str(video)], capture_output=True, text=True)
+    try:
+        duration = float(probe.stdout.strip())
+    except ValueError:
+        sys.exit(f"cannot read {video}: {probe.stderr.strip()[-300:]}")
+    cols = 3 if frames <= 9 else 4
+    rows = -(-frames // cols)
+    out = video.with_suffix(".strip.png")
+    run = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-vf",
+                          f"fps={frames / max(duration, 0.1):.4f},scale=320:-2,tile={cols}x{rows}",
+                          "-frames:v", "1", str(out)], capture_output=True, text=True)
+    if run.returncode != 0:
+        sys.exit(run.stderr.strip()[-500:])
+    step = duration / frames
+    print(f"{out}  ({frames} frames, left to right, top to bottom, every {step:.2f} s)")
+    return 0
+
+
 def release():
     cfg = config()
     slot = mine(cfg)
@@ -250,6 +322,10 @@ def main(argv):
         return launch(rest)
     if cmd == "shot":
         return shot(rest)
+    if cmd == "record":
+        return record(rest)
+    if cmd == "strip":
+        return strip(rest)
     if cmd == "release":
         return release()
     print(__doc__.strip(), file=sys.stderr)

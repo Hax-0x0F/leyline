@@ -83,12 +83,25 @@ class LayoutTest(unittest.TestCase):
                 self.assertNotEqual(file_problems(names, self.root), [])
 
     def test_baseline_managed_skills_are_left_alone(self):
+        managed = '{"managed": {".claude/skills/humanizer/SKILL.md": "x", ".claude/skills/repo-herdr/SKILL.md": "x"}}'
+        self.write(".baseline.json", managed)
         names = [
             self.write(".claude/skills/humanizer/SKILL.md"),
             self.write(".claude/skills/humanizer/LICENSE"),
             self.write(".claude/skills/repo-herdr/SKILL.md"),
         ]
         self.assertEqual(file_problems(names, self.root), [])
+
+    def test_an_unmanaged_skill_without_the_prefix_is_found(self):
+        self.write(".baseline.json", '{"managed": {".claude/skills/humanizer/SKILL.md": "x"}}')
+        names = [self.write(".claude/skills/repo-herdr/SKILL.md", GOOD.replace("leyline-demo", "repo-herdr"))]
+        self.assertNotEqual(file_problems(names, self.root), [])
+
+    def test_a_baseline_named_skill_keeps_its_name_and_is_checked(self):
+        good = [self.write(".claude/skills/verify/SKILL.md", GOOD.replace("leyline-demo", "verify"))]
+        self.assertEqual(file_problems(good, self.root), [])
+        bad = [self.write(".claude/skills/verify/SKILL.md", GOOD)]
+        self.assertNotEqual(file_problems(bad, self.root), [])
 
     def test_a_link_is_found(self):
         self.write("elsewhere.md")

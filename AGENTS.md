@@ -102,11 +102,13 @@ Read files over about 400 lines by range, found with `grep -n`. Look a term up w
 - `scripts/check.sh` runs every check, locally and in CI. Run narrow tests while you work, `--fast` before each commit and the full check before your last commit.
 - Run long commands in your tool's background mode and wait for its notification: no `sleep`, `&` or polling.
 - Fix what a check finds. Do not turn a rule off; an exception carries its reason next to it.
+- After three failed attempts to fix the same check, stop and report what you tried: the approach is probably wrong.
+- Never skip a flaky test, slow it with sleeps or retry it until it passes. Find the cause; if you cannot, delete the test and say why in the commit body.
 
 ### Sessions and handoff
 
-- When the prompt hook reports a large context, save the state at the next break and suggest a fresh session.
-- Mechanical work (driving a GUI or simulator, bulk edits, searches) goes to a `sonnet` or `haiku` subagent.
+- When the prompt hook reports a large context, do what it says: the coordinator saves the state at the next break, a task agent first commits the part it is on.
+- Work whose output you need only as a summary goes to a subagent: `Explore` (haiku) for searches, logs and test output, a `sonnet` one for driving a GUI or bulk edits. Edits that need judgement stay with you.
 
 `handoff/` in the main checkout holds private notes between sessions; Git ignores it. `handoff/HANDOFF.md` fits on one screen: state, agreements, next steps. Older entries move to `handoff/log-YYYY-MM-DD.md`. Check live state before acting on a note. No secrets, even here.
 
@@ -129,18 +131,20 @@ Each task runs in its own Git worktree, with its own agent and branch. Procedure
 
 ### Application
 
-- Release-ready from day one. The application ID, the signing identity and each version number are defined in one place, named in the project section. Never hard-code them elsewhere.
-- Distribution scripts work up to the step that needs a certificate or a store account, then stop with a clear message and exit code 3.
+- The application ID, the signing identity and each version number are defined in one place, named in the project section. Never hard-code them elsewhere.
+- Signing, notarization and distribution wait until the user plans a release. Then their scripts stop at the step that needs a certificate or a store account, with exit code 3.
 - Every entitlement, permission or security exception carries its reason in a comment or doc.
 - SemVer with annotated tags `vX.Y.Z`, and `0.y.z` until 1.0. `scripts/release.sh` bumps `VERSION` and the files listed in `scripts/release-bump.sh`, then drafts `CHANGELOG.md` with git-cliff for a person to edit.
 - The application never downloads its own code at run time.
+- A change to behaviour is done when the `verify` skill has run it in the app and reported what it saw. Passing tests alone do not show that a feature works.
 
 ### Apple platforms
 
 - User interface work follows Apple's Human Interface Guidelines through the `apple-hig` skill. Name the guideline you applied.
 - Build, run and test with the `xcode` plugin when installed; read its diagnostics, not whole build logs.
 - Simulators only through `.baseline/sim.py` or the `sim-driver` agent.
-- An interface milestone ends with the `design-review` agent on screenshots of each screen (light, dark, longest strings, largest text; `sim.py shot --px 1600`).
+- Debug builds carry the `app-feedback` reporter; read the user's bug reports with `.baseline/feedback.py`, not from memory of the chat.
+- An interface milestone ends with the `apple-ui-check` skill: layout stability tests for typing and scrolling, then design review.
 - The team ID stays in an ignored local xcconfig; `-allowProvisioningUpdates` and device registration wait for the user's OK.
 
 ### Hosting: GitHub repository

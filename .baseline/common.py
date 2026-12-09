@@ -23,7 +23,7 @@ ROOT = find_root()
 
 # Size limits: [glob, max lines, max bytes]; 0 means no limit. First match wins.
 DEFAULT_BUDGETS = [
-    ["AGENTS.md", 200, 12288],
+    ["AGENTS.md", 200, 14336],
     ["CLAUDE.md", 20, 0],
     ["docs/roadmap.md", 40, 0],
     ["handoff/HANDOFF.md", 40, 4096],
@@ -58,7 +58,9 @@ DEFAULTS = {
     "large_files": [],
     "ban_lesson_refs": True,
     "context_warn_tokens": 150000,  # the prompt hook warns above this context size; 0 turns it off
+    "task_context_warn_tokens": 300000,  # the same for a task agent in a linked worktree
     # Apple stack: .baseline/sim.py
+    "bundle_id": "",  # the app's bundle identifier, for .baseline/feedback.py
     "simulators": 1,  # simulators that may run at once
     "simulator_device": "",  # device type name; empty: the newest iPhone Pro
     "screens_dir": "work/screens",  # in the main checkout

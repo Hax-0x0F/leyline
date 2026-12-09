@@ -28,7 +28,7 @@ The rules are in `AGENTS.md`, section Parallel work. This skill says how to appl
 # <task>: <one-line goal>
 
 Tracker: <task code or issue number>, done when: <copied from the task>
-Branch: <type>/<task>   Model: <model>   Mode: <mode>
+Branch: <type>/<task>   Model: <model>   Effort: <effort>   Mode: <mode>
 
 ## Goal
 ## Out of scope
@@ -37,14 +37,16 @@ Branch: <type>/<task>   Model: <model>   Mode: <mode>
 <ADRs, findings and READMEs by path; the facts it needs from the tracker or handoff>
 ## Defaults for small choices
 ## Done when
-<observable result, and the checks to run>
+<observable result, and the checks to run; for an app change, what the verify run must show>
 ## Report
-End with: what changed, what is left, open questions, and
-"check.sh passed on <HEAD hash>".
+End with: what changed, what the verify run showed, what is left, open questions,
+and "check.sh passed on <HEAD hash>".
 ```
 
 - Do not restate `AGENTS.md` or this skill in a brief: the agent loads both. A brief holds only what is
   specific to the task. The post-edit hook checks the `Model:` line of files in `handoff/briefs/`.
+- Leave context size out of the brief. The prompt hook warns a task agent at its own threshold and lets it
+  commit the part it is on first; a stop rule in the brief makes it quit before any work is done.
 - `Mode:` replaces paragraphs about how to work. `autonomous`: decide small choices with the defaults,
   ask only on what the brief leaves open, never stop for confirmation. `guided`: stop after each milestone and
   report. `night`: autonomous within the limits in `HANDOFF.md`, see [Unattended runs](#unattended-runs).
@@ -59,14 +61,16 @@ Run from the main checkout. Read every ID from the JSON responses; never guess o
 
 ```sh
 herdr worktree create --cwd "$PWD" --branch <type>/<task> --base main --label <prefix>-<task> --no-focus
-herdr agent start <prefix>-<task> --kind claude --pane <.result.root_pane.pane_id> -- --model <model>
+herdr agent start <prefix>-<task> --kind claude --pane <.result.root_pane.pane_id> -- --model <model> --effort <effort>
 herdr agent prompt <prefix>-<task> "$(cat handoff/briefs/<task>.md)"
 herdr agent get <prefix>-<task>        # confirm that it started working
 herdr agent wait <prefix>-<task> --timeout 7200000   # in the background, one per agent
 herdr agent read <prefix>-<task> --source recent-unwrapped --lines 80
 ```
 
-- Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (security-related parser)`: changes to the core, security-related code, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Any other model or effort only when the user names it. Never put a model in a committed `settings.json`.
+- Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (security-related parser)`: changes to the core, security-related code, migrations, performance work, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Never put a model in a committed `settings.json`.
+- Effort: the one in the brief. Default `medium`. `high` for a bug fix in existing code, a migration or work with many edge cases; `low` for a sketch the user reviews next. Other models, and `xhigh` or `max`, only when the user names them.
+- When a result falls short, change one thing per retry: first a sharper "Done when" with a check the agent can run, then one effort level up, then `opus` at a lower effort than before.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
 - `blocked`: read the question with `agent read` and show it to the user. Never answer a permission or trust dialog for them.
 - A timeout, `idle` or `done` is not proof. Read the report, then the branch.
@@ -89,7 +93,7 @@ own watcher: they miss agents that finish.
 ### Review and merge
 
 - Save the report as `handoff/reports/<task>.md`.
-- Review the diff against the brief. Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the report gives, for example after a rebase.
+- Review the diff against the brief, and the evidence in the report against "Done when". Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the report gives, for example after a rebase.
 - Merge into `main` only when the user agrees, keeping history linear. Squash by feature if single commits do not build.
 - One call changes one thing: a merge, a push or a branch delete, each with its own check chained by `&&`
   under `set -o pipefail`. Long chains of merges and pushes are refused by the permission classifier more

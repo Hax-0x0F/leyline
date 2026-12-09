@@ -1,13 +1,13 @@
 {
   "modules": {
-    "core": 2,
+    "core": 3,
     "herdr": 3,
-    "app": 1,
-    "apple": 3,
+    "app": 3,
+    "apple": 5,
     "host-github": 1
   },
   "host": "github",
-  "release": "3a73880",
+  "release": "d2e41e8",
   "applied": "2026-12-09",
   "claude_settings": true,
   "stack": [
@@ -19,7 +19,8 @@
   "requires": {
     "skills": {
       "humanizer": "vendored in .claude/skills",
-      "apple-hig": "https://github.com/justinwetch/HIGAgentSkills"
+      "apple-hig": "https://github.com/justinwetch/HIGAgentSkills",
+      "apple-design": "ask the baseline maintainer"
     },
     "plugins": [
       "rust-analyzer-lsp@claude-plugins-official",
@@ -68,20 +69,27 @@
   "managed": {
     ".baseline/README.md": "68cf412d8b865e77b95ee7499a2ee743f942b280657b8fd767745f7424d99c3a",
     ".baseline/check_repo.py": "9a3808fb5673a448a1a128f27ab7ad7e42cf2fea2643a71b9bf7bf23e0e19c71",
-    ".baseline/claude_hook.py": "b4fb73ae974911260081beaac96df8557ca30edf59e229e484304f46cfe8ed3c",
+    ".baseline/claude_hook.py": "1df4568797d2c14935fd98e391ceb0c15d4c34cde9af1b94b2b28ff4e3336d4a",
     ".baseline/commit_lint.py": "f95990b1a3abbe2a07a3b2a6a696d81bdcaaf31d24c8440487b026b05a2fe830",
-    ".baseline/common.py": "a9f8848def8db2a22e95438635b813536e20f4ea1eda8846e01c850f1abf78b9",
+    ".baseline/common.py": "87cdd0746ded5454ab8d197f3612033545ca2fb5f43d33ee65427d2fb7d2e6f8",
     ".baseline/docs_lint.py": "e8664ba8cf2d9201db193cf2e8fdfbdc745d095f5b848d461ae32878bea22560",
-    ".baseline/sim.py": "b14cd22349c336ad2904ebdcdb0802b5b1c8d9ea03ecd513b7ba6739b4d6e5d6",
+    ".baseline/feedback.py": "7d94de85b486b8f433984b4d2449c7c94041dd08a60afbcf6e65b864e2699a8b",
+    ".baseline/layout_diff.py": "4b90d8fd3c5dcb726509ac38d86206756d3762570e1d7675e16ab0242e13180d",
+    ".baseline/sim.py": "7213fd77dbce3dc753717c59203e970767d9bdc12474f3a08e3e1c56fe35a672",
     ".baseline/xcstrings_merge.py": "31e04691f42e5133f58ce7e1100fc4ebaca83111e6208baa5b2516c1fdce19f9",
-    ".claude/agents/design-review.md": "c0c7d179ebad46621b8f200fbd40f417151c46fcd1d0609e7d8ac66226f4822f",
-    ".claude/agents/sim-driver.md": "bfd141372635db964b1db00a0f445627722af5c682d40a41a093ece6f9496107",
+    ".claude/agents/design-review.md": "f2e903ba6ae08e510b3922de3f8c9d3ceb62984b02bb70530cb2871c9e9496cd",
+    ".claude/agents/explore.md": "d771994c8aaddd68022fa9a0f485a9f0cee680f58ef1bb456ec8f186e711e1a2",
+    ".claude/agents/sim-driver.md": "cc14a370466ee2b3c908841a301e1a15b1ed9bcbb6be779d37cf3f1bc2c055cb",
+    ".claude/skills/app-feedback/FeedbackReporter.swift": "3af533a5aef1bb1e84803b334b839f0e83cc5ff1d70a50799d2fd1e5c435b798",
+    ".claude/skills/app-feedback/SKILL.md": "ac27ecbd1f3c2ab30546420a968d0d9efbde787488ab3a51069ede8888f9c3ff",
+    ".claude/skills/apple-ui-check/LayoutRecorder.swift": "24d1300654cc20eda42dc4f88ad512849d40803b9aa551db716fffd306d73569",
+    ".claude/skills/apple-ui-check/SKILL.md": "ee3f1cb546edd7f70ef462addbaf14d6ea270077dffb1401124f5dae51cd13c1",
     ".claude/skills/humanizer/LICENSE": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
     ".claude/skills/humanizer/SKILL.md": "3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc",
     ".claude/skills/humanizer/VENDORED": "4b4787a585b5ebd6b95ad2e9859ffa2ca493042c17fce5b01d5bb60e8d0ce254",
-    ".claude/skills/repo-herdr/SKILL.md": "bdb692ed7f9bbfa042791dd104fd9eba5808823d47d2a3b2e7381b7bcc139876",
+    ".claude/skills/repo-herdr/SKILL.md": "01df1bac446a75ffa15f040d33d46590bcc033187dc55c1234cf5b13b2c125c2",
     ".githooks/commit-msg": "a55fab90276edc0c2deaedb8cb3c6204284a62a12062d3cc6937e875f594aea4",
     ".githooks/pre-commit": "add02c15f4f27011ae6c6810c3f8271c404355f19eb6571fe32b75ab233af492",
-    "AGENTS.md#block": "4c323ca5d948ce68df4852f566e75f9b7f18d41fe95b1ab176397e0af7b901bd"
+    "AGENTS.md#block": "9218c91cc5988ed4e1bb230704d0934506bfd230149e2d9ee92faa9d7dae0e75"
   }
 }

@@ -37,7 +37,7 @@ $S open document spaces/lab/notes/backups.md
 $S open overview lab           # or: resource <file>, report
 $S palette router              # Open Quickly with a query; palette-open opens the first
 $S filter rack
-$S appearance dark             # light, dark or system
+$S appearance dark             # light, dark, light-contrast, dark-contrast or system
 $S snapshot overview           # the app renders its own windows to PNG
 $S snapshot overview --window  # real captures of this app's windows
 $S state                       # or: reading (whether a reading tab has loaded)

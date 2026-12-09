@@ -82,7 +82,11 @@ wait_state() {
 }
 
 # shot <step>: this app's windows, sheets included.
-shot() { "$ui" snapshot "rdp-$1-$appearance-$lang" --window | grep '^png ' | sed 's/^png //' >>"$tmp/shots"; }
+shot() {
+  "$ui" activate >/dev/null
+  sleep 0.5
+  "$ui" snapshot "rdp-$1-$appearance-$lang" --window | grep '^png ' | sed 's/^png //' >>"$tmp/shots"
+}
 
 echo "== setup"
 (cd "$here" && swift build --product LeylineRDPTestHelper >/dev/null)
@@ -151,112 +155,114 @@ EOF
 
 : >"$tmp/shots"
 first=true
-for lang in en pl; do
-  for appearance in light dark; do
-    echo "== $lang, $appearance"
-    "$ui" quit >/dev/null 2>&1 || true
-    sleep 1
-    rm -rf "$tmp/state"
-    "$ui" launch -AppleLanguages "($lang)" --open "$ws" --rdp-state-dir "$tmp/state" \
-      --rdp-helper "$helper" --no-external-apps --logins-state "$tmp/no-logins-state.json" >/dev/null
-    "$ui" appearance "$appearance" >/dev/null
+# English also in light with Increase Contrast, for the three sheets.
+for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
+  lang="${combo%%:*}"
+  appearance="${combo#*:}"
+  echo "== $lang, $appearance"
+  "$ui" quit >/dev/null 2>&1 || true
+  sleep 1
+  rm -rf "$tmp/state"
+  "$ui" launch -AppleLanguages "($lang)" --open "$ws" --rdp-state-dir "$tmp/state" \
+    --rdp-helper "$helper" --no-external-apps --logins-state "$tmp/no-logins-state.json" >/dev/null
+  "$ui" appearance "$appearance" >/dev/null
 
-    echo "-- 1. first use, login, connected"
-    n=$(lines)
-    "$ui" ssh-open spaces/bench/resources/desktop.yml rdp >/dev/null
-    wait_log "$n" "rdp tab opened access=rdp"
-    wait_log "$n" "alert shown title="
-    "$ui" alert | grep -qF "sha256/zc3N" || fail "the first-use question does not show the key's fingerprint"
-    "$ui" alert | grep -qF "AB:AB:AB" || fail "the first-use question does not show the certificate's fingerprint"
-    if tail -n +"$((n + 1))" "$log" | grep -q "logins step"; then fail "a login step came before the identity was trusted"; fi
-    shot first-use
-    "$ui" alert-press 1 >/dev/null
-    wait_log "$n" "rdp event identity confirmed"
-    wait_log "$n" "logins step picker reason=nothing-to-use"
-    "$ui" logins-picker typed-here session "$pw" >/dev/null
-    "$ui" alert-press 0 >/dev/null
-    wait_state connected
-    "$ui" rdp-state | grep -q "user=session " || fail "the bar does not name the user"
-    "$ui" rdp-state | grep -q "desktop=-" && fail "no picture is shown"
-    shot connected
-    if [ "$first" = true ]; then
-      before="$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')"
-      "$ui" ssh-resize 900 640 >/dev/null
-      i=0
-      until [ "$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')" != "$before" ]; do
-        i=$((i + 1))
-        [ $i -lt 30 ] || fail "the desktop did not follow the window's size ($before)"
-        sleep 0.2
-      done
-    fi
+  echo "-- 1. first use, login, connected"
+  n=$(lines)
+  "$ui" ssh-open spaces/bench/resources/desktop.yml rdp >/dev/null
+  wait_log "$n" "rdp tab opened access=rdp"
+  wait_log "$n" "alert shown title="
+  "$ui" alert | grep -qF "sha256/zc3N" || fail "the first-use question does not show the key's fingerprint"
+  "$ui" alert | grep -qF "AB:AB:AB" || fail "the first-use question does not show the certificate's fingerprint"
+  if tail -n +"$((n + 1))" "$log" | grep -q "logins step"; then fail "a login step came before the identity was trusted"; fi
+  shot first-use
+  "$ui" alert-press 1 >/dev/null
+  wait_log "$n" "rdp event identity confirmed"
+  wait_log "$n" "logins step picker reason=nothing-to-use"
+  "$ui" logins-picker typed-here session "$pw" >/dev/null
+  "$ui" alert-press 0 >/dev/null
+  wait_state connected
+  "$ui" rdp-state | grep -q "user=session " || fail "the bar does not name the user"
+  "$ui" rdp-state | grep -q "desktop=-" && fail "no picture is shown"
+  if [ "$first" = true ]; then
+    before="$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')"
+    "$ui" ssh-resize 900 640 >/dev/null
+    i=0
+    until [ "$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')" != "$before" ]; do
+      i=$((i + 1))
+      [ $i -lt 30 ] || fail "the desktop did not follow the window's size ($before)"
+      sleep 0.2
+    done
+  fi
 
-    echo "-- 2. a link lost in the first seconds"
-    n=$(lines)
-    "$ui" rdp-type lose-link >/dev/null
-    wait_log "$n" "rdp event reconnect without asking"
-    wait_log "$n" "rdp event reconnected"
-    if tail -n +"$((n + 1))" "$log" | grep -q "alert shown"; then fail "a question came for a link lost in the first seconds"; fi
+  echo "-- 2. a link lost in the first seconds"
+  n=$(lines)
+  "$ui" rdp-type lose-link >/dev/null
+  wait_log "$n" "rdp event reconnect without asking"
+  wait_log "$n" "rdp event reconnected"
+  if tail -n +"$((n + 1))" "$log" | grep -q "alert shown"; then fail "a question came for a link lost in the first seconds"; fi
+  # After the first seconds, whose window the screenshot would eat.
+  shot connected
 
-    echo "-- 3. the reconnect prompt"
-    sleep 11
-    n=$(lines)
-    "$ui" rdp-type lose-link >/dev/null
-    wait_log "$n" "rdp event reconnect asked"
-    wait_log "$n" "alert shown title="
-    "$ui" rdp-state | grep -q "state=connection-lost " || fail "the bar does not say the connection was lost"
-    shot reconnect-prompt
-    "$ui" alert-press 0 >/dev/null
-    wait_log "$n" "rdp event reconnected"
-    wait_state connected
+  echo "-- 3. the reconnect prompt"
+  sleep 11
+  n=$(lines)
+  "$ui" rdp-type lose-link >/dev/null
+  wait_log "$n" "rdp event reconnect asked"
+  wait_log "$n" "alert shown title="
+  "$ui" rdp-state | grep -q "state=connection-lost " || fail "the bar does not say the connection was lost"
+  shot reconnect-prompt
+  "$ui" alert-press 0 >/dev/null
+  wait_log "$n" "rdp event reconnected"
+  wait_state connected
 
-    echo "-- 4. the switches"
-    "$ui" rdp-state | grep -q "share-clipboard=false share-folder=false shared-now=false" ||
-      fail "something is shared by default"
-    n=$(lines)
-    "$ui" rdp-disconnect >/dev/null
-    wait_state "ended:disconnected"
-    "$ui" rdp-share clipboard-on >/dev/null
-    "$ui" rdp-share folder "$share" >/dev/null
-    "$ui" rdp-connect >/dev/null
-    wait_log "$n" "logins step picker"
-    "$ui" logins-picker typed-here session "$pw" >/dev/null
-    "$ui" alert-press 0 >/dev/null
-    wait_state connected
-    "$ui" rdp-state | grep -q "shared-now=true" || fail "the session does not share what the switches chose"
-    shot connected-sharing
-    n=$(lines)
-    "$ui" rdp-stop-sharing >/dev/null
-    wait_log "$n" "rdp event redirection off"
-    "$ui" rdp-state | grep -q "shared-now=false" || fail "Stop Sharing did not end the sharing"
-    "$ui" rdp-share clipboard-off >/dev/null
-    "$ui" rdp-share folder-off >/dev/null
-    "$ui" rdp-disconnect >/dev/null
-    wait_state "ended:disconnected"
+  echo "-- 4. the switches"
+  "$ui" rdp-state | grep -q "share-clipboard=false share-folder=false shared-now=false" ||
+    fail "something is shared by default"
+  n=$(lines)
+  "$ui" rdp-disconnect >/dev/null
+  wait_state "ended:disconnected"
+  "$ui" rdp-share clipboard-on >/dev/null
+  "$ui" rdp-share folder "$share" >/dev/null
+  "$ui" rdp-connect >/dev/null
+  wait_log "$n" "logins step picker"
+  "$ui" logins-picker typed-here session "$pw" >/dev/null
+  "$ui" alert-press 0 >/dev/null
+  wait_state connected
+  "$ui" rdp-state | grep -q "shared-now=true" || fail "the session does not share what the switches chose"
+  shot connected-sharing
+  n=$(lines)
+  "$ui" rdp-stop-sharing >/dev/null
+  wait_log "$n" "rdp event redirection off"
+  "$ui" rdp-state | grep -q "shared-now=false" || fail "Stop Sharing did not end the sharing"
+  "$ui" rdp-share clipboard-off >/dev/null
+  "$ui" rdp-share folder-off >/dev/null
+  "$ui" rdp-disconnect >/dev/null
+  wait_state "ended:disconnected"
 
-    echo "-- 5. a changed identity"
-    n=$(lines)
-    "$ui" ssh-open spaces/bench/resources/changed.yml rdp >/dev/null
-    wait_log "$n" "alert shown title="
-    "$ui" alert-press 1 >/dev/null
-    wait_log "$n" "logins step picker"
-    # The stand-in reports another certificate for this user.
-    "$ui" logins-picker typed-here mismatch "$pw" >/dev/null
-    n=$(lines)
-    "$ui" alert-press 0 >/dev/null
-    wait_log "$n" "rdp event identity mismatch"
-    wait_log "$n" "alert shown title="
-    "$ui" alert | grep -qF "sha256/zc3N" || fail "the stop does not show the confirmed key"
-    "$ui" alert | grep -qF "sha256/7+/v" || fail "the stop does not show the presented key"
-    "$ui" alert | grep -qF "12:12:12" || fail "the stop does not show the presented certificate"
-    shot mismatch
-    "$ui" alert-press 0 >/dev/null
-    wait_state stopped-hard
-    if tail -n +"$((n + 1))" "$log" | grep -q "logins recorded"; then fail "an attempt was recorded for a changed identity"; fi
+  echo "-- 5. a changed identity"
+  n=$(lines)
+  "$ui" ssh-open spaces/bench/resources/changed.yml rdp >/dev/null
+  wait_log "$n" "alert shown title="
+  "$ui" alert-press 1 >/dev/null
+  wait_log "$n" "logins step picker"
+  # The stand-in reports another certificate for this user.
+  "$ui" logins-picker typed-here mismatch "$pw" >/dev/null
+  n=$(lines)
+  "$ui" alert-press 0 >/dev/null
+  wait_log "$n" "rdp event identity mismatch"
+  wait_log "$n" "alert shown title="
+  "$ui" alert | grep -qF "sha256/zc3N" || fail "the stop does not show the confirmed key"
+  "$ui" alert | grep -qF "sha256/7+/v" || fail "the stop does not show the presented key"
+  "$ui" alert | grep -qF "12:12:12" || fail "the stop does not show the presented certificate"
+  shot mismatch
+  "$ui" alert-press 0 >/dev/null
+  wait_state stopped-hard
+  if tail -n +"$((n + 1))" "$log" | grep -q "logins recorded"; then fail "an attempt was recorded for a changed identity"; fi
 
-    echo "-- 6. no password in the log"
-    if grep -qF "$pw" "$log"; then fail "the typed password is in the bridge's log"; fi
-    first=false
-  done
+  echo "-- 6. no password in the log"
+  if grep -qF "$pw" "$log"; then fail "the typed password is in the bridge's log"; fi
+  first=false
 done
 
 echo "screenshots:"

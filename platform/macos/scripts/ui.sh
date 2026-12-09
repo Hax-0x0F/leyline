@@ -9,7 +9,8 @@
 #   ui.sh open overview <space> [<location id>] | resource <file> | document <path> | report
 #   ui.sh palette <query>            Open Quickly with a query; palette-open opens the first
 #   ui.sh filter <text>              filter the sidebar
-#   ui.sh appearance light|dark|system
+#   ui.sh activate                 make the app active and its window (or sheet) key
+#   ui.sh appearance light|dark|light-contrast|dark-contrast|system
 #   ui.sh state | reading | close-tab | quit
 #   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
 #   ui.sh trash | drafts             move the note to the Trash; list drafts
@@ -223,7 +224,8 @@ open)
 palette) request action=palette "query=${1:-}" ;;
 palette-open) request action=palette-open ;;
 filter) request action=filter "query=${1:-}" ;;
-appearance) request action=appearance "value=${1:?light|dark|system}" ;;
+appearance) request action=appearance "value=${1:?light|dark|light-contrast|dark-contrast|system}" ;;
+activate) request action=activate ;;
 state) request action=state ;;
 reading) request action=reading ;;
 close-tab) request action=close-tab ;;

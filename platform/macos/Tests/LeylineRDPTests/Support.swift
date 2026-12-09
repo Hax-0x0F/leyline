@@ -51,6 +51,8 @@ final class Listener: @unchecked Sendable {
             while true {
                 let c = accept(sfd, nil, nil)
                 if c < 0 { return }
+                // So that a check of the session's descriptors sees only its own.
+                _ = fcntl(c, F_SETFD, FD_CLOEXEC)
                 lock.lock(); accepted.append(c); lock.unlock()
             }
         }
@@ -128,6 +130,18 @@ final class Recorder: @unchecked Sendable {
         }
     }
 }
+
+/// The pipes and sockets open in this process.
+func openPipesAndSockets() -> Set<Int32> {
+    Set((0..<getdtablesize()).filter { fd in
+        var st = stat()
+        guard fstat(fd, &st) == 0 else { return false }
+        let kind = st.st_mode & S_IFMT
+        return kind == S_IFIFO || kind == S_IFSOCK
+    })
+}
+
+func closesOnExec(_ fd: Int32) -> Bool { fcntl(fd, F_GETFD) & FD_CLOEXEC != 0 }
 
 /// The lines the stand-in wrote about what it saw ("seen ...").
 func seen(_ s: RDPSession) -> [String] {

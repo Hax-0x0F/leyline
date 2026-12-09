@@ -525,6 +525,31 @@ import Testing
         _ = r.waitEnd()
     }
 
+    /// Another child of the app, such as a vault helper or git that the
+    /// core starts, inherits every descriptor without FD_CLOEXEC. One that
+    /// outlived an app crash would hold the helper's input open, and the
+    /// session would stay connected without the app.
+    @Test func everyDescriptorOfTheSessionClosesOnExec() throws {
+        let r = Recorder(), l = Listener()
+        let s = session("session", listener: l, recorder: r)
+        let before = openPipesAndSockets()
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        let held = openPipesAndSockets().subtracting(before)
+        #expect(held.count >= 4)  // the helper's input, output, log and descriptor socket
+        #expect(held.filter { !closesOnExec($0) }.isEmpty)
+        s.end()
+        _ = r.waitEnd()
+
+        // The sockets and pipes that live only until the helper has them.
+        let sock = try tcpConnect(host: "127.0.0.1", port: l.port, timeout: 5)
+        #expect(closesOnExec(sock))
+        close(sock)
+        let token = try filledPipe(Array("token".utf8))
+        #expect(closesOnExec(token))
+        close(token)
+    }
+
     @Test func theSharedFolderGoesAsAnExtensionOnDescriptorSix() throws {
         let r = Recorder(), shared = tempFolder("shared")
         defer { try? FileManager.default.removeItem(atPath: shared) }

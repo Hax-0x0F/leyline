@@ -96,8 +96,14 @@ final class HelperProcess: @unchecked Sendable {
 
         var inPipe: [Int32] = [-1, -1], outPipe: [Int32] = [-1, -1], errPipe: [Int32] = [-1, -1]
         guard pipe(&inPipe) == 0, pipe(&outPipe) == 0, pipe(&errPipe) == 0 else {
-            throw HelperError("pipe: \(String(cString: strerror(errno)))")
+            let error = String(cString: strerror(errno))
+            for fd in inPipe + outPipe + errPipe where fd >= 0 { close(fd) }
+            mach_port_destruct(mach_task_self_, port, -1, 0)
+            throw HelperError("pipe: \(error)")
         }
+        // The app's ends close on exec (`closeOnExec`); the helper's are
+        // moved by dup2, which clears the flag on the copy it gets.
+        closeOnExec(inPipe + outPipe + errPipe)
         // A command written after the helper's read end closed fails with
         // EPIPE instead of raising SIGPIPE, which the app does not ignore and
         // which ends the whole process. The window lasts from the helper's
@@ -106,7 +112,12 @@ final class HelperProcess: @unchecked Sendable {
         _ = fcntl(inPipe[1], F_SETNOSIGPIPE, 1)
         var pair: [Int32] = [-1, -1]
         if s.fdSocket {
-            guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { throw HelperError("socketpair") }
+            guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
+                for fd in inPipe + outPipe + errPipe { close(fd) }
+                mach_port_destruct(mach_task_self_, port, -1, 0)
+                throw HelperError("socketpair")
+            }
+            closeOnExec(pair)
             var one: Int32 = 1
             setsockopt(pair[0], SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
         }

@@ -34,7 +34,7 @@ Part of [Glossary](../glossary.md).
 
 ### Key exchange
 
-- **PL:** undecided. Candidate: *Wymiana kluczy*. Until it is decided, the PL interface uses the EN term.
+- **PL:** Wymiana kluczy (decided)
 - **Is:** how the SSH client and server agree on the session's keys, named by its algorithm, such as `mlkem768x25519-sha256`. The SSH tab shows the one that OpenSSH negotiated.
 - **Is not:** the host key or the key that a person logs in with.
 - **ADR:** none; the SSH tab's behaviour is in the [macOS shell's docs](../../platform/macos/docs/ssh-tab.md#ssh-tab)

@@ -42,7 +42,8 @@ no_logins="$test_dir/no-logins-state.json"
 note="spaces/lab/notes/backups.md"
 switch="spaces/lab/resources/switch01.yml"
 switch_id="eeeeeeee-0000-4000-8000-000000000021"
-volume_name="LeylineLoopTest"
+# An exFAT label allows 11 characters; a longer one makes hdiutil create fail.
+volume_name="LeylineTest"
 image="$test_dir/exfat.dmg"
 mounted=""
 
@@ -269,11 +270,13 @@ sleep 2
 grep -q 'is in a synced folder' "$log" && fail "the notice was shown again"
 
 echo "== 11. an exFAT volume: only a copy"
-hdiutil create -quiet -size 40m -fs ExFAT -volname "$volume_name" "$image"
+hdiutil create -quiet -size 40m -fs ExFAT -volname "$volume_name" "$image" ||
+  fail "hdiutil create failed for the exFAT image (label \"$volume_name\")"
 # Mounted in the test folder, not in /Volumes: the launch guard (ADR 0027)
 # allows paths under .build/ui only.
 mkdir -p "$test_dir/exfat"
-hdiutil attach -quiet -nobrowse -mountpoint "$test_dir/exfat" "$image"
+hdiutil attach -quiet -nobrowse -mountpoint "$test_dir/exfat" "$image" ||
+  fail "hdiutil attach failed for $image"
 mounted="$test_dir/exfat"
 mount | grep -qF " on $mounted (exfat" || fail "the exFAT image did not mount"
 mkdir -p "$mounted/work"

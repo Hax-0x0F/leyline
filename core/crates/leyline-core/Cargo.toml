@@ -78,6 +78,10 @@ name = "web_logins"
 required-features = ["vault"]
 
 [[test]]
+name = "rdp_logins"
+required-features = ["vault"]
+
+[[test]]
 name = "emergency"
 required-features = ["vault"]
 

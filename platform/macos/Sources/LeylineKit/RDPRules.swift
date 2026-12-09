@@ -60,6 +60,15 @@ public enum RDPFingerprintText {
         return pairs.joined(separator: ":")
     }
 
+    /// The same, in lines of 16 bytes (47 characters), joined by a newline:
+    /// a line never splits a byte, and the 32 bytes of a SHA-256 make two.
+    public static func colonLines(hex: String, bytesPerLine: Int = 16) -> String {
+        let pairs = colons(hex: hex).split(separator: ":").map(String.init)
+        return stride(from: 0, to: pairs.count, by: bytesPerLine)
+            .map { pairs[$0..<min($0 + bytesPerLine, pairs.count)].joined(separator: ":") }
+            .joined(separator: "\n")
+    }
+
     static func bytes(_ hex: String) -> Data? {
         let chars = Array(hex.lowercased())
         guard chars.count % 2 == 0, chars.allSatisfy(\.isHexDigit) else { return nil }

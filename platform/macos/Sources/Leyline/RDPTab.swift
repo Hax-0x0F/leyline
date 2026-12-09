@@ -21,11 +21,14 @@ final class RDPTabController: NSViewController, RDPPrompts {
     /// Called when the state changes, so the tab's symbol can follow.
     var onStateChange: (() -> Void)?
 
-    private(set) lazy var bar = ConnectionBar(buttons: [clipboardSwitch, folderSwitch, stopSharingButton,
-                                                        disconnectButton, logInAsButton, actionButton])
+    private(set) lazy var bar = ConnectionBar(buttons: [disconnectButton, logInAsButton, actionButton])
     private(set) var desktopView: RDPSessionView!
     private let clipboardSwitch = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let folderSwitch = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    /// What is shared, in the system font, and the switches under it: a
+    /// strip of its own, so the bar's state keeps its room.
+    private let sharingLabel = NSTextField(wrappingLabelWithString: "")
+    private let sharingStrip = NSStackView()
     private let stopSharingButton = NSButton(title: "", target: nil, action: nil)
     private let actionButton = NSButton(title: "", target: nil, action: nil)
     private let logInAsButton = NSButton(title: "", target: nil, action: nil)
@@ -68,11 +71,11 @@ final class RDPTabController: NSViewController, RDPPrompts {
         desktopView.input = { [weak self] input in self?.connection.send(input) }
         desktopView.onResize = { [weak self] in self?.desktopResized() }
 
-        clipboardSwitch.title = LR("Share Clipboard")
+        clipboardSwitch.title = LR("Share clipboard")
         clipboardSwitch.target = self
         clipboardSwitch.action = #selector(toggleClipboard(_:))
         clipboardSwitch.setAccessibilityIdentifier("rdp.shareClipboard")
-        folderSwitch.title = LR("Share a Folder…")
+        folderSwitch.title = LR("Share a folder…")
         folderSwitch.target = self
         folderSwitch.action = #selector(toggleFolder(_:))
         folderSwitch.setAccessibilityIdentifier("rdp.shareFolder")
@@ -95,6 +98,23 @@ final class RDPTabController: NSViewController, RDPPrompts {
             button.controlSize = .small
             if button !== clipboardSwitch && button !== folderSwitch { button.bezelStyle = .push }
         }
+        sharingLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        sharingLabel.textColor = .secondaryLabelColor
+        sharingLabel.isSelectable = true
+        sharingLabel.drawsBackground = false
+        sharingLabel.lineBreakMode = .byWordWrapping
+        sharingLabel.setAccessibilityIdentifier("rdp.sharing")
+        let controls = NSStackView(views: [clipboardSwitch, folderSwitch, stopSharingButton])
+        controls.orientation = .horizontal
+        controls.spacing = 12
+        sharingStrip.orientation = .vertical
+        sharingStrip.alignment = .leading
+        sharingStrip.spacing = 4
+        sharingStrip.edgeInsets = NSEdgeInsets(top: 0, left: ConnectionBar.insets.left, bottom: 6, right: ConnectionBar.insets.right)
+        sharingStrip.setViews([sharingLabel, controls], in: .top)
+        sharingStrip.translatesAutoresizingMaskIntoConstraints = false
+        sharingLabel.widthAnchor.constraint(equalTo: sharingStrip.widthAnchor,
+                                            constant: -(ConnectionBar.insets.left + ConnectionBar.insets.right)).isActive = true
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.setAccessibilityElement(true)
         bar.setAccessibilityRole(.group)
@@ -106,13 +126,17 @@ final class RDPTabController: NSViewController, RDPPrompts {
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(bar)
+        root.addSubview(sharingStrip)
         root.addSubview(line)
         root.addSubview(desktopView)
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            sharingStrip.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            sharingStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sharingStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            line.topAnchor.constraint(equalTo: sharingStrip.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             desktopView.topAnchor.constraint(equalTo: line.bottomAnchor),
@@ -123,6 +147,16 @@ final class RDPTabController: NSViewController, RDPPrompts {
         ])
         view = root
         stateChanged()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // A wrapping label's height follows its width: tell it the width.
+        let width = view.bounds.width - ConnectionBar.insets.left - ConnectionBar.insets.right
+        if abs(sharingLabel.preferredMaxLayoutWidth - width) > 0.5 {
+            sharingLabel.preferredMaxLayoutWidth = width
+            sharingLabel.invalidateIntrinsicContentSize()
+        }
     }
 
     override func viewDidAppear() {
@@ -149,16 +183,21 @@ final class RDPTabController: NSViewController, RDPPrompts {
         }
         actionButton.isHidden = !connection.canConnect
         logInAsButton.isHidden = !connection.canConnect
-        // The switches choose what the next connection shares; while a
-        // session runs they show what it shares, and Stop Sharing ends it.
+        // The switches choose what the next connection shares, so they are
+        // only there while no session runs; during one the line says what is
+        // shared, and Stop Sharing ends it (HIG, Layout: show a control only
+        // where it does something).
         let running = state.isRunning
         let shown = running ? connection.sharedNow : connection.sharing
         clipboardSwitch.state = shown.clipboard ? .on : .off
         folderSwitch.state = shown.folder != nil ? .on : .off
-        clipboardSwitch.isEnabled = !running
-        folderSwitch.isEnabled = !running
+        clipboardSwitch.isHidden = running
+        folderSwitch.isHidden = running
         stopSharingButton.isHidden = !(running && connection.sharedNow.isOn)
+        sharingLabel.stringValue = sharingText
+        sharingLabel.setAccessibilityValue(sharingText)
         bar.set(state: text, target: barTarget)
+        styleTarget()
         desktopView.acceptsInput = state == .connected
         desktopView.dimmed = state != .connected
         view.setAccessibilityLabel(text)
@@ -170,23 +209,35 @@ final class RDPTabController: NSViewController, RDPPrompts {
         DebugBridge.log("rdp state \(connection.debugState)")
     }
 
-    /// The bar's second part: the target and access entry, then what is
-    /// shared, on a line of its own.
-    var barTarget: String {
-        let user = connection.user.map { D($0) + "@" } ?? ""
-        let target = LSf("%@ · %@", user + connection.addressText, accessName)
-        return ConnectionBar.wrappable(target) + "\n" + sharingText
+    /// The bar's second part: the target and the access entry. Only the
+    /// target (`barAddress`) is set in monospace and never breaks.
+    var barTarget: String { LSf("%@ · %@", barAddress, accessName) }
+    /// Only the address is in monospace; the access entry after it is prose in
+    /// the system font (HIG, Typography). The label belongs to the shared bar,
+    /// so the styling is applied here, after `set`.
+    private func styleTarget() {
+        let label = bar.targetLabel
+        let text = NSMutableAttributedString(string: label.stringValue, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        text.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+                          range: NSRange(location: 0, length: min(barAddress.utf16.count, text.length)))
+        label.attributedStringValue = text
+        bar.invalidateLayoutForContent()
     }
+
+    var barAddress: String { (connection.user.map { D($0) + "@" } ?? "") + connection.addressText }
 
     var sharingText: String {
         let shown = state.isRunning ? connection.sharedNow : connection.sharing
         let folder = shown.folder.map { D(($0 as NSString).lastPathComponent) }
+        // One wording for what is shared and what will be: the switches say
+        // which one it is. The folder's name is quoted, as it can be any word.
         switch (shown.clipboard, folder) {
-        case (false, nil): return state.isRunning ? LR("Shared with the server: nothing") : LR("Shares nothing with the server")
-        case (true, nil): return state.isRunning ? LR("Shared with the server: the clipboard") : LR("Will share the clipboard")
-        case let (false, f?): return state.isRunning ? LRf("Shared with the server: the folder %@", f) : LRf("Will share the folder %@", f)
-        case let (true, f?): return state.isRunning ? LRf("Shared with the server: the clipboard and the folder %@", f)
-            : LRf("Will share the clipboard and the folder %@", f)
+        case (false, nil): return LR("Sharing with the server: nothing")
+        case (true, nil): return LR("Sharing with the server: the clipboard")
+        case let (false, f?): return LRf("Sharing with the server: the folder “%@”", f)
+        case let (true, f?): return LRf("Sharing with the server: the clipboard and the folder “%@”", f)
         }
     }
 
@@ -197,7 +248,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
         case .choosingLogin: (LL("Choosing the login…"), "hourglass", .secondaryLabelColor)
         case .connecting: (LR("Connecting… Leyline tries this one login once."), "hourglass", .secondaryLabelColor)
         case .connected: (LS("Connected"), "circle.fill", .systemGreen)
-        case .connectionLost: (LR("The connection was lost."), "exclamationmark.triangle.fill", .systemOrange)
+        case .connectionLost: (LR("The connection was lost"), "exclamationmark.triangle.fill", .systemOrange)
         case let .reconnecting(attempt, of): (LRf("Reconnecting (attempt %lld of %lld)…", Int64(attempt), Int64(of)), "arrow.clockwise",
                                               .systemOrange)
         case let .ended(outcome): describe(outcome)
@@ -209,14 +260,14 @@ final class RDPTabController: NSViewController, RDPPrompts {
     static func describe(_ outcome: RDPTabOutcome) -> (String, String, NSColor) {
         switch outcome {
         case .disconnected: (LS("Disconnected"), "circle", .secondaryLabelColor)
-        case .endedByServer: (LR("The server ended the session."), "circle", .secondaryLabelColor)
+        case .endedByServer: (LR("The server ended the session"), "circle", .secondaryLabelColor)
         case let .loginRefused(reason): (loginRefusedText(reason), "xmark.circle.fill", .systemRed)
         case .unreachable: (LR("The connection could not be made. Check that the computer is on and that the network or VPN to it works, then reconnect."),
                             "exclamationmark.triangle.fill", .systemOrange)
         case .lost: (LR("The connection was lost, and Leyline did not reconnect."), "exclamationmark.triangle.fill", .systemOrange)
-        case .helperFailed: (LR("The RDP session stopped unexpectedly."), "exclamationmark.triangle.fill", .systemOrange)
+        case .helperFailed: (LR("The RDP session stopped unexpectedly"), "exclamationmark.triangle.fill", .systemOrange)
         case let .noPassword(text): (text, "exclamationmark.triangle.fill", .systemOrange)
-        case .other: (LR("The connection ended."), "circle", .secondaryLabelColor)
+        case .other: (LR("The connection ended"), "circle", .secondaryLabelColor)
         }
     }
 
@@ -411,7 +462,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
             .text(offered ? LR("Key that the server presents (SHA-256):") : LR("Key (SHA-256):")),
             .exact(key, label: offered ? LR("Fingerprint of the presented key") : LR("Fingerprint of the key")),
             .text(offered ? LR("Certificate that the server presents (SHA-256):") : LR("Certificate (SHA-256):")),
-            .exact(RDPFingerprintText.colons(hex: fp.certificateSHA256),
+            .exact(RDPFingerprintText.colonLines(hex: fp.certificateSHA256),
                    label: offered ? LR("Fingerprint of the presented certificate") : LR("Fingerprint of the certificate")),
         ]
     }
@@ -463,6 +514,10 @@ final class RDPTabController: NSViewController, RDPPrompts {
         let alert = NSAlert()
         alert.messageText = LRf("The connection to %@ was lost", resourceName)
         alert.informativeText = LR("Reconnect now? Leyline checks the server’s identity again before it sends the password. The server may still keep your session open.")
+        // The same width as the sheets with fingerprints, in both languages
+        // (HIG, Alerts: keep the layout of related alerts the same).
+        let spacer = NSView(frame: NSRect(x: 0, y: 0, width: AlertFacts.width + AlertFacts.leadingInset, height: 1))
+        alert.accessoryView = spacer
         alert.addButton(withTitle: LR("Reconnect"))
         alert.addButton(withTitle: LS("Disconnect"))
         return alert

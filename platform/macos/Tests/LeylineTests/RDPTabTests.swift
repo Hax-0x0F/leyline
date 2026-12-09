@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import Testing
@@ -299,8 +300,43 @@ import LeylineRDP
         let pl = Bundle.allBundles.compactMap { $0.path(forResource: "pl", ofType: "lproj") }
             .compactMap(Bundle.init(path:)).first { $0.path(forResource: "RDP", ofType: "strings") != nil }
             ?? L10n.bundle
-        #expect(pl.localizedString(forKey: "Share Clipboard", value: nil, table: "RDP") == "Udostępniaj schowek"
+        #expect(pl.localizedString(forKey: "Share clipboard", value: nil, table: "RDP") == "Udostępniaj schowek"
             || L10n.language == "en")
+    }
+
+    @Test func fingerprintsBreakOnlyBetweenBytesAndAreSelectable() throws {
+        let fp = RDPFingerprints(certificateSHA256: String(repeating: "ab", count: 32),
+                                 publicKeySHA256: String(repeating: "cd", count: 32))
+        let facts = RDPTabController.fingerprintFacts(fp)
+        guard case let .exact(value, _)? = facts.last else {
+            Issue.record("no certificate line")
+            return
+        }
+        let lines = value.split(separator: "\n")
+        #expect(lines.count == 2)
+        #expect(lines.allSatisfy { $0.count == 47 && $0.split(separator: ":").count == 16 })
+        let view = AlertFacts.view(facts)
+        let labels = view.subviews.compactMap { $0 as? NSTextField }
+        #expect(!labels.isEmpty && labels.allSatisfy(\.isSelectable))
+    }
+
+    @Test func theAddressFitsTheBarsTextColumnAtTheSmallestWindow() {
+        // 720 pt window, the sidebar's least width taken off, the icon and
+        // the two widest buttons (Log In As… and Connect…) at the right.
+        let column = ConnectionBar.textWidth(bar: 720 - 200, fixed: 20 + 2 * 110, gaps: 16, insets: 24)
+        let address = NSAttributedString(string: "session@host.example.com:3390", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+        ])
+        #expect(address.size().width < column)
+    }
+
+    @Test func theFirstUseSheetMakesCancelTheDefault() {
+        let fp = RDPFingerprints(certificateSHA256: String(repeating: "ab", count: 32),
+                                 publicKeySHA256: String(repeating: "cd", count: 32))
+        let alert = RDPTabController.firstUseAlert(fp, matchesExpected: nil, resourceName: "Server", address: "host.example.com")
+        #expect(alert.buttons.map(\.title) == [LS("Cancel"), LS("Trust and Connect")])
+        #expect(alert.buttons[0].keyEquivalent == "\r")
+        #expect(alert.buttons[1].keyEquivalent == "")
     }
 }
 

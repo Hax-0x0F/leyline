@@ -197,7 +197,9 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   with `.firstUse` and no password reads the certificate and ends. The
   question shows the key's fingerprint (`sha256/` and base64, the SPKI hash
   that a workspace's `tls_spki` and the web tab use) and the certificate's
-  SHA-256 as a certificate viewer shows it, with Cancel as the default.
+  SHA-256 as a certificate viewer shows it (16 bytes to a line, so a
+  line never splits a byte; the text is selectable), with Cancel as the
+  default.
   **The confirmed key** is kept in
   `~/Library/Application Support/<bundle id>/rdp/certificates`, next to the
   SSH tab's `ssh/known_hosts` and the web tab's `web/certificates`, with
@@ -240,11 +242,17 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   server's identity, choosing the login, connecting, connected, the
   connection was lost, reconnecting (attempt n of m), and how it ended
   (disconnected, the server ended it, the login or the account refused,
-  not reachable, lost, the helper stopped). Its second line names what is
-  shared.
-- **Switches:** Share Clipboard and Share a Folder… (an open panel), off by
-  default and for the next connection only; while a session runs they show
-  what it shares, and **Stop Sharing** calls `turnRedirectionOff`, which
+  not reachable, lost, the helper stopped). A stop for the server's
+  identity says it in one short line ("Stopped: the server's identity
+  changed"); the fingerprints are only in the sheet. Its second line is
+  the target (`user@host:port` in monospace, never broken) and the access
+  entry. What is shared is a line of its own under the bar, in the system
+  font ("Sharing with the server: …", the same words before and during a
+  session).
+- **Switches:** Share clipboard and Share a folder… (an open panel), off by
+  default and for the next connection only. While a session runs they are
+  hidden, since they would do nothing; **Stop Sharing** appears when
+  something is shared, and calls `turnRedirectionOff`, which
   ends both for the rest of the session. With the clipboard shared, a
   change on the Mac's clipboard is offered to the server, and text, HTML
   or a picture from the server is put on the Mac's; files are not taken.

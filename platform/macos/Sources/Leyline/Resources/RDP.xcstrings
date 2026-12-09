@@ -417,22 +417,6 @@
         }
       }
     },
-    "Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline zatrzymał się: klucz potwierdzony przez Ciebie dla tego serwera, %1$@, nie jest teraz jednym z kluczy oczekiwanych przez obszar roboczy (%2$@). Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane."
-          }
-        }
-      }
-    },
     "Leyline stopped: the server presents a certificate whose key is not one that the workspace expects. Nothing was sent.": {
       "localizations": {
         "en": {
@@ -461,38 +445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zatrzymał się: serwer przedstawia certyfikat z innym kluczem niż ten, który potwierdzono. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala zaakceptować nowego klucza."
-          }
-        }
-      }
-    },
-    "Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline zatrzymał się: serwer przedstawia certyfikat z kluczem %1$@, który nie jest jednym z kluczy oczekiwanych przez obszar roboczy (%2$@). Nic nie zostało wysłane."
-          }
-        }
-      }
-    },
-    "Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline zatrzymał się: klucz certyfikatu serwera się zmienił. Potwierdzono %1$@; serwer przedstawia teraz %2$@. Pod tym adresem może odpowiadać inne urządzenie. Nic nie zostało wysłane, a ta wersja nie pozwala zaakceptować nowego klucza."
           }
         }
       }
@@ -625,12 +577,12 @@
         }
       }
     },
-    "Share a Folder…": {
+    "Share a folder…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share a Folder…"
+            "value": "Share a folder…"
           }
         },
         "pl": {
@@ -641,12 +593,12 @@
         }
       }
     },
-    "Share Clipboard": {
+    "Share clipboard": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share Clipboard"
+            "value": "Share clipboard"
           }
         },
         "pl": {
@@ -657,82 +609,66 @@
         }
       }
     },
-    "Shared with the server: nothing": {
+    "Sharing with the server: nothing": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared with the server: nothing"
+            "value": "Sharing with the server: nothing"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnione serwerowi: nic"
+            "value": "Udostępniane serwerowi: nic"
           }
         }
       }
     },
-    "Shared with the server: the clipboard": {
+    "Sharing with the server: the clipboard": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared with the server: the clipboard"
+            "value": "Sharing with the server: the clipboard"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnione serwerowi: schowek"
+            "value": "Udostępniane serwerowi: schowek"
           }
         }
       }
     },
-    "Shared with the server: the clipboard and the folder %@": {
+    "Sharing with the server: the clipboard and the folder “%@”": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared with the server: the clipboard and the folder %@"
+            "value": "Sharing with the server: the clipboard and the folder “%@”"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnione serwerowi: schowek i folder %@"
+            "value": "Udostępniane serwerowi: schowek i folder „%@”"
           }
         }
       }
     },
-    "Shared with the server: the folder %@": {
+    "Sharing with the server: the folder “%@”": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shared with the server: the folder %@"
+            "value": "Sharing with the server: the folder “%@”"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnione serwerowi: folder %@"
-          }
-        }
-      }
-    },
-    "Shares nothing with the server": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shares nothing with the server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nic nie udostępnia serwerowi"
+            "value": "Udostępniane serwerowi: folder „%@”"
           }
         }
       }
@@ -749,6 +685,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zatrzymaj udostępnianie"
+          }
+        }
+      }
+    },
+    "Stopped: the certificate is not the expected one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped: the certificate is not the expected one"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymano: certyfikat nie jest oczekiwanym"
+          }
+        }
+      }
+    },
+    "Stopped: the server’s identity changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped: the server’s identity changed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymano: tożsamość serwera się zmieniła"
+          }
+        }
+      }
+    },
+    "The RDP session stopped unexpectedly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The RDP session stopped unexpectedly"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja RDP nieoczekiwanie się zatrzymała"
           }
         }
       }
@@ -785,18 +769,18 @@
         }
       }
     },
-    "The connection ended.": {
+    "The connection ended": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The connection ended."
+            "value": "The connection ended"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połączenie się zakończyło."
+            "value": "Połączenie się zakończyło"
           }
         }
       }
@@ -817,6 +801,22 @@
         }
       }
     },
+    "The connection was lost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połączenie zostało utracone"
+          }
+        }
+      }
+    },
     "The connection was lost, and Leyline did not reconnect.": {
       "localizations": {
         "en": {
@@ -833,50 +833,18 @@
         }
       }
     },
-    "The connection was lost.": {
+    "The server ended the session": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The connection was lost."
+            "value": "The server ended the session"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połączenie zostało utracone."
-          }
-        }
-      }
-    },
-    "The RDP session stopped unexpectedly.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The RDP session stopped unexpectedly."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesja RDP nieoczekiwanie się zatrzymała."
-          }
-        }
-      }
-    },
-    "The server ended the session.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server ended the session."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serwer zakończył sesję."
+            "value": "Serwer zakończył sesję"
           }
         }
       }
@@ -1053,54 +1021,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpisz nazwę użytkownika bez znaków sterujących, niezaczynającą się od łącznika."
-          }
-        }
-      }
-    },
-    "Will share the clipboard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Will share the clipboard"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udostępni schowek"
-          }
-        }
-      }
-    },
-    "Will share the clipboard and the folder %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Will share the clipboard and the folder %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udostępni schowek i folder %@"
-          }
-        }
-      }
-    },
-    "Will share the folder %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Will share the folder %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udostępni folder %@"
           }
         }
       }

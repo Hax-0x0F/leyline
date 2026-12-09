@@ -282,8 +282,7 @@ final class RDPConnection {
         state = .checkingIdentity
         if let key = store.key(for: alias) {
             if !target.expected.isEmpty && !target.expected.contains(key) {
-                stop(hard: true, LRf("Leyline stopped: the key that you confirmed for this server, %@, is not one that the workspace expects now (%@). Another device may be answering at this address. Nothing was sent.",
-                                     key, target.expected.map(D).joined(separator: ", ")))
+                stop(hard: true, LR("Stopped: the certificate is not the expected one"))
                 await prompts?.notExpected(key: key, expected: target.expected, confirmedBefore: true)
                 return nil
             }
@@ -299,8 +298,7 @@ final class RDPConnection {
             }
             switch CertificateDecision.decide(systemTrusted: false, offered: key, confirmed: nil, expected: target.expected) {
             case let .notExpected(key, expected, _):
-                stop(hard: true, LRf("Leyline stopped: the server presents a certificate with key %@, which is not one that the workspace expects (%@). Nothing was sent.",
-                                     key, expected.map(D).joined(separator: ", ")))
+                stop(hard: true, LR("Stopped: the certificate is not the expected one"))
                 await prompts?.notExpected(key: key, expected: expected, confirmedBefore: false)
                 return nil
             case let .firstUse(_, matches):
@@ -455,8 +453,7 @@ final class RDPConnection {
             // The helper ends by itself too; the app does not wait for it.
             session?.end()
             let confirmed = store.key(for: alias) ?? ""
-            stop(hard: true, LRf("Leyline stopped: the server’s certificate key changed. You confirmed %@; the server now presents %@. Another device may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.",
-                                 confirmed, RDPFingerprintText.spki(hex: fp.publicKeySHA256) ?? fp.publicKeySHA256))
+            stop(hard: true, LR("Stopped: the server’s identity changed"))
             Task { await prompts?.identityChanged(confirmed: confirmed, offered: fp) }
         case .connected:
             connectedAt = now()

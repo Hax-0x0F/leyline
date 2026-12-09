@@ -107,9 +107,22 @@ enum DebugBridge {
             switch info["value"] {
             case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
             case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            // The Increase Contrast variants, without changing the system's setting.
+            case "dark-contrast": NSApp.appearance = NSAppearance(named: .accessibilityHighContrastDarkAqua)
+            case "light-contrast": NSApp.appearance = NSAppearance(named: .accessibilityHighContrastAqua)
             default: NSApp.appearance = nil
             }
-            log("appearance \(info["value"] ?? "system")", request: id)
+            log("appearance \(info["value"] ?? "system") effective=\(NSApp.effectiveAppearance.name.rawValue)", request: id)
+        case "activate":
+            // As a person who clicked the window: the app is active and the
+            // window, or the sheet open on it, is key, so default buttons draw
+            // their accent fill in the next snapshot.
+            NSApp.activate()
+            let window = main.window
+            window?.makeKeyAndOrderFront(nil)
+            window?.attachedSheet?.makeKey()
+            let key = NSApp.keyWindow
+            log("activate key=\(key != nil) sheet=\(key?.sheetParent != nil) active=\(NSApp.isActive)", request: id)
         case "snapshot":
             let name = info["name"] ?? "window"
             guard isSafeName(name) else { return log("error snapshot name must be letters, digits, '.', '_' or '-'", request: id) }

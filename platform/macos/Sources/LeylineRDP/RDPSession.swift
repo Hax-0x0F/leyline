@@ -72,6 +72,11 @@ public struct RDPOptions: Sendable, Equatable {
 public struct RDPFingerprints: Sendable, Equatable {
     public let certificateSHA256: String
     public let publicKeySHA256: String
+
+    public init(certificateSHA256: String, publicKeySHA256: String) {
+        self.certificateSHA256 = certificateSHA256
+        self.publicKeySHA256 = publicKeySHA256
+    }
 }
 
 /// Why a session ended, as the helper names it.

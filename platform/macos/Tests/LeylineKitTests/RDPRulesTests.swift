@@ -21,6 +21,7 @@ struct RDPRulesTests {
         #expect(RDPFingerprintText.spki(hex: "abc") == nil)
         #expect(RDPFingerprintText.hex(spki: "sha256/short") == nil)
         #expect(RDPFingerprintText.colons(hex: "0a1b2c") == "0A:1B:2C")
+        #expect(RDPFingerprintText.colonLines(hex: String(repeating: "ab", count: 20)).split(separator: "\n").map { $0.split(separator: ":").count } == [16, 4])
     }
 
     @Test func theAliasNamesNothingAndDiffersByEntryHostAndPort() {

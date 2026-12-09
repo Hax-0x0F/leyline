@@ -5,6 +5,7 @@ Usage:
   check_repo.py             # every check
   check_repo.py --managed   # only that the managed files are unchanged
   check_repo.py --staged    # content checks on staged files only (pre-commit)
+  check_repo.py --term WORD # print the glossary entries that name WORD
 """
 import html
 import json
@@ -26,7 +27,10 @@ ATTRIBUTION = [
     re.compile("\U0001F916"),
 ]
 EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b")
-EMAIL_OK = re.compile(r"(^|\.)example\.(com|org|net)$|\.example$|^users\.noreply\.github\.com$|^noreply\.|\.noreply\.")
+# Documentation domains, no-reply senders, and SSH algorithm names such as sk-ssh-ed25519@openssh.com.
+EMAIL_OK = re.compile(r"(^|\.)example\.(com|org|net)$|\.example$|^users\.noreply\.github\.com$|^noreply\.|\.noreply\.|^openssh\.com$")
+# Untracked build output is not scanned: it is not committed, and it copies paths and names from the machine.
+BUILD_DIRS = {".build", "build", "DerivedData", "node_modules", "target", ".venv", "dist", "__pycache__"}
 PRIVATE_IP = re.compile(r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")
 
 
@@ -101,8 +105,9 @@ def original_hashes():
     return known
 
 
-def check_content(files, cfg):
+def check_content(files, cfg, tracked=None):
     out = []
+    tracked = None if tracked is None else set(tracked)
     level = cfg["neutral"]
     terms = common.denylist()
     originals = original_hashes()
@@ -112,6 +117,8 @@ def check_content(files, cfg):
             continue
         path = ROOT / rel
         if common.matches(rel, cfg["scan_ignore"]):
+            continue
+        if tracked is not None and rel not in tracked and BUILD_DIRS.intersection(rel.split("/")[:-1]):
             continue
         size = path.stat().st_size
         if limit and size > limit and not common.matches(rel, cfg["large_files"]):
@@ -332,7 +339,29 @@ def check_glossary(files, cfg):
     return out
 
 
+def glossary_lookup(word):
+    """Print the glossary entries whose heading or text names the word; cheaper than reading the glossary."""
+    pages = ROOT / GLOSSARY_PAGES
+    paths = [ROOT / GLOSSARY] + (sorted(pages.rglob("*.md")) if pages.is_dir() else [])
+    found = 0
+    for path in paths:
+        entry, rel = [], path.relative_to(ROOT).as_posix()
+        for line in (common.read_text(path) or "").splitlines() + ["### "]:
+            if TERM.match(line) or line == "### ":
+                if entry and word.lower() in "\n".join(entry).lower():
+                    print(f"{rel}:\n" + "\n".join(entry).rstrip() + "\n")
+                    found += 1
+                entry = [line]
+            elif entry:
+                entry.append(line)
+    if not found:
+        print(f"no glossary entry names '{word}'")
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["--term"] and len(argv) == 2:
+        return glossary_lookup(argv[1])
     manifest, cfg = common.load()
     problems = check_managed(manifest)
     if "--managed" not in argv:
@@ -342,7 +371,7 @@ def main(argv):
             files = [p for p in out.split("\0") if p and (ROOT / p).is_file()]
         else:
             files = common.repo_files()
-        problems += check_layout(tracked) + check_content(files, cfg) + check_glossary(files, cfg)
+        problems += check_layout(tracked) + check_content(files, cfg, tracked) + check_glossary(files, cfg)
     for p in problems:
         print(p)
     if problems:

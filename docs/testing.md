@@ -32,7 +32,7 @@ plans. Use two on separate isolated routes **with the same address** for
 identity and route tests. Reset to the snapshot before each write test. Check
 CHR's speed limits before judging performance. Use a long-term RouterOS
 release. Its documentation is the MikroTik manual, as described in
-[AGENTS.md](../AGENTS.md#mikrotik-documentation).
+[AGENTS.md](../AGENTS.md#project).
 
 The [CHR lab](../labs/chr/README.md) creates, tests, resets and removes two
 such routers, with QEMU and KVM in rootless Podman. Its README lists what has

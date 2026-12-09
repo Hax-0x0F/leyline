@@ -1,17 +1,18 @@
 {
   "modules": {
-    "core": 1,
-    "herdr": 1,
+    "core": 2,
+    "herdr": 3,
     "app": 1,
     "apple": 1,
     "host-github": 1
   },
   "host": "github",
-  "release": "38f9a9c",
-  "applied": "2026-12-04",
+  "release": "21a26d9",
+  "applied": "2026-12-09",
   "claude_settings": true,
   "stack": [
     "apple",
+    "cpp",
     "rust",
     "swift"
   ],
@@ -23,6 +24,7 @@
     "plugins": [
       "rust-analyzer-lsp@claude-plugins-official",
       "swift-lsp@claude-plugins-official",
+      "clangd-lsp@claude-plugins-official",
       "xcode@claude-plugins-official"
     ]
   },
@@ -64,18 +66,18 @@
     }
   },
   "managed": {
-    ".baseline/README.md": "c9fa18f74bd0b55108be8f055d64aa5048503648beb57f8884452fbf45d46e6f",
-    ".baseline/check_repo.py": "1d488c6e3b2c1d16bf4cd46064d84c28dbd1331a05b3d5d527d51ce3a64bf7e7",
-    ".baseline/claude_hook.py": "234bfc9ca38b979657826d8d78e8a8eb2db9c698b69307c8ebd410b6ff9a4121",
+    ".baseline/README.md": "68cf412d8b865e77b95ee7499a2ee743f942b280657b8fd767745f7424d99c3a",
+    ".baseline/check_repo.py": "e926c3c27fc717d1c6157e3dbc2d9b59e10c4896479ed0da45ab7e68e3e58d74",
+    ".baseline/claude_hook.py": "b0ea51f1e44f8869dc9cae90417287444da3fed39f0116079f28fceb59d3db9b",
     ".baseline/commit_lint.py": "f95990b1a3abbe2a07a3b2a6a696d81bdcaaf31d24c8440487b026b05a2fe830",
-    ".baseline/common.py": "34f11e20932fff23d5fcd2092d4dcf0fe47724013abbe8ec1e4bb2b4865fdc7b",
-    ".baseline/docs_lint.py": "588b1548365c3c541aeca0a9cf4a6193b8c43ece5480259df05c6b9d1a416029",
+    ".baseline/common.py": "0d5b810eb1bd39942333030ad53c5c960bf603b325f8d46713b208fa084473a8",
+    ".baseline/docs_lint.py": "e8664ba8cf2d9201db193cf2e8fdfbdc745d095f5b848d461ae32878bea22560",
     ".claude/skills/humanizer/LICENSE": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
     ".claude/skills/humanizer/SKILL.md": "3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc",
     ".claude/skills/humanizer/VENDORED": "4b4787a585b5ebd6b95ad2e9859ffa2ca493042c17fce5b01d5bb60e8d0ce254",
-    ".claude/skills/repo-herdr/SKILL.md": "1ee4f56d4cb2612d046ed3d0db4028e4033a4771bd6f4d7b1bb2638ea319e281",
+    ".claude/skills/repo-herdr/SKILL.md": "a57973a45feb3717ee1b8f5d8b93af6007e90d65f1452430609104400ae4e87e",
     ".githooks/commit-msg": "a55fab90276edc0c2deaedb8cb3c6204284a62a12062d3cc6937e875f594aea4",
     ".githooks/pre-commit": "add02c15f4f27011ae6c6810c3f8271c404355f19eb6571fe32b75ab233af492",
-    "AGENTS.md#block": "c79847950705ae4d5ec04a7dff764bff91d773e39474026fa60f8f0e2a3ad843"
+    "AGENTS.md#block": "f2c14d34345b6d6680d42c3abd8274180a9cc72e490a4a95942624ffa35f631f"
   }
 }

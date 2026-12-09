@@ -63,6 +63,9 @@ def line_problems(line: str) -> list[str]:
         found.append("home directory path")
     for match in EMAIL.finditer(line):
         domain = match[1].lower()
+        # SSH algorithm names such as sk-ssh-ed25519@openssh.com look like addresses.
+        if domain == "openssh.com":
+            continue
         if not any(domain == d or domain.endswith("." + d) for d in EXAMPLE_DOMAINS):
             found.append("email address outside the example domains")
     for match in IPV4.finditer(ALPINE_PIN.sub(" ", line)):

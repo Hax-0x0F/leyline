@@ -2,7 +2,7 @@
 
 One word for each idea, in the docs and in the interface. Use these terms, and
 add a new one on the page for its area (see Pages below) before you use it
-in docs or interface text ([AGENTS.md](../AGENTS.md#glossary-specifics)). [glossary.yml](glossary.yml) holds the
+in docs or interface text ([AGENTS.md](../AGENTS.md#project)). [glossary.yml](glossary.yml) holds the
 same terms in a form that scripts read, with the words that interface text must
 not use. `scripts/check_glossary.py` checks the interface strings against it.
 

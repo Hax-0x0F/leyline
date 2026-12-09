@@ -26,7 +26,7 @@ DEFAULT_BUDGETS = [
     ["AGENTS.md", 200, 12288],
     ["CLAUDE.md", 20, 0],
     ["docs/roadmap.md", 40, 0],
-    ["handoff/HANDOFF.md", 80, 0],
+    ["handoff/HANDOFF.md", 40, 4096],
     ["**/SKILL.md", 500, 0],
     ["docs/findings/**", 300, 0],
     ["docs/adr/**", 200, 0],
@@ -42,18 +42,22 @@ DEFAULTS = {
     "scan_ignore": [],  # files the repo scan skips
     "max_line": 0,  # 0: no line length limit
     "max_line_paths": ["docs/**"],  # where max_line applies
-    "max_sentence_words": 45,
+    "max_sentence_words": 50,
     "require_updated": None,  # {"include": [...], "exclude": [...]}
     "index": {},  # {"docs/README.md": {"include": [...], "exclude": [...]}}
     "unverified_links": False,
     "allow_polish": ["docs/glossary.md", "docs/glossary/**"],
     # Markdown that uses the product's terms; interface string files are always checked.
+    # Research notes quote vendors and sources in their own words, so they are not checked.
     "glossary_paths": {"include": ["docs/**", "**/README.md"],
-                       "exclude": ["docs/roadmap.md", "**/CHANGELOG.md", ".claude/**", ".baseline/**"]},
+                       "exclude": ["docs/roadmap.md", "**/CHANGELOG.md", ".claude/**", ".baseline/**",
+                                   "docs/findings/**", "docs/sources.md", "docs/open-questions.md",
+                                   "docs/dead-ends.md", "docs/experiments/**"]},
     "fluff_allow": [],
     "max_file_kb": 1024,
     "large_files": [],
     "ban_lesson_refs": True,
+    "context_warn_tokens": 150000,  # the prompt hook warns above this context size; 0 turns it off
 }
 
 MANAGED_DIRS = (".baseline/", ".githooks/")

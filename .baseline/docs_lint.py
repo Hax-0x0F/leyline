@@ -173,7 +173,7 @@ def lint(path, cfg, fluff_re, linked_from_index):
         if "!" in re.sub(r"!\[", "", prose):
             err(n, "exclamation mark")
         if not polish_ok and POLISH.search(prose):
-            err(n, "Polish text; the repo is in English")
+            err(n, "Polish text; the repo is in English. Quote Polish data in backticks")
         if max_words and not table and not HEADING.match(line):
             for sentence in re.split(r"(?<=[.?;])\s+", prose):
                 words = len(sentence.split())

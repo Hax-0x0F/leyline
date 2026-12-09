@@ -28,7 +28,7 @@ The rules are in `AGENTS.md`, section Parallel work. This skill says how to appl
 # <task>: <one-line goal>
 
 Tracker: <task code or issue number>, done when: <copied from the task>
-Branch: <type>/<task>   Model: <model>
+Branch: <type>/<task>   Model: <model>   Mode: <mode>
 
 ## Goal
 ## Out of scope
@@ -43,6 +43,14 @@ End with: what changed, what is left, open questions, and
 "check.sh passed on <HEAD hash>".
 ```
 
+- Do not restate `AGENTS.md` or this skill in a brief: the agent loads both. A brief holds only what is
+  specific to the task. The post-edit hook checks the `Model:` line of files in `handoff/briefs/`.
+- `Mode:` replaces paragraphs about how to work. `autonomous`: decide small choices with the defaults,
+  ask only on what the brief leaves open, never stop for confirmation. `guided`: stop after each milestone and
+  report. `night`: autonomous within the limits in `HANDOFF.md`, see [Unattended runs](#unattended-runs).
+- Sequence numbers (ADRs, migrations) are assigned in the brief, one per task, so parallel tasks do not
+  collide.
+
 ### Start
 
 Run from the main checkout. Read every ID from the JSON responses; never guess one.
@@ -53,23 +61,72 @@ herdr agent start <prefix>-<task> --kind claude --pane <.result.root_pane.pane_i
 herdr agent prompt <prefix>-<task> "$(cat handoff/briefs/<task>.md)"
 herdr agent get <prefix>-<task>        # confirm that it started working
 herdr agent wait <prefix>-<task> --timeout 7200000   # in the background, one per agent
-herdr agent read <prefix>-<task> --source recent-unwrapped --lines 120
+herdr agent read <prefix>-<task> --source recent-unwrapped --lines 80
 ```
 
-- Model: the one in the brief. Default `sonnet`; changes to the core, security-related code and independent reviews use `opus`. Any other model or effort only when the user names it. Never put a model in a committed `settings.json`.
+- Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (security-related parser)`: changes to the core, security-related code, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Any other model or effort only when the user names it. Never put a model in a committed `settings.json`.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
 - `blocked`: read the question with `agent read` and show it to the user. Never answer a permission or trust dialog for them.
 - A timeout, `idle` or `done` is not proof. Read the report, then the branch.
+
+### Wait
+
+`herdr agent wait` is the only way to wait. Never write polling loops, `pgrep` or `sleep` scripts, or your
+own watcher: they miss agents that finish.
+
+1. After `agent start` and `agent prompt`, run exactly one `herdr agent wait <name> --timeout 7200000` per
+   agent, in the background (`run_in_background`).
+2. After a prompt to an agent that is `idle` or `done`, first run `herdr agent wait <name> --until working`,
+   then the wait from step 1. Without it the wait returns at once on the old state.
+3. When a wait returns, read `herdr agent read <name> --source recent-unwrapped --lines 80`, then
+   `git -C <worktree> status` and `git log main..<branch>`. If the agent says it waits for its own
+   background job ("shell still running"), go back to step 2.
+4. Every coordinator turn that ends while an agent works ends with a wait running for that agent. Never tell
+   the user you are waiting unless a wait is running.
 
 ### Review and merge
 
 - Save the report as `handoff/reports/<task>.md`.
 - Review the diff against the brief. Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the report gives, for example after a rebase.
 - Merge into `main` only when the user agrees, keeping history linear. Squash by feature if single commits do not build.
+- One call changes one thing: a merge, a push or a branch delete, each with its own check chained by `&&`
+  under `set -o pipefail`. Long chains of merges and pushes are refused by the permission classifier more
+  often and hide which step failed. In the same turn, quote the user's words that allowed it.
+- Never pipe a check into `tail` or `head` before `&&`: the pipe hides its exit code.
+- Before you report a merge, confirm it with `git merge-base --is-ancestor <branch> main`.
+- Before you report a push or delete a branch, local or on origin, run `git fetch`, then confirm with
+  `git merge-base --is-ancestor <branch> origin/main`.
 - Run `scripts/check.sh` on `main` before a push. Push only when the user asks.
 - Update the tracker: a comment on each task the change finishes, splits or uncovers, and a new task for new work.
 - After the merge, check that the worktree has nothing uncommitted, then `herdr worktree remove --workspace <id>`. Use `--force`, or delete an unmerged branch, only with the user's consent.
 - Touch only the workspaces and agents of this project. Other projects share the herdr server.
+
+### GUI and privacy permissions
+
+Before agents drive a GUI (UI tests, screenshots, simulators, live runs on the local network), check in one
+herdr pane that it has the permissions it needs:
+
+```sh
+security show-keychain-info ~/Library/Keychains/login.keychain-db   # locked: prompts in every pane
+osascript -e 'tell application "System Events" to get name of every UI element of (first process whose frontmost is true)'
+screencapture -x "$TMPDIR/perm.png"   # only the wallpaper, without windows: no Screen Recording
+```
+
+- If a check fails, stop and tell the user which permission is missing. Never skip the GUI run silently or
+  answer the system dialog.
+- A locked keychain, or a dialog that names `sshd-keygen-wrapper`, means the herdr server was started from
+  an SSH session: its panes inherit that session. The user restarts the server from a local terminal.
+- Real secrets still stay out of panes; synthetic vaults and lab credentials may run there. See `AGENTS.md`.
+
+### Unattended runs
+
+When the user lets work go on without them (overnight), write the grant in the Agreements section of
+`handoff/HANDOFF.md` before starting: what is allowed (merges, pushes, worktree removal), how many agents
+run at once, the usage budget they named, and when it ends.
+
+- Stay inside the grant. When a limit is near or cannot be measured, stop starting new work.
+- Anything the grant does not name waits for the user, with the question in `HANDOFF.md`.
+- End with a short report in `HANDOFF.md`: what merged, what is waiting, what failed.
 
 ## Task agent
 
@@ -77,7 +134,9 @@ herdr agent read <prefix>-<task> --source recent-unwrapped --lines 120
 - If something outside your brief needs a change, report it instead of making it.
 - Never push, merge, start agents, edit the tracker or read `handoff/`.
 - Data that exists only in the main checkout (`original/`, `work/`) is reached through the paths your brief or the project's scripts give.
-- Run narrow tests while working and `scripts/check.sh` once before your last commit, again only after a fix.
+- Run narrow tests while working, `scripts/check.sh --fast` before each commit and the full check once before
+  your last commit, again only after a fix. Run it in your tool's background mode and wait for the
+  notification; no `sleep`, no `&`.
 - Split commits by feature, so each one builds and passes its tests.
 - End the report as the brief says, with the HEAD hash on which `scripts/check.sh` passed.
 

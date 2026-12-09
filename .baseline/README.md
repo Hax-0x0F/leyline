@@ -8,7 +8,7 @@ Managed files: do not edit them here. The maintainer changes the baseline and re
 | `check_repo.py` | `scripts/check.sh`, `pre-commit` | managed files, `CLAUDE.md`, forbidden files, handoff, originals, local paths, neutrality, file size |
 | `docs_lint.py` | `scripts/check.sh`, `pre-commit`, Claude Code | Markdown size limits, tone, links and anchors, ADR and findings format |
 | `commit_lint.py` | `commit-msg`, CI on pull requests | Conventional Commits, subject length, AI attribution |
-| `claude_hook.py` | Claude Code hooks | protects managed files, lints Markdown after each edit |
+| `claude_hook.py` | Claude Code hooks | protects managed files and lints Markdown after each edit, also through Bash; guards glossary Avoid words and the brief's model; warns when the context is large |
 
 Project settings go in the `config` object of `.baseline.json`, which re-applying keeps. The keys and their
 defaults are in `common.py` (`DEFAULTS`, `DEFAULT_BUDGETS`).

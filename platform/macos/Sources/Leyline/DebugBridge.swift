@@ -26,6 +26,9 @@ enum DebugBridge {
 
     static var channel: String? { Bundle.main.object(forInfoDictionaryKey: "LeylineDebugChannel") as? String }
 
+    /// This checkout's `.build/ui` folder, where the app answers.
+    static var uiFolder: String? { outputFolder?.path }
+
     /// The name of a request on a channel: the app's bundle id, which
     /// scripts/signing.sh defines once, then the channel. uitool's `post`
     /// reads the bundle id from the app it names and builds the same name.

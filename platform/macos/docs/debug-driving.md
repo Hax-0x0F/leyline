@@ -304,7 +304,9 @@ $S quit
   `rdp-state` (state, user, switches, the picture's size and the bar's
   words), `rdp-connect`, `rdp-disconnect`, `rdp-stop-sharing`, `rdp-share
   clipboard-on|clipboard-off|folder-off | folder <path>` (the switches for
-  the next connection, as the open panel's choice) and `rdp-type <text>`
+  the next connection, as the open panel's choice; `folder` only in a
+  launch with `--ui-test` and only for a folder under the guard's roots,
+  `.build/ui` or `$TMPDIR/leyline-ui-<name>`) and `rdp-type <text>`
   (text as if typed) drive the selected RDP tab. The login goes through
   `logins-picker` as for SSH; no password is logged. Launch flags:
   `--rdp-state-dir <folder>` for the confirmed keys and `--rdp-helper

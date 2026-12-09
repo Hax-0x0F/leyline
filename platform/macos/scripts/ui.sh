@@ -54,6 +54,7 @@
 #   ui.sh rdp-state | rdp-connect | rdp-disconnect | rdp-stop-sharing   the selected RDP tab
 #   ui.sh rdp-type <text>            text as if typed (the stand-in helper: lose-link, log-off)
 #   ui.sh rdp-share clipboard-on|clipboard-off|folder-off | folder <path>   the switches for the next connection
+#                                    (folder: under .build/ui or $TMPDIR/leyline-ui-<name> only)
 #   ui.sh web-state | web-consent | web-reload | web-back   the selected web tab
 #   ui.sh web-new-tab                Session › Open in New Tab
 #   ui.sh web-js <script>            run a script in the page, as its own script; logs the result

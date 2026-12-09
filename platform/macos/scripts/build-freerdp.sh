@@ -55,7 +55,7 @@ OPENSSL_DIR=/var/empty/leyline-openssl
 FREERDP_DIR=/var/empty/leyline-freerdp
 
 # FreeRDP: the client library and only the channels that the helper loads
-# (prototypes/06-rdp/helper/src/channels.rs). Each option's reason is in the
+# (core/crates/leyline-rdp-helper/src/channels.rs). Each option's reason is in the
 # README. Rail is built but never loaded: 3.34.1 does not compile without it
 # (client/common/client.c uses railIpc, which client.h declares only with
 # CHANNEL_RAIL_CLIENT).

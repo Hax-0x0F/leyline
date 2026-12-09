@@ -1,11 +1,18 @@
-// Links FreeRDP 3 through pkg-config and generates the few struct offsets and
-// constants that the hand-written binding in src/ffi.rs needs.
-//
-// The offsets come from the installed headers: a small C program is compiled
-// against them with the system C compiler and prints each value. If FreeRDP
-// changes a struct, the offsets follow, and a missing field fails the build.
-// This needs no bindgen or libclang, and keeps the binding to the part of
-// the API that the helper uses.
+//! Links FreeRDP 3 from the prefix that platform/macos/scripts/build-freerdp.sh
+//! makes, and generates the few struct offsets and constants that the
+//! hand-written binding in src/ffi.rs needs.
+//!
+//! The offsets come from the prefix's headers: a small C program is compiled
+//! against them with the system C compiler and prints each value. If FreeRDP
+//! changes a struct, the offsets follow, and a missing field fails the build.
+//! This needs no bindgen or libclang, and keeps the binding to the part of
+//! the API that the helper uses.
+//!
+//! The real helper builds only on macOS and only with FREERDP_PREFIX, never
+//! against Homebrew or another FreeRDP on the system. Without both, this
+//! script sets no `freerdp` cfg and the crate builds a stub that exits with a
+//! message (src/main.rs), so `cargo test --workspace` and clippy run on
+//! Linux and on a Mac without the prefix.
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -13,21 +20,21 @@ use std::process::Command;
 
 const PACKAGES: &str = "freerdp3 freerdp-client3 winpr3";
 
-/// FreeRDP from `FREERDP_PREFIX` (include, lib, lib/pkgconfig) when it is
-/// set, otherwise what pkg-config finds (Homebrew). With a prefix, only its
-/// own `.pc` files are visible (`PKG_CONFIG_LIBDIR`, as
-/// platform/macos/freerdp/README.md asks), so no dependency comes from
-/// Homebrew.
+/// The prefix, when the target is macOS and FREERDP_PREFIX is set.
 fn prefix() -> Option<String> {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return None;
+    }
     env::var("FREERDP_PREFIX").ok().filter(|p| !p.is_empty())
 }
 
-fn pkg_config(flag: &str) -> Vec<String> {
+/// pkg-config sees only the prefix's own `.pc` files (`PKG_CONFIG_LIBDIR`,
+/// as platform/macos/freerdp/README.md asks), so no dependency comes from
+/// Homebrew.
+fn pkg_config(prefix: &str, flag: &str) -> Vec<String> {
     let mut cmd = Command::new("pkg-config");
-    if let Some(p) = prefix() {
-        cmd.env("PKG_CONFIG_LIBDIR", format!("{p}/lib/pkgconfig"));
-        cmd.env_remove("PKG_CONFIG_PATH");
-    }
+    cmd.env("PKG_CONFIG_LIBDIR", format!("{prefix}/lib/pkgconfig"));
+    cmd.env_remove("PKG_CONFIG_PATH");
     let out = cmd
         .arg(flag)
         .args(PACKAGES.split(' '))
@@ -393,13 +400,19 @@ const VALUES: &[(&str, &str)] = &[
         "KEY_ALLOW_DESKTOP_COMPOSITION",
         "FreeRDP_AllowDesktopComposition",
     ),
-    ("KEY_DISABLE_FULL_WINDOW_DRAG", "FreeRDP_DisableFullWindowDrag"),
+    (
+        "KEY_DISABLE_FULL_WINDOW_DRAG",
+        "FreeRDP_DisableFullWindowDrag",
+    ),
     ("KEY_DISABLE_MENU_ANIMS", "FreeRDP_DisableMenuAnims"),
     ("KEY_DISABLE_THEMES", "FreeRDP_DisableThemes"),
     ("KEY_TCP_ACK_TIMEOUT", "FreeRDP_TcpAckTimeout"),
     ("KEY_GATEWAY_RESPONSE_TIMEOUT", "FreeRDP_GatewayResponseTimeout"),
     ("KEY_DISABLE_CURSOR_SHADOW", "FreeRDP_DisableCursorShadow"),
-    ("KEY_DISABLE_CURSOR_BLINKING", "FreeRDP_DisableCursorBlinking"),
+    (
+        "KEY_DISABLE_CURSOR_BLINKING",
+        "FreeRDP_DisableCursorBlinking",
+    ),
     ("KEY_GFX_SMALL_CACHE", "FreeRDP_GfxSmallCache"),
     (
         "KEY_BITMAP_CACHE_PERSIST_ENABLED",
@@ -481,33 +494,34 @@ const VALUES: &[(&str, &str)] = &[
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=FREERDP_PREFIX");
-    println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
-    println!("cargo:rerun-if-env-changed=PKG_CONFIG_LIBDIR");
-    // The folder that the helper's Seatbelt profile lets it read FreeRDP and
-    // its libraries from (@LIBROOT@ in helper.sb). Fixed at build time, so
-    // no argument at run time can widen it.
-    let root = match prefix() {
-        Some(p) => {
-            let found = pkg_config("--variable=prefix");
-            let real = |s: &str| fs::canonicalize(s).unwrap_or_else(|_| PathBuf::from(s));
-            assert!(
-                found.first().map(|f| real(f)) == Some(real(&p)),
-                "FREERDP_PREFIX is {p}, but pkg-config found freerdp3 in {found:?}"
-            );
-            real(&p)
-                .to_str()
-                .expect("FREERDP_PREFIX is not UTF-8")
-                .to_string()
-        }
-        None => "/opt/homebrew".to_string(),
+    let Some(p) = prefix() else {
+        // The stub: no FreeRDP, nothing to link.
+        return;
     };
+    println!("cargo:rustc-cfg=freerdp");
+    let real = |s: &str| fs::canonicalize(s).unwrap_or_else(|_| PathBuf::from(s));
+    let found = pkg_config(&p, "--variable=prefix");
     assert!(
-        root.starts_with('/') && !root.contains('"') && !root.contains('\\'),
+        found.first().map(|f| real(f)) == Some(real(&p)),
+        "FREERDP_PREFIX is {p}, but pkg-config found freerdp3 in {found:?}"
+    );
+    // The folder that the helper's Seatbelt profile lets it read FreeRDP and
+    // OpenSSL from when it runs outside an app bundle: tests and development
+    // (@LIBROOT@ in helper.sb, src/sandbox.rs). Fixed at build time, so no
+    // argument at run time can widen it. Inside the bundle the profile names
+    // Contents/Frameworks instead.
+    let lib = real(&format!("{p}/lib"));
+    let lib = lib
+        .to_str()
+        .expect("FREERDP_PREFIX is not UTF-8")
+        .to_string();
+    assert!(
+        lib.starts_with('/') && !lib.contains('"') && !lib.contains('\\'),
         "FREERDP_PREFIX must be an absolute path without quotes or backslashes"
     );
-    println!("cargo:rustc-env=P6_LIBRARY_ROOT={root}");
+    println!("cargo:rustc-env=LEYLINE_RDP_PREFIX_LIB={lib}");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let cflags = pkg_config("--cflags");
+    let cflags = pkg_config(&p, "--cflags");
 
     let mut c = String::from(
         "#include <stddef.h>\n#include <stdio.h>\n#include <freerdp/freerdp.h>\n\
@@ -544,14 +558,14 @@ fn main() {
     assert!(printed.status.success());
     fs::write(out.join("layout.rs"), printed.stdout).unwrap();
 
-    for flag in pkg_config("--libs") {
+    for flag in pkg_config(&p, "--libs") {
         if let Some(dir) = flag.strip_prefix("-L") {
             println!("cargo:rustc-link-search=native={dir}");
-            // The prefix's libraries at run time, whatever their install
-            // names say.
-            if prefix().is_some() {
-                println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
-            }
+            // The prefix's libraries at run time, for tests and development.
+            // platform/macos/run.sh replaces this rpath with
+            // @executable_path/../Frameworks when it copies the helper into
+            // the app bundle.
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
         } else if let Some(lib) = flag.strip_prefix("-l") {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }

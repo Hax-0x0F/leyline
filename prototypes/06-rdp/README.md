@@ -4,7 +4,7 @@ The first three macOS slices of [prototype 6](../../docs/prototypes/6-to-11.md#6
 a Rust helper with Leyline's own binding to FreeRDP 3, a small Swift app
 (`RdpProbe`) that shows the helper's picture, and a synthetic RDP server for
 the tests. It follows the [decision of 2026-12-02](../../docs/rdp-clients.md#decision-2026-12-02).
-It is **a throwaway test kit**: not the macOS shell and not core code.
+It is **a throwaway test kit**: not the macOS shell and not core code. The helper moved to [core/crates/leyline-rdp-helper](../../core/crates/leyline-rdp-helper/Cargo.toml) (issue #9), so this kit is a record of commit `f133d2f`, where `run.sh` last built it.
 
 ```sh
 ./run.sh            # automated tests against a synthetic local server
@@ -55,7 +55,7 @@ RdpProbe (app)                         rdp-helper (Seatbelt)
 - Channels: the helper's own `LoadChannels` loads only what the session names: `cliprdr`, `rdpdr` with one shared folder, and `drdynvc` with `rdpgfx` and `disp`. FreeRDP's `freerdp_client_load_addins` is not used: it always adds `ainput` and, with `rdpdr`, `rdpsnd`. The helper adds `rdpsnd` with its `fake` backend, which plays nothing, only with the drive: Windows starts drive redirection only then ([third-slice.md](third-slice.md#the-drive-needs-rdpsnd-decision-of-2026-12-09)). Channel callbacks run in the helper's loop (`SynchronousStaticChannels`, `SynchronousDynamicChannels`), so no channel thread writes the picture while the helper copies it.
 - Clipboard: the app owns the Mac's pasteboard (the sandbox denies it to the helper) and exchanges each format in its RDP form, in Base64 on the command and event lines. Files never pass as paths: for each file the helper asks the app, which opens it and sends the descriptor over fd 5 (`SCM_RIGHTS`), read-only to upload and write-only to a `.part` file to download. The app renames a finished file and removes `.part` files when a copy ends in any other way. An offer that comes before the server's Monitor Ready waits for it: the helper announces the last offer on Monitor Ready, also after a reconnection.
 - FreeRDP's GDI decodes at 32 bpp into the helper's buffer. The helper copies whole frames into two IOSurfaces in turn, at most 120 a second, and after the server's frame-end marker when the server sends markers.
-- The helper applies [helper.sb](helper/helper.sb) to itself with `sandbox_init` before it reads the password or a byte from the server. See [below](#seatbelt).
+- The helper applies [helper.sb](../../core/crates/leyline-rdp-helper/helper.sb) to itself with `sandbox_init` before it reads the password or a byte from the server. See [below](#seatbelt).
 - The binding: `helper/src/ffi.rs` declares, by hand, only the functions that the helper calls. `build.rs` compiles a small C program against the installed headers that prints the struct offsets and constants it needs. It needs no bindgen, libclang or crates.
 
 ### Seatbelt

@@ -431,8 +431,11 @@ const _: () = {
 unsafe extern "C" {
     pub fn WLog_GetRoot() -> *mut c_void;
     pub fn WLog_GetLogAppender(log: *mut c_void) -> *mut c_void;
-    pub fn WLog_ConfigureAppender(appender: *mut c_void, setting: *const c_char, value: *mut c_void)
-        -> BOOL;
+    pub fn WLog_ConfigureAppender(
+        appender: *mut c_void,
+        setting: *const c_char,
+        value: *mut c_void,
+    ) -> BOOL;
     pub fn WaitForMultipleObjects(
         count: DWORD,
         handles: *const HANDLE,

@@ -111,8 +111,8 @@ echo "== \$ $M/spike-app spawn none $M/tool-a --work $WORK"
 "$M/spike-app" spawn none "$M/tool-a" --work "$WORK" || true
 # A: today's way. The real helper.sb, with the extension class it expects.
 run "$M/spike-app" spawn a-seatbelt "$M/tool-a" --work "$WORK" \
-  --ext-class leyline.prototype6.drive \
-  --seatbelt "$HERE/../helper/helper.sb" --dir "$BUILD/a-dir" --libroot "$(cd "$APP/Contents/Frameworks" && pwd -P)"
+  --ext-class leyline.rdp.drive \
+  --seatbelt "$HERE/../../../core/crates/leyline-rdp-helper/helper.sb" --dir "$BUILD/a-dir" --libroot "$(cd "$APP/Contents/Frameworks" && pwd -P)"
 # C: App Sandbox in the helper's own signature, started by the unsandboxed app.
 run "$M/spike-app" spawn c-sandbox "$M/tool-c" --work "$WORK"
 # C without an embedded Info.plist: secinit finds no bundle id for the container.

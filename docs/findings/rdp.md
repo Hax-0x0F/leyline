@@ -101,7 +101,7 @@ FreeRDP fails before it connects. Without the folder's metadata, the first
 IOSurface call crashes the process with SIGSEGV in `CFBundleCopyBundleURL`.
 No Mach service lookup was needed.
 
-- Evidence: [helper.sb](../../prototypes/06-rdp/helper/helper.sb), each rule removed in turn against the synthetic server; a backtrace of the crash. Against a real server more may be needed.
+- Evidence: [helper.sb](../../core/crates/leyline-rdp-helper/helper.sb), each rule removed in turn against the synthetic server; a backtrace of the crash. Against a real server more may be needed.
 - Confidence: confirmed (2026-12-04)
 
 ## IOSurfaces cross processes through registered Mach ports
@@ -142,7 +142,7 @@ fails, and an open file's next read fails. The key layout of
 
 - Evidence: `<freerdp/channels/rdpdr.h>` and `<freerdp/client/rdpdr.h>` of
   3.34.0 (Homebrew), read on 2026-12-08; tests R9 and R10 of the
-  [kit's results](../../prototypes/06-rdp/results.md); `helper/src/channels.rs`.
+  [kit's results](../../prototypes/06-rdp/results.md); `core/crates/leyline-rdp-helper/src/channels.rs`.
 - Confidence: confirmed (2026-12-08), against the synthetic server only.
 
 ## Reconnection runs the whole connection sequence each time
@@ -157,7 +157,7 @@ gives `ERRCONNECT_LOGON_FAILURE`, as on a first connection. A refusal in
 server's ARC cookie across attempts and sends it after a success.
 
 - Evidence: tests A1 to A6 on 2026-12-08, FreeRDP 3.34.0;
-  `helper/src/session.rs`, `reconnect`.
+  `core/crates/leyline-rdp-helper/src/session.rs`, `reconnect`.
 - Confidence: confirmed (2026-12-08), against the synthetic server only.
 
 ## FreeRDP's keepalive defaults

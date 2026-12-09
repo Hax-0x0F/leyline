@@ -1,0 +1,29 @@
+[package]
+name = "leyline-rdp-helper"
+description = "Leyline's RDP helper: one sandboxed process for each RDP session, over FreeRDP 3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.leyline]
+# Whether this crate serves Claude; then it must not reach a secret value
+# (scripts/check_boundaries.py). Every crate says so. It gets the session's
+# password from the app and passes it to FreeRDP.
+serves-claude = false
+
+# No crates: the FreeRDP binding, SHA-256 (WinPR), IOSurface, Mach and
+# Seatbelt calls are all hand-written in src/. The crate builds the real
+# helper only on macOS with FREERDP_PREFIX set (build.rs); anywhere else it
+# builds a stub that says so, so `cargo test --workspace` works on Linux
+# and on a Mac without the prefix.
+[dependencies]
+
+# Not the workspace's lints: `unsafe_code = "forbid"` cannot hold for a
+# binding to a C library, and clippy's pedantic group flags each cast between
+# the C types and Rust's in the hand-written binding. Clippy's default groups
+# apply, and check.sh denies their warnings.
+[lints.rust]
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(freerdp)"] }

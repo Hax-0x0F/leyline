@@ -25,7 +25,7 @@ says that it could not.
 
 | File | Option | Signature |
 |---|---|---|
-| `MacOS/tool-a` | none (reference), and A: applies the prototype's own [helper.sb](../helper/helper.sb) with `sandbox_init` | no sandbox entitlement |
+| `MacOS/tool-a` | none (reference), and A: applies the prototype's own [helper.sb](../../../core/crates/leyline-rdp-helper/helper.sb) with `sandbox_init` | no sandbox entitlement |
 | `MacOS/tool-c` | C: a plain executable with an embedded Info.plist (`-sectcreate __TEXT __info_plist`) | `com.apple.security.app-sandbox` |
 | `MacOS/tool-c-noplist` | C without an embedded Info.plist | `com.apple.security.app-sandbox` |
 | `MacOS/tool-c-inherit` | C with `com.apple.security.inherit` | `app-sandbox` and `inherit` |
@@ -52,7 +52,7 @@ Before the helper starts, the app sends one descriptor over the Unix socket
 (`SCM_RIGHTS`), for a file in the work folder. It also encodes one H.264 key
 frame with VideoToolbox, makes a URL bookmark (no security scope) for one
 shared folder, and issues a sandbox extension for another. A gets the
-extension class that helper.sb names, `leyline.prototype6.drive`; B and C get
+extension class that helper.sb names, `leyline.rdp.drive`; B and C get
 `com.apple.app-sandbox.read-write`.
 
 ## What each probe means

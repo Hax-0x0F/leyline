@@ -1,10 +1,14 @@
-//! Prototype 6's RDP helper: one session over FreeRDP 3, started by the app.
-//! See ../README.md. Not Leyline code.
+//! Leyline's RDP helper: one session over FreeRDP 3, started by the app.
+//! What runs where: platform/macos/docs/rdp.md. It began as prototype 6
+//! (prototypes/06-rdp/README.md).
 //!
 //! Descriptors from the app: 0 commands, 1 events (JSON lines), 2 FreeRDP's
 //! log, `--password-fd` (default 3) the password until end of file, and
 //! `--socket-fd` (default 4) a connected TCP socket to the server. The
 //! password never comes through arguments or the environment.
+//!
+//! The helper applies its Seatbelt profile to itself before anything else
+//! (`sandbox.rs`). No argument turns it off.
 //!
 //! With `--gateway`, the socket on `--socket-fd` goes to RD Gateway, and the
 //! app opens each further one on request over `--fd-socket`. Without
@@ -12,15 +16,15 @@
 //! with it, its own password comes on `--gateway-password-fd` (default 7).
 //!
 //! With `--fd-socket`, a UNIX socket from the app carries descriptors: files
-//! for the clipboard and, with `--arc`, a new TCP socket for a
+//! for the clipboard and, with `--reconnect`, a new TCP socket for a
 //! reconnection (`fdpass.rs`) and, after the identity matched again, the
 //! password that the app holds for this session. `--drive-token-fd` holds the Seatbelt
 //! extension for the shared folder until end of file (`channels.rs`).
 //!
 //! ```text
-//! rdp-helper --host H --port P --user U [--domain D]
+//! leyline-rdp-helper --host H --port P --user U [--domain D]
 //!            (--fingerprint SHA256 | --first-use)
-//!            --config-dir DIR [--sandbox PROFILE] [--size WxH] [--to-app]
+//!            --config-dir DIR [--size WxH] [--to-app]
 //!            [--gfx none|auto|raw|avc420|avc444|progressive|rfx] [--disp]
 //!            [--hardware-gdi] [--keyboard-layout HEX] [--scale PERCENT]
 //!            [--clipboard] [--drive PATH --drive-token-fd N]
@@ -30,43 +34,83 @@
 //!             http|websocket|rpc (--gateway-fingerprint SHA256 |
 //!             --gateway-first-use) [--gateway-user U --gateway-password-fd N]]
 //!            [--link default|minimum] [--color-depth 32|24|16|15]
-//! rdp-helper --sandbox-selftest --sandbox PROFILE --config-dir DIR
+//! leyline-rdp-helper --sandbox-selftest [--control] --config-dir DIR
 //!            --home H --other FILE --other-port P [--socket-fd N]
-//! rdp-helper --version
+//! leyline-rdp-helper --version
 //! ```
+//!
+//! `--control` runs the self-test's probes without the sandbox, to show
+//! that each probe works at all. It applies only to the self-test, which
+//! reads no password and connects to no server.
+//!
+//! Without FreeRDP (any system but macOS, or no `FREERDP_PREFIX` at build
+//! time) this crate builds a stub that only says so: see build.rs.
+#[cfg(freerdp)]
 mod b64;
+#[cfg(freerdp)]
 mod channels;
+#[cfg(freerdp)]
 mod clip;
+#[cfg(freerdp)]
 mod errors;
+#[cfg(freerdp)]
 mod event;
+#[cfg(freerdp)]
 mod fdpass;
+#[cfg(freerdp)]
 mod ffi;
+#[cfg(freerdp)]
 mod identity;
+#[cfg(freerdp)]
 mod sandbox;
+#[cfg(freerdp)]
 mod secret;
+#[cfg(freerdp)]
 mod session;
+#[cfg(freerdp)]
 mod surface;
 
+#[cfg(freerdp)]
 use std::collections::HashMap;
+#[cfg(freerdp)]
 use std::ffi::{CStr, c_int};
 
+#[cfg(freerdp)]
 use event::{emit, jstr};
 
-fn usage(msg: &str) -> ! {
-    eprintln!("rdp-helper: {msg}");
+/// The stub, built without FreeRDP.
+#[cfg(not(freerdp))]
+fn main() {
+    eprintln!(
+        "leyline-rdp-helper was built without FreeRDP: it builds only on macOS, \
+         with FREERDP_PREFIX from platform/macos/scripts/build-freerdp.sh"
+    );
     std::process::exit(2)
 }
 
+#[cfg(freerdp)]
+fn usage(msg: &str) -> ! {
+    eprintln!("leyline-rdp-helper: {msg}");
+    std::process::exit(2)
+}
+
+#[cfg(freerdp)]
 fn parse() -> (HashMap<String, String>, Vec<String>) {
     let mut values = HashMap::new();
     let mut flags = Vec::new();
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--first-use" | "--sandbox-selftest" | "--version" | "--to-app" | "--clipboard"
-            | "--disp" | "--hardware-gdi" | "--reconnect" | "--gateway-first-use" => {
-                flags.push(a)
-            }
+            "--first-use"
+            | "--sandbox-selftest"
+            | "--version"
+            | "--to-app"
+            | "--clipboard"
+            | "--disp"
+            | "--hardware-gdi"
+            | "--reconnect"
+            | "--gateway-first-use"
+            | "--control" => flags.push(a),
             k if k.starts_with("--") => {
                 let v = it
                     .next()
@@ -79,6 +123,7 @@ fn parse() -> (HashMap<String, String>, Vec<String>) {
     (values, flags)
 }
 
+#[cfg(freerdp)]
 fn version() {
     // SAFETY: FreeRDP returns static strings.
     let (v, cfg) = unsafe {
@@ -92,6 +137,7 @@ fn version() {
     println!("{cfg}");
 }
 
+#[cfg(freerdp)]
 /// FreeRDP's log goes to standard error, which C does not buffer. By
 /// default WLog's console writes up to INFO to standard output: through a
 /// buffered pipe there, its lines reached the app only when the helper
@@ -103,11 +149,16 @@ fn log_to_stderr() {
     unsafe {
         let appender = ffi::WLog_GetLogAppender(ffi::WLog_GetRoot());
         if !appender.is_null() {
-            ffi::WLog_ConfigureAppender(appender, c"outputstream".as_ptr(), c"stderr".as_ptr() as *mut _);
+            ffi::WLog_ConfigureAppender(
+                appender,
+                c"outputstream".as_ptr(),
+                c"stderr".as_ptr() as *mut _,
+            );
         }
     }
 }
 
+#[cfg(freerdp)]
 fn main() {
     let (v, flags) = parse();
     let has = |f: &str| flags.iter().any(|x| x == f);
@@ -127,15 +178,20 @@ fn main() {
     log_to_stderr();
 
     // Seatbelt first: before the password, before any byte from the server.
-    if let Some(profile) = get("--sandbox") {
-        if let Err(e) = sandbox::apply(&profile, &config_dir) {
+    // Only the self-test's control run goes without it.
+    let selftest = has("--sandbox-selftest");
+    if has("--control") && !selftest {
+        usage("--control is only for --sandbox-selftest");
+    }
+    if !(selftest && has("--control")) {
+        if let Err(e) = sandbox::apply(&config_dir) {
             emit("error", &[("what", jstr(&e))]);
             std::process::exit(20);
         }
         emit("sandboxed", &[]);
     }
 
-    if has("--sandbox-selftest") {
+    if selftest {
         let port = need("--other-port")
             .parse()
             .unwrap_or_else(|_| usage("--other-port"));

@@ -7,7 +7,7 @@
 
 The RDP helper runs FreeRDP on data from a server that Leyline does not
 trust. Prototype 6 confines it with its own Seatbelt profile,
-[helper.sb](../../prototypes/06-rdp/helper/helper.sb), which the helper
+[helper.sb](../../core/crates/leyline-rdp-helper/helper.sb), which the helper
 applies to itself with `sandbox_init` before it reads the password or a byte
 from the server ([prototype README](../../prototypes/06-rdp/README.md#seatbelt)).
 Apple marks that call "No longer supported". The app itself has no App

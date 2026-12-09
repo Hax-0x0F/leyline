@@ -549,7 +549,10 @@ fn take_gateway_password(s: &mut State) -> Result<(), String> {
         "password_read",
         &[
             ("peer", jstr("gateway")),
-            ("same_as_server", (if same { "true" } else { "false" }).into()),
+            (
+                "same_as_server",
+                (if same { "true" } else { "false" }).into(),
+            ),
             ("t_ms", ms(s.start)),
         ],
     );
@@ -719,11 +722,21 @@ unsafe extern "C" fn present_gateway_message(
             ("type", jnum(kind)),
             (
                 "display_mandatory",
-                (if display_mandatory != 0 { "true" } else { "false" }).into(),
+                (if display_mandatory != 0 {
+                    "true"
+                } else {
+                    "false"
+                })
+                .into(),
             ),
             (
                 "consent_mandatory",
-                (if consent_mandatory != 0 { "true" } else { "false" }).into(),
+                (if consent_mandatory != 0 {
+                    "true"
+                } else {
+                    "false"
+                })
+                .into(),
             ),
             ("text", jstr(&text)),
         ],

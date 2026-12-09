@@ -6,58 +6,69 @@
 //! `sandbox-exec` command that wraps it, but both still work on macOS 27.2.
 //! Applying it from the helper itself, rather than through `sandbox-exec`,
 //! means that no other program decides the profile, and the profile can
-//! name the helper's own folder. The App Sandbox, the supported mechanism,
-//! cannot limit the network to one host: see `docs/findings/rdp.md`.
+//! name the helper's own folder. ADR 0026 chose this over the App Sandbox,
+//! and says when Leyline switches.
+//!
+//! The profile is compiled into the helper (`helper.sb`), so neither an
+//! argument nor a file next to the helper can change it.
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::io::Read;
 use std::os::fd::{AsRawFd, FromRawFd};
+use std::path::Path;
 
 unsafe extern "C" {
     fn sandbox_init(profile: *const c_char, flags: u64, errorbuf: *mut *mut c_char) -> c_int;
     fn sandbox_free_error(errorbuf: *mut c_char);
 }
 
-/// Reads the profile, replaces `@DIR@` with the helper's own folder and
-/// `@EXE@`, `@EXEDIR@` with its executable and that file's folder (real
-/// paths), `@LIBROOT@` with the folder that FreeRDP and its libraries were
-/// built from (`FREERDP_PREFIX`, or `/opt/homebrew`; see build.rs), and
-/// applies it. After this, the process cannot leave it.
-pub fn apply(profile_path: &str, own_dir: &str) -> Result<(), String> {
-    let mut text = String::new();
-    std::fs::File::open(profile_path)
-        .and_then(|mut f| f.read_to_string(&mut text))
-        .map_err(|e| format!("cannot read the sandbox profile {profile_path}: {e}"))?;
-    let dir =
-        std::fs::canonicalize(own_dir).map_err(|e| format!("cannot resolve {own_dir}: {e}"))?;
-    let dir = dir.to_str().ok_or("the folder name is not UTF-8")?;
-    if dir.contains('"') || dir.contains('\\') {
-        return Err("the folder name contains a quote or a backslash".into());
+/// The profile, with `@...@` placeholders that `apply` fills in.
+const PROFILE: &str = include_str!("../helper.sb");
+
+/// The folder that FreeRDP's and OpenSSL's libraries are read from. Inside
+/// an app bundle, where the helper is `Contents/Helpers/<name>`, it is the
+/// bundle's `Contents/Frameworks`. Anywhere else (tests, development) it is
+/// the prefix's `lib` folder that the helper was built against (build.rs).
+fn library_root(exe_dir: &Path) -> String {
+    if exe_dir.file_name().is_some_and(|n| n == "Helpers")
+        && let Some(contents) = exe_dir.parent()
+        && contents.file_name().is_some_and(|n| n == "Contents")
+    {
+        return contents.join("Frameworks").to_string_lossy().into_owned();
     }
-    let exe = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .map_err(|e| e.to_string())?;
-    let exe_dir = exe
-        .parent()
-        .ok_or("no folder")?
-        .to_str()
-        .ok_or("not UTF-8")?
-        .to_string();
-    let exe = exe.to_str().ok_or("not UTF-8")?.to_string();
-    for p in [&exe, &exe_dir] {
+    env!("LEYLINE_RDP_PREFIX_LIB").to_string()
+}
+
+/// Fills in the profile: `@DIR@` with the helper's own folder, `@EXEDIR@`
+/// with the folder of its executable (real paths) and `@LIBROOT@` with the
+/// folder of its libraries (`library_root`).
+fn profile_text(own_dir: &str, exe_dir: &str, lib_root: &str) -> Result<String, String> {
+    for p in [own_dir, exe_dir, lib_root] {
         if p.contains('"') || p.contains('\\') {
             return Err("a path contains a quote or a backslash".into());
         }
     }
-    let text = text
-        .replace("@DIR@", dir)
-        .replace("@EXEDIR@", &exe_dir)
-        .replace("@EXE@", &exe)
-        .replace("@LIBROOT@", env!("P6_LIBRARY_ROOT"));
+    Ok(PROFILE
+        .replace("@DIR@", own_dir)
+        .replace("@EXEDIR@", exe_dir)
+        .replace("@LIBROOT@", lib_root))
+}
+
+/// Applies the profile. After this, the process cannot leave it.
+pub fn apply(own_dir: &str) -> Result<(), String> {
+    let dir =
+        std::fs::canonicalize(own_dir).map_err(|e| format!("cannot resolve {own_dir}: {e}"))?;
+    let dir = dir.to_str().ok_or("the folder name is not UTF-8")?;
+    let exe = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .map_err(|e| e.to_string())?;
+    let exe_dir = exe.parent().ok_or("no folder")?;
+    let lib_root = library_root(exe_dir);
+    let text = profile_text(dir, exe_dir.to_str().ok_or("not UTF-8")?, &lib_root)?;
     let profile = CString::new(text).map_err(|_| "NUL in profile")?;
     let mut err: *mut c_char = std::ptr::null_mut();
     // SAFETY: a valid C string and an out-pointer; flags 0 means a profile
     // string.
-    let rc = unsafe { sandbox_init(profile.as_ptr(), 0, &mut err) };
+    let rc = unsafe { sandbox_init(profile.as_ptr(), 0, &raw mut err) };
     if rc == 0 {
         return Ok(());
     }
@@ -251,4 +262,38 @@ pub fn self_test(
         ));
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_libraries_from_the_bundle_when_inside_one() {
+        let root = library_root(Path::new("/Applications/Leyline.app/Contents/Helpers"));
+        assert_eq!(root, "/Applications/Leyline.app/Contents/Frameworks");
+    }
+
+    #[test]
+    fn reads_libraries_from_the_build_prefix_outside_a_bundle() {
+        let root = library_root(Path::new("/tmp/target/release"));
+        assert_eq!(root, env!("LEYLINE_RDP_PREFIX_LIB"));
+        assert!(root.ends_with("/lib"));
+    }
+
+    #[test]
+    fn the_profile_denies_by_default_and_names_no_homebrew() {
+        let text = profile_text("/d", "/e", "/l").unwrap();
+        assert!(text.contains("(deny default)"));
+        assert!(text.contains("(deny network*)"));
+        assert!(text.contains("(subpath \"/l\")"));
+        assert!(!text.contains('@'), "every placeholder is filled in");
+        assert!(!text.contains("/opt/homebrew"));
+    }
+
+    #[test]
+    fn refuses_a_path_that_would_break_out_of_the_profile() {
+        assert!(profile_text("/a\") (allow default", "/e", "/l").is_err());
+        assert!(profile_text("/d", "/e\\", "/l").is_err());
+    }
 }

@@ -1,11 +1,12 @@
-;; Seatbelt profile of prototype 6's RDP helper. The helper applies it to
-;; itself with sandbox_init before it reads the password or any byte from
-;; the server. The helper replaces @DIR@ with its own temporary folder,
-;; @EXEDIR@ with the folder of its executable and @LIBROOT@ with FreeRDP's.
+;; Seatbelt profile of Leyline's RDP helper (ADR 0026). It is compiled into
+;; the helper (src/sandbox.rs), which applies it to itself with sandbox_init
+;; before it reads the password or any byte from the server. The helper
+;; replaces @DIR@ with its own temporary folder, @EXEDIR@ with the folder of
+;; its executable and @LIBROOT@ with the folder of FreeRDP's libraries.
 ;;
 ;; Everything is denied unless a rule below allows it. Each rule says why.
-;; Rules that a full local session did not need were removed (see
-;; README.md); a real server may need more, which the live run shows.
+;; Rules that a full session did not need were removed in prototype 6
+;; (prototypes/06-rdp/README.md#seatbelt).
 (version 1)
 (deny default)
 
@@ -26,10 +27,10 @@
   (literal "/Users"))
 (allow file-read* file-write-data (literal "/dev/null"))
 
-;; FreeRDP, OpenSSL and their libraries, read only: @LIBROOT@ is
-;; FREERDP_PREFIX when the helper was built with it, otherwise /opt/homebrew
-;; (fixed at build time, build.rs). A packaged Leyline would carry them
-;; inside the app bundle instead.
+;; FreeRDP's and OpenSSL's libraries, read only. In the app bundle @LIBROOT@
+;; is Contents/Frameworks, next to Contents/Helpers. Outside a bundle (tests,
+;; development) it is the lib folder of the FREERDP_PREFIX that the helper
+;; was built against, fixed at build time (build.rs). Never Homebrew's folder.
 (allow file-read* file-test-existence (subpath "@LIBROOT@"))
 
 ;; The folder of the helper's executable, metadata only. CoreFoundation
@@ -47,7 +48,7 @@
 ;; releases it. From then on the kernel refuses every new open under the
 ;; folder, whatever FreeRDP tries. Clipboard files need no rule: the app
 ;; passes a descriptor for each one (fdpass.rs).
-(allow file-read* file-write* (extension "leyline.prototype6.drive"))
+(allow file-read* file-write* (extension "leyline.rdp.drive"))
 
 ;; No network at all: the app connects and passes the socket. Seatbelt can
 ;; only name localhost or * as a remote host, so it could not limit the

@@ -124,10 +124,16 @@ final class HelperProcess: @unchecked Sendable {
         let stage = max(targets.map(\.0).max() ?? 0, 7) + 1
         for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, t.0, stage + Int32(i)) }
         for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, stage + Int32(i), t.1) }
+        // POSIX_SPAWN_CLOEXEC_DEFAULT below closes only the descriptors that
+        // no file action names. The staging numbers are dup2 targets, so
+        // they would stay open in the helper: a second copy of the TCP
+        // socket, and of each pipe (a scratch posix_spawn test on
+        // 2026-12-09: the child had 3, 4, 8 and 9). They are closed here,
+        // after the second move: the helper gets 0 to 6 at most and nothing
+        // else of the app.
+        for i in targets.indices { posix_spawn_file_actions_addclose(&fa, stage + Int32(i)) }
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
-        // Every descriptor that the file actions do not name is closed in
-        // the helper: it gets 0 to 6 at most and nothing else of the app.
         // Signals start at their defaults and unblocked: posix_spawn would
         // otherwise pass on what the app ignores or blocks, and a helper
         // that ignores SIGTERM would outlive its session.

@@ -55,8 +55,10 @@ func readAll(_ fd: Int32) -> [UInt8] {
 
 func isOpen(_ fd: Int32) -> Bool { fcntl(fd, F_GETFD) != -1 }
 
-// Which descriptors the app gave, and nothing above them.
-seen("fds " + (0...12).filter(isOpen).map(String.init).joined(separator: ","))
+// Which descriptors the app gave, and nothing above them: every number up
+// to the process's limit, since the app's staging copies sit above the
+// highest of its own descriptors (HelperProcess.init).
+seen("fds " + (0..<getdtablesize()).filter(isOpen).map(String.init).joined(separator: ","))
 
 // ---- descriptors from the app (fdpass.rs) ----
 
@@ -238,10 +240,9 @@ if scenario == "crash" { abort() }
 // command goes to a pipe with no reader, as it does in the moment between a
 // helper's death and the app noticing it. It ends only when it is killed.
 if scenario == "stdin-closed" {
-    // The session's spawn leaves its staging copies of the descriptors open
-    // above 6 (HelperProcess.init), among them a second reader of this pipe.
+    // Descriptor 0 is the only reader of the pipe: the spawn leaves no
+    // other copy of it in the helper.
     close(0)
-    for fd in Int32(7)..<64 { close(fd) }
     seen("stdin closed")
     while true { sleep(1) }
 }

@@ -159,7 +159,9 @@ launch)
   [ -d "$app" ] || "$here/run.sh" --debug --build-only
   if app_pid >/dev/null; then echo "Already running (pid $(app_pid))"; exit 0; fi
   : >"$log"
-  open -n "$app" --args -ApplePersistenceIgnoreState YES --ui-test "$@"
+  # -g: GUI loops drive the app through AX and the debug channel, so it
+  # need not come to the front over the person's work.
+  open -g -n "$app" --args -ApplePersistenceIgnoreState YES --ui-test "$@"
   i=0
   until grep -q "bridge ready" "$log" 2>/dev/null; do
     i=$((i + 1))

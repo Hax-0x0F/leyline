@@ -263,7 +263,10 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   not reachable, lost, the helper stopped, the server tried to move the
   session to another server). A stop for the server's
   identity says it in one short line ("Stopped: the server's identity
-  changed"); the fingerprints are only in the sheet. Its second line is
+  changed"); the fingerprints are only in the sheet. A redirection to
+  another server is the same: one line ("Stopped: the server tried to
+  move the session to rdp2.example.com") and a stop sheet with the full
+  reason (HIG, Alerts: short title, the explanation in the body). Its second line is
   the target (`user@host:port` in monospace, never broken) and the access
   entry. What is shared is a line of its own under the bar, in the system
   font ("Sharing with the server: …", the same words before and during a

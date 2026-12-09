@@ -159,11 +159,13 @@ import LeylineRDP
         // Only the first connection, to the entry's own address.
         #expect(rig.listener.count == 1)
         #expect(rig.login.reads == 1)
-        #expect(rig.prompts.calls.isEmpty)
+        // No one was asked; the stop sheet names the server.
+        #expect(await rig.until { rig.prompts.calls == ["redirect-refused rdp2.example.com"] })
         // The password went to the approved server and no login followed.
         #expect(await rig.until { rig.login.ended == [.unknown] })
         let (text, _, _) = RDPTabController.describe(rig.connection.state)
         #expect(text.contains("rdp2.example.com"))
+        #expect(!text.contains("sent nothing"))
         #expect(rig.connection.canConnect)
     }
 
@@ -434,6 +436,7 @@ final class FakePrompts: RDPPrompts {
 
     func identityChanged(confirmed: String, offered: RDPFingerprints) async { calls.append("changed") }
     func notExpected(key: String, expected: [String], confirmedBefore: Bool) async { calls.append("not-expected") }
+    func redirectRefused(address: String) async { calls.append("redirect-refused \(address)") }
 
     var stateWhenAsked: RDPState?
     weak var connection: RDPConnection?

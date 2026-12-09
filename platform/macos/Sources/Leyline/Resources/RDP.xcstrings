@@ -1040,6 +1040,38 @@
           }
         }
       }
+    },
+    "Stopped: the server tried to move the session to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped: the server tried to move the session to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymano: serwer próbował przenieść sesję na %@"
+          }
+        }
+      }
+    },
+    "The server tried to move the session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server tried to move the session"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer próbował przenieść sesję"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -291,7 +291,10 @@ for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
   "$ui" alert-press 0 >/dev/null
   wait_log "$n" "rdp event elsewhere refused rdp2.example.com"
   wait_state "ended:elsewhere"
+  wait_log "$n" "alert shown title="
+  "$ui" alert | grep -qF "rdp2.example.com" || fail "the stop does not name the other server"
   shot elsewhere
+  "$ui" alert-press 0 >/dev/null
   first=false
 done
 

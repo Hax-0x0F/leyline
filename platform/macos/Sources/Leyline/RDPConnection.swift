@@ -66,6 +66,9 @@ protocol RDPPrompts: AnyObject {
     func identityChanged(confirmed: String, offered: RDPFingerprints) async
     /// A hard stop: the key is not one that the workspace expects.
     func notExpected(key: String, expected: [String], confirmedBefore: Bool) async
+    /// A stop: the server tried to move the session to another server.
+    /// The bar shows one short line; this holds the full reason.
+    func redirectRefused(address: String) async
     /// The reconnect prompt after a lost link.
     func askReconnect() async -> Bool
     /// The session ended while the reconnect prompt was open: close it.
@@ -569,6 +572,7 @@ final class RDPConnection {
         if let elsewhere = refusedElsewhere {
             refusedElsewhere = nil
             state = .ended(.elsewhere(elsewhere))
+            Task { await prompts?.redirectRefused(address: elsewhere) }
             return
         }
         if let failure = login?.passwordFailure {

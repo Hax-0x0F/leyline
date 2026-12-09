@@ -267,7 +267,8 @@ final class RDPTabController: NSViewController, RDPPrompts {
         case .lost: (LR("The connection was lost, and Leyline did not reconnect."), "exclamationmark.triangle.fill", .systemOrange)
         case .helperFailed: (LR("The RDP session stopped unexpectedly"), "exclamationmark.triangle.fill", .systemOrange)
         case let .noPassword(text): (text, "exclamationmark.triangle.fill", .systemOrange)
-        case let .elsewhere(address): (LRf("Leyline stopped: the server tried to move the session to another server, %@. Leyline connects only to this entry’s address, so it did not connect there and sent nothing to it.", address),
+        // One short line, as for a changed identity; the sheet has the rest.
+        case let .elsewhere(address): (LRf("Stopped: the server tried to move the session to %@", address),
                                        "xmark.octagon.fill", .systemRed)
         case .other: (LR("The connection ended"), "circle", .secondaryLabelColor)
         }
@@ -491,6 +492,12 @@ final class RDPTabController: NSViewController, RDPPrompts {
                                         ? LR("Leyline stopped: the key that you confirmed for this server is not one that the workspace expects now. Another device may be answering at this address. Nothing was sent.")
                                         : LR("Leyline stopped: the server presents a certificate whose key is not one that the workspace expects. Nothing was sent."),
                                     facts: facts, window: view.window)
+    }
+
+    func redirectRefused(address: String) async {
+        await SSHHostKeyAlerts.stop(title: LR("The server tried to move the session"),
+                                    text: LRf("Leyline stopped: the server tried to move the session to another server, %@. Leyline connects only to this entry’s address, so it did not connect there and sent nothing to it.", address),
+                                    window: view.window)
     }
 
     func askReconnect() async -> Bool {

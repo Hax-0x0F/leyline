@@ -407,7 +407,10 @@ const VALUES: &[(&str, &str)] = &[
     ("KEY_DISABLE_MENU_ANIMS", "FreeRDP_DisableMenuAnims"),
     ("KEY_DISABLE_THEMES", "FreeRDP_DisableThemes"),
     ("KEY_TCP_ACK_TIMEOUT", "FreeRDP_TcpAckTimeout"),
-    ("KEY_GATEWAY_RESPONSE_TIMEOUT", "FreeRDP_GatewayResponseTimeout"),
+    (
+        "KEY_GATEWAY_RESPONSE_TIMEOUT",
+        "FreeRDP_GatewayResponseTimeout",
+    ),
     ("KEY_DISABLE_CURSOR_SHADOW", "FreeRDP_DisableCursorShadow"),
     (
         "KEY_DISABLE_CURSOR_BLINKING",

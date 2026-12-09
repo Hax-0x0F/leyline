@@ -124,7 +124,7 @@ import LeylineRDP
         try rig.store.confirm(standInKey, for: rig.connection.alias)
         var connection: RDPConnection? = RDPConnection(target: rig.connection.target, helperPath: rdpTestHelperPath(),
                                                        store: rig.store, logins: rig.login, prompts: rig.prompts)
-        weak var released = connection
+        weak let released = connection
         await connection?.connect()
         #expect(await rig.until { connection?.state == .connected })
         let pid = try #require(connection?.session?.helperPID)

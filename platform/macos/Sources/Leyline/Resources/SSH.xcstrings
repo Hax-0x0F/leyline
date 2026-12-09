@@ -620,7 +620,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Key exchange: %@"
+            "value": "Wymiana kluczy: %@"
           }
         }
       }

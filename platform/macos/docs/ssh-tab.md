@@ -71,9 +71,9 @@ Sharing. RDP, WinBox and connector entries are listed but do not open yet.
   `ssh.target`). Tests lay the bar out in a window at several widths.
 - **Key exchange** (issue #49): once an SSH login is accepted, a line under
   the target names the key exchange that OpenSSH negotiated, such as
-  "Key exchange: mlkem768x25519-sha256". The PL text uses the EN term while
-  the [glossary](../../../docs/glossary/working-on-connections.md#key-exchange)
-  has it as undecided. The line shows the name only, raises no notification,
+  "Key exchange: mlkem768x25519-sha256" ("Wymiana kluczy: …" in PL, the
+  [glossary](../../../docs/glossary/working-on-connections.md#key-exchange)'s
+  term). The line shows the name only, raises no notification,
   and stays until the next Connect. SFTP tabs have no such line, because
   `sftp` keeps no log file and the debug line would reach the terminal.
   OpenSSH logs the name at debug level 1 (`ssh -v`, `LogLevel=DEBUG1`) as

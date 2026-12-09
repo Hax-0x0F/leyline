@@ -29,6 +29,9 @@ ATTRIBUTION = [
 EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b")
 # Documentation domains, no-reply senders, and SSH algorithm names such as sk-ssh-ed25519@openssh.com.
 EMAIL_OK = re.compile(r"(^|\.)example\.(com|org|net)$|\.example$|^users\.noreply\.github\.com$|^noreply\.|\.noreply\.|^openssh\.com$")
+# A team ID written into a tracked project file; the value belongs in an ignored local xcconfig.
+TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*[:=]\s*[\"']?[A-Z0-9]{10}\b")
+TEAM_FILES = (".pbxproj", ".xcconfig", "project.yml", "project.yaml", "project.json")
 # Untracked build output is not scanned: it is not committed, and it copies paths and names from the machine.
 BUILD_DIRS = {".build", "build", "DerivedData", "node_modules", "target", ".venv", "dist", "__pycache__"}
 PRIVATE_IP = re.compile(r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")
@@ -138,6 +141,8 @@ def check_content(files, cfg, tracked=None):
             for pattern in ATTRIBUTION:
                 if pattern.search(line):
                     out.append(f"{rel}:{n}: AI attribution")
+            if rel.endswith(TEAM_FILES) and TEAM_ID.search(line):
+                out.append(f"{rel}:{n}: team ID in a tracked file; set DEVELOPMENT_TEAM in an ignored local xcconfig")
             if cfg["ban_lesson_refs"] and LESSON_REF.search(line):
                 out.append(f"{rel}:{n}: numbered lesson; link a finding by its anchor instead")
             if level == "public":

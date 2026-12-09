@@ -50,6 +50,8 @@ End with: what changed, what is left, open questions, and
   report. `night`: autonomous within the limits in `HANDOFF.md`, see [Unattended runs](#unattended-runs).
 - Sequence numbers (ADRs, migrations) are assigned in the brief, one per task, so parallel tasks do not
   collide.
+- Simulator checks: name the `sim-driver` agent and what each step must show. The lock and the device
+  come from `.baseline/sim.py`; do not describe them in the brief.
 
 ### Start
 

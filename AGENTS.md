@@ -4,50 +4,44 @@
 
 **Leyline** is a native connection manager with shared knowledge and scoped Claude Code sessions, for macOS and Linux.
 
-**Guiding principle:** one user and a team are equal [reference scenarios](docs/features.md#reference-scenarios). A feature for one needs a reason. Everything except the Claude features works without Claude. Phases: [docs/phases.md](docs/phases.md).
+**Guiding principle:** one user and a team are equal [reference scenarios](docs/features.md#reference-scenarios). A feature for one needs a reason. All but the Claude features work without Claude.
 
 - Herdr prefix: `ley`.
 - CI: one workflow, `check.yml`; its macOS job keeps its `runs-on` and tool steps ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
 - Version: `VERSION`, `core/Cargo.toml` and `platform/macos/run.sh` (`Info.plist`). Application ID and signing: [README](platform/macos/README.md#signing).
-- Interface strings are EN and PL. A conversation with Claude is a **thread** (PL *wątek*), never a task. New terms also go in `docs/glossary.yml`; while one is `undecided`, use the EN term.
+- Interface strings are EN and PL. A conversation with Claude is a **thread** (PL *wątek*), never a task. While a term in `docs/glossary.yml` is `undecided`, use the EN term.
 - UI: skill `leyline-ui-macos` for macOS; the [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
-- MikroTik: <https://manual.mikrotik.com> is canonical (its `llms.txt` and `.md` pages); `help.` and `wiki.` are older copies.
+- MikroTik: <https://manual.mikrotik.com> (`llms.txt`, `.md` pages) is canonical, not `help.` or `wiki.`
 
 ## Scope test
 
-**Leyline knows what happened in connections. A task tracker knows why the work was done and who is responsible.** A convenient, manual connection manager comes first; every addition is optional.
+**Leyline knows what happened in connections; a task tracker knows why, and who is responsible.** A manual connection manager comes first; every addition is optional.
 
-Before proposing a feature outside the core (connections, their knowledge, Claude's help with them), ask:
-
-1. Does it come directly from work on a connection?
-2. Does Leyline have data that the other tool lacks?
-3. Is sending the result to that tool not enough?
-
-**If any answer is no, tell the user instead of adding it.** Out of scope: boards, sprints, assigning tasks, schedules, invoices, performance reports, full timesheets, a wiki, mail and chat.
+A feature outside the core (connections, their knowledge, Claude's help with them) must come directly from work on a connection, use data the other tool lacks, and need more than sending the result there. **If it fails one, tell the user instead of adding it.** Out of scope: boards, sprints, assigning tasks, schedules, invoices, performance reports, full timesheets, a wiki, mail and chat.
 
 ## Two promises
 
-1. **Changes that Leyline recognises need a person's approval in the native UI.** For Claude's device changes the person approves an exact plan or a limited delegation ([ADR 0006](docs/adr/0006-gateway-and-plans.md)). A delegation approves limits (resources, accounts, access, time), not each write, and **never covers vault and workspace changes or publishing**. Leyline cannot always recognise a destructive action or a read-only command, so permissions on the target are the only dependable limit.
+1. **Changes that Leyline recognises need a person's approval in the native UI.** Claude's device changes need an exact plan or a limited delegation ([ADR 0006](docs/adr/0006-gateway-and-plans.md)): limits on resources, accounts, access and time, not each write, and **never vault or workspace changes or publishing**. Leyline cannot always tell a destructive command from a read-only one, so permissions on the target are the only dependable limit.
 2. **A secret goes only to the target it was approved for.** Claude gets no tool that returns or accepts a secret. Shared data holds references only.
 
 Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, a Claude Code setting, its classifier or a watching person a guarantee.
 
 ## Repository and neutrality
 
-[ADR 0013](docs/adr/0013-repository-boundaries.md) separates application, workspaces, connectors and local state. Leyline objects belong only in `schema/*/examples/` or `fixtures` test directories, and are synthetic. Never add a real workspace, real `.leyline` data, private connector code or a submodule.
+[ADR 0013](docs/adr/0013-repository-boundaries.md) separates application, workspaces, connectors and local state. Leyline objects are synthetic and live only in `schema/*/examples/` or `fixtures` test directories. Never add a real workspace, real `.leyline` data, private connector code or a submodule.
 
-- Write for any user: no organisation's names, tools or processes. Examples use `example.com`, the documentation IP ranges and made-up UUIDs.
+- Write for any user: no organisation's names, tools or processes. Examples: `example.com`, documentation IP ranges, made-up UUIDs.
 - Never read vaults, keychains, `~/.ssh` or real workspaces. No live devices without the responsible person's consent.
-- Royal TSX is analysed by behaviour only (UI, documentation, scripting dictionary, synthetic exports). Never decompile it or use its name or assets.
-- Shared data never gains a field that holds a command, an executable path, a secret value, or a policy that widens access. Exception: an encrypted `.leyline` file's recipients ([ADR 0024](docs/adr/0024-encrypted-leyline-files.md)).
+- Royal TSX: behaviour only (UI, docs, scripting dictionary, synthetic exports); never decompile it or use its name or assets.
+- No shared-data field holds a command, executable path, secret value or access-widening policy. Exception: an encrypted `.leyline` file's recipients ([ADR 0024](docs/adr/0024-encrypted-leyline-files.md)).
 - A schema change needs a valid example, an invalid one per new rule, and an update to `docs/data-model.md`.
 
 ## herdr
 
-Skill `leyline-herdr` (models, briefs, exceptions), on top of `repo-herdr`.
+Skill `leyline-herdr`, on top of `repo-herdr`.
 
-- **Differs from the block:** after review the coordinator pushes the task branch for CI without a request ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
-- **Never in herdr:** approvals, besides the block's list (a process that reaches herdr's socket can type into panes). Guarded GUI loops on synthetic data may approve ([ADR 0027](docs/adr/0027-approvals-in-herdr-gui-loops.md)).
+- **Differs from the block:** the coordinator pushes a reviewed task branch for CI unasked ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
+- **Never in herdr:** approvals, besides the block's list. Guarded GUI loops on synthetic data may approve ([ADR 0027](docs/adr/0027-approvals-in-herdr-gui-loops.md)).
 
 <!-- baseline:begin (managed: do not edit; see .baseline.json) -->
 ## Baseline rules
@@ -98,7 +92,7 @@ Read files over about 400 lines by range, found with `grep -n`. Look a term up w
 ### Git
 
 - Conventional Commits, imperative, at most 72 characters; the commit-msg hook checks them.
-- No AI attribution in commits, pull requests or files: no tool co-author trailers, no generated-with footers, no session links.
+- No AI attribution in commits, pull requests or files: no co-author trailers, footers or session links; the hooks check it.
 - Trunk-based: `main` is always green. Short branches `feat/…`, `fix/…`, `docs/…`; squash or rebase, no merge commits.
 - Commit only on your task's branch. Push, merge, tag or release only when the user asks.
 - Only `scripts/release.sh` on `main` writes versions and `CHANGELOG.md`. Task branches never touch them.
@@ -121,7 +115,7 @@ Read files over about 400 lines by range, found with `grep -n`. Look a term up w
 Each task runs in its own Git worktree, with its own agent and branch. Procedure: the `repo-herdr` skill.
 
 - **Coordinator:** the session in the main checkout. It plans with the user, writes briefs, starts agents after the user agrees, reviews their branches, merges when the user agrees and keeps the tracker and handoff current. It writes no code: it edits only docs, handoff and ADR status, and makes release commits, rebases and merges.
-- **Task agent:** a session in a linked worktree. It follows its brief, changes only the files the brief allows and commits on its branch. Its report ends with the HEAD hash on which `scripts/check.sh` passed. It never pushes, merges, starts agents or edits the tracker.
+- **Task agent:** a session in a linked worktree, where `git rev-parse --git-dir` differs from `--git-common-dir`. It follows its brief, changes only the files the brief allows and commits on its branch. Its report ends with the HEAD hash on which `scripts/check.sh` passed. It never pushes, merges, starts agents or edits the tracker.
 - Drive herdr only when `HERDR_ENV` is `1`, with the syntax from `herdr --skill`. Never run bare `herdr` or stop its server.
 - Worktree labels and agent names are `<prefix>-<task>`. Touch only this project's workspaces and agents.
 - `blocked` means an agent waits for a person: show the question to the user and never answer it for them. `idle` or `done` does not prove that a task is finished.
@@ -144,7 +138,10 @@ Each task runs in its own Git worktree, with its own agent and branch. Procedure
 ### Apple platforms
 
 - User interface work follows Apple's Human Interface Guidelines through the `apple-hig` skill. Name the guideline you applied.
-- Build, run and test schemes with the `xcode` plugin when it is installed, and read its diagnostics instead of whole build logs.
+- Build, run and test with the `xcode` plugin when installed; read its diagnostics, not whole build logs.
+- Simulators only through `.baseline/sim.py` or the `sim-driver` agent.
+- An interface milestone ends with the `design-review` agent on screenshots of each screen (light, dark, longest strings, largest text; `sim.py shot --px 1600`).
+- The team ID stays in an ignored local xcconfig; `-allowProvisioningUpdates` and device registration wait for the user's OK.
 
 ### Hosting: GitHub repository
 

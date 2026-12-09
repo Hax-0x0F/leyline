@@ -58,6 +58,16 @@ DEFAULTS = {
     "large_files": [],
     "ban_lesson_refs": True,
     "context_warn_tokens": 150000,  # the prompt hook warns above this context size; 0 turns it off
+    # Apple stack: .baseline/sim.py
+    "simulators": 1,  # simulators that may run at once
+    "simulator_device": "",  # device type name; empty: the newest iPhone Pro
+    "screens_dir": "work/screens",  # in the main checkout
+    "screenshot_max_px": 800,
+    "simulator_stale_hours": 3,
+    # tvOS stack: .baseline/atv.py
+    "atv_cooldown_minutes": 10,  # after a run released with --heavy
+    "atv_stale_hours": 2,
+    "atv_screenshot_max_px": 1280,
 }
 
 MANAGED_DIRS = (".baseline/", ".githooks/")

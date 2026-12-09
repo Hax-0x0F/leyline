@@ -64,7 +64,9 @@ def read_input():
 
 def problems_for(rel, path):
     """Problems with one changed file, for the agent that changed it."""
-    if rel.startswith(common.MANAGED_DIRS) or rel == ".baseline.json":
+    if rel == ".baseline.json":
+        return manifest_edit(path)
+    if rel.startswith(common.MANAGED_DIRS):
         return [f"{rel} is managed by the baseline. Revert this edit; project rules go in AGENTS.md above the baseline block."]
     problems = []
     if rel == "AGENTS.md":
@@ -77,6 +79,22 @@ def problems_for(rel, path):
         problems += run.stdout.splitlines()
     problems += avoid_removed(rel, path) + brief_model(rel, path)
     return problems
+
+
+def manifest_edit(path):
+    """The project owns the "config" section of .baseline.json; the rest is written by apply.py."""
+    try:
+        now = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [".baseline.json: not valid JSON; fix it"]
+    try:
+        before = json.loads(common.git("show", "HEAD:.baseline.json", cwd=ROOT))
+    except (subprocess.CalledProcessError, ValueError):
+        return []
+    changed = sorted(k for k in set(now) | set(before) if k != "config" and now.get(k) != before.get(k))
+    if changed:
+        return [f".baseline.json: {', '.join(changed)} changed. Only \"config\" is the project's; revert the rest."]
+    return []
 
 
 def avoid_words(text):

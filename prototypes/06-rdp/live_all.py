@@ -689,10 +689,32 @@ class Windows:
             'else { $p.Kill(); "logoff $id did not end in 30 s: $(quser 2>&1 | Out-String)" } } }',
             what="logoff the RDP sessions",
         )
+        self.log.write(f"--- logoff: {out.strip() or 'no session'}\n")
         if "logged off" in out or "did not end" in out:
+            self.wait_signed_out()
             time.sleep(self.quiet)
             self.settle()
         return out
+
+    signed_out_timeout = 90
+
+    def wait_signed_out(self):
+        """Until quser lists no session of the test user, read as the
+        administrator when the run has that target. A new logon while the
+        last session still ends was reconnected into it and dropped (switch
+        step, 2026-12-08), or ended by the server at once (profile step,
+        2026-12-09). Returns whether the sessions were gone in time."""
+        who = self.account.lower()
+        end = time.monotonic() + self.signed_out_timeout
+        while True:
+            rows = [x for x in self.sessions().splitlines() if x.strip() and "USERNAME" not in x]
+            left = [x for x in rows if who and who in x.lower()]
+            if not left:
+                return True
+            if time.monotonic() > end:
+                self.log.write(f"--- sessions still there after {self.signed_out_timeout} s: {left}\n")
+                return False
+            time.sleep(2)
 
     def cleanup(self):
         self.ps(
@@ -877,13 +899,20 @@ class Probe:
         with self.lock:
             return [f for f in self.frames if f > t]
 
+    def gone(self):
+        """The session has ended: no frame will come any more."""
+        return self.p.poll() is not None or bool(self.ev("ended"))
+
     def next_frame(self, t, timeout):
-        """The first frame after wall-clock time t, or None."""
+        """The first frame after wall-clock time t, or None, at once when
+        the session has ended."""
         end = time.time() + timeout
         while time.time() < end:
             f = self.frames_after(t)
             if f:
                 return f[0]
+            if self.gone():
+                return None
             time.sleep(0.01)
         return None
 
@@ -895,6 +924,8 @@ class Probe:
             f = self.frames_after(after)
             last = f[-1] if f else None
             if last and time.time() - last >= quiet:
+                return last
+            if self.gone():
                 return last
             time.sleep(0.1)
         return None
@@ -1196,6 +1227,15 @@ def band(ms):
     return "between"
 
 
+# The order in which netem.sh schedule applies the profiles.
+SCHEDULE = ("none", "poor", "bad", "minimum")
+
+
+def passed(name, seen):
+    """Whether band `seen` comes after profile `name` in the schedule."""
+    return name in SCHEDULE and seen in SCHEDULE and SCHEDULE.index(seen) > SCHEDULE.index(name)
+
+
 def pct(values, q):
     v = sorted(values)
     return v[min(len(v) - 1, int(q * len(v)))] if v else None
@@ -1492,6 +1532,12 @@ class GatewayChecks:
             seen = band(rtt(cfg.gateway, cfg.gateway_port))
             if seen == name:
                 return True
+            # netem.sh schedule runs the profiles in this order: once a
+            # later one shows, this one's window has passed. In the profile
+            # run of 2026-12-09 the run waited an hour for Poor while Bad
+            # and Minimum went by.
+            if passed(name, seen):
+                return False
             time.sleep(5)
         return False
 
@@ -1522,6 +1568,13 @@ class GatewayChecks:
             if not p.connected(180):
                 d["error"] = "no session"
                 return False, d
+            if p.gone():
+                # In the profile run of 2026-12-09 the server ended a session
+                # after 6 s (ERRINFO_CLOSE_STACK_ON_DRIVER_FAILURE), and the
+                # measurement then waited 25 minutes on a dead session.
+                e = (p.ev("ended") or [{}])[0]
+                d["error"] = f"the session ended at once: {e.get('by')}, {e.get('freerdp_error_name')}"
+                return False, d
             first = p.next_frame(start, 120)
             usable = p.settled(start, 2.0, 180)
             d["usable_s"] = round(usable - start, 1) if usable else None
@@ -1532,6 +1585,10 @@ class GatewayChecks:
             self.win.ps(CLEAR_MARKERS)
             self.win.start_task("measure", SESSION_MEASURE)
             self.win.wait_marker("measure-ready", 180)
+            if p.gone():
+                e = (p.ev("ended") or [{}])[0]
+                d["error"] = f"the session ended before the measurement: {e.get('by')}, {e.get('freerdp_error_name')}"
+                return False, d
             p.settled(time.time(), 2.0, 120)
             b0 = p.bytes()
             time.sleep(60)
@@ -1639,13 +1696,23 @@ class GatewayChecks:
             )
             return
         self.shared_log()
-        for profile in ("none", "poor", "bad", "minimum"):
+        # --profiles-only none,poor,bad,minimum,outage: a rerun of some.
+        only = {x for x in (cfg.profiles_only or "").split(",") if x}
+        for profile in SCHEDULE:
+            if only and profile not in only:
+                continue
             if not self.wait_profile(profile):
                 self.res.add(f"L-{profile}", "link", f"Profile {profile}", False, "the profile never showed")
                 continue
             for which in ("minimum", "default"):
                 hold = 900 if (profile == "minimum" and which == "minimum") else 0
                 ok, detail = self.measure(profile, which, hold)
+                if str(detail.get("error", "")).startswith("the session ended"):
+                    # Once more: a session that the server ends at the start
+                    # says nothing about the link.
+                    first = detail["error"]
+                    ok, detail = self.measure(profile, which, hold)
+                    detail["first_attempt"] = first
                 self.res.add(
                     f"L-{profile}-{which}",
                     "link",
@@ -1654,7 +1721,8 @@ class GatewayChecks:
                     ok,
                     "; ".join(f"{k}: {v}" for k, v in detail.items()),
                 )
-        self.outage_profile()
+        if not only or "outage" in only:
+            self.outage_profile()
 
     def outage_profile(self):
         """30 s without the link, then Bad: the session comes back with its
@@ -2499,6 +2567,11 @@ def main():
         help="wait: ask for each netem step; schedule: follow netem.sh schedule by the round trip",
     )
     ap.add_argument("--minimum-gfx", default="none", help="the codec of the minimum settings")
+    ap.add_argument(
+        "--profiles-only",
+        default="",
+        help="comma-separated: none,poor,bad,minimum,outage; the profiles step runs only these",
+    )
     cfg = ap.parse_args()
     if os.environ.get("HERDR_ENV") == "1":
         print("Run this outside herdr: it reads the lab's password.", file=sys.stderr)

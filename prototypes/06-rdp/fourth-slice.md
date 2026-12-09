@@ -192,7 +192,15 @@ Root never runs in herdr, so the person starts the script. Two ways:
   `live_all.py` measures the TCP round trip to the gateway's port every
   few seconds and starts each profile's sessions when the round trip falls
   in that profile's band. No clock is shared and no sudo is needed after
-  the start.
+  the start. Once a later profile's band shows, an earlier one's window
+  has passed, and the run moves on instead of waiting.
+
+`--profiles-only bad,minimum` (any of none, poor, bad, minimum, outage)
+runs only those, for a rerun. Between sessions the run signs the test user
+out and waits until `quser` lists no session of it. A session that the
+server ends at the start is measured once more: in the profile run of
+2026-12-09 Windows ended a fresh logon with the default settings after 5 s
+([finding](../../docs/findings/rdp.md#windows-ended-a-fresh-session-with-a-display-stack-failure)).
 
 A sudoers rule would let `live_all.py` change the profile itself, over SSH
 to the KVM host:

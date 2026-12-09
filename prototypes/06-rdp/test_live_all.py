@@ -96,6 +96,52 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(live_all.removed_drive_verdict(True, False, []))
 
 
+class Profiles(unittest.TestCase):
+    def test_a_later_band_means_the_window_passed(self):
+        self.assertTrue(live_all.passed("poor", "bad"))
+        self.assertTrue(live_all.passed("none", "minimum"))
+        self.assertFalse(live_all.passed("bad", "poor"))
+        self.assertFalse(live_all.passed("poor", "poor"))
+        self.assertFalse(live_all.passed("poor", "between"))
+        self.assertFalse(live_all.passed("poor", "outage"))
+
+    def test_the_run_stops_waiting_for_a_profile_that_went_by(self):
+        run = live_all.Run(types.SimpleNamespace(profiles="schedule", gateway="g", gateway_port=443), None, None, None)
+        old_rtt, old_sleep = live_all.rtt, live_all.time.sleep
+        live_all.rtt = lambda host, port: 450.0  # Bad's band (330 to 700 ms)
+        live_all.time.sleep = lambda s: None
+        try:
+            t0 = time.monotonic()
+            self.assertFalse(run.wait_profile("poor"))
+            self.assertLess(time.monotonic() - t0, 1)
+            self.assertTrue(run.wait_profile("bad"))
+        finally:
+            live_all.rtt, live_all.time.sleep = old_rtt, old_sleep
+
+
+class ProfilesOnly(unittest.TestCase):
+    def test_only_the_named_profiles_run(self):
+        cfg = types.SimpleNamespace(gateway="g", profiles_only="bad,minimum", profiles="schedule")
+        run = live_all.Run(cfg, None, None, live_all.Results([]))
+        seen = []
+        run.shared_log = lambda: ""
+        run.wait_profile = lambda name: seen.append(("wait", name)) or True
+        run.measure = lambda profile, which, hold: seen.append((profile, which, hold)) or (None, {})
+        run.outage_profile = lambda: seen.append(("outage",))
+        run.profiles()
+        self.assertEqual(
+            seen,
+            [
+                ("wait", "bad"),
+                ("bad", "minimum", 0),
+                ("bad", "default", 0),
+                ("wait", "minimum"),
+                ("minimum", "minimum", 900),
+                ("minimum", "default", 0),
+            ],
+        )
+
+
 class Ssh(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="leyline-p6-test.")
@@ -148,14 +194,15 @@ class Ssh(unittest.TestCase):
         self.assertIn("trying again (1 of 2)", text)
 
     def test_a_sign_out_is_followed_by_a_short_logon_that_may_hang(self):
-        # Call 1 signs the session out, call 2 (the first logon after it)
-        # hangs, call 3 succeeds; then the real call (4) runs.
+        # Call 1 signs the session out, call 2 (quser) lists no session,
+        # call 3 (the first logon after it) hangs, call 4 succeeds; then the
+        # real call (5) runs.
         count = os.path.join(self.dir, "count")
         executable(
             self.dir,
             "ssh",
             f'#!/bin/sh\necho x >> "{count}"\nn="$(wc -l < "{count}")"\n'
-            'if [ "$n" -eq 2 ]; then exec sleep 30; fi\n'
+            'if [ "$n" -eq 3 ]; then exec sleep 30; fi\n'
             'cat >/dev/null\nif [ "$n" -eq 1 ]; then echo "logged off 5"; else echo ready; fi\n',
         )
         w = live_all.Windows("lab", self.log)
@@ -164,7 +211,7 @@ class Ssh(unittest.TestCase):
         self.assertEqual(w.logoff_rdp(), "logged off 5")
         self.assertEqual(w.ps("'ready'", 5), "ready")
         with open(count, encoding="utf-8") as f:
-            self.assertEqual(len(f.readlines()), 4)
+            self.assertEqual(len(f.readlines()), 5)
 
     def test_a_task_start_that_hangs_is_tried_again_with_the_same_nonce(self):
         # Each call's script is kept; the first call hangs.
@@ -222,6 +269,31 @@ class Ssh(unittest.TestCase):
         w = live_all.Windows("user-target", self.log)
         w.logon_quiet = 0
         self.assertIn("no administrator", w.wait_logon(time.monotonic()))
+
+    def test_a_sign_out_waits_until_quser_lists_no_session(self):
+        # quser shows the session twice more, then no longer.
+        count = os.path.join(self.dir, "count")
+        executable(
+            self.dir,
+            "ssh",
+            "#!/bin/sh\nscript=$(cat)\n"
+            'case "$script" in\n'
+            "  *Start-Process*) echo 'logged off 3';;\n"
+            f'  *quser*) echo x >> "{count}"; echo " USERNAME SESSIONNAME ID STATE";\n'
+            f'    if [ $(($(wc -l < "{count}"))) -le 2 ]; then echo " tester 3 Disc"; fi;;\n'
+            "  *) echo ready;;\nesac\n",
+        )
+        w = live_all.Windows("lab", self.log)
+        w.account = "tester"
+        w.quiet = 0
+        old = live_all.time.sleep
+        live_all.time.sleep = lambda s: None
+        try:
+            self.assertEqual(w.logoff_rdp(), "logged off 3")
+        finally:
+            live_all.time.sleep = old
+        with open(count, encoding="utf-8") as f:
+            self.assertEqual(len(f.readlines()), 3)
 
     def test_a_write_is_not_tried_again(self):
         executable(self.dir, "ssh", "#!/bin/sh\nexec sleep 30\n")
@@ -293,6 +365,27 @@ class ProbeEvents(unittest.TestCase):
         self.assertIn('APP {"what":"ended"', text)
         self.assertNotIn('"event":"frame"', text)
         self.assertNotIn("secret", text)
+
+    def test_waits_for_frames_end_when_the_session_ended(self):
+        work = tempfile.mkdtemp(prefix="leyline-p6-test.")
+        cfg = types.SimpleNamespace(
+            work=work,
+            app=executable(work, "fake-app", f"#!{sys.executable}\nimport sys\nsys.stdin.readline()\n"),
+            helper="h",
+            profile="p",
+            host="h",
+            port=3389,
+            user="u",
+            fingerprint="f",
+            gateway=None,
+        )
+        p = live_all.Probe(cfg, bytearray(b"x"), "gone")
+        p.p.wait(5)
+        t0 = time.monotonic()
+        self.assertIsNone(p.next_frame(time.time(), 15))
+        self.assertIsNone(p.settled(time.time(), 2.0, 15))
+        self.assertLess(time.monotonic() - t0, 2)
+        p.finish(1)
 
     def test_the_logon_hook_runs_once_after_the_first_connection(self):
         work = tempfile.mkdtemp(prefix="leyline-p6-test.")

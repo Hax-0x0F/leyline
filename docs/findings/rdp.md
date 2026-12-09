@@ -252,49 +252,49 @@ enabled.
 
 ## A clipboard offer before Monitor Ready is lost
 
-Windows sends Monitor Ready seconds after connecting. The helper answered
-it with an empty Format List, which replaced an earlier offer.
+Monitor Ready came seconds late; the helper's empty list replaced an offer.
 
-- Evidence: `cliprdr_main.c` lines 716 to 760, FreeRDP 3.34.1; V3 to V5 on
-  2026-12-08, failing before and passing after the fix.
+- Evidence: `cliprdr_main.c` lines 716 to 760, FreeRDP 3.34.1; V3 to V5.
 - Confidence: confirmed (2026-12-08).
 
 ## Windows PowerShell 5.1 writes HTML to the clipboard in ANSI
 
-`Set-Clipboard -AsHtml` wrote CF_HTML in Windows-1252, not UTF-8; the run
-now writes the bytes itself from a `MemoryStream`.
+`Set-Clipboard -AsHtml` wrote CF_HTML in Windows-1252, not UTF-8.
 
 - Evidence: V7 of the live runs on 2026-12-08, before and after the change.
 - Confidence: likely; the cause is most likely WinForms' .NET 4.0 mode.
 
 ## An SSH logon during an RDP logon of the same user can hang
 
-OpenSSH logons of the test user hung when accepted as its RDP session
-signed out, or 0.4 s after the shell start of a new RDP logon. The run
-waits for LSM event 22 or 25 and 10 s, and 15 s after a sign-out.
+SSH logons hung as the user's RDP session signed out or a new one started.
 
 - Evidence: the lab's OpenSSH and LSM logs, 16:09 and 17:07 UTC, 2026-12-08.
-- Confidence: likely. The hang is confirmed; its cause is unknown.
+- Confidence: likely; the cause is unknown.
 
 ## Windows starts drive redirection only with rdpsnd
 
 Windows Server 2025 sent rdpdr's Server Announce only to a client that
 also joined the static `rdpsnd` channel, as FreeRDP's own clients do.
-Without it, FreeRDP's rdpdr got no PDU; with `rdpsnd` and its `fake`
-backend, the announce, the state changes and the drive followed. Decision
-of 2026-12-09: the helper joins rdpsnd with the fake backend, which plays
-nothing, whenever the drive is on, and never otherwise.
+Decision of 2026-12-09: the helper joins rdpsnd with the fake backend,
+which plays nothing, whenever the drive is on, and never otherwise.
 
-- Evidence: V15b and V15c of the fifth live run, 2026-12-09, Windows Server
-  2025, FreeRDP 3.34.0; `client/common/cmdline.c` lines 6874 to 6890, 3.34.1.
+- Evidence: V15b and V15c, 2026-12-09, FreeRDP 3.34.0; `cmdline.c` lines
+  6874 to 6890, 3.34.1.
 - Confidence: confirmed at the protocol level (2026-12-09).
 
 ## The hardware option does not reach VideoToolbox
 
-With `SoftwareGdi` off, FreeRDP still logged "VideoToolbox H.264 decoder:
-hardware". It passes no decoder specification, so Apple picks the
-decoder; forcing software decoding needs a FreeRDP change.
+With `SoftwareGdi` off, FreeRDP still logged a hardware decoder: it passes
+no decoder specification, so Apple picks it.
 
-- Evidence: `h264_videotoolbox.m` lines 358 to 387, FreeRDP 3.34.1, read on
-  2026-12-09; V19 "avc420 hardware option off", live run of 2026-12-09.
+- Evidence: `h264_videotoolbox.m` lines 358 to 387, 3.34.1; V19, 2026-12-09.
 - Confidence: confirmed (2026-12-09).
+
+## Windows ended a fresh session with a display stack failure
+
+Through RD Gateway at 1280 x 720 with the default settings, a fresh logon
+got `SetErrorInfo(0x11)` 5 s after logon and reason 17
+(`ERRINFO_CLOSE_STACK_ON_DRIVER_FAILURE`); it was no reconnection.
+
+- Evidence: RdpCoreTS and LSM logs, 00:04:24 to 00:04:47 UTC, 2026-12-09.
+- Confidence: unknown cause; seen once.

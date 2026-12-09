@@ -20,13 +20,13 @@ platform/macos/run.sh --build-only             # build only
 ```
 
 `run.sh` builds the core's adapter (`core/crates/leyline-ffi`) as a static
-library, writes its Swift bindings with UniFFI
-(`scripts/build-core.sh`), builds the terminal library libghostty-vt
-(`scripts/build-vt.sh`, see [SSH tab](docs/ssh-tab.md#ssh-tab)), builds the Swift package, wraps it in
+library, writes its Swift bindings with UniFFI (`scripts/build-core.sh`),
+builds the terminal library libghostty-vt (`scripts/build-vt.sh`, see [SSH tab](docs/ssh-tab.md#ssh-tab)),
+FreeRDP and the RDP helper ([RDP](docs/rdp.md#packaging)), builds the Swift package, wraps it in
 `.build/Leyline.app` (or `.build/Leyline Debug.app`) with the bundled example
-workspace, the vault helper and OpenSSH's askpass helper in
-`Contents/Helpers`, the app icon ([Icon/README.md](Icon/README.md): `Icon/Leyline.icon`
-compiled by `actool`), and a signature ([Signing](#signing)), and opens it.
+workspace, the vault, askpass and RDP helpers in `Contents/Helpers`, FreeRDP's libraries,
+the app icon ([Icon/README.md](Icon/README.md): `Icon/Leyline.icon` compiled by `actool`),
+and a signature ([Signing](#signing)), and opens it.
 
 It needs:
 
@@ -34,9 +34,10 @@ It needs:
   2026-12-02.
 - Xcode or its command line tools, for Swift 6.2 or later.
 - Rust 1.100.1: rustup selects it from `core/rust-toolchain.toml`.
-- The first build downloads the Rust crates in `core/Cargo.lock`, and the
-  pinned Zig toolchain and libghostty-vt sources ([DEPENDENCIES.md](DEPENDENCIES.md)),
-  which takes a few minutes. Apple silicon only for now.
+- The first build downloads the Rust crates in `core/Cargo.lock`, the
+  pinned Zig toolchain and libghostty-vt sources, and FreeRDP's and OpenSSL's
+  ([DEPENDENCIES.md](DEPENDENCIES.md)), which takes a few minutes. CMake and Ninja
+  build FreeRDP. Apple silicon only for now.
 - `uv`, which runs the script that checks the downloads' minisign signatures.
 
 With no local settings the app has an ad hoc signature, so it runs only on
@@ -141,14 +142,13 @@ workspace without spaces opens with its check report.
 
 ## What does not work yet
 
-RDP, WinBox and connector sessions, routes, editing other objects and
-procedures, filling web logins over plain HTTP, Claude, git operations and `.leyline`
-workspaces, the right panel, favourites, tab groups above and below each
-other, and the reading layout. Their menu items are not shown. Reference-style
-links and links in procedures are not clickable, and Insert Link has no shortcut
-(⌘K is Open Quickly). A
-workspace is read once when it opens, and again after a save; reopen it to
-see other changes on disk.
+RDP sessions in a tab (the helper and its Swift client exist, [RDP](docs/rdp.md)), WinBox and
+connector sessions, routes, editing other objects and procedures, filling web logins over plain
+HTTP, Claude, git operations and `.leyline` workspaces, the right panel, favourites, tab groups
+above and below each other, and the reading layout. Their menu items are not shown.
+Reference-style links and links in procedures are not clickable, and Insert Link has no shortcut
+(⌘K is Open Quickly). A workspace is read once when it opens, and again after a save; reopen it
+to see other changes on disk.
 
 ## Layout
 
@@ -159,12 +159,11 @@ Icon/                  the app icon: SVG layers, the Icon Composer document, bui
 local.env.example      the template for local.env (signing identity, bundle id)
 Sources/LeylineFFIC/   module map for the C header that UniFFI writes
 Sources/LeylineFFI/    the Swift bindings that UniFFI writes (Git ignores them)
-Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the
-                       sidebar filter, the order of Open Quickly, OpenSSH's
-                       and sftp's arguments, host keys, session outcomes,
-                       the Telnet connection, the VNC link and the rules
-                       of the Settings window
+Sources/LeylineKit/    logic without AppKit: Markdown blocks, safe text, the sidebar filter, the order
+                       of Open Quickly, OpenSSH's and sftp's arguments, host keys, session outcomes,
+                       the Telnet connection, the VNC link and the rules of the Settings window
 Sources/LeylineTerminal/ the terminal: libghostty-vt, its AppKit view and the PTY
+Sources/LeylineRDP/    an RDP session's app side: the helper, surfaces, reconnection, clipboard
 Sources/CGhosttyVT/    module map for libghostty-vt's C headers
 Sources/LeylineKit/WebTrust.swift  the web tab's rules: certificate keys,
                        trust decisions, origins, the loopback rule, stores
@@ -172,13 +171,13 @@ Sources/Leyline/       the app: AppKit window, sidebar, tabs and menus;
                        SwiftUI for the detail views; LoginsHub and
                        SSHLoginFlow for logins from vaults; Settings
 Tests/LeylineKitTests/ Swift tests, also through the core on the example
+Tests/LeylineRDPTests/ the RDP session against a stand-in helper (Tests/LeylineRDPTestHelper)
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               signing.sh (signing settings), check-macos.sh, build-core.sh, build-vt.sh (with minisign_verify.py),
-                       ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh,
-                       ui-web.sh, web_lab.py, ui-terminal.sh,
-                       telnet_lab.py and logins-e2e.sh
-DEPENDENCIES.md        versions and licences of the terminal library
+                       build-freerdp.sh, ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh, ui-web.sh,
+                       web_lab.py, ui-terminal.sh, telnet_lab.py and logins-e2e.sh
+DEPENDENCIES.md        versions and licences of the terminal library, FreeRDP and OpenSSL
 ```
 
 `scripts/check.sh` builds and tests the package on macOS when Swift is
@@ -195,6 +194,7 @@ automation below. On Linux it skips this step.
 | [Git workspaces](docs/git-workspaces.md) | choosing git, the git window, commit, push, pull, merge conflicts and the rename git recorded |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |
 | [Web tab](docs/web-tab.md) | web panels in a space's own web store |
+| [RDP](docs/rdp.md) | the RDP helper, its sandbox, packaging, signing and the Swift client |
 | [Quick unlock](docs/quick-unlock.md) | unlocking a vault with Touch ID: its rules, screens and checks by hand |
 | [Signing](docs/signing.md) | `local.env`, the identity, bundle id and provisioning profile, and what the person sees when they change |
 | [Driving the Debug app](docs/debug-driving.md) | the Debug-only control channel used by tests |

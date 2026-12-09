@@ -1,0 +1,284 @@
+// Starts the RDP helper, reads its events, receives its IOSurfaces, passes
+// it descriptors and notices when it ends. One HelperProcess per session.
+// From prototype 6 (prototypes/06-rdp/app/Helper.swift).
+import Darwin
+import Foundation
+import IOSurface
+
+/// One event line from the helper: a JSON object with an "event" name.
+struct HelperEvent {
+    let json: [String: Any]
+    var name: String { json["event"] as? String ?? "" }
+    func string(_ key: String) -> String? { json[key] as? String }
+    func int(_ key: String) -> Int? { json[key] as? Int }
+    func bool(_ key: String) -> Bool { json[key] as? Bool ?? false }
+
+    /// Parses one line, or nil when it is not an event.
+    init?(line: String) {
+        guard let json = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+              json["event"] is String
+        else { return nil }
+        self.json = json
+    }
+}
+
+/// How the helper process ended, from waitpid.
+public struct RDPHelperExit: Sendable, Equatable {
+    public let code: Int32?
+    public let signal: Int32?
+}
+
+struct HelperError: Error, CustomStringConvertible {
+    let description: String
+    init(_ s: String) { description = s }
+}
+
+/// What the helper gets at start. Every descriptor goes to a fixed number in
+/// the helper (prototypes/06-rdp/README.md); nothing else of the app's is
+/// inherited, and the environment is the helper's own.
+struct HelperSpawn {
+    var executable: String
+    var arguments: [String]
+    /// The helper's own folder: its HOME and TMPDIR.
+    var configDir: String
+    /// The connected socket to the server, as descriptor 4.
+    var socketFd: Int32?
+    /// The read end of a pipe that holds the password, as descriptor 3.
+    var passwordFd: Int32?
+    /// A UNIX socket pair: the helper gets one end as descriptor 5.
+    var fdSocket = false
+    /// The read end of a pipe with the shared folder's extension, as 6.
+    var driveTokenFd: Int32?
+    /// Whether the helper sends IOSurfaces to the app's Mach port.
+    var toApp = true
+}
+
+final class HelperProcess: @unchecked Sendable {
+    let pid: pid_t
+    private let lock = NSLock()
+    private let stdinFd: Int32
+    /// The app's end of the descriptor socket (fdpass.rs in the helper).
+    private let fdSock: Int32?
+    private let port: mach_port_t
+    private var log: [String] = []
+    private var inputClosed = false
+
+    private let onEvent: (HelperEvent) -> Void
+    private let onSurfaces: ([IOSurface]) -> Void
+    /// Called once, after standard output reached its end and the process
+    /// was reaped, so every event comes before it.
+    private let onEnd: (RDPHelperExit) -> Void
+    private let ending = DispatchGroup()
+    private var exitStatus: RDPHelperExit?
+
+    /// Only one spawn at a time: the registered Mach ports belong to the
+    /// whole task, and every child started meanwhile would inherit them.
+    private static let spawnLock = NSLock()
+
+    init(_ s: HelperSpawn,
+         onEvent: @escaping (HelperEvent) -> Void,
+         onSurfaces: @escaping ([IOSurface]) -> Void,
+         onEnd: @escaping (RDPHelperExit) -> Void) throws {
+        self.onEvent = onEvent
+        self.onSurfaces = onSurfaces
+        self.onEnd = onEnd
+        // The port that receives the surfaces.
+        var port: mach_port_t = 0
+        guard mach_port_allocate(mach_task_self_, MACH_PORT_RIGHT_RECEIVE, &port) == KERN_SUCCESS,
+              mach_port_insert_right(mach_task_self_, port, port,
+                                     mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND)) == KERN_SUCCESS
+        else { throw HelperError("cannot allocate a Mach port") }
+        self.port = port
+
+        var inPipe: [Int32] = [-1, -1], outPipe: [Int32] = [-1, -1], errPipe: [Int32] = [-1, -1]
+        guard pipe(&inPipe) == 0, pipe(&outPipe) == 0, pipe(&errPipe) == 0 else {
+            throw HelperError("pipe: \(String(cString: strerror(errno)))")
+        }
+        var pair: [Int32] = [-1, -1]
+        if s.fdSocket {
+            guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { throw HelperError("socketpair") }
+            var one: Int32 = 1
+            setsockopt(pair[0], SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        }
+
+        var fa: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&fa)
+        // Each source goes to a high number first: a source may itself be
+        // 0 to 7, and a direct dup2 would overwrite it before it is moved.
+        // The high numbers start above every source (prototype 6, W11).
+        var targets: [(Int32, Int32)] = [(inPipe[0], 0), (outPipe[1], 1), (errPipe[1], 2)]
+        if let p = s.passwordFd { targets.append((p, 3)) }
+        if let k = s.socketFd { targets.append((k, 4)) }
+        if s.fdSocket { targets.append((pair[1], 5)) }
+        if let t = s.driveTokenFd { targets.append((t, 6)) }
+        let stage = max(targets.map(\.0).max() ?? 0, 7) + 1
+        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, t.0, stage + Int32(i)) }
+        for (i, t) in targets.enumerated() { posix_spawn_file_actions_adddup2(&fa, stage + Int32(i), t.1) }
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        // Every descriptor that the file actions do not name is closed in
+        // the helper: it gets 0 to 6 at most and nothing else of the app.
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
+
+        // An environment of its own: no variable of the app's, no secret.
+        let env = ["HOME=\(s.configDir)", "TMPDIR=\(s.configDir)/", "WLOG_LEVEL=WARN"]
+        let argv = [s.executable] + s.arguments + (s.toApp ? ["--to-app"] : [])
+        var cArgs = argv.map { strdup($0) } + [nil]
+        var cEnv = env.map { strdup($0) } + [nil]
+        defer {
+            cArgs.forEach { free($0) }
+            cEnv.forEach { free($0) }
+            posix_spawn_file_actions_destroy(&fa)
+            posix_spawnattr_destroy(&attr)
+        }
+
+        var pid: pid_t = 0
+        HelperProcess.spawnLock.lock()
+        var ports = [port]
+        if s.toApp { mach_ports_register(mach_task_self_, &ports, 1) }
+        let rc = posix_spawn(&pid, s.executable, &fa, &attr, &cArgs, &cEnv)
+        if s.toApp { mach_ports_register(mach_task_self_, nil, 0) }
+        HelperProcess.spawnLock.unlock()
+
+        close(inPipe[0]); close(outPipe[1]); close(errPipe[1])
+        if s.fdSocket { close(pair[1]) }
+        fdSock = s.fdSocket ? pair[0] : nil
+        guard rc == 0 else {
+            close(inPipe[1]); close(outPipe[0]); close(errPipe[0])
+            if let f = fdSock { close(f) }
+            mach_port_destruct(mach_task_self_, port, -1, 0)
+            throw HelperError("posix_spawn \(s.executable): \(String(cString: strerror(rc)))")
+        }
+        self.pid = pid
+        self.stdinFd = inPipe[1]
+        let outFd = outPipe[0], errFd = errPipe[0]
+
+        ending.enter()
+        ending.enter()
+        Thread.detachNewThread { [self] in readEvents(outFd); ending.leave() }
+        Thread.detachNewThread { [self] in readLog(errFd) }
+        if s.toApp { Thread.detachNewThread { [self] in receiveSurfaces() } }
+        Thread.detachNewThread { [self] in waitForExit(); ending.leave() }
+        ending.notify(queue: .global()) { [self] in
+            lock.lock(); let e = exitStatus; lock.unlock()
+            if let fd = fdSock { close(fd) }
+            self.onEnd(e ?? RDPHelperExit(code: nil, signal: nil))
+        }
+    }
+
+    private func lines(_ fd: Int32, _ each: (String) -> Void) {
+        let h = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var buf = Data()
+        while true {
+            let d = h.availableData
+            if d.isEmpty { break }
+            buf.append(d)
+            while let nl = buf.firstIndex(of: 0x0A) {
+                each(String(decoding: buf[buf.startIndex..<nl], as: UTF8.self))
+                buf.removeSubrange(buf.startIndex...nl)
+            }
+        }
+    }
+
+    private func readEvents(_ fd: Int32) {
+        lines(fd) { line in
+            if let ev = HelperEvent(line: line) { onEvent(ev) } else { keepLog(line) }
+        }
+    }
+
+    /// FreeRDP's log, from the helper's standard error. The last lines are
+    /// kept for a person who asks why a session ended.
+    private func readLog(_ fd: Int32) { lines(fd, keepLog) }
+
+    private func keepLog(_ line: String) {
+        lock.lock(); defer { lock.unlock() }
+        log.append(line)
+        if log.count > 500 { log.removeFirst(log.count - 500) }
+    }
+
+    var logLines: [String] { lock.lock(); defer { lock.unlock() }; return log }
+
+    /// Receives the surfaces message: two port descriptors, then the
+    /// generation, width and height (surface.rs in the helper).
+    private func receiveSurfaces() {
+        let size = 256
+        let buf = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
+        defer { buf.deallocate() }
+        while true {
+            let hdr = buf.assumingMemoryBound(to: mach_msg_header_t.self)
+            let kr = mach_msg(hdr, MACH_RCV_MSG, 0, mach_msg_size_t(size), port, 0, 0)
+            if kr != KERN_SUCCESS { return }  // the port was destroyed
+            guard hdr.pointee.msgh_id == 0x4C59_0006,
+                  hdr.pointee.msgh_bits & MACH_MSGH_BITS_COMPLEX != 0 else {
+                mach_msg_destroy(hdr)
+                continue
+            }
+            let count = buf.load(fromByteOffset: 24, as: UInt32.self)
+            var list: [IOSurface] = []
+            for i in 0..<Int(min(count, 2)) {
+                let name = buf.load(fromByteOffset: 28 + 12 * i, as: mach_port_t.self)
+                if let s = IOSurfaceLookupFromMachPort(name) { list.append(s) }
+                mach_port_deallocate(mach_task_self_, name)
+            }
+            onSurfaces(list)
+        }
+    }
+
+    private func waitForExit() {
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+        let sig = status & 0x7f
+        let e = sig == 0 ? RDPHelperExit(code: (status >> 8) & 0xff, signal: nil)
+                         : RDPHelperExit(code: nil, signal: sig)
+        lock.lock(); exitStatus = e; inputClosed = true; lock.unlock()
+        close(stdinFd)
+        // Ends the surface thread; the app keeps its own references.
+        mach_port_destruct(mach_task_self_, port, -1, 0)
+    }
+
+    var exited: RDPHelperExit? { lock.lock(); defer { lock.unlock() }; return exitStatus }
+
+    /// One command line. Ignored once the helper has ended.
+    func send(_ command: String) {
+        lock.lock(); defer { lock.unlock() }
+        guard !inputClosed else { return }
+        let line = Array((command + "\n").utf8)
+        var off = 0
+        while off < line.count {
+            let n = line[off...].withUnsafeBufferPointer { write(stdinFd, $0.baseAddress, $0.count) }
+            if n <= 0 { break }
+            off += n
+        }
+    }
+
+    /// Sends `fd` (or a refusal, without one) tagged for the helper's request.
+    func sendFd(_ tag: UInt32, _ fd: Int32?) {
+        guard let sock = fdSock else { return }
+        var t = tag.littleEndian
+        withUnsafeMutableBytes(of: &t) { tb in
+            var iov = iovec(iov_base: tb.baseAddress, iov_len: 4)
+            withUnsafeMutablePointer(to: &iov) { iovp in
+                var msg = msghdr()
+                msg.msg_iov = iovp
+                msg.msg_iovlen = 1
+                guard let fd else {
+                    _ = sendmsg(sock, &msg, 0)
+                    return
+                }
+                // cmsghdr (12 bytes) and one int: CMSG_SPACE(4) is 16 on Darwin.
+                var ctrl = [UInt8](repeating: 0, count: 16)
+                ctrl.withUnsafeMutableBytes { cb in
+                    cb.storeBytes(of: UInt32(16), toByteOffset: 0, as: UInt32.self)
+                    cb.storeBytes(of: Int32(SOL_SOCKET), toByteOffset: 4, as: Int32.self)
+                    cb.storeBytes(of: Int32(SCM_RIGHTS), toByteOffset: 8, as: Int32.self)
+                    cb.storeBytes(of: fd, toByteOffset: 12, as: Int32.self)
+                    msg.msg_control = cb.baseAddress
+                    msg.msg_controllen = 16
+                    _ = sendmsg(sock, &msg, 0)
+                }
+            }
+        }
+    }
+
+    func kill(_ sig: Int32) { _ = Darwin.kill(pid, sig) }
+}

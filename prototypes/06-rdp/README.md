@@ -4,7 +4,7 @@ The first three macOS slices of [prototype 6](../../docs/prototypes/6-to-11.md#6
 a Rust helper with Leyline's own binding to FreeRDP 3, a small Swift app
 (`RdpProbe`) that shows the helper's picture, and a synthetic RDP server for
 the tests. It follows the [decision of 2026-12-02](../../docs/rdp-clients.md#decision-2026-12-02).
-It is **a throwaway test kit**: not the macOS shell and not core code. The helper moved to [core/crates/leyline-rdp-helper](../../core/crates/leyline-rdp-helper/Cargo.toml) (issue #9), so this kit is a record of commit `f133d2f`, where `run.sh` last built it.
+It is **a throwaway test kit**: not the macOS shell and not core code. The helper moved to [core/crates/leyline-rdp-helper](../../core/crates/leyline-rdp-helper/Cargo.toml) and the app's session code to [LeylineRDP](../../platform/macos/docs/rdp.md#the-swift-client) (issue #9), so this kit is a record of commit `f133d2f`, where `run.sh` last built it.
 
 ```sh
 ./run.sh            # automated tests against a synthetic local server

@@ -1,0 +1,293 @@
+import Darwin
+import Foundation
+import IOSurface
+import Testing
+@testable import LeylineRDP
+
+/// The session against the stand-in helper (Tests/LeylineRDPTestHelper):
+/// what prototype 6's identity, login, picture, reconnection, clipboard,
+/// switch and end tests checked on the app's side, without FreeRDP.
+@Suite(.serialized) struct SessionTests {
+    let fingerprint = String(repeating: "ab", count: 32)
+    let password = "zażółć-hasło-\(UUID().uuidString.prefix(8))"
+
+    func session(_ user: String, identity: RDPIdentity? = nil, password pw: CountingPassword? = nil,
+                 options: RDPOptions = RDPOptions(), clipboard: RDPLocalClipboard? = nil,
+                 downloads: String? = nil, port: UInt16? = nil, listener: Listener? = nil,
+                 recorder: Recorder) -> RDPSession {
+        let l = listener ?? Listener()
+        return RDPSession(helper: testHelperPath(),
+                          target: RDPTarget(host: "127.0.0.1", port: port ?? l.port, user: user),
+                          identity: identity ?? .confirmed(fingerprint),
+                          password: (pw ?? CountingPassword(password)).source,
+                          options: options, clipboard: clipboard, downloads: downloads,
+                          queue: recorder.queue, onEvent: recorder.add)
+    }
+
+    @Test func firstUseReportsFingerprintsAndNeverAsksForThePassword() throws {
+        let r = Recorder(), pw = CountingPassword(password)
+        let s = session("first", identity: .firstUse, password: pw, recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(end.outcome == .firstUse)
+        #expect(!end.byApp)
+        #expect(end.helperExit == RDPHelperExit(code: 10, signal: nil))
+        let fp = try #require(r.first { if case .firstUse(let f) = $0 { f } else { nil } })
+        #expect(fp.certificateSHA256 == String(repeating: "ab", count: 32))
+        #expect(fp.publicKeySHA256 == String(repeating: "cd", count: 32))
+        #expect(pw.calls == 0)
+        #expect(seen(s).contains("password-fd false"))
+        #expect(seen(s).contains("socket true"))
+        #expect(r.names.last == "ended")
+    }
+
+    @Test func aWrongIdentityEndsWithoutTheHelperReadingThePassword() throws {
+        let r = Recorder()
+        let s = session("mismatch", recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(end.outcome == .identityMismatch)
+        #expect(r.first { if case .identityMismatch(let f) = $0 { f } else { nil } } != nil)
+        #expect(!seen(s).contains { $0.hasPrefix("password") })
+    }
+
+    @Test func aSessionGetsDescriptorsSurfacesAndFramesAndNoSecretInArgumentsOrEnvironment() throws {
+        let r = Recorder()
+        var o = RDPOptions()
+        o.width = 320
+        o.height = 200
+        let s = session("session", options: o, recorder: r)
+        try s.start()
+        let surfaces = try #require(r.wait { if case .surfaces(let l) = $0 { l } else { nil } })
+        #expect(surfaces.count == 2)
+        #expect(surfaces.first?.width == 320 && surfaces.first?.height == 200)
+        #expect(pixel(surfaces[0], x: 5, y: 5) == [0x00, 0x40, 0x80, 0xFF])
+        #expect(r.wait { if case .frame(let i) = $0 { i } else { nil } } == 0)
+        #expect(r.first { if case .connected = $0 { true } else { nil } } == true)
+
+        // The password went through descriptor 3, and only there.
+        #expect(eventually { seen(s).contains("password \(password)") })
+        let pid = try #require(s.helperPID)
+        let raw = try #require(processArgsAndEnv(pid))
+        #expect(!contains(raw, Array(password.utf8)))
+        #expect(seen(s).contains("fds 0,1,2,3,4,5"))
+        // The environment as the kernel started the helper with it.
+        #expect(environmentNames(raw) == ["HOME", "TMPDIR", "WLOG_LEVEL"])
+
+        // A new size gives new surfaces.
+        s.resize(width: 640, height: 480)
+        #expect(eventually { r.all { if case .surfaces(let l) = $0 { l } else { nil } }.count == 2 })
+        let second = r.all { if case .surfaces(let l) = $0 { l } else { nil } }[1]
+        #expect(second.first?.width == 640)
+        #expect(seen(s).contains("command resize 640 480 100"))
+
+        let folder = try #require(s.helperFolder)
+        #expect(FileManager.default.fileExists(atPath: folder))
+        s.end()
+        let end = try #require(r.waitEnd())
+        #expect(end.byApp)
+        #expect(end.outcome == .disconnected)
+        #expect(end.helperExit == RDPHelperExit(code: 0, signal: nil))
+        #expect(!FileManager.default.fileExists(atPath: folder))
+        #expect(r.names.last == "ended")
+    }
+
+    @Test func aRefusedLoginIsReported() throws {
+        let r = Recorder()
+        let s = session("refused", recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(end.outcome == .logonFailed)
+        #expect(r.first { if case .loginRefused(let o) = $0 { o } else { nil } } == RDPOutcome.logonFailed)
+    }
+
+    @Test func reconnectionGetsANewSocketAndTheHeldPasswordAfterTheIdentityMatched() throws {
+        let r = Recorder(), l = Listener()
+        defer { l.stop() }
+        let s = session("reconnect", listener: l, recorder: r)
+        try s.start()
+        #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
+        let attempt: [Int]? = r.first { if case .reconnecting(let a, let of) = $0 { [a, of] } else { nil } }
+        #expect(attempt == [1, 5])
+        #expect(r.first { if case .connectionLost = $0 { true } else { nil } } == true)
+        #expect(eventually { seen(s).contains("reconnect password \(password)") })
+        #expect(seen(s).contains("reconnect socket true"))
+        #expect(l.count == 2)
+        s.end()
+        #expect(r.waitEnd()?.byApp == true)
+    }
+
+    @Test func reconnectionRefusesThePasswordWhenTheIdentityChanged() throws {
+        let r = Recorder()
+        let s = session("reconnect-mismatch", recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(seen(s).contains("reconnect password refused"))
+        #expect(!seen(s).contains { $0.hasPrefix("reconnect password z") })
+        #expect(end.needsPerson)
+        #expect(r.first { if case .identityMismatch(let f) = $0 { f } else { nil } } != nil)
+    }
+
+    @Test func withoutReconnectionTheAppHoldsNoPassword() throws {
+        let r = Recorder()
+        var o = RDPOptions()
+        o.reconnect = false
+        let s = session("reconnect", options: o, recorder: r)
+        try s.start()
+        _ = try #require(r.waitEnd())
+        #expect(seen(s).contains("reconnect password refused"))
+    }
+
+    @Test func aCrashEndsTheSessionWithTheSignal() throws {
+        let r = Recorder()
+        let s = session("crash", recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(end.helperExit.signal == SIGABRT)
+        #expect(end.outcome == .other)
+        #expect(!end.byApp)
+    }
+
+    @Test func aHelperThatDoesNotQuitIsKilled() throws {
+        let r = Recorder()
+        let s = session("hang", recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.end(timeout: 0.5)
+        let end = try #require(r.waitEnd())
+        #expect(end.helperExit.signal == SIGKILL)
+        #expect(end.byApp)
+    }
+
+    @Test func aServerThatCannotBeReachedEndsWithoutAHelper() throws {
+        let r = Recorder()
+        let s = session("session", port: closedPort(), recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd())
+        #expect(end.outcome == .network)
+        #expect(s.helperPID == nil)
+    }
+
+    @Test func aMissingHelperIsAnError() {
+        let s = RDPSession(helper: "/nonexistent/leyline-rdp-helper",
+                           target: RDPTarget(host: "127.0.0.1", user: "u"), identity: .firstUse,
+                           password: nil) { _ in }
+        #expect(throws: RDPSessionError.noHelper("/nonexistent/leyline-rdp-helper")) { try s.start() }
+    }
+
+    @Test func clipboardTextBothWays() throws {
+        let r = Recorder(), board = RDPMemoryClipboard()
+        board.set(.text, RDPFormats.unicodeText("Zażółć ζ 日本 🙂"))
+        let s = session("session", clipboard: board, recorder: r)
+        try s.start()
+        // The cliprdr channel came up: the session offered, the server
+        // asked, and the app answered with the RDP form.
+        let hex = RDPFormats.unicodeText("Zażółć ζ 日本 🙂").map { String(format: "%02x", $0) }.joined()
+        #expect(eventually { seen(s).contains("data text \(hex)") })
+        #expect(seen(s).contains("command clip offer text"))
+
+        s.paste(.text)
+        let got = try #require(r.wait { if case .clipboardData(let k, let d) = $0 { (k, d) } else { nil } })
+        #expect(got.0 == .text)
+        #expect(RDPFormats.fromUnicodeText(got.1) == "zą")
+        let remote: [RDPClipboardKind]? = r.first { if case .remoteClipboard(let k) = $0 { k } else { nil } }
+        #expect(remote == [.text, .files])
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func filesFromTheServerStayInTheDownloadFolderAndOnlyWholeOnesRemain() throws {
+        let r = Recorder(), downloads = tempFolder("down")
+        defer { try? FileManager.default.removeItem(atPath: downloads) }
+        let s = session("session", clipboard: RDPMemoryClipboard(), downloads: downloads, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.paste(.files)
+        let done = try #require(r.wait { if case .filesReceived(let res, let f) = $0 { (res, f) } else { nil } })
+        #expect(done.0 == "complete")
+        #expect(done.1 == downloads)
+        let text = try String(contentsOfFile: "\(downloads)/folder/zażółć.txt", encoding: .utf8)
+        #expect(text == "plik z serwera")
+        // A name that would leave the folder gets no descriptor.
+        #expect(seen(s).contains("download 2 refused"))
+        let parent = (downloads as NSString).deletingLastPathComponent
+        #expect(!FileManager.default.fileExists(atPath: "\(parent)/escape.txt"))
+        // The unfinished file stays a .part until the session ends.
+        s.end()
+        _ = r.waitEnd()
+        #expect(!FileManager.default.fileExists(atPath: "\(downloads)/partial.bin.part"))
+        #expect(!FileManager.default.fileExists(atPath: "\(downloads)/partial.bin"))
+    }
+
+    @Test func aStoppedCopyLeavesNoPartialFile() throws {
+        let r = Recorder(), downloads = tempFolder("cancel")
+        defer { try? FileManager.default.removeItem(atPath: downloads) }
+        let s = session("files-cancel", clipboard: RDPMemoryClipboard(), downloads: downloads, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.paste(.files)
+        let done = try #require(r.wait { if case .filesReceived(let res, _) = $0 { res } else { nil } })
+        #expect(done == "cancelled")
+        #expect(!FileManager.default.fileExists(atPath: "\(downloads)/partial.bin.part"))
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func filesToTheServerGoAsDescriptorsTheAppOpened() throws {
+        let r = Recorder(), root = tempFolder("up"), board = RDPMemoryClipboard()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try FileManager.default.createDirectory(atPath: "\(root)/katalog", withIntermediateDirectories: true)
+        try "treść".write(toFile: "\(root)/katalog/źdźbło.txt", atomically: true, encoding: .utf8)
+        try "x".write(toFile: "\(root)/.hidden", atomically: true, encoding: .utf8)
+        let s = session("session", clipboard: board, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        board.setFiles(root: root)
+        s.clipboardChanged()
+        #expect(eventually { seen(s).contains("upload file katalog\\źdźbło.txt treść") })
+        #expect(seen(s).contains("upload dir katalog"))
+        #expect(!seen(s).contains { $0.contains(".hidden") })
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func theRedirectionSwitchIsReported() throws {
+        let r = Recorder()
+        let s = session("session", recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.turnRedirectionOff()
+        #expect(r.wait { if case .redirectionOff = $0 { true } else { nil } } == true)
+        #expect(seen(s).contains("command redirect off"))
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func theSharedFolderGoesAsAnExtensionOnDescriptorSix() throws {
+        let r = Recorder(), shared = tempFolder("shared")
+        defer { try? FileManager.default.removeItem(atPath: shared) }
+        var o = RDPOptions()
+        o.sharedFolder = shared
+        let s = session("session", options: o, recorder: r)
+        try s.start()
+        #expect(eventually { seen(s).contains { $0.hasPrefix("drive \(shared) token ") && !$0.hasSuffix(" token 0") } })
+        #expect(seen(s).contains("fds 0,1,2,3,4,5,6"))
+        s.end()
+        _ = r.waitEnd()
+    }
+
+    @Test func inputBecomesOneCommandLineEach() throws {
+        let r = Recorder()
+        let s = session("session", recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        s.send(.click(x: 10, y: 20))
+        s.send(.text("a\nb"))
+        s.send(.scan(code: 0x11D, down: true))
+        #expect(eventually { seen(s).contains("command scan 0x11d down") })
+        #expect(seen(s).contains("command click 10 20"))
+        #expect(seen(s).contains("command text a\rb"))
+        s.end()
+        _ = r.waitEnd()
+    }
+}

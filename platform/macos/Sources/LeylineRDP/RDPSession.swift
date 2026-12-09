@@ -1,0 +1,455 @@
+// One RDP session: the app's side of the helper (platform/macos/docs/rdp.md).
+// A tab creates one, calls start(), shows the surfaces it reports and calls
+// end(). Nothing here draws or asks the person anything.
+import Darwin
+import Foundation
+import IOSurface
+
+/// Where to connect, from the resource's address.
+public struct RDPTarget: Sendable, Equatable {
+    public var host: String
+    public var port: UInt16
+    /// `user`, `DOMAIN\user` or `user@domain`.
+    public var user: String
+    public var domain: String?
+
+    public init(host: String, port: UInt16 = 3389, user: String, domain: String? = nil) {
+        self.host = host
+        self.port = port
+        self.user = user
+        self.domain = domain
+    }
+}
+
+/// The server's identity as the person confirmed it.
+public enum RDPIdentity: Sendable, Equatable {
+    /// Nothing confirmed yet: the session only reports the fingerprints
+    /// (`RDPSessionEvent.firstUse`) and ends. No password is asked for.
+    case firstUse
+    /// The SHA-256 of the certificate or of its public key, in hex.
+    case confirmed(String)
+}
+
+/// Gives the session's password once, as UTF-8 bytes, or nil when there is
+/// none. Called at start only for a confirmed identity. The session holds the
+/// bytes for reconnection and zeroes them when it ends.
+public typealias RDPPasswordSource = @Sendable () -> [UInt8]?
+
+/// How the session draws and what it redirects.
+public struct RDPOptions: Sendable, Equatable {
+    public var width = 1024
+    public var height = 768
+    /// The desktop scale in percent (100, 125, 150, 175, 200...).
+    public var scale = 100
+    /// FreeRDP's graphics pipeline: "auto", "none", "avc420", "avc444",
+    /// "progressive" or "rfx".
+    public var graphics = "auto"
+    /// The display control channel, which `resize` needs.
+    public var displayControl = true
+    public var clipboard = true
+    /// One folder shared with the server, or nil.
+    public var sharedFolder: String?
+    /// A Windows keyboard layout id, such as 0x415 for Polish.
+    public var keyboardLayout: UInt32?
+    /// Up to five attempts after a lost link, with the held password.
+    public var reconnect = true
+
+    public init() {}
+}
+
+/// The SHA-256 fingerprints of a server's certificate, in hex.
+public struct RDPFingerprints: Sendable, Equatable {
+    public let certificateSHA256: String
+    public let publicKeySHA256: String
+}
+
+/// Why a session ended, as the helper names it.
+public enum RDPOutcome: String, Sendable {
+    case disconnected
+    case firstUse = "first_use"
+    case identityMismatch = "identity_mismatch"
+    case logonFailed = "logon_failed"
+    case accountLocked = "account_locked"
+    case accountDisabled = "account_disabled"
+    case accountExpired = "account_expired"
+    case accountRestricted = "account_restricted"
+    case passwordExpired = "password_expired"
+    case passwordMustChange = "password_must_change"
+    case ntlmBlocked = "ntlm_blocked"
+    case noCredentials = "no_credentials"
+    case network
+    case secondConnectionRefused = "second_connection_refused"
+    case reconnectFailed = "reconnect_failed"
+    case gatewayFirstUse = "gateway_first_use"
+    case gatewayIdentityMismatch = "gateway_identity_mismatch"
+    case gatewayLogonFailed = "gateway_logon_failed"
+    case gatewayDenied = "gateway_denied"
+    case other
+
+    /// The server refused the account or its password: trying the same
+    /// password again would not help.
+    public var isLoginRefused: Bool {
+        switch self {
+        case .logonFailed, .accountLocked, .accountDisabled, .accountExpired, .accountRestricted,
+             .passwordExpired, .passwordMustChange, .ntlmBlocked, .noCredentials, .gatewayLogonFailed:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// How the session ended.
+public struct RDPEnd: Sendable, Equatable {
+    public let outcome: RDPOutcome
+    /// The reconnection attempts stopped: the person decides whether to
+    /// connect again.
+    public let needsPerson: Bool
+    /// The app ended it with `end()`.
+    public let byApp: Bool
+    /// How the helper process ended. A signal means it crashed or was killed.
+    public let helperExit: RDPHelperExit
+}
+
+/// What a session reports, on the queue given to it, in order.
+public enum RDPSessionEvent {
+    /// First use: compare these with the server, then start again with a
+    /// confirmed identity.
+    case firstUse(RDPFingerprints)
+    /// The certificate did not match the confirmed identity. Nothing was sent.
+    case identityMismatch(RDPFingerprints)
+    case connected
+    /// Two IOSurfaces that the helper draws into in turn; new ones at each
+    /// size change. A frame event can come just before its surfaces.
+    case surfaces([IOSurface])
+    /// Surface `index` holds a new picture.
+    case frame(index: Int)
+    case loginRefused(RDPOutcome)
+    case connectionLost
+    case reconnecting(attempt: Int, of: Int)
+    case reconnected
+    /// The formats that the server's clipboard offers now.
+    case remoteClipboard([RDPClipboardKind])
+    /// What `paste` asked for.
+    case clipboardData(RDPClipboardKind, Data)
+    /// Files from `paste(.files)`: "complete", or why they stopped. Only
+    /// whole files are left in the folder.
+    case filesReceived(result: String, folder: String)
+    /// The redirection switch took effect: no clipboard or shared folder
+    /// for the rest of the session.
+    case redirectionOff
+    /// Always the last event.
+    case ended(RDPEnd)
+}
+
+/// Input from the person.
+public enum RDPInput: Sendable, Equatable {
+    case move(x: Int, y: Int)
+    case click(x: Int, y: Int)
+    /// Unicode text, typed as Unicode key events.
+    case text(String)
+    /// A scan code, with 0x100 for an extended key, down or up.
+    case scan(code: UInt16, down: Bool)
+}
+
+public enum RDPSessionError: Error, Equatable {
+    case alreadyStarted
+    case noHelper(String)
+    case cannotConnect(String)
+    case cannotStart(String)
+}
+
+public final class RDPSession: @unchecked Sendable {
+    public let target: RDPTarget
+    public let identity: RDPIdentity
+    public let options: RDPOptions
+    private let helperPath: String
+    private let passwordSource: RDPPasswordSource?
+    private let clipboard: RDPLocalClipboard?
+    private let deliver: DispatchQueue
+    private let onEvent: (RDPSessionEvent) -> Void
+    /// How long a first connection may take.
+    public var connectTimeout: Double = 10
+
+    private let lock = NSLock()
+    private var process: HelperProcess?
+    private var reconnection: Reconnection?
+    private var bridge: ClipboardBridge?
+    private var started = false
+    private var endedByApp = false
+    private var lastOutcome: RDPOutcome?
+    private var needsPerson = false
+    private var workDir: String?
+
+    /// `helper` is the helper's executable, `Contents/Helpers/leyline-rdp-helper`
+    /// in the app. `downloads` receives files pasted from the server.
+    public init(helper: String, target: RDPTarget, identity: RDPIdentity,
+                password: RDPPasswordSource?, options: RDPOptions = RDPOptions(),
+                clipboard: RDPLocalClipboard? = nil, downloads: String? = nil,
+                queue: DispatchQueue = .main,
+                onEvent: @escaping (RDPSessionEvent) -> Void) {
+        self.helperPath = helper
+        self.target = target
+        self.identity = identity
+        self.passwordSource = password
+        self.options = options
+        self.clipboard = clipboard
+        self.downloadsPath = downloads
+        self.deliver = queue
+        self.onEvent = onEvent
+    }
+
+    private let downloadsPath: String?
+
+    /// The helper's process id once it runs, for checks.
+    public var helperPID: pid_t? { lock.lock(); defer { lock.unlock() }; return process?.pid }
+
+    /// The last lines of FreeRDP's log.
+    public var log: [String] { lock.lock(); let p = process; lock.unlock(); return p?.logLines ?? [] }
+
+    /// The helper's own folder while the session runs: its HOME and TMPDIR.
+    /// Removed when the session ends.
+    public var helperFolder: String? { lock.lock(); defer { lock.unlock() }; return workDir.map { "\($0)/helper" } }
+
+    /// Connects and starts the helper, off the caller's thread. Errors are
+    /// thrown before anything runs; later failures end the session with
+    /// `.ended`.
+    public func start() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !started else { throw RDPSessionError.alreadyStarted }
+        guard access(helperPath, X_OK) == 0 else { throw RDPSessionError.noHelper(helperPath) }
+        started = true
+        DispatchQueue.global(qos: .userInitiated).async { [self] in launch() }
+    }
+
+    private func launch() {
+        do {
+            try launchOrThrow()
+        } catch {
+            cleanUp()
+            post(.ended(RDPEnd(outcome: .network, needsPerson: false, byApp: false,
+                               helperExit: RDPHelperExit(code: nil, signal: nil))))
+        }
+    }
+
+    private func launchOrThrow() throws {
+        // A private folder of the session's: the helper's HOME, its
+        // FreeRDP folder, and the links of files offered from the Mac.
+        let base = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath
+        let work = "\(base)/leyline-rdp-\(UUID().uuidString)"
+        let helperDir = "\(work)/helper"
+        try FileManager.default.createDirectory(atPath: helperDir, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: work)
+        lock.lock(); workDir = work; lock.unlock()
+
+        let sock: Int32
+        do {
+            sock = try tcpConnect(host: target.host, port: target.port, timeout: connectTimeout)
+        } catch {
+            throw RDPSessionError.cannotConnect("\(error)")
+        }
+        defer { close(sock) }
+
+        var password: [UInt8]?
+        if case .confirmed = identity { password = passwordSource?() }
+        var passwordFd: Int32?
+        if case .confirmed = identity {
+            // Read by the helper only after the identity matched.
+            passwordFd = try filledPipe(password ?? [])
+        }
+        defer { if let p = passwordFd { close(p) } }
+
+        var tokenFd: Int32?
+        var args = try arguments(helperDir: helperDir)
+        if let folder = options.sharedFolder {
+            let real = (folder as NSString).resolvingSymlinksInPath
+            guard let token = issueDriveExtension(real) else {
+                throw RDPSessionError.cannotStart("no Seatbelt extension for the shared folder")
+            }
+            tokenFd = try filledPipe(Array(token.utf8))
+            args += ["--drive", real, "--drive-token-fd", "6"]
+        }
+        defer { if let t = tokenFd { close(t) } }
+
+        let reconnection = Reconnection(host: target.host, port: target.port,
+                                        password: options.reconnect ? password : nil)
+        if password != nil { wipe(&password!) }
+        let bridge = clipboard.map {
+            ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
+        }
+        lock.lock(); self.reconnection = reconnection; self.bridge = bridge; lock.unlock()
+
+        let spawn = HelperSpawn(executable: helperPath, arguments: args, configDir: helperDir,
+                                socketFd: sock, passwordFd: passwordFd, fdSocket: true,
+                                driveTokenFd: tokenFd, toApp: true)
+        let p: HelperProcess
+        do {
+            p = try HelperProcess(spawn,
+                                  onEvent: { [weak self] ev in self?.handle(ev) },
+                                  onSurfaces: { [weak self] list in self?.post(.surfaces(list)) },
+                                  onEnd: { [weak self] exit in self?.helperEnded(exit) })
+        } catch {
+            reconnection.drop()
+            throw RDPSessionError.cannotStart("\(error)")
+        }
+        lock.lock(); process = p; lock.unlock()
+        // An end asked for before the helper existed.
+        lock.lock(); let early = endedByApp; lock.unlock()
+        if early { p.send("quit") }
+    }
+
+    /// The helper's arguments. No secret is among them.
+    func arguments(helperDir: String) throws -> [String] {
+        var a = ["--host", target.host, "--port", String(target.port), "--user", target.user,
+                 "--config-dir", helperDir, "--fd-socket", "5",
+                 "--size", "\(options.width)x\(options.height)", "--scale", String(options.scale),
+                 "--gfx", options.graphics]
+        if let d = target.domain, !target.user.contains("\\") { a += ["--domain", d] }
+        switch identity {
+        case .firstUse: a.append("--first-use")
+        case .confirmed(let f): a += ["--fingerprint", f]
+        }
+        if options.displayControl { a.append("--disp") }
+        if options.clipboard && clipboard != nil { a.append("--clipboard") }
+        if let k = options.keyboardLayout { a += ["--keyboard-layout", String(format: "0x%x", k)] }
+        if options.reconnect { a.append("--reconnect") }
+        return a
+    }
+
+    private func post(_ ev: RDPSessionEvent) {
+        deliver.async { [onEvent] in onEvent(ev) }
+    }
+
+    private func fingerprints(_ ev: HelperEvent) -> RDPFingerprints {
+        RDPFingerprints(certificateSHA256: ev.string("certificate_sha256") ?? "",
+                        publicKeySHA256: ev.string("public_key_sha256") ?? "")
+    }
+
+    private func handle(_ ev: HelperEvent) {
+        lock.lock(); let p = process, r = reconnection, b = bridge; lock.unlock()
+        if let p, let r { r.handle(ev, p) }
+        if let p, let b {
+            b.handle(ev, p) { news in
+                switch news {
+                case .remoteFormats(let k): post(.remoteClipboard(k))
+                case .data(let k, let d): post(.clipboardData(k, d))
+                case .files(let result, let folder): post(.filesReceived(result: result, folder: folder))
+                }
+            }
+        }
+        switch ev.name {
+        case "certificate" where (ev.string("peer") ?? "server") == "server":
+            switch ev.string("result") {
+            case "first_use": post(.firstUse(fingerprints(ev)))
+            case "mismatch": post(.identityMismatch(fingerprints(ev)))
+            default: break
+            }
+        case "connected": post(.connected)
+        case "frame": post(.frame(index: ev.int("surface") ?? 0))
+        case "connection_lost": post(.connectionLost)
+        case "reconnect_attempt": post(.reconnecting(attempt: ev.int("n") ?? 0, of: ev.int("of") ?? 0))
+        case "reconnected": post(.reconnected)
+        case "redirection_off": post(.redirectionOff)
+        case "channel" where ev.string("name") == "cliprdr" && ev.bool("connected"):
+            // The helper announces the offer on Monitor Ready.
+            if let p, let b { p.send(b.offerCommand()) }
+        case "ended":
+            let outcome = RDPOutcome(rawValue: ev.string("outcome") ?? "") ?? .other
+            lock.lock(); lastOutcome = outcome; needsPerson = ev.bool("needs_person"); lock.unlock()
+            if outcome.isLoginRefused { post(.loginRefused(outcome)) }
+        default: break
+        }
+    }
+
+    private func helperEnded(_ exit: RDPHelperExit) {
+        lock.lock()
+        let byApp = endedByApp
+        // A crash replaces any reason that came before it.
+        let outcome = exit.signal != nil ? .other : (lastOutcome ?? .other)
+        let person = needsPerson
+        lock.unlock()
+        cleanUp()
+        post(.ended(RDPEnd(outcome: outcome, needsPerson: person, byApp: byApp, helperExit: exit)))
+    }
+
+    /// Drops the password, removes partial downloads and the session's folder.
+    private func cleanUp() {
+        lock.lock()
+        let r = reconnection, b = bridge, work = workDir
+        reconnection = nil
+        lock.unlock()
+        r?.drop()
+        b?.removePartials()
+        if let work { try? FileManager.default.removeItem(atPath: work) }
+    }
+
+    private func command(_ line: String) {
+        lock.lock(); let p = process; lock.unlock()
+        p?.send(line)
+    }
+
+    /// The window's new size, with the display control channel.
+    public func resize(width: Int, height: Int, scale: Int = 100) {
+        command("resize \(width) \(height) \(scale)")
+    }
+
+    public func send(_ input: RDPInput) {
+        switch input {
+        case .move(let x, let y): command("move \(x) \(y)")
+        case .click(let x, let y): command("click \(x) \(y)")
+        case .text(let t):
+            // One line per command: a newline would start another.
+            let clean = t.replacingOccurrences(of: "\n", with: "\r")
+            command("text \(clean)")
+        case .scan(let code, let down): command("scan \(String(format: "0x%x", code)) \(down ? "down" : "up")")
+        }
+    }
+
+    /// The local clipboard changed: offer its formats to the server.
+    public func clipboardChanged() {
+        lock.lock(); let b = bridge; lock.unlock()
+        if let b { command(b.offerCommand()) }
+    }
+
+    /// Asks the server's clipboard for one format.
+    public func paste(_ kind: RDPClipboardKind) { command("clip paste \(kind.rawValue)") }
+
+    /// Stops a file copy from the server; its partial files are removed.
+    public func cancelFileCopy() { command("clip cancel") }
+
+    /// The redirection switch: one way, for the rest of the session.
+    public func turnRedirectionOff() { command("redirect off") }
+
+    /// Ends the session: the helper disconnects and exits, or is killed after
+    /// `timeout` seconds. `.ended` follows.
+    public func end(timeout: Double = 5) {
+        lock.lock()
+        endedByApp = true
+        let p = process
+        lock.unlock()
+        guard let p else { return }
+        p.send("quit")
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if p.exited == nil { p.kill(SIGKILL) }
+        }
+    }
+}
+
+// The shared folder reaches the sandboxed helper only through a Seatbelt
+// extension that the app issues for that folder (ADR 0026: a private API
+// that the decision accepted). The helper consumes it after sandbox_init;
+// the redirection switch releases it.
+@_silgen_name("sandbox_extension_issue_file")
+private func sandbox_extension_issue_file(_ cls: UnsafePointer<CChar>, _ path: UnsafePointer<CChar>,
+                                          _ flags: UInt32) -> UnsafeMutablePointer<CChar>?
+
+/// The extension class that helper.sb names.
+let driveExtensionClass = "leyline.rdp.drive"
+
+func issueDriveExtension(_ path: String) -> String? {
+    guard let t = sandbox_extension_issue_file(driveExtensionClass, path, 0) else { return nil }
+    defer { free(t) }
+    return String(cString: t)
+}

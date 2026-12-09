@@ -1,0 +1,96 @@
+// The Mac's pasteboard as an RDP session's local clipboard: text, HTML, an
+// image and files. The helper's sandbox denies it the pasteboard, so the app
+// reads and writes it here. From prototype 6's SystemClipboard.
+import AppKit
+import Foundation
+
+public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
+    private let lock = NSLock()
+    private var staged: String?
+    /// Where the links to offered files are made: a folder of the session's.
+    private let stagingParent: String
+
+    /// `stagingParent` is a private folder that the session removes.
+    public init(stagingParent: String) { self.stagingParent = stagingParent }
+
+    deinit {
+        if let s = staged { try? FileManager.default.removeItem(atPath: s) }
+    }
+
+    public var kinds: [RDPClipboardKind] {
+        let pb = NSPasteboard.general
+        var k: [RDPClipboardKind] = []
+        if pb.string(forType: .string) != nil { k.append(.text) }
+        if pb.data(forType: .html) != nil { k.append(.html) }
+        if pb.data(forType: .tiff) != nil || pb.data(forType: .png) != nil { k.append(.dib) }
+        if !fileURLs().isEmpty { k.append(.files) }
+        return k
+    }
+
+    public func data(_ kind: RDPClipboardKind) -> Data? {
+        let pb = NSPasteboard.general
+        switch kind {
+        case .text: return pb.string(forType: .string).map(RDPFormats.unicodeText)
+        case .html: return pb.string(forType: .html).map(RDPFormats.cfHtml)
+        case .dib:
+            guard let d = pb.data(forType: .tiff) ?? pb.data(forType: .png),
+                  let rep = NSBitmapImageRep(data: d),
+                  let bmp = rep.representation(using: .bmp, properties: [:]), bmp.count > 14
+            else { return nil }
+            return bmp.subdata(in: 14..<bmp.count)  // without BITMAPFILEHEADER
+        case .files: return nil
+        }
+    }
+
+    private func fileURLs() -> [URL] {
+        (NSPasteboard.general.readObjects(forClasses: [NSURL.self],
+                                          options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    /// Files on the pasteboard are offered from a folder of links, so one
+    /// root holds them all.
+    public var filesRoot: String? {
+        let urls = fileURLs()
+        guard !urls.isEmpty else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        if let s = staged { try? FileManager.default.removeItem(atPath: s) }
+        let dir = "\(stagingParent)/offer-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        for u in urls {
+            try? FileManager.default.createSymbolicLink(atPath: "\(dir)/\(u.lastPathComponent)",
+                                                        withDestinationPath: u.path)
+        }
+        staged = dir
+        return dir
+    }
+
+    /// Puts what the server sent on the pasteboard. Main thread.
+    @MainActor
+    public static func put(_ kind: RDPClipboardKind, _ data: Data) {
+        let pb = NSPasteboard.general
+        switch kind {
+        case .text:
+            pb.clearContents()
+            pb.setString(RDPFormats.fromUnicodeText(data), forType: .string)
+        case .html:
+            pb.clearContents()
+            pb.setString(RDPFormats.fragment(data), forType: .html)
+        case .dib:
+            // BITMAPFILEHEADER: "BM", the file size, reserved, the offset of
+            // the pixels after the 40-byte header and the colour table.
+            var header = Data([0x42, 0x4D])
+            var size = UInt32(14 + data.count).littleEndian
+            header.append(Data(bytes: &size, count: 4))
+            header.append(Data(count: 4))
+            let bits = data.count >= 40 ? UInt32(14 + 40 + Int(data[data.startIndex + 32]) * 4) : 54
+            var off = bits.littleEndian
+            header.append(Data(bytes: &off, count: 4))
+            if let img = NSImage(data: header + data) {
+                pb.clearContents()
+                pb.writeObjects([img])
+            }
+        case .files: break
+        }
+    }
+}

@@ -34,6 +34,7 @@ Leyline.app (not sandboxed)                leyline-rdp-helper (Seatbelt)
   new socket from the app, and the password again only after the identity
   matched again in that attempt. The app drops the password when the
   session ends.
+- The Swift side is the `LeylineRDP` module: [The Swift client](#the-swift-client).
 
 ## The sandbox
 
@@ -109,6 +110,50 @@ environment, its only rpath is `Contents/Frameworks`, and its sandbox reads
 no other folder of libraries. A Developer ID identity has a Team ID, so the
 exception goes away with it.
 
+## The Swift client
+
+`Sources/LeylineRDP` is the app's side of one session, without a view. A tab
+creates an `RDPSession` with:
+
+- the helper's path, `Contents/Helpers/leyline-rdp-helper`;
+- an `RDPTarget` from the resource's address: host, port, user and domain;
+- an `RDPIdentity`: `.firstUse`, or `.confirmed` with the SHA-256 of the
+  certificate or of its public key that the person confirmed;
+- an `RDPPasswordSource`, called once at start and only for a confirmed
+  identity;
+- `RDPOptions` (size, scale, graphics, display control, clipboard, a shared
+  folder, keyboard layout, reconnection), a local clipboard
+  (`RDPPasteboard` is the Mac's) and a folder for files from the server.
+
+`start()` connects off the caller's thread and starts the helper. Events
+come on the queue the tab gives, in order: `firstUse` and
+`identityMismatch` with both fingerprints, `connected`, `surfaces` and
+`frame`, `loginRefused`, `connectionLost`, `reconnecting` and
+`reconnected`, the clipboard's events, `redirectionOff`, and always
+`ended` last, with the outcome, whether the person must decide, whether the
+app ended it and how the process ended. A frame can name a surface just
+before the surfaces arrive; the tab shows it with the next frame.
+
+The tab calls `resize`, `send` for input, `clipboardChanged`, `paste`,
+`cancelFileCopy`, `turnRedirectionOff` and `end`. `end` asks the helper to
+quit and kills it after a timeout. When the session ends in any way, it
+zeroes the held password, removes unfinished downloads and deletes its
+folder, which held the helper's HOME and FreeRDP's files.
+
+Nothing secret goes into arguments or the environment: the helper's
+environment is `HOME`, `TMPDIR` and `WLOG_LEVEL`, and it inherits only the
+descriptors in the picture above.
+
+### Tests
+
+`swift test` runs `LeylineRDPTests` against a stand-in helper,
+`Tests/LeylineRDPTestHelper`, which speaks the helper's protocol without
+FreeRDP: descriptors, IOSurfaces through the registered Mach port,
+descriptors over `SCM_RIGHTS`, reconnection, the clipboard in both
+directions, file copies, the switch, a crash, a kill after the end's
+timeout and an unreachable server. They need no display, no server and no
+FreeRDP, so CI runs them.
+
 ## Limits
 
 - `sandbox_init` with a profile string is deprecated. ADR 0026 lists when
@@ -116,5 +161,7 @@ exception goes away with it.
   release runs [the sandbox spike](../../../prototypes/06-rdp/sandbox/README.md) first.
 - The shared folder uses a private Seatbelt extension API.
 - arm64 only, like the app. No Kerberos, smart cards or audio.
+- The session does not offer RD Gateway yet, though the helper supports it
+  (prototype 6, fourth slice).
 - The Linux shells confine the helper with their own tools; this page is
   about macOS only.

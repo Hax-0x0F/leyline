@@ -1,0 +1,90 @@
+// Sockets and pipes for the helper. The app, not the helper, opens the
+// connection to the server: the helper has no network. From prototype 6
+// (prototypes/06-rdp/app/Net.swift).
+import Darwin
+import Foundation
+
+/// Connects to host:port, resolving the name here, and returns the socket.
+func tcpConnect(host: String, port: UInt16, timeout: Double) throws -> Int32 {
+    var hints = addrinfo()
+    hints.ai_socktype = SOCK_STREAM
+    hints.ai_protocol = IPPROTO_TCP
+    var res: UnsafeMutablePointer<addrinfo>?
+    let rc = getaddrinfo(host, String(port), &hints, &res)
+    guard rc == 0, let first = res else {
+        throw HelperError("cannot resolve \(host): \(String(cString: gai_strerror(rc)))")
+    }
+    defer { freeaddrinfo(res) }
+    var lastError = "no address"
+    var ai: UnsafeMutablePointer<addrinfo>? = first
+    while let a = ai {
+        let fd = socket(a.pointee.ai_family, a.pointee.ai_socktype, a.pointee.ai_protocol)
+        if fd >= 0 {
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            let flags = fcntl(fd, F_GETFL)
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+            var r = connect(fd, a.pointee.ai_addr, a.pointee.ai_addrlen)
+            if r != 0 && errno == EINPROGRESS {
+                var p = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                if poll(&p, 1, Int32(timeout * 1000)) == 1 {
+                    var err: Int32 = 0
+                    var len = socklen_t(MemoryLayout<Int32>.size)
+                    getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len)
+                    r = err == 0 ? 0 : -1
+                    errno = err
+                } else {
+                    errno = ETIMEDOUT
+                }
+            }
+            if r == 0 {
+                _ = fcntl(fd, F_SETFL, flags)
+                keepAlive(fd)
+                return fd
+            }
+            lastError = String(cString: strerror(errno))
+            close(fd)
+        }
+        ai = a.pointee.ai_next
+    }
+    throw HelperError("cannot connect to \(host):\(port): \(lastError)")
+}
+
+/// TCP keepalive as FreeRDP sets it on sockets that it opens itself
+/// (FreeRDP_TcpKeepAlive: 5 s idle, every 2 s, 3 probes). The helper gets
+/// the app's socket, so the app sets it: without it, an idle session notices
+/// a silent outage only when it next sends.
+func keepAlive(_ fd: Int32) {
+    var on: Int32 = 1, idle: Int32 = 5, interval: Int32 = 2, count: Int32 = 3
+    let n = socklen_t(MemoryLayout<Int32>.size)
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &idle, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, n)
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &count, n)
+}
+
+/// The read end of a pipe that already holds `bytes` and is closed for
+/// writing. A pipe holds 16 KiB before a write would block; a password and
+/// a Seatbelt extension token are far shorter.
+func filledPipe(_ bytes: [UInt8]) throws -> Int32 {
+    var p: [Int32] = [-1, -1]
+    guard pipe(&p) == 0 else { throw HelperError("pipe") }
+    var off = 0
+    while off < bytes.count {
+        let n = bytes[off...].withUnsafeBufferPointer { write(p[1], $0.baseAddress, $0.count) }
+        if n <= 0 { break }
+        off += n
+    }
+    close(p[1])
+    guard off == bytes.count else {
+        close(p[0])
+        throw HelperError("the pipe did not take every byte")
+    }
+    return p[0]
+}
+
+/// Zeroes a buffer in place. Best effort: a copy that Swift made earlier
+/// (copy on write) is not reached.
+func wipe(_ bytes: inout [UInt8]) {
+    bytes.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
+}

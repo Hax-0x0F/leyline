@@ -40,6 +40,21 @@ let package = Package(
             swiftSettings: vtHeaders + [.swiftLanguageMode(.v5)],
             linkerSettings: [.unsafeFlags(["-L", vtBuild + "/lib"])]
         ),
+        // The app's side of an RDP session: the helper process, its
+        // descriptors and surfaces, reconnection and the clipboard
+        // (docs/rdp.md). No view. Its Mach and socket calls keep the Swift 5
+        // language mode, as the terminal's do.
+        .target(
+            name: "LeylineRDP",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // A stand-in for the RDP helper that speaks its protocol without
+        // FreeRDP, for LeylineRDPTests. Never put into the app.
+        .executableTarget(
+            name: "LeylineRDPTestHelper",
+            path: "Tests/LeylineRDPTestHelper",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .executableTarget(
             name: "Leyline",
             dependencies: ["LeylineKit", "LeylineFFI", "LeylineTerminal"],
@@ -55,6 +70,13 @@ let package = Package(
             name: "LeylineTerminalTests",
             dependencies: ["LeylineTerminal"],
             swiftSettings: vtHeaders
+        ),
+        // The RDP session against the stand-in helper, and against the real
+        // helper and a synthetic server when a lab is given (docs/rdp.md).
+        .testTarget(
+            name: "LeylineRDPTests",
+            dependencies: ["LeylineRDP", "LeylineRDPTestHelper"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // The app's own logic that is not in LeylineKit: what a resource's
         // details show, and the Debug bridge's checks.

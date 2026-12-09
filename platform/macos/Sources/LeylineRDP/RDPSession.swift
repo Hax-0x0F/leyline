@@ -30,13 +30,17 @@ public enum RDPIdentity: Sendable, Equatable {
     case confirmed(String)
 }
 
-/// Gives the session's password once, as UTF-8 bytes, or nil when there is
-/// none. Called only for a confirmed identity, and only after the helper
-/// reported that the server's certificate matched it: a wrong identity never
-/// calls it. It runs on the session's event thread while the helper waits
-/// for the password, so it must not wait for a person. The session holds
-/// the bytes for reconnection and zeroes them when it ends.
-public typealias RDPPasswordSource = @Sendable () -> [UInt8]?
+/// Writes the session's password into `pipe`, the write end of the pipe
+/// that the helper reads it from, and returns whether it did. `attempt` is 0
+/// for the first connection, then the number of the reconnection attempt.
+/// Called only for a confirmed identity, only after the helper reported
+/// that the server's certificate matched it in that attempt, and once per
+/// attempt: a wrong identity never calls it. The session closes `pipe`
+/// afterwards and holds no password. It runs on a queue of its own, never
+/// on the helper's event thread, and must not wait for a person. The app's
+/// writer asks the core (`Logins.handRdpPassword`), so the bytes never
+/// pass through the app.
+public typealias RDPPasswordWriter = @Sendable (_ pipe: Int32, _ attempt: UInt32) -> Bool
 
 /// How the session draws and what it redirects.
 public struct RDPOptions: Sendable, Equatable {
@@ -174,7 +178,10 @@ public final class RDPSession: @unchecked Sendable {
     public let identity: RDPIdentity
     public let options: RDPOptions
     private let helperPath: String
-    private let passwordSource: RDPPasswordSource?
+    private let passwordSource: RDPPasswordWriter?
+    /// Where the first password is written: off the event thread, so a slow
+    /// vault never holds up the helper's events.
+    private let passwordQueue = DispatchQueue(label: "leyline.rdp.password")
     private let clipboard: RDPLocalClipboard?
     private let deliver: DispatchQueue
     private let onEvent: (RDPSessionEvent) -> Void
@@ -197,7 +204,7 @@ public final class RDPSession: @unchecked Sendable {
     /// `helper` is the helper's executable, `Contents/Helpers/leyline-rdp-helper`
     /// in the app. `downloads` receives files pasted from the server.
     public init(helper: String, target: RDPTarget, identity: RDPIdentity,
-                password: RDPPasswordSource?, options: RDPOptions = RDPOptions(),
+                password: RDPPasswordWriter?, options: RDPOptions = RDPOptions(),
                 clipboard: RDPLocalClipboard? = nil, downloads: String? = nil,
                 queue: DispatchQueue = .main,
                 onEvent: @escaping (RDPSessionEvent) -> Void) {
@@ -288,6 +295,7 @@ public final class RDPSession: @unchecked Sendable {
         defer { if let t = tokenFd { close(t) } }
 
         let reconnection = Reconnection(host: target.host, port: target.port,
+                                        password: options.reconnect ? passwordSource : nil,
                                         askFirst: options.askBeforeReconnecting) { [weak self] in
             self?.post(.reconnectQuestion)
         }
@@ -397,23 +405,20 @@ public final class RDPSession: @unchecked Sendable {
         post(.ended(RDPEnd(outcome: outcome, needsPerson: person, byApp: byApp, helperExit: exit)))
     }
 
-    /// The certificate matched the confirmed identity: asks the source for
-    /// the password, once, and writes it into the pipe that the helper is
-    /// waiting on. With reconnection on, the session holds it until it ends.
+    /// The certificate matched the confirmed identity: the writer puts the
+    /// password, once, into the pipe that the helper is waiting on, and the
+    /// pipe closes. A reconnection asks the writer again (`Reconnection`).
     private func givePassword() {
         lock.lock()
-        let writer = passwordWriter, r = reconnection
+        let writer = passwordWriter
         passwordWriter = nil
         lock.unlock()
         guard let writer else { return }
-        defer { close(writer) }
-        guard var password = passwordSource?() else { return }
-        writeAll(writer, password)
-        if options.reconnect, let r {
-            // The held copy shares the buffer; wipe below copies first.
-            r.hold(password)
+        let source = passwordSource
+        passwordQueue.async {
+            defer { close(writer) }
+            _ = source?(writer, 0)
         }
-        wipe(&password)
     }
 
     /// No password goes to the helper in this session: its read ends empty.

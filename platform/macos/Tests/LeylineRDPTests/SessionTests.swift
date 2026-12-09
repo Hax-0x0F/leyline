@@ -59,17 +59,18 @@ import Testing
         #expect(pw.calls == 0)
     }
 
-    @Test func thePasswordIsAskedForOnceAfterTheIdentityMatchedAlsoWithReconnection() throws {
+    @Test func thePasswordIsWrittenOncePerMatchedAttemptAlsoWithReconnection() throws {
         let r = Recorder(), pw = CountingPassword(password), l = Listener()
         defer { l.stop() }
         let s = session("reconnect", password: pw, listener: l, recorder: r)
         try s.start()
         #expect(r.wait { if case .reconnected = $0 { true } else { nil } } == true)
-        // The first connection read it from the source; the attempt after
-        // the lost link got the held copy.
+        // The writer is asked once for the first connection and once for
+        // the attempt after the lost link, each after the identity matched:
+        // the session holds no copy.
         #expect(eventually { seen(s).contains("password \(password)") })
         #expect(eventually { seen(s).contains("reconnect password \(password)") })
-        #expect(pw.calls == 1)
+        #expect(pw.calls == 2)
         s.end()
         _ = r.waitEnd()
     }

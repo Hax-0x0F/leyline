@@ -424,6 +424,13 @@ pub enum HandFailure {
     /// connection: nothing was read, the attempt is dropped, and a person
     /// chooses a login (ADR 0004: auto fills once per connection).
     AlreadyFilled,
+    /// `hand_rdp_password` only: the key that the session matched is not
+    /// the one the attempt was chosen for, or this session attempt already
+    /// had the password. Nothing was read.
+    NotMatched,
+    /// `hand_rdp_password` only: the descriptor is not a pipe, or the
+    /// password could not be written into it whole.
+    Pipe,
 }
 
 impl std::fmt::Display for HandFailure {
@@ -470,6 +477,60 @@ impl TargetSink for PageSink<'_> {
         } else {
             Err(std::io::ErrorKind::Other.into())
         }
+    }
+}
+
+fn hand_failure(e: leyline_core::VaultError) -> HandFailure {
+    match e {
+        leyline_core::VaultError::Locked => HandFailure::Locked,
+        leyline_core::VaultError::Missing
+        | leyline_core::VaultError::Deleted
+        | leyline_core::VaultError::Ambiguous => HandFailure::Missing,
+        leyline_core::VaultError::Stale => HandFailure::Stale,
+        _ => HandFailure::Unavailable,
+    }
+}
+
+/// The pipe that an RDP session reads its password from: the write end,
+/// which the shell owns and closes. Only a pipe is written to, so a
+/// descriptor of another file never gets the value; and only a value that
+/// the helper can pass on whole as a C string, without a zero byte or a
+/// line break.
+struct PipeSink {
+    target: TargetId,
+    fd: i32,
+}
+
+impl PipeSink {
+    fn new(target: TargetId, fd: i32) -> PipeSink {
+        PipeSink { target, fd }
+    }
+}
+
+impl TargetSink for PipeSink {
+    fn target(&self) -> TargetId {
+        self.target
+    }
+
+    fn accept(&mut self, value: &[u8]) -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::FileTypeExt;
+        if value.is_empty() || value.iter().any(|b| matches!(b, 0 | b'\n' | b'\r')) {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        if self.fd < 0 {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        // Opening `/dev/fd/N` duplicates the shell's descriptor (macOS and
+        // Linux), so the duplicate is written to and closed here, never the
+        // shell's own, and no `unsafe` is needed.
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(format!("/dev/fd/{}", self.fd))?;
+        if !file.metadata()?.file_type().is_fifo() {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        file.write_all(value)
     }
 }
 
@@ -805,6 +866,19 @@ enum Pending {
         attempt: Box<ReadyAttempt>,
         web: bool,
         auto: bool,
+        /// For an RDP access entry, the TLS key confirmed for the
+        /// connection when the attempt was chosen: its password goes only
+        /// through `hand_rdp_password`, to a session that matched this key.
+        rdp: Option<String>,
+    },
+    /// An RDP password written into a session's pipe, waiting for the
+    /// answer. `session_attempt` is the last session attempt (0 for the
+    /// first connection, then each reconnection) that had it.
+    Piped {
+        ticket: Box<AttemptTicket>,
+        receipt: Receipt,
+        key: String,
+        session_attempt: u32,
     },
     /// A password filled into a page, or into Leyline's own window for
     /// HTTP authentication, waiting for the answer.
@@ -1010,6 +1084,7 @@ fn refused_code(reason: &RefusedReason) -> &'static str {
     match reason {
         RefusedReason::SudoOff => "sudo-off",
         RefusedReason::WebIdentityNotConfirmed => "web-identity-not-confirmed",
+        RefusedReason::RdpIdentityNotConfirmed => "rdp-identity-not-confirmed",
         RefusedReason::WebOnlyForAPerson => "web-only-for-a-person",
         RefusedReason::PlainTextTypedOnly => "plain-text-typed-only",
         RefusedReason::OpensOutsideLeyline => "opens-outside-leyline",
@@ -1055,6 +1130,10 @@ impl State {
         token
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one step per core answer, read in one place"
+    )]
     fn step(&mut self, ask: &Ask) -> LoginStep {
         let workspace = Arc::clone(&self.workspace);
         let core = workspace.view.workspace();
@@ -1080,6 +1159,10 @@ impl State {
             identity: self.identity(ask),
         };
         let web = is_web(&resource, &ask.access);
+        let rdp = is_rdp(&resource, &ask.access).then(|| match &target.identity {
+            TargetIdentity::TlsSpki { hash } => hash.clone(),
+            _ => String::new(),
+        });
         if web && self.already_filled(ask) {
             return already_filled();
         }
@@ -1149,6 +1232,7 @@ impl State {
                     attempt: Box::new(attempt),
                     web,
                     auto: is_auto(&ask.action),
+                    rdp,
                 });
                 LoginStep::Ready {
                     token,
@@ -1277,6 +1361,14 @@ fn is_web(resource: &leyline_core::ResolvedResource, access: &str) -> bool {
         .iter()
         .find(|a| a.id == access)
         .is_some_and(|a| a.protocol == Protocol::Web)
+}
+
+fn is_rdp(resource: &leyline_core::ResolvedResource, access: &str) -> bool {
+    resource
+        .access
+        .iter()
+        .find(|a| a.id == access)
+        .is_some_and(|a| a.protocol == Protocol::Rdp)
 }
 
 /// Whether no person chose the login: auto, also after Try Again.
@@ -1805,7 +1897,12 @@ impl Logins {
                     let _ = state.save();
                 }
             }
-            Some(Pending::Filled { ticket, receipt }) => {
+            Some(
+                Pending::Filled { ticket, receipt }
+                | Pending::Piped {
+                    ticket, receipt, ..
+                },
+            ) => {
                 let State {
                     chooser, opened, ..
                 } = &mut *state;
@@ -1842,6 +1939,7 @@ impl Logins {
             Some(Pending::Ready {
                 attempt,
                 web: false,
+                rdp: None,
                 ..
             }) if sends_value(&attempt) => attempt,
             Some(other) => {
@@ -1912,6 +2010,7 @@ impl Logins {
                 attempt,
                 web: true,
                 auto,
+                rdp: None,
             }) if sends_value(&attempt) => (attempt, auto),
             Some(other) => {
                 state.pending.insert(token, other);
@@ -1974,6 +2073,154 @@ impl Logins {
         Ok(())
     }
 
+    /// Writes the password of a ready RDP attempt into the pipe that the
+    /// shell's RDP session reads it from, and keeps nothing: `pipe` is the
+    /// write end, which the shell opened, made not raise `SIGPIPE`, and
+    /// closes after this returns. Call it only when the session reported
+    /// that the server presents `matched_key` (`sha256/…`) in session
+    /// attempt `session_attempt`: 0 for the first connection, then each
+    /// reconnection. The core refuses a key other than the one the attempt
+    /// was chosen for, and a session attempt that already had the password,
+    /// so each matched attempt gets it once. A reconnection reads the vault
+    /// again under a new permit with every check of the first; a typed
+    /// password went with the first and is not kept, so a reconnection
+    /// with it is refused (`Unavailable`). **No value comes back**: the
+    /// shell never holds it. Then call `finish_attempt` once, when the
+    /// session ends. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// See [`HandFailure`]; `UnknownToken` also for an attempt that is not
+    /// an RDP one or sends no password. On the first call the attempt is
+    /// dropped after a failure; on a later one it stays, to be finished.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the first delivery and a reconnection's, each with its checks, in one place"
+    )]
+    pub fn hand_rdp_password(
+        &self,
+        token: u64,
+        pipe: i32,
+        matched_key: String,
+        session_attempt: u32,
+    ) -> Result<(), HandFailure> {
+        let mut state = self.lock();
+        match state.pending.remove(&token) {
+            Some(Pending::Ready {
+                attempt,
+                web: false,
+                rdp: Some(key),
+                ..
+            }) if sends_value(&attempt) => {
+                if key.is_empty() || key != matched_key {
+                    // The attempt was chosen for another key: nothing is
+                    // read, and it is dropped.
+                    return Err(HandFailure::NotMatched);
+                }
+                let State {
+                    chooser,
+                    vaults,
+                    opened,
+                    generation,
+                    ..
+                } = &mut *state;
+                let typed = attempt.login().mapping.is_none();
+                let (permit, ticket) = chooser.issue(*attempt);
+                let delivery = if typed {
+                    chooser
+                        .typed_delivery(permit, &ticket, Instant::now())
+                        .ok_or(HandFailure::Unavailable)?
+                } else {
+                    let mut vault: &VaultHelpers = vaults;
+                    chooser
+                        .read(&mut vault, &opened.local, permit, &ticket, *generation)
+                        .map_err(hand_failure)?
+                };
+                let receipt = delivery.deliver(&mut PipeSink::new(ticket.target(), pipe));
+                if receipt.outcome() != Delivered::Delivered {
+                    // Nothing reached the session: the permit stays
+                    // outstanding in the chooser's count, and nothing is
+                    // recorded.
+                    drop((receipt, ticket));
+                    return Err(HandFailure::Pipe);
+                }
+                state.pending.insert(
+                    token,
+                    Pending::Piped {
+                        ticket: Box::new(ticket),
+                        receipt,
+                        key,
+                        session_attempt,
+                    },
+                );
+                Ok(())
+            }
+            Some(Pending::Piped {
+                mut ticket,
+                receipt,
+                key,
+                session_attempt: last,
+            }) => {
+                let again = |ticket, receipt| Pending::Piped {
+                    ticket,
+                    receipt,
+                    key: key.clone(),
+                    session_attempt: last,
+                };
+                if key != matched_key || session_attempt <= last {
+                    state.pending.insert(token, again(ticket, receipt));
+                    return Err(HandFailure::NotMatched);
+                }
+                if ticket.attempt().login().mapping.is_none() {
+                    // The typed password went with the first delivery.
+                    state.pending.insert(token, again(ticket, receipt));
+                    return Err(HandFailure::Unavailable);
+                }
+                let State {
+                    chooser,
+                    vaults,
+                    opened,
+                    generation,
+                    ..
+                } = &mut *state;
+                let mut vault: &VaultHelpers = vaults;
+                let delivery = match chooser.read_again(
+                    &mut vault,
+                    &opened.local,
+                    &mut ticket,
+                    receipt,
+                    *generation,
+                ) {
+                    Ok(delivery) => delivery,
+                    Err((receipt, e)) => {
+                        state.pending.insert(token, again(ticket, receipt));
+                        return Err(hand_failure(e));
+                    }
+                };
+                let receipt = delivery.deliver(&mut PipeSink::new(ticket.target(), pipe));
+                let failed = receipt.outcome() != Delivered::Delivered;
+                state.pending.insert(
+                    token,
+                    Pending::Piped {
+                        ticket,
+                        receipt,
+                        key,
+                        session_attempt,
+                    },
+                );
+                if failed {
+                    return Err(HandFailure::Pipe);
+                }
+                Ok(())
+            }
+            Some(other) => {
+                state.pending.insert(token, other);
+                Err(HandFailure::UnknownToken)
+            }
+            None => Err(HandFailure::UnknownToken),
+        }
+    }
+
     /// Records the server's answer to a ready attempt, as the shell read it
     /// from the program: `Rejected` and `Unknown` stop the entry for every
     /// caller until a person acts, and `Accepted` clears the stop (ADR
@@ -2010,7 +2257,12 @@ impl Logins {
             Some(Pending::Handed { ticket, handoff }) => {
                 state.finish_handed(*ticket, handoff, result_of(result))?
             }
-            Some(Pending::Filled { ticket, receipt }) => {
+            Some(
+                Pending::Filled { ticket, receipt }
+                | Pending::Piped {
+                    ticket, receipt, ..
+                },
+            ) => {
                 let State {
                     chooser, opened, ..
                 } = &mut *state;

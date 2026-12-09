@@ -5,24 +5,10 @@ import Foundation
 // server's identity is kept and compared, when a lost link is asked about,
 // the desktop's size and the keyboard's scan codes (platform/macos/docs/rdp.md).
 
-/// The host and port of an `rdp` access entry. The core gives terminal and
-/// VNC entries their own target call; RDP has none yet, so the tab applies
-/// the same rules to the resolved entry here: no route, a plain host, and a
-/// port that is not 0.
+/// What the RDP tab checks itself. The host and port come from the core's
+/// `rdp_target`, with the rules of SSH entries.
 public enum RDPAddressRule {
     public static let defaultPort: UInt16 = 3389
-    /// The longest host name, as in DNS.
-    public static let maxHost = 253
-
-    /// Whether `host` is a plain host name or address: letters, digits and
-    /// `.:%_-`, starting with a letter or digit, so the helper can never read
-    /// it as an option (the core's rule for SSH hosts).
-    public static func hostIsValid(_ host: String) -> Bool {
-        guard let first = host.unicodeScalars.first, host.utf8.count <= maxHost else { return false }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:%_-")
-        let alnum = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-        return alnum.contains(first) && host.unicodeScalars.allSatisfy { allowed.contains($0) }
-    }
 
     /// Whether a user name can go to the helper as one argument: not empty,
     /// no control characters, and not starting with a hyphen. `DOMAIN\user`

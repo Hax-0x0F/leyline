@@ -125,7 +125,7 @@ struct LabTests {
         if o.graphics == "auto" { o.graphics = "none" }
         return RDPSession(helper: lab.helper,
                           target: RDPTarget(host: "127.0.0.1", port: server.port, user: lab.user),
-                          identity: identity ?? .confirmed(lab.certSha256), password: { pw },
+                          identity: identity ?? .confirmed(lab.certSha256), password: { pipe, _ in writeAll(pipe, pw); return true },
                           options: o, clipboard: clipboard, downloads: downloads,
                           queue: recorder.queue, onEvent: recorder.add)
     }

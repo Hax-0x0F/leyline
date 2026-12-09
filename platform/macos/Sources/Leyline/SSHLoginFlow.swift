@@ -194,6 +194,7 @@ enum SSHLoginFlow {
         "sudo-off", "web-identity-not-confirmed", "web-only-for-a-person", "plain-text-typed-only",
         "opens-outside-leyline", "no-login", "no-such-access", "stopped", "emergency-never-automatic",
         "program-takes-no-password", "host-key-not-confirmed", "not-observed", "needs-person",
+        "rdp-identity-not-confirmed",
     ]
 
     static func refusalText(_ code: String) -> String {
@@ -202,6 +203,8 @@ enum SSHLoginFlow {
         case "web-identity-not-confirmed":
             LL("A password goes into a page only when the server’s certificate is trusted or you confirmed its key. Leyline does not fill logins over plain HTTP in this version. Nothing was sent.")
         case "web-only-for-a-person": LL("Only you can fill a web login. Nothing was sent.")
+        case "rdp-identity-not-confirmed":
+            LR("A password goes to an RDP server only after you confirmed its certificate key for this connection. Nothing was sent.")
         case "plain-text-typed-only":
             LL("Telnet is plain text, so Leyline never fills in a login for it: type the login at the device’s prompt.")
         case "opens-outside-leyline":
@@ -287,6 +290,8 @@ enum SSHLoginFlow {
         case .Socket: LL("Leyline could not prepare the private channel for the password. Nothing was sent.")
         case .NotFilled: LL("The page changed before the password was filled in, so Leyline did not fill it. Check the page and try again.")
         case .AlreadyFilled: pickerText("already-filled")
+        case .NotMatched: LR("The server did not present the key that this login was chosen for, so Leyline sent no password.")
+        case .Pipe: LR("Leyline could not pass the password to the RDP session. Nothing was sent.")
         }
     }
 

@@ -199,10 +199,12 @@ final class CountingPassword: @unchecked Sendable {
     let bytes: [UInt8]
     init(_ s: String) { bytes = Array(s.utf8) }
     var calls: Int { lock.lock(); defer { lock.unlock() }; return n }
-    var source: RDPPasswordSource {
-        { [self] in
+    /// Writes the password into the session's pipe, as the core does.
+    var source: RDPPasswordWriter {
+        { [self] pipe, _ in
             lock.lock(); n += 1; lock.unlock()
-            return bytes
+            writeAll(pipe, bytes)
+            return true
         }
     }
 }

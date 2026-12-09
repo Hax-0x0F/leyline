@@ -68,26 +68,29 @@ protocol RDPPrompts: AnyObject {
 }
 
 /// One login for one connection, chosen before the session starts. Its
-/// password source is called by the session only after the server's
-/// certificate matched; until then no vault is read.
+/// password writer is called by the session only after the server's
+/// certificate matched, once per matched attempt; until then no vault is
+/// read. The core writes the password into the session's pipe, so the app
+/// never holds it.
 final class RDPPreparedLogin: @unchecked Sendable {
     let user: String
     let emergency: Bool
-    let password: RDPPasswordSource
+    let password: RDPPasswordWriter
     private let lock = NSLock()
     private var taken = false
     private var failure: RDPPasswordFailure?
 
-    /// `read` gives the password, or a reason in words why it cannot.
-    init(user: String, emergency: Bool, read: @escaping @Sendable () -> Result<[UInt8], RDPPasswordFailure>) {
+    /// `hand` writes the password into the pipe for session attempt
+    /// `attempt`, or says in words why it cannot.
+    init(user: String, emergency: Bool,
+         hand: @escaping @Sendable (_ pipe: Int32, _ attempt: UInt32) -> RDPPasswordFailure?) {
         self.user = user
         self.emergency = emergency
         let box = Box()
-        password = {
-            let result = read()
-            box.record(result)
-            if case let .success(bytes) = result { return bytes }
-            return nil
+        password = { pipe, attempt in
+            let failure = hand(pipe, attempt)
+            box.record(failure)
+            return failure == nil
         }
         box.owner = self
     }
@@ -97,17 +100,17 @@ final class RDPPreparedLogin: @unchecked Sendable {
     /// Why the password could not be given, in words.
     var passwordFailure: RDPPasswordFailure? { lock.lock(); defer { lock.unlock() }; return failure }
 
-    fileprivate func record(_ result: Result<[UInt8], RDPPasswordFailure>) {
+    fileprivate func record(_ result: RDPPasswordFailure?) {
         lock.lock()
         taken = true
-        if case let .failure(f) = result { failure = f }
+        if let result { failure = result }
         lock.unlock()
     }
 
-    /// Passes a call of the password source to its login, without a cycle.
+    /// Passes a call of the password writer to its login, without a cycle.
     private final class Box: @unchecked Sendable {
         weak var owner: RDPPreparedLogin?
-        func record(_ result: Result<[UInt8], RDPPasswordFailure>) { owner?.record(result) }
+        func record(_ result: RDPPasswordFailure?) { owner?.record(result) }
     }
 
     // What the core records about the attempt. Set by the login's maker.
@@ -117,7 +120,7 @@ final class RDPPreparedLogin: @unchecked Sendable {
 
 /// Why no password could be given. Nothing was sent.
 struct RDPPasswordFailure: Error, Sendable {
-    /// The core's refusal, or nil when the handed password could not be read.
+    /// The core's refusal, or nil when no pipe could be made for it.
     let hand: HandFailure?
 
     @MainActor var text: String {
@@ -128,7 +131,9 @@ struct RDPPasswordFailure: Error, Sendable {
 /// How the tab chooses a login: the core's steps in the native UI.
 @MainActor
 protocol RDPLoginSource: AnyObject {
-    func prepare(logInAs: Bool) async -> RDPLoginPreparation
+    /// `key` is the server's confirmed key (`sha256/…`): the core gives an
+    /// RDP password only to a session that matched it.
+    func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation
 }
 
 enum RDPLoginPreparation {
@@ -233,7 +238,7 @@ final class RDPConnection {
         reconnected = false
         guard let key = await confirmedKey(), mine == generation else { return }
         state = .choosingLogin
-        let prepared = await logins.prepare(logInAs: logInAs)
+        let prepared = await logins.prepare(logInAs: logInAs, key: key)
         guard mine == generation else { return }
         switch prepared {
         case .cancelled:

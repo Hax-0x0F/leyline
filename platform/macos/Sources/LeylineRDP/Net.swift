@@ -91,6 +91,9 @@ func emptyPipe() throws -> (read: Int32, write: Int32) {
     guard pipe(&p) == 0 else { throw HelperError("pipe") }
     _ = fcntl(p[0], F_SETFD, FD_CLOEXEC)
     _ = fcntl(p[1], F_SETFD, FD_CLOEXEC)
+    // A write after the helper closed its end fails with EPIPE instead of
+    // ending the app: the core writes the password into this end.
+    _ = fcntl(p[1], F_SETNOSIGPIPE, 1)
     return (p[0], p[1])
 }
 

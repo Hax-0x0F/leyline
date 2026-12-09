@@ -60,7 +60,7 @@ import Testing
         o.keyboardLayout = 0x415
         o.graphics = "avc444"
         let s = RDPSession(helper: "/x", target: RDPTarget(host: "rdp.example.com", user: "alice", domain: "EXAMPLE"),
-                           identity: .confirmed("ab"), password: { Array("tajne".utf8) }, options: o,
+                           identity: .confirmed("ab"), password: { _, _ in true }, options: o,
                            clipboard: RDPMemoryClipboard()) { _ in }
         let a = try s.arguments(helperDir: "/d")
         #expect(a.joined(separator: " ") == "--host rdp.example.com --port 3389 --user alice --config-dir /d "

@@ -88,8 +88,9 @@ import LeylineRDP
         #expect(rig.prompts.stateWhenAsked == .connectionLost)
         #expect(await rig.until { rig.connection.state == .connected && rig.log.contains("reconnected") })
         #expect(rig.listener.count == 2)
-        // The held password went again; the source was asked once.
-        #expect(rig.login.reads == 1)
+        // The core wrote the password again for the matched attempt; the
+        // app held no copy.
+        #expect(rig.login.reads == 2)
 
         // A no ends the session; nothing reconnects.
         rig.prompts.reconnect = false
@@ -263,12 +264,14 @@ final class FakeLogin: RDPLoginSource {
 
     var reads: Int { counter.value }
 
-    func prepare(logInAs: Bool) async -> RDPLoginPreparation {
+    func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
         note("prepare")
         let counter = counter
-        let login = RDPPreparedLogin(user: user, emergency: false) {
+        let login = RDPPreparedLogin(user: user, emergency: false) { pipe, _ in
             counter.add()
-            return .success(Array("zażółć-\(UUID().uuidString.prefix(6))".utf8))
+            let bytes = Array("zażółć-\(UUID().uuidString.prefix(6))".utf8)
+            _ = bytes.withUnsafeBufferPointer { write(pipe, $0.baseAddress, $0.count) }
+            return nil
         }
         login.onEnded = { [weak self] result in self?.ended.append(LoginResultBox(result)) }
         return .ready(login)

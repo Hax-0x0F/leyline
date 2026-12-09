@@ -368,6 +368,12 @@ pub enum RefusedReason {
     /// password there only after route and peer checks, which are not
     /// built yet, so it is refused too.
     WebIdentityNotConfirmed,
+    /// A password goes to an RDP server only when its TLS key was
+    /// confirmed for this connection, address and port: the person
+    /// confirmed it on first use, and the session checks that the server
+    /// presents it before the password goes (ADR 0004: the binding names
+    /// the target's identity).
+    RdpIdentityNotConfirmed,
     /// Only a person's click fills a web login: never a plan, delegated
     /// work, a reconnect, a background read, a connector or Claude (ADR
     /// 0004, "Web logins": Claude cannot fill in or submit this login).
@@ -700,6 +706,17 @@ impl LoginChooser {
             && !matches!(target.identity, TargetIdentity::TlsSpki { .. })
         {
             return Next::Refused(RefusedReason::WebIdentityNotConfirmed);
+        }
+
+        // 8c. An RDP password goes only to a server whose TLS key was
+        // confirmed for this connection; the binding then names that key.
+        // The shell's session checks the key again in every attempt before
+        // the core writes the password. Nothing is read.
+        if access.protocol == Protocol::Rdp
+            && login.method == LoginMethod::Password
+            && !matches!(target.identity, TargetIdentity::TlsSpki { .. })
+        {
+            return Next::Refused(RefusedReason::RdpIdentityNotConfirmed);
         }
 
         // 9. Emergency access, by the entry or by the account. Every caller
@@ -1421,6 +1438,54 @@ impl LoginChooser {
         }
         let typed = typed.entries.remove(&ticket.attempt.connection)?;
         Some(leyline_sealed::Delivery::seal(permit, typed.value))
+    }
+
+    /// Reads the vault value of a ticket's login again, for a further
+    /// delivery of the same attempt, as an RDP session's reconnection
+    /// needs. `receipt` is the earlier delivery's, which must be this
+    /// ticket's and delivered. Every check of [`LoginChooser::read`]
+    /// applies, under a new single-use permit for the same target; only
+    /// when the vault gives the value is the earlier receipt settled and
+    /// the ticket moved to the new permit, so the result is recorded once,
+    /// with the last receipt. A typed password is not kept after its first
+    /// delivery, so it is refused here.
+    ///
+    /// # Errors
+    ///
+    /// The earlier receipt, unchanged, with [`crate::VaultError::Stale`] for
+    /// a receipt of another permit, one not delivered, a typed password, a
+    /// stale ticket, or the vault's own error.
+    pub fn read_again(
+        &mut self,
+        vault: &mut dyn crate::vault::Vault,
+        local: &LocalState,
+        ticket: &mut AttemptTicket,
+        receipt: leyline_sealed::Receipt,
+        generation: u64,
+    ) -> Result<leyline_sealed::Delivery, (leyline_sealed::Receipt, crate::vault::VaultError)> {
+        let fresh = receipt.permit() == ticket.permit
+            && receipt.outcome() == leyline_sealed::Outcome::Delivered
+            && generation == ticket.generation
+            && ticket
+                .attempt
+                .binding
+                .as_ref()
+                .is_some_and(|b| local.is_bound(b));
+        let item = match &ticket.attempt.login.mapping {
+            Some(MethodMapping::Password { item }) if fresh => item.clone(),
+            _ => return Err((receipt, crate::vault::VaultError::Stale)),
+        };
+        let permit = self.issuer.issue(ticket.target());
+        let id = permit.id();
+        match vault.read(permit, &item) {
+            Ok(delivery) => {
+                // Checked above: this ticket's, delivered.
+                let _ = self.issuer.settle(receipt);
+                ticket.permit = id;
+                Ok(delivery)
+            }
+            Err(e) => Err((receipt, e)),
+        }
     }
 
     /// Records the result of a delivered attempt. A delivery that did not

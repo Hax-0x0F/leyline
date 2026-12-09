@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 import Foundation
 import LeylineKit
 
@@ -55,47 +54,5 @@ enum RDPLocal {
         if UITestLaunch.isActive { return NSPasteboard(name: NSPasteboard.Name("leyline.ui-test.rdp")) }
         #endif
         return .general
-    }
-
-    /// Reads the one password that the core hands over a private socket
-    /// (`Logins.handPassword`, the askpass handoff), as UTF-8 bytes without
-    /// the line break that ends it. The socket takes one connection and is
-    /// removed before the value is written. The bytes go straight into the
-    /// helper's pipe; the caller zeroes them.
-    nonisolated static func readHandedPassword(socket path: String) -> [UInt8]? {
-        let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-        var one: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        let bytes = Array(path.utf8)
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
-        withUnsafeMutableBytes(of: &address.sun_path) { raw in
-            for (i, b) in bytes.enumerated() { raw[i] = b }
-        }
-        let size = socklen_t(MemoryLayout<sockaddr_un>.size)
-        let connected = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, size) == 0 }
-        }
-        guard connected else { return nil }
-        var timeout = timeval(tv_sec: 10, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        var out: [UInt8] = []
-        var buffer = [UInt8](repeating: 0, count: 512)
-        while out.count <= 1026 {
-            let n = read(fd, &buffer, buffer.count)
-            if n < 0 && errno == EINTR { continue }
-            if n <= 0 { break }
-            out += buffer[0..<n]
-        }
-        buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
-        if out.last == UInt8(ascii: "\n") { out.removeLast() }
-        guard !out.isEmpty, out.count <= 1024 else {
-            out.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
-            return nil
-        }
-        return out
     }
 }

@@ -1,0 +1,243 @@
+//! RDP logins through the FFI: a password goes only to a server whose TLS
+//! key the shell confirmed for the connection, only through
+//! `hand_rdp_password` into the session's pipe, once for each session
+//! attempt that matched that key; a reconnection reads the vault again, and
+//! a typed password goes once. The shell never gets the value back.
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::os::fd::AsRawFd;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use leyline_ffi::logins::{
+    HandFailure, HelperPaths, KeychainError, KeychainStore, LoginResult, LoginStep, Logins,
+    TargetCheck, VaultMappingValue, open_logins,
+};
+use leyline_ffi::ssh::RdpTargetOutcome;
+use leyline_ffi::{default_limits, open_workspace};
+
+mod support;
+
+const FILE: &str = "spaces/lab/resources/srv-web.yml";
+const HOST: &str = "192.0.2.23";
+const KEY: &str = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+const OTHER: &str = "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+const TYPED: &[u8] = b"typed-synthetic-not-a-secret";
+const VAULT_VALUE: &[u8] = b"vault-synthetic-not-a-secret";
+
+#[derive(Default)]
+struct Memory(Mutex<BTreeMap<String, Vec<u8>>>);
+
+impl KeychainStore for Memory {
+    fn load(&self, _service: String, account: String) -> Result<Option<Vec<u8>>, KeychainError> {
+        Ok(self.0.lock().expect("lock").get(&account).cloned())
+    }
+
+    fn save(
+        &self,
+        _service: String,
+        account: String,
+        _label: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), KeychainError> {
+        self.0.lock().expect("lock").insert(account, bytes);
+        Ok(())
+    }
+}
+
+fn fixture() -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../leyline-core/tests/fixtures/logins")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn logins(helper: String, bw_data: String) -> Arc<Logins> {
+    let workspace = open_workspace(fixture(), default_limits()).expect("open");
+    let paths = HelperPaths {
+        vault_helper: helper,
+        bw_program: Some("/synthetic/bw".to_owned()),
+        bw_data,
+    };
+    open_logins(
+        workspace,
+        "/synthetic/workspaces/logins".to_owned(),
+        Arc::new(Memory::default()),
+        paths,
+        15,
+    )
+    .expect("logins")
+}
+
+fn plain() -> Arc<Logins> {
+    logins(
+        "/synthetic/no-such-helper".to_owned(),
+        "/synthetic/bw".to_owned(),
+    )
+}
+
+fn server() -> TargetCheck {
+    TargetCheck {
+        address: HOST.to_owned(),
+        port: 3389,
+        agent_keys: Vec::new(),
+    }
+}
+
+fn typed(logins: &Logins, connection: u64) -> LoginStep {
+    logins.manual_login(
+        FILE.to_owned(),
+        "desktop".to_owned(),
+        connection,
+        server(),
+        "ops".to_owned(),
+        TYPED.to_vec(),
+    )
+}
+
+fn ready_token(step: &LoginStep) -> u64 {
+    match step {
+        LoginStep::Ready { token, attempt } => {
+            assert!(attempt.delivers_password);
+            assert_eq!(attempt.user, "ops");
+            *token
+        }
+        other => panic!("expected a ready attempt, got {other:?}"),
+    }
+}
+
+/// Hands the password into a new pipe and returns what the session would
+/// read from it.
+fn hand(logins: &Logins, token: u64, key: &str, attempt: u32) -> Result<Vec<u8>, HandFailure> {
+    let (mut reader, writer) = std::io::pipe().expect("pipe");
+    let result = logins.hand_rdp_password(token, writer.as_raw_fd(), key.to_owned(), attempt);
+    drop(writer);
+    let mut got = Vec::new();
+    reader.read_to_end(&mut got).expect("read");
+    result.map(|()| got)
+}
+
+#[test]
+fn the_target_has_the_address_rules_and_the_expected_keys() {
+    let workspace = open_workspace(fixture(), default_limits()).expect("open");
+    match workspace.rdp_target(FILE.to_owned(), "desktop".to_owned()) {
+        RdpTargetOutcome::Ready { target } => {
+            assert_eq!(target.host, HOST);
+            assert_eq!(target.port, 3389);
+            assert_eq!(target.expected_keys, Vec::<String>::new());
+            assert_eq!(target.access_id, "desktop");
+        }
+        other @ RdpTargetOutcome::Refused { .. } => panic!("expected a target, got {other:?}"),
+    }
+    assert!(matches!(
+        workspace.rdp_target(FILE.to_owned(), "portal".to_owned()),
+        RdpTargetOutcome::Refused { .. }
+    ));
+}
+
+#[test]
+fn no_rdp_password_without_a_confirmed_tls_key() {
+    let logins = plain();
+    let refused = LoginStep::Refused {
+        reason: "rdp-identity-not-confirmed".to_owned(),
+    };
+    assert_eq!(typed(&logins, 1), refused);
+    // An SSH host key is not the server's TLS key.
+    logins.host_key_confirmed(1, HOST.to_owned(), 3389, "SHA256:host".to_owned());
+    assert_eq!(typed(&logins, 1), refused);
+    // A key confirmed for another port or connection does not count.
+    logins.tls_identity_confirmed(2, HOST.to_owned(), 3390, KEY.to_owned());
+    assert_eq!(typed(&logins, 2), refused);
+}
+
+#[test]
+fn a_typed_password_goes_once_into_the_matched_session_only() {
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    // Never to the askpass helper or into a page.
+    assert_eq!(logins.hand_password(token), Err(HandFailure::UnknownToken));
+    // The session matched the key the attempt was chosen for.
+    assert_eq!(hand(&logins, token, KEY, 0), Ok(TYPED.to_vec()));
+    // The same session attempt never gets it twice.
+    assert_eq!(hand(&logins, token, KEY, 0), Err(HandFailure::NotMatched));
+    // A reconnection: the typed password went with the first delivery.
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::Unavailable));
+    let record = logins
+        .finish_attempt(token, LoginResult::Accepted)
+        .expect("recorded");
+    assert!(!record.stopped && !record.nothing_sent);
+}
+
+#[test]
+fn another_key_gets_nothing_and_drops_the_attempt() {
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    assert_eq!(hand(&logins, token, OTHER, 0), Err(HandFailure::NotMatched));
+    assert_eq!(hand(&logins, token, KEY, 0), Err(HandFailure::UnknownToken));
+}
+
+#[test]
+fn a_descriptor_that_is_not_a_pipe_gets_nothing() {
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("not-a-pipe");
+    let file = std::fs::File::create(&path).expect("file");
+    assert_eq!(
+        logins.hand_rdp_password(token, file.as_raw_fd(), KEY.to_owned(), 0),
+        Err(HandFailure::Pipe)
+    );
+    assert_eq!(std::fs::read(&path).expect("read"), Vec::<u8>::new());
+}
+
+#[test]
+fn a_reconnection_reads_the_vault_again_once_per_matched_attempt() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let helper = support::fake_vault_helper(dir.path());
+    let logins = logins(helper, dir.path().join("bw").to_string_lossy().into_owned());
+    logins
+        .set_vault_mapping(
+            "vaultwarden".to_owned(),
+            VaultMappingValue::Vaultwarden {
+                server: "https://vault.example.com".to_owned(),
+                email: "ops@example.com".to_owned(),
+                ca_file: None,
+            },
+        )
+        .expect("map");
+    logins
+        .unlock_vaultwarden(b"synthetic-master".to_vec())
+        .expect("unlock");
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let mut step = logins.connect(FILE.to_owned(), "desktop".to_owned(), 1, server());
+    if let LoginStep::Confirm { token, summary } = step {
+        assert!(!summary.unverified_target, "the binding names the key");
+        logins.confirm_binding(token).expect("confirm");
+        step = logins.connect(FILE.to_owned(), "desktop".to_owned(), 1, server());
+    }
+    let token = ready_token(&step);
+    let reads = || {
+        support::requests(dir.path())
+            .iter()
+            .filter(|r| r.contains("\"read\""))
+            .count()
+    };
+    assert_eq!(reads(), 0, "nothing is read before the session matched");
+    assert_eq!(hand(&logins, token, KEY, 0), Ok(VAULT_VALUE.to_vec()));
+    assert_eq!(hand(&logins, token, KEY, 1), Ok(VAULT_VALUE.to_vec()));
+    assert_eq!(hand(&logins, token, KEY, 1), Err(HandFailure::NotMatched));
+    assert_eq!(hand(&logins, token, OTHER, 2), Err(HandFailure::NotMatched));
+    assert_eq!(reads(), 2);
+    // After a lock, a reconnection gets nothing, and the attempt can
+    // still be finished.
+    logins.lock_all(leyline_ffi::logins::LockEvent::Person);
+    assert!(hand(&logins, token, KEY, 2).is_err());
+    let record = logins
+        .finish_attempt(token, LoginResult::Accepted)
+        .expect("recorded");
+    assert!(!record.stopped && !record.nothing_sent);
+}

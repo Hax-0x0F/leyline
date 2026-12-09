@@ -571,9 +571,12 @@ final class RDPSessionView: NSView {
 
 /// Logins for an RDP tab from the core's `Logins`: the same steps as the
 /// SSH tab (binding, emergency screen, unlock, picker, typed password), and
-/// one attempt. The password is handed by the core (`handPassword`) only
-/// when the session's password source is called, after the certificate
-/// matched; before that no vault is read.
+/// one attempt. The tab reports the server's confirmed key for the
+/// connection first (`tlsIdentityConfirmed`), so the binding names it. The
+/// core writes the password into the session's pipe (`handRdpPassword`)
+/// only when the session's writer is called, after the certificate matched,
+/// once per matched attempt; before that no vault is read, and the app
+/// never holds the password.
 @MainActor
 final class RDPVaultLogins: RDPLoginSource {
     private weak var workspace: LoadedWorkspace?
@@ -596,12 +599,14 @@ final class RDPVaultLogins: RDPLoginSource {
         self.accessName = accessName
     }
 
-    func prepare(logInAs: Bool) async -> RDPLoginPreparation {
+    func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
         guard let workspace else { return .cancelled }
         guard case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
             return .refused(LR("Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password."))
         }
         let connection = LoginsHub.shared.newConnection()
+        let (host, port) = (self.host, self.port)
+        await offMain { logins.tlsIdentityConfirmed(connection: connection, address: host, port: port, spki: key) }
         let request = LoginRequest(logins: logins, resourceFile: file, access: accessID, connection: connection,
                                    target: TargetCheck(address: host, port: port, agentKeys: []))
         let result = await SSHLoginFlow.run(request, resourceName: resourceName, accessName: accessName, agentKeys: [],
@@ -623,15 +628,12 @@ final class RDPVaultLogins: RDPLoginSource {
                 return .refused(LR("RDP logs in with a password only. Choose a login with a password. Nothing was sent."))
             }
             let pending = PendingAttempt(logins: logins, token: token, connection: connection, emergency: info.emergency)
-            let login = RDPPreparedLogin(user: info.user, emergency: info.emergency) {
+            let login = RDPPreparedLogin(user: info.user, emergency: info.emergency) { pipe, attempt in
                 do {
-                    let socket = try logins.handPassword(token: token)
-                    guard let bytes = RDPLocal.readHandedPassword(socket: socket) else {
-                        return .failure(RDPPasswordFailure(hand: nil))
-                    }
-                    return .success(bytes)
+                    try logins.handRdpPassword(token: token, pipe: pipe, matchedKey: key, sessionAttempt: attempt)
+                    return nil
                 } catch {
-                    return .failure(RDPPasswordFailure(hand: error as? HandFailure))
+                    return RDPPasswordFailure(hand: (error as? HandFailure) ?? .Pipe)
                 }
             }
             let name = resourceName

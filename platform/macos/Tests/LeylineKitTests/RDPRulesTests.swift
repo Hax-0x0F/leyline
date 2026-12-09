@@ -4,15 +4,6 @@ import Testing
 
 /// The RDP tab's rules that need no window.
 struct RDPRulesTests {
-    @Test func hostsArePlainNamesOrAddressesThatCannotBeOptions() {
-        for good in ["rdp.example.com", "192.0.2.10", "2001:db8::1", "host_1", "fe80::1%en0"] {
-            #expect(RDPAddressRule.hostIsValid(good), "\(good)")
-        }
-        for bad in ["", "-oProxy", "a b", "host;rm", "ąę.example.com", String(repeating: "a", count: 254)] {
-            #expect(!RDPAddressRule.hostIsValid(bad), "\(bad)")
-        }
-    }
-
     @Test func userNamesTakeDomainsButNoControlCharactersOrLeadingHyphen() {
         #expect(RDPAddressRule.userIsValid("EXAMPLE\\ops"))
         #expect(RDPAddressRule.userIsValid("ops@example.com"))

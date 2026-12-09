@@ -123,8 +123,9 @@ pub use source::{
     Entry, EntryKind, FolderId, FolderSource, GitRepository, ReadError, Source, SourceKind,
 };
 pub use ssh::{
-    MAX_SSH_HOST, MAX_SSH_USER, SshLoginNote, SshRefusal, SshTarget, TerminalKind, VncTarget,
-    ssh_host_is_valid, ssh_target, ssh_user_is_valid, vnc_target,
+    MAX_SSH_HOST, MAX_SSH_USER, RDP_DEFAULT_PORT, RdpTarget, SshLoginNote, SshRefusal, SshTarget,
+    TerminalKind, VncTarget, rdp_target, ssh_host_is_valid, ssh_target, ssh_user_is_valid,
+    vnc_target,
 };
 pub use telnet::{
     DEFAULT_TERMINAL_TYPE, MAX_SUBNEGOTIATION, MAX_TERMINAL_TYPE, TelnetClient, TelnetReceived,

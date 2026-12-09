@@ -1,7 +1,8 @@
 //! What the macOS shell needs to open an access entry in a terminal (`ssh`,
-//! `sftp` or `telnet`) or a `vnc` entry in the system's viewer, version 1:
-//! the core's [`leyline_core::ssh_target`] and [`leyline_core::vnc_target`],
-//! copied into plain data types.
+//! `sftp` or `telnet`), a `vnc` entry in the system's viewer or an `rdp`
+//! entry in its own tab, version 1: the core's [`leyline_core::ssh_target`],
+//! [`leyline_core::vnc_target`] and [`leyline_core::rdp_target`], copied
+//! into plain data types.
 //!
 //! It only reads memory. It never connects, starts a program or reads a
 //! secret: the shell's adapter starts the system's OpenSSH client
@@ -78,6 +79,40 @@ pub enum VncTargetOutcome {
     Ready {
         /// Its values.
         target: VncTarget,
+    },
+    /// It cannot.
+    Refused {
+        /// Why.
+        reason: SshRefusal,
+    },
+}
+
+/// The values for opening an `rdp` access entry in the shell's RDP tab. The
+/// login goes through `Logins`, whose rule for RDP passwords needs the
+/// server's TLS key confirmed for the connection.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RdpTarget {
+    /// The resource's id.
+    pub resource_id: String,
+    /// The access entry's id.
+    pub access_id: String,
+    /// The host name or address.
+    pub host: String,
+    /// The port: the nearest level's, or 3389.
+    pub port: u16,
+    /// Expected TLS key hashes (`sha256/…`). Compared, never trusted.
+    pub expected_keys: Vec<String>,
+    /// Emergency access: a person confirms every connection.
+    pub emergency: bool,
+}
+
+/// The result of [`OpenWorkspace::rdp_target`].
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RdpTargetOutcome {
+    /// The entry can be opened.
+    Ready {
+        /// Its values.
+        target: RdpTarget,
     },
     /// It cannot.
     Refused {
@@ -312,6 +347,28 @@ impl OpenWorkspace {
         }
     }
 
+    fn rdp_outcome(&self, file: &str, access_id: &str) -> RdpTargetOutcome {
+        let refused = |reason| RdpTargetOutcome::Refused { reason };
+        let (resource_id, access) = match self.find_access(file, access_id) {
+            Ok(found) => found,
+            Err(AccessLookup::NoResource) => return refused(SshRefusal::NoResource),
+            Err(AccessLookup::NoAccess) => return refused(SshRefusal::NoAccess),
+        };
+        match leyline_core::rdp_target(&access) {
+            Ok(t) => RdpTargetOutcome::Ready {
+                target: RdpTarget {
+                    resource_id,
+                    access_id: access.id.clone(),
+                    host: t.host,
+                    port: t.port,
+                    expected_keys: t.expected_keys,
+                    emergency: t.emergency,
+                },
+            },
+            Err(reason) => refused(refusal(reason)),
+        }
+    }
+
     fn vnc_outcome(&self, file: &str, access_id: &str) -> VncTargetOutcome {
         let refused = |reason| VncTargetOutcome::Refused { reason };
         let (resource_id, access) = match self.find_access(file, access_id) {
@@ -352,5 +409,14 @@ impl OpenWorkspace {
     #[must_use]
     pub fn vnc_target(&self, file: String, access_id: String) -> VncTargetOutcome {
         self.vnc_outcome(&file, &access_id)
+    }
+
+    /// The values for opening the `rdp` access entry `access_id` of the
+    /// resource in `file` in the shell's RDP tab, or why it cannot be opened
+    /// in version 1: the route, host and port rules of `ssh_target`, and
+    /// 3389 when no level sets a port. Reads memory only.
+    #[must_use]
+    pub fn rdp_target(&self, file: String, access_id: String) -> RdpTargetOutcome {
+        self.rdp_outcome(&file, &access_id)
     }
 }

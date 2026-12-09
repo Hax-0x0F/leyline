@@ -41,3 +41,9 @@ access:
   - id: screen
     protocol: vnc
     login: {account: shared, user: ops}
+  - id: desktop
+    protocol: rdp
+    login:
+      account: shared
+      user: ops
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-3333333333a1}

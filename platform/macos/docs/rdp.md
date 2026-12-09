@@ -10,7 +10,7 @@ and [ADR 0026](../../../docs/adr/0026-rdp-helper-confinement.md).
 ```text
 Leyline.app (not sandboxed)                leyline-rdp-helper (Seatbelt)
   resolves and connects to the server
-  holds the password for the session
+  the core writes the password into fd 3
   posix_spawn, one helper per session  ->  fd 0  commands, one line each
                                            fd 1  events, one JSON line each
                                            fd 2  FreeRDP's log
@@ -30,9 +30,9 @@ Leyline.app (not sandboxed)                leyline-rdp-helper (Seatbelt)
   certificate matched the confirmed identity, and zeroes its copies (best
   effort, see `secret.rs`).
 - After a lost link, the helper makes up to five attempts. Each one gets a
-  new socket from the app, and the password again only after the identity
-  matched again in that attempt. The app drops the password when the
-  session ends.
+  new socket from the app, and the password again, in a new pipe that the
+  core fills, only after the identity matched again in that attempt. The
+  app holds no password.
 - The Swift side is the `LeylineRDP` module: [The Swift client](#the-swift-client).
 
 ## The sandbox
@@ -118,11 +118,13 @@ creates an `RDPSession` with:
 - an `RDPTarget` from the resource's address: host, port, user and domain;
 - an `RDPIdentity`: `.firstUse`, or `.confirmed` with the SHA-256 of the
   certificate or of its public key that the person confirmed;
-- an `RDPPasswordSource`, called once and only for a confirmed identity,
-  when the helper reports that the server's certificate matched it. The
+- an `RDPPasswordWriter`, called only for a confirmed identity, once for
+  each attempt in which the helper reported that the server's certificate
+  matched it, with the write end of the pipe that the helper reads. The
   helper waits for the password on its pipe, which starts empty, so a wrong
-  identity never calls the source and no vault is read for it. The source
-  runs on the session's event thread and must not wait for a person;
+  identity never calls the writer and no vault is read for it. The writer
+  runs on a queue of its own, never on the helper's event thread, and must
+  not wait for a person;
 - `RDPOptions` (size, scale, graphics, display control, clipboard, a shared
   folder, keyboard layout, reconnection), a local clipboard
   (`RDPPasteboard` is the Mac's) and a folder for files from the server.
@@ -145,8 +147,8 @@ with `reconnect_failed`.
 The tab calls `resize`, `send` for input, `clipboardChanged`, `paste`,
 `cancelFileCopy`, `turnRedirectionOff`, `answerReconnect` and `end`. `end` asks the helper to
 quit and kills it after a timeout. When the session ends in any way, it
-zeroes the held password, removes unfinished downloads and deletes its
-folder, which held the helper's HOME and FreeRDP's files.
+removes unfinished downloads and deletes its folder, which held the
+helper's HOME and FreeRDP's files.
 
 Nothing secret goes into arguments or the environment: the helper's
 environment is `HOME`, `TMPDIR` and `WLOG_LEVEL`, and it inherits only the
@@ -183,11 +185,10 @@ An `rdp` access entry opens in a tab (`RDPTab.swift`, its logic in
 `RDPConnection.swift`), like an SSH entry: double-click or Return, the
 context menu, Session › Open Access, Open in New Tab and Log In As….
 
-- **The address:** the core has no RDP target call yet, so the tab checks
-  the resolved entry with the SSH tab's rules (`SessionOpening.rdpAddress`):
+- **The address:** the core's `rdp_target` applies the SSH entries' rules:
   an entry with a route, or one that cannot be known, is refused; the host
-  must be a plain name or address (`RDPAddressRule`); the port is 3389 when
-  none is set, and 0 is refused.
+  must be a plain name or address; the port is 3389 when none is set, and
+  0 is refused. It also gives the workspace's expected keys (`tls_spki`).
 - **The server's identity first** (**provisional** until ADR 0008 is
   accepted, as the SSH tab's host keys). Without a confirmed key, a session
   with `.firstUse` and no password reads the certificate and ends. The
@@ -212,16 +213,19 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   (`SSHLoginFlow` with `rdp: true`): binding, emergency screen, unlock,
   quick unlock, the picker (without the terminal's choice) and a password
   typed in Leyline. A key cannot log in to RDP and is refused. One attempt.
-- **The password's path:** the core's `handPassword` reads the vault (or
-  takes the typed password) and serves it once on a private socket, the
-  askpass handoff. The tab's `RDPPasswordSource` calls it only when the
-  session asks, after the helper reported that the certificate matched;
-  it reads the socket (`RDPLocal.readHandedPassword`) and the session
-  writes the bytes into the helper's pipe and holds them for reconnection
-  until it ends. So no vault is read before the identity matched, and a
-  mismatch reads none. The bytes pass through Swift arrays that are zeroed
-  where the code holds them (best effort); they never go into a log,
-  argument, environment, the Debug bridge or a view. The core records the
+- **The password's path:** before the login is chosen, the tab reports the
+  confirmed key for the connection (`tlsIdentityConfirmed`), so the core's
+  rule for RDP passwords allows one and the binding names the key. The
+  session's `RDPPasswordWriter` calls the core's `handRdpPassword` with the
+  write end of the helper's pipe, the confirmed key and the session attempt
+  (0, then each reconnection), only after the helper reported that the
+  certificate matched. The core reads the vault (or takes the typed
+  password), checks that the key is the one the attempt was chosen for and
+  that this attempt had no password yet, and writes it into the pipe. The
+  app never holds the bytes. So no vault is read before the identity
+  matched, and a mismatch reads none. A reconnection reads the vault again
+  under a new permit; a typed password goes once, so a reconnection with
+  it ends the session and the person connects again. The core records the
   result: accepted once connected, rejected for a refused login, unknown
   for another end after the password went, and nothing when it never went.
 - **The view** shows the helper's surfaces as a layer's contents, sends
@@ -245,7 +249,8 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   the session runs with `askBeforeReconnecting`. A link lost in the first
   10 s of a connection that a person started comes back without a question
   (`RDPReconnectRule`); later, or after a reconnection, the tab asks first.
-  The helper checks the identity again before the held password goes.
+  The helper checks the identity again before the core writes the
+  password into a new pipe.
 - **Ending:** Disconnect (⇧⌘D), closing the tab, the workspace or the app
   ask first while a session runs, as for SSH, and end the helper.
 - **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from

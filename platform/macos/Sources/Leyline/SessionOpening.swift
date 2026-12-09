@@ -98,12 +98,6 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func fire() { run() }
 }
 
-/// The host and port of an `rdp` entry, or why it cannot be opened.
-enum RDPAddressOutcome: Equatable {
-    case ready(host: String, port: UInt16)
-    case refused(SshRefusal)
-}
-
 /// A tab whose session may run: closing it, its workspace or the app asks
 /// first.
 @MainActor
@@ -167,29 +161,6 @@ enum SessionOpening {
         switch p {
         case .ssh, .sftp, .telnet, .vnc, .web, .rdp: true
         case .winbox, .mcp: false
-        }
-    }
-
-    /// The host and port of an `rdp` entry, or why it cannot be opened, as
-    /// the core says it for SSH entries.
-    nonisolated static func rdpAddress(_ entry: AccessDetails) -> RDPAddressOutcome {
-        switch entry.route {
-        case let .set(value, _): return .refused(.routeNeeded(route: value))
-        case let .unknown(level): return .refused(.routeUnknown(level: level))
-        case .notSet: break
-        }
-        let host: String
-        switch entry.host {
-        case let .set(value, _): host = value
-        case .notSet: return .refused(.hostNotSet)
-        case let .unknown(level): return .refused(.hostUnknown(level: level))
-        }
-        guard RDPAddressRule.hostIsValid(host) else { return .refused(.hostInvalid) }
-        switch entry.port {
-        case .set(0, _): return .refused(.portInvalid)
-        case let .set(value, _): return .ready(host: host, port: value)
-        case .notSet: return .ready(host: host, port: RDPAddressRule.defaultPort)
-        case let .unknown(level): return .refused(.portUnknown(level: level))
         }
     }
 
@@ -419,9 +390,9 @@ extension MainWindowController {
         }
     }
 
-    /// Opens an RDP entry in a tab. The core has no RDP target call yet, so
-    /// the resolved entry is checked here with the SSH tab's rules: no route,
-    /// a plain host, a port that is not 0 (3389 when none is set).
+    /// Opens an RDP entry in a tab, with the core's target (`rdpTarget`): no
+    /// route, a plain host, a port that is not 0 (3389 when none is set), and
+    /// the expected keys.
     private func openRDP(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails,
                          logInAs: Bool) {
         let resourceName = D(details.name)
@@ -429,23 +400,20 @@ extension MainWindowController {
             refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.noAccess), debug: "no-access")
             return
         }
-        let host: String, port: UInt16
-        switch SessionOpening.rdpAddress(entry) {
+        let rdp: RdpTarget
+        switch workspace.core.rdpTarget(file: file, accessId: accessID) {
         case let .refused(reason):
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
             return
-        case let .ready(h, p):
-            (host, port) = (h, p)
+        case let .ready(target):
+            rdp = target
         }
-        guard let resourceID = details.fields?.id else {
-            refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.noResource), debug: "no-resource")
-            return
-        }
+        let (host, port, resourceID) = (rdp.host, rdp.port, rdp.resourceId)
         SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: resourceID)
         let accessName = SessionOpening.name(entry)
         let target = RDPConnection.Target(workspaceDataID: workspace.dataID, resourceID: resourceID, accessID: accessID,
-                                          host: host, port: port, expected: entry.identity?.tlsSpki ?? [],
-                                          emergency: entry.emergency)
+                                          host: host, port: port, expected: rdp.expectedKeys,
+                                          emergency: rdp.emergency)
         let logins = RDPVaultLogins(workspace: workspace, file: file, accessID: accessID, host: host, port: port,
                                     resourceName: resourceName, accessName: accessName)
         let connection = RDPConnection(target: target, helperPath: RDPLocal.helperPath, store: RDPLocal.identities,

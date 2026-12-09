@@ -1,5 +1,6 @@
 //! What a shell needs to open an access entry in a terminal (`ssh`, `sftp`
-//! or `telnet`), or a `vnc` entry in the system's viewer, version 1.
+//! or `telnet`), a `vnc` entry in the system's viewer, or an `rdp` entry in
+//! its own tab, version 1.
 //!
 //! This module only reads: it turns a [`ResolvedAccess`] into the values that
 //! a shell's adapter passes to the system's OpenSSH client (`ssh`, `sftp`),
@@ -229,6 +230,48 @@ pub fn vnc_target(access: &ResolvedAccess) -> Result<VncTarget, SshRefusal> {
     Ok(VncTarget {
         host,
         port,
+        emergency: access.emergency,
+    })
+}
+
+/// The default port of RDP.
+pub const RDP_DEFAULT_PORT: u16 = 3389;
+
+/// The values for opening an `rdp` access entry in the shell's RDP tab,
+/// version 1. The suggested login is not here: the login goes through
+/// [`crate::LoginChooser`], with its rule for the server's identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RdpTarget {
+    /// The host name or address, checked by [`ssh_host_is_valid`].
+    pub host: String,
+    /// The port: the nearest level's, or [`RDP_DEFAULT_PORT`].
+    pub port: u16,
+    /// Expected TLS key hashes (`tls_spki`, `sha256/…`). Compared on every
+    /// connection, never trusted by themselves.
+    pub expected_keys: Vec<String>,
+    /// Emergency access: a person confirms every connection.
+    pub emergency: bool,
+}
+
+/// The values for opening an `rdp` access entry, or why it cannot be opened
+/// in version 1: the rules of [`ssh_target`] for the route, host and port.
+/// Reads memory only.
+///
+/// # Errors
+///
+/// See [`SshRefusal`].
+pub fn rdp_target(access: &ResolvedAccess) -> Result<RdpTarget, SshRefusal> {
+    if access.protocol != Protocol::Rdp {
+        return Err(SshRefusal::WrongProtocol);
+    }
+    let (host, port) = direct_address(access)?;
+    Ok(RdpTarget {
+        host,
+        port: port.unwrap_or(RDP_DEFAULT_PORT),
+        expected_keys: access
+            .identity
+            .as_ref()
+            .map_or_else(Vec::new, |i| i.tls_spki.clone()),
         emergency: access.emergency,
     })
 }
@@ -514,6 +557,39 @@ mod tests {
         assert_eq!(vnc_target(&a), Err(SshRefusal::HostInvalid));
         a.host = Resolved::NotSet;
         assert_eq!(vnc_target(&a), Err(SshRefusal::HostNotSet));
+    }
+
+    #[test]
+    fn rdp_has_the_address_rules_of_ssh_and_its_own_default_port() {
+        let mut a = access();
+        a.protocol = Protocol::Rdp;
+        let t = rdp_target(&a).expect("opens");
+        assert_eq!(t.host, "192.0.2.10");
+        assert_eq!(t.port, RDP_DEFAULT_PORT);
+        assert_eq!(t.expected_keys, Vec::<String>::new());
+        a.port = Resolved::Set {
+            value: 0,
+            from: place(Level::Access),
+        };
+        assert_eq!(rdp_target(&a), Err(SshRefusal::PortInvalid));
+        a.port = Resolved::Set {
+            value: 3390,
+            from: place(Level::Access),
+        };
+        a.identity = Some(crate::model::Identity {
+            ssh: vec!["SHA256:x".to_owned()],
+            tls_spki: vec!["sha256/AAAA".to_owned()],
+        });
+        let t = rdp_target(&a).expect("opens");
+        assert_eq!(t.port, 3390);
+        assert_eq!(t.expected_keys, vec!["sha256/AAAA".to_owned()]);
+        a.host = Resolved::Set {
+            value: "-oProxyCommand".to_owned(),
+            from: place(Level::Access),
+        };
+        assert_eq!(rdp_target(&a), Err(SshRefusal::HostInvalid));
+        a.protocol = Protocol::Ssh;
+        assert_eq!(rdp_target(&a), Err(SshRefusal::WrongProtocol));
     }
 
     #[test]

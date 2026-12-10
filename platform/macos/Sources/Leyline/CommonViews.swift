@@ -7,6 +7,10 @@ import SwiftUI
 struct ViewActions {
     var openDocument: (String) -> Void = { _ in }
     var openResource: (String) -> Void = { _ in }
+    /// Connect next to an access entry (ADR 0020, Opening a resource): opens
+    /// that entry of the resource in `file`, as the sidebar's context menu
+    /// does.
+    var openAccess: (_ file: String, _ access: String, _ newTab: Bool) -> Void = { _, _, _ in }
     var openOverview: (_ space: String, _ locationFile: String?) -> Void = { _, _ in }
     var showReport: () -> Void = {}
     /// The core's links of a saved note, for reading it. Memory only.

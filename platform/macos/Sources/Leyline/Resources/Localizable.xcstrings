@@ -821,6 +821,38 @@
         }
       }
     },
+    "Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz"
+          }
+        }
+      }
+    },
+    "Connect %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz: %@"
+          }
+        }
+      }
+    },
     "Connector": {
       "localizations": {
         "en": {
@@ -4085,18 +4117,18 @@
         }
       }
     },
-    "Values are suggestions from the workspace. Leyline makes no connection from this view.": {
+    "Values are suggestions from the workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Values are suggestions from the workspace. Leyline makes no connection from this view."
+            "value": "Values are suggestions from the workspace."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wartości to sugestie z obszaru roboczego. Ten widok nie nawiązuje żadnego połączenia."
+            "value": "Wartości to sugestie z obszaru roboczego."
           }
         }
       }

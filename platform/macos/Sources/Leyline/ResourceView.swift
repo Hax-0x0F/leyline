@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A resource's details: what it is, its access entries with every value
 /// they inherit and where each value comes from, and its history. It shows
-/// secret references, never a secret, and starts no connection.
+/// secret references, never a secret. It connects only when the person
+/// presses Connect next to an access entry (ADR 0020).
 struct ResourceView: View {
     let details: ResourceDetails
     let spaceName: String
@@ -129,10 +130,10 @@ struct ResourceView: View {
                         case .space: space.name.map(D)
                         default: nil
                         }
-                    })
+                    }, connect: { newTab in actions.openAccess(details.file, entry.id, newTab) })
                     .id("access.\(entry.id)")
                 }
-                Text(L("Values are suggestions from the workspace. Leyline makes no connection from this view."))
+                Text(L("Values are suggestions from the workspace."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -226,6 +227,8 @@ struct AccessEntryView: View {
     /// words, not only by its background.
     var linked = false
     let names: (Level) -> String?
+    /// Opens this entry; with `newTab`, in another tab.
+    var connect: (_ newTab: Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -237,6 +240,23 @@ struct AccessEntryView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if SessionOpening.opens(entry.protocol) {
+                    // Never the default button: Return in this view must not
+                    // connect by chance. Option opens a new tab, as a
+                    // double-click in the sidebar does.
+                    Button(L("Connect")) {
+                        connect(NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
+                    }
+                    .controlSize(.small)
+                    .padding(.leading, 6)
+                    .accessibilityLabel(Lf("Connect %@", SessionOpening.name(entry)))
+                    .accessibilityIdentifier("resource.access.\(entry.id).connect")
+                }
+            }
+            if !SessionOpening.opens(entry.protocol) {
+                Label(LS("This kind of access entry does not open in this version."), systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if entry.emergency {
                 Label(L("Emergency access: never used automatically, and a person confirms each new connection."), systemImage: "exclamationmark.shield")

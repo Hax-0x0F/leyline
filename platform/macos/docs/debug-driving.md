@@ -245,8 +245,8 @@ $S quit
   is missing, in a local Docker context, `orbstack` by default) that listens on
   127.0.0.1 only, with synthetic accounts, passwords and keys made for the
   run. It launches the app with its own known_hosts folder, a synthetic SSH
-  agent and logins in memory, never the person's, and checks: a route refused; the first-use
-  fingerprint confirmation, then the picker and a password typed in the terminal, with exactly
+  agent and logins in memory, never the person's, and checks: a route refused;
+  Connect in the resource's details; the first-use fingerprint confirmation, then the picker and a password typed in the terminal, with exactly
   one attempt on the server; Polish and wide text and a resize that the
   server sees; disconnect and reconnect; a wrong password that stops after
   one attempt; an agent key that the workspace suggests, confirmed with one

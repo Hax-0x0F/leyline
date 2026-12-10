@@ -218,7 +218,8 @@ bundled one signed with the self-signed release identity.
 
 An `rdp` access entry opens in a tab (`RDPTab.swift`, its logic in
 `RDPConnection.swift`), like an SSH entry: double-click or Return, the
-context menu, Session › Open Access, Open in New Tab and Log In As….
+context menu, Connect in the resource's details, Session › Open Access, Open
+in New Tab and Log In As….
 
 - **The address:** the core's `rdp_target` applies the SSH entries' rules:
   an entry with a route, or one that cannot be known, is refused; the host

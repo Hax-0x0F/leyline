@@ -14,14 +14,15 @@ connector entries are listed but do not open yet.
   a single click or the arrow keys only select. Double-click or Return opens
   the only access entry; with several, a menu lists them with the last one
   used on this computer preselected (kept in the app's local preferences,
-  never in the workspace). The context menu, **Session › Open Access** (⌘↩)
-  and Open Quickly offer each entry directly. An entry that has tabs goes
-  to the one that was active last, in whichever tab group it is.
+  never in the workspace). The context menu, **Connect** next to the entry
+  in the resource's details, **Session › Open Access** (⌘↩) and Open Quickly
+  offer each entry directly. An entry that has tabs goes to the one that was
+  active last, in whichever tab group it is.
 - **A second tab:** **Session › Open in New Tab** (⌥⌘↩) opens another tab
   of the selected SSH, SFTP or Telnet tab's entry, or of the selected
   resource's. Option with double-click or Return in the sidebar, the
-  Option item in the context menu, and Option-Return in Open Quickly do
-  the same. **Each tab is its own session:** every connect draws its own
+  Option item in the context menu, Option-click on Connect, and
+  Option-Return in Open Quickly do the same. **Each tab is its own session:** every connect draws its own
   connection id (`LoginsHub.newConnection`), so the tab has its own login
   flow, attempt, session record and connection folder, and a password typed
   in one tab is never used in another (the core keeps it to its

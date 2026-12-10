@@ -4,10 +4,12 @@
 # checks what the app shows and what the server logged:
 #
 #   1. an access entry that needs a route is refused, with no connection;
-#   2. first use: the host key's fingerprint to confirm first, then the
-#      core's picker (Log In As…), and a password typed in the terminal,
-#      exactly one attempt on the server; the tab names the key exchange
-#      that OpenSSH and the server agree on by default (issue #49);
+#   2. first use, from Connect next to the access entry in the resource's
+#      details (selecting the row alone connects nothing): the host key's
+#      fingerprint to confirm first, then the core's picker (Log In As…),
+#      and a password typed in the terminal, exactly one attempt on the
+#      server; the tab names the key exchange that OpenSSH and the server
+#      agree on by default (issue #49);
 #   3. Polish and wide text, and a resize that the server sees; the sidebar
 #      has the width pinned at launch, so sizes do not depend on the last run;
 #   4. disconnect and reconnect, which asks for the login again but not for
@@ -333,10 +335,14 @@ wait_log "$n" "alert shown title=\"Leyline cannot open routed\""
 "$ui" alert-press 0 >/dev/null
 [ -z "$(server_auth "$s")" ] || fail "the routed entry reached the server"
 
-echo "== 2. first use, password"
+echo "== 2. first use, password, from Connect in the resource's details"
 n=$(lines)
 s=$(server_lines)
-"$ui" sidebar-open eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
+"$ui" select eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
+sleep 1
+[ "$(count_log "$n" "ssh tab opened")" = 0 ] || fail "selecting a resource opened a session"
+"$ui" snapshot ssh-resource-connect --window >/dev/null
+"$ui" ax press resource.access.ssh.connect >/dev/null || fail "no Connect button next to the SSH entry"
 wait_log "$n" "alert shown title=\"Trust the host key of box?\""
 "$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
 "$ui" snapshot ssh-hostkey >/dev/null

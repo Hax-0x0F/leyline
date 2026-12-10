@@ -518,11 +518,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         render()
     }
 
-    private func actions(for workspace: LoadedWorkspace) -> ViewActions {
+    func actions(for workspace: LoadedWorkspace) -> ViewActions {
         let id = workspace.id
         return ViewActions(
             openDocument: { [weak self] path in self?.show(.document(workspace: id, path: path)) },
             openResource: { [weak self] file in self?.show(.resource(workspace: id, file: file)) },
+            openAccess: { [weak self] file, access, newTab in
+                // The workspace as it is now: a save replaces what this view
+                // was built from.
+                guard let self, let w = WorkspaceStore.shared.workspace(id), let node = w.resourceNode(file) else { return }
+                self.openResource(w, node, access: access, newTab: newTab)
+            },
             openOverview: { [weak self] space, locationFile in self?.show(.overview(workspace: id, space: space, locationFile: locationFile)) },
             showReport: { [weak self] in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }

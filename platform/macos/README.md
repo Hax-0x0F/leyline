@@ -78,11 +78,11 @@ Keychain and Local Network. CI keeps the ad hoc signature.
 - **Resource details:** kind, address, status, facts and intended state,
   links and parent, evidence, history, the procedures that name it or its
   platform, and every access entry with its host, port, route and login after
-  inheritance. Where each value comes from (level, field, file and line) is
-  shown on demand: the ⓘ button next to it has a help tag, and a click or the
-  keyboard opens it. A value that cannot be known, and a route that does not
-  resolve, are shown as warnings in words. Logins show secret references,
-  never a secret.
+  inheritance, and **Connect** where it opens. Where each value comes from
+  (level, field, file and line) is shown on demand: the ⓘ button next to it
+  has a help tag, and a click or the keyboard opens it. A value that cannot be
+  known, and a route that does not resolve, are shown as warnings in words.
+  Logins show secret references, never a secret.
 - **Reading tabs:** notes and procedures open in their own tabs, in one
   selectable AppKit text view with a line length of about 70 characters, and
   the procedure's effect, owner and resources. The text is built off the main

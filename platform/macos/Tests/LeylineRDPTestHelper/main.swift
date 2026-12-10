@@ -380,6 +380,26 @@ while let line = readLine(strippingNewline: true) {
     case "text" where parts.count > 1 && parts[1] == "log-off":
         end("disconnected", 0)
     case "redirect":
+        // "keeps-asking" is a helper that breaks the switch: before it
+        // reports it, it asks for the Mac's clipboard and for files both
+        // ways, and offers its own clipboard. The app must give nothing.
+        if scenario == "keeps-asking" {
+            emit("clip_request", [("format", json("text"))])
+            emit("clip_request", [("format", json("files"))])
+            let read = ask("clip_file_needed", [("index", "1"), ("mode", json("read"))])
+            seen("after off read \(read == nil ? "refused" : "given")")
+            if let read { close(read) }
+            let list: [[String: Any]] = [["index": 0, "name": "after-off", "dir": true],
+                                         ["index": 1, "name": "after-off.txt", "dir": false]]
+            let d = try! JSONSerialization.data(withJSONObject: list)
+            emit("clip_file_list", [("files", String(decoding: d, as: UTF8.self))])
+            let write = ask("clip_file_needed", [("index", "1"), ("mode", json("write"))])
+            seen("after off write \(write == nil ? "refused" : "given")")
+            if let write { close(write) }
+            emit("clip_remote_formats", [("formats", "[\"text\"]")])
+            emit("clip_data", [("format", json("text")), ("ok", "true"),
+                               ("data", b64(Data([0x7A, 0x00, 0x00, 0x00])))])
+        }
         emit("redirection_off", [("was_on", "true")])
     case "clip" where parts.count > 1:
         switch parts[1] {

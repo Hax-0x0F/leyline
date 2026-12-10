@@ -218,6 +218,8 @@ public final class RDPSession: @unchecked Sendable {
     private var passwordWriter: Int32?
     /// The helper asked `reconnect_question` and waits for the answer.
     private var questionOpen = false
+    /// Stop Sharing was pressed, or the helper reported the switch.
+    private var sharingStopped = false
 
     /// `helper` is the helper's executable, `Contents/Helpers/leyline-rdp-helper`
     /// in the app. `downloads` receives files pasted from the server.
@@ -326,7 +328,9 @@ public final class RDPSession: @unchecked Sendable {
         let bridge = clipboard.map {
             ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
         }
-        lock.lock(); self.reconnection = reconnection; self.bridge = bridge; lock.unlock()
+        lock.lock(); self.reconnection = reconnection; self.bridge = bridge; let stopped = sharingStopped; lock.unlock()
+        // Stop Sharing pressed while the server was reached.
+        if stopped { bridge?.stop() }
 
         let spawn = HelperSpawn(executable: helperPath, arguments: args, configDir: helperDir,
                                 socketFd: sock, passwordFd: passwordFd, fdSocket: true,
@@ -402,7 +406,9 @@ public final class RDPSession: @unchecked Sendable {
             post(.reconnectQuestion)
         case "reconnect_attempt": post(.reconnecting(attempt: ev.int("n") ?? 0, of: ev.int("of") ?? 0))
         case "reconnected": post(.reconnected)
-        case "redirection_off": post(.redirectionOff)
+        case "redirection_off":
+            stopSharing()
+            post(.redirectionOff)
         case "channel" where ev.string("name") == "cliprdr" && ev.bool("connected"):
             // The helper announces the offer on Monitor Ready.
             if let p, let b { b.offer { p.send($0) } }
@@ -492,14 +498,29 @@ public final class RDPSession: @unchecked Sendable {
         b?.offer { [weak self] in self?.command($0) }
     }
 
-    /// Asks the server's clipboard for one format.
-    public func paste(_ kind: RDPClipboardKind) { command("clip paste \(kind.rawValue)") }
+    /// Asks the server's clipboard for one format. Nothing after Stop Sharing.
+    public func paste(_ kind: RDPClipboardKind) {
+        lock.lock(); let stopped = sharingStopped; lock.unlock()
+        if !stopped { command("clip paste \(kind.rawValue)") }
+    }
 
     /// Stops a file copy from the server; its partial files are removed.
     public func cancelFileCopy() { command("clip cancel") }
 
-    /// The redirection switch: one way, for the rest of the session.
-    public func turnRedirectionOff() { command("redirect off") }
+    /// The redirection switch: one way, for the rest of the session. The
+    /// app stops sharing the clipboard at once, before the helper answers:
+    /// from here on the clipboard bridge refuses every request (`ClipboardBridge.stop`).
+    /// The shared folder's extension is released by the helper only, so
+    /// the folder stops when the helper does as it is told.
+    public func turnRedirectionOff() {
+        stopSharing()
+        command("redirect off")
+    }
+
+    private func stopSharing() {
+        lock.lock(); sharingStopped = true; let b = bridge; lock.unlock()
+        b?.stop()
+    }
 
     /// The answer to `reconnectQuestion`: `true` makes the attempts, `false`
     /// ends the session as `end()` does. Only the first answer to an open

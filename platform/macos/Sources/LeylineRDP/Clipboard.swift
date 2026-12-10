@@ -220,11 +220,27 @@ final class ClipboardBridge: @unchecked Sendable {
     private var offeredRoot = ""
     private var incoming: [Int: (name: String, dir: Bool)] = [:]
     private var created: [String] = []
+    /// Stop Sharing was pressed: the app shares nothing more in this
+    /// session, whatever the helper asks or reports afterwards.
+    private var stopped = false
 
     init(board: RDPLocalClipboard, downloads: String) {
         self.board = board
         self.downloads = downloads
     }
+
+    /// Stop Sharing, enforced here and not by the helper: from now on a
+    /// request for the Mac's clipboard gets `clip nodata`, a request for a
+    /// file gets no descriptor, and nothing from the server reaches the
+    /// session. Takes effect at once, before the helper reports
+    /// `redirection_off`; a helper that never does still gets nothing.
+    /// Descriptors handed out earlier stay open in the helper.
+    func stop() {
+        lock.lock(); stopped = true; offered = []; incoming = [:]; lock.unlock()
+        removePartials()
+    }
+
+    var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 
     /// Runs `body` on the main thread, in the order of the calls.
     private func onMain(_ body: @escaping @MainActor () -> Void) {
@@ -235,7 +251,10 @@ final class ClipboardBridge: @unchecked Sendable {
     /// line to `send`, which runs there.
     func offer(_ send: @escaping @Sendable (String) -> Void) {
         let board = self.board
-        onMain { send("clip offer " + board.kinds.map(\.rawValue).joined(separator: " ")) }
+        onMain { [self] in
+            guard !isStopped else { return }
+            send("clip offer " + board.kinds.map(\.rawValue).joined(separator: " "))
+        }
     }
 
     /// What the main thread read for a request of the server's.
@@ -246,6 +265,10 @@ final class ClipboardBridge: @unchecked Sendable {
     }
 
     func handle(_ ev: HelperEvent, _ helper: HelperProcess, _ news: (ClipboardNews) -> Void) {
+        if isStopped {
+            refuse(ev, helper)
+            return
+        }
         switch ev.name {
         case "clip_remote_formats":
             let kinds = (ev.json["formats"] as? [String] ?? []).compactMap(RDPClipboardKind.init(rawValue:))
@@ -254,16 +277,18 @@ final class ClipboardBridge: @unchecked Sendable {
             let name = ev.string("format") ?? ""
             let kind = RDPClipboardKind(rawValue: name)
             let board = self.board, answers = self.answers
-            onMain {
+            onMain { [self] in
                 let reply: Reply
-                if kind == .files, let root = board.filesRoot { reply = .files(root: root) }
+                if isStopped { reply = .none }
+                else if kind == .files, let root = board.filesRoot { reply = .files(root: root) }
                 else if let kind, let d = board.data(kind) { reply = .data(kind, d) }
                 else { reply = .none }
                 // The folder is listed and the answer encoded off the main
                 // thread, in order: a large tree or picture would stall the
                 // interface.
                 answers.async { [self] in
-                    switch reply {
+                    // Stop Sharing may have come while the answer waited.
+                    switch isStopped ? Reply.none : reply {
                     case .files(let root):
                         let list = listTree(root)
                         lock.lock(); offered = list; offeredRoot = root; lock.unlock()
@@ -322,6 +347,16 @@ final class ClipboardBridge: @unchecked Sendable {
             let result = ev.string("result") ?? ""
             if result != "complete" { removePartials() }
             news(.files(result: result, folder: downloads))
+        default: break
+        }
+    }
+
+    /// After Stop Sharing: every request is answered with nothing, so the
+    /// helper does not wait, and every other event is dropped.
+    private func refuse(_ ev: HelperEvent, _ helper: HelperProcess) {
+        switch ev.name {
+        case "clip_request": helper.send("clip nodata \(ev.string("format") ?? "")")
+        case "clip_file_needed": helper.sendFd(UInt32(ev.int("tag") ?? 0), nil)
         default: break
         }
     }

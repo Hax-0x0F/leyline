@@ -292,7 +292,9 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   default and for the next connection only. While a session runs they are
   hidden, since they would do nothing; **Stop Sharing** appears when
   something is shared, and calls `turnRedirectionOff`, which
-  ends both for the rest of the session. With the clipboard shared, a
+  ends both for the rest of the session. The app stops the clipboard at
+  once, itself: from then on it answers every clipboard or file request of
+  the helper with nothing. With the clipboard shared, a
   change on the Mac's clipboard is offered to the server, and text, HTML
   or a picture from the server is put on the Mac's; files are not taken.
 - **Reconnecting** (the [reconnect prompt](../../../docs/glossary/working-on-connections.md#reconnect-prompt)):
@@ -341,7 +343,9 @@ on the clipboard.
 - `sandbox_init` with a profile string is deprecated. ADR 0026 lists when
   Leyline switches to an App Sandbox executable, and each new macOS major
   release runs [the sandbox spike](../../../prototypes/06-rdp/sandbox/README.md) first.
-- The shared folder uses a private Seatbelt extension API.
+- The shared folder uses a private Seatbelt extension API. Only the
+  helper can release the extension it consumed, so Stop Sharing ends the
+  folder only when the helper obeys `redirect off`.
 - arm64 only, like the app. No Kerberos, smart cards or audio.
 - The session does not offer RD Gateway yet, though the helper supports it
   (prototype 6, fourth slice).

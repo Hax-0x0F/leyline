@@ -525,6 +525,51 @@ import Testing
         _ = r.waitEnd()
     }
 
+    /// Stop Sharing holds in the app, not only in the helper: a helper that
+    /// keeps asking after `redirect off`, before it reports the switch,
+    /// gets no clipboard, no file to read, no file to write, and the
+    /// server's clipboard does not reach the session.
+    @Test func afterStopSharingTheAppGivesNothingWhateverTheHelperAsks() throws {
+        let r = Recorder(), root = tempFolder("stop"), downloads = tempFolder("stop-down")
+        let board = RDPMemoryClipboard()
+        defer {
+            try? FileManager.default.removeItem(atPath: root)
+            try? FileManager.default.removeItem(atPath: downloads)
+        }
+        try FileManager.default.createDirectory(atPath: "\(root)/katalog", withIntermediateDirectories: true)
+        try "treść".write(toFile: "\(root)/katalog/źdźbło.txt", atomically: true, encoding: .utf8)
+        board.set(.text, RDPFormats.unicodeText("secret of the Mac"))
+        let s = session("keeps-asking", clipboard: board, downloads: downloads, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        // Before the switch the same requests are answered.
+        board.setFiles(root: root)
+        s.clipboardChanged()
+        #expect(eventually { seen(s).contains("upload file katalog\\źdźbło.txt treść") })
+        #expect(seen(s).contains { $0.hasPrefix("data text ") })
+        let answeredBefore = seen(s).filter { $0.hasPrefix("data text ") }.count
+        let offersBefore = seen(s).filter { $0.hasPrefix("command clip offer") }.count
+
+        s.turnRedirectionOff()
+        #expect(r.wait { if case .redirectionOff = $0 { true } else { nil } } == true)
+        #expect(eventually { seen(s).contains("nodata files") })
+        #expect(seen(s).contains("nodata text"))
+        #expect(seen(s).contains("after off read refused"))
+        #expect(seen(s).contains("after off write refused"))
+        #expect(seen(s).filter { $0.hasPrefix("data text ") }.count == answeredBefore)
+        #expect(!FileManager.default.fileExists(atPath: "\(downloads)/after-off"))
+        #expect(r.first { if case .clipboardData = $0 { true } else { nil } } == nil)
+        #expect(r.first { if case .remoteClipboard = $0 { true } else { nil } } == nil)
+        // A later change of the Mac's clipboard and a paste send nothing.
+        s.clipboardChanged()
+        s.paste(.text)
+        usleep(300_000)
+        #expect(seen(s).filter { $0.hasPrefix("command clip offer") }.count == offersBefore)
+        #expect(!seen(s).contains { $0.hasPrefix("command clip paste") })
+        s.end()
+        _ = r.waitEnd()
+    }
+
     /// The writer gets the key that the helper reported with each match,
     /// not the confirmed one, so the core's check of it can fail.
     @Test func theWriterGetsTheKeyThatTheHelperMatchedInEachAttempt() throws {

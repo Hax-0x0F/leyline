@@ -11,9 +11,10 @@
 //! (`sandbox.rs`). No argument turns it off.
 //!
 //! With `--gateway`, the socket on `--socket-fd` goes to RD Gateway, and the
-//! app opens each further one on request over `--fd-socket`. Without
-//! `--gateway-user`, the gateway gets the session's account and password;
-//! with it, its own password comes on `--gateway-password-fd` (default 7).
+//! app opens each further one on request over `--fd-socket`. The gateway
+//! needs its own account, `--gateway-user`, and its password comes on
+//! `--gateway-password-fd` (default 7): the session's password never goes
+//! to a gateway (`session::gateway_login`).
 //!
 //! With `--fd-socket`, a UNIX socket from the app carries descriptors: files
 //! for the clipboard and, with `--reconnect`, a new TCP socket for a
@@ -32,7 +33,7 @@
 //!            [--reconnect-delay-ms MS] [--ask-reconnect]]
 //!            [--gateway HOST [--gateway-port P] --gateway-transport
 //!             http|websocket|rpc (--gateway-fingerprint SHA256 |
-//!             --gateway-first-use) [--gateway-user U --gateway-password-fd N]]
+//!             --gateway-first-use) --gateway-user U [--gateway-password-fd N]]
 //!            [--link default|minimum] [--color-depth 32|24|16|15]
 //! leyline-rdp-helper --sandbox-selftest [--control] --config-dir DIR
 //!            --home H --other FILE --other-port P [--socket-fd N]
@@ -225,17 +226,10 @@ fn main() {
             (false, Some(f)) => Some(identity::parse_expected(&f).unwrap_or_else(|e| usage(&e))),
             _ => usage("give either --gateway-fingerprint or --gateway-first-use"),
         };
-        let (domain, user) = match get("--gateway-user") {
-            None => (None, None),
-            Some(u) => match u.split_once('\\') {
-                Some((d, u)) => (Some(d.to_string()), Some(u.to_string())),
-                None => (None, Some(u)),
-            },
-        };
-        let password_fd = user
-            .is_some()
-            .then(|| fd("--gateway-password-fd", 7))
-            .filter(|_| expected.is_some());
+        let (domain, user) =
+            session::gateway_login(get("--gateway-user").as_deref()).unwrap_or_else(|e| usage(&e));
+        // First use reads no password: the person confirms the identity.
+        let password_fd = expected.is_some().then(|| fd("--gateway-password-fd", 7));
         session::Gateway {
             host,
             port: get("--gateway-port").map_or(443, |s| {
@@ -256,12 +250,8 @@ fn main() {
         usage("--gateway needs --fd-socket: the app opens the gateway's connections");
     }
     // The password is read only once the server's certificate matched, so
-    // first use and a wrong server never even read it. With a gateway and
-    // the same credentials, it is read once the gateway's matched.
-    let same_for_gateway = gateway
-        .as_ref()
-        .is_some_and(|g| g.user.is_none() && g.expected.is_some());
-    let password_fd = (!first_use || same_for_gateway).then(|| fd("--password-fd", 3));
+    // first use and a wrong server never even read it.
+    let password_fd = (!first_use).then(|| fd("--password-fd", 3));
     let (w, h) = get("--size")
         .and_then(|s| {
             let (a, b) = s.split_once('x')?;

@@ -20,9 +20,9 @@
 //!   certificate is checked against its own confirmed identity
 //!   (`VERIFY_CERT_FLAG_GATEWAY`), separately from the server's. Its
 //!   password is read only after that matched; the server's only after the
-//!   server's matched. With the same credentials for both, the one password
-//!   is read when the gateway matched and given to the server's login only
-//!   after the server matched.
+//!   server's matched. The gateway always has its own account: the core
+//!   does not yet bind the gateway's identity to the connection, so the
+//!   session's password never goes to a gateway ([`gateway_login`]).
 //! - **No prompt.** `AuthenticateEx` and `RetryDialog` always refuse.
 //! - **The server's identity.** `VerifyX509Certificate` is called for every
 //!   certificate (`ExternalCertificateManagement`), also one that a CA would
@@ -140,20 +140,34 @@ pub struct Gateway {
     pub transport: GwTransport,
     /// None: first use of the gateway.
     pub expected: Option<[u8; 32]>,
-    /// The gateway's own account; None: the session's.
-    pub user: Option<String>,
+    /// The gateway's own account, never the session's ([`gateway_login`]).
+    pub user: String,
     pub domain: Option<String>,
-    /// The gateway's own password; None: the session's.
+    /// The gateway's own password; None on first use, when it is not read.
     pub password_fd: Option<c_int>,
+}
+
+/// The gateway's account from `--gateway-user`, as (domain, user). The
+/// same credentials for gateway and server are refused: the session's
+/// password would go to a gateway whose identity the core never bound to
+/// the connection. Until it does, a gateway needs its own account.
+pub fn gateway_login(arg: Option<&str>) -> Result<(Option<String>, String), String> {
+    let Some(u) = arg.filter(|u| !u.is_empty()) else {
+        return Err("--gateway needs --gateway-user: the session's password \
+                    never goes to a gateway"
+            .into());
+    };
+    Ok(match u.split_once('\\') {
+        Some((d, u)) if !u.is_empty() => (Some(d.to_string()), u.to_string()),
+        Some(_) => return Err("--gateway-user: DOMAIN\\user needs a user".into()),
+        None => (None, u.to_string()),
+    })
 }
 
 struct GwState {
     expected: Option<[u8; 32]>,
     cert: Cert,
     password_fd: Option<c_int>,
-    /// The gateway has its own account: the session's password never goes
-    /// to it.
-    separate: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -197,9 +211,6 @@ struct State {
     sockets_per_attempt: u32,
     sockets_from_app: u32,
     gw: Option<GwState>,
-    /// The session's password, read when the gateway matched (same
-    /// credentials), until the server's identity matched too.
-    held: Option<Secret>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -529,67 +540,32 @@ fn verify_gateway(f: Option<Fingerprints>, host: &str, port: u16, flags: DWORD) 
     })
 }
 
-/// After the gateway's identity matched: its own password, or the session's
-/// (same credentials), which is then held for the server. Read once; later
-/// connections of the same attempt find it in FreeRDP's settings.
+/// After the gateway's identity matched: its own password, never the
+/// session's. Read once; later connections of the same attempt find it in
+/// FreeRDP's settings.
 fn take_gateway_password(s: &mut State) -> Result<(), String> {
-    let (own, separate) = match s.gw.as_mut() {
-        Some(g) => (g.password_fd.take(), g.separate),
-        None => return Ok(()),
+    // None: read already, by an earlier connection of this attempt.
+    let Some(fd) = s.gw.as_mut().and_then(|g| g.password_fd.take()) else {
+        return Ok(());
     };
-    let (pw, same) = match own {
-        Some(fd) => (Secret::read_fd(fd)?, false),
-        // Read already, by an earlier connection of this attempt.
-        None if separate => return Ok(()),
-        None => match s.password_fd.take() {
-            Some(fd) => {
-                s.password_taken = true;
-                (Secret::read_fd(fd)?, true)
-            }
-            None => return Ok(()),
-        },
-    };
+    let pw = Secret::read_fd(fd)?;
     if pw.is_empty() {
         return Err("empty password".into());
     }
     let cs = pw.to_cstring();
     let r = Settings(s.settings as *mut c_void).string(ffi::KEY_GATEWAY_PASSWORD, Some(&cs));
     secret::wipe_cstring(cs);
+    drop(pw);
     emit(
         "password_read",
-        &[
-            ("peer", jstr("gateway")),
-            (
-                "same_as_server",
-                (if same { "true" } else { "false" }).into(),
-            ),
-            ("t_ms", ms(s.start)),
-        ],
+        &[("peer", jstr("gateway")), ("t_ms", ms(s.start))],
     );
-    if same {
-        s.held = Some(pw);
-    }
     r
 }
 
 /// Reads the password from its descriptor (once) and gives it to FreeRDP,
-/// which copies it. The helper's own copies are zeroed here. With the same
-/// credentials as the gateway, it was read when the gateway matched.
+/// which copies it. The helper's own copies are zeroed here.
 fn take_password(s: &mut State) -> Result<(), String> {
-    if let Some(pw) = s.held.take() {
-        let cs = pw.to_cstring();
-        let r = Settings(s.settings as *mut c_void).string(ffi::KEY_PASSWORD, Some(&cs));
-        secret::wipe_cstring(cs);
-        emit(
-            "password_read",
-            &[
-                ("peer", jstr("server")),
-                ("held_since_gateway", "true".into()),
-                ("t_ms", ms(s.start)),
-            ],
-        );
-        return r;
-    }
     let Some(fd) = s.password_fd.take() else {
         return Ok(());
     };
@@ -1134,7 +1110,7 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
     st.u32(ffi::KEY_DESKTOP_WIDTH, o.width)?;
     st.u32(ffi::KEY_DESKTOP_HEIGHT, o.height)?;
     if let Some(g) = &o.gateway {
-        configure_gateway(st, o, g)?;
+        configure_gateway(st, g)?;
     }
     if o.link == "minimum" {
         // The minimum profile: `modem`, every performance flag off, the
@@ -1189,7 +1165,7 @@ fn configure(st: &Settings, o: &Options) -> Result<(), String> {
 }
 
 /// RD Gateway, with the transport that the app chose and no other.
-fn configure_gateway(st: &Settings, o: &Options, g: &Gateway) -> Result<(), String> {
+fn configure_gateway(st: &Settings, g: &Gateway) -> Result<(), String> {
     // Direct: GatewayEnabled on, GatewayBypassLocal off. With bypass on,
     // nego.c would connect to a "local" server without the gateway.
     // SAFETY: live settings.
@@ -1217,12 +1193,8 @@ fn configure_gateway(st: &Settings, o: &Options, g: &Gateway) -> Result<(), Stri
     // FreeRDP's copy between the two (utils_sync_credentials) stays off:
     // the helper gives each password itself, after each identity matched.
     st.bool(ffi::KEY_GATEWAY_USE_SAME_CREDENTIALS, false)?;
-    let (user, domain) = match &g.user {
-        Some(u) => (u.as_str(), g.domain.as_deref()),
-        None => (o.user.as_str(), o.domain.as_deref()),
-    };
-    st.string(ffi::KEY_GATEWAY_USERNAME, Some(&c(user)?))?;
-    if let Some(d) = domain {
+    st.string(ffi::KEY_GATEWAY_USERNAME, Some(&c(&g.user)?))?;
+    if let Some(d) = &g.domain {
         st.string(ffi::KEY_GATEWAY_DOMAIN, Some(&c(d)?))?;
     }
     Ok(())
@@ -1530,9 +1502,7 @@ pub fn run(mut o: Options, password_fd: Option<c_int>) -> i32 {
             expected: g.expected,
             cert: Cert::NotSeen,
             password_fd: g.password_fd,
-            separate: g.user.is_some(),
         }),
-        held: None,
     });
     channels::set_plan(o.plan.clone());
     if let Err(e) = channels::consume_extension(o.drive_token.take()) {
@@ -1654,8 +1624,6 @@ pub fn run(mut o: Options, password_fd: Option<c_int>) -> i32 {
         let _ = st.string(ffi::KEY_GATEWAY_PASSWORD, None);
         let code = ffi::freerdp_get_last_error(context);
         let (cert, gw_cert, refused, pw_err, taken) = with_state(|s| {
-            // A password held for a server that was never reached.
-            s.held = None;
             (
                 s.cert,
                 s.gw.as_ref().map(|g| g.cert),
@@ -2003,6 +1971,23 @@ unsafe fn reconnect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gateway_never_gets_the_sessions_credentials() {
+        // No account of its own: refused, so the session's password
+        // cannot go to the gateway.
+        assert!(gateway_login(None).is_err());
+        assert!(gateway_login(Some("")).is_err());
+        assert!(gateway_login(Some("EXAMPLE\\")).is_err());
+        assert_eq!(
+            gateway_login(Some("EXAMPLE\\gw")).unwrap(),
+            (Some("EXAMPLE".into()), "gw".into())
+        );
+        assert_eq!(
+            gateway_login(Some("gw@example.com")).unwrap(),
+            (None, "gw@example.com".into())
+        );
+    }
 
     #[test]
     fn parses_scan_codes_with_the_extended_bit() {

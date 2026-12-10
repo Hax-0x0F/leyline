@@ -3,6 +3,30 @@
 Notable changes per release, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 `scripts/release.sh` drafts each section from the commits and a person edits it.
 
+## [0.3.0] - 2026-12-10
+
+RDP. An `rdp` access entry opens in a tab, like an SSH entry.
+
+### Added
+
+- RDP sessions in a tab, from FreeRDP in a separate sandboxed helper.
+- The server's identity comes first. The first connection shows the key's fingerprint and asks, and a changed key is a hard stop. The password goes to the server only after its identity matched, and a vault is read only then.
+- Logins from vaults or typed in Leyline. A typed password carries over to the session's reconnections and is cleared on Disconnect, locking or the end of the session.
+- Share the clipboard or one folder with the server, off by default and for one connection. Stop Sharing ends both for the rest of the session.
+- Reconnection after a lost link. A link lost in the first 10 seconds comes back without a question; later the tab asks first.
+- The desktop follows the tab's size.
+
+### Fixed
+
+- The clipboard offers no item that password managers mark as concealed or transient, and no files.
+- A redirection to another server stops the session with its reason and sends no password.
+
+### Known limits
+
+- No RD Gateway, Kerberos, smart cards, audio or several monitors in the tab.
+- The tab sends mouse moves and left clicks only: no right click, dragging or scroll wheel. No dead keys or input methods.
+- arm64 only. Quick unlock with Touch ID is still off in this build.
+
 ## [0.2.0] - 2026-12-08
 
 Editing in the app. A new user can now build a workspace without another tool.

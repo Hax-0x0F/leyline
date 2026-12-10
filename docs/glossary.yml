@@ -73,6 +73,7 @@ terms:
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
   - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
   - {id: fact-and-intended-state, en: Fact and intended state, pl: "Fakty, Stan zamierzony", status: decided}
+  - {id: evidence, en: Evidence, pl: Dowód, status: decided}
   - {id: event-and-history, en: Event and history, pl: "Zdarzenie, Historia", status: in-use}
   - {id: warning, en: Warning, pl: Ostrzeżenie, status: in-use}
   - {id: note, en: Note, pl: Notatka, status: in-use}
@@ -93,6 +94,7 @@ terms:
   - {id: check-for-secrets, en: Check for secrets, pl: Sprawdzenie sekretów, status: in-use}
   - {id: overview, en: Overview, pl: Przegląd, status: in-use}
   - {id: procedure, en: Procedure, pl: Procedura, status: in-use}
+  - {id: front-matter, en: Front matter, pl: Nagłówek YAML (front matter), status: decided}
   - {id: insert, en: Insert, pl: Wstaw, status: in-use}
   - {id: insert-account-password, en: Insert account password, pl: Wstaw hasło konta, status: decided}
   - {id: manual-work, en: Manual work, pl: Praca ręczna, status: decided}

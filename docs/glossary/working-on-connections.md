@@ -107,6 +107,13 @@ Part of [Glossary](../glossary.md).
 - **Is not:** the current reading itself, or full configuration.
 - **ADR:** [0016](../adr/0016-current-state-and-history.md#what-a-difference-means)
 
+### Evidence
+
+- **PL:** Dowód (decided)
+- **Is:** one piece of `evidence` of a found resource: when, where and what was found.
+- **Is not:** a confirmation by a person, which sets `verified`.
+- **ADR:** [0009](../adr/0009-assisted-entries.md)
+
 ### Event and history
 
 - **PL:** Zdarzenie, Historia (in use)
@@ -246,6 +253,13 @@ Part of [Glossary](../glossary.md).
 - **Is:** how to do something, in Markdown with sections for when to use it, steps, expected result, verification and rollback.
 - **Is not:** a script, and never a grant: `effect` only describes it.
 - **ADR:** [data model](../data-model.md#rules)
+
+### Front matter
+
+- **PL:** Nagłówek YAML (front matter) (decided)
+- **Is:** the YAML fields at the start of a procedure file, between two lines `---`.
+- **Is not:** a Markdown heading of the procedure's text.
+- **ADR:** [data model](../data-model.md#layout)
 
 ### Insert
 

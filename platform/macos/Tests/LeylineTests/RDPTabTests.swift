@@ -453,8 +453,7 @@ final class Rig {
 
     init(user: String, expected: [String] = [], closed: Bool = false,
          logins: ((UInt16) -> RDPLoginSource?)? = nil) {
-        listener = TestListener()
-        if closed { listener.stop() }
+        listener = TestListener(refusing: closed)
         folder = NSTemporaryDirectory() + "leyline-rdp-tab-\(UUID().uuidString)"
         store = CertificateKeyStore(file: URL(fileURLWithPath: folder).appendingPathComponent("certificates"))
         login = FakeLogin(user: user)
@@ -704,16 +703,28 @@ func rdpTestHelperPath() -> String {
     return pkg.appendingPathComponent(".build/debug/LeylineRDPTestHelper").path
 }
 
-/// A listener on 127.0.0.1 that accepts connections and holds them open.
+/// A listener on 127.0.0.1 that accepts connections and holds them open,
+/// or, `refusing`, a port that refuses every connection.
 final class TestListener: @unchecked Sendable {
     let port: UInt16
     private let fd: Int32
     private let lock = NSLock()
     private var accepted: [Int32] = []
+    /// The refusing port's connected pair, open until `stop`.
+    private var held: [Int32] = []
     private var stopped = false
     var count: Int { lock.lock(); defer { lock.unlock() }; return accepted.count }
 
-    init() {
+    /// A refusing port is not one whose listener was closed: the system
+    /// hands a freed port out again, and a listener of a test running in
+    /// parallel that got it answered the "closed" server
+    /// (`anUnreachableServerIsSaidInWordsAndAsksNothing`, once in a full
+    /// check). Nor is it a socket bound without `listen`: macOS drops a
+    /// connection to one, so the connect waits for its timeout. It is the
+    /// port of one connection that stays open after its listener closed:
+    /// nothing listens, so a connection is refused at once, and the open
+    /// socket keeps the port from being handed out again.
+    init(refusing: Bool = false) {
         fd = socket(AF_INET, SOCK_STREAM, 0)
         var a = sockaddr_in()
         a.sin_family = sa_family_t(AF_INET)
@@ -726,6 +737,18 @@ final class TestListener: @unchecked Sendable {
             }
         }
         port = UInt16(bigEndian: a.sin_port)
+        if refusing {
+            let client = socket(AF_INET, SOCK_STREAM, 0)
+            let ok = withUnsafePointer(to: &a) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, len) == 0 }
+            }
+            let server = ok ? accept(sfd, nil, nil) : -1
+            precondition(server >= 0, "TestListener: no connection to hold the port")
+            held = [client, server]
+            close(sfd)
+            stopped = true
+            return
+        }
         Thread.detachNewThread { [self] in
             while true {
                 let c = accept(sfd, nil, nil)
@@ -738,6 +761,8 @@ final class TestListener: @unchecked Sendable {
     func stop() {
         lock.lock()
         defer { lock.unlock() }
+        held.forEach { close($0) }
+        held = []
         guard !stopped else { return }
         stopped = true
         close(fd)

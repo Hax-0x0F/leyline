@@ -64,12 +64,42 @@ final class Listener: @unchecked Sendable {
     }
 }
 
-/// A port on 127.0.0.1 with nothing listening.
+/// A port on 127.0.0.1 that refuses every connection, for as long as the
+/// tests run. Not the port of a closed listener: the system hands a freed
+/// port out again, to a listener of another test. Not a socket bound
+/// without `listen` either: macOS drops a connection to one, and the
+/// connect waits for its timeout. It is the port of one connection that
+/// stays open after its listener closed: nothing listens there, and the
+/// open socket keeps the port from being handed out again. Both ends close
+/// on exec, so no helper inherits them.
 func closedPort() -> UInt16 {
-    let l = Listener()
-    let p = l.port
-    l.stop()
-    return p
+    let lfd = socket(AF_INET, SOCK_STREAM, 0)
+    var a = sockaddr_in()
+    a.sin_family = sa_family_t(AF_INET)
+    a.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let client = socket(AF_INET, SOCK_STREAM, 0)
+    let ok = withUnsafeMutablePointer(to: &a) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            bind(lfd, $0, len) == 0 && listen(lfd, 1) == 0 && getsockname(lfd, $0, &len) == 0
+                && connect(client, $0, len) == 0
+        }
+    }
+    let server = ok ? accept(lfd, nil, nil) : -1
+    precondition(server >= 0, "closedPort: no connection to hold the port")
+    close(lfd)
+    for fd in [client, server] { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
+    heldPorts.keep([client, server])
+    return UInt16(bigEndian: a.sin_port)
+}
+
+/// The connections that hold the ports of `closedPort`, never closed.
+private let heldPorts = HeldDescriptors()
+
+private final class HeldDescriptors: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fds: [Int32] = []
+    func keep(_ more: [Int32]) { lock.lock(); fds += more; lock.unlock() }
 }
 
 /// Collects a session's events in order.

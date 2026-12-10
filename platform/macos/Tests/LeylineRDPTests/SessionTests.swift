@@ -426,19 +426,24 @@ import Testing
 
     /// Commands that a stalled helper leaves unread behind the oldest are
     /// kept in memory only up to `HelperProcess.pendingLimit`; past it the
-    /// helper is ended. The first stays stuck in the full pipe and does not
-    /// count; the next two wait (96 MiB), and the fourth passes the limit.
-    @Test func commandsPilingUpPastTheLimitEndTheHelper() throws {
+    /// helper is ended, once. The first stays stuck in the full pipe and
+    /// does not count; the next three wait (127 MiB), and each 2 MiB
+    /// command after them passes the limit: only the first of those ends
+    /// the helper and is logged, the rest are dropped.
+    @Test func commandsPilingUpPastTheLimitEndTheHelperOnce() throws {
         let r = Recorder()
         let s = session("stops-reading", recorder: r)
         try s.start()
         #expect(eventually { seen(s).contains("stopped reading") })
         let big = String(repeating: "x", count: 48 << 20)
-        for _ in 0..<4 { s.send(.text(big)) }
+        for _ in 0..<3 { s.send(.text(big)) }
+        s.send(.text(String(repeating: "x", count: 31 << 20)))
+        let small = String(repeating: "x", count: 2 << 20)
+        for _ in 0..<50 { s.send(.text(small)) }
         let end = try #require(r.waitEnd(30))
         #expect(end.helperExit.signal == SIGKILL)
         #expect(!end.byApp)
-        #expect(s.log.contains { $0.contains("commands unread") })
+        #expect(s.log.filter { $0.contains("commands unread") }.count == 1)
     }
 
     /// A clipboard answer has no size limit of its own: a picture of 97 MiB

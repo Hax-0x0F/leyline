@@ -82,6 +82,10 @@ final class HelperProcess: @unchecked Sendable {
     private var unwritten: [Int] = []
     private var oldestUnwritten = 0
     private var unwrittenBytes = 0
+    /// The helper was ended for leaving too much unread. Each later send
+    /// is dropped until the process is reaped, so it is logged and
+    /// killed once.
+    private var endedForUnread = false
 
     // The callbacks hold their session until the helper ended; then they
     // are dropped, so neither keeps the other alive.
@@ -414,10 +418,12 @@ final class HelperProcess: @unchecked Sendable {
     func send(_ command: String) {
         let line = Array((command + "\n").utf8)
         lock.lock()
-        let closed = inputClosed
+        let closed = inputClosed || endedForUnread
         // A command with nothing before it is the oldest and never over.
-        let over = oldestUnwritten < unwritten.count && waitingBytes + line.count > Self.pendingLimit
-        if !closed && !over {
+        let over = !closed && oldestUnwritten < unwritten.count
+            && waitingBytes + line.count > Self.pendingLimit
+        if over { endedForUnread = true }
+        else if !closed {
             unwritten.append(line.count)
             unwrittenBytes += line.count
         }

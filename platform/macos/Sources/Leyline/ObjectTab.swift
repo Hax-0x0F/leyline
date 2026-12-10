@@ -332,15 +332,42 @@ final class ObjectTabController: NSViewController {
         DebugBridge.log("object editing path=\(path.debugDescription) new=\(isNew)")
     }
 
-    /// Locations and resources of the space, for the pop-ups.
+    /// What the form offers and shows from the workspace: the space's routes
+    /// by name, and for a resource the space's locations and resources, the
+    /// values it inherits, and the categories and platforms in use.
     private func fillChoices(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
-        guard case let .resource(file) = object,
-              let folder = newSpaceFolder ?? workspace.core.resource(file: file)?.spaceFolder,
-              let space = workspace.space(folder) else { return }
+        let details: ResourceDetails? = if case let .resource(file) = object { workspace.core.resource(file: file) } else { nil }
+        let spaceFolder: String? = switch object {
+        case .resource: newSpaceFolder ?? details?.spaceFolder
+        case let .space(folder): folder
+        }
+        guard let spaceFolder else { return }
+        model.routeName = Self.routeNames(workspace.core, space: spaceFolder)
+        guard case let .resource(file) = object, let space = workspace.space(spaceFolder) else { return }
+        if case let .resolved(_, _, access, _)? = details?.inheritance { model.savedAccess = access }
+        model.spaceDefaults = (try? workspace.core.editSpace(space: spaceFolder))?.form.defaults
+        let everywhere = workspace.tree.spaces.flatMap { $0.resources + $0.locations.flatMap(\.resources) }
+        model.categories = ComboBox.offered(everywhere.compactMap(\.category))
+        model.platforms = ComboBox.offered(everywhere.compactMap(\.platform))
         model.locations = space.locations.compactMap { l in l.id.map { ($0, l.name) } }
         let all = space.resources + space.locations.flatMap(\.resources)
         let own = workspace.resourceNode(file)?.id
         model.resources = all.compactMap { r in r.id.flatMap { $0 == own ? nil : ($0, r.name) } }
+    }
+
+    /// Finds a route's name by its id, in memory, once for each id. The
+    /// core lists no routes, but its search finds one by its id.
+    private static func routeNames(_ core: OpenWorkspace, space: String) -> (String) -> String? {
+        var found: [String: String?] = [:]
+        return { id in
+            if let known = found[id] { return known }
+            // Only a whole id is searched for: part of one matches notes
+            // and every other file that mentions it.
+            let name: String? = UUID(uuidString: id) == nil ? nil : core.search(query: id, limit: 1000).hits
+                .first { $0.kind == .route && $0.id == id && $0.space == space }?.name
+            found[id] = .some(name)
+            return name
+        }
     }
 
     /// The slots, vault entries, locked vaults and agent keys that a login

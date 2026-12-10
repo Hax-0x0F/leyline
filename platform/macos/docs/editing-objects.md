@@ -49,15 +49,30 @@ Entering and leaving the form works as for notes
   `web` or connector for `mcp`, host, port, route, login and the emergency
   mark. **Add Access Entry** adds one at the end, and **Remove Access Entry**
   removes it. There is no reordering, because the core refuses it. A space:
-  name, description, tags, and the defaults of each protocol (port, route and
-  login, without a login for `web`). The core keeps every other field of the
-  file as it is. Outer spaces of typed text are dropped, but a value written
+  name, description, tags, and the defaults of each protocol: port, route and
+  login for `ssh`, `rdp` and `winbox`, and the route only for the others.
+  Defaults with nothing set say that they are not saved. The core keeps every
+  other field of the file as it is. Outer spaces of typed text are dropped, but a value written
   by hand with outer spaces is neither a change nor rewritten until the
   person changes it.
-- **Logins are references.** A login is none (the space's defaults or the
-  person decide), a personal account with a slot and an optional method, or
-  a shared account with a user name, a secret and a key. The slot comes from
-  a list of the workspace's slots or is typed. A secret is a vault entry
+- **Fields explain themselves.** A line under the type says what a device
+  and a service are; a service shows model and serial number only if it has
+  them. Category and platform are combo boxes with the values that resources
+  of the workspace have. A web entry says that its URL is what opens, and
+  shows host and port only if it has them.
+- **Empty fields say what they will use,** in their placeholder: the
+  resource's address as the host; a port or route with the level it comes
+  from, such as "22, from the space", or the protocol's default; and under
+  an empty login, the one it inherits. For a saved entry this is the core's
+  resolution. For a new entry, or after a change of protocol or location, it
+  comes from the space's defaults, and with a location it names neither
+  level ([Limits](#limits)). A typed route id is followed by the route's name,
+  or by a line that no route of the space has it.
+- **Logins are references.** A login is none (worded for where it is: an
+  entry that inherits, one that does not, or a space's defaults), a personal
+  account with a slot and an optional method, or a shared account with a user
+  name, a secret and a key. The slot is one combo box: the workspace's slots,
+  or a typed name. A secret is a vault entry
   found in the unlocked vaults, as in Settings, or a slot on this computer;
   a locked vault has an **Unlock…** button. A key is one in the SSH agent,
   by fingerprint, or a key slot. There is no field for a secret value, and a
@@ -110,6 +125,9 @@ Entering and leaving the form works as for notes
   so an access entry's route and a default's route are text fields that hold
   the route's id. The core checks it at save, and an unknown id is shown at
   the field.
+- **A location's defaults are not readable.** The core gives them only as
+  resolved values of saved entries, so for a new entry of a resource with a
+  location the form says that the location or the space may set a value.
 - **No drafts for forms.** Unlike notes, a form's changes are not kept as a
   draft, so changes that are not saved are lost after a crash or a forced
   quit.
@@ -127,6 +145,9 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
   never the default, and Save Anyway is never the default.
 - *Entering data:* a port is checked as it is typed, and each field shows
   its own problem.
+- *Combo boxes:* category, platform and slot offer likely values and keep
+  custom entry.
+- *Text fields:* a placeholder says what an empty field will use.
 
 ### Debug and tests
 
@@ -135,7 +156,8 @@ The Debug bridge drives the form ([Driving the Debug app](debug-driving.md)).
 `Tests/LeylineTests/ObjectEditingTests.swift` and
 `Tests/LeylineKitTests/ObjectFormsTests.swift` cover saving, invalid values,
 secrets, refusals, conflicts and closing with changes, on copies of the
-example workspace.
+example workspace. `ObjectInheritedTextTests.swift` and
+`InheritedValuesTests.swift` cover what an empty field says.
 
 ## Making a workspace
 

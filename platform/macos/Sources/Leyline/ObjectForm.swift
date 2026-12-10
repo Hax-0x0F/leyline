@@ -134,8 +134,15 @@ struct DefaultRow: Identifiable, Equatable {
         return ProtocolDefault(protocol: proto, login: login, port: port, route: FormText.optional(route))
     }
 
-    /// The core keeps no login in the defaults of `web` (ADR 0023).
-    var takesLogin: Bool { proto != .web }
+    /// The core takes no port or login in the defaults of a protocol that
+    /// does not inherit them; a row that has one shows it, to remove it.
+    var showsPort: Bool { InheritedValues.inheritsPortAndLogin(proto) || FormText.optional(portText) != nil }
+    var showsLogin: Bool { InheritedValues.inheritsPortAndLogin(proto) || login != nil }
+
+    /// The core writes no defaults for a protocol with nothing set.
+    var isEmpty: Bool {
+        FormText.optional(portText) == nil && FormText.optional(route) == nil && login == nil
+    }
 }
 
 /// What a login field can offer: slots, entries of unlocked vaults, locked
@@ -197,6 +204,16 @@ final class ObjectFormModel {
     /// Locations and resources of the space, for the pop-ups: id and name.
     var locations: [(id: String, name: String)] = []
     var resources: [(id: String, name: String)] = []
+    /// The saved file's access entries as the core resolves them, and the
+    /// space's defaults (`nil` if `space.yml` cannot be read), for what an
+    /// empty field will use.
+    var savedAccess: [AccessDetails] = []
+    var spaceDefaults: [ProtocolDefault]? = []
+    /// Categories and platforms that resources of the workspace have.
+    var categories: [String] = []
+    var platforms: [String] = []
+    /// The name of the route of this space with an id.
+    var routeName: (String) -> String? = { _ in nil }
 
     init(kind: Kind, form: ObjectFormValue, version: String) {
         self.kind = kind
@@ -272,6 +289,39 @@ final class ObjectFormModel {
     }
 
     var accessForms: [AccessForm] { access.map(\.form) }
+
+    private var baseResource: ResourceForm? {
+        if case let .resource(r) = base { r } else { nil }
+    }
+
+    /// What is known about where an entry's empty fields get their values.
+    /// The core's resolution of the saved entry counts only while the form
+    /// has its protocol and the resource's location.
+    func inheriting(_ row: AccessRow) -> InheritedValues.Context {
+        let saved = location == baseResource?.location
+            ? savedAccess.first { $0.id == row.entryID && $0.protocol == row.proto } : nil
+        return InheritedValues.Context(saved: saved, hasLocation: location != nil, space: spaceDefaults)
+    }
+
+    /// Model and serial number belong to a device. A service shows them
+    /// only if its file has them or something is typed in them.
+    var showsDeviceFields: Bool {
+        resourceType == .device
+            || [model, serial, baseResource?.model, baseResource?.serial].contains { $0.flatMap(FormText.optional) != nil }
+    }
+
+    /// A web entry opens its URL. It shows a host and port only if it has
+    /// them already, so that they can be removed.
+    func showsAddressFields(_ row: AccessRow) -> Bool {
+        switch row.proto {
+        case .mcp: return false
+        case .web:
+            let read = baseResource?.access.first { $0.id != nil && $0.id == row.entryID }
+            return FormText.optional(row.host) != nil || FormText.optional(row.portText) != nil
+                || read?.host != nil || read?.port != nil
+        default: return true
+        }
+    }
 
     /// Whether the form differs from the one editing started from, or holds
     /// a port that is not a number.
@@ -407,7 +457,7 @@ struct ObjectFormView: View {
     private var resourceSections: some View {
         Section(LO("Resource")) {
             field("name") { TextField(LO("Name"), text: $model.name) }
-            field("type") {
+            field("type", help: LO("A device is a machine, physical or virtual. A service is something that runs on one, such as a website.")) {
                 Picker(LO("Type"), selection: $model.resourceType) {
                     Text(Format.resourceType(.device)).tag(ResourceType.device)
                     Text(Format.resourceType(.service)).tag(ResourceType.service)
@@ -421,11 +471,17 @@ struct ObjectFormView: View {
                 }
             }
             field("address") { TextField(LO("Address"), text: $model.address, prompt: Text(verbatim: "192.0.2.10")) }
-            field("category") { TextField(LO("Category"), text: $model.category) }
-            field("platform") { TextField(LO("Platform"), text: $model.platform) }
+            field("category", help: LO("The kind of thing, such as router or server. It picks the icon in the sidebar.")) {
+                comboBox(LO("Category"), text: $model.category, choices: model.categories, key: "category")
+            }
+            field("platform", help: LO("The system it runs, such as routeros or linux. Procedures name their platforms with exactly this spelling.")) {
+                comboBox(LO("Platform"), text: $model.platform, choices: model.platforms, key: "platform")
+            }
             field("version") { TextField(LO("Version"), text: $model.softwareVersion) }
-            field("model") { TextField(LO("Model"), text: $model.model) }
-            field("serial") { TextField(LO("Serial number"), text: $model.serial) }
+            if model.showsDeviceFields {
+                field("model") { TextField(LO("Model"), text: $model.model) }
+                field("serial") { TextField(LO("Serial number"), text: $model.serial) }
+            }
             field("location") { idPicker(LO("Location"), selection: $model.location, choices: model.locations) }
             field("parent") { idPicker(LO("Parent"), selection: $model.parent, choices: model.resources) }
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
@@ -475,6 +531,13 @@ struct ObjectFormView: View {
         FieldView(model: model, pointer: FieldPointer.object(key), help: help, content: content)
     }
 
+    private func comboBox(_ title: String, text: Binding<String>, choices: [String], key: String) -> some View {
+        LabeledContent(title) {
+            ComboBox(label: title, text: text, choices: choices,
+                     identifier: "object.field.\(FieldPointer.object(key))")
+        }
+    }
+
     private func idPicker(_ title: String, selection: Binding<String?>, choices: [(id: String, name: String)]) -> some View {
         Picker(title, selection: selection) {
             Text(LO("None")).tag(String?.none)
@@ -492,6 +555,8 @@ struct FieldView<Content: View>: View {
     let model: ObjectFormModel
     let pointer: String
     var help: String?
+    /// What the shell can say about the value, above the field's help.
+    var note: String?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -522,10 +587,24 @@ struct FieldView<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("object.secret.\(pointer)")
             }
+            if let note {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.note.\(pointer)")
+            }
             if let help {
                 Text(help).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+extension ObjectFormModel {
+    /// What a typed route id names, or that it names none.
+    func routeNote(_ typed: String) -> String? {
+        guard let id = FormText.optional(typed) else { return nil }
+        return routeName(id).map { LOf("Route: %@", D($0)) } ?? LO("No route in this space has this id.")
     }
 }
 
@@ -563,20 +642,34 @@ struct AccessRowSection: View {
             }
             field("label") { TextField(LO("Label"), text: $row.label) }
             if row.proto == .web {
-                field("url") { TextField(LO("URL"), text: $row.url, prompt: Text(verbatim: "https://example.com/")) }
+                field("url", help: LO("Leyline opens this URL. A web entry needs no host or port.")) {
+                    TextField(LO("URL"), text: $row.url, prompt: Text(verbatim: "https://example.com/"))
+                }
             } else if row.proto == .mcp {
                 field("connector") { TextField(LO("Connector"), text: $row.connector) }
             }
-            if row.proto != .mcp {
-                field("host", help: LO("Leave empty to use the resource’s address.")) { TextField(LO("Host"), text: $row.host) }
-                field("port") { TextField(LO("Port"), text: $row.portText) }
+            if model.showsAddressFields(row) {
+                let unused = row.proto == .web ? LO("Not used: Leyline opens the URL.") : nil
+                field("host", help: unused ?? LO("Leave empty to use the resource’s address.")) {
+                    TextField(LO("Host"), text: $row.host, prompt: hostPrompt.map { Text(verbatim: $0) })
+                }
+                field("port", help: unused) {
+                    TextField(LO("Port"), text: $row.portText,
+                              prompt: ObjectText.portPlaceholder(InheritedValues.port(row.proto, context), row.proto)
+                                  .map { Text(verbatim: $0) })
+                }
             }
-            field("route", help: LO("The id of a route in this space. Leave empty to use the space’s defaults.")) {
-                TextField(LO("Route"), text: $row.route)
+            field("route", help: LO("The id of a route, from its file in the space’s routes folder."),
+                  note: model.routeNote(row.route)) {
+                TextField(LO("Route"), text: $row.route, prompt: row.proto == .mcp ? nil : Text(verbatim:
+                    ObjectText.routePlaceholder(InheritedValues.route(row.proto, context), name: model.routeName)))
             }
             if row.proto != .mcp || row.login != nil {
-                field("login") {
+                let inherits = InheritedValues.inheritsPortAndLogin(row.proto)
+                field("login", note: row.login == nil && !row.emergency
+                    ? ObjectText.inheritedLogin(InheritedValues.login(row.proto, context)) : nil) {
                     LoginEditor(login: $row.login, pointer: FieldPointer.access(index, "login"), choices: model.choices,
+                                noLogin: ObjectText.noLogin(inherits: inherits, emergency: row.emergency),
                                 emergency: row.emergency, unlock: unlock, search: search)
                 }
             }
@@ -593,8 +686,16 @@ struct AccessRowSection: View {
         }
     }
 
-    private func field<Content: View>(_ key: String, help: String? = nil, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-        FieldView(model: model, pointer: FieldPointer.access(index, key), help: help, content: content)
+    private var context: InheritedValues.Context { model.inheriting(row) }
+
+    private var hostPrompt: String? {
+        guard row.proto != .web else { return nil }
+        return FormText.optional(model.address).map { LOf("%@, the resource’s address", D($0)) }
+    }
+
+    private func field<Content: View>(_ key: String, help: String? = nil, note: String? = nil,
+                                      @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        FieldView(model: model, pointer: FieldPointer.access(index, key), help: help, note: note, content: content)
     }
 }
 
@@ -608,13 +709,34 @@ struct DefaultRowSection: View {
     var body: some View {
         Section {
             EntryProblems(model: model, pointer: FieldPointer.defaults(row.proto))
-            field("port") { TextField(LO("Port"), text: $row.portText) }
-            field("route", help: LO("The id of a route in this space.")) { TextField(LO("Route"), text: $row.route) }
-            if row.takesLogin {
+            if row.showsPort {
+                field("port") {
+                    TextField(LO("Port"), text: $row.portText,
+                              prompt: ObjectText.portPlaceholder(.unset, row.proto).map { Text(verbatim: $0) })
+                }
+            }
+            field("route", help: LO("The id of a route, from its file in the space’s routes folder."),
+                  note: model.routeNote(row.route)) {
+                TextField(LO("Route"), text: $row.route,
+                          prompt: Text(verbatim: ObjectText.routePlaceholder(.unset, name: model.routeName)))
+            }
+            if row.showsLogin {
                 field("login") {
                     LoginEditor(login: $row.login, pointer: FieldPointer.defaults(row.proto, "login"), choices: model.choices,
+                                noLogin: ObjectText.noLogin(inherits: false, emergency: false),
                                 emergency: false, unlock: unlock, search: search)
                 }
+            }
+            if !InheritedValues.inheritsPortAndLogin(row.proto) {
+                Text(LOf("For %@, access entries take only the route from here.", Format.accessProtocol(row.proto)))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if row.isEmpty {
+                Label(LO("Nothing is set here, so these defaults are not saved."), systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.defaults.\(FieldPointer.name(of: row.proto)).empty")
             }
             Button(LO("Remove Defaults"), role: .destructive) {
                 model.defaults.removeAll { $0.uid == row.uid }
@@ -625,8 +747,9 @@ struct DefaultRowSection: View {
         }
     }
 
-    private func field<Content: View>(_ key: String, help: String? = nil, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-        FieldView(model: model, pointer: FieldPointer.defaults(row.proto, key), help: help, content: content)
+    private func field<Content: View>(_ key: String, help: String? = nil, note: String? = nil,
+                                      @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        FieldView(model: model, pointer: FieldPointer.defaults(row.proto, key), help: help, note: note, content: content)
     }
 }
 
@@ -639,6 +762,8 @@ struct LoginEditor: View {
     @Binding var login: LoginSuggestion?
     let pointer: String
     let choices: LoginChoices
+    /// The words for no login, which depend on where this is.
+    let noLogin: String
     let emergency: Bool
     let unlock: (String) -> Void
     let search: (String) -> Void
@@ -668,7 +793,7 @@ struct LoginEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(LO("Login"), selection: account) {
-                Text(LO("None (from the space or the person)")).tag(Account.none)
+                Text(noLogin).tag(Account.none)
                 Text(LO("Personal account")).tag(Account.personal)
                 Text(LO("Shared account")).tag(Account.shared)
             }
@@ -688,21 +813,11 @@ struct LoginEditor: View {
 
     @ViewBuilder
     private func personal(slot: String, method: LoginMethod?) -> some View {
-        HStack {
-            TextField(LO("Slot"), text: Binding(
+        LabeledContent(LO("Slot")) {
+            ComboBox(label: LO("Slot"), text: Binding(
                 get: { slot },
                 set: { login = .personal(slot: $0.trimmingCharacters(in: .whitespaces), method: method) }
-            ))
-            .accessibilityIdentifier("object.login.\(pointer).slot")
-            if !choices.slots.isEmpty {
-                Menu(LO("Choose Slot")) {
-                    ForEach(choices.slots, id: \.self) { name in
-                        Button(D(name)) { login = .personal(slot: name, method: method) }
-                    }
-                }
-                .fixedSize()
-                .accessibilityIdentifier("object.login.\(pointer).slots")
-            }
+            ), choices: ComboBox.offered(choices.slots), identifier: "object.login.\(pointer).slot")
         }
         Picker(LO("Method"), selection: Binding(
             get: { method },
@@ -714,8 +829,9 @@ struct LoginEditor: View {
             }
         }
         .accessibilityIdentifier("object.login.\(pointer).method")
-        Text(LO("Each person sets up their own login for the slot on their computer."))
+        Text(LO("A name such as admin. Each person sets up their own login for it in Settings."))
             .font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Shared

@@ -49,6 +49,22 @@
         }
       }
     },
+    "%@, the %@ default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, the %2$@ default"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, domyślny dla %2$@"
+          }
+        }
+      }
+    },
     "%@: the check found %@": {
       "localizations": {
         "en": {
@@ -737,6 +753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wybierz inną nazwę. Aby z istniejącego folderu zrobić obszar roboczy, otwórz go poleceniem Otwórz obszar roboczy…"
+          }
+        }
+      }
+    },
+    "Chosen when you connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen when you connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierasz przy łączeniu"
           }
         }
       }
@@ -1765,22 +1797,6 @@
         }
       }
     },
-    "Local settings decide.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local settings decide."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decydują ustawienia lokalne."
-          }
-        }
-      }
-    },
     "Local settings or the picker decide.": {
       "localizations": {
         "en": {
@@ -2133,6 +2149,38 @@
         }
       }
     },
+    "No level sets a port, so the protocol’s default is used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No level sets a port, so the protocol’s default is used."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden poziom nie ustawia portu, więc używany jest domyślny dla protokołu."
+          }
+        }
+      }
+    },
+    "No level sets a route, so Leyline connects directly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No level sets a route, so Leyline connects directly."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden poziom nie ustawia trasy, więc Leyline łączy bezpośrednio."
+          }
+        }
+      }
+    },
     "No notes": {
       "localizations": {
         "en": {
@@ -2193,6 +2241,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak procedur"
+          }
+        }
+      }
+    },
+    "No route": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No route"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez trasy"
           }
         }
       }
@@ -3809,6 +3873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Używana jest domyślna wartość programu."
+          }
+        }
+      }
+    },
+    "The program’s default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program’s default"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domyślny dla programu"
           }
         }
       }

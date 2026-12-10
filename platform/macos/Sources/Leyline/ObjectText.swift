@@ -129,6 +129,57 @@ enum ObjectText {
         }
     }
 
+    // MARK: Inherited values
+
+    /// What an empty port field says it will use, or `nil` where Leyline
+    /// chooses no port.
+    static func portPlaceholder(_ source: InheritedValues.Source<UInt16>, _ proto: AccessProtocol) -> String? {
+        let standard = InheritedValues.standardPort(proto).map(String.init)
+        return switch source {
+        case let .inherited(port, level): from(level, String(port))
+        case .unset: standard.map { LOf("%@, the %@ default", $0, Format.accessProtocol(proto)) }
+        case .locationOrSpace:
+            standard.map { LOf("From the location or the space, or else %@", $0) } ?? LO("From the location or the space")
+        case .unreadable: LO("Unknown: the defaults cannot be read")
+        }
+    }
+
+    /// What an empty route field says it will use. `name` finds a route's
+    /// name where only its id is known.
+    static func routePlaceholder(_ source: InheritedValues.Source<InheritedValues.Route>,
+                                 name: (String) -> String?) -> String {
+        switch source {
+        case let .inherited(route, level): from(level, D(route.name ?? name(route.id) ?? route.id))
+        case .unset: LO("No route: connects directly")
+        case .locationOrSpace: LO("From the location or the space, if they set one")
+        case .unreadable: LO("Unknown: the defaults cannot be read")
+        }
+    }
+
+    /// The login that None stands for, or `nil` when the pop-up's own words
+    /// are all there is to say.
+    static func inheritedLogin(_ source: InheritedValues.Source<LoginSuggestion>) -> String? {
+        switch source {
+        case let .inherited(login, level):
+            let text = Format.login(login).joined(separator: ", ")
+            return level == .location ? LOf("From the location: %@", text) : LOf("From the space: %@", text)
+        case .unset: return nil
+        case .locationOrSpace: return LO("The location or the space may set one.")
+        case .unreadable: return LO("Unknown: the defaults cannot be read")
+        }
+    }
+
+    private static func from(_ level: Level, _ value: String) -> String {
+        level == .location ? LOf("%@, from the location", value) : LOf("%@, from the space", value)
+    }
+
+    /// The choice of no login, worded for where it is made.
+    static func noLogin(inherits: Bool, emergency: Bool) -> String {
+        if emergency { return LO("None (emergency access needs its own login)") }
+        return inherits ? LO("None (from the defaults, or each person chooses)")
+            : LO("None (each person chooses when connecting)")
+    }
+
     // MARK: Suspected secrets
 
     /// The fields that look like secrets, at most `limit` of them: each

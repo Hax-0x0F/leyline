@@ -465,22 +465,6 @@
         }
       }
     },
-    "Choose Slot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Slot"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz miejsce logowania"
-          }
-        }
-      }
-    },
     "Connector": {
       "localizations": {
         "en": {
@@ -653,22 +637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie zapisuj"
-          }
-        }
-      }
-    },
-    "Each person sets up their own login for the slot on their computer.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Each person sets up their own login for the slot on their computer."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Każda osoba ustawia własne logowanie dla tego miejsca na swoim komputerze."
           }
         }
       }
@@ -1229,22 +1197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak"
-          }
-        }
-      }
-    },
-    "None (from the space or the person)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None (from the space or the person)"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brak (z przestrzeni lub od osoby)"
           }
         }
       }
@@ -2065,38 +2017,6 @@
         }
       }
     },
-    "The id of a route in this space.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The id of a route in this space."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identyfikator trasy w tej przestrzeni."
-          }
-        }
-      }
-    },
-    "The id of a route in this space. Leave empty to use the space’s defaults.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The id of a route in this space. Leave empty to use the space’s defaults."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identyfikator trasy w tej przestrzeni. Zostaw puste, aby użyć wartości domyślnych przestrzeni."
-          }
-        }
-      }
-    },
     "The name has characters that a file or folder name cannot have, such as a leading dot, : or a control character.": {
       "localizations": {
         "en": {
@@ -2749,6 +2669,422 @@
           "stringUnit": {
             "state": "translated",
             "value": "Każdy, kto ma dostęp do tego folderu, może od razu zobaczyć przestrzeń."
+          }
+        }
+      }
+    },
+    "%@, the %@ default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, the %2$@ default"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, domyślny dla %2$@"
+          }
+        }
+      }
+    },
+    "%@, from the space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, from the space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, z przestrzeni"
+          }
+        }
+      }
+    },
+    "%@, from the location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, from the location"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, z lokalizacji"
+          }
+        }
+      }
+    },
+    "%@, the resource’s address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, the resource’s address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, adres zasobu"
+          }
+        }
+      }
+    },
+    "From the location or the space, or else %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the location or the space, or else %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z lokalizacji lub przestrzeni, a bez nich %@"
+          }
+        }
+      }
+    },
+    "From the location or the space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the location or the space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z lokalizacji lub przestrzeni"
+          }
+        }
+      }
+    },
+    "From the location or the space, if they set one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the location or the space, if they set one"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z lokalizacji lub przestrzeni, jeśli ją ustawiają"
+          }
+        }
+      }
+    },
+    "Unknown: the defaults cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown: the defaults cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieznane: nie można odczytać wartości domyślnych"
+          }
+        }
+      }
+    },
+    "No route: connects directly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No route: connects directly"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez trasy: łączy bezpośrednio"
+          }
+        }
+      }
+    },
+    "From the location: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the location: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z lokalizacji: %@"
+          }
+        }
+      }
+    },
+    "From the space: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the space: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z przestrzeni: %@"
+          }
+        }
+      }
+    },
+    "The location or the space may set one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The location or the space may set one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Może je ustawiać lokalizacja lub przestrzeń."
+          }
+        }
+      }
+    },
+    "None (emergency access needs its own login)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None (emergency access needs its own login)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak (dostęp awaryjny wymaga własnego logowania)"
+          }
+        }
+      }
+    },
+    "None (from the defaults, or each person chooses)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None (from the defaults, or each person chooses)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak (z wartości domyślnych albo wybiera każda osoba)"
+          }
+        }
+      }
+    },
+    "None (each person chooses when connecting)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None (each person chooses when connecting)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak (każda osoba wybiera przy łączeniu)"
+          }
+        }
+      }
+    },
+    "A device is a machine, physical or virtual. A service is something that runs on one, such as a website.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A device is a machine, physical or virtual. A service is something that runs on one, such as a website."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urządzenie to maszyna, fizyczna lub wirtualna. Usługa to coś, co na niej działa, na przykład strona internetowa."
+          }
+        }
+      }
+    },
+    "The kind of thing, such as router or server. It picks the icon in the sidebar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The kind of thing, such as router or server. It picks the icon in the sidebar."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rodzaj, na przykład router lub server. Od niego zależy ikona na pasku bocznym."
+          }
+        }
+      }
+    },
+    "The system it runs, such as routeros or linux. Procedures name their platforms with exactly this spelling.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system it runs, such as routeros or linux. Procedures name their platforms with exactly this spelling."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System, który na nim działa, na przykład routeros lub linux. Procedury podają swoje platformy dokładnie w tej pisowni."
+          }
+        }
+      }
+    },
+    "Leyline opens this URL. A web entry needs no host or port.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline opens this URL. A web entry needs no host or port."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline otwiera ten adres URL. Dostęp Web nie potrzebuje hosta ani portu."
+          }
+        }
+      }
+    },
+    "Not used: Leyline opens the URL.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used: Leyline opens the URL."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieużywane: Leyline otwiera adres URL."
+          }
+        }
+      }
+    },
+    "The id of a route, from its file in the space’s routes folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The id of a route, from its file in the space’s routes folder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identyfikator trasy z jej pliku w folderze routes przestrzeni."
+          }
+        }
+      }
+    },
+    "Route: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa: %@"
+          }
+        }
+      }
+    },
+    "No route in this space has this id.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No route in this space has this id."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna trasa w tej przestrzeni nie ma tego identyfikatora."
+          }
+        }
+      }
+    },
+    "For %@, access entries take only the route from here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For %@, access entries take only the route from here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dla %@ dostępy biorą stąd tylko trasę."
+          }
+        }
+      }
+    },
+    "Nothing is set here, so these defaults are not saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is set here, so these defaults are not saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic tu nie ustawiono, więc te wartości domyślne nie zostaną zapisane."
+          }
+        }
+      }
+    },
+    "A name such as admin. Each person sets up their own login for it in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A name such as admin. Each person sets up their own login for it in Settings."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa, na przykład admin. Każda osoba ustawia dla niej własne logowanie w Ustawieniach."
           }
         }
       }

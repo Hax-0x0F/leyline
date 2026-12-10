@@ -354,7 +354,13 @@ struct AccessEntryView: View {
     private var port: Shown {
         switch entry.port {
         case let .set(value, source): Shown(value: String(value), about: from(source))
-        case .notSet: Shown(value: L("Not set"), about: L("The program's own default is used."))
+        case .notSet:
+            if let standard = InheritedValues.standardPort(entry.protocol) {
+                Shown(value: Lf("%@, the %@ default", String(standard), Format.accessProtocol(entry.protocol)),
+                      about: L("No level sets a port, so the protocol’s default is used."))
+            } else {
+                Shown(value: L("The program’s default"), about: L("The program's own default is used."))
+            }
         case let .unknown(level): unknown(level)
         }
     }
@@ -369,7 +375,7 @@ struct AccessEntryView: View {
                 about: Format.source(source, names: names),
                 warning: value.problem.map { Lf("does not resolve: %@", Format.unresolved($0)) }
             )
-        case .notSet: return Shown(value: L("Not set"), about: L("Local settings decide."))
+        case .notSet: return Shown(value: L("No route"), about: L("No level sets a route, so Leyline connects directly."))
         case let .unknown(level): return Shown(value: L("Unknown"), warning: Lf("Unknown: %@ cannot be read", Format.level(level)))
         }
     }
@@ -379,7 +385,7 @@ struct AccessEntryView: View {
     private var login: Shown {
         switch entry.login {
         case let .set(value, source): Shown(value: Format.login(value).joined(separator: "\n"), about: from(source))
-        case .notSet: Shown(value: L("Not set"), about: L("Local settings or the picker decide."))
+        case .notSet: Shown(value: L("Chosen when you connect"), about: L("Local settings or the picker decide."))
         case let .unknown(level): unknown(level)
         }
     }

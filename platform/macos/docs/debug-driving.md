@@ -214,6 +214,9 @@ $S quit
   with one attempt, the second does not ask, and another key asks again.
   It prints `PASS: a slot on first run (<language>)` and the paths of its
   screenshots.
+- **The routes loop test,** `scripts/ui-routes.sh [pl|en]`, as `ui-slots.sh` (issue #78): fw01's external
+  route is refused with what to change; the bastion's `direct` route, pointed at the server in the app,
+  connects in one attempt. It prints `PASS: the example's direct route on first run (<language>)`.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
   Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
   Open in New Tab for the selected session or resource,

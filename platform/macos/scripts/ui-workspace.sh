@@ -25,7 +25,11 @@ ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
 test_dir="$here/.build/ui/workspace-test"
 docs="$test_dir/documents"
-example="$here/.build/Leyline Debug.app/Contents/Resources/Example Workspace"
+app="$here/.build/Leyline Debug.app"
+# The example inside the app, only read: its digest before and after the run
+# shows that nothing wrote into the bundle. The app starts only through
+# "$ui" launch.
+example="$app/Contents/Resources/Example Workspace"
 no_logins="$test_dir/no-logins-state.json"
 lang="${1:-en}"
 

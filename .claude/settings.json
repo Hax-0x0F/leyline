@@ -50,6 +50,17 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/.baseline/claude_hook.py pre-bash"
+          }
+        ]
+      }
     ]
   }
 }

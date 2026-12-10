@@ -7,6 +7,7 @@
   sim.py install PATH.app       # uninstall the app first, then install it
   sim.py launch BUNDLE_ID [ARG...]
   sim.py shot NAME [--px N]     # screenshot, scaled down, saved under screens_dir; prints the path
+  sim.py shake                  # the shake gesture, as Device Hub sends it; no window opens
   sim.py record start|stop NAME # record the screen to a video under screens_dir
   sim.py strip VIDEO [--frames N] # N frames of a video in one image, for one look at motion
   sim.py release                # shut the device down and free the slot
@@ -224,6 +225,15 @@ def shot(argv):
     return 0
 
 
+SHAKE = "com.apple.UIKit.SimulatorShake"  # what Device Hub's Shake command posts (Xcode 27)
+
+
+def shake():
+    simctl("notify_post", udid(require_slot()), SHAKE)
+    print("shake sent")
+    return 0
+
+
 def screens_dir(cfg):
     out = common_dir().parent / (cfg.get("screens_dir") or "work/screens")
     out.mkdir(parents=True, exist_ok=True)
@@ -324,6 +334,8 @@ def main(argv):
         return shot(rest)
     if cmd == "record":
         return record(rest)
+    if cmd == "shake":
+        return shake()
     if cmd == "strip":
         return strip(rest)
     if cmd == "release":

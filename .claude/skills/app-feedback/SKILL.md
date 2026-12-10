@@ -29,6 +29,7 @@ describe a bug twice.
    returns counts and flags.
 3. Trigger:
    - iOS: `.feedbackOnShake()` on the root view.
+     In a simulator, shake with `python3 -I .baseline/sim.py shake`: the signal Device Hub's Shake sends.
    - macOS: a menu command that awaits `Feedback.shared.capture()` and shows `FeedbackView` in a window.
      For builds that others run, set `issueURL` to the tracker's new-issue page: the app reveals the zip
      and opens the page with the note filled in. No token is ever built into the app.

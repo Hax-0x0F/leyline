@@ -5,13 +5,16 @@
   claude_hook.py post-edit       # after Edit/Write: protect managed files, lint Markdown
   claude_hook.py post-bash       # after Bash: the same for files the command changed
   claude_hook.py prompt          # before a prompt: warn when the context is large
+  claude_hook.py pre-bash        # before Bash: the checks of the repo's profiles (apple, ops, device, herdr)
 
 The hooks read the hook's JSON on stdin. Exit code 2 sends stderr back to the agent.
 """
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,7 +35,57 @@ def session_start():
     missing = missing_requirements()
     if missing:
         print("Baseline: required but not installed: " + "; ".join(missing) + ". Tell the user once.")
+    if not is_task_agent():
+        for line in update_hints():
+            print(line)
     return 0
+
+
+WATCHED = ("modules", "managed", "template", "tools")  # what reaches a repo; tests and docs of the baseline do not
+STALE_FETCH_DAYS = 7
+
+
+def baseline_clone():
+    """A local clone of the baseline: $BASELINES_DIR, or a `baselines` repo next to this one in the workspace."""
+    if os.environ.get("BASELINES_DIR"):
+        found = [Path(os.path.expanduser(os.environ["BASELINES_DIR"]))]
+    else:
+        try:
+            main = Path(common.git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=ROOT).strip()).parent
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return None
+        found = sorted(main.parent.parent.glob("*/baselines"))
+    return next((p for p in found if (p / "tools" / "apply.py").is_file() and (p / ".git").exists()), None)
+
+
+def update_hints():
+    """Lines for the coordinator when the baseline moved on since this repo's last update. Local Git only."""
+    manifest, _ = common.load()
+    release = (manifest.get("release") or "").removesuffix("-dirty")
+    clone = baseline_clone()
+    if not clone or not release or release == "unreleased":
+        return []
+    shown = "~/" + clone.relative_to(Path.home()).as_posix() if clone.is_relative_to(Path.home()) else str(clone)
+    out = []
+    try:
+        base = common.git("rev-parse", "--verify", "-q", release + "^{commit}", cwd=clone).strip()
+        newer = int(common.git("rev-list", "--count", f"{base}..HEAD", "--", *WATCHED, cwd=clone).strip() or 0)
+    except (subprocess.CalledProcessError, ValueError):
+        base, newer = None, 0
+    if base is None:
+        out.append(f"Baseline: this repo was updated from a baseline commit the clone at {shown} does not have. "
+                   f"Tell the user once: `git -C {shown} pull`.")
+    elif newer:
+        out.append(f"Baseline: {newer} newer baseline commit(s) since this repo's last update. Tell the user once; "
+                   f"the update is `python3 {shown}/tools/apply.py update .`, then review the diff and commit it as "
+                   "chore(baseline): ...")
+    fetched = clone / ".git" / "FETCH_HEAD"
+    if fetched.exists():
+        days = int((time.time() - fetched.stat().st_mtime) // 86400)
+        if days > STALE_FETCH_DAYS:
+            out.append(f"Baseline: the clone at {shown} was last fetched {days} days ago; it may be behind. "
+                       f"Tell the user once: `git -C {shown} pull`.")
+    return out
 
 
 def missing_requirements():
@@ -62,10 +115,24 @@ def read_input():
         return {}
 
 
-def problems_for(rel, path):
+def protected_problem(rel, command=None):
+    """config.protected maps a glob to the script that writes those files: generated or byte-pinned files."""
+    _, cfg = common.load()
+    for glob, writer in (cfg.get("protected") or {}).items():
+        if common.matches(rel, [glob]):
+            if command and writer and (writer in command or Path(writer).name in command):
+                return None
+            return f"{rel} is written by `{writer}`, never by hand. Revert this edit and run that instead."
+    return None
+
+
+def problems_for(rel, path, command=None):
     """Problems with one changed file, for the agent that changed it."""
     if rel == ".baseline.json":
         return manifest_edit(path)
+    why = protected_problem(rel, command)
+    if why:
+        return [why]
     if rel.startswith(common.MANAGED_DIRS):
         return [f"{rel} is managed by the baseline. Revert this edit; project rules go in AGENTS.md above the baseline block."]
     problems = []
@@ -195,7 +262,7 @@ def post_bash():
             if path.is_file() and path.stat().st_mtime_ns > last:
                 if "apply.py" in command and (rel.startswith(common.MANAGED_DIRS) or rel == ".baseline.json"):
                     continue  # the maintainer re-applying the baseline
-                problems += problems_for(rel, path)
+                problems += problems_for(rel, path, command)
         except OSError:
             continue
     if problems:
@@ -267,6 +334,217 @@ def prompt():
     return 0
 
 
+# ops profile. Pattern matching is a speed bump, not a boundary: the real limit is what each credential can do.
+READERS = {"cat", "less", "more", "head", "tail", "sed", "awk", "grep", "egrep", "fgrep", "rg", "bat", "strings",
+           "xxd", "od", "hexdump", "base64", "nl", "tac", "cut", "sort", "uniq", "diff", "vi", "vim", "nvim", "nano"}
+PRINTERS = READERS | {"tee", "jq", "yq", "echo", "printf", "column", "xargs"}
+SEGMENT = re.compile(r"&&|\|\||;|\n")  # commands; a pipeline stays together
+STAGE = re.compile(r"&&|\|\||;|\n|\|")  # every single command
+WORD = re.compile(r"[^\s;|&()<>'\"`]+")
+# Commands that print a secret value unless their output goes to a consumer.
+REVEAL = re.compile(r"\bsops\b(?!.*\bexec-(?:env|file)\b).*(?:\s-d\b|\s--decrypt\b|\sdecrypt\b)|\bage\b.*\s(?:-d|--decrypt)\b"
+                    r"|\bop\s+read\b|\bsecurity\s+find-(?:generic|internet)-password\b.*\s-w\b"
+                    r"|\bkeepassxc-cli\s+show\b.*\s(?:-s|--show-protected)\b")
+ECHO_SECRET = re.compile(r"\b(?:echo|printf)\b[^|;&]*\$\{?\w*(?:token|key|secret|pass|credential)", re.I)
+DUMP_ENV = re.compile(r"(?:^|[;&|(]\s*)(?:printenv|env|export\s+-p)\s*(?:$|[;&|)])|\bprintenv\s+\w*(?:token|key|secret|pass)",
+                      re.I | re.M)
+APPLY = re.compile(r"\b(?:tofu|terraform)\b(?:\s+-chdir=\S+)?\s+(apply|destroy)\b(.*)")
+LIVE_WRITES = [
+    r"\b(?:tofu|terraform)\b(?:\s+-chdir=\S+)?\s+(?:apply|destroy|import|taint|untaint|state\s+(?:rm|mv|push))\b",
+    r"\bcurl\b.*(?:-X\s*|--request\s+)(?:POST|PUT|PATCH|DELETE)\b",
+    r"\bcurl\b.*\s(?:-d|--data(?:-\w+)?|-F|--form|-T|--upload-file)\s",
+    r"\bansible-playbook\b(?!.*(?:\s--check\b|\s-C\b))",
+    r"\bssh\b.*\b(?:systemctl\s+(?:restart|stop|start|reload|enable|disable)|reboot|shutdown|rm\s|mv\s|tee\s"
+    r"|sed\s+-i|apt(?:-get)?\s+(?:install|remove|upgrade)|pip\s+install|qm\s+(?:set|stop|start|destroy|create)"
+    r"|pct\s+(?:set|stop|start|destroy|create)|zfs\s+(?:set|destroy|create|rollback)|midclt\s+call)",
+]
+
+
+
+def unquote(text):
+    return re.sub(r"['\"`\\]", " ", text)
+
+
+def secret_read(command, cfg):
+    """A secret file named in the same command segment as a program that shows or edits files."""
+    for segment in STAGE.split(unquote(command)):
+        words = WORD.findall(segment)
+        for i, word in enumerate(words):
+            if not common.is_secret_path(word, cfg) or not READERS.intersection(w.rsplit("/", 1)[-1] for w in words[:i]):
+                continue
+            local = Path(word) if word.startswith("/") else ROOT / word
+            if not common.encrypted(local):
+                return word
+    return None
+
+
+def reveals(command, pattern=REVEAL):
+    """A command that decrypts or prints a secret and lets the value reach the screen or a plain file."""
+    for segment in SEGMENT.split(command):
+        stages = re.split(r"(?<!\|)\|(?!\|)", segment)
+        for i, stage in enumerate(stages):
+            if not pattern.search(stage):
+                continue
+            if re.search(r"\s(?:-i|--in-place)\b", stage) or re.search(r"(?<![0-9&])>", stage):
+                return "it writes the plain value to a file"
+            if i == len(stages) - 1:
+                return "the value reaches the screen"
+            nxt = (WORD.findall(unquote(stages[i + 1])) or [""])[0].rsplit("/", 1)[-1]
+            if nxt in PRINTERS:
+                return f"`{nxt}` prints what it gets"
+    return None
+
+
+def ops_problem(command, cfg, task):
+    """Why the ops hook refuses a shell command, or None."""
+    name = secret_read(command, cfg)
+    if name:
+        return (f"{name} holds secret values; showing or editing it puts them in the context. List its keys without "
+                "values, pass values to their consumer by stdin or exec-env, or give the user the command to run with `!`.")
+    why = reveals(command)
+    if why:
+        return (f"This decrypts a secret and {why}. Pipe it into its consumer (sops exec-env, --value-stdin, pbcopy), "
+                "or list keys only: --output-type json | python3 -I -c 'import json,sys; print(list(json.load(sys.stdin)))'.")
+    if reveals(command, ECHO_SECRET) or DUMP_ENV.search(command):
+        return "This prints environment values that may be secrets. Check that a variable is set with [ -n \"$NAME\" ] instead."
+    if re.search(r"\bsops\s+set\b", command) and not re.search(r"--value-(?:stdin|file)\b", command):
+        return "sops set with the value in argv shows it in the transcript and in ps. Use --value-stdin."
+    for m in (APPLY.search(stage) for stage in STAGE.split(command)):
+        if not m:
+            continue
+        args = m.group(2).split()
+        if m.group(1) == "destroy" or "-destroy" in args:
+            return "destroy removes live resources. Show the plan (plan -destroy -out=FILE) and give the user the apply to run with `!`."
+        if not [a for a in args if not a.startswith("-")]:
+            return "apply without a saved plan changes whatever is live now. Run plan -out=FILE, show it, then apply FILE once approved."
+    for rule in cfg.get("ops_block") or []:
+        if re.search(rule.get("pattern", "(?!)"), command):
+            return rule.get("reason") or "the project refuses this command (config.ops_block)"
+    if task:
+        for pattern in LIVE_WRITES + list(cfg.get("ops_write") or []):
+            if re.search(pattern, command):
+                return ("Task agents only read live systems. Write the change and the exact command into your report; "
+                        "the coordinator applies it.")
+    return None
+
+
+# apple stack: commands that take the user's screen, mouse or keyboard. The program is the first word of each
+# command; quoted text is masked first, so a commit message or a grep pattern that says "open Xcode" passes.
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+SEPARATOR = re.compile(r"&&|\|\||[;|\n]|\$\(|`|\bthen\b|\bdo\b|\belse\b")
+PREFIXES = {"sudo", "env", "time", "exec", "nohup", "command", "builtin"}
+GUI_APPS = re.compile(r"DeviceHub|Device Hub|Simulator|Xcode", re.I)
+
+
+def commands(command):
+    """(program, words outside quotes, the command as written) for each simple command."""
+    masked = QUOTED.sub(lambda m: m.group(0)[0] + "_" * (len(m.group(0)) - 2) + m.group(0)[-1], command)
+    start = 0
+    for m in list(SEPARATOR.finditer(masked)) + [None]:
+        end = m.start() if m else len(masked)
+        words = masked[start:end].split()
+        while words and (words[0] in PREFIXES or re.match(r"\w+=", words[0])):
+            words = words[1:]
+        if words:
+            yield words[0].rsplit("/", 1)[-1], words, command[start:end]
+        start = m.end() if m else end
+
+
+def gui_problem(command):
+    """Why the apple hook refuses a shell command, or None."""
+    for prog, words, raw in commands(command):
+        if prog == "osascript":
+            if re.search(r"\b(?:keystroke|key code)\b", raw):
+                return "keystroke and key code go to whatever window is in front, often the user's. Use .baseline/mac.py set or press."
+            if re.search(r"\b(?:activate|set frontmost)\b", raw):
+                return "This brings an app to the front and takes the user's keyboard. Drive it in the background with .baseline/mac.py."
+        elif prog == "open":
+            if GUI_APPS.search(raw):
+                return "Simulators need no window: drive them with the xcode plugin, .baseline/sim.py or xcrun simctl."
+            if not any(re.fullmatch(r"-[a-zA-Z]*[gR][a-zA-Z]*|--background", w) for w in words[1:]):
+                return "open brings what it opens to the front. Use open -g, or .baseline/mac.py launch for an app."
+        elif prog == "cliclick":
+            return "cliclick moves the user's mouse. Use .baseline/mac.py press."
+        elif prog == "screencapture" and not re.search(r"\s-l\s*[\"']?[\d$]", raw):
+            return "A screenshot of the whole screen shows the user's windows. Use .baseline/mac.py shot or screencapture -l WINDOW_ID."
+    return None
+
+
+# device profile: writes to flash, NAND or the bootloader environment are typed by the user with `!`.
+DEVICE_WRITES = [
+    r"\bdd\b[^|;&]*\bof=/dev/",
+    r"\bflashrom\b[^|;&]*\s(?:-w|--write|-E|--erase)\b",
+    r"\b(?:nandwrite|flash_erase|flash_eraseall|flashcp|ubiformat)\b",
+    r"\b(?:mtd|mtd_debug)\s+(?:write|erase)\b",
+    r"\b(?:fw_setenv|saveenv)\b",
+    r"\bfastboot\s+(?:flash|erase|format|oem|flashing)\b",
+    r"\besptool(?:\.py)?\b[^|;&]*\b(?:write_flash|erase_flash|erase_region)\b",
+    r"\bopenocd\b[^|;&]*\b(?:program|flash\s+write)",
+]
+QUIET = {"git", "gh", "tea", "echo", "printf", "grep", "egrep", "rg", "cat", "less", "head", "tail", "sed", "awk"}
+
+
+def device_problem(command, cfg):
+    """Why the device hook refuses a shell command, or None. Text that only mentions a write passes."""
+    patterns = DEVICE_WRITES + list(cfg.get("device_write") or [])
+    for prog, _, raw in commands(command):
+        if prog in QUIET:
+            continue
+        if any(re.search(p, raw) for p in patterns):
+            return ("This writes to the device. Prepare it, show the user the exact command and the backup it relies "
+                    "on, and let the user run it with `!`; then read the result back from the device.")
+    return None
+
+
+# herdr profile: removing a worktree deletes its ignored files, and evidence lives there.
+WORKTREE_REMOVE = re.compile(r"\bgit\b(?:\s+-C\s+\S+)?\s+worktree\s+remove\b(?P<args>[^;&|\n]*)")
+
+
+def worktree_problem(command, cfg):
+    for m in WORKTREE_REMOVE.finditer(command):
+        paths = [a for a in m.group("args").split() if not a.startswith("-")]
+        if not paths:
+            continue
+        path = Path(os.path.expanduser(paths[-1].strip("'\"")))
+        path = path if path.is_absolute() else ROOT / path
+        try:
+            out = common.git("status", "--ignored", "--porcelain=v1", "-z", cwd=path)
+        except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError):
+            continue
+        keep = list(cfg.get("keep_on_remove") or [])
+        left = [e[3:] for e in out.split("\0") if e.startswith("!! ") and common.matches(e[3:], keep)]
+        if left:
+            shown = ", ".join(left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")
+            return (f"{path.name} still holds ignored evidence ({shown}). Move it to the main checkout, check the "
+                    "copy, then remove the worktree.")
+    return None
+
+
+def bash_problem(command, manifest, cfg):
+    """The first reason any enabled profile refuses a shell command, with its profile, or None."""
+    modules = manifest.get("modules", {})
+    checks = [("apple", lambda: gui_problem(command)),
+              ("ops", lambda: ops_problem(command, cfg, is_task_agent())),
+              ("device", lambda: device_problem(command, cfg)),
+              ("herdr", lambda: worktree_problem(command, cfg))]
+    for module, check in checks:
+        if module in modules:
+            why = check()
+            if why:
+                return module, why
+    return None
+
+
+def pre_bash():
+    """Before Bash: the checks of the repo's profiles, in one process."""
+    manifest, cfg = common.load()
+    found = bash_problem((read_input().get("tool_input") or {}).get("command") or "", manifest, cfg)
+    if found:
+        print(f"Baseline ({found[0]}): {found[1]} If only the user can do it, ask them.", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv):
     if argv == ["session-start"]:
         return session_start()
@@ -276,6 +554,8 @@ def main(argv):
         return post_bash()
     if argv == ["prompt"]:
         return prompt()
+    if argv in (["pre-bash"], ["pre-tool"], ["pre-gui"]):  # the last two: settings written before 2026-12
+        return pre_bash()
     print(__doc__.strip(), file=sys.stderr)
     return 0
 

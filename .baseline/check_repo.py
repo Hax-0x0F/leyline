@@ -6,10 +6,13 @@ Usage:
   check_repo.py --managed   # only that the managed files are unchanged
   check_repo.py --staged    # content checks on staged files only (pre-commit)
   check_repo.py --term WORD # print the glossary entries that name WORD
+  check_repo.py --skips LOG # compare the skips in a test log with config.skips
 """
 import html
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,6 +22,8 @@ import common  # noqa: E402
 
 ROOT = common.ROOT
 FORBIDDEN = ["STATUS.md", "LESSONS.md", "NEXT.md", "docs/STATUS.md", "docs/LESSONS.md", "docs/NEXT.md"]
+# Container definitions name paths inside the container, where /home/<user> is no one's machine.
+CONTAINER_FILES = ["**/Dockerfile*", "**/Containerfile*", "**/*compose*.yml", "**/*compose*.yaml", ".devcontainer/**"]
 HOME_PATH = re.compile(r"(?:/Users|/home)/(?!(?:you|user|me|example|shared|Shared)/)[A-Za-z0-9._-]+/|[A-Z]:\\Users\\")
 LESSON_REF = re.compile(r"\blessons? \d+\b", re.I)
 ATTRIBUTION = [
@@ -34,6 +39,13 @@ TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*[:=]\s*[\"']?[A-Z0-9]{10}\b")
 TEAM_FILES = (".pbxproj", ".xcconfig", "project.yml", "project.yaml", "project.json")
 # Untracked build output is not scanned: it is not committed, and it copies paths and names from the machine.
 BUILD_DIRS = {".build", "build", "DerivedData", "node_modules", "target", ".venv", "dist", "__pycache__"}
+# A real key block: the header alone on its line, then base64 or PEM headers. A header quoted in code or docs is not one.
+PRIVATE_KEY = re.compile(r"^\s*-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\s*$")
+KEY_BODY = re.compile(r"^\s*(?:[A-Za-z0-9+/=]{40,}|Proc-Type:|PuTTY-User-Key-File)")
+# ops profile: an example file gives the names of secret settings, never their values.
+EXAMPLE_FILES = ["**/.env.example", "**/*.env.example", "**/*.example.env", "**/config.env.example"]
+SECRET_NAME = re.compile(r"(?i)(?:token|key|secret|pass(?:word)?|credential|auth)")
+PLACEHOLDER_VALUE = re.compile(r"(?i)^(?:|<[^>]*>|\$\{?\w+\}?|changeme|todo.*|x+|\*+|\.\.\.)$")
 PRIVATE_IP = re.compile(r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")
 
 
@@ -69,6 +81,8 @@ def check_managed(manifest):
                 out.append(".claude/settings.json: attribution.commit and attribution.pr must be empty")
             if ".baseline/claude_hook.py" not in json.dumps(data.get("hooks", {})):
                 out.append(".claude/settings.json: the baseline hooks are missing")
+            elif "claude_hook.py pre-" not in json.dumps(data["hooks"].get("PreToolUse", [])):
+                out.append(".claude/settings.json: the baseline PreToolUse hook is missing; re-apply the baseline")
     return out
 
 
@@ -131,10 +145,14 @@ def check_content(files, cfg, tracked=None):
         text = common.read_text(path)
         if text is None:
             continue
-        for n, line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        for n, line in enumerate(lines, 1):
             low = line.lower()
-            if HOME_PATH.search(line):
+            m = HOME_PATH.search(line)
+            if m and not (m.group(0).startswith("/home/") and common.matches(rel, CONTAINER_FILES)):
                 out.append(f"{rel}:{n}: absolute local path")
+            if PRIVATE_KEY.match(line) and n < len(lines) and KEY_BODY.match(lines[n]):
+                out.append(f"{rel}:{n}: private key; remove it, rotate it, and keep the key out of Git")
             for i, term in enumerate(terms, 1):
                 if term in low:
                     out.append(f"{rel}:{n}: matches entry {i} of the neutral denylist")
@@ -151,6 +169,72 @@ def check_content(files, cfg, tracked=None):
                         out.append(f"{rel}:{n}: email address in a public repo")
                 if PRIVATE_IP.search(line):
                     out.append(f"{rel}:{n}: private IP address in a public repo; use 192.0.2.0/24")
+    return out
+
+
+def check_ops(files, cfg):
+    """ops profile: no plain secret files in Git, examples without values, a Live systems section."""
+    out = []
+    for rel in files:
+        path = ROOT / rel
+        if common.is_secret_path(rel, cfg) and not common.encrypted(path):
+            out.append(f"{rel}: holds secret values and Git would take it; ignore it in .gitignore "
+                       "(git rm --cached if tracked) and rotate what it held if it was ever committed")
+        elif common.matches(rel, EXAMPLE_FILES):
+            for n, line in enumerate((common.read_text(path) or "").splitlines(), 1):
+                key, eq, value = line.partition("=")
+                key = key.strip().removeprefix("export ").strip()
+                if eq and not key.startswith("#") and SECRET_NAME.search(key) and \
+                        not PLACEHOLDER_VALUE.match(value.strip().strip("'\"")):
+                    out.append(f"{rel}:{n}: {key} has a value; an example names the setting and leaves it empty")
+    agents = common.read_text(ROOT / "AGENTS.md") or ""
+    if not re.search(r"(?m)^## Live systems\s*$", agents):
+        out.append("AGENTS.md: no '## Live systems' section above the baseline block; the ops rules point to it")
+    return out
+
+
+# One separator throughout, as a MAC is written; "14:33:20-14:33:50" mixes them and is a time range.
+MAC = re.compile(r"(?<![0-9A-Fa-f:.-])([0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\2){4}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:.-])")
+# RFC 7042 sets 00-00-5E-00-53-00 to -FF aside for documentation; all zeros and broadcast identify nothing.
+MAC_OK = re.compile(r"^00[:-]00[:-]5e[:-]00[:-]53[:-]|^(?:00[:-]){5}00$|^(?:ff[:-]){5}ff$", re.I)
+
+
+def check_device(files, cfg):
+    """device profile: no hardware addresses in the repo, and an untouched copy of the research spec."""
+    out = []
+    for rel in files:
+        if rel.startswith(common.MANAGED_DIRS) or common.matches(rel, cfg.get("identifier_ok")):
+            continue
+        for n, line in enumerate((common.read_text(ROOT / rel) or "").splitlines(), 1):
+            for m in MAC.finditer(line):
+                groups = re.split(r"[:-]", m.group(1))
+                if all(g.isdigit() and int(g) < 60 for g in groups):
+                    continue  # six clock fields, such as two times joined by a colon
+                if not MAC_OK.search(m.group(1)):
+                    out.append(f"{rel}:{n}: MAC address; keep device identifiers in an ignored file, "
+                               "or use 00:00:5e:00:53:xx in examples")
+    if (ROOT / ".baseline" / "spec.py").exists():
+        import spec
+        out += spec.problems()
+    if not re.search(r"(?m)^## Device\s*$", common.read_text(ROOT / "AGENTS.md") or ""):
+        out.append("AGENTS.md: no '## Device' section above the baseline block; the device rules point to it")
+    return out
+
+
+def check_append_only(files, cfg, staged):
+    """Files named in config.append_only only gain lines; removing one hides what was once recorded."""
+    out = []
+    for rel in files:
+        if not common.matches(rel, cfg.get("append_only")):
+            continue
+        args = ["diff", "--cached" if staged else "HEAD", "--numstat", "--", rel]
+        try:
+            stat = common.git(*args, cwd=ROOT).split()
+        except subprocess.CalledProcessError:
+            continue
+        if len(stat) >= 2 and stat[1].isdigit() and int(stat[1]) > 0:
+            out.append(f"{rel}: {stat[1]} line(s) removed from an append-only file; restore them and add a "
+                       "correcting entry instead")
     return out
 
 
@@ -364,12 +448,38 @@ def glossary_lookup(word):
     return 0
 
 
+def check_skips(log, cfg):
+    """Skips in a test log against config.skips: more is a new skip, fewer leaves room for one to hide."""
+    spec = cfg["skips"]
+    if not spec.get("pattern"):
+        return ["config.skips.pattern is empty: give the regex of a skipped test in the log; a group is summed as a count"]
+    try:
+        text = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return [f"{log}: {e.strerror}"]
+    rx = re.compile(spec["pattern"], re.M)
+    found = sum(int(m.group(1)) if rx.groups else 1 for m in rx.finditer(text))
+    where = "ci" if os.environ.get("CI") else "local"
+    want = int(spec.get(where, 0))
+    if found > want:
+        return [f"{found} skipped, {want} expected ({where}): a new skip is a failure. Fix its cause, or raise "
+                f"config.skips.{where} with the reason in config.skips.why."]
+    if found < want:
+        return [f"{found} skipped, {want} expected ({where}): lower config.skips.{where} to {found}."]
+    if want and not spec.get("why"):
+        return ["config.skips.why is empty: say which tests skip and why."]
+    return []
+
+
 def main(argv):
     if argv[:1] == ["--term"] and len(argv) == 2:
         return glossary_lookup(argv[1])
     manifest, cfg = common.load()
-    problems = check_managed(manifest)
-    if "--managed" not in argv:
+    if argv[:1] == ["--skips"] and len(argv) == 2:
+        problems = check_skips(argv[1], cfg)
+    else:
+        problems = check_managed(manifest)
+    if "--managed" not in argv and "--skips" not in argv:
         tracked = common.repo_files(tracked_only=True)
         if "--staged" in argv:
             out = common.git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", cwd=ROOT)
@@ -377,6 +487,11 @@ def main(argv):
         else:
             files = common.repo_files()
         problems += check_layout(tracked) + check_content(files, cfg, tracked) + check_glossary(files, cfg)
+        if "ops" in manifest.get("modules", {}):
+            problems += check_ops(files, cfg)
+        if "device" in manifest.get("modules", {}):
+            problems += check_device(files, cfg)
+        problems += check_append_only(files, cfg, "--staged" in argv)
     for p in problems:
         print(p)
     if problems:

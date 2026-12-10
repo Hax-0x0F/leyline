@@ -57,6 +57,8 @@ DEFAULTS = {
     "max_file_kb": 1024,
     "large_files": [],
     "ban_lesson_refs": True,
+    # check_repo.py --skips: a regex of a skipped test in the log (a group is summed), the count locally and in CI
+    "skips": {"pattern": "", "local": 0, "ci": 0, "why": ""},
     "context_warn_tokens": 150000,  # the prompt hook warns above this context size; 0 turns it off
     "task_context_warn_tokens": 300000,  # the same for a task agent in a linked worktree
     # Apple stack: .baseline/sim.py
@@ -66,6 +68,21 @@ DEFAULTS = {
     "screens_dir": "work/screens",  # in the main checkout
     "screenshot_max_px": 800,
     "simulator_stale_hours": 3,
+    # ops profile: the pre-bash hook and check_repo.py
+    "secret_paths": [],  # more globs of files that hold secret values; adds to SECRET_PATHS
+    "secret_ok": [],  # globs that look like secrets but hold none; adds to SECRET_OK
+    "ops_block": [],  # [{"pattern": regex, "reason": text}]: commands the hook refuses in every session
+    "ops_write": [],  # regexes of commands that write to a live system; refused in task agents
+    # device profile
+    "device_role": "",  # research | software
+    "spec_source": "",  # software role: the research repo, as apply.py --spec-from wrote it
+    "research_private": ["research", "re", "jadx-out", "apk", "firmware", "captures", "dumps", "data", "work", ".local"],
+    "device_write": [],  # more regexes of commands that write to the device: the project's flash scripts
+    "device_stale_hours": 4,  # .baseline/device.py: a lock older than this may be taken over
+    "identifier_ok": [],  # files that may hold MAC addresses, with a reason in the project section
+    "protected": {},  # {glob: the script that writes those files}: generated or byte-pinned, never edited by hand
+    "append_only": [],  # knowledge profile: files whose lines are only ever added, such as a verified-claims log
+    "keep_on_remove": [".local/**", "work/**", "data/**", "captures/**", "dumps/**"],  # herdr: evidence in a worktree
     # tvOS stack: .baseline/atv.py
     "atv_cooldown_minutes": 10,  # after a run released with --heavy
     "atv_stale_hours": 2,
@@ -73,6 +90,13 @@ DEFAULTS = {
 }
 
 MANAGED_DIRS = (".baseline/", ".githooks/")
+
+# Files that hold secret values in plain text, and look-alikes that hold none.
+SECRET_PATHS = ["**/.env", "**/.env.*", "**/*.secret", "**/*.credentials", "**/*.dec", "**/*.dec.*",
+                "**/secrets.yaml", "**/secrets.yml", "**/id_rsa", "**/id_ecdsa", "**/id_ed25519"]
+SECRET_OK = ["**/*.example", "**/*.sample", "**/*.template", "**/*.fake.*", "**/*.pub"]
+# sops writes its metadata into every file it encrypts: YAML, JSON, dotenv and INI.
+SOPS_MARK = re.compile(r'(?m)^sops:\s*$|"sops"\s*:\s*\{|^sops_[a-z_]+=|^\[sops\]')
 
 
 def load():
@@ -171,6 +195,20 @@ def agents_block(text):
         return None
     body_start = text.find("\n", start) + 1
     return text[body_start:end].strip("\n")
+
+
+def is_secret_path(path, cfg):
+    """A path (relative, absolute or remote) whose name says it holds secret values."""
+    path = path.lstrip("/")
+    if matches(path, SECRET_OK + list(cfg.get("secret_ok") or [])):
+        return False
+    return matches(path, SECRET_PATHS + list(cfg.get("secret_paths") or []))
+
+
+def encrypted(path):
+    """The file exists and sops encrypted it, so reading it shows no secret."""
+    text = read_text(path)
+    return bool(text and SOPS_MARK.search(text))
 
 
 def denylist():

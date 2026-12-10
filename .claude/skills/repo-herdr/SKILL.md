@@ -34,13 +34,15 @@ Branch: <type>/<task>   Model: <model>   Effort: <effort>   Mode: <mode>
 ## Out of scope
 ## Files you may change
 ## Read first
-<ADRs, findings and READMEs by path; the facts it needs from the tracker or handoff>
+<ADRs, findings and READMEs by path; the facts it needs from the tracker, handoff or `handoff/lab.md`>
 ## Defaults for small choices
 ## Done when
-<observable result, and the checks to run; for an app change, what the verify run must show>
+<observable result, the level it is checked on (unit test, disk image, emulator, real hardware), and the
+checks to run; for an app change, what the verify run must show; for interface work, the journeys it
+touches in docs/journeys.md>
 ## Report
-End with: what changed, what the verify run showed, what is left, open questions,
-and "check.sh passed on <HEAD hash>".
+End with: what changed, what it was checked on and what that showed, checks skipped and why, what is
+left, open questions, and "check.sh passed on <HEAD hash>".
 ```
 
 - Do not restate `AGENTS.md` or this skill in a brief: the agent loads both. A brief holds only what is
@@ -94,6 +96,7 @@ own watcher: they miss agents that finish.
 
 - Save the report as `handoff/reports/<task>.md`.
 - Review the diff against the brief, and the evidence in the report against "Done when". Run `scripts/check.sh` in the worktree only if HEAD differs from the hash the report gives, for example after a rebase.
+- A pass in an emulator does not finish a task whose "Done when" names real hardware: it stays open with what is left.
 - Merge into `main` only when the user agrees, keeping history linear. Squash by feature if single commits do not build.
 - One call changes one thing: a merge, a push or a branch delete, each with its own check chained by `&&`
   under `set -o pipefail`. Long chains of merges and pushes are refused by the permission classifier more
@@ -115,7 +118,7 @@ herdr pane that it has the permissions it needs:
 ```sh
 security show-keychain-info ~/Library/Keychains/login.keychain-db   # locked: prompts in every pane
 osascript -e 'tell application "System Events" to get name of every UI element of (first process whose frontmost is true)'
-screencapture -x "$TMPDIR/perm.png"   # only the wallpaper, without windows: no Screen Recording
+python3 -I -c 'import ctypes; print(ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGPreflightScreenCaptureAccess())'   # False: no Screen Recording
 ```
 
 - If a check fails, stop and tell the user which permission is missing. Never skip the GUI run silently or
@@ -139,6 +142,8 @@ run at once, the usage budget they named, and when it ends.
 - Work only on your brief, in your worktree, and commit only on your branch. Commit at each working milestone, so work survives an interruption.
 - If something outside your brief needs a change, report it instead of making it.
 - Never push, merge, start agents, edit the tracker or read `handoff/`.
+- Temporary files, commit messages included, go in a directory from `mktemp -d` or your tool's own scratchpad,
+  never a fixed path that another agent may also use.
 - Data that exists only in the main checkout (`original/`, `work/`) is reached through the paths your brief or the project's scripts give.
 - Run narrow tests while working, `scripts/check.sh --fast` before each commit and the full check once before
   your last commit, again only after a fix. Run it in your tool's background mode and wait for the

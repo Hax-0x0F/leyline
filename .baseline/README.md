@@ -5,7 +5,7 @@ Managed files: do not edit them here. The maintainer changes the baseline and re
 
 | File | Runs from | Checks |
 |---|---|---|
-| `check_repo.py` | `scripts/check.sh`, `pre-commit` | managed files, `CLAUDE.md`, forbidden files, handoff, originals, local paths, neutrality, file size |
+| `check_repo.py` | `scripts/check.sh`, `pre-commit` | managed files, `CLAUDE.md`, forbidden files, handoff, originals, local paths, neutrality, file size; with `--skips LOG`, the test skips against `config.skips` |
 | `docs_lint.py` | `scripts/check.sh`, `pre-commit`, Claude Code | Markdown size limits, tone, links and anchors, ADR and findings format |
 | `commit_lint.py` | `commit-msg`, CI on pull requests | Conventional Commits, subject length, AI attribution |
 | `claude_hook.py` | Claude Code hooks | protects managed files and lints Markdown after each edit, also through Bash; guards glossary Avoid words and the brief's model; warns when the context is large |

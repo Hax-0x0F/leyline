@@ -91,6 +91,11 @@ extension NoteEditingTests {
         #expect(await resource.save() == .saved)
         let details = try #require(main.selectedObject)
         try expectBarOnTop(details, window, "saved resource")
+        // The text wraps again when the window gets narrower and wider.
+        for other in [NSSize(width: 720, height: 460), NSSize(width: 1200, height: 780), size] {
+            window.setContentSize(other)
+            try expectBarOnTop(details, window, "resized to \(Int(other.width))")
+        }
         #expect(await details.beginEditing())
         try expectBarOnTop(details, window, "edited resource")
         #expect(window.contentView?.frame.size == size)

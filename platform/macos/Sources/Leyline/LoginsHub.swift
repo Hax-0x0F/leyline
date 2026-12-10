@@ -145,6 +145,13 @@ final class LoginsHub {
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var nextConnection: UInt64 = 1
+    /// Where this hub keeps local state: `LoginsHub.keychain` for the app,
+    /// another store for a test's own hub.
+    private let store: () -> KeychainStore
+
+    init(store: @escaping () -> KeychainStore = { LoginsHub.keychain }) {
+        self.store = store
+    }
 
     /// The local preference for the automatic lock, in minutes (1 to 240,
     /// 15 by default), set in the Settings window.
@@ -208,7 +215,7 @@ final class LoginsHub {
         guard opened[workspace.id] == nil else { return }
         let core = workspace.core
         let location = workspace.url.path
-        let keychain = Self.keychain
+        let keychain = store()
         let paths = Self.helperPaths
         let minutes = Self.autoLockMinutes
         let id = workspace.id
@@ -239,21 +246,27 @@ final class LoginsHub {
 
     /// The workspace's logins, or why they cannot be used.
     ///
-    /// A failure is not kept: the Keychain may have been locked, or its
-    /// prompt declined, when the workspace opened, and keeping that answer
-    /// left every connection on the manual form, with no slot or vault,
-    /// until the workspace was opened again. Each use tries once more.
-    /// Opening only reads the state and saves the marks it adds, so a second
-    /// failure changes nothing.
-    func logins(for workspace: LoadedWorkspace) async -> Result<Logins, LoginsError> {
+    /// A failure is kept for automatic callers, such as HTTP authentication,
+    /// a Git remote or the object editor's choices: each would otherwise
+    /// open the Keychain again, and a prompt that the person declined would
+    /// come back by itself. A person's action passes `retry`: connecting,
+    /// **Log In As…** and the Settings window open the logins once more
+    /// after a failure, since the Keychain may have been locked, or its
+    /// prompt declined, when the workspace opened. Opening only reads the
+    /// state and saves the marks it adds, so a second failure changes
+    /// nothing.
+    func logins(for workspace: LoadedWorkspace, retry: Bool = false) async -> Result<Logins, LoginsError> {
         prepare(workspace)
         await reloading[workspace.id]?.value
         guard let task = opened[workspace.id] else { return .failure(.NoWorkspaceId) }
         let result = await task.value
-        guard case .failure = result, opened[workspace.id] == task else { return result }
-        opened[workspace.id] = nil
-        DebugBridge.log("logins open again")
-        prepare(workspace)
+        guard retry, case .failure = result else { return result }
+        // Another person's action may have started the new attempt already.
+        if opened[workspace.id] == task {
+            opened[workspace.id] = nil
+            DebugBridge.log("logins open again")
+            prepare(workspace)
+        }
         guard let again = opened[workspace.id] else { return result }
         return await again.value
     }

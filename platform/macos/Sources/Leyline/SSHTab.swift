@@ -322,7 +322,7 @@ final class SSHTabController: NSViewController {
         Alerts.task(owner: alertOwner) { [self] in
             guard let key = await checkHostKey() else { return }
             guard let workspace else { return }
-            switch await LoginsHub.shared.logins(for: workspace) {
+            switch await LoginsHub.shared.logins(for: workspace, retry: true) {
             case let .success(logins):
                 await chooseAndStart(logins: logins, key: key, logInAs: logInAs)
             case let .failure(error):

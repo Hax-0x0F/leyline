@@ -687,7 +687,7 @@ final class RDPVaultLogins: RDPLoginSource {
     func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
         guard let workspace else { return .cancelled }
         let logins: Logins
-        switch await LoginsHub.shared.logins(for: workspace) {
+        switch await LoginsHub.shared.logins(for: workspace, retry: true) {
         case let .success(opened): logins = opened
         case let .failure(error):
             return .refused(LoginsHub.unavailableText(error) + " " + LR("Leyline cannot give the RDP session a password."))

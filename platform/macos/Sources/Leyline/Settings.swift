@@ -327,7 +327,7 @@ final class SettingsModel {
         }
         let id = workspace.id
         if rows.isEmpty { vaults = .loading }
-        switch await LoginsHub.shared.logins(for: workspace) {
+        switch await LoginsHub.shared.logins(for: workspace, retry: true) {
         case let .success(logins):
             let found = await offMain { logins.vaultSettings() }
             guard selected == id else { return }
@@ -347,7 +347,7 @@ final class SettingsModel {
     /// keychain at once. The sheet and the Debug bridge both come here.
     func apply(_ vault: String, _ mapping: VaultMappingValue) async -> Result<MappingSaved, MappingFailure> {
         guard let workspace = selectedWorkspace,
-              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace, retry: true) else {
             return .failure(.LocalState(message: "no logins"))
         }
         // The item of this row's own vault: `quickUnlockKey(vault:)` would
@@ -387,7 +387,7 @@ final class SettingsModel {
 
     func remove(_ row: VaultSetting) async -> Result<MappingSaved, MappingFailure> {
         guard let workspace = selectedWorkspace,
-              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace, retry: true) else {
             return .failure(.LocalState(message: "no logins"))
         }
         let vault = row.vault

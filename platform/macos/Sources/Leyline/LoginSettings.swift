@@ -197,7 +197,7 @@ extension SettingsModel {
 
     private func currentLogins() async -> Logins? {
         guard let workspace = selectedWorkspace,
-              case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else { return nil }
+              case let .success(logins) = await LoginsHub.shared.logins(for: workspace, retry: true) else { return nil }
         return logins
     }
 
@@ -208,7 +208,7 @@ extension SettingsModel {
         }
         let id = workspace.id
         if slotRows.isEmpty { slots = .loading }
-        switch await LoginsHub.shared.logins(for: workspace) {
+        switch await LoginsHub.shared.logins(for: workspace, retry: true) {
         case let .success(logins):
             let found = await offMain { logins.loginSlots() }
             guard selected == id else { return }

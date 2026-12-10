@@ -241,7 +241,7 @@ final class WebTabFiller: NSObject {
     private func chooseLogin(logInAs: Bool, auto: Bool) async -> (token: UInt64, info: AttemptInfo)? {
         guard let tab, let workspace = tab.workspace else { return nil }
         let logins: Logins
-        switch await LoginsHub.shared.logins(for: workspace) {
+        switch await LoginsHub.shared.logins(for: workspace, retry: !auto) {
         case let .success(opened): logins = opened
         case let .failure(error):
             tab.showMessage(LoginsHub.unavailableText(error) + " " + LL("Type the login."))

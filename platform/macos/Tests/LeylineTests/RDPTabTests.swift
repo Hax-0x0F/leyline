@@ -306,7 +306,9 @@ import LeylineRDP
         // opened nothing.
         #expect(rig.prompts.calls == ["reconnect", "gone"])
         #expect(!rig.connection.askingReconnect)
-        try? await Task.sleep(for: .milliseconds(200))
+        // The late answer has reached the connection, which dropped it.
+        #expect(await rig.until { rig.prompts.reconnectAnswersReturned == 1 })
+        #expect(!rig.log.contains { $0.hasPrefix("reconnect answered") })
         #expect(rig.listener.count == 1)
         #expect(rig.login.reads == 1)
         #expect(rig.log.last?.hasPrefix("ended") == true)
@@ -514,9 +516,15 @@ final class FakePrompts: RDPPrompts {
     var holdReconnect = false
     private var held: CheckedContinuation<Bool, Never>?
 
+    /// How many answers went back to the connection. Counted before the
+    /// return, but the connection handles the answer in the same run of
+    /// the main actor, so a test that sees the count sees what it did.
+    private(set) var reconnectAnswersReturned = 0
+
     func askReconnect() async -> Bool {
         calls.append("reconnect")
         stateWhenAsked = connection?.state
+        defer { reconnectAnswersReturned += 1 }
         guard holdReconnect else { return reconnect }
         return await withCheckedContinuation { held = $0 }
     }

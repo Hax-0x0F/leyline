@@ -300,12 +300,17 @@ final class ClipboardBridge: @unchecked Sendable {
     }
 
     /// Reads the formats on the main thread, then passes the `clip offer`
-    /// line to `send`, which runs there.
+    /// line to `send` on the answers queue, in order with the answers, so
+    /// the main thread never sends to the helper itself.
     func offer(_ send: @escaping @Sendable (String) -> Void) {
-        let board = self.board
+        let board = self.board, answers = self.answers
         onMain { [self] in
             guard !isStopped else { return }
-            send("clip offer " + board.kinds.map(\.rawValue).joined(separator: " "))
+            let line = "clip offer " + board.kinds.map(\.rawValue).joined(separator: " ")
+            answers.async { [self] in
+                // Stop Sharing may have come while the offer waited.
+                if !isStopped { send(line) }
+            }
         }
     }
 

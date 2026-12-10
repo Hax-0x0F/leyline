@@ -400,6 +400,45 @@ import Testing
         }
     }
 
+    /// A helper that stops reading its input fills the pipe; the commands
+    /// then wait on the helper's input queue, never in `send`, which the
+    /// main thread calls for input and clipboard offers. The sends run on
+    /// another thread, so that a send that blocks fails the test instead of
+    /// hanging it.
+    @Test func aHelperThatStopsReadingNeverBlocksTheSender() throws {
+        let r = Recorder()
+        let s = session("stops-reading", recorder: r)
+        try s.start()
+        #expect(eventually { seen(s).contains("stopped reading") })
+        let done = DispatchSemaphore(value: 0)
+        let line = String(repeating: "x", count: 64 << 10)
+        Thread.detachNewThread {
+            // 1 MiB, far past what the pipe holds.
+            for _ in 0..<16 { s.send(.text(line)) }
+            s.end(timeout: 0.5)
+            done.signal()
+        }
+        #expect(done.wait(timeout: .now() + 5) == .success, "a send waited for the helper")
+        let end = try #require(r.waitEnd())
+        #expect(end.helperExit.signal == SIGKILL)
+        #expect(end.byApp)
+    }
+
+    /// Commands that a stalled helper leaves unread are kept in memory only
+    /// up to `HelperProcess.pendingLimit`; past it the helper is ended.
+    @Test func commandsPilingUpPastTheLimitEndTheHelper() throws {
+        let r = Recorder()
+        let s = session("stops-reading", recorder: r)
+        try s.start()
+        #expect(eventually { seen(s).contains("stopped reading") })
+        let big = String(repeating: "x", count: 48 << 20)
+        for _ in 0..<3 { s.send(.text(big)) }
+        let end = try #require(r.waitEnd(30))
+        #expect(end.helperExit.signal == SIGKILL)
+        #expect(!end.byApp)
+        #expect(s.log.contains { $0.contains("commands unread") })
+    }
+
     /// One line from the helper is at most 64 MiB: a helper that sends a
     /// longer one is killed, and the session ends.
     @Test func aHelperLinePastTheLimitEndsTheHelper() throws {

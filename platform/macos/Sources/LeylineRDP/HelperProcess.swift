@@ -73,6 +73,11 @@ final class HelperProcess: @unchecked Sendable {
     private let port: mach_port_t
     private var log: [String] = []
     private var inputClosed = false
+    /// Where commands are written to the helper's input, one after the
+    /// other (`send`).
+    private let input = DispatchQueue(label: "leyline.rdp.helper.input")
+    /// Bytes of commands sent and not yet written.
+    private var pending = 0
 
     // The callbacks hold their session until the helper ended; then they
     // are dropped, so neither keeps the other alive.
@@ -307,7 +312,9 @@ final class HelperProcess: @unchecked Sendable {
         let e = sig == 0 ? RDPHelperExit(code: (status >> 8) & 0xff, signal: nil)
                          : RDPHelperExit(code: nil, signal: sig)
         lock.lock(); exitStatus = e; inputClosed = true; lock.unlock()
-        close(stdinFd)
+        // After any write that is under way: the helper is gone, so the
+        // write ends with EPIPE.
+        input.async { [stdinFd] in close(stdinFd) }
         // Ends the surface thread; the app keeps its own references.
         mach_port_destruct(mach_task_self_, port, -1, 0)
     }
@@ -320,20 +327,48 @@ final class HelperProcess: @unchecked Sendable {
         reaped.wait(timeout: .now() + timeout) == .success
     }
 
-    /// One command line. Ignored once the helper has ended.
+    /// The most bytes of commands that may wait for a helper that does not
+    /// read its input: the longest command (a clipboard answer of
+    /// `lineLimit`) twice. A helper that lets more pile up is ended, as one
+    /// that sends too long a line is.
+    static let pendingLimit = 2 * lineLimit
+
+    /// One command line, written in the order of the calls. Returns at
+    /// once: a helper that stops reading its input fills the pipe, and the
+    /// write then waits on `input`, never on the caller's thread (the main
+    /// thread sends input and clipboard offers) and never under `lock`,
+    /// which the threads that read the helper's events take. Ignored once
+    /// the helper has ended.
     func send(_ command: String) {
-        lock.lock(); defer { lock.unlock() }
-        guard !inputClosed else { return }
         let line = Array((command + "\n").utf8)
-        var off = 0
-        while off < line.count {
-            let n = line[off...].withUnsafeBufferPointer { write(stdinFd, $0.baseAddress, $0.count) }
-            if n < 0 && errno == EINTR { continue }
-            if n <= 0 {
-                if n < 0 && errno == EPIPE { inputClosed = true }  // nobody reads it any more
-                break
+        lock.lock()
+        let closed = inputClosed
+        let over = pending + line.count > Self.pendingLimit
+        if !closed && !over { pending += line.count }
+        lock.unlock()
+        guard !closed else { return }
+        if over {
+            keepLog("leyline: the helper left more than \(Self.pendingLimit >> 20) MiB of commands unread; the helper was ended")
+            if exited == nil { kill(SIGKILL) }  // not a reaped pid, which may be reused
+            return
+        }
+        input.async { [self] in
+            defer { lock.lock(); pending -= line.count; lock.unlock() }
+            lock.lock(); let closed = inputClosed; lock.unlock()
+            guard !closed else { return }
+            // `stdinFd` stays open while this runs: it is closed on this
+            // queue too (`waitForExit`), so its number is never reused
+            // under a write.
+            var off = 0
+            while off < line.count {
+                let n = line[off...].withUnsafeBufferPointer { write(stdinFd, $0.baseAddress, $0.count) }
+                if n < 0 && errno == EINTR { continue }
+                if n <= 0 {
+                    if n < 0 && errno == EPIPE { lock.lock(); inputClosed = true; lock.unlock() }  // nobody reads it any more
+                    break
+                }
+                off += n
             }
-            off += n
         }
     }
 

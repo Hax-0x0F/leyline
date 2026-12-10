@@ -270,6 +270,14 @@ if scenario == "stdin-closed" {
     while true { sleep(1) }
 }
 
+// A helper that stalls: its standard input stays open and is never read, so
+// the pipe fills and the app's writes would wait. It ends only when it is
+// killed.
+if scenario == "stops-reading" {
+    seen("stopped reading")
+    while true { sleep(1) }
+}
+
 /// With --ask-reconnect, the question and the wait for the app's answer, with
 /// no deadline, as session.rs does: true for "reconnect go", false for
 /// "reconnect stop" or "quit".

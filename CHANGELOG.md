@@ -3,6 +3,27 @@
 Notable changes per release, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 `scripts/release.sh` drafts each section from the commits and a person edits it.
 
+## [0.4.0] - 2026-12-10
+
+First run and editing.
+
+### Added
+
+- Create a workspace from the app, or open a copy of the example workspace to look around.
+- Connect straight from a resource's view.
+- The space and resource forms explain their fields.
+- Web and RDP accesses use login slots, like SSH. A first use of a login names its protocol and web address.
+
+### Fixed
+
+- After you close a workspace or create a new one, the window shows the next step, New Space…, instead of a blank pane. A new workspace is selected, and the New Space sheet says which workspace the space goes to.
+- First-run layout and wording: the welcome screen, the sidebar header, tab close buttons, same-named tabs, one bar for content tabs and a margin for the terminal.
+- Check and git merge problems are shown in the interface language. The check report's sections are readable.
+- Logins open again only when you ask. A password typed before a reload is not sent.
+- Entries with a direct route open.
+- RDP: the password goes to the helper only through an anonymous pipe, a large clipboard reply no longer stalls the helper, and a stuck helper is ended once.
+- Web: a site's certificate key is checked with the system, and you are asked again when its trust is lost.
+
 ## [0.3.1] - 2026-12-10
 
 ### Fixed

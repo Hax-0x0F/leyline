@@ -3,6 +3,13 @@
 Notable changes per release, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 `scripts/release.sh` drafts each section from the commits and a person edits it.
 
+## [0.3.1] - 2026-12-10
+
+### Fixed
+
+- With no workspace open, the main window no longer grows to the bottom of the screen on the first launch or when it is moved. A window that 0.3.0 already stretched keeps its saved size until you resize it once.
+- The release notes give `xattr` as the step to open this unnotarized build. macOS may call it damaged and offer no Open Anyway.
+
 ## [0.3.0] - 2026-12-10
 
 RDP. An `rdp` access entry opens in a tab, like an SSH entry.

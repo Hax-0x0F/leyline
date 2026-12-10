@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/leyline-core", "crates/leyline-cli", "crates/leyline-ffi", "crates/leyline-sealed", "crates/leyline-vault", "crates/leyline-vault-protocol", "crates/leyline-helpers", "crates/leyline-vault-helper", "crates/leyline-askpass", "crates/leyline-program-check", "crates/leyline-rdp-helper"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"

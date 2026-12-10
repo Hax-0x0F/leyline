@@ -185,6 +185,14 @@ final class HelperProcess: @unchecked Sendable {
         }
 
         var pid: pid_t = 0
+        // The registered ports belong to the whole task, not to this
+        // spawn: any process that the app starts while they are registered
+        // inherits a send right to the surface port. `spawnLock` keeps
+        // other helpers out of the window, but not a git or bw child that
+        // the core starts, a terminal's shell or a `Process`. Such a child
+        // could send this session surfaces of its own; `surfacePorts`
+        // accepts only a well-formed surfaces message, and the window lasts
+        // only for the `posix_spawn` call.
         HelperProcess.spawnLock.lock()
         var ports = [port]
         if s.toApp { mach_ports_register(mach_task_self_, &ports, 1) }
@@ -278,8 +286,40 @@ final class HelperProcess: @unchecked Sendable {
 
     var logLines: [String] { lock.lock(); defer { lock.unlock() }; return log }
 
-    /// Receives the surfaces message: two port descriptors, then the
-    /// generation, width and height (surface.rs in the helper).
+    /// The surfaces message (surface.rs in the helper): the header (24
+    /// bytes), the descriptor count (4), two port descriptors (12 each),
+    /// then the generation, width and height (4 each).
+    static let surfacesMessageID: mach_msg_id_t = 0x4C59_0006
+    static let surfacesMessageSize = 24 + 4 + 2 * 12 + 3 * 4
+
+    /// The two send rights of a received surfaces message, or nil when the
+    /// message is not exactly one: another id, size or descriptor count,
+    /// or a descriptor that is not a port descriptor carrying a send right.
+    /// Only then may each name be given to `mach_port_deallocate`; any
+    /// other message goes to `mach_msg_destroy`, which frees what each of
+    /// its descriptors holds, whatever its kind.
+    static func surfacePorts(_ msg: UnsafeRawPointer, received: Int) -> [mach_port_t]? {
+        guard received >= surfacesMessageSize else { return nil }
+        let hdr = msg.load(as: mach_msg_header_t.self)
+        guard hdr.msgh_id == surfacesMessageID,
+              hdr.msgh_bits & MACH_MSGH_BITS_COMPLEX != 0,
+              hdr.msgh_size == mach_msg_size_t(surfacesMessageSize),
+              msg.load(fromByteOffset: 24, as: UInt32.self) == 2
+        else { return nil }
+        var names: [mach_port_t] = []
+        for i in 0..<2 {
+            let d = 28 + 12 * i
+            // mach_msg_port_descriptor_t: name, pad1, pad2 (16 bits), then
+            // the disposition and the type, one byte each.
+            guard msg.load(fromByteOffset: d + 11, as: UInt8.self) == UInt8(MACH_MSG_PORT_DESCRIPTOR),
+                  msg.load(fromByteOffset: d + 10, as: UInt8.self) == UInt8(MACH_MSG_TYPE_PORT_SEND)
+            else { return nil }
+            names.append(msg.load(fromByteOffset: d, as: mach_port_t.self))
+        }
+        return names
+    }
+
+    /// Receives the surfaces messages until the port is destroyed.
     private func receiveSurfaces() {
         let size = 256
         let buf = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
@@ -287,16 +327,16 @@ final class HelperProcess: @unchecked Sendable {
         while true {
             let hdr = buf.assumingMemoryBound(to: mach_msg_header_t.self)
             let kr = mach_msg(hdr, MACH_RCV_MSG, 0, mach_msg_size_t(size), port, 0, 0)
+            // Without MACH_RCV_LARGE the kernel destroyed a message too
+            // large for the buffer; the port is still there.
+            if kr == MACH_RCV_TOO_LARGE { continue }
             if kr != KERN_SUCCESS { return }  // the port was destroyed
-            guard hdr.pointee.msgh_id == 0x4C59_0006,
-                  hdr.pointee.msgh_bits & MACH_MSGH_BITS_COMPLEX != 0 else {
+            guard let names = Self.surfacePorts(buf, received: size) else {
                 mach_msg_destroy(hdr)
                 continue
             }
-            let count = buf.load(fromByteOffset: 24, as: UInt32.self)
             var list: [IOSurface] = []
-            for i in 0..<Int(min(count, 2)) {
-                let name = buf.load(fromByteOffset: 28 + 12 * i, as: mach_port_t.self)
+            for name in names {
                 if let s = IOSurfaceLookupFromMachPort(name) { list.append(s) }
                 mach_port_deallocate(mach_task_self_, name)
             }

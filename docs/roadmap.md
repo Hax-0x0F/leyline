@@ -8,7 +8,7 @@ Leyline is a native connection manager for macOS and Linux. Manual work comes fi
 
 ## Current focus
 
-Decided on 2026-12-02: a macOS app that is useful for manual work and connects to devices, in this order: SSH with a login from a vault, web panels ([prototype 4](prototypes.md#4-web-panels)), then RDP.
+Decided on 2026-12-10: v0.4.0, Claude reads. Prototypes 1 and 11 go to their gates, then a narrow slice: a Claude session opened from a connection reads only Leyline's own data (resources, notes, connection history) through the gateway, with its tests for secrets, the wrong target and injected instructions. No device connectors. The small fixes left from v0.3.0 come first. The lab is not a gate: local tests, CI and GUI loops on synthetic data.
 
 A prototype goes only as far as the decision it gates needs. Tests of the two promises, such as prototype 1 and the review of secrets, keep their full depth.
 
@@ -19,7 +19,8 @@ Decided on 2026-12-05; v0.2.0 and v0.3.0 swapped on 2026-12-08, because without 
 - **v0.1.0:** SSH and web panels with logins from vaults, Telnet, SFTP, VNC, notes with links.
 - **v0.2.0:** editing resources, access entries and spaces in the app; `.leyline` and git workspaces.
 - **v0.3.0:** RDP.
-- **Later, as direction:** routes and jump hosts; device knowledge (scan, RouterOS state); the phase 3 pilot; Claude reads, then Claude changes.
+- **v0.4.0:** Claude reads Leyline's own data, from a connection.
+- **Later, as direction:** routes and jump hosts; device knowledge (scan, RouterOS state); the phase 3 pilot; Claude reads devices, then Claude changes.
 - **Last, before 1.0:** the GNOME shell and the Linux engines, then the KDE shell ([ADR 0010](adr/0010-qt-shell-for-kde.md)).
 
 ## Non-goals

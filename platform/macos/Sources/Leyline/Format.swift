@@ -94,7 +94,8 @@ enum Format {
         case "switch": "rectangle.connected.to.line.below"
         case "firewall": "shield.lefthalf.filled"
         case "server": "server.rack"
-        case "vm": "square.stack.3d.up"
+        // Not a stack of layers: that is the space's symbol.
+        case "vm": "cube.transparent"
         case "nas", "storage": "externaldrive"
         case "printer": "printer"
         case "website", "web": "globe"

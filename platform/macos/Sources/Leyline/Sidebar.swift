@@ -345,18 +345,35 @@ final class SidebarRowView: NSTableRowView {
 final class SidebarCell: NSTableCellView {
     private let status = NSImageView()
     private var statusText: String?
+    /// The workspace's name, on its header row.
+    private var header: String?
 
     init(symbol: String?, symbolLabel: String?, title: String, group: Bool = false) {
         super.init(frame: .zero)
         let text = NSTextField(labelWithString: title)
-        text.lineBreakMode = .byTruncatingTail
+        // A long name loses its middle, not its end, which often tells
+        // names apart (router-core-01, router-core-02), and the whole name
+        // shows on hover over a cut one (HIG, Sidebars: keep names short,
+        // and show the full text where it is cut).
+        text.lineBreakMode = .byTruncatingMiddle
+        text.allowsExpansionToolTips = true
         text.translatesAutoresizingMaskIntoConstraints = false
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if group {
-            text.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-            text.textColor = .secondaryLabelColor
+            // The workspace's header. The secondary colour measured about
+            // 2.2:1 on the sidebar's material, under HIG's 4.5:1 (HIG, Color
+            // and Accessibility); the label colour with the weight still sets
+            // it apart from the rows.
+            // An attributed string: a source list restyles a group row's
+            // plain text field in its own grey, and keeps explicit attributes.
+            text.attributedStringValue = NSAttributedString(string: title, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
+                .foregroundColor: NSColor.labelColor,
+            ])
         }
-        textField = text
+        // A source list restyles a group row's `textField` in its own grey
+        // (about 2.2:1), so the workspace's header is not one.
+        if group { header = title } else { textField = text }
         var views: [NSView] = []
         if let symbol {
             let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbolLabel) ?? NSImage())
@@ -415,6 +432,6 @@ final class SidebarCell: NSTableCellView {
     }
 
     override func accessibilityLabel() -> String? {
-        [textField?.stringValue, imageView?.image?.accessibilityDescription, statusText].compactMap { $0 }.joined(separator: ", ")
+        [textField?.stringValue ?? header, imageView?.image?.accessibilityDescription, statusText].compactMap { $0 }.joined(separator: ", ")
     }
 }

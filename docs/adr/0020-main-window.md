@@ -51,6 +51,7 @@ resource is listed.
 - **Double-click or Return** on a resource with one access entry opens it.
 - With **several access entries**, for example a hypervisor with a web panel and SSH, a small menu lists them, such as "SSH" and "Web", each with its protocol icon. The one that the user opened last for this resource is preselected, so Return opens it, and the arrow keys choose another. **"Last used" is local state on this computer, never workspace data.**
 - The context menu and the command palette (for example "pve ssh") always offer each access entry directly.
+- **The resource's details show a Connect button next to each access entry.** Decided by the user on 2026-12-10, after a first-run review in which a new user found no way to connect from the details. Pressing a button is a deliberate act, so a single click in the tree still never connects.
 - A team's default access entry in shared data is not part of this. It may be added later, and would then skip the menu.
 - **Check in each shell:** a single click, and selection with the arrow keys, never start a connection; Return in the menu opens the preselected entry; the menu works with the keyboard and the screen reader; and "last used" is never written to the workspace.
 - Only the tab group with focus shows the accent colour. Selected tabs in other groups are neutral.

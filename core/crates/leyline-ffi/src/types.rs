@@ -117,12 +117,124 @@ pub struct Problem {
     pub field: Option<String>,
     /// A JSON Pointer to the field.
     pub pointer: Option<String>,
-    /// What is wrong, in English from the core.
+    /// What is wrong, in English from the core, with backquotes around
+    /// values. For logs and the CLI; the shell shows `text`.
     pub message: String,
-    /// How to fix it, in English from the core.
+    /// How to fix it, in English from the core. The shell shows `fix`.
     pub hint: String,
+    /// What is wrong, as an id and arguments for the shell's own words.
+    pub text: ProblemText,
+    /// How to fix it, as an id and arguments.
+    pub fix: ProblemText,
     /// Other places involved.
     pub related: Vec<RelatedPlace>,
+}
+
+/// A text of a problem: its stable id, the core's English template and the
+/// arguments. A template names each argument in braces, such as `{field}`,
+/// and puts backquotes around a value as written in the workspace. The shell
+/// looks the id up in its catalogue, falls back to `english`, and puts the
+/// arguments in.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemText {
+    /// The stable id, such as `missing_reference`.
+    pub id: String,
+    /// The English template.
+    pub english: String,
+    /// The arguments, by name.
+    pub args: Vec<ProblemArg>,
+}
+
+/// One argument of a problem text.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemArg {
+    /// The name used in the template.
+    pub name: String,
+    /// The value.
+    pub value: ProblemArgValue,
+}
+
+/// How the items of a list are joined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ProblemListJoin {
+    /// `a, b, c`.
+    List,
+    /// `a, b or c`.
+    Or,
+    /// `a → b → a`, a path through a loop.
+    Path,
+}
+
+/// The value of an argument.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ProblemArgValue {
+    /// A value as written in the workspace, never translated.
+    Value {
+        /// The value.
+        value: String,
+    },
+    /// A number.
+    Number {
+        /// The number.
+        value: u64,
+    },
+    /// Words from the system or a library, in English.
+    Detail {
+        /// The words.
+        text: String,
+    },
+    /// Values as written in the workspace, each shown as a value.
+    Values {
+        /// The values.
+        values: Vec<String>,
+        /// How they are joined.
+        join: ProblemListJoin,
+    },
+    /// A part of the sentence, translated on its own.
+    Phrase {
+        /// The phrase.
+        phrase: ProblemPhrase,
+    },
+    /// Parts of the sentence, joined.
+    Phrases {
+        /// The phrases.
+        phrases: Vec<ProblemPhrase>,
+        /// How they are joined.
+        join: ProblemListJoin,
+    },
+}
+
+/// A part of a sentence, whose arguments are values as written in the
+/// workspace.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemPhrase {
+    /// The stable id, such as `phrase_login_of_entry`.
+    pub id: String,
+    /// The English template.
+    pub english: String,
+    /// The arguments, by name.
+    pub args: Vec<ProblemPhraseArg>,
+}
+
+/// One argument of a phrase.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemPhraseArg {
+    /// The name used in the template.
+    pub name: String,
+    /// The value as written in the workspace.
+    pub value: String,
+}
+
+/// A text or phrase that the shell translates: its id, its English template
+/// and the names of its arguments.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemTemplate {
+    /// The stable id.
+    pub id: String,
+    /// The English template.
+    pub english: String,
+    /// The names of its arguments.
+    pub args: Vec<String>,
 }
 
 /// Errors and warnings, counted.

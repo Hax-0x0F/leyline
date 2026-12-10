@@ -570,7 +570,7 @@ struct FieldView<Content: View>: View {
                 .accessibilityIdentifier("object.field.\(pointer)")
                 .accessibilityHint(problems.isEmpty && !secret && !portInvalid ? "" : LO("Has a problem"))
             ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
-                Label(SafeText.line(p.message), systemImage: "xmark.octagon.fill")
+                Label(p.displayText, systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
@@ -616,7 +616,7 @@ struct EntryProblems: View {
 
     var body: some View {
         ForEach(Array(model.problems(at: pointer).enumerated()), id: \.offset) { _, p in
-            Label(SafeText.line(p.message), systemImage: "xmark.octagon.fill")
+            Label(p.displayText, systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("object.problem.\(pointer)")

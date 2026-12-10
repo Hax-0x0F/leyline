@@ -1,0 +1,3834 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "account_fix": {
+      "comment": "A login says whose account it is: `account: personal` or `account: shared`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie mówi, czyje to konto: `account: personal` albo `account: shared`."
+          }
+        }
+      }
+    },
+    "account_in_login_fix": {
+      "comment": "Account details belong inside `login`, for example `login: {account: shared, user: admin}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dane konta należą do `login`, na przykład `login: {account: shared, user: admin}`."
+          }
+        }
+      }
+    },
+    "add_field_fix": {
+      "comment": "Add `{field}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj `{field}`."
+          }
+        }
+      }
+    },
+    "add_field_or_remove_fix": {
+      "comment": "Add `{field}`, or remove `{because}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj `{field}` albo usuń `{because}`."
+          }
+        }
+      }
+    },
+    "add_item_fix": {
+      "comment": "Add at least one item, or remove the field.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj co najmniej jeden element albo usuń pole."
+          }
+        }
+      }
+    },
+    "add_items_fix": {
+      "comment": "Add the missing items.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj brakujące elementy."
+          }
+        }
+      }
+    },
+    "add_ssh_entry_fix": {
+      "comment": "Add an `ssh` access entry to the jump host, and name it here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj do jump hosta dostęp `ssh` i wskaż go tutaj."
+          }
+        }
+      }
+    },
+    "add_value_fix": {
+      "comment": "Add a value, or remove the field.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj wartość albo usuń pole."
+          }
+        }
+      }
+    },
+    "agent_not_secret": {
+      "comment": "An `ssh-agent` fingerprint is a key, not a secret.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odcisk z `ssh-agent` to klucz, nie sekret."
+          }
+        }
+      }
+    },
+    "agent_not_secret_fix": {
+      "comment": "Move it to `key`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś go do `key`."
+          }
+        }
+      }
+    },
+    "ambiguous": {
+      "comment": "{holder} matches more than one form, so its meaning is unclear.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: pasuje do kilku postaci naraz, więc znaczenie jest niejasne."
+          }
+        }
+      }
+    },
+    "ambiguous_fix": {
+      "comment": "Remove the fields that make it ambiguous.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń pola, które powodują niejednoznaczność."
+          }
+        }
+      }
+    },
+    "any_two_routes_fix": {
+      "comment": "An `any` route chooses between at least two routes. With one, use that route directly.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa `any` wybiera spośród co najmniej dwóch tras. Jeśli jest tylko jedna, użyj jej bezpośrednio."
+          }
+        }
+      }
+    },
+    "archive_age_encrypted": {
+      "comment": "This file uses encryption that this version of Leyline cannot read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik używa szyfrowania, którego ta wersja Leyline nie umie odczytać."
+          }
+        }
+      }
+    },
+    "archive_age_encrypted_fix": {
+      "comment": "Update Leyline, or open a copy that is not encrypted.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaktualizuj Leyline albo otwórz kopię, która nie jest zaszyfrowana."
+          }
+        }
+      }
+    },
+    "archive_damaged_fix": {
+      "comment": "The file is damaged, or it is not a Leyline file. Open a backup copy, or make the file again from the workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest uszkodzony albo nie jest plikiem Leyline. Otwórz kopię zapasową albo utwórz plik ponownie z obszaru roboczego."
+          }
+        }
+      }
+    },
+    "archive_duplicate_name_fix": {
+      "comment": "Each name must be unique, even when case and Unicode form are ignored. Rename one of them in the folder it was made from, and make the file again.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każda nazwa musi być niepowtarzalna, także bez względu na wielkość liter i postać Unicode. Zmień nazwę jednej z nich w folderze, z którego powstał plik, i utwórz plik ponownie."
+          }
+        }
+      }
+    },
+    "archive_encrypted_fix": {
+      "comment": "Leyline files are not encrypted. Make the file again without a password.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki Leyline nie używają szyfrowania ZIP. Utwórz plik ponownie bez hasła."
+          }
+        }
+      }
+    },
+    "archive_layout_only_fix": {
+      "comment": "A .leyline file holds only the workspace layout. Remove it from the folder the file was made from, and make the file again.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik .leyline zawiera tylko układ obszaru roboczego. Usuń to z folderu, z którego powstał plik, i utwórz plik ponownie."
+          }
+        }
+      }
+    },
+    "archive_name_not_utf8_fix": {
+      "comment": "Make the file again with a tool that writes UTF-8 names, or let Leyline convert the folder.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz plik ponownie narzędziem, które zapisuje nazwy w UTF-8, albo pozwól Leyline przekonwertować folder."
+          }
+        }
+      }
+    },
+    "archive_path_too_long": {
+      "comment": "A path is longer than a ZIP archive can store.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka jest dłuższa, niż archiwum ZIP może zapisać."
+          }
+        }
+      }
+    },
+    "archive_path_too_long_fix": {
+      "comment": "Use a shorter name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj krótszej nazwy."
+          }
+        }
+      }
+    },
+    "archive_ratio_fix": {
+      "comment": "Workspace files compress far less than this. The file may be a ZIP bomb; do not open it with other tools either.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki obszaru roboczego kompresują się znacznie słabiej. To może być bomba ZIP; nie otwieraj go też innymi narzędziami."
+          }
+        }
+      }
+    },
+    "archive_read_failed": {
+      "comment": "The archive could not be read: {detail}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odczytać archiwum: {detail}."
+          }
+        }
+      }
+    },
+    "archive_read_failed_fix": {
+      "comment": "Open the file again.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz plik ponownie."
+          }
+        }
+      }
+    },
+    "archive_size_fix": {
+      "comment": "Check that this is a Leyline file. A workspace this large can be kept as a folder or a git repository instead.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź, czy to plik Leyline. Tak duży obszar roboczy można zamiast tego trzymać jako folder albo repozytorium git."
+          }
+        }
+      }
+    },
+    "archive_too_large": {
+      "comment": "The file is larger than {limit} MiB, so it was not opened.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest większy niż {limit} MiB, więc go nie otwarto."
+          }
+        }
+      }
+    },
+    "archive_unsafe_fix": {
+      "comment": "A Leyline file holds only plain files with relative names. It may have been made to write outside a folder when unpacked; do not unpack it with other tools.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik Leyline zawiera tylko zwykłe pliki o względnych nazwach. Mógł zostać przygotowany tak, by przy rozpakowaniu zapisać coś poza folderem; nie rozpakowuj go innymi narzędziami."
+          }
+        }
+      }
+    },
+    "archive_unsupported_fix": {
+      "comment": "Make the file again with Leyline, or with a ZIP tool that uses only deflate or no compression, in one file.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz plik ponownie w Leyline albo narzędziem ZIP, które używa tylko deflate lub braku kompresji, w jednym pliku."
+          }
+        }
+      }
+    },
+    "at_least": {
+      "comment": "`{field}` must be at least {min}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` musi mieć wartość co najmniej {min}."
+          }
+        }
+      }
+    },
+    "at_most": {
+      "comment": "`{field}` must be at most {max}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` musi mieć wartość co najwyżej {max}."
+          }
+        }
+      }
+    },
+    "change_field_fix": {
+      "comment": "Events record changes to these fields only.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdarzenia zapisują zmiany tylko tych pól."
+          }
+        }
+      }
+    },
+    "change_to_fix": {
+      "comment": "Change the value to `{value}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień wartość na `{value}`."
+          }
+        }
+      }
+    },
+    "change_value_fix": {
+      "comment": "Change the value.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień wartość."
+          }
+        }
+      }
+    },
+    "changes_fix": {
+      "comment": "Events of this type list what changed in `changes`, each with `field` and `from` or `to`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdarzenia tego typu wymieniają zmiany w `changes`, każdą z `field` oraz `from` lub `to`."
+          }
+        }
+      }
+    },
+    "choose_one_of_fix": {
+      "comment": "Choose one of: {values}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz jedną z wartości: {values}."
+          }
+        }
+      }
+    },
+    "cidr_form_fix": {
+      "comment": "Write the range as address/prefix.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz zakres jako adres/prefiks."
+          }
+        }
+      }
+    },
+    "command_field_fix": {
+      "comment": "Workspace data cannot run anything. Remove it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dane obszaru roboczego nie mogą niczego uruchamiać. Usuń to pole."
+          }
+        }
+      }
+    },
+    "compare_examples_fix": {
+      "comment": "Compare it with the examples in the data model.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porównaj z przykładami w modelu danych."
+          }
+        }
+      }
+    },
+    "conflict_copy": {
+      "comment": "This is a sync tool's conflict copy of the note {note}. It is not read as a note.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To kopia konfliktu notatki {note} utworzona przez narzędzie synchronizacji. Nie jest czytana jako notatka."
+          }
+        }
+      }
+    },
+    "conflict_copy_fix": {
+      "comment": "Compare it with the note, copy what is still needed into the note, then remove the copy. Leyline never merges or deletes it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porównaj ją z notatką, przenieś do notatki to, co jest jeszcze potrzebne, a potem usuń kopię. Leyline nigdy jej nie scala ani nie usuwa."
+          }
+        }
+      }
+    },
+    "conflict_copy_of_unknown": {
+      "comment": "This is a sync tool's conflict copy, but its name does not say of which note. It is not read as a note.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To kopia konfliktu utworzona przez narzędzie synchronizacji, ale jej nazwa nie mówi, której notatki dotyczy. Nie jest czytana jako notatka."
+          }
+        }
+      }
+    },
+    "conflict_copy_of_unknown_fix": {
+      "comment": "Compare it with the notes in its folder, copy what is still needed, then remove the copy. Leyline never merges or deletes it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porównaj ją z notatkami w jej folderze, przenieś to, co jest jeszcze potrzebne, a potem usuń kopię. Leyline nigdy jej nie scala ani nie usuwa."
+          }
+        }
+      }
+    },
+    "connector_fix": {
+      "comment": "An `mcp` entry names a connector, which each user approves locally.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `mcp` wskazuje konektor, który każdy użytkownik zatwierdza u siebie."
+          }
+        }
+      }
+    },
+    "connector_only_mcp_fix": {
+      "comment": "Only `mcp` entries name a connector.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konektor wskazują tylko dostępy `mcp`."
+          }
+        }
+      }
+    },
+    "duplicate_access_id": {
+      "comment": "Two access entries are called `{id}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dwa dostępy nazywają się `{id}`."
+          }
+        }
+      }
+    },
+    "duplicate_access_id_fix": {
+      "comment": "Give each access entry of a resource its own id.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadaj każdemu dostępowi zasobu własny identyfikator."
+          }
+        }
+      }
+    },
+    "emergency_login_fix": {
+      "comment": "Emergency access needs its own login. It is never inherited.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny potrzebuje własnego logowania. Nigdy nie jest dziedziczony."
+          }
+        }
+      }
+    },
+    "emergency_not_default_fix": {
+      "comment": "Emergency access is set on one access entry, with its own login. It is never inherited, so it cannot be a default.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny ustawia się na jednym dostępie, z własnym logowaniem. Nigdy nie jest dziedziczony, więc nie może być ustawieniem domyślnym."
+          }
+        }
+      }
+    },
+    "emergency_not_mcp_fix": {
+      "comment": "Emergency access is not allowed on `mcp` entries. Remove `emergency`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny jest niedozwolony w dostępach `mcp`. Usuń `emergency`."
+          }
+        }
+      }
+    },
+    "emergency_only_true": {
+      "comment": "`emergency` can only be `true`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `emergency` może mieć tylko wartość `true`."
+          }
+        }
+      }
+    },
+    "emergency_only_true_fix": {
+      "comment": "To make the entry an ordinary one, remove the field. Computers that have already seen it keep its limits.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby dostęp stał się zwykły, usuń to pole. Komputery, które go już widziały, zachowują jego ograniczenia."
+          }
+        }
+      }
+    },
+    "entry_uuid_fix": {
+      "comment": "KeePassXC shows an entry's UUID as 32 hex digits. Write it in lowercase, with a hyphen after the 8th, 12th, 16th and 20th digit. References use the UUID, never the title.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KeePassXC pokazuje UUID wpisu jako 32 cyfry szesnastkowe. Zapisz go małymi literami, z łącznikiem po 8., 12., 16. i 20. cyfrze. Odwołania używają UUID, nigdy tytułu."
+          }
+        }
+      }
+    },
+    "evidence_fix": {
+      "comment": "A discovered resource needs at least one piece of evidence, with a date, a source and a finding.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wykryty zasób potrzebuje co najmniej jednego dowodu: z datą, źródłem i ustaleniem."
+          }
+        }
+      }
+    },
+    "extends_cycle": {
+      "comment": "Procedures that extend each other form a loop: {names}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedury, które się nawzajem rozszerzają, tworzą pętlę: {names}."
+          }
+        }
+      }
+    },
+    "extends_cycle_fix": {
+      "comment": "A procedure cannot extend itself, directly or through others. Remove one `extends`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura nie może rozszerzać samej siebie, ani bezpośrednio, ani przez inne. Usuń jedno `extends`."
+          }
+        }
+      }
+    },
+    "extends_not_shared": {
+      "comment": "`extends` names a procedure of a space. A procedure can extend only a shared procedure.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `extends` wskazuje procedurę przestrzeni. Procedura może rozszerzać tylko procedurę wspólną."
+          }
+        }
+      }
+    },
+    "extends_not_shared_fix": {
+      "comment": "Name a procedure from the top-level procedures/ folder, or move the procedure that is extended there.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wskaż procedurę z folderu procedures/ na najwyższym poziomie albo przenieś tam rozszerzaną procedurę."
+          }
+        }
+      }
+    },
+    "facts_intended_overlap": {
+      "comment": "`{name}` is in both `facts` and `intended`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{name}` jest zarówno w `facts`, jak i w `intended`."
+          }
+        }
+      }
+    },
+    "facts_intended_overlap_fix": {
+      "comment": "Keep it in `facts` if it says what the resource is, or in `intended` if it says how the resource should be.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw to w `facts`, jeśli mówi, czym zasób jest, albo w `intended`, jeśli mówi, jaki zasób powinien być."
+          }
+        }
+      }
+    },
+    "field_not_allowed": {
+      "comment": "`{field}` is not allowed in {holder}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: pole `{field}` jest tu niedozwolone."
+          }
+        }
+      }
+    },
+    "field_not_allowed_here": {
+      "comment": "`{field}` is not allowed here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` jest tu niedozwolone."
+          }
+        }
+      }
+    },
+    "file_name_collision": {
+      "comment": "The names {names} differ only in case or Unicode form. On systems that ignore case, only one of them can exist, so a copy can lose one.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwy {names} różnią się tylko wielkością liter lub postacią Unicode. W systemach, które nie rozróżniają wielkości liter, może istnieć tylko jedna z nich, więc kopia może jedną zgubić."
+          }
+        }
+      }
+    },
+    "file_name_collision_fix": {
+      "comment": "Rename all but one of them.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwy wszystkich oprócz jednej."
+          }
+        }
+      }
+    },
+    "file_name_not_utf8": {
+      "comment": "The name is not valid UTF-8, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa nie jest poprawnym UTF-8, więc tego nie odczytano."
+          }
+        }
+      }
+    },
+    "file_name_not_utf8_fix": {
+      "comment": "Rename it with a UTF-8 name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę na zapisaną w UTF-8."
+          }
+        }
+      }
+    },
+    "file_too_large": {
+      "comment": "The file is larger than {limit} KiB, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest większy niż {limit} KiB, więc go nie odczytano."
+          }
+        }
+      }
+    },
+    "file_too_large_fix": {
+      "comment": "Workspace objects and notes are small. Split the content, or move large files out of the workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiekty i notatki obszaru roboczego są małe. Podziel treść albo przenieś duże pliki poza obszar roboczy."
+          }
+        }
+      }
+    },
+    "front_matter_missing": {
+      "comment": "The procedure has no front matter.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura nie ma nagłówka YAML (front matter)."
+          }
+        }
+      }
+    },
+    "front_matter_missing_fix": {
+      "comment": "Start the file with a line `---`, the procedure's fields in YAML, and another line `---`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zacznij plik od wiersza `---`, potem pola procedury w YAML i kolejny wiersz `---`."
+          }
+        }
+      }
+    },
+    "grant_field_fix": {
+      "comment": "Workspace data cannot approve, trust or grant anything. Remove it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dane obszaru roboczego nie mogą niczego zatwierdzać, obdarzać zaufaniem ani dawać dostępu. Usuń to pole."
+          }
+        }
+      }
+    },
+    "hard_link": {
+      "comment": "This file has more than one hard link, so it may be a file from outside the workspace. It was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik ma więcej niż jedno dowiązanie twarde, więc może pochodzić spoza obszaru roboczego. Nie odczytano go."
+          }
+        }
+      }
+    },
+    "hard_link_fix": {
+      "comment": "Replace it with a copy of its own.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zastąp go jego własną kopią."
+          }
+        }
+      }
+    },
+    "host_fix": {
+      "comment": "Keep only the host name or address.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw tylko nazwę hosta lub adres."
+          }
+        }
+      }
+    },
+    "id_fix": {
+      "comment": "Add an id. Objects use a lowercase UUID; access entries use a short name such as `ssh`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj identyfikator. Obiekty używają UUID małymi literami, a dostępy krótkiej nazwy, na przykład `ssh`."
+          }
+        }
+      }
+    },
+    "identity_needs_https": {
+      "comment": "A web entry with an expected identity must use HTTPS.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp web z oczekiwaną tożsamością musi używać HTTPS."
+          }
+        }
+      }
+    },
+    "identity_needs_https_fix": {
+      "comment": "Change the URL to https://, or remove `identity`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień URL na https:// albo usuń `identity`."
+          }
+        }
+      }
+    },
+    "identity_protocol": {
+      "comment": "An expected identity is only for `ssh`, `web` and `rdp` entries, not `{protocol}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oczekiwana tożsamość jest tylko dla dostępów `ssh`, `web` i `rdp`, nie `{protocol}`."
+          }
+        }
+      }
+    },
+    "identity_protocol_fix": {
+      "comment": "Remove `identity` from this entry.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń `identity` z tego dostępu."
+          }
+        }
+      }
+    },
+    "invalid_cidr": {
+      "comment": "`cidr` is `{value}`, which is not a valid range: {reason}",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `cidr` ma wartość `{value}`, która nie jest poprawnym zakresem: {reason}"
+          }
+        }
+      }
+    },
+    "invalid_cidr_fix": {
+      "comment": "Write the network address and the prefix length, for example 192.0.2.0/24.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz adres sieci i długość prefiksu, na przykład 192.0.2.0/24."
+          }
+        }
+      }
+    },
+    "invalid_name": {
+      "comment": "`{name}` is not a valid name in `{holder}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{name}` nie jest poprawną nazwą w `{holder}`."
+          }
+        }
+      }
+    },
+    "invalid_name_fix": {
+      "comment": "Names are lowercase letters, digits and hyphens, for example `memory-mib`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwy składają się z małych liter, cyfr i łączników, na przykład `memory-mib`."
+          }
+        }
+      }
+    },
+    "jump_access_not_ssh": {
+      "comment": "The access entry `{access}` of `{resource}` is not SSH, so it cannot be a jump.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` zasobu `{resource}` nie jest dostępem SSH, więc nie może służyć jako jump host."
+          }
+        }
+      }
+    },
+    "jump_access_not_ssh_fix": {
+      "comment": "Name an `ssh` access entry of the jump host.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wskaż dostęp `ssh` jump hosta."
+          }
+        }
+      }
+    },
+    "jump_fix": {
+      "comment": "A jump route names the SSH access entry to pass through, for example `jump: {resource: <id>, access: ssh}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa przez jump host wskazuje dostęp SSH, przez który prowadzi, na przykład `jump: {resource: <id>, access: ssh}`."
+          }
+        }
+      }
+    },
+    "jump_only_jump_fix": {
+      "comment": "Only a route with `type: jump` has `jump`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `jump` ma tylko trasa z `type: jump`."
+          }
+        }
+      }
+    },
+    "kerberos_fix": {
+      "comment": "Set `host` on the access entry, or `address` on the resource, to the host name that the Kerberos service uses.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustaw `host` w dostępie albo `address` w zasobie na nazwę hosta, której używa usługa Kerberos."
+          }
+        }
+      }
+    },
+    "kerberos_ip": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but connects to {host}, an IP address. Kerberos needs a host name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale łączy się z {host}, czyli z adresem IP. Kerberos potrzebuje nazwy hosta."
+          }
+        }
+      }
+    },
+    "kerberos_ip_from_location": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but connects to {host}, an IP address (the login comes from the location defaults). Kerberos needs a host name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale łączy się z {host}, czyli z adresem IP (logowanie pochodzi z domyślnych ustawień lokalizacji). Kerberos potrzebuje nazwy hosta."
+          }
+        }
+      }
+    },
+    "kerberos_ip_from_space": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but connects to {host}, an IP address (the login comes from the space defaults). Kerberos needs a host name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale łączy się z {host}, czyli z adresem IP (logowanie pochodzi z domyślnych ustawień przestrzeni). Kerberos potrzebuje nazwy hosta."
+          }
+        }
+      }
+    },
+    "kerberos_no_host": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but has no host name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale nie ma nazwy hosta."
+          }
+        }
+      }
+    },
+    "kerberos_no_host_from_location": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but has no host name (the login comes from the location defaults).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale nie ma nazwy hosta (logowanie pochodzi z domyślnych ustawień lokalizacji)."
+          }
+        }
+      }
+    },
+    "kerberos_no_host_from_space": {
+      "comment": "Access entry `{access}` logs in with Kerberos, but has no host name (the login comes from the space defaults).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp `{access}` loguje przez Kerberos, ale nie ma nazwy hosta (logowanie pochodzi z domyślnych ustawień przestrzeni)."
+          }
+        }
+      }
+    },
+    "key_only_ssh_fix": {
+      "comment": "Only SSH can log in with a key. Remove `key`, or put this login on an `ssh` entry.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kluczem można się logować tylko przez SSH. Usuń `key` albo przenieś to logowanie do dostępu `ssh`."
+          }
+        }
+      }
+    },
+    "key_user_fix": {
+      "comment": "A shared login with a key needs the user name that the key logs in as.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie wspólne z kluczem potrzebuje nazwy użytkownika, na którego loguje klucz."
+          }
+        }
+      }
+    },
+    "kind_missing": {
+      "comment": "The file has no `kind` field.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie ma pola `kind`."
+          }
+        }
+      }
+    },
+    "kind_missing_fix": {
+      "comment": "Add `kind` with one of: {kinds}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj `kind` z jedną z wartości: {kinds}."
+          }
+        }
+      }
+    },
+    "link_appeared": {
+      "comment": "This became a symbolic link while the workspace was read. It was not followed.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To stało się dowiązaniem symbolicznym w trakcie odczytu obszaru roboczego. Leyline za nim nie poszedł."
+          }
+        }
+      }
+    },
+    "link_fix": {
+      "comment": "Replace the link with the file or folder itself, or remove it. Leyline never follows links in a workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zastąp dowiązanie samym plikiem lub folderem albo je usuń. Leyline nigdy nie idzie za dowiązaniami w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "link_may_leave": {
+      "comment": "This is a symbolic link that may lead outside the workspace. It was not followed.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To dowiązanie symboliczne, które może prowadzić poza obszar roboczy. Leyline za nim nie poszedł."
+          }
+        }
+      }
+    },
+    "link_no_access_fix": {
+      "comment": "A link is for information only and gives no access. Remove `access`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link służy tylko do informacji i nie daje dostępu. Usuń `access`."
+          }
+        }
+      }
+    },
+    "link_not_followed": {
+      "comment": "This is a symbolic link. It was not followed.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To dowiązanie symboliczne. Leyline za nim nie poszedł."
+          }
+        }
+      }
+    },
+    "mac_fix": {
+      "comment": "Write it in lowercase, with colons.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz go małymi literami, z dwukropkami."
+          }
+        }
+      }
+    },
+    "markdown_only_fix": {
+      "comment": "Only Markdown files (.md) are read here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutaj odczytywane są tylko pliki Markdown (.md)."
+          }
+        }
+      }
+    },
+    "method_not_list": {
+      "comment": "`method` names one way to log in, never a list to try.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `method` wskazuje jeden sposób logowania, nigdy listę do wypróbowania."
+          }
+        }
+      }
+    },
+    "method_only_ssh_fix": {
+      "comment": "Only SSH logins can name a method. Remove `method`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metodę mogą wskazywać tylko logowania SSH. Usuń `method`."
+          }
+        }
+      }
+    },
+    "missing_field": {
+      "comment": "{holder} needs `{field}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: brak pola `{field}`."
+          }
+        }
+      }
+    },
+    "missing_field_because": {
+      "comment": "{holder} has `{because}`, so it also needs `{field}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: jest pole `{because}`, więc potrzebne jest też pole `{field}`."
+          }
+        }
+      }
+    },
+    "missing_one_of": {
+      "comment": "{holder} needs at least one of {fields}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: potrzebne jest co najmniej jedno z pól {fields}."
+          }
+        }
+      }
+    },
+    "missing_one_of_fix": {
+      "comment": "A shared login suggests one account: give its user name, a secret reference, a key reference, or more than one of them.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie wspólne proponuje jedno konto: podaj nazwę użytkownika, odwołanie do sekretu, odwołanie do klucza albo kilka z nich."
+          }
+        }
+      }
+    },
+    "missing_reference": {
+      "comment": "`{field}` names {id}, but no object in this workspace has that id.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje {id}, ale żaden obiekt w tym obszarze roboczym nie ma takiego identyfikatora."
+          }
+        }
+      }
+    },
+    "missing_reference_fix": {
+      "comment": "Check the id, or add the missing {kind}. References use ids, never names.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź identyfikator albo dodaj brakujący obiekt typu: {kind}. Odwołania używają identyfikatorów, nigdy nazw."
+          }
+        }
+      }
+    },
+    "move_or_remove_fix": {
+      "comment": "Remove it, or move it to the object it belongs to.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń je albo przenieś do obiektu, do którego należy."
+          }
+        }
+      }
+    },
+    "must_be": {
+      "comment": "`{field}` must be `{value}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` musi mieć wartość `{value}`."
+          }
+        }
+      }
+    },
+    "nested_any_route": {
+      "comment": "`{field}` names another `any` route, `{route}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje inną trasę `any`, `{route}`."
+          }
+        }
+      }
+    },
+    "nested_any_route_fix": {
+      "comment": "List the routes of that `any` route here directly. An `any` route cannot contain another one.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wymień tu bezpośrednio trasy tamtej trasy `any`. Trasa `any` nie może zawierać innej."
+          }
+        }
+      }
+    },
+    "no_form": {
+      "comment": "{holder} does not match any form that schema v0 allows.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{holder}: nie pasuje do żadnej postaci dozwolonej w schemacie v0."
+          }
+        }
+      }
+    },
+    "not_a_date": {
+      "comment": "`{field}` is not a date in the form YYYY-MM-DD.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` nie jest datą w postaci RRRR-MM-DD."
+          }
+        }
+      }
+    },
+    "not_a_date_fix": {
+      "comment": "Write the date in quotes, for example \"2026-12-01\".",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weź datę w cudzysłów, na przykład \"2026-12-01\"."
+          }
+        }
+      }
+    },
+    "not_a_mapping": {
+      "comment": "The file is not a mapping of fields.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie jest mapą pól."
+          }
+        }
+      }
+    },
+    "not_a_mapping_fix": {
+      "comment": "Write one object per file, with fields such as `schema`, `kind` and `id`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz jeden obiekt na plik, z polami takimi jak `schema`, `kind` i `id`."
+          }
+        }
+      }
+    },
+    "not_a_schema_version": {
+      "comment": "`schema` is `{schema}`, which is not a Leyline schema version.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `schema` ma wartość `{schema}`, która nie jest wersją schematu Leyline."
+          }
+        }
+      }
+    },
+    "not_a_schema_version_fix": {
+      "comment": "Use `schema: leyline/v0`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj `schema: leyline/v0`."
+          }
+        }
+      }
+    },
+    "not_in_named_space": {
+      "comment": "`{field}` names {target}, which is not in the space that the entry names.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje {target}, ale ten obiekt nie jest w przestrzeni wskazanej we wpisie."
+          }
+        }
+      }
+    },
+    "not_in_named_space_fix": {
+      "comment": "Give the id of the space that holds it, or correct the id.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podaj identyfikator przestrzeni, w której jest ten obiekt, albo popraw identyfikator."
+          }
+        }
+      }
+    },
+    "not_utf8": {
+      "comment": "The file is not valid UTF-8 text.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie jest poprawnym tekstem UTF-8."
+          }
+        }
+      }
+    },
+    "not_utf8_fix": {
+      "comment": "Save it as UTF-8.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz go w UTF-8."
+          }
+        }
+      }
+    },
+    "notes_markdown_fix": {
+      "comment": "Notes are Markdown files (.md). Other files, such as images, are not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki to pliki Markdown (.md). Innych plików, na przykład obrazów, Leyline nie czyta."
+          }
+        }
+      }
+    },
+    "object_file_too_large_fix": {
+      "comment": "Workspace objects are small. Check that this is a workspace object.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiekty obszaru roboczego są małe. Sprawdź, czy to na pewno obiekt obszaru roboczego."
+          }
+        }
+      }
+    },
+    "object_not_read": {
+      "comment": "The object passed schema v0 but could not be read: {detail}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiekt przeszedł sprawdzenie schematu v0, ale nie dało się go odczytać: {detail}."
+          }
+        }
+      }
+    },
+    "object_not_read_fix": {
+      "comment": "Report this as a bug in Leyline, with a copy of the file without private data.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zgłoś to jako błąd Leyline i dołącz kopię pliku bez prywatnych danych."
+          }
+        }
+      }
+    },
+    "options_fix": {
+      "comment": "An `any` route lists at least two other routes in `options`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa `any` wymienia w `options` co najmniej dwie inne trasy."
+          }
+        }
+      }
+    },
+    "options_only_any_fix": {
+      "comment": "Only an `any` route lists `options`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `options` ma tylko trasa `any`."
+          }
+        }
+      }
+    },
+    "outside_space": {
+      "comment": "`{field}` names {target}, which is in {place}. It must be in the same space.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje {target}, a ten obiekt jest w innym miejscu: {place}. Musi być w tej samej przestrzeni."
+          }
+        }
+      }
+    },
+    "outside_space_fix": {
+      "comment": "Spaces stay separate. To show a relation to a resource in another space, use `links`; to reach it through a jump host there, use a jump route that names its `space`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzenie są rozdzielone. Aby pokazać związek z zasobem w innej przestrzeni, użyj `links`; aby dotrzeć do niego przez tamtejszy jump host, użyj trasy przez jump host ze wskazaną `space`."
+          }
+        }
+      }
+    },
+    "parent_cycle": {
+      "comment": "Parents form a loop: {names}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasoby nadrzędne tworzą pętlę: {names}."
+          }
+        }
+      }
+    },
+    "parent_cycle_fix": {
+      "comment": "A resource cannot be its own parent, directly or through others. Remove one `parent`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób nie może być własnym zasobem nadrzędnym, ani bezpośrednio, ani przez inne. Usuń jedno `parent`."
+          }
+        }
+      }
+    },
+    "path_too_long": {
+      "comment": "The path is longer than {limit} bytes or not a plain name, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ścieżka jest dłuższa niż {limit} bajtów albo nie jest zwykłą nazwą, więc tego nie odczytano."
+          }
+        }
+      }
+    },
+    "path_too_long_fix": {
+      "comment": "Use shorter file and folder names.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj krótszych nazw plików i folderów."
+          }
+        }
+      }
+    },
+    "personal_login_fields_fix": {
+      "comment": "A personal login has only `slot` and `method`, and each person maps the slot to their own account. To suggest one account for everyone, use `account: shared`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie osobiste ma tylko miejsce logowania i `method`, a każda osoba przypisuje miejsce logowania do własnego konta. Aby zaproponować jedno konto dla wszystkich, użyj `account: shared`."
+          }
+        }
+      }
+    },
+    "phrase_a_list": {
+      "comment": "a list",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lista"
+          }
+        }
+      }
+    },
+    "phrase_a_location": {
+      "comment": "a location",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lokalizacja"
+          }
+        }
+      }
+    },
+    "phrase_a_mapping": {
+      "comment": "a mapping",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mapa pól"
+          }
+        }
+      }
+    },
+    "phrase_a_network": {
+      "comment": "a network",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sieć"
+          }
+        }
+      }
+    },
+    "phrase_a_number": {
+      "comment": "a number",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "liczba"
+          }
+        }
+      }
+    },
+    "phrase_a_procedure": {
+      "comment": "a procedure",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "procedura"
+          }
+        }
+      }
+    },
+    "phrase_a_resource": {
+      "comment": "a resource",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zasób"
+          }
+        }
+      }
+    },
+    "phrase_a_route": {
+      "comment": "a route",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trasa"
+          }
+        }
+      }
+    },
+    "phrase_a_space": {
+      "comment": "a space",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przestrzeń"
+          }
+        }
+      }
+    },
+    "phrase_a_whole_number": {
+      "comment": "a whole number",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "liczba całkowita"
+          }
+        }
+      }
+    },
+    "phrase_a_workspace": {
+      "comment": "a workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "obszar roboczy"
+          }
+        }
+      }
+    },
+    "phrase_access_entry": {
+      "comment": "access entry `{id}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dostęp `{id}`"
+          }
+        }
+      }
+    },
+    "phrase_address_not_ip": {
+      "comment": "the address is not a valid IP address.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "adres nie jest poprawnym adresem IP."
+          }
+        }
+      }
+    },
+    "phrase_address_range": {
+      "comment": "an address range such as 192.0.2.0/24",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zakres adresów, na przykład 192.0.2.0/24"
+          }
+        }
+      }
+    },
+    "phrase_an_event": {
+      "comment": "an event",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zdarzenie"
+          }
+        }
+      }
+    },
+    "phrase_an_object": {
+      "comment": "an object",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "obiekt"
+          }
+        }
+      }
+    },
+    "phrase_another_type": {
+      "comment": "another type",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "inny typ"
+          }
+        }
+      }
+    },
+    "phrase_change_field": {
+      "comment": "`version`, `model`, `serial`, `macs`, `facts.<name>` or `intended.<name>`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`version`, `model`, `serial`, `macs`, `facts.<name>` lub `intended.<name>`"
+          }
+        }
+      }
+    },
+    "phrase_empty": {
+      "comment": "empty",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pusta wartość"
+          }
+        }
+      }
+    },
+    "phrase_event": {
+      "comment": "event",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zdarzenie"
+          }
+        }
+      }
+    },
+    "phrase_field": {
+      "comment": "`{path}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{path}`"
+          }
+        }
+      }
+    },
+    "phrase_host_bits_set": {
+      "comment": "the address has bits set after the prefix; use the network address.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "adres ma ustawione bity za prefiksem; użyj adresu sieci."
+          }
+        }
+      }
+    },
+    "phrase_host_form": {
+      "comment": "a host name or IP address that does not start with a hyphen",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nazwa hosta lub adres IP, który nie zaczyna się od łącznika"
+          }
+        }
+      }
+    },
+    "phrase_http_url": {
+      "comment": "an http or https URL with no user name or password",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL http lub https bez nazwy użytkownika i hasła"
+          }
+        }
+      }
+    },
+    "phrase_identity_of_entry": {
+      "comment": "the identity of access entry `{id}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tożsamość dostępu `{id}`"
+          }
+        }
+      }
+    },
+    "phrase_identity_of_field": {
+      "comment": "the identity of `{path}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tożsamość w `{path}`"
+          }
+        }
+      }
+    },
+    "phrase_key_reference": {
+      "comment": "the key reference",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "odwołanie do klucza"
+          }
+        }
+      }
+    },
+    "phrase_list_or": {
+      "comment": "{rest} or {last}",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{rest} lub {last}"
+          }
+        }
+      }
+    },
+    "phrase_location": {
+      "comment": "location",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lokalizacja"
+          }
+        }
+      }
+    },
+    "phrase_login_in_defaults": {
+      "comment": "the login in the `{protocol}` defaults",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "logowanie w domyślnych ustawieniach `{protocol}`"
+          }
+        }
+      }
+    },
+    "phrase_login_of_entry": {
+      "comment": "the login of access entry `{id}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "logowanie dostępu `{id}`"
+          }
+        }
+      }
+    },
+    "phrase_login_of_field": {
+      "comment": "the login of `{path}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "logowanie w `{path}`"
+          }
+        }
+      }
+    },
+    "phrase_lowercase_uuid": {
+      "comment": "a lowercase UUID, such as 11111111-1111-4111-8111-111111111111",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UUID małymi literami, na przykład 11111111-1111-4111-8111-111111111111"
+          }
+        }
+      }
+    },
+    "phrase_mac_address": {
+      "comment": "a lowercase MAC address with colons, such as 00:00:5e:00:53:01",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "adres MAC małymi literami, z dwukropkami, na przykład 00:00:5e:00:53:01"
+          }
+        }
+      }
+    },
+    "phrase_named_object": {
+      "comment": "`{name}` ({path})",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{name}` ({path})"
+          }
+        }
+      }
+    },
+    "phrase_network": {
+      "comment": "network",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sieć"
+          }
+        }
+      }
+    },
+    "phrase_no_prefix_length": {
+      "comment": "it has no prefix length.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nie ma długości prefiksu."
+          }
+        }
+      }
+    },
+    "phrase_no_space": {
+      "comment": "no space",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poza przestrzeniami"
+          }
+        }
+      }
+    },
+    "phrase_object_at": {
+      "comment": "{path}",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{path}"
+          }
+        }
+      }
+    },
+    "phrase_prefix_not_number": {
+      "comment": "the prefix length is not a number.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "długość prefiksu nie jest liczbą."
+          }
+        }
+      }
+    },
+    "phrase_prefix_too_long": {
+      "comment": "the prefix length is more than {bits}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "długość prefiksu jest większa niż {bits}."
+          }
+        }
+      }
+    },
+    "phrase_procedure": {
+      "comment": "procedure",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "procedura"
+          }
+        }
+      }
+    },
+    "phrase_protocol_defaults": {
+      "comment": "the `{protocol}` defaults",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "domyślne ustawienia `{protocol}`"
+          }
+        }
+      }
+    },
+    "phrase_resource": {
+      "comment": "resource",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zasób"
+          }
+        }
+      }
+    },
+    "phrase_route": {
+      "comment": "route",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trasa"
+          }
+        }
+      }
+    },
+    "phrase_schema_form": {
+      "comment": "in the form that schema v0 gives",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "postać określona w schemacie v0"
+          }
+        }
+      }
+    },
+    "phrase_secret_reference": {
+      "comment": "the secret reference",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "odwołanie do sekretu"
+          }
+        }
+      }
+    },
+    "phrase_slug": {
+      "comment": "a short name of lowercase letters, digits and hyphens",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "krótka nazwa z małych liter, cyfr i łączników"
+          }
+        }
+      }
+    },
+    "phrase_space": {
+      "comment": "space",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przestrzeń"
+          }
+        }
+      }
+    },
+    "phrase_space_folder": {
+      "comment": "space folder `{folder}`",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "folder przestrzeni `{folder}`"
+          }
+        }
+      }
+    },
+    "phrase_spki_hash": {
+      "comment": "a TLS public key hash: sha256/ followed by 44 characters of base64",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skrót klucza publicznego TLS: sha256/ i 44 znaki base64"
+          }
+        }
+      }
+    },
+    "phrase_ssh_fingerprint": {
+      "comment": "an SSH key fingerprint: SHA256: followed by 43 characters of base64",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "odcisk klucza SSH: SHA256: i 43 znaki base64"
+          }
+        }
+      }
+    },
+    "phrase_task_link": {
+      "comment": "an https link without a login, query or fragment",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "link https bez logowania, zapytania i fragmentu"
+          }
+        }
+      }
+    },
+    "phrase_text": {
+      "comment": "text",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tekst"
+          }
+        }
+      }
+    },
+    "phrase_the_change": {
+      "comment": "the change",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmiana"
+          }
+        }
+      }
+    },
+    "phrase_the_evidence": {
+      "comment": "the evidence",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dowód"
+          }
+        }
+      }
+    },
+    "phrase_the_link": {
+      "comment": "the link",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "link"
+          }
+        }
+      }
+    },
+    "phrase_this_event": {
+      "comment": "this event",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to zdarzenie"
+          }
+        }
+      }
+    },
+    "phrase_this_location": {
+      "comment": "this location",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta lokalizacja"
+          }
+        }
+      }
+    },
+    "phrase_this_network": {
+      "comment": "this network",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta sieć"
+          }
+        }
+      }
+    },
+    "phrase_this_procedure": {
+      "comment": "this procedure",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta procedura"
+          }
+        }
+      }
+    },
+    "phrase_this_resource": {
+      "comment": "this resource",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ten zasób"
+          }
+        }
+      }
+    },
+    "phrase_this_route": {
+      "comment": "this route",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta trasa"
+          }
+        }
+      }
+    },
+    "phrase_this_space": {
+      "comment": "this space",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta przestrzeń"
+          }
+        }
+      }
+    },
+    "phrase_this_workspace": {
+      "comment": "this workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ten obszar roboczy"
+          }
+        }
+      }
+    },
+    "phrase_true_or_false": {
+      "comment": "true or false",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prawda lub fałsz"
+          }
+        }
+      }
+    },
+    "phrase_user_form": {
+      "comment": "a user name without spaces that does not start with a hyphen",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nazwa użytkownika bez spacji, która nie zaczyna się od łącznika"
+          }
+        }
+      }
+    },
+    "phrase_wireguard_key": {
+      "comment": "a WireGuard public key: 44 characters of base64 ending in =",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klucz publiczny WireGuard: 44 znaki base64 zakończone znakiem ="
+          }
+        }
+      }
+    },
+    "phrase_workspace": {
+      "comment": "workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "obszar roboczy"
+          }
+        }
+      }
+    },
+    "procedure_missing_section": {
+      "comment": "The procedure is missing these sections: {sections}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W procedurze brakuje sekcji: {sections}."
+          }
+        }
+      }
+    },
+    "procedure_missing_section_fix": {
+      "comment": "Add the missing sections as level-2 headings: when to use it, steps, expected result, verification and rollback. Write \"Not needed\" and why, if a section does not apply.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj brakujące sekcje jako nagłówki drugiego poziomu: kiedy jej użyć, kroki, oczekiwany wynik, weryfikacja i wycofanie. Jeśli sekcja nie ma zastosowania, wpisz \"Not needed\" i powód."
+          }
+        }
+      }
+    },
+    "profile_fix": {
+      "comment": "An external route names a profile, which each user maps to a local check.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa zewnętrzna wskazuje profil, który każdy użytkownik przypisuje do lokalnego sprawdzenia."
+          }
+        }
+      }
+    },
+    "profile_only_external_fix": {
+      "comment": "Only an `external` route has `profile` and `expected`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola `profile` i `expected` ma tylko trasa `external`."
+          }
+        }
+      }
+    },
+    "read_failed": {
+      "comment": "It could not be read: {detail}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się tego odczytać: {detail}."
+          }
+        }
+      }
+    },
+    "read_failed_fix": {
+      "comment": "Check the permissions of the file or folder.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź uprawnienia pliku lub folderu."
+          }
+        }
+      }
+    },
+    "remove_it_fix": {
+      "comment": "Remove it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń je."
+          }
+        }
+      }
+    },
+    "repeated_value": {
+      "comment": "`{field}` lists the same value more than once.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wymienia tę samą wartość więcej niż raz."
+          }
+        }
+      }
+    },
+    "repeated_value_fix": {
+      "comment": "Remove the repeated value.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń powtórzoną wartość."
+          }
+        }
+      }
+    },
+    "result_only_plans": {
+      "comment": "`result` is only for events from a plan, but this event has `source: {source}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `result` jest tylko dla zdarzeń z planu, a to zdarzenie ma `source: {source}`."
+          }
+        }
+      }
+    },
+    "result_only_plans_fix": {
+      "comment": "Remove `result`. Leyline sets it for plans that it ran.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń `result`. Leyline ustawia je dla planów, które wykonał."
+          }
+        }
+      }
+    },
+    "route_cycle": {
+      "comment": "Routes form a loop: {names}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasy tworzą pętlę: {names}."
+          }
+        }
+      }
+    },
+    "route_cycle_fix": {
+      "comment": "A jump route cannot need itself to reach its jump host, and an `any` route cannot lead back to itself. Give the jump host's SSH entry a route that does not lead back here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasa przez jump host nie może potrzebować samej siebie, by dotrzeć do jump hosta, a trasa `any` nie może prowadzić z powrotem do siebie. Daj dostępowi SSH jump hosta trasę, która tu nie wraca."
+          }
+        }
+      }
+    },
+    "same_id": {
+      "comment": "{count} other files have the same id, {id}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten sam identyfikator, {id}, ma jeszcze plików: {count}."
+          }
+        }
+      }
+    },
+    "same_id_fix": {
+      "comment": "Each object needs its own id. If one file is a copy, for example a sync conflict copy, merge the two and delete the copy; otherwise give one of them a new UUID.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy obiekt potrzebuje własnego identyfikatora. Jeśli jeden plik jest kopią, na przykład kopią konfliktu synchronizacji, scal oba pliki i usuń kopię; w przeciwnym razie nadaj jednemu z nich nowy UUID."
+          }
+        }
+      }
+    },
+    "same_id_once": {
+      "comment": "Another file has the same id, {id}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inny plik ma ten sam identyfikator, {id}."
+          }
+        }
+      }
+    },
+    "same_space_reference": {
+      "comment": "`{field}` names this object's own space.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje własną przestrzeń tego obiektu."
+          }
+        }
+      }
+    },
+    "same_space_reference_fix": {
+      "comment": "Within a space, a jump route names only the resource, and a resource uses `parent` instead of a link. Remove `space`, or name a different space.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W obrębie przestrzeni trasa przez jump host wskazuje tylko zasób, a zasób zamiast linku używa `parent`. Usuń `space` albo wskaż inną przestrzeń."
+          }
+        }
+      }
+    },
+    "schema_missing": {
+      "comment": "The file has no `schema` field, so its version is not known.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie ma pola `schema`, więc jego wersja jest nieznana."
+          }
+        }
+      }
+    },
+    "schema_missing_fix": {
+      "comment": "Add `schema: leyline/v0` as the first line.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj `schema: leyline/v0` jako pierwszy wiersz."
+          }
+        }
+      }
+    },
+    "secret_field_fix": {
+      "comment": "Shared data never holds secret values. Remove it, and refer to the secret in a vault from `login.secret` instead.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wspólne dane nigdy nie zawierają wartości sekretów. Usuń to pole i wskaż sekret w sejfie przez `login.secret`."
+          }
+        }
+      }
+    },
+    "shared_login_fields_fix": {
+      "comment": "`slot` and `method` belong to personal logins. A shared login has `user`, `secret` and `key`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce logowania i `method` należą do logowania osobistego. Logowanie wspólne ma `user`, `secret` i `key`."
+          }
+        }
+      }
+    },
+    "slot_fix": {
+      "comment": "A personal login names a slot, which each person maps to their own account.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie osobiste wskazuje miejsce logowania, które każda osoba przypisuje do własnego konta."
+          }
+        }
+      }
+    },
+    "slug_fix": {
+      "comment": "Use a short name such as `lab` or `admin`. Paths and other local details stay on each computer.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj krótkiej nazwy, na przykład `lab` albo `admin`. Ścieżki i inne lokalne szczegóły zostają na każdym komputerze."
+          }
+        }
+      }
+    },
+    "space_file_missing": {
+      "comment": "This space folder has no space.yml.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze tej przestrzeni nie ma pliku space.yml."
+          }
+        }
+      }
+    },
+    "space_file_missing_fix": {
+      "comment": "Add space.yml with `kind: space`, an id and a name, or move the folder out of spaces/.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj space.yml z `kind: space`, identyfikatorem i nazwą albo przenieś folder poza spaces/."
+          }
+        }
+      }
+    },
+    "special_file": {
+      "comment": "This is a device, socket, pipe or other special file, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To urządzenie, gniazdo, potok albo inny plik specjalny, więc go nie odczytano."
+          }
+        }
+      }
+    },
+    "special_file_fix": {
+      "comment": "Remove it from the workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń go z obszaru roboczego."
+          }
+        }
+      }
+    },
+    "spki_hash_fix": {
+      "comment": "Copy the hash of the certificate's public key.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skopiuj skrót klucza publicznego certyfikatu."
+          }
+        }
+      }
+    },
+    "ssh_fingerprint_fix": {
+      "comment": "Copy the fingerprint as `ssh-keygen -l` shows it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skopiuj odcisk klucza tak, jak pokazuje go `ssh-keygen -l`."
+          }
+        }
+      }
+    },
+    "ssh_not_web_fix": {
+      "comment": "Web and RDP entries expect TLS key hashes, in `tls_spki`. SSH fingerprints are for SSH entries.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy web i RDP oczekują skrótów kluczy TLS w `tls_spki`. Odciski kluczy SSH są dla dostępów SSH."
+          }
+        }
+      }
+    },
+    "task_link_fix": {
+      "comment": "Remove the part from ? or #. Tokens never belong in the workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń część od ? lub #. Tokeny nigdy nie należą do obszaru roboczego."
+          }
+        }
+      }
+    },
+    "tls_spki_not_ssh_fix": {
+      "comment": "SSH entries expect SSH host key fingerprints, in `ssh`. TLS key hashes are for web and RDP entries.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy SSH oczekują odcisków kluczy hosta SSH w `ssh`. Skróty kluczy TLS są dla dostępów web i RDP."
+          }
+        }
+      }
+    },
+    "too_deep": {
+      "comment": "Note folders are nested more than {limit} levels deep. This folder was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foldery notatek są zagnieżdżone głębiej niż na {limit} poziomów. Tego folderu nie odczytano."
+          }
+        }
+      }
+    },
+    "too_deep_fix": {
+      "comment": "Move the notes to a folder that is less deep.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś notatki do płycej położonego folderu."
+          }
+        }
+      }
+    },
+    "too_few_items": {
+      "comment": "`{field}` needs at least {min} items.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` potrzebuje co najmniej {min} elementów."
+          }
+        }
+      }
+    },
+    "too_long": {
+      "comment": "`{field}` is longer than {max} characters.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` ma więcej niż {max} znaków."
+          }
+        }
+      }
+    },
+    "too_long_fix": {
+      "comment": "Shorten it. Longer text belongs in a note.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skróć je. Dłuższy tekst należy do notatki."
+          }
+        }
+      }
+    },
+    "too_many_files": {
+      "comment": "The workspace has more than {limit} files and folders. The rest was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy ma więcej niż {limit} plików i folderów. Reszty nie odczytano."
+          }
+        }
+      }
+    },
+    "too_many_files_fix": {
+      "comment": "Check that the path is a workspace and not a larger folder. Remove files that do not belong in it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź, czy ścieżka wskazuje obszar roboczy, a nie większy folder. Usuń pliki, które do niego nie należą."
+          }
+        }
+      }
+    },
+    "too_many_items": {
+      "comment": "`{field}` has more than {max} items.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` ma więcej niż {max} elementów."
+          }
+        }
+      }
+    },
+    "too_many_items_fix": {
+      "comment": "Keep only what is needed. Longer content belongs in a note.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw tylko to, co potrzebne. Dłuższa treść należy do notatki."
+          }
+        }
+      }
+    },
+    "undoes_fix": {
+      "comment": "An `undo` event names the id of the event that it undoes.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdarzenie `undo` wskazuje identyfikator zdarzenia, które cofa."
+          }
+        }
+      }
+    },
+    "undoes_only_undo_fix": {
+      "comment": "Only an `undo` event names the event that it undoes.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko zdarzenie `undo` wskazuje zdarzenie, które cofa."
+          }
+        }
+      }
+    },
+    "unknown_access": {
+      "comment": "`{resource}` has no access entry `{access}`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{resource}` nie ma dostępu `{access}`."
+          }
+        }
+      }
+    },
+    "unknown_field": {
+      "comment": "`{field}` is not a field in schema v0 ({holder}).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` nie istnieje w schemacie v0 ({holder})."
+          }
+        }
+      }
+    },
+    "unknown_field_fix": {
+      "comment": "Check the spelling, or remove it. If a newer version of Leyline added it, update Leyline. The file is kept as it is and never rewritten.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź pisownię albo usuń pole. Jeśli dodała je nowsza wersja Leyline, zaktualizuj Leyline. Plik zostaje bez zmian i nigdy nie jest przepisywany."
+          }
+        }
+      }
+    },
+    "unknown_file": {
+      "comment": "This file is not part of the workspace layout, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik nie należy do układu obszaru roboczego, więc go nie odczytano."
+          }
+        }
+      }
+    },
+    "unknown_file_in_archive": {
+      "comment": "This file is not part of the workspace layout, so it was not read. Saving would lose it, so the workspace opens read-only.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik nie należy do układu obszaru roboczego, więc go nie odczytano. Zapis by go usunął, dlatego obszar roboczy otwiera się tylko do odczytu."
+          }
+        }
+      }
+    },
+    "unknown_fix": {
+      "comment": "Leyline reads only the files that the workspace layout gives. Move it out of the workspace, or to the place where that kind of data belongs.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline czyta tylko pliki przewidziane w układzie obszaru roboczego. Przenieś to poza obszar roboczy albo tam, gdzie należą takie dane."
+          }
+        }
+      }
+    },
+    "unknown_folder": {
+      "comment": "This folder is not part of the workspace layout, so it was not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten folder nie należy do układu obszaru roboczego, więc go nie odczytano."
+          }
+        }
+      }
+    },
+    "unknown_folder_in_archive": {
+      "comment": "This folder is not part of the workspace layout, so it was not read. Saving would lose it, so the workspace opens read-only.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten folder nie należy do układu obszaru roboczego, więc go nie odczytano. Zapis by go usunął, dlatego obszar roboczy otwiera się tylko do odczytu."
+          }
+        }
+      }
+    },
+    "unknown_kind": {
+      "comment": "`kind` is `{kind}`, which schema v0 does not have.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `kind` ma wartość `{kind}`, której schemat v0 nie zna."
+          }
+        }
+      }
+    },
+    "unsupported_schema_version": {
+      "comment": "The file uses schema `{schema}`, which this version of Leyline does not read. It is kept as it is and never rewritten, and the workspace would open read-only.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik używa schematu `{schema}`, którego ta wersja Leyline nie czyta. Plik zostaje bez zmian i nigdy nie jest przepisywany, a obszar roboczy otworzyłby się tylko do odczytu."
+          }
+        }
+      }
+    },
+    "unsupported_schema_version_fix": {
+      "comment": "Update Leyline to a version that supports this schema.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaktualizuj Leyline do wersji, która obsługuje ten schemat."
+          }
+        }
+      }
+    },
+    "untranslated": {
+      "comment": "{detail}",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{detail}"
+          }
+        }
+      }
+    },
+    "url_fix": {
+      "comment": "A web entry needs the URL of its panel.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp web potrzebuje URL swojego panelu."
+          }
+        }
+      }
+    },
+    "url_form_fix": {
+      "comment": "Remove any user name or password from the URL. The login belongs in `login`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń z URL nazwę użytkownika i hasło. Logowanie należy do `login`."
+          }
+        }
+      }
+    },
+    "url_only_web_fix": {
+      "comment": "Only `web` entries have a URL. Other protocols use `host` and `port`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL mają tylko dostępy `web`. Inne protokoły używają `host` i `port`."
+          }
+        }
+      }
+    },
+    "use_one_of_fix": {
+      "comment": "Use one of: {values}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj jednej z wartości: {values}."
+          }
+        }
+      }
+    },
+    "use_ssh_entry_fix": {
+      "comment": "Use one of its SSH entries: {entries}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj jednego z jego dostępów SSH: {entries}."
+          }
+        }
+      }
+    },
+    "user_fix": {
+      "comment": "Keep only the user name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw tylko nazwę użytkownika."
+          }
+        }
+      }
+    },
+    "uuid_fix": {
+      "comment": "References use ids, never names. Copy the id of the object you mean.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odwołania używają identyfikatorów, nigdy nazw. Skopiuj identyfikator obiektu, o który chodzi."
+          }
+        }
+      }
+    },
+    "value_empty": {
+      "comment": "`{field}` is empty.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` jest puste."
+          }
+        }
+      }
+    },
+    "value_not_allowed": {
+      "comment": "`{field}` is `{value}`, which is not allowed here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` ma wartość `{value}`, która jest tu niedozwolona."
+          }
+        }
+      }
+    },
+    "value_not_simple": {
+      "comment": "`{field}` is {actual}, but values must be short text, a number, true or false, or a list of texts.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` ma typ: {actual}. Wartości muszą być krótkim tekstem, liczbą, prawdą lub fałszem albo listą tekstów."
+          }
+        }
+      }
+    },
+    "value_not_simple_fix": {
+      "comment": "Keep values short. Full configuration never belongs in facts; use a note for longer text.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pisz krótkie wartości. Pełna konfiguracja nigdy nie należy do faktów; dłuższy tekst umieść w notatce."
+          }
+        }
+      }
+    },
+    "vault_not_key": {
+      "comment": "`{provider}` cannot hold an SSH key. A vault item is never a key.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{provider}` nie może przechowywać klucza SSH. Element sejfu nigdy nie jest kluczem."
+          }
+        }
+      }
+    },
+    "vault_not_key_fix": {
+      "comment": "Use `ssh-agent` with the key's fingerprint, or `local` with a slot that each person maps to their own key.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj `ssh-agent` z odciskiem klucza albo `local` z miejscem logowania, które każda osoba przypisuje do własnego klucza."
+          }
+        }
+      }
+    },
+    "verified_not_discovered_fix": {
+      "comment": "A discovered resource is not confirmed yet, so it has no `verified` date. Remove `verified`, and change `status` when a person has confirmed the resource.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wykryty zasób nie jest jeszcze potwierdzony, więc nie ma daty `verified`. Usuń `verified` i zmień `status`, gdy osoba potwierdzi zasób."
+          }
+        }
+      }
+    },
+    "web_defaults_fix": {
+      "comment": "Web defaults hold only a route. Each panel keeps its own URL and login.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domyślne ustawienia web zawierają tylko trasę. Każdy panel ma własny URL i logowanie."
+          }
+        }
+      }
+    },
+    "web_host_port_fix": {
+      "comment": "A web entry is reached by its URL. Put the host and port in `url`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do dostępu web prowadzi jego URL. Wpisz host i port w `url`."
+          }
+        }
+      }
+    },
+    "wireguard_key_fix": {
+      "comment": "Peers are listed by public key, never by name. Private and preshared keys never belong here.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peery są wymieniane według klucza publicznego, nigdy nazwy. Klucze prywatne i współdzielone nigdy tu nie należą."
+          }
+        }
+      }
+    },
+    "workspace_file_missing": {
+      "comment": "The folder has no leyline.yml, so it is not a Leyline workspace.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze nie ma pliku leyline.yml, więc nie jest to obszar roboczy Leyline."
+          }
+        }
+      }
+    },
+    "workspace_file_missing_fix": {
+      "comment": "Check the path. A workspace has leyline.yml at its top level, with `kind: workspace`, its id and its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź ścieżkę. Obszar roboczy ma na najwyższym poziomie plik leyline.yml z `kind: workspace`, identyfikatorem i nazwą."
+          }
+        }
+      }
+    },
+    "workspace_too_large": {
+      "comment": "The workspace files add up to more than {limit} MiB. This file and the rest were not read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki obszaru roboczego mają razem więcej niż {limit} MiB. Tego pliku i reszty nie odczytano."
+          }
+        }
+      }
+    },
+    "workspace_too_large_fix": {
+      "comment": "Check that the path is a workspace. Remove large files that do not belong in it.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź, czy ścieżka wskazuje obszar roboczy. Usuń duże pliki, które do niego nie należą."
+          }
+        }
+      }
+    },
+    "wrong_form": {
+      "comment": "`{field}` must be {form}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` musi mieć postać: {form}."
+          }
+        }
+      }
+    },
+    "wrong_kind": {
+      "comment": "The file is {kind}, but this place in the workspace holds {expected} ({folder}).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typ obiektu w pliku: {kind}. To miejsce w obszarze roboczym jest jednak na typ: {expected} ({folder})."
+          }
+        }
+      }
+    },
+    "wrong_kind_fix": {
+      "comment": "Move the file to {folder} of its space, or correct `kind`.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś plik do {folder} w jego przestrzeni albo popraw `kind`."
+          }
+        }
+      }
+    },
+    "wrong_reference_kind": {
+      "comment": "`{field}` names {target}, which is {actual}, not {wanted}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` wskazuje {target}, ale to jest {actual}, a nie {wanted}."
+          }
+        }
+      }
+    },
+    "wrong_reference_kind_fix": {
+      "comment": "Use the id of {wanted}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podaj identyfikator obiektu typu: {wanted}."
+          }
+        }
+      }
+    },
+    "wrong_type": {
+      "comment": "`{field}` must be {expected}, not {actual}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole `{field}` musi mieć typ: {expected}, a ma: {actual}."
+          }
+        }
+      }
+    },
+    "wrong_type_fix": {
+      "comment": "Change the value. Put text in quotes if YAML reads it as something else, for example \"7.10\".",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień wartość. Jeśli YAML czyta tekst jako coś innego, weź go w cudzysłów, na przykład \"7.10\"."
+          }
+        }
+      }
+    },
+    "yaml_alias": {
+      "comment": "The file uses a YAML alias (*).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik używa aliasu YAML (*)."
+          }
+        }
+      }
+    },
+    "yaml_alias_fix": {
+      "comment": "Write the value out in full. Anchors (&) and aliases (*) are not supported in workspace files.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz wartość w całości. Kotwice (&) i aliasy (*) nie są obsługiwane w plikach obszaru roboczego."
+          }
+        }
+      }
+    },
+    "yaml_anchor": {
+      "comment": "The file uses a YAML anchor (&).",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik używa kotwicy YAML (&)."
+          }
+        }
+      }
+    },
+    "yaml_collection_key": {
+      "comment": "A list or mapping is used as a key.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista albo mapa jest użyta jako klucz."
+          }
+        }
+      }
+    },
+    "yaml_collection_key_fix": {
+      "comment": "Use plain text as each key.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy klucz zapisz jako zwykły tekst."
+          }
+        }
+      }
+    },
+    "yaml_duplicate_key": {
+      "comment": "The key `{key}` appears twice in the same mapping.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz `{key}` występuje dwa razy w tej samej mapie."
+          }
+        }
+      }
+    },
+    "yaml_duplicate_key_fix": {
+      "comment": "Keep one of them. YAML readers disagree on which one wins.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw jeden z nich. Programy czytające YAML różnią się co do tego, który wygrywa."
+          }
+        }
+      }
+    },
+    "yaml_empty": {
+      "comment": "The file has no content.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik jest pusty."
+          }
+        }
+      }
+    },
+    "yaml_empty_fix": {
+      "comment": "Add the object's fields, or delete the file.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj pola obiektu albo usuń plik."
+          }
+        }
+      }
+    },
+    "yaml_extension_fix": {
+      "comment": "Workspace objects use the .yml extension. Rename the file.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiekty obszaru roboczego mają rozszerzenie .yml. Zmień nazwę pliku."
+          }
+        }
+      }
+    },
+    "yaml_multiple_documents": {
+      "comment": "The file holds more than one YAML document.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik zawiera więcej niż jeden dokument YAML."
+          }
+        }
+      }
+    },
+    "yaml_multiple_documents_fix": {
+      "comment": "Keep one object per file. Move the second document to a file of its own.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz jeden obiekt na plik. Przenieś drugi dokument do osobnego pliku."
+          }
+        }
+      }
+    },
+    "yaml_not_finite": {
+      "comment": "`{value}` is an infinite or not-a-number value, which workspace files cannot hold.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`{value}` to wartość nieskończona albo nieliczbowa, a pliki obszaru roboczego nie mogą jej zawierać."
+          }
+        }
+      }
+    },
+    "yaml_number_out_of_range": {
+      "comment": "The number `{value}` is out of range.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liczba `{value}` jest poza zakresem."
+          }
+        }
+      }
+    },
+    "yaml_number_too_large": {
+      "comment": "The number `{value}` is too large.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liczba `{value}` jest za duża."
+          }
+        }
+      }
+    },
+    "yaml_quote_value_fix": {
+      "comment": "Put the value in quotes to keep it as text.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weź wartość w cudzysłów, aby została tekstem."
+          }
+        }
+      }
+    },
+    "yaml_syntax": {
+      "comment": "The YAML cannot be read: {detail}.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie da się odczytać YAML: {detail}."
+          }
+        }
+      }
+    },
+    "yaml_syntax_fix": {
+      "comment": "Fix the syntax near this line. Quote values that contain \": \" or \" #\", or that start with a character such as @, `, *, &, ! or %.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw składnię w pobliżu tego wiersza. Weź w cudzysłów wartości, które zawierają \": \" lub \" #\" albo zaczynają się od znaku takiego jak @, `, *, &, ! lub %."
+          }
+        }
+      }
+    },
+    "yaml_tag": {
+      "comment": "The file uses a YAML tag.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik używa tagu YAML."
+          }
+        }
+      }
+    },
+    "yaml_tag_fix": {
+      "comment": "Remove the tag (the part that starts with !). Use quotes for text.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń tag (część zaczynającą się od !). Tekst weź w cudzysłów."
+          }
+        }
+      }
+    },
+    "yaml_too_deep": {
+      "comment": "Values are nested more than {limit} levels deep.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartości są zagnieżdżone głębiej niż na {limit} poziomów."
+          }
+        }
+      }
+    },
+    "yaml_too_deep_fix": {
+      "comment": "Workspace objects need only a few levels. Flatten the structure.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiekty obszaru roboczego potrzebują tylko kilku poziomów. Spłaszcz strukturę."
+          }
+        }
+      }
+    },
+    "yaml_too_deep_to_read": {
+      "comment": "Values are nested too deeply to read.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartości są zagnieżdżone zbyt głęboko, by je odczytać."
+          }
+        }
+      }
+    },
+    "yaml_too_many_nodes": {
+      "comment": "The file has more than {limit} values.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik ma więcej niż {limit} wartości."
+          }
+        }
+      }
+    },
+    "yaml_too_many_nodes_fix": {
+      "comment": "Split the data, or check that the file is a workspace object.",
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podziel dane albo sprawdź, czy plik to na pewno obiekt obszaru roboczego."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -189,7 +189,7 @@ extension FileText {
             return LFf("%@ changed in Leyline while this change was checked. Save again.", SafeText.line(path))
         case let .Invalid(problems):
             return LF("The file would not pass its checks after this change, so it was not saved.")
-                + (problems.first.map { " " + SafeText.line($0.message) } ?? "")
+                + (problems.first.map { " " + $0.displayText } ?? "")
         case .Locked:
             return LF("Another copy of Leyline is saving this file now. Save again in a moment.")
         case let .Unsafe(kind):

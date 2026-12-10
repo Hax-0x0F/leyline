@@ -38,9 +38,9 @@ use std::sync::Arc;
 
 use leyline_core::{Base, FolderSource, Limits, NoteChange, SecretCheck, Version};
 use types::{
-    CheckReport, EventSummary, NoteWriteError, NoteWriting, OpenError, ReadingDocument,
-    ResourceDetails, SavedNote, SearchOutcome, SpaceOverview, WorkspaceInfo, WorkspaceLimits,
-    WorkspaceTree, WriteRefusal,
+    CheckReport, EventSummary, NoteWriteError, NoteWriting, OpenError, ProblemTemplate,
+    ReadingDocument, ResourceDetails, SavedNote, SearchOutcome, SpaceOverview, WorkspaceInfo,
+    WorkspaceLimits, WorkspaceTree, WriteRefusal,
 };
 
 uniffi::setup_scaffolding!();
@@ -58,6 +58,21 @@ pub fn default_limits() -> WorkspaceLimits {
 #[must_use]
 pub fn max_search_words() -> u32 {
     u32::try_from(leyline_core::MAX_WORDS).unwrap_or(u32::MAX)
+}
+
+/// Every text and phrase of check problems, for a shell's test that its
+/// catalogue translates each one with the same arguments.
+#[uniffi::export]
+#[must_use]
+pub fn problem_templates() -> Vec<ProblemTemplate> {
+    leyline_core::message::all_templates()
+        .into_iter()
+        .map(|t| ProblemTemplate {
+            id: t.id.to_owned(),
+            english: t.english.to_owned(),
+            args: t.args.iter().map(|a| (*a).to_owned()).collect(),
+        })
+        .collect()
 }
 
 /// Reads the workspace folder at `path` within `limits`, and checks it.

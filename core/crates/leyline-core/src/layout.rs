@@ -58,15 +58,34 @@ pub(crate) enum Action {
     Descend(DirRole),
     Ignore,
     TooDeep,
-    Unknown(&'static str),
+    Unknown(UnknownHint),
     /// A sync tool's conflict copy of a note: reported, never read.
     ConflictCopy(crate::conflict_copy::CopyOf),
 }
 
-const UNKNOWN: &str = "Leyline reads only the files that the workspace layout gives. Move it \
-                       out of the workspace, or to the place where that kind of data belongs.";
-const YAML_EXTENSION: &str = "Workspace objects use the .yml extension. Rename the file.";
-const MARKDOWN_ONLY: &str = "Only Markdown files (.md) are read here.";
+/// How to fix a file or folder that is not part of the layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnknownHint {
+    Unknown,
+    YamlExtension,
+    MarkdownOnly,
+    NotesMarkdown,
+    /// In a `.leyline` file, even a file that a folder may hold silently.
+    ArchiveLayoutOnly,
+}
+
+impl UnknownHint {
+    pub(crate) fn text(self) -> crate::message::Text {
+        use crate::message::text;
+        match self {
+            UnknownHint::Unknown => text::unknown_fix(),
+            UnknownHint::YamlExtension => text::yaml_extension_fix(),
+            UnknownHint::MarkdownOnly => text::markdown_only_fix(),
+            UnknownHint::NotesMarkdown => text::notes_markdown_fix(),
+            UnknownHint::ArchiveLayoutOnly => text::archive_layout_only_fix(),
+        }
+    }
+}
 
 /// The folder in a space for each kind of object.
 pub(crate) fn kind_folder(kind: Kind) -> &'static str {
@@ -120,16 +139,20 @@ pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limit
     }
     match (role, is_folder) {
         (DirRole::Root, false) if name == "leyline.yml" => object(None, Kind::Workspace),
-        (DirRole::Root, false) if name == "leyline.yaml" => Action::Unknown(YAML_EXTENSION),
+        (DirRole::Root, false) if name == "leyline.yaml" => {
+            Action::Unknown(UnknownHint::YamlExtension)
+        }
         (DirRole::Root, true) if name == "procedures" => Action::Descend(DirRole::SharedProcedures),
         (DirRole::Root, true) if name == "spaces" => Action::Descend(DirRole::Spaces),
         (DirRole::SharedProcedures, false) if has_extension(name, ".md") => {
             object(None, Kind::Procedure)
         }
-        (DirRole::SharedProcedures, _) => Action::Unknown(MARKDOWN_ONLY),
+        (DirRole::SharedProcedures, _) => Action::Unknown(UnknownHint::MarkdownOnly),
         (DirRole::Spaces, true) => Action::Descend(DirRole::Space(name.to_owned())),
         (DirRole::Space(space), false) if name == "space.yml" => object(Some(space), Kind::Space),
-        (DirRole::Space(_), false) if name == "space.yaml" => Action::Unknown(YAML_EXTENSION),
+        (DirRole::Space(_), false) if name == "space.yaml" => {
+            Action::Unknown(UnknownHint::YamlExtension)
+        }
         (DirRole::Space(space), true) => {
             let kind = match name {
                 "locations" => Kind::Location,
@@ -144,7 +167,7 @@ pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limit
                         depth: 1,
                     });
                 }
-                _ => return Action::Unknown(UNKNOWN),
+                _ => return Action::Unknown(UnknownHint::Unknown),
             };
             Action::Descend(DirRole::Objects {
                 space: space.clone(),
@@ -160,11 +183,11 @@ pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limit
             if has_extension(name, extension) {
                 object(Some(space), *kind)
             } else if extension == ".yml" && has_extension(name, ".yaml") {
-                Action::Unknown(YAML_EXTENSION)
+                Action::Unknown(UnknownHint::YamlExtension)
             } else if extension == ".md" {
-                Action::Unknown(MARKDOWN_ONLY)
+                Action::Unknown(UnknownHint::MarkdownOnly)
             } else {
-                Action::Unknown(UNKNOWN)
+                Action::Unknown(UnknownHint::Unknown)
             }
         }
         (DirRole::Notes { space, depth }, true) => {
@@ -186,10 +209,8 @@ pub(crate) fn decide(role: &DirRole, name: &str, is_folder: bool, limits: &Limit
                 expected: Expected::Note,
             })
         }
-        (DirRole::Notes { .. }, false) => Action::Unknown(
-            "Notes are Markdown files (.md). Other files, such as images, are not read.",
-        ),
-        _ => Action::Unknown(UNKNOWN),
+        (DirRole::Notes { .. }, false) => Action::Unknown(UnknownHint::NotesMarkdown),
+        _ => Action::Unknown(UnknownHint::Unknown),
     }
 }
 
@@ -231,11 +252,11 @@ mod tests {
         );
         assert_eq!(
             decide(&resources, ".yml", false, &limits),
-            Action::Unknown(UNKNOWN)
+            Action::Unknown(UnknownHint::Unknown)
         );
         assert_eq!(
             decide(&resources, "a.yaml", false, &limits),
-            Action::Unknown(YAML_EXTENSION)
+            Action::Unknown(UnknownHint::YamlExtension)
         );
         let deep = DirRole::Notes {
             space: "lab".to_owned(),

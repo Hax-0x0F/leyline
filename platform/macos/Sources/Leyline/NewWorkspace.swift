@@ -109,7 +109,7 @@ enum NewWorkspace {
                     ? Lf("A file or folder named “%@” is there already. Nothing was changed.", SafeText.line(folder))
                     : Lf("“%@” has a leyline.yml already, so it is a workspace. Nothing was changed. Open it with Open Workspace…", SafeText.line(folder))
             case let .Invalid(problems):
-                let first = problems.first.map { SafeText.line($0.message) } ?? ""
+                let first = problems.first.map(\.displayText) ?? ""
                 return L("The workspace file would not pass its checks.") + (first.isEmpty ? "" : " " + first)
             case let .NotAnObject(reason) where reason == .badPath:
                 return L("The name cannot be a folder’s name.")

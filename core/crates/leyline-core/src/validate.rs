@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::diagnostic::{Code, Diagnostic, pointer_join, readable_path};
 use crate::layout::kind_folder;
+use crate::message::{Arg, Join, Phrase, Text, phrase, text};
 use crate::model::{Kind, Object};
 use crate::schema::{ErrorKind, SCHEMA_V0, Schema, SchemaError};
 use crate::yaml::Positions;
@@ -39,7 +40,7 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
-    fn diagnostic(&self, code: Code, pointer: &str, message: String, hint: String) -> Diagnostic {
+    fn diagnostic(&self, code: Code, pointer: &str, message: Text, hint: Text) -> Diagnostic {
         Diagnostic::new(code, message, hint)
             .in_file(self.file)
             .at(self.positions.find(pointer))
@@ -53,8 +54,8 @@ fn base(
     positions: &Positions,
     code: Code,
     pointer: &str,
-    message: String,
-    hint: &str,
+    message: Text,
+    hint: Text,
 ) -> Diagnostic {
     Diagnostic::new(code, message, hint)
         .in_file(file)
@@ -69,7 +70,7 @@ fn version_and_kind(
     positions: &Positions,
     checked: &mut Checked,
 ) -> Option<Kind> {
-    let mut report = |code, pointer: &str, message: String, hint: &str| {
+    let mut report = |code, pointer: &str, message: Text, hint: Text| {
         checked
             .diagnostics
             .push(base(file, positions, code, pointer, message, hint));
@@ -79,52 +80,45 @@ fn version_and_kind(
             report(
                 Code::SchemaMissing,
                 "",
-                "The file has no `schema` field, so its version is not known.".to_owned(),
-                "Add `schema: leyline/v0` as the first line.",
+                text::schema_missing(),
+                text::schema_missing_fix(),
             );
             return None;
         }
         Some(Value::String(version)) if version == SCHEMA_V0 => checked.version = SchemaVersion::V0,
         Some(other) => {
-            let text = other
+            let version_text = other
                 .as_str()
                 .map_or_else(|| other.to_string(), str::to_owned);
-            let newer = text
+            let newer = version_text
                 .strip_prefix("leyline/v")
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             if newer {
                 report(
                     Code::UnsupportedSchemaVersion,
                     "/schema",
-                    format!(
-                        "The file uses schema `{}`, which this version of Leyline does not read. It is \
-                         kept as it is and never rewritten, and the workspace would open read-only.",
-                        short(&text)
-                    ),
-                    "Update Leyline to a version that supports this schema.",
+                    text::unsupported_schema_version(short(&version_text)),
+                    text::unsupported_schema_version_fix(),
                 );
             } else {
                 report(
                     Code::InvalidValue,
                     "/schema",
-                    format!(
-                        "`schema` is `{}`, which is not a Leyline schema version.",
-                        short(&text)
-                    ),
-                    "Use `schema: leyline/v0`.",
+                    text::not_a_schema_version(short(&version_text)),
+                    text::not_a_schema_version_fix(),
                 );
             }
-            checked.version = SchemaVersion::Unsupported(text);
+            checked.version = SchemaVersion::Unsupported(version_text);
             return None;
         }
     }
-    let kinds = Schema::v0().kinds().join(", ");
+    let kinds = || Arg::values(Schema::v0().kinds(), Join::List);
     let Some(value) = raw.get("kind") else {
         report(
             Code::KindMissing,
             "",
-            "The file has no `kind` field.".to_owned(),
-            &format!("Add `kind` with one of: {kinds}."),
+            text::kind_missing(),
+            text::kind_missing_fix(kinds()),
         );
         return None;
     };
@@ -132,11 +126,8 @@ fn version_and_kind(
         report(
             Code::UnknownKind,
             "/kind",
-            format!(
-                "`kind` is `{}`, which schema v0 does not have.",
-                short(&display(value))
-            ),
-            &format!("Use one of: {kinds}."),
+            text::unknown_kind(short(&display(value))),
+            text::use_one_of_fix(kinds()),
         );
         return None;
     };
@@ -169,14 +160,12 @@ pub(crate) fn check_object(
             positions,
             Code::WrongKind,
             "/kind",
-            format!(
-                "The file is a {kind}, but this place in the workspace holds a {expected} ({}).",
-                kind_folder(expected)
+            text::wrong_kind(
+                kind.with_article(),
+                expected.with_article(),
+                kind_folder(expected),
             ),
-            &format!(
-                "Move the file to {} of its space, or correct `kind`.",
-                kind_folder(kind)
-            ),
+            text::wrong_kind_fix(kind_folder(kind)),
         ));
     }
 
@@ -203,8 +192,8 @@ pub(crate) fn check_object(
                 positions,
                 Code::InvalidValue,
                 "",
-                format!("The object passed schema v0 but could not be read: {error}."),
-                "Report this as a bug in Leyline, with a copy of the file without private data.",
+                text::object_not_read(Arg::detail(error.to_string())),
+                text::object_not_read_fix(),
             )),
         }
     }
@@ -356,12 +345,8 @@ fn display(value: &Value) -> String {
     }
 }
 
-fn list(values: &[Value]) -> String {
-    values
-        .iter()
-        .map(|v| format!("`{}`", display(v)))
-        .collect::<Vec<_>>()
-        .join(", ")
+fn list(values: &[Value]) -> Arg {
+    Arg::values(values.iter().map(display), Join::List)
 }
 
 fn parent(pointer: &str) -> &str {
@@ -377,34 +362,38 @@ fn last(pointer: &str) -> String {
         .replace("~0", "~")
 }
 
-fn type_name(value: &Value) -> &'static str {
+fn type_name(value: &Value) -> Phrase {
     match value {
-        Value::Null => "empty",
-        Value::Bool(_) => "true or false",
-        Value::Number(_) => "a number",
-        Value::String(_) => "text",
-        Value::Array(_) => "a list",
-        Value::Object(_) => "a mapping",
+        Value::Null => phrase::empty(),
+        Value::Bool(_) => phrase::true_or_false(),
+        Value::Number(_) => phrase::a_number(),
+        Value::String(_) => phrase::text(),
+        Value::Array(_) => phrase::a_list(),
+        Value::Object(_) => phrase::a_mapping(),
     }
 }
 
-fn type_list(types: &[String]) -> String {
-    let names: Vec<&str> = types
+fn shown_type(value: Option<&Value>) -> Phrase {
+    value.map_or_else(phrase::empty, type_name)
+}
+
+fn type_list(types: &[String]) -> Arg {
+    let names: Vec<Phrase> = types
         .iter()
         .map(|t| match t.as_str() {
-            "string" => "text",
-            "integer" => "a whole number",
-            "number" => "a number",
-            "boolean" => "true or false",
-            "array" => "a list",
-            "object" => "a mapping",
-            _ => "empty",
+            "string" => phrase::text(),
+            "integer" => phrase::a_whole_number(),
+            "number" => phrase::a_number(),
+            "boolean" => phrase::true_or_false(),
+            "array" => phrase::a_list(),
+            "object" => phrase::a_mapping(),
+            _ => phrase::empty(),
         })
         .collect();
-    match names.as_slice() {
-        [] => "another type".to_owned(),
-        [one] => (*one).to_owned(),
-        [rest @ .., final_one] => format!("{} or {final_one}", rest.join(", ")),
+    if names.is_empty() {
+        Arg::Phrase(phrase::another_type())
+    } else {
+        Arg::Phrases(names, Join::Or)
     }
 }
 
@@ -413,33 +402,35 @@ impl Context<'_> {
         self.raw.pointer(pointer)
     }
 
-    fn access_id(&self, pointer: &str) -> String {
-        self.value(&format!("{pointer}/id"))
-            .and_then(Value::as_str)
-            .map_or_else(
-                || readable_path(pointer),
-                |id| format!("access entry `{id}`"),
-            )
+    fn access_id(&self, pointer: &str) -> Option<&str> {
+        self.value(&format!("{pointer}/id")).and_then(Value::as_str)
     }
 
     /// Describes the object at `pointer` for a message.
-    fn describe(&self, pointer: &str) -> String {
+    fn describe(&self, pointer: &str) -> Phrase {
         let parts: Vec<&str> = pointer.split('/').skip(1).collect();
         match parts.as_slice() {
-            [] => format!("this {}", self.kind),
-            ["access", _] => self.access_id(pointer),
-            ["access", _, "login"] => format!("the login of {}", self.access_id(parent(pointer))),
-            ["access", _, "identity"] => {
-                format!("the identity of {}", self.access_id(parent(pointer)))
-            }
-            [.., "login", "secret"] => "the secret reference".to_owned(),
-            [.., "login", "key"] => "the key reference".to_owned(),
-            ["defaults", protocol] => format!("the `{protocol}` defaults"),
-            ["defaults", protocol, "login"] => format!("the login in the `{protocol}` defaults"),
-            ["links", _] => "the link".to_owned(),
-            ["evidence", _] => "the evidence".to_owned(),
-            ["changes", _] => "the change".to_owned(),
-            _ => format!("`{}`", readable_path(pointer)),
+            [] => self.kind.this(),
+            ["access", _] => match self.access_id(pointer) {
+                Some(id) => phrase::access_entry(id),
+                None => phrase::field(readable_path(pointer)),
+            },
+            ["access", _, "login"] => match self.access_id(parent(pointer)) {
+                Some(id) => phrase::login_of_entry(id),
+                None => phrase::login_of_field(readable_path(parent(pointer))),
+            },
+            ["access", _, "identity"] => match self.access_id(parent(pointer)) {
+                Some(id) => phrase::identity_of_entry(id),
+                None => phrase::identity_of_field(readable_path(parent(pointer))),
+            },
+            [.., "login", "secret"] => phrase::secret_reference(),
+            [.., "login", "key"] => phrase::key_reference(),
+            ["defaults", protocol] => phrase::protocol_defaults(*protocol),
+            ["defaults", protocol, "login"] => phrase::login_in_defaults(*protocol),
+            ["links", _] => phrase::the_link(),
+            ["evidence", _] => phrase::the_evidence(),
+            ["changes", _] => phrase::the_change(),
+            _ => phrase::field(readable_path(pointer)),
         }
     }
 
@@ -449,61 +440,43 @@ impl Context<'_> {
     }
 }
 
-fn not_allowed_hint(context: &Context<'_>, field: &str, pointer: &str) -> String {
+fn not_allowed_hint(context: &Context<'_>, field: &str, pointer: &str) -> Text {
     let holder = parent(pointer);
     let in_login = holder.ends_with("/login");
     let in_defaults = holder.starts_with("/defaults/");
-    let hint = match field {
+    match field {
         "user" | "secret" | "key"
             if in_login && context.login_account(holder) == Some("personal") =>
         {
-            "A personal login has only `slot` and `method`, and each person maps the slot to their own \
-             account. To suggest one account for everyone, use `account: shared`."
+            text::personal_login_fields_fix()
         }
         "slot" | "method" if in_login && context.login_account(holder) == Some("shared") => {
-            "`slot` and `method` belong to personal logins. A shared login has `user`, `secret` and `key`."
+            text::shared_login_fields_fix()
         }
-        "key" if in_login => {
-            "Only SSH can log in with a key. Remove `key`, or put this login on an `ssh` entry."
-        }
-        "method" if in_login => "Only SSH logins can name a method. Remove `method`.",
-        "user" | "secret" | "key" | "slot" | "method" | "password" => {
-            "Account details belong inside `login`, for example `login: {account: shared, user: admin}`."
-        }
-        "emergency" if in_defaults => {
-            "Emergency access is set on one access entry, with its own login. It is never inherited, so it \
-             cannot be a default."
-        }
-        "emergency" => "Emergency access is not allowed on `mcp` entries. Remove `emergency`.",
-        "verified" => {
-            "A discovered resource is not confirmed yet, so it has no `verified` date. Remove `verified`, \
-             and change `status` when a person has confirmed the resource."
-        }
-        "url" | "login" if in_defaults => {
-            "Web defaults hold only a route. Each panel keeps its own URL and login."
-        }
-        "url" => "Only `web` entries have a URL. Other protocols use `host` and `port`.",
-        "host" | "port" => "A web entry is reached by its URL. Put the host and port in `url`.",
-        "connector" => "Only `mcp` entries name a connector.",
-        "jump" => "Only a route with `type: jump` has `jump`.",
-        "profile" | "expected" => "Only an `external` route has `profile` and `expected`.",
-        "options" => "Only an `any` route lists `options`.",
-        "undoes" => "Only an `undo` event names the event that it undoes.",
-        "tls_spki" => {
-            "SSH entries expect SSH host key fingerprints, in `ssh`. TLS key hashes are for web and RDP entries."
-        }
-        "ssh" => {
-            "Web and RDP entries expect TLS key hashes, in `tls_spki`. SSH fingerprints are for SSH entries."
-        }
-        "access" => "A link is for information only and gives no access. Remove `access`.",
-        _ => "Remove it, or move it to the object it belongs to.",
-    };
-    hint.to_owned()
+        "key" if in_login => text::key_only_ssh_fix(),
+        "method" if in_login => text::method_only_ssh_fix(),
+        "user" | "secret" | "key" | "slot" | "method" | "password" => text::account_in_login_fix(),
+        "emergency" if in_defaults => text::emergency_not_default_fix(),
+        "emergency" => text::emergency_not_mcp_fix(),
+        "verified" => text::verified_not_discovered_fix(),
+        "url" | "login" if in_defaults => text::web_defaults_fix(),
+        "url" => text::url_only_web_fix(),
+        "host" | "port" => text::web_host_port_fix(),
+        "connector" => text::connector_only_mcp_fix(),
+        "jump" => text::jump_only_jump_fix(),
+        "profile" | "expected" => text::profile_only_external_fix(),
+        "options" => text::options_only_any_fix(),
+        "undoes" => text::undoes_only_undo_fix(),
+        "tls_spki" => text::tls_spki_not_ssh_fix(),
+        "ssh" => text::ssh_not_web_fix(),
+        "access" => text::link_no_access_fix(),
+        _ => text::move_or_remove_fix(),
+    }
 }
 
-fn unknown_field_hint(field: &str) -> String {
+fn unknown_field_hint(field: &str) -> Text {
     let lower = field.to_lowercase();
-    let hint = if [
+    if [
         "password",
         "passwd",
         "token",
@@ -514,131 +487,63 @@ fn unknown_field_hint(field: &str) -> String {
     .iter()
     .any(|w| lower.contains(w))
     {
-        "Shared data never holds secret values. Remove it, and refer to the secret in a vault from \
-         `login.secret` instead."
+        text::secret_field_fix()
     } else if ["command", "exec", "script", "proxy", "shell", "run"]
         .iter()
         .any(|w| lower.contains(w))
     {
-        "Workspace data cannot run anything. Remove it."
+        text::command_field_fix()
     } else if ["approv", "trust", "grant", "allow"]
         .iter()
         .any(|w| lower.contains(w))
     {
-        "Workspace data cannot approve, trust or grant anything. Remove it."
+        text::grant_field_fix()
     } else {
-        "Check the spelling, or remove it. If a newer version of Leyline added it, update Leyline. \
-         The file is kept as it is and never rewritten."
-    };
-    hint.to_owned()
+        text::unknown_field_fix()
+    }
 }
 
-fn required_hint(field: &str, because: Option<&str>) -> String {
-    let hint = match (field, because) {
-        ("login", Some("emergency")) => {
-            "Emergency access needs its own login. It is never inherited."
-        }
-        ("user", Some("key")) => {
-            "A shared login with a key needs the user name that the key logs in as."
-        }
-        ("evidence", _) => {
-            "A discovered resource needs at least one piece of evidence, with a date, a source and a finding."
-        }
-        ("changes", _) => {
-            "Events of this type list what changed in `changes`, each with `field` and `from` or `to`."
-        }
-        ("undoes", _) => "An `undo` event names the id of the event that it undoes.",
-        ("url", _) => "A web entry needs the URL of its panel.",
-        ("connector", _) => "An `mcp` entry names a connector, which each user approves locally.",
-        ("jump", _) => {
-            "A jump route names the SSH access entry to pass through, for example \
-                        `jump: {resource: <id>, access: ssh}`."
-        }
-        ("profile", _) => {
-            "An external route names a profile, which each user maps to a local check."
-        }
-        ("options", _) => "An `any` route lists at least two other routes in `options`.",
-        ("slot", _) => {
-            "A personal login names a slot, which each person maps to their own account."
-        }
-        ("account", _) => {
-            "A login says whose account it is: `account: personal` or `account: shared`."
-        }
-        ("id", _) => {
-            "Add an id. Objects use a lowercase UUID; access entries use a short name such as `ssh`."
-        }
-        _ => "",
-    };
-    if hint.is_empty() {
-        match because {
-            Some(because) => format!("Add `{field}`, or remove `{because}`."),
-            None => format!("Add `{field}`."),
-        }
-    } else {
-        hint.to_owned()
+fn required_hint(field: &str, because: Option<&str>) -> Text {
+    match (field, because) {
+        ("login", Some("emergency")) => text::emergency_login_fix(),
+        ("user", Some("key")) => text::key_user_fix(),
+        ("evidence", _) => text::evidence_fix(),
+        ("changes", _) => text::changes_fix(),
+        ("undoes", _) => text::undoes_fix(),
+        ("url", _) => text::url_fix(),
+        ("connector", _) => text::connector_fix(),
+        ("jump", _) => text::jump_fix(),
+        ("profile", _) => text::profile_fix(),
+        ("options", _) => text::options_fix(),
+        ("slot", _) => text::slot_fix(),
+        ("account", _) => text::account_fix(),
+        ("id", _) => text::id_fix(),
+        (_, Some(because)) => text::add_field_or_remove_fix(field, because),
+        (_, None) => text::add_field_fix(field),
     }
 }
 
 /// What a pattern means, and how to fix a value that does not match it.
-fn pattern_meaning(def: Option<&str>, field: &str, pointer: &str) -> (&'static str, &'static str) {
+fn pattern_meaning(def: Option<&str>, field: &str, pointer: &str) -> (Phrase, Text) {
     match (def, field) {
-        (Some("uuid"), "entry") if pointer.ends_with("/secret/entry") => (
-            "a lowercase UUID, such as 11111111-1111-4111-8111-111111111111",
-            "KeePassXC shows an entry's UUID as 32 hex digits. Write it in lowercase, with a hyphen \
-             after the 8th, 12th, 16th and 20th digit. References use the UUID, never the title.",
-        ),
-        (Some("uuid"), _) => (
-            "a lowercase UUID, such as 11111111-1111-4111-8111-111111111111",
-            "References use ids, never names. Copy the id of the object you mean.",
-        ),
-        (Some("slug"), _) => (
-            "a short name of lowercase letters, digits and hyphens",
-            "Use a short name such as `lab` or `admin`. Paths and other local details stay on each computer.",
-        ),
-        (Some("host"), _) => (
-            "a host name or IP address that does not start with a hyphen",
-            "Keep only the host name or address.",
-        ),
-        (Some("user"), _) => (
-            "a user name without spaces that does not start with a hyphen",
-            "Keep only the user name.",
-        ),
-        (Some("sshFingerprint"), _) => (
-            "an SSH key fingerprint: SHA256: followed by 43 characters of base64",
-            "Copy the fingerprint as `ssh-keygen -l` shows it.",
-        ),
-        (Some("spkiHash"), _) => (
-            "a TLS public key hash: sha256/ followed by 44 characters of base64",
-            "Copy the hash of the certificate's public key.",
-        ),
-        (Some("wireguardKey"), _) => (
-            "a WireGuard public key: 44 characters of base64 ending in =",
-            "Peers are listed by public key, never by name. Private and preshared keys never belong here.",
-        ),
-        (_, "url") => (
-            "an http or https URL with no user name or password",
-            "Remove any user name or password from the URL. The login belongs in `login`.",
-        ),
-        (_, "task") => (
-            "an https link without a login, query or fragment",
-            "Remove the part from ? or #. Tokens never belong in the workspace.",
-        ),
-        (_, "cidr") => (
-            "an address range such as 192.0.2.0/24",
-            "Write the range as address/prefix.",
-        ),
-        (_, "field") => (
-            "`version`, `model`, `serial`, `macs`, `facts.<name>` or `intended.<name>`",
-            "Events record changes to these fields only.",
-        ),
-        _ if parent(pointer).ends_with("/macs") || field == "macs" => (
-            "a lowercase MAC address with colons, such as 00:00:5e:00:53:01",
-            "Write it in lowercase, with colons.",
-        ),
-        _ => (
-            "in the form that schema v0 gives",
-            "Compare it with the examples in the data model.",
-        ),
+        (Some("uuid"), "entry") if pointer.ends_with("/secret/entry") => {
+            (phrase::lowercase_uuid(), text::entry_uuid_fix())
+        }
+        (Some("uuid"), _) => (phrase::lowercase_uuid(), text::uuid_fix()),
+        (Some("slug"), _) => (phrase::slug(), text::slug_fix()),
+        (Some("host"), _) => (phrase::host_form(), text::host_fix()),
+        (Some("user"), _) => (phrase::user_form(), text::user_fix()),
+        (Some("sshFingerprint"), _) => (phrase::ssh_fingerprint(), text::ssh_fingerprint_fix()),
+        (Some("spkiHash"), _) => (phrase::spki_hash(), text::spki_hash_fix()),
+        (Some("wireguardKey"), _) => (phrase::wireguard_key(), text::wireguard_key_fix()),
+        (_, "url") => (phrase::http_url(), text::url_form_fix()),
+        (_, "task") => (phrase::task_link(), text::task_link_fix()),
+        (_, "cidr") => (phrase::address_range(), text::cidr_form_fix()),
+        (_, "field") => (phrase::change_field(), text::change_field_fix()),
+        _ if parent(pointer).ends_with("/macs") || field == "macs" => {
+            (phrase::mac_address(), text::mac_fix())
+        }
+        _ => (phrase::schema_form(), text::compare_examples_fix()),
     }
 }
 
@@ -647,69 +552,51 @@ fn explain(context: &Context<'_>, error: &SchemaError) -> Diagnostic {
     let pointer = error.pointer.as_str();
     let field = last(pointer);
     let shown = context.value(pointer);
-    let make =
-        |code, message: String, hint: String| context.diagnostic(code, pointer, message, hint);
+    let make = |code, message: Text, hint: Text| context.diagnostic(code, pointer, message, hint);
     match &error.kind {
         ErrorKind::Unexpected { field } if !Schema::v0().knows_field(field) => make(
             Code::UnknownField,
-            format!(
-                "`{field}` is not a field in schema v0 ({}).",
-                context.describe(parent(pointer))
-            ),
+            text::unknown_field(field, context.describe(parent(pointer))),
             unknown_field_hint(field),
         ),
         ErrorKind::Unexpected { field } | ErrorKind::NotAllowed { field } => make(
             Code::FieldNotAllowed,
-            format!("`{field}` is not allowed in {}.", context.describe(parent(pointer))),
+            text::field_not_allowed(field, context.describe(parent(pointer))),
             not_allowed_hint(context, field, pointer),
         ),
         ErrorKind::Required { field } => make(
             Code::MissingField,
-            format!("{} needs `{field}`.", capitalise(&context.describe(pointer))),
+            text::missing_field(context.describe(pointer), field),
             required_hint(field, None),
         ),
         ErrorKind::DependentRequired { field, because } => make(
             Code::MissingField,
-            format!(
-                "{} has `{because}`, so it also needs `{field}`.",
-                capitalise(&context.describe(pointer))
-            ),
+            text::missing_field_because(context.describe(pointer), because, field),
             required_hint(field, Some(because)),
         ),
         ErrorKind::RequiredOneOf { fields } => make(
             Code::MissingField,
-            format!(
-                "{} needs at least one of {}.",
-                capitalise(&context.describe(pointer)),
-                fields.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ")
-            ),
-            "A shared login suggests one account: give its user name, a secret reference, a key \
-             reference, or more than one of them."
-                .to_owned(),
+            text::missing_one_of(context.describe(pointer), Arg::values(fields, Join::List)),
+            text::missing_one_of_fix(),
         ),
         ErrorKind::Const { expected } => {
             if field == "emergency" {
                 make(
                     Code::InvalidValue,
-                    "`emergency` can only be `true`.".to_owned(),
-                    "To make the entry an ordinary one, remove the field. Computers that have already seen \
-                     it keep its limits."
-                        .to_owned(),
+                    text::emergency_only_true(),
+                    text::emergency_only_true_fix(),
                 )
             } else if field == "source" && context.raw.get("result").is_some() {
                 make(
                     Code::InvalidValue,
-                    format!(
-                        "`result` is only for events from a plan, but this event has `source: {}`.",
-                        shown.map_or_else(String::new, display)
-                    ),
-                    "Remove `result`. Leyline sets it for plans that it ran.".to_owned(),
+                    text::result_only_plans(shown.map_or_else(String::new, display)),
+                    text::result_only_plans_fix(),
                 )
             } else {
                 make(
                     Code::InvalidValue,
-                    format!("`{field}` must be `{}`.", display(expected)),
-                    format!("Change the value to `{}`.", display(expected)),
+                    text::must_be(&field, display(expected)),
+                    text::change_to_fix(display(expected)),
                 )
             }
         }
@@ -719,63 +606,49 @@ fn explain(context: &Context<'_>, error: &SchemaError) -> Diagnostic {
             if field == "protocol" && context.value(&format!("{holder}/identity")).is_some() {
                 make(
                     Code::InvalidValue,
-                    format!("An expected identity is only for `ssh`, `web` and `rdp` entries, not `{value}`."),
-                    "Remove `identity` from this entry.".to_owned(),
+                    text::identity_protocol(value),
+                    text::identity_protocol_fix(),
                 )
             } else if field == "provider" && holder.ends_with("/secret") && value == "ssh-agent" {
                 make(
                     Code::InvalidValue,
-                    "An `ssh-agent` fingerprint is a key, not a secret.".to_owned(),
-                    "Move it to `key`.".to_owned(),
+                    text::agent_not_secret(),
+                    text::agent_not_secret_fix(),
                 )
             } else if field == "provider" && holder.ends_with("/key") {
                 make(
                     Code::InvalidValue,
-                    format!("`{value}` cannot hold an SSH key. A vault item is never a key."),
-                    "Use `ssh-agent` with the key's fingerprint, or `local` with a slot that each person \
-                     maps to their own key."
-                        .to_owned(),
+                    text::vault_not_key(value),
+                    text::vault_not_key_fix(),
                 )
             } else if field == "method" && shown.is_some_and(Value::is_array) {
                 make(
                     Code::InvalidValue,
-                    "`method` names one way to log in, never a list to try.".to_owned(),
-                    format!("Choose one of: {}.", list(allowed)),
+                    text::method_not_list(),
+                    text::choose_one_of_fix(list(allowed)),
                 )
             } else {
                 make(
                     Code::InvalidValue,
-                    format!("`{field}` is `{}`, which is not allowed here.", short(&value)),
-                    format!("Use one of: {}.", list(allowed)),
+                    text::value_not_allowed(&field, short(&value)),
+                    text::use_one_of_fix(list(allowed)),
                 )
             }
         }
         ErrorKind::Type { expected } => {
-            let in_values = matches!(
-                pointer.split('/').nth(1),
-                Some("facts" | "intended")
-            ) || pointer.contains("/changes/");
+            let in_values = matches!(pointer.split('/').nth(1), Some("facts" | "intended"))
+                || pointer.contains("/changes/");
             if in_values && expected.len() > 1 {
                 make(
                     Code::InvalidValue,
-                    format!(
-                        "`{field}` is {}, but values must be short text, a number, true or false, or a list of texts.",
-                        shown.map_or("empty", type_name)
-                    ),
-                    "Keep values short. Full configuration never belongs in facts; use a note for longer text."
-                        .to_owned(),
+                    text::value_not_simple(&field, shown_type(shown)),
+                    text::value_not_simple_fix(),
                 )
             } else {
                 make(
                     Code::InvalidValue,
-                    format!(
-                        "`{field}` must be {}, not {}.",
-                        type_list(expected),
-                        shown.map_or("empty", type_name)
-                    ),
-                    "Change the value. Put text in quotes if YAML reads it as something else, for \
-                     example \"7.10\"."
-                        .to_owned(),
+                    text::wrong_type(&field, type_list(expected), shown_type(shown)),
+                    text::wrong_type_fix(),
                 )
             }
         }
@@ -783,99 +656,87 @@ fn explain(context: &Context<'_>, error: &SchemaError) -> Diagnostic {
             if field == "url" && pattern == "^https://" {
                 make(
                     Code::InvalidValue,
-                    "A web entry with an expected identity must use HTTPS.".to_owned(),
-                    "Change the URL to https://, or remove `identity`.".to_owned(),
+                    text::identity_needs_https(),
+                    text::identity_needs_https_fix(),
                 )
             } else {
                 let (meaning, hint) = pattern_meaning(def.as_deref(), &field, pointer);
                 make(
                     Code::InvalidValue,
-                    format!("`{}` must be {meaning}.", readable_path(pointer)),
-                    hint.to_owned(),
+                    text::wrong_form(readable_path(pointer), meaning),
+                    hint,
                 )
             }
         }
         ErrorKind::Format { .. } => make(
             Code::InvalidValue,
-            format!("`{field}` is not a date in the form YYYY-MM-DD."),
-            "Write the date in quotes, for example \"2026-12-01\".".to_owned(),
+            text::not_a_date(&field),
+            text::not_a_date_fix(),
         ),
         ErrorKind::MinLength(_) => make(
             Code::InvalidValue,
-            format!("`{field}` is empty."),
-            "Add a value, or remove the field.".to_owned(),
+            text::value_empty(&field),
+            text::add_value_fix(),
         ),
         ErrorKind::MaxLength(n) => make(
             Code::InvalidValue,
-            format!("`{field}` is longer than {n} characters."),
-            "Shorten it. Longer text belongs in a note.".to_owned(),
+            text::too_long(&field, *n),
+            text::too_long_fix(),
         ),
         ErrorKind::Minimum(n) => make(
             Code::InvalidValue,
-            format!("`{field}` must be at least {n}."),
-            "Change the value.".to_owned(),
+            text::at_least(&field, Arg::Value(n.to_string())),
+            text::change_value_fix(),
         ),
         ErrorKind::Maximum(n) => make(
             Code::InvalidValue,
-            format!("`{field}` must be at most {n}."),
-            "Change the value.".to_owned(),
+            text::at_most(&field, Arg::Value(n.to_string())),
+            text::change_value_fix(),
         ),
         ErrorKind::MinItems(1) | ErrorKind::MinProperties(1) => make(
             Code::InvalidValue,
-            format!("`{field}` is empty."),
-            "Add at least one item, or remove the field.".to_owned(),
+            text::value_empty(&field),
+            text::add_item_fix(),
         ),
         ErrorKind::MinItems(n) | ErrorKind::MinProperties(n) => make(
             Code::InvalidValue,
-            format!("`{field}` needs at least {n} items."),
+            text::too_few_items(&field, *n),
             if field == "options" {
-                "An `any` route chooses between at least two routes. With one, use that route directly."
+                text::any_two_routes_fix()
             } else {
-                "Add the missing items."
-            }
-            .to_owned(),
+                text::add_items_fix()
+            },
         ),
         ErrorKind::MaxItems(n) | ErrorKind::MaxProperties(n) => make(
             Code::InvalidValue,
-            format!("`{field}` has more than {n} items."),
-            "Keep only what is needed. Longer content belongs in a note.".to_owned(),
+            text::too_many_items(&field, *n),
+            text::too_many_items_fix(),
         ),
         ErrorKind::UniqueItems => make(
             Code::InvalidValue,
-            format!("`{field}` lists the same value more than once."),
-            "Remove the repeated value.".to_owned(),
+            text::repeated_value(&field),
+            text::repeated_value_fix(),
         ),
         ErrorKind::PropertyName { name } => make(
             Code::InvalidValue,
-            format!("`{name}` is not a valid name in `{}`.", readable_path(parent(pointer))),
-            "Names are lowercase letters, digits and hyphens, for example `memory-mib`.".to_owned(),
+            text::invalid_name(name, readable_path(parent(pointer))),
+            text::invalid_name_fix(),
         ),
         ErrorKind::False => make(
             Code::FieldNotAllowed,
-            format!("`{field}` is not allowed here."),
-            "Remove it.".to_owned(),
+            text::field_not_allowed_here(&field),
+            text::remove_it_fix(),
         ),
         ErrorKind::SeveralBranches => make(
             Code::InvalidValue,
-            format!("{} matches more than one form, so its meaning is unclear.", capitalise(&context.describe(pointer))),
-            "Remove the fields that make it ambiguous.".to_owned(),
+            text::ambiguous(context.describe(pointer)),
+            text::ambiguous_fix(),
         ),
         ErrorKind::NoMatch | ErrorKind::NoBranch { .. } => make(
             Code::InvalidValue,
-            format!(
-                "{} does not match any form that schema v0 allows.",
-                capitalise(&context.describe(pointer))
-            ),
-            "Compare it with the examples in the data model.".to_owned(),
+            text::no_form(context.describe(pointer)),
+            text::compare_examples_fix(),
         ),
-    }
-}
-
-fn capitalise(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
     }
 }
 
@@ -894,8 +755,8 @@ fn semantic(context: &Context<'_>, out: &mut Vec<Diagnostic>) {
                     out.push(context.diagnostic(
                         Code::DuplicateAccessId,
                         &format!("/access/{index}/id"),
-                        format!("Two access entries are called `{id}`."),
-                        "Give each access entry of a resource its own id.".to_owned(),
+                        text::duplicate_access_id(id),
+                        text::duplicate_access_id_fix(),
                     ));
                 }
             }
@@ -906,10 +767,8 @@ fn semantic(context: &Context<'_>, out: &mut Vec<Diagnostic>) {
                     out.push(context.diagnostic(
                         Code::FactsIntendedOverlap,
                         &pointer_join("/intended", name),
-                        format!("`{name}` is in both `facts` and `intended`."),
-                        "Keep it in `facts` if it says what the resource is, or in `intended` if it says how \
-                         the resource should be."
-                            .to_owned(),
+                        text::facts_intended_overlap(name),
+                        text::facts_intended_overlap_fix(),
                     ));
                 }
             }
@@ -921,8 +780,8 @@ fn semantic(context: &Context<'_>, out: &mut Vec<Diagnostic>) {
                 out.push(context.diagnostic(
                     Code::InvalidCidr,
                     "/cidr",
-                    format!("`cidr` is `{}`, which is not a valid range: {reason}", short(cidr)),
-                    "Write the network address and the prefix length, for example 192.0.2.0/24.".to_owned(),
+                    text::invalid_cidr(short(cidr), reason),
+                    text::invalid_cidr_fix(),
                 ));
             }
         }
@@ -931,22 +790,16 @@ fn semantic(context: &Context<'_>, out: &mut Vec<Diagnostic>) {
 }
 
 /// Parses a CIDR range strictly: no bits may be set after the prefix.
-pub(crate) fn parse_cidr(text: &str) -> Result<(IpAddr, u8), String> {
-    let (address, prefix) = text
-        .split_once('/')
-        .ok_or_else(|| "it has no prefix length.".to_owned())?;
-    let address: IpAddr = address
-        .parse()
-        .map_err(|_| "the address is not a valid IP address.".to_owned())?;
-    let prefix: u8 = prefix
-        .parse()
-        .map_err(|_| "the prefix length is not a number.".to_owned())?;
+pub(crate) fn parse_cidr(text: &str) -> Result<(IpAddr, u8), Phrase> {
+    let (address, prefix) = text.split_once('/').ok_or_else(phrase::no_prefix_length)?;
+    let address: IpAddr = address.parse().map_err(|_| phrase::address_not_ip())?;
+    let prefix: u8 = prefix.parse().map_err(|_| phrase::prefix_not_number())?;
     let (bits, value): (u8, u128) = match address {
         IpAddr::V4(v4) => (32, u128::from(u32::from(v4))),
         IpAddr::V6(v6) => (128, u128::from(v6)),
     };
     if prefix > bits {
-        return Err(format!("the prefix length is more than {bits}."));
+        return Err(phrase::prefix_too_long(bits.to_string()));
     }
     let host_bits = u32::from(bits - prefix);
     let host_mask = if host_bits == 0 {
@@ -955,9 +808,7 @@ pub(crate) fn parse_cidr(text: &str) -> Result<(IpAddr, u8), String> {
         u128::MAX >> (128 - host_bits)
     };
     if value & host_mask != 0 {
-        return Err(
-            "the address has bits set after the prefix; use the network address.".to_owned(),
-        );
+        return Err(phrase::host_bits_set());
     }
     Ok((address, prefix))
 }

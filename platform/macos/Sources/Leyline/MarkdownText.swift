@@ -243,8 +243,8 @@ enum MarkdownText {
             out.append(plain(L("Problems from the check") + "\n", font: .preferredFont(forTextStyle: .headline), paragraph: paragraph(indent: 0, before: 6, after: 4)))
             for problem in document.problems {
                 let pp = paragraph(indent: 16, first: 0, after: 2)
-                out.append(plain("\(Format.severity(problem.severity)): \(SafeText.line(problem.message))\n", font: body, color: Format.severityColor(problem.severity), paragraph: pp))
-                out.append(plain(Lf("Fix: %@", SafeText.line(problem.hint)) + "\n", font: small, color: .secondaryLabelColor, paragraph: pp))
+                out.append(plain("\(Format.severity(problem.severity)): \(problem.displayText)\n", font: body, color: Format.severityColor(problem.severity), paragraph: pp))
+                out.append(plain(Lf("Fix: %@", problem.displayFix) + "\n", font: small, color: .secondaryLabelColor, paragraph: pp))
                 var where_ = D(problem.code)
                 if let line = problem.line { where_ += " · " + Lf("line %lld", Int(line)) }
                 out.append(plain(where_ + "\n", font: mono, color: .secondaryLabelColor, paragraph: paragraph(indent: 16, after: 8)))

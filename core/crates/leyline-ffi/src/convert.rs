@@ -1,6 +1,7 @@
 //! One-to-one conversions from the core's types to the plain types of this
 //! crate. Nothing here decides anything: each function copies a value.
 
+use leyline_core::message;
 use leyline_core::model;
 use leyline_core::{self as core, readable_path};
 
@@ -8,10 +9,11 @@ use crate::types::{
     AccessDetails, AccessProtocol, CheckReport, CheckSummary, ConflictKind, DraftFailure, Effect,
     EventSource, EventType, ExpectedIdentity, FactValue, GitOperationKind, KeyReference, Level,
     LoginMethod, LoginSuggestion, NotANoteReason, NoteDraft, NoteWriteError, OpenError, PlanResult,
-    Problem, ProblemCounts, ReadOnlyReason, ReferenceInfo, RelatedPlace, Relation, ResolvedHost,
-    ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus, ResourceType, SecretKind,
-    SecretReference, Severity, SpaceRef, SuspectedSecret, Unresolved, UnsafeKind, ValueSource,
-    WorkspaceLimits, WriteRefusal,
+    Problem, ProblemArg, ProblemArgValue, ProblemCounts, ProblemListJoin, ProblemPhrase,
+    ProblemPhraseArg, ProblemText, ReadOnlyReason, ReferenceInfo, RelatedPlace, Relation,
+    ResolvedHost, ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus, ResourceType,
+    SecretKind, SecretReference, Severity, SpaceRef, SuspectedSecret, Unresolved, UnsafeKind,
+    ValueSource, WorkspaceLimits, WriteRefusal,
 };
 
 /// Clamps a count to `u32` for the boundary. Counts this large cannot occur
@@ -78,6 +80,61 @@ pub(crate) fn severity(severity: core::Severity) -> Severity {
     }
 }
 
+fn list_join(join: message::Join) -> ProblemListJoin {
+    match join {
+        message::Join::List => ProblemListJoin::List,
+        message::Join::Or => ProblemListJoin::Or,
+        message::Join::Path => ProblemListJoin::Path,
+    }
+}
+
+fn problem_phrase(phrase: &message::Phrase) -> ProblemPhrase {
+    ProblemPhrase {
+        id: phrase.template.id.to_owned(),
+        english: phrase.template.english.to_owned(),
+        args: phrase
+            .args
+            .iter()
+            .map(|(name, value)| ProblemPhraseArg {
+                name: (*name).to_owned(),
+                value: value.clone(),
+            })
+            .collect(),
+    }
+}
+
+pub(crate) fn problem_text(text: &message::Text) -> ProblemText {
+    ProblemText {
+        id: text.template.id.to_owned(),
+        english: text.template.english.to_owned(),
+        args: text
+            .args
+            .iter()
+            .map(|(name, arg)| ProblemArg {
+                name: (*name).to_owned(),
+                value: match arg {
+                    message::Arg::Value(value) => ProblemArgValue::Value {
+                        value: value.clone(),
+                    },
+                    message::Arg::Number(value) => ProblemArgValue::Number { value: *value },
+                    message::Arg::Detail(text) => ProblemArgValue::Detail { text: text.clone() },
+                    message::Arg::Values(values, join) => ProblemArgValue::Values {
+                        values: values.clone(),
+                        join: list_join(*join),
+                    },
+                    message::Arg::Phrase(phrase) => ProblemArgValue::Phrase {
+                        phrase: problem_phrase(phrase),
+                    },
+                    message::Arg::Phrases(phrases, join) => ProblemArgValue::Phrases {
+                        phrases: phrases.iter().map(problem_phrase).collect(),
+                        join: list_join(*join),
+                    },
+                },
+            })
+            .collect(),
+    }
+}
+
 pub(crate) fn problem(diagnostic: &core::Diagnostic) -> Problem {
     Problem {
         code: diagnostic.code.as_str().to_owned(),
@@ -89,6 +146,8 @@ pub(crate) fn problem(diagnostic: &core::Diagnostic) -> Problem {
         pointer: diagnostic.pointer.clone(),
         message: diagnostic.message.clone(),
         hint: diagnostic.hint.clone(),
+        text: problem_text(&diagnostic.text),
+        fix: problem_text(&diagnostic.fix),
         related: diagnostic
             .related
             .iter()

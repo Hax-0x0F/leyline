@@ -981,6 +981,22 @@
         }
       }
     },
+    "Details in English: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details in English: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły po angielsku: %@"
+          }
+        }
+      }
+    },
     "Device": {
       "localizations": {
         "en": {
@@ -2757,22 +2773,6 @@
         }
       }
     },
-    "Problem messages come from the core and are in English.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Problem messages come from the core and are in English."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opisy problemów pochodzą z rdzenia i są po angielsku."
-          }
-        }
-      }
-    },
     "Problems from the check": {
       "localizations": {
         "en": {
@@ -3121,6 +3121,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "SFTP"
+          }
+        }
+      }
+    },
+    "Some details, such as messages from the system, stay in English.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some details, such as messages from the system, stay in English."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre szczegóły, na przykład komunikaty systemu, pozostają po angielsku."
           }
         }
       }
@@ -4849,6 +4865,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "miejsce logowania „%@” na tym komputerze"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@”"
           }
         }
       }

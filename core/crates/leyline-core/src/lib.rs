@@ -40,6 +40,7 @@ mod local;
 mod logins;
 mod mapping;
 mod markdown;
+pub mod message;
 pub mod model;
 mod query;
 mod reader;

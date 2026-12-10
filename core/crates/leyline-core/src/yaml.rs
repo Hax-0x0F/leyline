@@ -14,6 +14,7 @@ use serde_json::{Map, Number, Value};
 
 use crate::diagnostic::{Code, Position, pointer_join};
 use crate::limits::Limits;
+use crate::message::{Arg, Text, text};
 
 /// A parsed YAML document as a JSON value, with the position of each value.
 #[derive(Clone, Debug)]
@@ -53,17 +54,17 @@ impl Positions {
 #[derive(Clone, Debug)]
 pub(crate) struct YamlError {
     pub code: Code,
-    pub message: String,
-    pub hint: String,
+    pub text: Text,
+    pub fix: Text,
     pub position: Option<Position>,
 }
 
 impl YamlError {
-    fn new(code: Code, position: Position, message: impl Into<String>, hint: &str) -> Self {
+    fn new(code: Code, position: Position, message: Text, fix: Text) -> Self {
         YamlError {
             code,
-            message: message.into(),
-            hint: hint.to_owned(),
+            text: message,
+            fix,
             position: Some(position),
         }
     }
@@ -112,26 +113,20 @@ fn syntax_error(error: &ScanError) -> YamlError {
                 line: to_u32(marker.line()),
                 column: to_u32(marker.col().saturating_add(1)),
             },
-            "Values are nested too deeply to read.",
-            "Workspace objects need only a few levels. Flatten the structure.",
+            text::yaml_too_deep_to_read(),
+            text::yaml_too_deep_fix(),
         );
     }
     YamlError {
         code: Code::YamlSyntax,
-        message: format!("The YAML cannot be read: {}.", error.info()),
-        hint: "Fix the syntax near this line. Quote values that contain \": \" or \" #\", \
-               or that start with a character such as @, `, *, &, ! or %."
-            .to_owned(),
+        text: text::yaml_syntax(Arg::detail(error.info())),
+        fix: text::yaml_syntax_fix(),
         position: Some(Position {
             line: to_u32(marker.line()),
             column: to_u32(marker.col().saturating_add(1)),
         }),
     }
 }
-
-const ALIAS_HINT: &str = "Write the value out in full. Anchors (&) and aliases (*) are not \
-                          supported in workspace files.";
-const TAG_HINT: &str = "Remove the tag (the part that starts with !). Use quotes for text.";
 
 /// Parses one YAML document.
 pub(crate) fn parse(text: &str, limits: &Limits) -> Result<Parsed, YamlError> {
@@ -154,8 +149,8 @@ pub(crate) fn parse(text: &str, limits: &Limits) -> Result<Parsed, YamlError> {
                     return Err(YamlError::new(
                         Code::YamlMultipleDocuments,
                         at,
-                        "The file holds more than one YAML document.",
-                        "Keep one object per file. Move the second document to a file of its own.",
+                        text::yaml_multiple_documents(),
+                        text::yaml_multiple_documents_fix(),
                     ));
                 }
             }
@@ -163,8 +158,8 @@ pub(crate) fn parse(text: &str, limits: &Limits) -> Result<Parsed, YamlError> {
                 return Err(YamlError::new(
                     Code::YamlAlias,
                     at,
-                    "The file uses a YAML alias (*).",
-                    ALIAS_HINT,
+                    text::yaml_alias(),
+                    text::yaml_alias_fix(),
                 ));
             }
             Event::Scalar(value, style, anchor, tag) => {
@@ -178,7 +173,7 @@ pub(crate) fn parse(text: &str, limits: &Limits) -> Result<Parsed, YamlError> {
                         Code::YamlUnsupportedValue,
                         at,
                         message,
-                        "Put the value in quotes to keep it as text.",
+                        text::yaml_quote_value_fix(),
                     )
                 })?;
                 attach(&mut stack, &mut root, &mut positions, value, at);
@@ -203,8 +198,8 @@ pub(crate) fn parse(text: &str, limits: &Limits) -> Result<Parsed, YamlError> {
     match root {
         Some(Value::Null) | None => Err(YamlError {
             code: Code::YamlEmpty,
-            message: "The file has no content.".to_owned(),
-            hint: "Add the object's fields, or delete the file.".to_owned(),
+            text: text::yaml_empty(),
+            fix: text::yaml_empty_fix(),
             position: None,
         }),
         Some(value) => Ok(Parsed { value, positions }),
@@ -223,19 +218,16 @@ fn open_collection(
         return Err(YamlError::new(
             Code::YamlUnsupportedValue,
             at,
-            "A list or mapping is used as a key.",
-            "Use plain text as each key.",
+            text::yaml_collection_key(),
+            text::yaml_collection_key_fix(),
         ));
     }
     if stack.len() >= limits.max_yaml_depth {
         return Err(YamlError::new(
             Code::YamlTooDeep,
             at,
-            format!(
-                "Values are nested more than {} levels deep.",
-                limits.max_yaml_depth
-            ),
-            "Workspace objects need only a few levels. Flatten the structure.",
+            text::yaml_too_deep(limits.max_yaml_depth),
+            text::yaml_too_deep_fix(),
         ));
     }
     let pointer = stack.last().map_or_else(String::new, Frame::child_pointer);
@@ -274,8 +266,8 @@ fn take_key(
         return Err(YamlError::new(
             Code::YamlDuplicateKey,
             at,
-            format!("The key `{name}` appears twice in the same mapping."),
-            "Keep one of them. YAML readers disagree on which one wins.",
+            text::yaml_duplicate_key(name),
+            text::yaml_duplicate_key_fix(),
         ));
     }
     positions
@@ -291,16 +283,16 @@ fn refuse_anchor_and_tag(anchor: usize, tagged: bool, at: Position) -> Result<()
         return Err(YamlError::new(
             Code::YamlAlias,
             at,
-            "The file uses a YAML anchor (&).",
-            ALIAS_HINT,
+            text::yaml_anchor(),
+            text::yaml_alias_fix(),
         ));
     }
     if tagged {
         return Err(YamlError::new(
             Code::YamlTag,
             at,
-            "The file uses a YAML tag.",
-            TAG_HINT,
+            text::yaml_tag(),
+            text::yaml_tag_fix(),
         ));
     }
     Ok(())
@@ -312,8 +304,8 @@ fn count_node(nodes: &mut usize, limits: &Limits, at: Position) -> Result<(), Ya
         return Err(YamlError::new(
             Code::YamlTooManyNodes,
             at,
-            format!("The file has more than {} values.", limits.max_yaml_nodes),
-            "Split the data, or check that the file is a workspace object.",
+            text::yaml_too_many_nodes(limits.max_yaml_nodes),
+            text::yaml_too_many_nodes_fix(),
         ));
     }
     Ok(())
@@ -348,7 +340,7 @@ fn attach(
 
 /// Resolves a scalar with the YAML 1.2 core schema. Quoted and block
 /// scalars are always text.
-fn resolve(text: &str, style: ScalarStyle) -> Result<Value, String> {
+fn resolve(text: &str, style: ScalarStyle) -> Result<Value, Text> {
     if style != ScalarStyle::Plain {
         return Ok(Value::String(text.to_owned()));
     }
@@ -363,16 +355,14 @@ fn resolve(text: &str, style: ScalarStyle) -> Result<Value, String> {
         unsigned,
         ".inf" | ".Inf" | ".INF" | ".nan" | ".NaN" | ".NAN"
     ) {
-        return Err(format!(
-            "`{text}` is an infinite or not-a-number value, which workspace files cannot hold."
-        ));
+        return Err(text::yaml_not_finite(text));
     }
     if !unsigned.is_empty() && unsigned.bytes().all(|b| b.is_ascii_digit()) {
         return text
             .parse::<i64>()
             .map(Value::from)
             .or_else(|_| text.parse::<u64>().map(Value::from))
-            .map_err(|_| format!("The number `{text}` is too large."));
+            .map_err(|_| text::yaml_number_too_large(text));
     }
     for (prefix, radix) in [("0o", 8), ("0x", 16)] {
         if let Some(digits) = text.strip_prefix(prefix)
@@ -381,13 +371,13 @@ fn resolve(text: &str, style: ScalarStyle) -> Result<Value, String> {
         {
             return i64::from_str_radix(digits, radix)
                 .map(Value::from)
-                .map_err(|_| format!("The number `{text}` is too large."));
+                .map_err(|_| text::yaml_number_too_large(text));
         }
     }
     if is_core_float(unsigned) {
         return match text.parse::<f64>().ok().and_then(Number::from_f64) {
             Some(number) => Ok(Value::Number(number)),
-            None => Err(format!("The number `{text}` is out of range.")),
+            None => Err(text::yaml_number_out_of_range(text)),
         };
     }
     Ok(Value::String(text.to_owned()))
@@ -415,7 +405,7 @@ mod tests {
     use serde_json::json;
 
     fn parse_ok(text: &str) -> Parsed {
-        parse(text, &Limits::default()).unwrap_or_else(|e| panic!("{}", e.message))
+        parse(text, &Limits::default()).unwrap_or_else(|e| panic!("{}", e.text.english()))
     }
 
     fn parse_err(text: &str) -> Code {

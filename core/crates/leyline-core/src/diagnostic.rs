@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::message::Text;
+
 /// How serious a problem is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Severity {
@@ -291,10 +293,15 @@ pub struct Diagnostic {
     pub column: Option<u32>,
     /// JSON Pointer (RFC 6901) to the field, if the problem is in one.
     pub pointer: Option<String>,
-    /// What is wrong.
+    /// What is wrong, in English, as the CLI prints it.
     pub message: String,
-    /// How to fix it.
+    /// How to fix it, in English.
     pub hint: String,
+    /// What is wrong, as a text id and its arguments, for a shell to put in
+    /// its own words.
+    pub text: Text,
+    /// How to fix it, as a text id and its arguments.
+    pub fix: Text,
     /// Other places involved.
     pub related: Vec<Related>,
 }
@@ -302,15 +309,17 @@ pub struct Diagnostic {
 impl Diagnostic {
     /// A problem without a place. Use the builder methods to add one.
     #[must_use]
-    pub fn new(code: Code, message: impl Into<String>, hint: impl Into<String>) -> Self {
+    pub fn new(code: Code, text: Text, fix: Text) -> Self {
         Diagnostic {
             code,
             file: None,
             line: None,
             column: None,
             pointer: None,
-            message: message.into(),
-            hint: hint.into(),
+            message: text.english(),
+            hint: fix.english(),
+            text,
+            fix,
             related: Vec::new(),
         }
     }

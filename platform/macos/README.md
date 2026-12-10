@@ -111,7 +111,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   with their problems.
 - Every string is in English and Polish
   ([Localizable.xcstrings](Sources/Leyline/Resources/Localizable.xcstrings)).
-  Problem messages come from the core and stay in English.
+  Check problems: [Problems.xcstrings](Sources/Leyline/Resources/Problems.xcstrings), keyed by the core's text ids.
 
 Overviews and resources share one tab that follows the sidebar, so the window
 shows the tree and one tab by default. Each note or procedure gets its own

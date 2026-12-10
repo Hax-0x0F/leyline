@@ -35,8 +35,12 @@ struct CheckReportView: View {
                     Text(L("Some files use a newer schema or fields that this version does not know. They are kept as they are, and an editor would open this workspace read-only."))
                         .foregroundStyle(.secondary)
                 }
-                Text(L("Problem messages come from the core and are in English."))
-                    .font(.caption).foregroundStyle(.tertiary)
+                // Each problem is in the interface language (ProblemWords);
+                // only words from the system or a library stay in English.
+                if L10n.language != "en", report.problems.contains(where: \.hasEnglish) {
+                    Text(L("Some details, such as messages from the system, stay in English."))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(16)

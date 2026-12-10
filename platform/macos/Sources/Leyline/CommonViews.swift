@@ -131,9 +131,9 @@ struct ProblemRow: View {
                 .foregroundStyle(Color(nsColor: Format.severityColor(problem.severity)))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(Format.severity(problem.severity)): \(SafeText.line(problem.message))")
+                Text("\(Format.severity(problem.severity)): \(problem.displayText)")
                     .fixedSize(horizontal: false, vertical: true)
-                Text(Lf("Fix: %@", SafeText.line(problem.hint)))
+                Text(Lf("Fix: %@", problem.displayFix))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

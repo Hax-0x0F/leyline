@@ -537,8 +537,8 @@ impl SingleFile {
             SaveError::Invalid(Box::new(
                 Diagnostic::new(
                     Code::ArchivePathTooLong,
-                    "A path is longer than a ZIP archive can store.",
-                    "Use a shorter name.",
+                    crate::message::text::archive_path_too_long(),
+                    crate::message::text::archive_path_too_long_fix(),
                 )
                 .in_file(path),
             ))

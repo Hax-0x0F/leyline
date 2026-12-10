@@ -131,6 +131,14 @@ added. Errors make `check` fail; warnings do not.
 Each `archive-*` code refuses the whole `.leyline` file, so nothing in it is
 read (`Code::refuses_archive`).
 
+The words of each problem, what is wrong and how to fix it, are texts in
+[`message.rs`](crates/leyline-core/src/message.rs): a stable id, an English
+template and named arguments. The CLI prints the English. A shell gets the id
+and the arguments and keeps its own translations by id, so the English has
+one home and each language has one place in its shell. What is wrong inside a
+refused `.leyline` file, and words from the system or the YAML reader, stay
+in English.
+
 ## Run and test
 
 `cargo test` in `core/` runs the tests, and `scripts/check.sh` runs every check. What each test file covers is in [tests](docs/tests.md).

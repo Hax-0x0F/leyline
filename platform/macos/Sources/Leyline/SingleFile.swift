@@ -140,10 +140,15 @@ enum FileText {
                 // ADR 0024's words for a format this version cannot read.
                 return LF("This file uses encryption that this version of Leyline cannot read. Update Leyline.")
             }
-            // The core's own message, in English, with its code.
-            let hint = problem.hint.isEmpty ? "" : " " + SafeText.line(problem.hint)
-            return LF("The file was refused, and nothing in it was opened:") + " " + SafeText.line(problem.message) + hint
-                + " (" + SafeText.line(problem.code) + ")"
+            // What is wrong inside a refused file stays in English (the
+            // core's `untranslated` text); the lead and the fix are in the
+            // interface language. The code is left out: the report has it.
+            let lead = LF("The file was refused, and nothing in it was opened.")
+            let fix = problem.displayFix
+            if problem.text.id == ProblemWords.untranslated, L10n.language != "en" {
+                return lead + " " + fix + " " + Lf("Details in English: %@", problem.displayText)
+            }
+            return LF("The file was refused, and nothing in it was opened:") + " " + problem.displayText + " " + fix
         case let .Store(message):
             return LF("Leyline could not open its folder for the backups of .leyline files on this computer.") + " " + SafeText.line(message)
         case let .Other(message):

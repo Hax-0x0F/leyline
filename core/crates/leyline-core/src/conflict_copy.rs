@@ -14,6 +14,7 @@
 //! note: the walk reports it as a `conflict-copy` of its note, and nothing
 //! is merged or deleted.
 
+use crate::message::text;
 use crate::workspace::Workspace;
 use crate::{Code, Diagnostic};
 
@@ -85,21 +86,16 @@ pub(crate) fn diagnostic(path: String, folder: &str, copy: &CopyOf) -> Diagnosti
             let note = crate::reader::join(folder, original);
             Diagnostic::new(
                 Code::ConflictCopy,
-                format!(
-                    "This is a sync tool's conflict copy of the note {note}. It is not read as a note."
-                ),
-                "Compare it with the note, copy what is still needed into the note, then remove \
-                 the copy. Leyline never merges or deletes it.",
+                text::conflict_copy(&note),
+                text::conflict_copy_fix(),
             )
             .in_file(path)
             .related(note, None)
         }
         CopyOf::Unknown => Diagnostic::new(
             Code::ConflictCopy,
-            "This is a sync tool's conflict copy, but its name does not say of which note. It is \
-             not read as a note.",
-            "Compare it with the notes in its folder, copy what is still needed, then remove the \
-             copy. Leyline never merges or deletes it.",
+            text::conflict_copy_of_unknown(),
+            text::conflict_copy_of_unknown_fix(),
         )
         .in_file(path),
     }

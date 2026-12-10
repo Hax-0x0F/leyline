@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::diagnostic::{Code, Diagnostic};
-use crate::layout::{Action, DirRole, Place, decide};
+use crate::layout::{Action, DirRole, Place, UnknownHint, decide};
 use crate::limits::Limits;
+use crate::message::{Arg, Join, text};
 use crate::source::{EntryKind, ReadError, Source, SourceKind};
 
 /// A file that was read, before it is parsed.
@@ -25,12 +26,6 @@ pub(crate) struct Walk {
     pub files: Vec<RawFile>,
     pub diagnostics: Vec<Diagnostic>,
 }
-
-const ARCHIVE_IGNORED: &str = "A .leyline file holds only the workspace layout. Remove it from \
-                               the folder the file was made from, and make the file again.";
-
-const LINK_HINT: &str = "Replace the link with the file or folder itself, or remove it. \
-                         Leyline never follows links in a workspace.";
 
 struct Walker<'a> {
     source: &'a dyn Source,
@@ -119,12 +114,8 @@ impl Walker<'_> {
                 self.report(
                     Diagnostic::new(
                         Code::TooManyFiles,
-                        format!(
-                            "The workspace has more than {} files and folders. The rest was not read.",
-                            self.limits.max_entries
-                        ),
-                        "Check that the path is a workspace and not a larger folder. Remove \
-                         files that do not belong in it.",
+                        text::too_many_files(self.limits.max_entries),
+                        text::too_many_files_fix(),
                     )
                     .in_file(rel),
                 );
@@ -139,8 +130,8 @@ impl Walker<'_> {
                 self.report(
                     Diagnostic::new(
                         Code::FileNameNotUtf8,
-                        "The name is not valid UTF-8, so it was not read.",
-                        "Rename it with a UTF-8 name.",
+                        text::file_name_not_utf8(),
+                        text::file_name_not_utf8_fix(),
                     )
                     .in_file(path),
                 );
@@ -153,11 +144,8 @@ impl Walker<'_> {
                 self.report(
                     Diagnostic::new(
                         Code::PathTooLong,
-                        format!(
-                            "The path is longer than {} bytes or not a plain name, so it was not read.",
-                            self.limits.max_path_length
-                        ),
-                        "Use shorter file and folder names.",
+                        text::path_too_long(self.limits.max_path_length),
+                        text::path_too_long_fix(),
                     )
                     .in_file(path),
                 );
@@ -171,17 +159,18 @@ impl Walker<'_> {
                 }
                 // Saving rewrites the whole archive, so even a file that a
                 // folder may hold silently, such as `.DS_Store`, would be lost.
-                action = Action::Unknown(ARCHIVE_IGNORED);
+                action = Action::Unknown(UnknownHint::ArchiveLayoutOnly);
             }
             match entry.kind {
                 EntryKind::Link { target } => {
                     let message = if target.as_deref().is_none_or(|t| leaves_workspace(rel, t)) {
-                        "This is a symbolic link that may lead outside the workspace. It was not followed."
+                        text::link_may_leave()
                     } else {
-                        "This is a symbolic link. It was not followed."
+                        text::link_not_followed()
                     };
                     self.report(
-                        Diagnostic::new(Code::LinkNotFollowed, message, LINK_HINT).in_file(path),
+                        Diagnostic::new(Code::LinkNotFollowed, message, text::link_fix())
+                            .in_file(path),
                     );
                     continue;
                 }
@@ -194,31 +183,21 @@ impl Walker<'_> {
             match action {
                 Action::Ignore => {}
                 Action::Unknown(hint) => {
-                    let what = if is_folder { "folder" } else { "file" };
-                    let consequence = if self.archive {
-                        " Saving would lose it, so the workspace opens read-only."
-                    } else {
-                        ""
+                    let message = match (is_folder, self.archive) {
+                        (false, false) => text::unknown_file(),
+                        (true, false) => text::unknown_folder(),
+                        (false, true) => text::unknown_file_in_archive(),
+                        (true, true) => text::unknown_folder_in_archive(),
                     };
                     self.report(
-                        Diagnostic::new(
-                            Code::UnknownFile,
-                            format!(
-                                "This {what} is not part of the workspace layout, so it was not read.{consequence}"
-                            ),
-                            hint,
-                        )
-                        .in_file(path),
+                        Diagnostic::new(Code::UnknownFile, message, hint.text()).in_file(path),
                     );
                 }
                 Action::TooDeep => self.report(
                     Diagnostic::new(
                         Code::TooDeep,
-                        format!(
-                            "Note folders are nested more than {} levels deep. This folder was not read.",
-                            self.limits.max_note_depth
-                        ),
-                        "Move the notes to a folder that is less deep.",
+                        text::too_deep(self.limits.max_note_depth),
+                        text::too_deep_fix(),
                     )
                     .in_file(path),
                 ),
@@ -238,16 +217,14 @@ impl Walker<'_> {
         match role {
             DirRole::Root => self.report(Diagnostic::new(
                 Code::WorkspaceFileMissing,
-                "The folder has no leyline.yml, so it is not a Leyline workspace.",
-                "Check the path. A workspace has leyline.yml at its top level, with \
-                 `kind: workspace`, its id and its name.",
+                text::workspace_file_missing(),
+                text::workspace_file_missing_fix(),
             )),
             DirRole::Space(_) => self.report(
                 Diagnostic::new(
                     Code::SpaceFileMissing,
-                    "This space folder has no space.yml.",
-                    "Add space.yml with `kind: space`, an id and a name, or move the folder \
-                     out of spaces/.",
+                    text::space_file_missing(),
+                    text::space_file_missing_fix(),
                 )
                 .in_file(rel),
             ),
@@ -271,8 +248,8 @@ impl Walker<'_> {
                 self.report(
                     Diagnostic::new(
                         Code::LinkNotFollowed,
-                        "This became a symbolic link while the workspace was read. It was not followed.",
-                        LINK_HINT,
+                        text::link_appeared(),
+                        text::link_fix(),
                     )
                     .in_file(path),
                 );
@@ -284,13 +261,8 @@ impl Walker<'_> {
             }
             Err(ReadError::HardLink) => {
                 self.report(
-                    Diagnostic::new(
-                        Code::HardLink,
-                        "This file has more than one hard link, so it may be a file from outside the \
-                         workspace. It was not read.",
-                        "Replace it with a copy of its own.",
-                    )
-                    .in_file(path),
+                    Diagnostic::new(Code::HardLink, text::hard_link(), text::hard_link_fix())
+                        .in_file(path),
                 );
                 return;
             }
@@ -305,11 +277,8 @@ impl Walker<'_> {
             self.report(
                 Diagnostic::new(
                     Code::WorkspaceTooLarge,
-                    format!(
-                        "The workspace files add up to more than {} MiB. This file and the rest were not read.",
-                        self.limits.max_total_size / (1024 * 1024)
-                    ),
-                    "Check that the path is a workspace. Remove large files that do not belong in it.",
+                    text::workspace_too_large(self.limits.max_total_size / (1024 * 1024)),
+                    text::workspace_too_large_fix(),
                 )
                 .in_file(path),
             );
@@ -325,20 +294,12 @@ impl Walker<'_> {
             groups.entry(key).or_default().push(name.to_owned());
         }
         for group in groups.into_values().filter(|g| g.len() > 1) {
-            let listed = group
-                .iter()
-                .map(|n| format!("`{n}`"))
-                .collect::<Vec<_>>()
-                .join(", ");
             for name in &group {
                 self.report(
                     Diagnostic::new(
                         Code::FileNameCollision,
-                        format!(
-                            "The names {listed} differ only in case or Unicode form. On systems that \
-                             ignore case, only one of them can exist, so a copy can lose one."
-                        ),
-                        "Rename all but one of them.",
+                        text::file_name_collision(Arg::values(&group, Join::List)),
+                        text::file_name_collision_fix(),
                     )
                     .in_file(join(rel, name)),
                 );
@@ -361,8 +322,8 @@ pub(crate) fn collision_key(name: &str) -> String {
 fn special(path: String) -> Diagnostic {
     Diagnostic::new(
         Code::SpecialFile,
-        "This is a device, socket, pipe or other special file, so it was not read.",
-        "Remove it from the workspace.",
+        text::special_file(),
+        text::special_file_fix(),
     )
     .in_file(path)
 }
@@ -370,8 +331,8 @@ fn special(path: String) -> Diagnostic {
 fn read_failed(path: &str, error: &str) -> Diagnostic {
     let diagnostic = Diagnostic::new(
         Code::ReadFailed,
-        format!("It could not be read: {error}."),
-        "Check the permissions of the file or folder.",
+        text::read_failed(Arg::detail(error)),
+        text::read_failed_fix(),
     );
     if path.is_empty() {
         diagnostic
@@ -383,12 +344,8 @@ fn read_failed(path: &str, error: &str) -> Diagnostic {
 fn too_large(path: String, limit: u64) -> Diagnostic {
     Diagnostic::new(
         Code::FileTooLarge,
-        format!(
-            "The file is larger than {} KiB, so it was not read.",
-            limit / 1024
-        ),
-        "Workspace objects and notes are small. Split the content, or move large files \
-         out of the workspace.",
+        text::file_too_large(limit / 1024),
+        text::file_too_large_fix(),
     )
     .in_file(path)
 }

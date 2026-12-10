@@ -30,6 +30,7 @@ use rustix::fs::{Mode, OFlags};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits::{Limits, RATIO_FROM_SIZE};
+use crate::message::{Arg, Text, text};
 use crate::source::{Entry, EntryKind, ReadError, Source, SourceKind};
 
 const LOCAL_SIG: u32 = 0x0403_4b50;
@@ -175,10 +176,10 @@ impl ArchiveSource {
             return Err(too_large(limits));
         }
         if age_encrypted(&bytes) {
-            return Err(ArchiveError::Refused(refuse(
+            return Err(ArchiveError::Refused(refuse_with(
                 Code::ArchiveAgeEncrypted,
                 None,
-                "This file uses encryption that this version of Leyline cannot read.",
+                text::archive_age_encrypted(),
             )));
         }
         let tree = check(&bytes, limits).map_err(ArchiveError::Refused)?;
@@ -226,13 +227,10 @@ fn age_encrypted(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn too_large(limits: &Limits) -> ArchiveError {
-    ArchiveError::Refused(refuse(
+    ArchiveError::Refused(refuse_with(
         Code::ArchiveTooLarge,
         None,
-        format!(
-            "The file is larger than {} MiB, so it was not opened.",
-            limits.max_archive_size / (1024 * 1024)
-        ),
+        text::archive_too_large(limits.max_archive_size / (1024 * 1024)),
     ))
 }
 
@@ -287,50 +285,35 @@ impl Source for ArchiveSource {
 // Problems
 // ---------------------------------------------------------------------------
 
-fn hint(code: Code) -> &'static str {
+fn hint(code: Code) -> Text {
     match code {
         Code::ArchiveTooLarge
         | Code::ArchiveTooManyEntries
         | Code::ArchiveFileTooLarge
-        | Code::ArchiveUnpackedTooLarge => {
-            "Check that this is a Leyline file. A workspace this large can be kept as a folder \
-             or a git repository instead."
-        }
-        Code::ArchiveRatioTooHigh => {
-            "Workspace files compress far less than this. The file may be a ZIP bomb; do not \
-             open it with other tools either."
-        }
+        | Code::ArchiveUnpackedTooLarge => text::archive_size_fix(),
+        Code::ArchiveRatioTooHigh => text::archive_ratio_fix(),
         Code::ArchiveUnsafePath | Code::ArchiveLink | Code::ArchiveSpecialFile => {
-            "A Leyline file holds only plain files with relative names. It may have been made \
-             to write outside a folder when unpacked; do not unpack it with other tools."
+            text::archive_unsafe_fix()
         }
-        Code::ArchiveNameNotUtf8 => {
-            "Make the file again with a tool that writes UTF-8 names, or let Leyline convert \
-             the folder."
-        }
-        Code::ArchiveDuplicateName => {
-            "Each name must be unique, even when case and Unicode form are ignored. Rename \
-             one of them in the folder it was made from, and make the file again."
-        }
-        Code::ArchiveEncrypted => {
-            "Leyline files are not encrypted. Make the file again without a password."
-        }
-        Code::ArchiveAgeEncrypted => "Update Leyline, or open a copy that is not encrypted.",
-        Code::ArchiveUnsupported => {
-            "Make the file again with Leyline, or with a ZIP tool that uses only deflate or no \
-             compression, in one file."
-        }
-        _ => {
-            "The file is damaged, or it is not a Leyline file. Open a backup copy, or make the \
-             file again from the workspace."
-        }
+        Code::ArchiveNameNotUtf8 => text::archive_name_not_utf8_fix(),
+        Code::ArchiveDuplicateName => text::archive_duplicate_name_fix(),
+        Code::ArchiveEncrypted => text::archive_encrypted_fix(),
+        Code::ArchiveAgeEncrypted => text::archive_age_encrypted_fix(),
+        Code::ArchiveUnsupported => text::archive_unsupported_fix(),
+        _ => text::archive_damaged_fix(),
     }
 }
 
 /// A refused archive. Boxed, because results carry it on every path.
 type Refusal = Box<Diagnostic>;
 
+/// A refusal whose detail stays in English: it describes the inside of a
+/// ZIP archive, which a person rarely needs in their own language.
 fn refuse(code: Code, entry: Option<&str>, message: impl Into<String>) -> Refusal {
+    refuse_with(code, entry, text::untranslated(Arg::detail(message)))
+}
+
+fn refuse_with(code: Code, entry: Option<&str>, message: Text) -> Refusal {
     let diagnostic = Diagnostic::new(code, message, hint(code));
     Box::new(match entry {
         Some(name) => diagnostic.in_file(name),

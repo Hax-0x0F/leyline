@@ -1233,6 +1233,22 @@
         }
       }
     },
+    "The file was refused, and nothing in it was opened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was refused, and nothing in it was opened."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik został odrzucony i nic z niego nie otwarto."
+          }
+        }
+      }
+    },
     "The file was refused, and nothing in it was opened:": {
       "localizations": {
         "en": {

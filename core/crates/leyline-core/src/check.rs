@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
 
 use crate::diagnostic::{Code, Diagnostic, readable_path};
+use crate::message::{Arg, Join, Phrase, Text, phrase, text};
 use crate::model::{Id, Kind, Login, LoginMethod, Object, Protocol, Resource, RouteType};
 use crate::resolve::{Index, Level, Resolved, Resolver};
 use crate::workspace::{Document, ObjectFile};
@@ -28,10 +29,10 @@ impl<'a> Entry<'a> {
         self.document.space.as_deref()
     }
 
-    fn label(&self) -> String {
+    fn label(&self) -> Phrase {
         match self.file.name() {
-            Some(name) => format!("`{name}` ({})", self.document.path),
-            None => self.document.path.clone(),
+            Some(name) => phrase::named_object(name, &self.document.path),
+            None => phrase::object_at(&self.document.path),
         }
     }
 }
@@ -102,8 +103,8 @@ fn diagnostic(
     file: &ObjectFile,
     code: Code,
     pointer: &str,
-    message: String,
-    hint: &str,
+    message: Text,
+    hint: Text,
 ) -> Diagnostic {
     Diagnostic::new(code, message, hint)
         .in_file(&document.path)
@@ -124,12 +125,11 @@ impl<'a> Checker<'a> {
                     Code::DuplicateId,
                     "/id",
                     if entries.len() == 2 {
-                        format!("Another file has the same id, {id}.")
+                        text::same_id_once(*id)
                     } else {
-                        format!("{} other files have the same id, {id}.", entries.len() - 1)
+                        text::same_id(entries.len() - 1, *id)
                     },
-                    "Each object needs its own id. If one file is a copy, for example a sync conflict \
-                     copy, merge the two and delete the copy; otherwise give one of them a new UUID.",
+                    text::same_id_fix(),
                 );
                 for other in entries
                     .iter()
@@ -162,27 +162,24 @@ impl<'a> Checker<'a> {
                 file,
                 Code::MissingReference,
                 pointer,
-                format!("`{field}` names {id}, but no object in this workspace has that id."),
-                &format!(
-                    "Check the id, or add the missing {want}. References use ids, never names."
-                ),
+                text::missing_reference(&field, id.as_str()),
+                text::missing_reference_fix(want.phrase()),
             ));
             return None;
         };
         let of_kind: Vec<&Entry<'a>> = entries.iter().filter(|e| e.kind() == Some(want)).collect();
         if of_kind.is_empty() {
             let other = &entries[0];
-            let what = other.kind().map_or("an object", Kind::as_str);
+            let what = other
+                .kind()
+                .map_or_else(phrase::an_object, Kind::with_article);
             self.out.push(diagnostic(
                 from,
                 file,
                 Code::WrongReferenceKind,
                 pointer,
-                format!(
-                    "`{field}` names {}, which is a {what}, not a {want}.",
-                    other.label()
-                ),
-                &format!("Use the id of a {want}."),
+                text::wrong_reference_kind(&field, other.label(), what, want.with_article()),
+                text::wrong_reference_kind_fix(want.with_article()),
             ));
             return None;
         }
@@ -197,18 +194,18 @@ impl<'a> Checker<'a> {
         let target = of_kind[0];
         let (message, hint) = match scope {
             Scope::Space(_) => (
-                format!("`{field}` names {}, which is not in the space that the entry names.", target.label()),
-                "Give the id of the space that holds it, or correct the id.".to_owned(),
+                text::not_in_named_space(&field, target.label()),
+                text::not_in_named_space_fix(),
             ),
             _ => (
-                format!(
-                    "`{field}` names {}, which is in {}. It must be in the same space.",
+                text::outside_space(
+                    &field,
                     target.label(),
-                    target.space().map_or_else(|| "no space".to_owned(), |s| format!("space folder `{s}`"))
+                    target
+                        .space()
+                        .map_or_else(phrase::no_space, phrase::space_folder),
                 ),
-                "Spaces stay separate. To show a relation to a resource in another space, use `links`; \
-                 to reach it through a jump host there, use a jump route that names its `space`."
-                    .to_owned(),
+                text::outside_space_fix(),
             ),
         };
         self.out.push(diagnostic(
@@ -217,7 +214,7 @@ impl<'a> Checker<'a> {
             Code::ReferenceOutsideSpace,
             pointer,
             message,
-            &hint,
+            hint,
         ));
         None
     }
@@ -243,9 +240,8 @@ impl<'a> Checker<'a> {
                 file,
                 Code::SameSpaceReference,
                 pointer,
-                format!("`{}` names this object's own space.", readable_path(pointer)),
-                "Within a space, a jump route names only the resource, and a resource uses `parent` \
-                 instead of a link. Remove `space`, or name a different space.",
+                text::same_space_reference(readable_path(pointer)),
+                text::same_space_reference_fix(),
             ));
             return None;
         }
@@ -301,9 +297,8 @@ impl<'a> Checker<'a> {
                             file,
                             Code::NestedAnyRoute,
                             &pointer,
-                            format!("`{}` names another `any` route, `{}`.", readable_path(&pointer), option.name),
-                            "List the routes of that `any` route here directly. An `any` route cannot \
-                             contain another one.",
+                            text::nested_any_route(readable_path(&pointer), &option.name),
+                            text::nested_any_route_fix(),
                         ));
                     }
                 }
@@ -330,36 +325,35 @@ impl<'a> Checker<'a> {
                     if let Some(Object::Resource(host)) = &target.object {
                         match host.access.iter().find(|a| a.id == jump.access) {
                             None => {
-                                let ssh: Vec<String> = host
+                                let ssh: Vec<&str> = host
                                     .access
                                     .iter()
                                     .filter(|a| a.protocol == Protocol::Ssh)
-                                    .map(|a| format!("`{}`", a.id))
+                                    .map(|a| a.id.as_str())
                                     .collect();
                                 self.out.push(diagnostic(
                                     document,
                                     file,
                                     Code::UnknownAccess,
                                     "/jump/access",
-                                    format!("`{}` has no access entry `{}`.", host.name, jump.access),
-                                    &if ssh.is_empty() {
-                                        "Add an `ssh` access entry to the jump host, and name it here.".to_owned()
+                                    text::unknown_access(&host.name, &jump.access),
+                                    if ssh.is_empty() {
+                                        text::add_ssh_entry_fix()
                                     } else {
-                                        format!("Use one of its SSH entries: {}.", ssh.join(", "))
+                                        text::use_ssh_entry_fix(Arg::values(ssh, Join::List))
                                     },
                                 ));
                             }
-                            Some(access) if access.protocol != Protocol::Ssh => self.out.push(diagnostic(
-                                document,
-                                file,
-                                Code::JumpAccessNotSsh,
-                                "/jump/access",
-                                format!(
-                                    "The access entry `{}` of `{}` is not SSH, so it cannot be a jump.",
-                                    access.id, host.name
-                                ),
-                                "Name an `ssh` access entry of the jump host.",
-                            )),
+                            Some(access) if access.protocol != Protocol::Ssh => {
+                                self.out.push(diagnostic(
+                                    document,
+                                    file,
+                                    Code::JumpAccessNotSsh,
+                                    "/jump/access",
+                                    text::jump_access_not_ssh(&access.id, &host.name),
+                                    text::jump_access_not_ssh_fix(),
+                                ));
+                            }
                             Some(_) => {}
                         }
                     }
@@ -423,11 +417,8 @@ impl<'a> Checker<'a> {
                             file,
                             Code::ExtendsNotShared,
                             "/extends",
-                            "`extends` names a procedure of a space. A procedure can extend only a shared \
-                             procedure."
-                                .to_owned(),
-                            "Name a procedure from the top-level procedures/ folder, or move the procedure \
-                             that is extended there.",
+                            text::extends_not_shared(),
+                            text::extends_not_shared_fix(),
                         ));
                     }
                 }
@@ -501,22 +492,17 @@ impl<'a> Checker<'a> {
                 else {
                     continue;
                 };
-                let from = match from.level {
-                    Level::Location => " (the login comes from the location defaults)",
-                    Level::Space => " (the login comes from the space defaults)",
-                    Level::Access | Level::Resource => "",
-                };
-                let problem = match access.host.value() {
-                    None => format!(
-                        "Access entry `{}` logs in with Kerberos, but has no host name{from}.",
-                        access.id
-                    ),
-                    Some(host) if is_ip(host) => format!(
-                        "Access entry `{}` logs in with Kerberos, but connects to {host}, an IP address{from}. \
-                         Kerberos needs a host name.",
-                        access.id
-                    ),
-                    Some(_) => continue,
+                let id = access.id.as_str();
+                let problem = match (access.host.value(), from.level) {
+                    (None, Level::Location) => text::kerberos_no_host_from_location(id),
+                    (None, Level::Space) => text::kerberos_no_host_from_space(id),
+                    (None, Level::Access | Level::Resource) => text::kerberos_no_host(id),
+                    (Some(host), level) if is_ip(host) => match level {
+                        Level::Location => text::kerberos_ip_from_location(id, host.as_str()),
+                        Level::Space => text::kerberos_ip_from_space(id, host.as_str()),
+                        Level::Access | Level::Resource => text::kerberos_ip(id, host.as_str()),
+                    },
+                    (Some(_), _) => continue,
                 };
                 let pointer = match access.host.source() {
                     Some(place) if place.level == Level::Access => format!("/access/{index}/host"),
@@ -528,8 +514,7 @@ impl<'a> Checker<'a> {
                     Code::KerberosNeedsHostName,
                     &pointer,
                     problem,
-                    "Set `host` on the access entry, or `address` on the resource, to the host name that \
-                     the Kerberos service uses.",
+                    text::kerberos_fix(),
                 ));
             }
         }
@@ -540,8 +525,8 @@ impl<'a> Checker<'a> {
         &mut self,
         graph: &BTreeMap<&'a str, Vec<&'a str>>,
         code: Code,
-        what: &str,
-        hint: &str,
+        message: fn(Arg) -> Text,
+        hint: fn() -> Text,
     ) {
         for cycle in find_cycles(graph) {
             let Some(first) = cycle.first() else { continue };
@@ -556,7 +541,7 @@ impl<'a> Checker<'a> {
                         .get(id)
                         .and_then(|e| e.first())
                         .and_then(|e| e.file.name())
-                        .map_or_else(|| (*id).to_owned(), |n| format!("`{n}`"))
+                        .map_or_else(|| (*id).to_owned(), str::to_owned)
                 })
                 .collect();
             let mut problem = diagnostic(
@@ -564,8 +549,8 @@ impl<'a> Checker<'a> {
                 entry.file,
                 code,
                 "/id",
-                format!("{what} form a loop: {}.", names.join(" → ")),
-                hint,
+                message(Arg::values(names, Join::Path)),
+                hint(),
             );
             for id in cycle.iter().skip(1) {
                 if let Some(other) = self.by_id.get(id).and_then(|e| e.first()) {
@@ -588,8 +573,8 @@ impl<'a> Checker<'a> {
         self.report_cycles(
             &graph,
             Code::ParentCycle,
-            "Parents",
-            "A resource cannot be its own parent, directly or through others. Remove one `parent`.",
+            text::parent_cycle,
+            text::parent_cycle_fix,
         );
     }
 
@@ -605,8 +590,8 @@ impl<'a> Checker<'a> {
         self.report_cycles(
             &graph,
             Code::ExtendsCycle,
-            "Procedures that extend each other",
-            "A procedure cannot extend itself, directly or through others. Remove one `extends`.",
+            text::extends_cycle,
+            text::extends_cycle_fix,
         );
     }
 
@@ -638,9 +623,8 @@ impl<'a> Checker<'a> {
         self.report_cycles(
             &graph,
             Code::RouteCycle,
-            "Routes",
-            "A jump route cannot need itself to reach its jump host, and an `any` route cannot lead \
-             back to itself. Give the jump host's SSH entry a route that does not lead back here.",
+            text::route_cycle,
+            text::route_cycle_fix,
         );
     }
 }

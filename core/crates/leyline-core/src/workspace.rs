@@ -9,6 +9,7 @@ use crate::diagnostic::{Code, Diagnostic, Position, Severity};
 use crate::layout::Expected;
 use crate::limits::Limits;
 use crate::markdown;
+use crate::message::{Arg, Join, text};
 use crate::model::{Id, Kind, Object};
 use crate::query::Lookup;
 use crate::reader::{self, RawFile};
@@ -293,8 +294,8 @@ impl Workspace {
             // ever did, the archive must still count as refused.
             Err(ArchiveError::Io(error)) => Workspace::refused(Diagnostic::new(
                 Code::ArchiveDamaged,
-                format!("The archive could not be read: {error}."),
-                "Open the file again.",
+                text::archive_read_failed(Arg::detail(error.to_string())),
+                text::archive_read_failed_fix(),
             )),
         }
     }
@@ -476,12 +477,7 @@ pub(crate) fn load(raw: RawFile, limits: &Limits) -> (Document, Vec<Diagnostic>)
 }
 
 fn not_utf8(path: &str) -> Diagnostic {
-    Diagnostic::new(
-        Code::NotUtf8,
-        "The file is not valid UTF-8 text.",
-        "Save it as UTF-8.",
-    )
-    .in_file(path)
+    Diagnostic::new(Code::NotUtf8, text::not_utf8(), text::not_utf8_fix()).in_file(path)
 }
 
 fn parse_object(
@@ -497,8 +493,8 @@ fn parse_object(
             problems.push(
                 Diagnostic::new(
                     Code::FrontMatterMissing,
-                    "The procedure has no front matter.",
-                    "Start the file with a line `---`, the procedure's fields in YAML, and another line `---`.",
+                    text::front_matter_missing(),
+                    text::front_matter_missing_fix(),
                 )
                 .in_file(path),
             );
@@ -523,7 +519,7 @@ fn parse_object(
                 column: p.column,
             });
             problems.push(
-                Diagnostic::new(error.code, error.message, error.hint)
+                Diagnostic::new(error.code, error.text, error.fix)
                     .in_file(path)
                     .at(position),
             );
@@ -537,8 +533,8 @@ fn parse_object(
         problems.push(
             Diagnostic::new(
                 Code::NotAMapping,
-                "The file is not a mapping of fields.",
-                "Write one object per file, with fields such as `schema`, `kind` and `id`.",
+                text::not_a_mapping(),
+                text::not_a_mapping_fix(),
             )
             .in_file(path)
             .at(parsed.positions.find("")),
@@ -592,16 +588,11 @@ fn procedure_sections(path: &str, file: &ObjectFile) -> Option<Diagnostic> {
     Some(
         Diagnostic::new(
             Code::ProcedureMissingSection,
-            format!(
-                "The procedure is missing these sections: {}.",
-                missing
-                    .iter()
-                    .map(|s| format!("`## {s}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            "Add the missing sections as level-2 headings: when to use it, steps, expected result, \
-             verification and rollback. Write \"Not needed\" and why, if a section does not apply.",
+            text::procedure_missing_section(Arg::values(
+                missing.iter().map(|s| format!("## {s}")),
+                Join::List,
+            )),
+            text::procedure_missing_section_fix(),
         )
         .in_file(path)
         .at(Some(Position {
@@ -625,11 +616,8 @@ pub fn check_file(name: &str, bytes: Vec<u8>, limits: &Limits) -> Report {
         problems.push(
             Diagnostic::new(
                 Code::FileTooLarge,
-                format!(
-                    "The file is larger than {} KiB, so it was not read.",
-                    limits.max_file_size / 1024
-                ),
-                "Workspace objects are small. Check that this is a workspace object.",
+                text::file_too_large(limits.max_file_size / 1024),
+                text::object_file_too_large_fix(),
             )
             .in_file(name),
         );

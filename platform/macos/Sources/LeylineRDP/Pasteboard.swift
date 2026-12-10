@@ -88,14 +88,17 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
             pb.clearContents()
             pb.setString(RDPFormats.fragment(data), forType: .html)
         case .dib:
+            // The server's bytes reach ImageIO only with a header the app
+            // checked (`RDPFormats.dibPixelOffset`); anything else is
+            // dropped and the pasteboard stays as it was.
+            guard let pixels = RDPFormats.dibPixelOffset(data) else { return }
             // BITMAPFILEHEADER: "BM", the file size, reserved, the offset of
-            // the pixels after the 40-byte header and the colour table.
+            // the pixels after the header, the masks and the colour table.
             var header = Data([0x42, 0x4D])
             var size = UInt32(14 + data.count).littleEndian
             header.append(Data(bytes: &size, count: 4))
             header.append(Data(count: 4))
-            let bits = data.count >= 40 ? UInt32(14 + 40 + Int(data[data.startIndex + 32]) * 4) : 54
-            var off = bits.littleEndian
+            var off = UInt32(14 + pixels).littleEndian
             header.append(Data(bytes: &off, count: 4))
             if let img = NSImage(data: header + data) {
                 pb.clearContents()

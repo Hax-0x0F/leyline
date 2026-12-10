@@ -242,6 +242,23 @@ emit("frame", [("n", "1"), ("surface", "0")])
 
 if scenario == "crash" { abort() }
 
+// A line longer than the app reads (HelperProcess.lineLimit, 64 MiB), with
+// no newline: the app must end the helper, not keep the line in memory.
+if scenario == "long-line" {
+    _ = "{\"event\":\"clip_data\",\"data\":\"".withCString { write(1, $0, strlen($0)) }
+    let chunk = [UInt8](repeating: 0x41, count: 1 << 20)
+    for _ in 0..<80 {
+        var off = 0
+        while off < chunk.count {
+            let n = chunk[off...].withUnsafeBufferPointer { write(1, $0.baseAddress, $0.count) }
+            if n <= 0 { break }
+            off += n
+        }
+    }
+    seen("long line written")
+    while true { sleep(1) }
+}
+
 // The helper's standard input is gone, but the helper lives: the app's next
 // command goes to a pipe with no reader, as it does in the moment between a
 // helper's death and the app noticing it. It ends only when it is killed.

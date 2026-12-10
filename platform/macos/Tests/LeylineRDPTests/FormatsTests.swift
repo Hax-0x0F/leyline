@@ -123,6 +123,66 @@ import Testing
         #expect(!RDPOutcome.disconnected.isLoginRefused)
     }
 
+    /// A CF_DIB with a BITMAPINFOHEADER: `size` bytes of header, then
+    /// `extra` bytes (masks, colours) and the rows.
+    func dib(size: Int = 40, width: Int32 = 2, height: Int32 = 2, planes: UInt16 = 1, bpp: UInt16 = 32,
+             compression: UInt32 = 0, used: UInt32 = 0, extra: Int = 0, pixels: Int? = nil) -> Data {
+        var d = Data(count: max(size, 40))  // a short size still gets the fields
+        func put<T: FixedWidthInteger>(_ v: T, _ at: Int) {
+            withUnsafeBytes(of: v.littleEndian) { d.replaceSubrange(at..<at + MemoryLayout<T>.size, with: $0) }
+        }
+        put(UInt32(size), 0); put(width, 4); put(height, 8); put(planes, 12); put(bpp, 14)
+        put(compression, 16); put(used, 32)
+        let stride = (Int(width) * Int(bpp) + 31) / 32 * 4
+        return d + Data(count: extra + (pixels ?? max(0, stride * Int(abs(height)))))
+    }
+
+    @Test func aWellFormedDIBGivesWhereItsPixelsStart() {
+        #expect(RDPFormats.dibPixelOffset(dib()) == 40)
+        #expect(RDPFormats.dibPixelOffset(dib(height: -2)) == 40)  // top-down
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 24)) == 40)
+        // Three masks after a 40-byte header with BI_BITFIELDS.
+        #expect(RDPFormats.dibPixelOffset(dib(compression: 3, extra: 12)) == 52)
+        #expect(RDPFormats.dibPixelOffset(dib(size: 124, compression: 3)) == 124)
+        // A palette: 256 colours at 8 bits unless biClrUsed says fewer.
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 8, extra: 1024)) == 40 + 1024)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 8, used: 2, extra: 8)) == 48)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 1, extra: 8)) == 48)
+    }
+
+    @Test func aDIBThatIsNotPlainOrSaneIsNotDecoded() {
+        #expect(RDPFormats.dibPixelOffset(Data(count: 39)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(size: 12)) == nil)  // BITMAPCOREHEADER
+        #expect(RDPFormats.dibPixelOffset(dib(size: 64)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(width: 0)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(width: -2)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(height: 0)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(height: Int32.min, pixels: 0)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(planes: 2)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 0)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 64)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(compression: 1)) == nil)  // BI_RLE8
+        #expect(RDPFormats.dibPixelOffset(dib(compression: 4)) == nil)  // BI_JPEG
+        #expect(RDPFormats.dibPixelOffset(dib(compression: 5)) == nil)  // BI_PNG
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 24, compression: 3, extra: 12)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 8, used: 257, extra: 1028)) == nil)
+        // Rows missing: the header promises more than came.
+        #expect(RDPFormats.dibPixelOffset(dib(pixels: 15)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(bpp: 8, extra: 1020)) == nil)
+    }
+
+    @Test func aDIBPastTheCapsIsNotDecoded() {
+        let side = Int32(RDPFormats.dibMaxSide)
+        #expect(RDPFormats.dibPixelOffset(dib(width: side, height: 1, bpp: 1, extra: 8)) != nil)
+        #expect(RDPFormats.dibPixelOffset(dib(width: side + 1, height: 1, bpp: 1, extra: 8)) == nil)
+        #expect(RDPFormats.dibPixelOffset(dib(width: 1, height: -(side + 1), bpp: 1, extra: 8)) == nil)
+        // Each side allowed, but too many pixels together.
+        #expect(RDPFormats.dibPixelOffset(dib(width: side, height: side, bpp: 1, extra: 8)) == nil)
+        // More bytes than one helper line can carry, whatever the header says.
+        #expect(RDPFormats.dibPixelOffset(dib(pixels: RDPFormats.dibMaxBytes)) == nil)
+        #expect(RDPFormats.dibMaxBytes / 3 * 4 <= HelperProcess.lineLimit)
+    }
+
     @Test func theDriveExtensionNamesTheProfilesClass() throws {
         let profile = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../core/crates/leyline-rdp-helper/helper.sb").standardized

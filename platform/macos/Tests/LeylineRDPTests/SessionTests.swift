@@ -400,6 +400,20 @@ import Testing
         }
     }
 
+    /// One line from the helper is at most 64 MiB: a helper that sends a
+    /// longer one is killed, and the session ends.
+    @Test func aHelperLinePastTheLimitEndsTheHelper() throws {
+        let r = Recorder()
+        let s = session("long-line", recorder: r)
+        try s.start()
+        let end = try #require(r.waitEnd(30))
+        #expect(end.helperExit.signal == SIGKILL)
+        #expect(end.outcome == .other)
+        #expect(!end.byApp)
+        #expect(!seen(s).contains("long line written"))
+        #expect(s.log.contains { $0.contains("passed 64 MiB") })
+    }
+
     @Test func aMissingHelperIsAnError() {
         let s = RDPSession(helper: "/nonexistent/leyline-rdp-helper",
                            target: RDPTarget(host: "127.0.0.1", user: "u"), identity: .firstUse,

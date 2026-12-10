@@ -143,6 +143,10 @@ creates an `RDPSession` with:
   `F_SETNOSIGPIPE`, and each socket sets `SO_NOSIGPIPE`. A command sent
   after the helper's end closed fails with `EPIPE`, and `HelperProcess.send`
   takes that as the end of the input.
+  A line from the helper is at most 64 MiB; past that the app kills the
+  helper. A picture from the server goes to ImageIO only after
+  `RDPFormats.dibPixelOffset` checked its header: uncompressed, at most
+  16384 pixels a side, 2^26 pixels and 48 MiB, with every row present.
 
 `start()` connects off the caller's thread and starts the helper. Events
 come on the queue the tab gives, in order: `firstUse` and

@@ -217,16 +217,35 @@ final class HelperProcess: @unchecked Sendable {
         }
     }
 
+    /// The longest line the app reads from the helper. The longest that a
+    /// helper sends is a clipboard format in base64; the app takes no
+    /// picture larger than `RDPFormats.dibMaxBytes` (48 MiB, 64 MiB in
+    /// base64). A helper that sends a longer line is ended, so a hostile
+    /// server or helper cannot fill the app's memory with one.
+    static let lineLimit = 64 << 20
+
+    /// Calls `each` for every line. Past `lineLimit` without a newline the
+    /// helper is killed and reading stops.
     private func lines(_ fd: Int32, _ each: (String) -> Void) {
         let h = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var buf = Data()
+        // How much of `buf` holds no newline: each chunk is searched once,
+        // not the whole line again, so a long line costs linear time.
+        var searched = 0
         while true {
             let d = h.availableData
             if d.isEmpty { break }
             buf.append(d)
-            while let nl = buf.firstIndex(of: 0x0A) {
+            while let nl = buf[(buf.startIndex + searched)...].firstIndex(of: 0x0A) {
                 each(String(decoding: buf[buf.startIndex..<nl], as: UTF8.self))
                 buf.removeSubrange(buf.startIndex...nl)
+                searched = 0
+            }
+            searched = buf.count
+            if buf.count > Self.lineLimit {
+                keepLog("leyline: a line from the helper passed \(Self.lineLimit >> 20) MiB; the helper was ended")
+                if exited == nil { kill(SIGKILL) }  // not a reaped pid, which may be reused
+                return
             }
         }
     }

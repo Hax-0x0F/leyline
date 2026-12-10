@@ -99,6 +99,53 @@ public enum RDPFormats {
     }
 }
 
+extension RDPFormats {
+    /// The largest CF_DIB the app decodes: 64 MiB of base64, the longest
+    /// line it reads from the helper (`HelperProcess.lineLimit`).
+    public static let dibMaxBytes = 48 << 20
+    /// The longest side, and the most pixels, of a picture the app decodes.
+    public static let dibMaxSide = 16384
+    public static let dibMaxPixels = 1 << 26
+
+    /// Where the pixels of a CF_DIB start, counted from its first byte, or
+    /// nil when its BITMAPINFOHEADER is not one the app decodes. The server
+    /// chose these bytes, and ImageIO's decoder runs in the app, which is
+    /// not sandboxed: only an uncompressed picture (BI_RGB, or BI_BITFIELDS
+    /// at 16 or 32 bits) of a sane size whose pixels are all there gets to
+    /// it. Header and colour table as in Microsoft's BITMAPINFOHEADER page.
+    public static func dibPixelOffset(_ d: Data) -> Int? {
+        guard d.count >= 40, d.count <= dibMaxBytes else { return nil }
+        func u32(_ at: Int) -> UInt32 {
+            var v: UInt32 = 0
+            for i in 0..<4 { v |= UInt32(d[d.startIndex + at + i]) << (8 * i) }
+            return v
+        }
+        func u16(_ at: Int) -> UInt16 { UInt16(d[d.startIndex + at]) | UInt16(d[d.startIndex + at + 1]) << 8 }
+        let size = Int(u32(0))
+        let width = Int(Int32(bitPattern: u32(4))), height = Int(Int32(bitPattern: u32(8)))
+        let planes = u16(12), bpp = Int(u16(14)), compression = u32(16), used = Int(u32(32))
+        // BITMAPINFOHEADER, its two extensions with masks, V4 and V5.
+        guard [40, 52, 56, 108, 124].contains(size), d.count >= size, planes == 1,
+              (1...dibMaxSide).contains(width), height != 0, abs(height) <= dibMaxSide,
+              width * abs(height) <= dibMaxPixels,
+              [1, 4, 8, 16, 24, 32].contains(bpp)
+        else { return nil }
+        switch compression {
+        case 0: break  // BI_RGB
+        case 3 where bpp == 16 || bpp == 32: break  // BI_BITFIELDS
+        default: return nil
+        }
+        let colors = bpp <= 8 && used == 0 ? 1 << bpp : used
+        guard colors <= 256 else { return nil }
+        // BI_BITFIELDS after a 40-byte header: three masks follow it.
+        let masks = compression == 3 && size == 40 ? 12 : 0
+        let offset = size + masks + colors * 4
+        let stride = (width * bpp + 31) / 32 * 4
+        guard d.count >= offset + stride * abs(height) else { return nil }
+        return offset
+    }
+}
+
 /// A file or folder offered from the local clipboard, relative to its root.
 struct OfferedFile: Equatable {
     let rel: String  // with "/" separators

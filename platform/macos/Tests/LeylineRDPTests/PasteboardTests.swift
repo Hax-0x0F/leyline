@@ -27,6 +27,38 @@ struct PasteboardTests {
         #expect(pb.string(forType: .string) == "z serwera")
     }
 
+    /// A picture from the server reaches the pasteboard only with a header
+    /// the app checked; any other leaves the pasteboard as it was.
+    @Test func onlyACheckedPictureFromTheServerIsDecoded() throws {
+        let pb = NSPasteboard(name: NSPasteboard.Name("leyline-rdp-test-\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        // 2 x 2 at 32 bits, bottom-up, then a 2 x 2 at 8 bits with two colours.
+        var header = Data(count: 40)
+        func put(_ v: UInt32, _ at: Int, into d: inout Data) {
+            withUnsafeBytes(of: v.littleEndian) { d.replaceSubrange(at..<at + 4, with: $0) }
+        }
+        put(40, 0, into: &header); put(2, 4, into: &header); put(2, 8, into: &header)
+        put(1 | 32 << 16, 12, into: &header)
+        let picture = header + Data(repeating: 0x80, count: 16)
+        var paletted = header
+        put(1 | 8 << 16, 12, into: &paletted); put(2, 32, into: &paletted)
+        paletted += Data([0, 0, 0, 0, 255, 255, 255, 0]) + Data([0, 1, 0, 0, 1, 0, 0, 0])
+
+        pb.clearContents()
+        pb.setString("kept", forType: .string)
+        var rle = header
+        put(1, 16, into: &rle)  // BI_RLE8
+        RDPPasteboard.put(.dib, rle + Data(count: 16), on: pb)
+        RDPPasteboard.put(.dib, picture.prefix(50), on: pb)
+        #expect(pb.string(forType: .string) == "kept")
+
+        RDPPasteboard.put(.dib, picture, on: pb)
+        #expect(pb.data(forType: .tiff) != nil)
+        RDPPasteboard.put(.dib, paletted, on: pb)
+        let rep = try #require(pb.data(forType: .tiff).flatMap(NSBitmapImageRep.init(data:)))
+        #expect(rep.pixelsWide == 2 && rep.pixelsHigh == 2)
+    }
+
     @Test func filesAreOfferedFromAFolderOfLinks() throws {
         let pb = NSPasteboard(name: NSPasteboard.Name("leyline-rdp-test-\(UUID().uuidString)"))
         defer { pb.releaseGlobally() }

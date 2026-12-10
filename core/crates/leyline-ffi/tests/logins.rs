@@ -288,13 +288,19 @@ const ROOT_ITEM: &str = "33333333-3333-4333-8333-3333333333a4";
 /// alice's logins with Vaultwarden mapped and unlocked through the
 /// synthetic helper in `dir`.
 fn unlocked_vaultwarden(dir: &std::path::Path) -> Arc<Logins> {
+    unlocked_vaultwarden_in(dir, workspace())
+}
+
+/// Like `unlocked_vaultwarden`, for `workspace`, such as a copy of the
+/// fixture that a test changes.
+fn unlocked_vaultwarden_in(dir: &std::path::Path, workspace: Arc<OpenWorkspace>) -> Arc<Logins> {
     let paths = HelperPaths {
         vault_helper: support::fake_vault_helper(dir),
         bw_program: Some("/synthetic/bw".to_owned()),
         bw_data: dir.join("bw").to_string_lossy().into_owned(),
     };
     let logins =
-        open_logins(workspace(), LOCATION.to_owned(), keychain(), paths, 15).expect("logins");
+        open_logins(workspace, LOCATION.to_owned(), keychain(), paths, 15).expect("logins");
     logins
         .set_vault_mapping(
             "vaultwarden".to_owned(),
@@ -1943,11 +1949,17 @@ const DESK_KEY: &str = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 /// alice's logins with slot `admin` mapped to a password in the synthetic
 /// Vaultwarden, unlocked.
 fn desk_logins(dir: &std::path::Path) -> Arc<Logins> {
-    use leyline_ffi::logins::{SlotLoginValue, SlotMethodValue};
     let logins = unlocked_vaultwarden(dir);
+    map_slot(&logins, "admin");
+    logins
+}
+
+/// Maps `slot` to `ops`'s password in the synthetic Vaultwarden.
+fn map_slot(logins: &Logins, slot: &str) {
+    use leyline_ffi::logins::{SlotLoginValue, SlotMethodValue};
     logins
         .set_login_slot(
-            "admin".to_owned(),
+            slot.to_owned(),
             SlotLoginValue {
                 user: "ops".to_owned(),
                 methods: vec![SlotMethodValue::VaultEntry {
@@ -1959,7 +1971,6 @@ fn desk_logins(dir: &std::path::Path) -> Arc<Logins> {
             },
         )
         .expect("saved");
-    logins
 }
 
 fn desk(logins: &Logins, access: &str, port: u16) -> LoginStep {
@@ -2015,4 +2026,262 @@ fn the_first_use_of_a_slot_names_the_protocol_and_the_web_origin() {
     };
     assert_eq!(summary.protocol, AccessProtocol::Ssh);
     assert_eq!(summary.origin, None);
+}
+
+// --- A reload of the workspace while a step or an attempt waits
+
+/// A copy of the fixture that a test may change, and how to open it.
+struct Copy {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl Copy {
+    fn new() -> Copy {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("logins");
+        copy_tree(&fixture(), &root);
+        Copy { _dir: dir, root }
+    }
+
+    fn open(&self) -> Arc<OpenWorkspace> {
+        open_workspace(self.root.to_string_lossy().into_owned(), default_limits()).expect("open")
+    }
+
+    /// Replaces `from` with `to` in the resource file `file`.
+    fn edit(&self, file: &str, from: &str, to: &str) {
+        let path = self.root.join(file);
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert!(text.contains(from), "{file} has no {from:?}");
+        std::fs::write(&path, text.replace(from, to)).expect("write");
+    }
+
+    /// Logins on the copy, with Vaultwarden unlocked and slot `admin`
+    /// mapped to `ops`'s password, through the helper in `helper`.
+    fn logins(&self, helper: &std::path::Path) -> Arc<Logins> {
+        let logins = unlocked_vaultwarden_in(helper, self.open());
+        map_slot(&logins, "admin");
+        logins
+    }
+}
+
+/// The shell's fill, keeping what it got.
+#[derive(Default)]
+struct Page(Mutex<Vec<Vec<u8>>>);
+
+impl leyline_ffi::logins::WebFillSink for Page {
+    fn fill(&self, password: Vec<u8>) -> bool {
+        self.0.lock().expect("lock").push(password);
+        true
+    }
+}
+
+const TYPED: &[u8] = b"typed-synthetic-not-a-secret";
+
+fn ready(step: LoginStep) -> u64 {
+    match step {
+        LoginStep::Ready { token, attempt } => {
+            assert!(attempt.delivers_password, "{attempt:?}");
+            token
+        }
+        other => panic!("expected a ready attempt, got {other:?}"),
+    }
+}
+
+/// Follows a person's confirmation to the ready attempt.
+fn ready_after(logins: &Logins, call: &dyn Fn() -> LoginStep) -> u64 {
+    let seen = follow(logins, call);
+    ready(seen.last().expect("a step").clone())
+}
+
+/// What an RDP session got through its pipe.
+fn rdp_hand(logins: &Logins, token: u64) -> Result<Vec<u8>, HandFailure> {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    let (mut reader, writer) = std::io::pipe().expect("pipe");
+    let result = logins.hand_rdp_password(token, writer.as_raw_fd(), DESK_KEY.to_owned(), 0);
+    drop(writer);
+    let mut got = Vec::new();
+    reader.read_to_end(&mut got).expect("read");
+    result.map(|()| got)
+}
+
+fn desk_check(port: u16) -> TargetCheck {
+    TargetCheck {
+        address: DESK_HOST.to_owned(),
+        port,
+        agent_keys: Vec::new(),
+    }
+}
+
+#[test]
+fn an_attempt_chosen_before_a_reload_sends_nothing() {
+    // Logins::reload: an attempt of an earlier generation sends nothing,
+    // whether its password comes from a vault or was typed, for SSH, web
+    // and RDP alike. Nothing about the entries changed.
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+
+    // SSH, the slot's password from the vault, and a typed one.
+    host_key(&logins, 1, "192.0.2.16");
+    let ssh_vault = ready_after(&logins, &|| {
+        logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16"))
+    });
+    host_key(&logins, 2, "192.0.2.16");
+    let ssh_typed = ready(logins.manual_login(
+        PW.to_owned(),
+        "ssh".to_owned(),
+        2,
+        target("192.0.2.16"),
+        "ops".to_owned(),
+        TYPED.to_vec(),
+    ));
+    // Web and RDP, typed, and RDP from the vault.
+    logins.tls_identity_confirmed(3, DESK_HOST.to_owned(), 443, DESK_KEY.to_owned());
+    let web_typed = ready(logins.manual_login(
+        DESK.to_owned(),
+        "panel".to_owned(),
+        3,
+        desk_check(443),
+        "ops".to_owned(),
+        TYPED.to_vec(),
+    ));
+    logins.tls_identity_confirmed(4, DESK_HOST.to_owned(), 3389, DESK_KEY.to_owned());
+    let rdp_typed = ready(logins.manual_login(
+        DESK.to_owned(),
+        "desktop".to_owned(),
+        4,
+        desk_check(3389),
+        "ops".to_owned(),
+        TYPED.to_vec(),
+    ));
+    logins.tls_identity_confirmed(5, DESK_HOST.to_owned(), 3389, DESK_KEY.to_owned());
+    let rdp_vault = ready_after(&logins, &|| {
+        logins.connect(DESK.to_owned(), "desktop".to_owned(), 5, desk_check(3389))
+    });
+
+    logins.reload(copy.open()).expect("reload");
+
+    assert_eq!(logins.hand_password(ssh_vault), Err(HandFailure::Stale));
+    assert_eq!(logins.hand_password(ssh_typed), Err(HandFailure::Stale));
+    let page = Arc::new(Page::default());
+    assert_eq!(
+        logins.fill_web(web_typed, page.clone()),
+        Err(HandFailure::Stale)
+    );
+    assert!(
+        page.0.lock().expect("lock").is_empty(),
+        "the page got nothing"
+    );
+    assert_eq!(rdp_hand(&logins, rdp_typed), Err(HandFailure::Stale));
+    assert_eq!(rdp_hand(&logins, rdp_vault), Err(HandFailure::Stale));
+
+    // Chosen again after the reload, the same logins go: the bindings
+    // stayed, and the typed password is still kept for its connection.
+    let again = ready(logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16")));
+    assert!(logins.hand_password(again).is_ok());
+    let again = ready(logins.connect(DESK.to_owned(), "desktop".to_owned(), 5, desk_check(3389)));
+    assert!(rdp_hand(&logins, again).is_ok_and(|got| !got.is_empty()));
+}
+
+#[test]
+fn a_reload_that_changes_the_host_or_the_slot_asks_again() {
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    host_key(&logins, 1, "192.0.2.16");
+    ready_after(&logins, &|| {
+        logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16"))
+    });
+
+    // The entry's host changed: the shell connects to the new address,
+    // and the binding of the old one does not cover it.
+    copy.edit(PW, "address: 192.0.2.16", "address: 192.0.2.17");
+    logins.reload(copy.open()).expect("reload");
+    host_key(&logins, 2, "192.0.2.17");
+    let step = logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.17"));
+    let LoginStep::Confirm { summary, .. } = &step else {
+        panic!("expected a confirmation, got {step:?}");
+    };
+    assert_eq!(summary.address, "192.0.2.17");
+
+    // The entry names another slot, mapped to the same vault entry: the
+    // binding names its slot, so the person is asked again.
+    copy.edit(PW, "slot: admin", "slot: oncall");
+    logins.reload(copy.open()).expect("reload");
+    let step = logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.17"));
+    assert!(
+        matches!(&step, LoginStep::Picker { reason, slot, .. }
+            if reason == "slot-not-mapped" && slot.as_deref() == Some("oncall")),
+        "{step:?}"
+    );
+    map_slot(&logins, "oncall");
+    let step = logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.17"));
+    assert!(matches!(step, LoginStep::Confirm { .. }), "{step:?}");
+}
+
+#[test]
+fn a_binding_confirmed_after_a_reload_covers_only_what_the_person_saw() {
+    // The confirmation screen was open while the workspace was read again.
+    // The click saves the binding that the screen showed; if the entry
+    // changed, the next step asks again instead of using it.
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    host_key(&logins, 1, "192.0.2.16");
+    let LoginStep::Confirm { token, .. } =
+        logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16"))
+    else {
+        panic!("expected a confirmation");
+    };
+    // Unchanged: the click counts, and the login is ready.
+    logins.reload(copy.open()).expect("reload");
+    logins.confirm_binding(token).expect("confirmed");
+    ready(logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16")));
+
+    // Changed while the screen was open: srv-pw now names another slot.
+    host_key(&logins, 2, "192.0.2.17");
+    let LoginStep::Confirm { token, .. } =
+        logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.17"))
+    else {
+        panic!("expected a confirmation");
+    };
+    map_slot(&logins, "oncall");
+    copy.edit(PW, "slot: admin", "slot: oncall");
+    logins.reload(copy.open()).expect("reload");
+    logins.confirm_binding(token).expect("confirmed");
+    let step = logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.17"));
+    assert!(matches!(step, LoginStep::Confirm { .. }), "{step:?}");
+}
+
+#[test]
+fn an_emergency_confirmation_after_a_reload_follows_the_new_load() {
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    host_key(&logins, 1, "192.0.2.21");
+    let LoginStep::ConfirmEmergency { token, .. } = choose_root(&logins, EMERG, 1, "192.0.2.21")
+    else {
+        panic!("expected the emergency screen");
+    };
+    // Unchanged: the same click confirms the connection and its binding.
+    logins.reload(copy.open()).expect("reload");
+    let step = logins.confirm_emergency_connection(token).expect("token");
+    let LoginStep::Ready { attempt, .. } = &step else {
+        panic!("expected a ready attempt, got {step:?}");
+    };
+    assert!(attempt.emergency);
+
+    // The resource is gone while the screen is open: the step after the
+    // click is chosen from the new load, and nothing is ready.
+    host_key(&logins, 2, "192.0.2.21");
+    let LoginStep::ConfirmEmergency { token, .. } = choose_root(&logins, EMERG, 2, "192.0.2.21")
+    else {
+        panic!("expected the emergency screen");
+    };
+    std::fs::remove_file(copy.root.join(EMERG)).expect("remove");
+    logins.reload(copy.open()).expect("reload");
+    let step = logins.confirm_emergency_connection(token).expect("token");
+    assert_eq!(refused_code(&step), "no-such-access");
 }

@@ -593,3 +593,103 @@ fn on_rdp_and_web_a_slot_without_a_password_opens_the_picker() {
     }
     assert_eq!(w.vault.reads, 0);
 }
+
+/// The usual target of an `srv-desk` entry, as `desk` uses it.
+fn desk_target(access: &str) -> Target {
+    Target {
+        address: "192.0.2.24".to_owned(),
+        port: if access == "desktop" { 3389 } else { 443 },
+        route: None,
+        peer: None,
+        identity: TargetIdentity::TlsSpki {
+            hash: "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_owned(),
+        },
+    }
+}
+
+fn desk_to(w: &World, access: &str, target: &Target) -> Next {
+    w.next_to(
+        &w.resource("srv-desk"),
+        access,
+        target,
+        connect(),
+        Purpose::Login,
+        ConnectionId(1),
+    )
+}
+
+/// `admin` maps to a password in the person's own database, and its first
+/// use on `access` is confirmed.
+fn desk_bound(access: &str) -> World {
+    let mut w = with_password_slot();
+    let Next::Confirm { binding, .. } = desk(&w, access) else {
+        panic!("{access}: expected a confirmation");
+    };
+    w.local.confirm_binding(binding).expect("same workspace");
+    assert!(matches!(desk(&w, access), Next::Ready(_)), "{access}");
+    w
+}
+
+#[test]
+fn on_rdp_and_web_another_tls_key_or_origin_asks_again() {
+    for access in ["desktop", "panel"] {
+        let w = desk_bound(access);
+        let usual = desk_target(access);
+        let others = [
+            // Another server's key at the same address: a wrong SPKI.
+            Target {
+                identity: TargetIdentity::TlsSpki {
+                    hash: "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=".to_owned(),
+                },
+                ..usual.clone()
+            },
+            // Another host or port: for the web entry, another origin.
+            Target {
+                address: "192.0.2.99".to_owned(),
+                ..usual.clone()
+            },
+            Target {
+                port: usual.port + 1,
+                ..usual.clone()
+            },
+        ];
+        for other in &others {
+            let next = desk_to(&w, access, other);
+            assert!(
+                matches!(next, Next::Confirm { .. }),
+                "{access} {other:?}: {next:?}"
+            );
+        }
+        // Without a confirmed TLS key nothing is asked at all.
+        let unverified = Target {
+            identity: TargetIdentity::NotVerifiable,
+            ..usual.clone()
+        };
+        assert!(
+            matches!(desk_to(&w, access, &unverified), Next::Refused(_)),
+            "{access}"
+        );
+        assert_eq!(w.vault.reads, 0, "{access}: nothing is read");
+    }
+}
+
+#[test]
+fn on_rdp_and_web_a_slot_mapped_to_another_entry_asks_again() {
+    for access in ["desktop", "panel"] {
+        let mut w = desk_bound(access);
+        let change = w
+            .local
+            .set_login_slot(
+                "admin",
+                login("alice", vec![password(kdbx("own", ALICE_OTHER_PW))]),
+            )
+            .expect("valid");
+        assert_eq!(change.dropped_bindings, 1, "{access}");
+        let next = desk(&w, access);
+        let Next::Confirm { login: l, .. } = &next else {
+            panic!("{access}: expected a confirmation, got {next:?}");
+        };
+        assert_eq!(l.mapping, Some(password(kdbx("own", ALICE_OTHER_PW))));
+        assert_eq!(w.vault.reads, 0, "{access}: nothing is read");
+    }
+}

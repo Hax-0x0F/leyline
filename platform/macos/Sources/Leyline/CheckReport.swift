@@ -23,23 +23,22 @@ struct CheckReportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The label colour throughout: secondaryLabelColor measured
+            // 3.95:1 on a light window, under HIG's 4.5:1 (issue #74).
             VStack(alignment: .leading, spacing: 4) {
                 Text(summaryLine).font(.headline)
                 Text(Lf("Files read: %lld (objects: %lld, notes: %lld).", Int(report.summary.files), Int(report.summary.objects), Int(report.summary.notes)))
-                    .foregroundStyle(.secondary)
                 if !report.summary.passed {
                     Text(L("Files with errors are shown as far as they can be read. Leyline never changes them."))
-                        .foregroundStyle(.secondary)
                 }
                 if report.summary.readOnly {
                     Text(L("Some files use a newer schema or fields that this version does not know. They are kept as they are, and an editor would open this workspace read-only."))
-                        .foregroundStyle(.secondary)
                 }
                 // Each problem is in the interface language (ProblemWords);
                 // only words from the system or a library stay in English.
                 if L10n.language != "en", report.problems.contains(where: \.hasEnglish) {
                     Text(L("Some details, such as messages from the system, stay in English."))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -51,8 +50,11 @@ struct CheckReportView: View {
                 List {
                     ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                         Section {
-                            ForEach(Array(group.problems.enumerated()), id: \.offset) { _, p in
-                                ProblemRow(problem: p, showFile: false).padding(.vertical, 2)
+                            // Ids unique across sections: with the offset
+                            // alone, List reused the first section's rows
+                            // in the next one.
+                            ForEach(rows(group), id: \.id) { row in
+                                ProblemRow(problem: row.problem, showFile: false).padding(.vertical, 2)
                             }
                         } header: {
                             HStack {
@@ -70,6 +72,11 @@ struct CheckReportView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 360)
+    }
+
+    /// A group's problems with ids that are unique in the whole list.
+    private func rows(_ group: (file: String?, problems: [Problem])) -> [(id: String, problem: Problem)] {
+        group.problems.enumerated().map { ("\(group.file ?? "")|\($0.offset)", $0.element) }
     }
 
     private var summaryLine: String {

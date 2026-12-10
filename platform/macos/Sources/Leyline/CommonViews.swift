@@ -133,13 +133,15 @@ struct ProblemRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Format.severity(problem.severity)): \(problem.displayText)")
                     .fixedSize(horizontal: false, vertical: true)
+                // The label colour, not the secondary one: secondaryLabelColor
+                // measured 3.95:1 on a light window, under HIG's 4.5:1 for
+                // text up to 17 pt (issue #74). Size and the monospaced
+                // details keep the order of importance.
                 Text(Lf("Fix: %@", problem.displayFix))
                     .font(.callout)
-                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(details)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
             }
             .textSelection(.enabled)
         }

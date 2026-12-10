@@ -247,8 +247,8 @@ enum AlertFacts {
         case exact(String, label: String)
     }
 
-    /// Fits a 50-character fingerprint in the small monospaced font.
-    static let width: CGFloat = 400
+    /// Fits a 50-character fingerprint in the monospaced body font.
+    static let width: CGFloat = 410
 
     /// One line as it is drawn: the same characters, hyphenation off.
     static func attributed(_ line: Line) -> NSAttributedString {
@@ -264,9 +264,11 @@ enum AlertFacts {
             ])
         case let .exact(value, _):
             // Between any two characters if it must wrap, never at a mark.
+            // The body size, not the alert's small text: a person compares
+            // it character by character (issue #75).
             style.lineBreakMode = .byCharWrapping
             return NSAttributedString(string: value, attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), .paragraphStyle: style,
+                .font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular), .paragraphStyle: style,
                 .foregroundColor: NSColor.labelColor,
             ])
         }

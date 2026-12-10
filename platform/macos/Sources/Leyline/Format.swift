@@ -130,11 +130,13 @@ enum Format {
         }
     }
 
+    /// What a procedure does to its resources, in words that say what
+    /// changes ("Changes something" said nothing; issue #75).
     static func effect(_ e: Effect) -> String {
         switch e {
-        case .read: L("Reads only")
-        case .change: L("Changes something")
-        case .destructive: L("Can destroy data")
+        case .read: L("Only reads: changes nothing on its resources")
+        case .change: L("Changes settings or state of its resources")
+        case .destructive: L("Can destroy data on its resources")
         }
     }
 

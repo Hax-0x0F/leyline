@@ -199,6 +199,17 @@ func sshString(_ key: String, language: String) -> String {
         }
     }
 
+    /// A fingerprint is shown at the body size, not the alert's small text,
+    /// and still fits one line of the facts (issue #75).
+    @Test func aFingerprintIsAtTheBodySizeOnOneLine() {
+        let fingerprint = "SHA256:" + String(repeating: "W", count: 43)
+        let text = AlertFacts.attributed(.exact(fingerprint, label: "Fingerprint"))
+        #expect((text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == NSFont.systemFontSize)
+        // A label's text sits 2 points inside its frame on each side.
+        let rect = text.boundingRect(with: NSSize(width: AlertFacts.width - 4, height: 1000), options: [.usesLineFragmentOrigin])
+        #expect(rect.height < NSFont.systemFontSize * 2)
+    }
+
     /// The binding and emergency screens: every line in the accessory view,
     /// exactly as `bindingLines` gives it, and no informative text to
     /// hyphenate. The UUID stays whole in EN and in the longer PL lines.

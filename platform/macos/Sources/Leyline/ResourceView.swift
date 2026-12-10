@@ -14,6 +14,9 @@ struct ResourceView: View {
     var notice: LinkNoticeModel?
     var linkedAccess: String?
     @State private var dismissedNotice: UUID?
+    /// The widest label of all access entries: every entry's labels take
+    /// this width, so the values line up from one entry to the next.
+    @State private var accessLabelWidth: CGFloat = 0
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -124,7 +127,7 @@ struct ResourceView: View {
                     EmptyNote(text: L("No access entries"))
                 }
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
-                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, names: { level in
+                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, labelWidth: accessLabelWidth, names: { level in
                         switch level {
                         case .location: location.flatMap { $0.name.map(D) }
                         case .space: space.name.map(D)
@@ -137,6 +140,7 @@ struct ResourceView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .onPreferenceChange(AccessLabelWidth.self) { accessLabelWidth = $0 }
     }
 
     private func unavailableText(_ reason: InheritanceUnavailable) -> String {
@@ -226,6 +230,10 @@ struct AccessEntryView: View {
     /// A link in a note names this entry: it is selected, and says so in
     /// words, not only by its background.
     var linked = false
+    /// The width of the label column, shared by all entries of the
+    /// resource (HIG, Layout: align labels and values so a person can scan
+    /// them; the columns no longer jump between SSH and Web entries).
+    var labelWidth: CGFloat = 0
     let names: (Level) -> String?
     /// Opens this entry; with `newTab`, in another tab.
     var connect: (_ newTab: Bool) -> Void = { _ in }
@@ -300,8 +308,11 @@ struct AccessEntryView: View {
         .accessibilityIdentifier("resource.access.\(entry.id)")
     }
 
+    /// The protocol, then the entry's id unless it only repeats the
+    /// protocol ("SSH", not "SSH · ssh"), then its label.
     private var title: String {
-        var text = "\(Format.accessProtocol(entry.protocol)) · \(D(entry.id))"
+        var text = Format.accessProtocol(entry.protocol)
+        if entry.id.lowercased() != FieldPointer.name(of: entry.protocol) { text += " · \(D(entry.id))" }
         if let label = entry.label { text += " — \(SafeText.line(label))" }
         return text
     }
@@ -318,6 +329,11 @@ struct AccessEntryView: View {
         GridRow {
             Text(label)
                 .foregroundStyle(.secondary)
+                .fixedSize()
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: AccessLabelWidth.self, value: proxy.size.width)
+                })
+                .frame(minWidth: labelWidth, alignment: .trailing)
                 .gridColumnAlignment(.trailing)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -389,6 +405,12 @@ struct AccessEntryView: View {
         case let .unknown(level): unknown(level)
         }
     }
+}
+
+/// The widest access entry label of a resource.
+struct AccessLabelWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// A small button that shows where a value comes from: a help tag on hover,

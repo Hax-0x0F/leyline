@@ -581,22 +581,6 @@
         }
       }
     },
-    "Can destroy data": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can destroy data"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Może zniszczyć dane"
-          }
-        }
-      }
-    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -641,22 +625,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmiana"
-          }
-        }
-      }
-    },
-    "Changes something": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes something"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coś zmienia"
           }
         }
       }
@@ -2853,22 +2821,6 @@
         }
       }
     },
-    "Reads only": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reads only"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tylko czyta"
-          }
-        }
-      }
-    },
     "Reason: %@": {
       "localizations": {
         "en": {
@@ -4993,6 +4945,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ — %@"
+          }
+        }
+      }
+    },
+    "Only reads: changes nothing on its resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only reads: changes nothing on its resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko odczyt: niczego nie zmienia w zasobach"
+          }
+        }
+      }
+    },
+    "Changes settings or state of its resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes settings or state of its resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmienia ustawienia lub stan zasobów"
+          }
+        }
+      }
+    },
+    "Can destroy data on its resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can destroy data on its resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Może zniszczyć dane w zasobach"
           }
         }
       }

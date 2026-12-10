@@ -84,7 +84,7 @@ import Testing
     @Test func theEmergencyScreenShowsItsBindingOnTheFirstUse() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
         let binding = BindingSummary(access: "break-glass", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: root,
-                                     method: "key", credential: "key SHA256:synthetic", unverifiedTarget: false,
+                                     method: "key", credentialKind: "key", credential: "SHA256:synthetic", unverifiedTarget: false,
                                      emergency: true)
         let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "Break-glass",
                                                 binding: binding)
@@ -92,11 +92,30 @@ import Testing
                                                 binding: nil)
         let emergency = LL("This login is for emergencies. Leyline never uses it by itself, and asks for every new connection.")
         #expect(first.first == emergency && again.first == emergency)
-        #expect(first.contains { $0.contains("key SHA256:synthetic") })
+        #expect(first.contains { $0.contains(LLf("key %@", "SHA256:synthetic")) })
         #expect(first.contains(LLf("Method: %@", LL("Key from your SSH agent"))))
         #expect(!again.contains { $0.contains("SHA256") })
         for line in first + again {
             #expect(!line.isEmpty && !line.contains("%") && !line.contains("\n"), "\(line)")
+        }
+    }
+
+    /// Issue #75: what a login uses is named in the person's language; the
+    /// core gives only a code for the kind, and the fingerprint or item.
+    @Test func whatALoginUsesIsNamedInEachLanguage() throws {
+        let root = ShownText(text: "root", cut: false, suspicious: false)
+        func summary(_ kind: String, _ credential: String) -> BindingSummary {
+            BindingSummary(access: "a", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: root,
+                           method: "key", credentialKind: kind, credential: credential, unverifiedTarget: false,
+                           emergency: false)
+        }
+        #expect(SSHLoginFlow.credentialText(summary("key", "SHA256:synthetic")) == LLf("key %@", "SHA256:synthetic"))
+        #expect(SSHLoginFlow.credentialText(summary("vault", "KeePassXC lab entry")) == "KeePassXC lab entry")
+        let polish = try #require(Bundle.module.path(forResource: "pl", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let words = ["key %@": "klucz %@", "certificate %@": "certyfikat %@",
+                     "Kerberos ticket %@": "bilet Kerberos %@", "slot %@": "miejsce logowania %@"]
+        for (en, pl) in words {
+            #expect(polish.localizedString(forKey: en, value: "-", table: "Logins") == pl)
         }
     }
 
@@ -106,7 +125,7 @@ import Testing
         let root = ShownText(text: "root", cut: false, suspicious: false)
         let id = "aaaaaaaa-0000-4000-8000-000000002222"
         let binding = BindingSummary(access: id, protocol: .ssh, origin: nil, address: "192.0.2.21", port: 2222, account: root,
-                                     method: "password", credential: "lab / router", unverifiedTarget: false,
+                                     method: "password", credentialKind: "vault", credential: "lab / router", unverifiedTarget: false,
                                      emergency: false)
         let lines = SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin")
             + SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "SSH as admin", binding: binding)
@@ -126,9 +145,9 @@ import Testing
         let ops = ShownText(text: "ops", cut: false, suspicious: false)
         let web = BindingSummary(access: "panel", protocol: .web, origin: "https://srv-desk.example.com:8443",
                                  address: "srv-desk.example.com", port: 8443, account: ops, method: "password",
-                                 credential: "vaultwarden / item", unverifiedTarget: false, emergency: false)
+                                 credentialKind: "vault", credential: "vaultwarden / item", unverifiedTarget: false, emergency: false)
         let rdp = BindingSummary(access: "desktop", protocol: .rdp, origin: nil, address: "srv-desk.example.com",
-                                 port: 3389, account: ops, method: "password", credential: "vaultwarden / item",
+                                 port: 3389, account: ops, method: "password", credentialKind: "vault", credential: "vaultwarden / item",
                                  unverifiedTarget: false, emergency: false)
         let webLines = SSHLoginFlow.bindingLines(web, accessName: "Panel")
         let webTarget = SSHLoginFlow.targetLine(address: "srv-desk.example.com", port: 8443, accessName: "Panel")
@@ -153,7 +172,7 @@ import Testing
     @Test func theEmergencyScreenShowsThePortAndTheBindingOrder() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
         let binding = BindingSummary(access: "break-glass", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 32804, account: root,
-                                     method: "password", credential: "lab / root", unverifiedTarget: false,
+                                     method: "password", credentialKind: "vault", credential: "lab / root", unverifiedTarget: false,
                                      emergency: true)
         let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: 32804, account: root, accessName: "Break-glass",
                                                 binding: binding)

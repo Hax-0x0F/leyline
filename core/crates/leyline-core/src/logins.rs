@@ -1521,22 +1521,27 @@ impl LoginChooser {
     ///
     /// # Errors
     ///
-    /// The earlier receipt, unchanged, for a receipt of another permit, one
-    /// not delivered, a vault login, another generation, or a password no
-    /// longer kept: the connection ended, Leyline locked, or it expired.
+    /// The earlier receipt, unchanged, with why: [`VaultError::Stale`] for
+    /// a receipt of another permit, one not delivered, a vault login or
+    /// another generation (the workspace was loaded again);
+    /// [`VaultError::Unavailable`] for a password no longer kept: the
+    /// connection ended, Leyline locked, or it expired.
+    ///
+    /// [`VaultError::Stale`]: crate::vault::VaultError::Stale
+    /// [`VaultError::Unavailable`]: crate::vault::VaultError::Unavailable
     pub fn typed_again(
         &mut self,
         ticket: &mut AttemptTicket,
         receipt: leyline_sealed::Receipt,
         generation: u64,
         now: Instant,
-    ) -> Result<leyline_sealed::Delivery, leyline_sealed::Receipt> {
+    ) -> Result<leyline_sealed::Delivery, (leyline_sealed::Receipt, crate::vault::VaultError)> {
         let fresh = receipt.permit() == ticket.permit
             && receipt.outcome() == leyline_sealed::Outcome::Delivered
             && generation == ticket.generation
             && ticket.attempt.login.mapping.is_none();
         if !fresh {
-            return Err(receipt);
+            return Err((receipt, crate::vault::VaultError::Stale));
         }
         let mut typed = typed_lock(&self.typed);
         typed.expire(now);
@@ -1545,7 +1550,7 @@ impl LoginChooser {
             .get_mut(&ticket.attempt.connection)
             .filter(|t| t.user == ticket.attempt.login.user)
         else {
-            return Err(receipt);
+            return Err((receipt, crate::vault::VaultError::Unavailable));
         };
         kept.last_use = kept.last_use.max(now);
         let permit = self.issuer.issue(ticket.target());

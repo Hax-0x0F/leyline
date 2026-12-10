@@ -129,6 +129,22 @@
         }
       }
     },
+    "certificate %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "certificate %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "certyfikat %@"
+          }
+        }
+      }
+    },
     "Choose a login (%@).": {
       "localizations": {
         "en": {
@@ -269,6 +285,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Baza KeePassXC „%@”"
+          }
+        }
+      }
+    },
+    "Kerberos ticket %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kerberos ticket %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bilet Kerberos %@"
+          }
+        }
+      }
+    },
+    "key %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "key %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klucz %@"
           }
         }
       }
@@ -877,6 +925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skonfiguruj swoje logowanie dla „%@”…"
+          }
+        }
+      }
+    },
+    "slot %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slot %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "miejsce logowania %@"
           }
         }
       }

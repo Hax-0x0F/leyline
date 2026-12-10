@@ -104,7 +104,7 @@ func sshString(_ key: String, language: String) -> String {
         #expect(abs(infoX - factX) < 0.5, Comment(rawValue: "informative \(infoX), facts \(factX)"))
         let binding = SSHLoginFlow.bindingAlert(
             BindingSummary(access: "a", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: ShownText(text: "root", cut: false, suspicious: false),
-                           method: "password", credential: "kdbx:lab / x", unverifiedTarget: false, emergency: false),
+                           method: "password", credentialKind: "vault", credential: "kdbx:lab / x", unverifiedTarget: false, emergency: false),
             resourceName: "lab router", accessName: "SSH as admin")
         binding.layout()
         let bindingContent = try #require(binding.window.contentView)
@@ -216,7 +216,7 @@ func sshString(_ key: String, language: String) -> String {
     @Test func theBindingScreenKeepsIdsWhole() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
         let binding = BindingSummary(access: "a", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: root, method: "password",
-                                     credential: "kdbx:lab / aaaaaaaa-0000-4000-8000-000000000001",
+                                     credentialKind: "vault", credential: "kdbx:lab / aaaaaaaa-0000-4000-8000-000000000001",
                                      unverifiedTarget: false, emergency: false)
         let alert = SSHLoginFlow.bindingAlert(binding, resourceName: "lab router", accessName: "SSH as admin")
         #expect(alert.informativeText.isEmpty)

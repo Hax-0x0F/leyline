@@ -341,13 +341,27 @@ enum SSHLoginFlow {
         return alert
     }
 
+    /// What a login uses, in the person's language: the core gives the
+    /// kind as a code and the rest as names and identifiers (#75).
+    static func credentialText(_ s: BindingSummary) -> String {
+        let value = D(s.credential)
+        return switch s.credentialKind {
+        case "key": LLf("key %@", value)
+        case "certificate": LLf("certificate %@", value)
+        case "ticket": LLf("Kerberos ticket %@", value)
+        case "slot": LLf("slot %@", value)
+        // A vault and its item: product names and identifiers.
+        default: value
+        }
+    }
+
     /// The binding screen's text, one fact per line.
     static func bindingLines(_ s: BindingSummary, accessName: String) -> [String] {
         let method = s.method == "key" ? LL("Key from your SSH agent") : LL("Password")
         var lines = [
             LLf("Account: %@", shown(s.account)),
             LLf("Method: %@", method),
-            LLf("Uses: %@", D(s.credential)),
+            LLf("Uses: %@", credentialText(s)),
         ]
         lines += whereLines(s, accessName: accessName)
         lines.append(LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."))
@@ -415,7 +429,7 @@ enum SSHLoginFlow {
             let method = b.method == "key" ? LL("Key from your SSH agent") : LL("Password")
             lines += [
                 LLf("Method: %@", method),
-                LLf("Uses: %@", D(b.credential)),
+                LLf("Uses: %@", credentialText(b)),
             ]
             lines += whereLines(b, accessName: accessName)
             if b.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }

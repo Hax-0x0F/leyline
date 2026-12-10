@@ -444,7 +444,9 @@ fn the_first_emergency_use_shows_one_screen_with_its_binding() {
     assert_eq!(access, "break-glass");
     let binding = binding.as_ref().expect("the screen shows the binding");
     assert!(binding.emergency);
-    assert_eq!(binding.credential, format!("key {ALICE_KEY}"));
+    // The kind is a code for the shell to name; the text has no words.
+    assert_eq!(binding.credential_kind, "key");
+    assert_eq!(binding.credential, ALICE_KEY);
     assert!(matches!(seen[1], LoginStep::Ready { .. }), "{seen:?}");
 
     // Another connection, also a second tab of the same entry, asks again,
@@ -2096,10 +2098,15 @@ fn ready_after(logins: &Logins, call: &dyn Fn() -> LoginStep) -> u64 {
 
 /// What an RDP session got through its pipe.
 fn rdp_hand(logins: &Logins, token: u64) -> Result<Vec<u8>, HandFailure> {
+    rdp_hand_in(logins, token, 0)
+}
+
+/// What an RDP session got through its pipe in session attempt `attempt`.
+fn rdp_hand_in(logins: &Logins, token: u64, attempt: u32) -> Result<Vec<u8>, HandFailure> {
     use std::io::Read;
     use std::os::fd::AsRawFd;
     let (mut reader, writer) = std::io::pipe().expect("pipe");
-    let result = logins.hand_rdp_password(token, writer.as_raw_fd(), DESK_KEY.to_owned(), 0);
+    let result = logins.hand_rdp_password(token, writer.as_raw_fd(), DESK_KEY.to_owned(), attempt);
     drop(writer);
     let mut got = Vec::new();
     reader.read_to_end(&mut got).expect("read");
@@ -2183,6 +2190,28 @@ fn an_attempt_chosen_before_a_reload_sends_nothing() {
     assert!(logins.hand_password(again).is_ok());
     let again = ready(logins.connect(DESK.to_owned(), "desktop".to_owned(), 5, desk_check(3389)));
     assert!(rdp_hand(&logins, again).is_ok_and(|got| !got.is_empty()));
+}
+
+/// A reconnection after a reload gets nothing, and says why: `Stale`, as
+/// a first delivery does, not `Unavailable` (the password is still kept
+/// for its connection).
+#[test]
+fn a_reconnection_after_a_reload_is_stale() {
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    logins.tls_identity_confirmed(4, DESK_HOST.to_owned(), 3389, DESK_KEY.to_owned());
+    let typed = ready(logins.manual_login(
+        DESK.to_owned(),
+        "desktop".to_owned(),
+        4,
+        desk_check(3389),
+        "ops".to_owned(),
+        TYPED.to_vec(),
+    ));
+    assert_eq!(rdp_hand_in(&logins, typed, 0), Ok(TYPED.to_vec()));
+    logins.reload(copy.open()).expect("reload");
+    assert_eq!(rdp_hand_in(&logins, typed, 1), Err(HandFailure::Stale));
 }
 
 #[test]

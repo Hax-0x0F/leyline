@@ -731,10 +731,11 @@ fn a_kept_typed_password_goes_again_to_the_same_ticket_once_per_delivery() {
         .typed_again(&mut ticket, receipt, w.generation, now)
         .expect("kept");
     let receipt = third.cancel();
-    let receipt = w
+    let (receipt, error) = w
         .chooser
         .typed_again(&mut ticket, receipt, w.generation, now)
         .expect_err("not delivered");
+    assert_eq!(error, VaultError::Stale);
     // The result is recorded once, with the last receipt.
     w.chooser
         .record_delivery(&mut w.local, ticket, receipt, AttemptResult::Accepted)
@@ -746,24 +747,42 @@ fn a_kept_typed_password_goes_again_to_the_same_ticket_once_per_delivery() {
 #[test]
 fn a_kept_typed_password_stops_on_disconnect_lock_expiry_and_reload() {
     type Clear = fn(&mut World, ConnectionId, Instant) -> (Instant, u64);
-    let cases: [(&str, Clear); 4] = [
-        ("disconnect", |w, c, now| {
-            w.chooser.disconnect(c);
-            (now, w.generation)
-        }),
-        ("lock_all", |w, _, now| {
-            w.chooser.lock_all();
-            (now, w.generation)
-        }),
-        ("expire", |_, _, now| {
-            (
-                now + AutoLockIdle::default().duration() + Duration::from_secs(1),
-                1,
-            )
-        }),
-        ("reload", |w, _, now| (now, w.generation + 1)),
+    // Each with the error the shell shows: after a reload `Stale` says
+    // what happened.
+    let cases: [(&str, Clear, VaultError); 4] = [
+        (
+            "disconnect",
+            |w, c, now| {
+                w.chooser.disconnect(c);
+                (now, w.generation)
+            },
+            VaultError::Unavailable,
+        ),
+        (
+            "lock_all",
+            |w, _, now| {
+                w.chooser.lock_all();
+                (now, w.generation)
+            },
+            VaultError::Unavailable,
+        ),
+        (
+            "expire",
+            |_, _, now| {
+                (
+                    now + AutoLockIdle::default().duration() + Duration::from_secs(1),
+                    1,
+                )
+            },
+            VaultError::Unavailable,
+        ),
+        (
+            "reload",
+            |w, _, now| (now, w.generation + 1),
+            VaultError::Stale,
+        ),
     ];
-    for (name, clear) in cases {
+    for (name, clear, expected) in cases {
         let mut w = World::bob();
         let now = Instant::now();
         let c = ConnectionId(8);
@@ -774,10 +793,11 @@ fn a_kept_typed_password_stops_on_disconnect_lock_expiry_and_reload() {
             .expect("typed");
         let (_, receipt) = deliver_to(&ticket, first);
         let (later, generation) = clear(&mut w, c, now);
-        let receipt = w
+        let (receipt, error) = w
             .chooser
             .typed_again(&mut ticket, receipt, generation, later)
             .expect_err(name);
+        assert_eq!(error, expected, "{name}");
         assert_eq!(receipt.outcome(), leyline_sealed::Outcome::Delivered);
         assert_eq!(w.chooser.outstanding(), 1, "{name}: no new permit");
     }

@@ -273,8 +273,12 @@ pub struct BindingSummary {
     pub account: ShownText,
     /// The method: `password`, `key`, `certificate` or `kerberos`.
     pub method: String,
-    /// What it uses: a vault item, a key fingerprint, a certificate or a
-    /// ticket, as text.
+    /// What it uses: `vault`, `slot`, `key`, `certificate` or `ticket`.
+    /// The shell names it in the person's language.
+    pub credential_kind: String,
+    /// Which one: the vault and its item, the slot, the key's
+    /// fingerprint, the certificate's key id or the ticket's principal.
+    /// Names and identifiers only, no words to translate.
     pub credential: String,
     /// Whether the target has no identity that can be verified.
     pub unverified_target: bool,
@@ -951,6 +955,7 @@ fn binding_summary(binding: &Binding, account: MetadataText) -> BindingSummary {
         port: binding.port,
         account: account.into(),
         method: method_text(binding.method),
+        credential_kind: credential_kind(&binding.credential).to_owned(),
         credential: credential_text(&binding.credential),
         unverified_target: binding.identity == TargetIdentity::NotVerifiable,
         emergency: binding.emergency,
@@ -1160,6 +1165,20 @@ fn refused_code(reason: &RefusedReason) -> &'static str {
     }
 }
 
+fn credential_kind(credential: &Credential) -> &'static str {
+    match credential {
+        Credential::Vault { item } => match item.reference() {
+            leyline_core::model::SecretRef::Local { .. } => "slot",
+            _ => "vault",
+        },
+        Credential::Key { .. } => "key",
+        Credential::Certificate(_) => "certificate",
+        Credential::Ticket { .. } => "ticket",
+    }
+}
+
+/// The part of what a login uses that needs no translation: the shell puts
+/// the word for `credential_kind` before it.
 fn credential_text(credential: &Credential) -> String {
     match credential {
         Credential::Vault { item } => match item.reference() {
@@ -1171,11 +1190,11 @@ fn credential_text(credential: &Credential) -> String {
             leyline_core::model::SecretRef::Vaultwarden { item, .. } => {
                 format!("Vaultwarden {}", item.0)
             }
-            leyline_core::model::SecretRef::Local { slot } => format!("slot {slot}"),
+            leyline_core::model::SecretRef::Local { slot } => slot.clone(),
         },
-        Credential::Key { fingerprint } => format!("key {fingerprint}"),
-        Credential::Certificate(identity) => format!("certificate {}", identity.key_id),
-        Credential::Ticket { principal, .. } => format!("ticket {principal}"),
+        Credential::Key { fingerprint } => fingerprint.clone(),
+        Credential::Certificate(identity) => identity.key_id.clone(),
+        Credential::Ticket { principal, .. } => principal.clone(),
     }
 }
 
@@ -2276,11 +2295,13 @@ impl Logins {
                 let delivery = if typed {
                     // The password typed for this session, kept since its
                     // first delivery, under a new permit.
+                    // After a reload `Stale` says what happened; a
+                    // password no longer kept is `Unavailable`.
                     match chooser.typed_again(&mut ticket, receipt, *generation, Instant::now()) {
                         Ok(delivery) => delivery,
-                        Err(receipt) => {
+                        Err((receipt, e)) => {
                             state.pending.insert(token, again(ticket, receipt));
-                            return Err(HandFailure::Unavailable);
+                            return Err(hand_failure(e));
                         }
                     }
                 } else {

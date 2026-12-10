@@ -88,8 +88,11 @@ off.
   --unnotarized` builds both from the commit tagged for the release.
 - **Release notes:** they tell a person to check the SHA-256, then to remove
   the quarantine themselves, with **Open Anyway** in System Settings or
-  `xattr`. The steps are not confirmed against Apple's current page yet
-  ([finding](../findings/macos-distribution.md#gatekeeper-and-an-unnotarized-app-the-steps-are-not-confirmed)).
+  `xattr`. The steps are not confirmed against Apple's current page yet.
+  Note of 2026-12-10: on macOS 27 the downloaded release is reported as
+  damaged and System Settings offers no **Open Anyway**, so the release notes
+  give `xattr` only
+  ([finding](../findings/macos-distribution.md#gatekeeper-calls-a-downloaded-unnotarized-app-damaged)).
 - **Not claimed:** the checksum tells a person the zip is the one the
   maintainer built. It does not tell them who the maintainer is. A
   self-signed certificate proves nothing to Gatekeeper, and the release notes

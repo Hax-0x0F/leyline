@@ -52,25 +52,23 @@ secret, is not an option is decided in [ADR 0004](../adr/0004-secrets.md#decided
 - Evidence: Apple's [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), fetched on 2026-12-04, and the two notes above. This is an absence in the pages, backed by their description of what each mechanism covers. Apple DTS answers on the developer forums agree, but were not re-read for this finding.
 - Confidence: likely (2026-12-04)
 
-## Gatekeeper and an unnotarized app: the steps are not confirmed
+## Gatekeeper calls a downloaded unnotarized app damaged
+
+On macOS 27, the self-signed 0.3.0 release, downloaded and so carrying the
+quarantine attribute, was reported as damaged. System Settings › Privacy &
+Security offered no **Open Anyway**. This command made it open:
+
+    xattr -dr com.apple.quarantine /Applications/Leyline.app
+
+It works because Gatekeeper's check applies to files with the quarantine
+attribute, and removing the attribute removes the check. The release notes
+template gives it as the only step, after the SHA-256 check.
 
 Apple's notarization page says that on macOS 10.14 and later Gatekeeper looks
-for the ticket when a user first runs software, and that it shows what it
-learned in the first launch dialog. On this Mac (macOS 27.2.1) `spctl --assess
---type execute` rejects a fresh, ad hoc signed Leyline build. The signed
-release build is expected to be rejected the same way, because the check is
-about notarization and not about who signed.
+for the ticket when a user first runs software. `spctl --assess --type
+execute` also rejects a fresh, ad hoc signed Leyline build. We did not look
+into why macOS calls the download damaged. Apple's page "Safely open apps on
+your Mac" (`support.apple.com/102445`) answered HTTP 429 on 2026-12-04.
 
-What a person must then do is **not confirmed**. Apple's page for it, "Safely
-open apps on your Mac" (`support.apple.com/102445`), answered HTTP 429 to
-every request on 2026-12-04, and so did the macOS User Guide page. The
-release notes template uses two steps: **Open Anyway** in System Settings ›
-Privacy & Security, and `xattr -dr com.apple.quarantine` in Terminal. The
-second works by mechanism: Gatekeeper's check applies to files with the
-quarantine attribute, and removing it removes the check. The first is Apple's
-documented path as the maintainer knows it. Whether Control-click › Open
-still bypasses the dialog, and where **Open Anyway** shows on macOS 27, was
-not checked. The template does not rely on Control-click.
-
-- Evidence: `spctl --assess` on `scripts/release.sh package --unnotarized --dry-run` output, 2026-12-04, macOS 27.2.1. The macOS Sequoia 15, Tahoe 26 and 27 release notes on developer.apple.com, read on 2026-12-04, say nothing about a change in how Gatekeeper treats an unnotarized app. They only add `spctl --purge`.
-- Confidence: unknown (2026-12-04). Before the first release, read Apple's page and run the steps on a Mac that downloads the zip, as the template says them.
+- Evidence: the maintainer's download of the 0.3.0 release on macOS 27, 2026-12-10. `spctl --assess` on `scripts/release.sh package --unnotarized --dry-run` output, 2026-12-04, macOS 27.2.1.
+- Confidence: confirmed (2026-12-10) on one Mac. Other macOS versions were not tried.

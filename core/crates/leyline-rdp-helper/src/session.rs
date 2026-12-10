@@ -74,6 +74,9 @@ pub struct Options {
     /// Send the surfaces to the port that the app registered.
     pub to_app: bool,
     pub plan: channels::Plan,
+    /// The shared folder's Seatbelt extension token, until
+    /// [`channels::consume_extension`] takes and wipes it.
+    pub drive_token: Option<Secret>,
     /// none, auto, raw, avc420, avc444, progressive or rfx.
     pub gfx: String,
     pub software_gdi: bool,
@@ -1495,7 +1498,7 @@ fn command(context: *mut c_void, agent: &mut Agent, cmd: &str) -> bool {
 // ---- the session -------------------------------------------------------------
 
 /// Connects, runs the session and returns the outcome and the exit code.
-pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
+pub fn run(mut o: Options, password_fd: Option<c_int>) -> i32 {
     let start = Instant::now();
     *STATE.lock().unwrap() = Some(State {
         start,
@@ -1532,7 +1535,7 @@ pub fn run(o: Options, password_fd: Option<c_int>) -> i32 {
         held: None,
     });
     channels::set_plan(o.plan.clone());
-    if let Err(e) = channels::consume_extension() {
+    if let Err(e) = channels::consume_extension(o.drive_token.take()) {
         emit("error", &[("what", jstr(&e))]);
         return 14;
     }

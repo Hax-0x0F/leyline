@@ -12,7 +12,9 @@
 //!
 //! The shared folder: the app issues a Seatbelt extension for that one
 //! folder, the helper consumes it after `sandbox_init`, and the profile
-//! allows files only under such an extension. The redirection switch
+//! allows files only under such an extension. The token itself is wiped as
+//! soon as it is consumed: only the handle stays, so after the release
+//! below the helper has nothing left to consume again. The redirection switch
 //! removes the device from the session (`RdpdrUnregisterDevice`, which also
 //! closes FreeRDP's open files of it) and releases the extension, after
 //! which the kernel refuses every new open under the folder.
@@ -35,13 +37,15 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use crate::clip;
 use crate::event::{emit, jnum, jstr};
 use crate::ffi;
+use crate::secret::{self, Secret};
 
 /// What the session loads. Set before `freerdp_connect`.
 #[derive(Clone, Default)]
 pub struct Plan {
     pub clipboard: bool,
-    /// The shared folder (a real path) and its Seatbelt extension token.
-    pub drive: Option<(String, CString)>,
+    /// The shared folder, a real path. Its Seatbelt extension token is
+    /// not here: [`consume_extension`] takes it and wipes it.
+    pub drive: Option<String>,
     pub gfx: bool,
     pub disp: bool,
     /// Join the static `rdpsnd` channel with FreeRDP's fake audio backend,
@@ -87,14 +91,19 @@ pub fn set_plan(plan: Plan) {
 }
 
 /// Consumes the shared folder's extension. Called after `sandbox_init`,
-/// before FreeRDP connects.
-pub fn consume_extension() -> Result<(), String> {
-    let token = with(|l| l.plan.drive.as_ref().map(|d| d.1.clone())).flatten();
+/// before FreeRDP connects. The token is wiped here, consumed or refused,
+/// and only the handle is kept: a token can be consumed again after its
+/// handle was released, so a copy would give the folder back after the
+/// redirection switch.
+pub fn consume_extension(token: Option<Secret>) -> Result<(), String> {
     let Some(token) = token else {
         return Ok(());
     };
+    let c = token.to_cstring();
+    drop(token);
     // SAFETY: a NUL-terminated token from the app.
-    let h = unsafe { ffi::sandbox_extension_consume(token.as_ptr()) };
+    let h = unsafe { ffi::sandbox_extension_consume(c.as_ptr()) };
+    secret::wipe_cstring(c);
     if h < 0 {
         return Err("the shared folder's sandbox extension was refused".into());
     }
@@ -145,7 +154,7 @@ pub unsafe extern "C" fn load_channels(instance: *mut c_void) -> ffi::BOOL {
         ok &= load(channels, settings, c"cliprdr");
         loaded.push("cliprdr");
     }
-    if let Some((path, _)) = &plan.drive {
+    if let Some(path) = &plan.drive {
         // The drive goes into the settings' device list, which rdpdr reads
         // when the server is ready. A device registered earlier through
         // RdpdrRegisterDevice was freed when rdpdr started, and the
@@ -487,11 +496,7 @@ pub fn redirection_off() {
         left_settings =
             unsafe { ffi::freerdp_device_collection_del(settings as *mut c_void, d) } != 0;
     }
-    let mut released: c_int = -1;
-    if let Some(h) = ext {
-        // SAFETY: the handle that sandbox_extension_consume returned.
-        released = unsafe { ffi::sandbox_extension_release(h) };
-    }
+    let released = ext.map_or(-1, release);
     emit(
         "redirection_off",
         &[
@@ -512,6 +517,13 @@ pub fn redirection_off() {
             ),
         ],
     );
+}
+
+/// Releases a consumed extension: the kernel refuses every new open under
+/// the folder from then on.
+fn release(handle: i64) -> c_int {
+    // SAFETY: the handle that sandbox_extension_consume returned.
+    unsafe { ffi::sandbox_extension_release(handle) }
 }
 
 pub fn redirection_on() -> bool {
@@ -553,5 +565,63 @@ pub fn resize(width: u32, height: u32, scale: u32) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("SendMonitorLayout: {rc}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" {
+        // libsystem_sandbox, as the app issues it (RDPSession.swift).
+        fn sandbox_extension_issue_file(
+            cls: *const c_char,
+            path: *const c_char,
+            flags: u32,
+        ) -> *mut c_char;
+    }
+
+    /// A token for `path` in the class that helper.sb names. The test
+    /// process is not sandboxed, so it may issue one like the app does.
+    fn issue(path: &str) -> Vec<u8> {
+        let p = CString::new(path).unwrap();
+        // SAFETY: two NUL-terminated strings; the result is malloc'ed.
+        unsafe {
+            let t = sandbox_extension_issue_file(c"leyline.rdp.drive".as_ptr(), p.as_ptr(), 0);
+            assert!(!t.is_null(), "sandbox_extension_issue_file failed");
+            let v = CStr::from_ptr(t).to_bytes().to_vec();
+            ffi::free(t.cast());
+            v
+        }
+    }
+
+    // The only test that uses LIVE.
+    #[test]
+    fn the_drive_token_is_consumed_into_a_handle_and_kept_nowhere() {
+        let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let path = dir.to_str().unwrap().to_owned();
+        set_plan(Plan {
+            drive: Some(path.clone()),
+            ..Plan::default()
+        });
+        let token = issue(&path);
+        consume_extension(Some(Secret::for_test(&token))).unwrap();
+        // Only the handle stays. The plan has no field for the token, and
+        // consume_extension took the only copy by value.
+        let (h, drive) = with(|l| (l.extension, l.plan.drive.clone())).unwrap();
+        let h = h.expect("the handle of the consumed extension");
+        assert_eq!(drive.as_deref(), Some(path.as_str()));
+        // The switch takes the handle and releases it once; nothing is
+        // left to release or consume after it.
+        let taken = with(|l| l.extension.take()).flatten();
+        assert_eq!(taken, Some(h));
+        assert_eq!(release(h), 0);
+        assert_eq!(with(|l| l.extension).flatten(), None);
+        // A token that the kernel refuses is an error, and is wiped too.
+        assert!(consume_extension(Some(Secret::for_test(b"not-a-token"))).is_err());
+        assert_eq!(with(|l| l.extension).flatten(), None);
+        // No drive, no token: nothing to do.
+        assert!(consume_extension(None).is_ok());
+        *LIVE.lock().unwrap() = None;
     }
 }

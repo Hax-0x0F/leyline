@@ -56,6 +56,18 @@ impl Secret {
         Ok(s)
     }
 
+    /// A secret from bytes, for tests of the code that consumes one.
+    #[cfg(test)]
+    pub fn for_test(bytes: &[u8]) -> Secret {
+        assert!(bytes.len() <= MAX && !bytes.contains(&0));
+        let mut buf = vec![0u8; MAX + 1];
+        buf[..bytes.len()].copy_from_slice(bytes);
+        Secret {
+            buf,
+            len: bytes.len(),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }

@@ -352,7 +352,9 @@ on the clipboard.
   release runs [the sandbox spike](../../../prototypes/06-rdp/sandbox/README.md) first.
 - The shared folder uses a private Seatbelt extension API. Only the
   helper can release the extension it consumed, so Stop Sharing ends the
-  folder only when the helper obeys `redirect off`.
+  folder only when the helper obeys `redirect off`. Releasing the handle
+  does not revoke the token, which could be consumed again, so the helper
+  wipes the token as soon as it consumed it and keeps only the handle.
 - arm64 only, like the app. No Kerberos, smart cards or audio.
 - The session does not offer RD Gateway yet, though the helper supports it
   (prototype 6, fourth slice).

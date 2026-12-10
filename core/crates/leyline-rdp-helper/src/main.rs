@@ -276,12 +276,13 @@ fn main() {
         None => (get("--domain"), user),
     };
     // The shared folder's Seatbelt extension, read after the sandbox.
-    let drive = match get("--drive") {
-        None => None,
+    // It stays a Secret until channels::consume_extension wipes it.
+    let (drive, drive_token) = match get("--drive") {
+        None => (None, None),
         Some(path) => {
             let fdn = fd("--drive-token-fd", 6);
             let token = secret::Secret::read_fd(fdn).unwrap_or_else(|e| usage(&e));
-            Some((path, token.to_cstring()))
+            (Some(path), Some(token))
         }
     };
     let gfx = get("--gfx").unwrap_or_else(|| "none".into());
@@ -309,6 +310,7 @@ fn main() {
         to_app: has("--to-app"),
         fd_sock: plan.fd_sock,
         plan,
+        drive_token,
         gfx,
         software_gdi: !has("--hardware-gdi"),
         keyboard_layout: get("--keyboard-layout").map(|s| {

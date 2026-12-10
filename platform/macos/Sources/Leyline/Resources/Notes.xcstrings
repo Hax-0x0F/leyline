@@ -1249,6 +1249,22 @@
         }
       }
     },
+    "Leyline does not edit procedures yet: this one is shown for reading.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not edit procedures yet: this one is shown for reading."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie edytuje jeszcze procedur: ta jest pokazana do czytania."
+          }
+        }
+      }
+    },
     "Leyline found no note with the same file name.": {
       "localizations": {
         "en": {

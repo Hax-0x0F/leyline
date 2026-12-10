@@ -33,6 +33,12 @@ public final class TerminalView: NSView, NSTextInputClient {
     private let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     private let boldFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .bold)
     public let cellSize: CGSize
+    /// Room between the view's edges and the grid, filled with the
+    /// terminal's background, so text never touches the edge (as in
+    /// Terminal; issue #75). The grid is what fits inside it.
+    public var contentInset = CGSize.zero {
+        didSet { needsLayout = true; needsDisplay = true }
+    }
     private var marked = NSAttributedString()
     private var markedSelection = NSRange(location: 0, length: 0)
     private let redrawLock = NSLock()
@@ -79,7 +85,8 @@ public final class TerminalView: NSView, NSTextInputClient {
 
     /// The grid that fits the view.
     public var gridSize: (cols: Int, rows: Int) {
-        (max(2, Int(bounds.width / cellSize.width)), max(2, Int(bounds.height / cellSize.height)))
+        (max(2, Int((bounds.width - 2 * contentInset.width) / cellSize.width)),
+         max(2, Int((bounds.height - 2 * contentInset.height) / cellSize.height)))
     }
 
     // MARK: Output from the PTY (any thread)
@@ -157,6 +164,10 @@ public final class TerminalView: NSView, NSTextInputClient {
         ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_COLORS, &colors)
         color(colors.background).setFill()
         bounds.fill()
+        // The grid starts inside the inset; the inset keeps the background.
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current?.cgContext.translateBy(x: contentInset.width, y: contentInset.height)
         var iterator: GhosttyRenderStateRowIterator? = rowIterator
         ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &iterator)
         var cells: GhosttyRenderStateRowCells? = rowCells
@@ -404,7 +415,7 @@ public final class TerminalView: NSView, NSTextInputClient {
 
     /// Where the input method puts its candidate window: at the cursor.
     public func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        let rect = cursorRect() ?? .zero
+        let rect = (cursorRect() ?? .zero).offsetBy(dx: contentInset.width, dy: contentInset.height)
         guard let window else { return rect }
         return window.convertToScreen(convert(rect, to: nil))
     }
@@ -438,7 +449,9 @@ public final class TerminalView: NSView, NSTextInputClient {
     }
 
     private func cell(at event: NSEvent) -> (x: Int, y: Int) {
-        let p = convert(event.locationInWindow, from: nil)
+        var p = convert(event.locationInWindow, from: nil)
+        p.x -= contentInset.width
+        p.y -= contentInset.height
         let size = gridSize
         return (min(max(0, Int(p.x / cellSize.width)), size.cols - 1), min(max(0, Int(p.y / cellSize.height)), size.rows - 1))
     }
@@ -544,7 +557,8 @@ public final class TerminalView: NSView, NSTextInputClient {
         let lines = screenLines()
         let line = accessibilityLine(for: range.location)
         let start = lineStarts(lines)[min(line, lines.count - 1)]
-        let rect = NSRect(x: CGFloat(range.location - start) * cellSize.width, y: CGFloat(line) * cellSize.height,
+        let rect = NSRect(x: contentInset.width + CGFloat(range.location - start) * cellSize.width,
+                          y: contentInset.height + CGFloat(line) * cellSize.height,
                           width: CGFloat(max(1, range.length)) * cellSize.width, height: cellSize.height)
         guard let window else { return rect }
         return window.convertToScreen(convert(rect, to: nil))

@@ -142,12 +142,10 @@ final class ObjectTabController: NSViewController {
         buttons.translatesAutoresizingMaskIntoConstraints = false
         buttons.setHuggingPriority(.required, for: .horizontal)
         placeLabel.translatesAutoresizingMaskIntoConstraints = false
-        placeLabel.font = .preferredFont(forTextStyle: .subheadline)
-        placeLabel.textColor = .secondaryLabelColor
+        ContentBar.stylePlace(placeLabel)
         // It wraps as far as it needs to: the bar grows, and nothing is cut.
         placeLabel.maximumNumberOfLines = 0
         placeLabel.lineBreakMode = .byWordWrapping
-        placeLabel.isSelectable = true
         placeLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         placeLabel.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -158,12 +156,10 @@ final class ObjectTabController: NSViewController {
             (saveButton, LO("Save"), "object.save", #selector(saveObject(_:))),
         ] {
             button.title = title
-            button.bezelStyle = .push
-            button.controlSize = .small
+            ContentBar.styleButton(button, primary: button === saveButton)
             button.target = self
             button.action = action
             button.setAccessibilityIdentifier(id)
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : LO("Edit this space")
         for button in [editButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
@@ -181,15 +177,17 @@ final class ObjectTabController: NSViewController {
         // stretched the bar over most of the tab (issue #66).
         let lowest = bar.heightAnchor.constraint(equalToConstant: 0)
         lowest.priority = .fittingSizeCompression
+        let insets = ContentBar.insets
         NSLayoutConstraint.activate([
             lowest,
-            placeLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
+            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: ContentBar.minimumHeight),
+            placeLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: insets.left),
             placeLabel.trailingAnchor.constraint(equalTo: buttons.leadingAnchor, constant: -8),
             placeLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            placeLabel.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: 6),
-            buttons.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
+            placeLabel.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: insets.top),
+            buttons.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -insets.right),
             buttons.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            buttons.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: 6),
+            buttons.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: insets.top),
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),

@@ -82,6 +82,33 @@ final class Tab {
 }
 
 
+/// The bar at the top of a space's, resource's, note's or procedure's tab:
+/// where it is saved and its commands. Each kind of tab uses the same
+/// insets, height, text and buttons, so the content does not jump when
+/// another tab is selected (issue #75; HIG, Layout: be consistent; HIG,
+/// Buttons: Save, the preferred action, is the most prominent).
+@MainActor
+enum ContentBar {
+    static let insets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+    /// Two lines of the place text with the insets: the bar is never lower,
+    /// so a short text does not make it jump.
+    static let minimumHeight: CGFloat = 42
+
+    static func stylePlace(_ label: NSTextField) {
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.textColor = .secondaryLabelColor
+        label.isSelectable = true
+    }
+
+    /// A regular push button; `primary` for Save, in the accent colour.
+    static func styleButton(_ button: NSButton, primary: Bool = false) {
+        button.bezelStyle = .push
+        button.controlSize = .regular
+        if primary { button.bezelColor = .controlAccentColor }
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+}
+
 /// What a tab bar or a group needs from the window: the commands that a tab's
 /// context menu and a drag run.
 @MainActor

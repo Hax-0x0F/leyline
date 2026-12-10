@@ -59,6 +59,8 @@ enum SSHState: Equatable {
 /// (`TelnetChannel`), after the person agrees to a connection in plain text.
 @MainActor
 final class SSHTabController: NSViewController {
+    /// The margin around the terminal's text, inside its background.
+    static let terminalInset = CGSize(width: 10, height: 6)
     let workspaceID: UUID
     let workspaceDataID: String
     let file: String
@@ -137,6 +139,7 @@ final class SSHTabController: NSViewController {
     override func loadView() {
         let root = NSView()
         terminal = TerminalView(engine: engine)
+        terminal.contentInset = Self.terminalInset
         terminal.acceptsInput = false
         terminal.translatesAutoresizingMaskIntoConstraints = false
         terminal.setAccessibilityLabel(kind == .sftp ? LSf("SFTP, %@", resourceName) : LSf("Terminal, %@", resourceName))
@@ -186,11 +189,14 @@ final class SSHTabController: NSViewController {
             line.topAnchor.constraint(equalTo: bar.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            terminal.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 4),
-            terminal.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 6),
-            terminal.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -6),
-            terminal.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -4),
-            terminal.heightAnchor.constraint(greaterThanOrEqualToConstant: terminal.cellSize.height * 2),
+            // The terminal's background reaches the tab's edges, and its
+            // text keeps a margin inside it (issue #75; HIG, Layout: content
+            // needs room from the window's edges).
+            terminal.topAnchor.constraint(equalTo: line.bottomAnchor),
+            terminal.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            terminal.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            terminal.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            terminal.heightAnchor.constraint(greaterThanOrEqualToConstant: terminal.cellSize.height * 2 + 2 * Self.terminalInset.height),
         ])
         view = root
         stateChanged()

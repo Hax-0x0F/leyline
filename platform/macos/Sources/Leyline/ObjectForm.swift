@@ -679,9 +679,14 @@ struct AccessRowSection: View {
             Button(LO("Remove Access Entry"), role: .destructive) {
                 model.access.removeAll { $0.uid == row.uid }
             }
+            // Small: removing a part of the form is never the action that
+            // looks most important (HIG, Buttons); Save is in the tab's bar.
+            .controlSize(.small)
             .accessibilityIdentifier("object.access.\(index).remove")
         } header: {
-            Text(ObjectText.entryHeading(index, row.form) + (row.entryID.map { " · \(D($0))" } ?? " · " + LO("new")))
+            // The id, unless it only repeats the protocol ("ssh" under SSH).
+            Text(ObjectText.entryHeading(index, row.form)
+                + (row.entryID.map { $0.lowercased() == FieldPointer.name(of: row.proto) ? "" : " · \(D($0))" } ?? " · " + LO("new")))
                 .accessibilityIdentifier("object.access.\(index)")
         }
     }
@@ -741,6 +746,9 @@ struct DefaultRowSection: View {
             Button(LO("Remove Defaults"), role: .destructive) {
                 model.defaults.removeAll { $0.uid == row.uid }
             }
+            // Small: removing a part of the form is never the action that
+            // looks most important (HIG, Buttons); Save is in the tab's bar.
+            .controlSize(.small)
             .accessibilityIdentifier("object.defaults.\(FieldPointer.name(of: row.proto)).remove")
         } header: {
             Text(LOf("Defaults for %@", Format.accessProtocol(row.proto)))

@@ -401,13 +401,11 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         bar.orientation = .horizontal
         bar.alignment = .centerY
         bar.spacing = 8
-        bar.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+        bar.edgeInsets = ContentBar.insets
         bar.translatesAutoresizingMaskIntoConstraints = false
-        placeLabel.font = .preferredFont(forTextStyle: .subheadline)
-        placeLabel.textColor = .secondaryLabelColor
+        ContentBar.stylePlace(placeLabel)
         placeLabel.maximumNumberOfLines = 2
         placeLabel.lineBreakMode = .byTruncatingMiddle
-        placeLabel.isSelectable = true
         placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         placeLabel.setAccessibilityIdentifier("note.place")
         for (button, title, id, action) in [
@@ -416,18 +414,15 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             (saveButton, LN("Save"), "note.save", #selector(saveNote(_:))),
         ] {
             button.title = title
-            button.bezelStyle = .push
-            button.controlSize = .small
+            ContentBar.styleButton(button, primary: button === saveButton)
             button.target = self
             button.action = action
             button.setAccessibilityIdentifier(id)
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         editButton.toolTip = LN("Edit this note as Markdown text")
         trashButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         trashButton.imagePosition = .imageOnly
-        trashButton.bezelStyle = .push
-        trashButton.controlSize = .small
+        ContentBar.styleButton(trashButton)
         trashButton.target = self
         trashButton.action = #selector(moveToTrash(_:))
         trashButton.toolTip = LN("Move this note to the Trash")
@@ -436,8 +431,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         trashButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         moveButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         moveButton.imagePosition = .imageOnly
-        moveButton.bezelStyle = .push
-        moveButton.controlSize = .small
+        ContentBar.styleButton(moveButton)
         moveButton.target = self
         moveButton.action = #selector(moveNote(_:))
         moveButton.toolTip = LN("Rename or move this note, and fix the links to it")
@@ -517,6 +511,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             top.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             top.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             bar.widthAnchor.constraint(equalTo: top.widthAnchor),
+            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: ContentBar.minimumHeight),
             warningRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             linkRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             noticeRow.widthAnchor.constraint(equalTo: top.widthAnchor),
@@ -556,16 +551,18 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         updateBar()
     }
 
-    /// The bar: hidden for a procedure; for a note, where it is saved and
-    /// Edit, or why it cannot be edited; while editing, Save and Cancel.
+    /// The bar: for a note, where it is saved and Edit, or why it cannot be
+    /// edited; while editing, Save and Cancel. A procedure has the same bar,
+    /// which says it is shown for reading, so the text starts at the same
+    /// place in both (issue #75).
     private func updateBar() {
         guard isViewLoaded else { return }
         let workspace = workspace
-        bar.isHidden = !isNote
-        editButton.isHidden = editing || !document.editable
-        trashButton.isHidden = editing || !document.editable
+        let editable = isNote && document.editable
+        editButton.isHidden = editing || !editable
+        trashButton.isHidden = editing || !editable
         trashButton.isEnabled = !saving
-        moveButton.isHidden = editing || !document.editable
+        moveButton.isHidden = editing || !editable
         moveButton.isEnabled = !saving && !(workspace?.isFile ?? false)
         // In a `.leyline` file a note is deleted for good, and is not
         // renamed or moved yet: the bar says so (ADR 0015).
@@ -597,7 +594,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         saveButton.keyEquivalentModifierMask = [.command]
         saveButton.isEnabled = !saving
         cancelButton.isEnabled = !saving
-        if let workspace, document.editable || editing {
+        if !isNote {
+            placeLabel.stringValue = LN("Leyline does not edit procedures yet: this one is shown for reading.")
+        } else if let workspace, document.editable || editing {
             placeLabel.stringValue = NoteText.place(path: path, in: workspace)
         } else if let refusal = workspace?.writing.refusal {
             placeLabel.stringValue = NoteText.refusal(refusal)

@@ -1,7 +1,7 @@
 //! What the shell gets to open an SSH access entry: on the macOS shell's
-//! example workspace, where most SSH entries need a route and the bastion's
-//! route is direct, and on a small synthetic workspace made when the test
-//! runs.
+//! example workspace, where the lab's and the bastion's routes are direct
+//! and the other entries' routes are refused, and on a small synthetic
+//! workspace made when the test runs.
 
 use std::fs;
 use std::path::PathBuf;
@@ -19,19 +19,17 @@ fn example_path() -> PathBuf {
 }
 
 #[test]
-fn example_entries_need_routes() {
+fn example_entries() {
     let open = open_workspace(example_path().display().to_string(), default_limits()).unwrap();
-    let outcome = open.ssh_target(
+    // The lab space's SSH route is direct: its entries are ready on first run.
+    let SshTargetOutcome::Ready { target } = open.ssh_target(
         "spaces/lab/resources/server01.yml".to_owned(),
         "ssh".to_owned(),
-    );
-    let SshTargetOutcome::Refused {
-        reason: SshRefusal::RouteNeeded { route },
-    } = outcome
-    else {
-        panic!("a route is needed: {outcome:?}");
+    ) else {
+        panic!("the lab's direct route connects");
     };
-    assert_eq!(route.id, "eeeeeeee-0000-4000-8000-000000000014");
+    assert_eq!(target.host, "192.0.2.20");
+    assert_eq!(target.port, Some(2222));
     assert!(matches!(
         open.ssh_target(
             "spaces/office/resources/web01.yml".to_owned(),

@@ -9,8 +9,9 @@ import Testing
 // copy of the example workspace. In the serialized suite of the note editing
 // tests, which shares the workspace store.
 extension NoteEditingTests {
-    private static let labRoute = "eeeeeeee-0000-4000-8000-000000000014"
-    private static let labRouteName = "Local network or WireGuard"
+    // The lab's SSH route: direct, so its entries connect on first run.
+    private static let labRoute = "eeeeeeee-0000-4000-8000-000000000013"
+    private static let labRouteName = "Local network"
 
     private func editing(_ object: ObjectFormModel.Kind, _ check: (ObjectFormModel) throws -> Void) async throws {
         let example = URL(fileURLWithPath: #filePath)

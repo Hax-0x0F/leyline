@@ -29,6 +29,7 @@ extension NoteEditingTests {
         port: 5902
       - id: shell
         protocol: ssh
+        route: eeeeeeee-0000-4000-8000-000000000014
 
     """
 
@@ -66,7 +67,7 @@ extension NoteEditingTests {
 
         #expect(try await asked("second", count: 1).contains("192.0.2.70:5902"))
         #expect(try await asked("first", count: 2).contains("192.0.2.70:5901"))
-        // The SSH entry takes the space's route, which Leyline cannot use yet.
+        // The SSH entry names the lab's `any` route, which Leyline cannot check yet.
         #expect(try await asked("shell", count: 3).contains("Local network or WireGuard"))
     }
 

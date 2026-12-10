@@ -6,11 +6,15 @@
 #   1. the copy opens with an empty local state, and its logins open;
 #   2. fw01's SSH entry takes the office space's external route: refused
 #      before any connection, with words that say what the person can change;
-#   3. the bastion's SSH entry has a route of type direct: pointed at the
+#   3. nas01's SSH entry takes the lab space's direct route: pointed at the
+#      server with a synthetic host and port, edited in the app, it connects
+#      with the lab's personal slot, after the host key and one question, in
+#      one attempt;
+#   4. the bastion's SSH entry has its own direct route: pointed at the
 #      server with a synthetic host and port, edited in the app, it is not
 #      refused for its route, and the example's expected host key, which the
 #      server does not have, stops it before anything is sent;
-#   4. with that expected key taken out of the copy's file, as a person
+#   5. with that expected key taken out of the copy's file, as a person
 #      does for their own server, and a new launch with an empty local
 #      state, it connects with the office's personal slot, after the host
 #      key and one question, in one attempt.
@@ -160,7 +164,45 @@ echo "refused: $(shot refused)"
 "$ui" alert-press 0 >/dev/null
 [ -z "$(server_auth "$s")" ] || fail "the refused entry reached the server"
 
-echo "== 3. a direct route connects"
+echo "== 3. the lab's direct route connects on first run"
+nas="spaces/lab/resources/nas01.yml"
+grep -q "route: eeeeeeee-0000-4000-8000-000000000013" "$copy/spaces/lab/space.yml" || fail "the lab's SSH route is not the direct one"
+"$ui" open resource "$nas" >/dev/null
+n=$(lines)
+"$ui" object-edit >/dev/null
+wait_log "$n" "object editing path=\"$nas\""
+"$ui" object-set /access/1/host 127.0.0.1 >/dev/null
+"$ui" object-set /access/1/port "$port" >/dev/null
+"$ui" object-save >/dev/null
+wait_log "$n" "object saved path=\"$nas\""
+wait_log "$n" "logins reloaded"
+grep -q "route" "$copy/$nas" && fail "nas01's entry should take the space's route"
+"$ui" settings-slot-key admin alice "$alice_fp" | grep -q "settings slot ok changed=true" ||
+  fail "the slot was not set up"
+"$ui" settings-close >/dev/null
+n=$(lines)
+s=$(server_lines)
+"$ui" ssh-open "$nas" ssh >/dev/null
+wait_log "$n" "alert shown title="
+if has_log "$n" "ssh refused"; then fail "the lab's direct route was refused"; fi
+"$ui" alert | grep -q "SHA256:" || fail "no host key to confirm"
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "ssh host key confirmed"
+wait_log "$n" "logins step confirm"
+sleep 1
+"$ui" alert | grep -qF "$alice_fp" || fail "the confirmation does not name the slot's key"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "logins step ready method=key delivers=false"
+wait_state connected
+auth="$(server_auth "$s")"
+[ "$(echo "$auth" | wc -l | tr -d ' ')" = 1 ] || fail "expected one attempt: $auth"
+echo "$auth" | grep -q "Accepted publickey for alice" || fail "the slot's key did not log in: $auth"
+echo "lab connected: $(shot lab-connected)"
+"$ui" ssh-type "exit" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_state "ended:ended"
+
+echo "== 4. the bastion's direct route: its expected key still stops it"
 bastion="spaces/office/resources/bastion.yml"
 grep -q "route: eeeeeeee-0000-4000-8000-000000000047" "$copy/$bastion" || fail "the bastion's entry does not name the direct route"
 # A synthetic host and port, as a person who points the entry at their own
@@ -186,7 +228,7 @@ echo "unexpected key: $(shot unexpected-key)"
 "$ui" alert-press 0 >/dev/null
 [ -z "$(server_auth "$s")" ] || fail "a login reached the server with an unexpected host key"
 
-echo "== 4. without the example's expected key: it connects"
+echo "== 5. without the example's expected key: it connects"
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
 grep -q "SHA256:CCCC" "$copy/$bastion" || fail "the copy lost its expected key"

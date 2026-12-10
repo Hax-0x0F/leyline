@@ -7,6 +7,6 @@ tags: [lab]
 defaults:
   ssh:
     login: {account: personal, slot: admin}
-    route: eeeeeeee-0000-4000-8000-000000000014
+    route: eeeeeeee-0000-4000-8000-000000000013
   web:
     route: eeeeeeee-0000-4000-8000-000000000014

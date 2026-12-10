@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 // The web tab's rules that need no WebKit, so they can be tested: the key of
 // a TLS certificate, the trust decision, the store of keys that a person
@@ -9,10 +10,35 @@ import Foundation
 
 /// The key of a TLS certificate: the SHA-256 of its SubjectPublicKeyInfo,
 /// as `sha256/` and base64, the form of `identity.tls_spki` in shared data.
+///
+/// No system API gives the SPKI's DER: `SecCertificateCopyKey` gives the
+/// key alone (PKCS #1 for RSA, X9.63 for EC, the raw key for Ed25519), and
+/// rebuilding the SPKI around it would be another encoder whose bytes must
+/// match the certificate's. So the SPKI is cut out of the certificate here,
+/// and its key must be the one that the Security framework reads from the
+/// same certificate: a certificate that this reader and the system read
+/// differently has no key, rather than a pin on a key that TLS never used.
 public enum CertificateKey {
-    /// The SPKI hash of a certificate in DER, or `nil` if it cannot be read.
+    /// The SPKI hash of a certificate, or `nil` if it cannot be read, or
+    /// its SPKI does not hold the key that the system reads from it (also
+    /// when the system cannot read the key, as for RSA-PSS).
+    public static func spkiHash(certificate: SecCertificate) -> String? {
+        guard let spki = subjectPublicKeyInfo(SecCertificateCopyData(certificate) as Data),
+              let key = SecCertificateCopyKey(certificate),
+              let systemKey = SecKeyCopyExternalRepresentation(key, nil) as Data?
+        else { return nil }
+        return hash(spki: spki, systemKey: systemKey)
+    }
+
+    /// The SPKI hash of a certificate in DER, as `spkiHash(certificate:)`.
     public static func spkiHash(certificateDER der: Data) -> String? {
-        guard let spki = subjectPublicKeyInfo(der) else { return nil }
+        guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else { return nil }
+        return spkiHash(certificate: certificate)
+    }
+
+    /// The hash of `spki` if its subjectPublicKey is `systemKey`.
+    static func hash(spki: Data, systemKey: Data) -> String? {
+        guard let bits = publicKeyBits(spki), bits == systemKey else { return nil }
         return "sha256/" + Data(SHA256.hash(data: spki)).base64EncodedString()
     }
 
@@ -22,7 +48,9 @@ public enum CertificateKey {
     static func subjectPublicKeyInfo(_ der: Data) -> Data? {
         let bytes = [UInt8](der)
         guard let certificate = DER.element(bytes, at: 0), certificate.tag == 0x30,
-              let tbs = DER.element(bytes, at: certificate.contentStart), tbs.tag == 0x30 else { return nil }
+              certificate.end == bytes.count,
+              let tbs = DER.element(bytes, at: certificate.contentStart), tbs.tag == 0x30,
+              tbs.end <= certificate.end else { return nil }
         var offset = tbs.contentStart
         var index = 0
         while offset < tbs.end {
@@ -41,9 +69,22 @@ public enum CertificateKey {
         }
         return nil
     }
+
+    /// The key inside an SPKI: SEQUENCE { AlgorithmIdentifier, BIT STRING },
+    /// the BIT STRING's bytes after its count of unused bits, which must be
+    /// zero.
+    static func publicKeyBits(_ spki: Data) -> Data? {
+        let bytes = [UInt8](spki)
+        guard let outer = DER.element(bytes, at: 0), outer.tag == 0x30, outer.end == bytes.count,
+              let algorithm = DER.element(bytes, at: outer.contentStart), algorithm.tag == 0x30,
+              let bits = DER.element(bytes, at: algorithm.end), bits.tag == 0x03, bits.end == outer.end,
+              bits.contentStart < bits.end, bytes[bits.contentStart] == 0 else { return nil }
+        return Data(bytes[(bits.contentStart + 1)..<bits.end])
+    }
 }
 
-/// A minimal DER reader: one element's tag and bounds.
+/// A minimal DER reader: one element's tag and bounds. Lengths must be in
+/// their shortest form, as DER requires.
 enum DER {
     struct Element {
         let tag: UInt8
@@ -53,7 +94,7 @@ enum DER {
     }
 
     static func element(_ bytes: [UInt8], at start: Int) -> Element? {
-        guard start + 2 <= bytes.count else { return nil }
+        guard start >= 0, start + 2 <= bytes.count else { return nil }
         let tag = bytes[start]
         var offset = start + 1
         let first = bytes[offset]
@@ -63,11 +104,12 @@ enum DER {
             length = Int(first)
         } else {
             let count = Int(first & 0x7F)
-            guard count >= 1, count <= 4, offset + count <= bytes.count else { return nil }
+            guard count >= 1, count <= 4, offset + count <= bytes.count, bytes[offset] != 0 else { return nil }
             for _ in 0..<count {
                 length = length << 8 | Int(bytes[offset])
                 offset += 1
             }
+            guard length >= 0x80 else { return nil }
         }
         guard length >= 0, offset + length <= bytes.count else { return nil }
         return Element(tag: tag, start: start, contentStart: offset, end: offset + length)
@@ -93,7 +135,9 @@ public enum CertificateAlias {
 /// the host name is accepted, as in a browser, so a renewal with a new key
 /// needs nothing. Only a certificate that the system does not trust (a
 /// private CA or a self-signed one) needs the person to confirm its key,
-/// which is then kept for this access entry, host and port.
+/// which is then kept for this access entry, host and port. Where the
+/// system trusted a certificate before, one that it does not trust is not
+/// a first use: the question says that it changed.
 public enum CertificateDecision: Equatable, Sendable {
     /// The system trusts it, and shared data expects it or lists nothing.
     case system
@@ -102,6 +146,11 @@ public enum CertificateDecision: Equatable, Sendable {
     /// First use: show the key and ask. `matchesExpected` is `nil` when
     /// shared data lists no key; a match never grants trust by itself.
     case firstUse(key: String, matchesExpected: Bool?)
+    /// The system trusted a certificate of this access entry, host and port
+    /// before, no key was confirmed, and it does not trust this one: it may
+    /// have expired or been replaced, or another device may be answering.
+    /// Show the key and ask, saying so; never as a first use.
+    case systemTrustLost(key: String, matchesExpected: Bool?)
     /// Shared data lists expected keys and this is not one of them: stop.
     /// Checked on every connection, also for a certificate that the system
     /// trusts or a key that a person confirmed.
@@ -112,7 +161,10 @@ public enum CertificateDecision: Equatable, Sendable {
     /// The certificate cannot be read.
     case unreadable
 
-    public static func decide(systemTrusted: Bool, offered: String?, confirmed: String?, expected: [String]) -> CertificateDecision {
+    /// `systemTrustedBefore`: the system trusted a certificate of this
+    /// access entry, host and port before (`CertificateKeyStore.systemTrusted`).
+    public static func decide(systemTrusted: Bool, offered: String?, confirmed: String?, expected: [String],
+                              systemTrustedBefore: Bool) -> CertificateDecision {
         guard let offered else { return .unreadable }
         if !expected.isEmpty && !expected.contains(offered) {
             return .notExpected(key: offered, expected: expected, confirmedBefore: confirmed == offered)
@@ -121,7 +173,9 @@ public enum CertificateDecision: Equatable, Sendable {
         if let confirmed {
             return confirmed == offered ? .confirmed : .changed(confirmed: confirmed, offered: offered)
         }
-        return .firstUse(key: offered, matchesExpected: expected.isEmpty ? nil : true)
+        let matches: Bool? = expected.isEmpty ? nil : true
+        return systemTrustedBefore ? .systemTrustLost(key: offered, matchesExpected: matches)
+                                   : .firstUse(key: offered, matchesExpected: matches)
     }
 
     /// Whether the connection may go on.
@@ -129,7 +183,9 @@ public enum CertificateDecision: Equatable, Sendable {
 }
 
 /// Certificate keys that a person confirmed, in local state on this
-/// computer (ADR 0013): one `alias sha256/…` line each. Nothing secret.
+/// computer (ADR 0013): one `alias sha256/…` line each, and one `alias system`
+/// line for each place where the system trusted a certificate. Nothing
+/// secret.
 ///
 /// **Provisional:** ADR 0004 puts local state in the system keychain, which
 /// is not built yet.
@@ -141,23 +197,37 @@ public final class CertificateKeyStore: @unchecked Sendable {
         self.file = file
     }
 
-    private func read() -> [String: String] {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [:] }
+    /// The marker of `markSystemTrusted`. An older version skips the line,
+    /// as it is no key.
+    static let systemMark = "system"
+
+    private func read() -> (keys: [String: String], system: Set<String>) {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return ([:], []) }
         var keys: [String: String] = [:]
+        var system: Set<String> = []
         for line in text.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard parts.count >= 2, parts[1].hasPrefix("sha256/") else { continue }
+            guard parts.count >= 2 else { continue }
+            if parts[1] == Self.systemMark { system.insert(String(parts[0])); continue }
+            guard parts[1].hasPrefix("sha256/") else { continue }
             // The first line for an alias wins.
             if keys[String(parts[0])] == nil { keys[String(parts[0])] = String(parts[1]) }
         }
-        return keys
+        return (keys, system)
     }
 
     /// The key confirmed for `alias`, if any.
     public func key(for alias: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
-        return read()[alias]
+        return read().keys[alias]
+    }
+
+    /// Whether the system trusted a certificate at `alias` before.
+    public func systemTrusted(for alias: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return read().system.contains(alias)
     }
 
     /// Records a key that a person confirmed. An alias that has a key is
@@ -165,12 +235,27 @@ public final class CertificateKeyStore: @unchecked Sendable {
     public func confirm(_ key: String, for alias: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard read()[alias] == nil, key.hasPrefix("sha256/"), !key.contains(where: \.isWhitespace) else { return }
+        guard read().keys[alias] == nil, key.hasPrefix("sha256/"), !key.contains(where: \.isWhitespace) else { return }
+        try append("\(alias) \(key)\n")
+    }
+
+    /// Records that the system trusted a certificate at `alias`, once. It
+    /// is never removed: a later certificate that the system does not
+    /// trust is asked about as a change (`CertificateDecision.systemTrustLost`).
+    public func markSystemTrusted(_ alias: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !read().system.contains(alias), !alias.contains(where: \.isWhitespace) else { return }
+        try append("\(alias) \(Self.systemMark)\n")
+    }
+
+    /// Adds `line` to the file, which is replaced whole.
+    private func append(_ line: String) throws {
         let folder = file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         var text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }
-        text += "\(alias) \(key)\n"
+        text += line
         let temp = folder.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString)")
         try Data(text.utf8).write(to: temp, options: .withoutOverwriting)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temp.path)

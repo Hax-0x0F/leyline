@@ -705,12 +705,14 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         let (trusted, key) = await Task.detached { () -> (Bool, String?) in
             let trusted = SecTrustEvaluateWithError(box.trust, nil)
             let leaf = (SecTrustCopyCertificateChain(box.trust) as? [SecCertificate])?.first
-            let key = leaf.flatMap { CertificateKey.spkiHash(certificateDER: SecCertificateCopyData($0) as Data) }
+            let key = leaf.flatMap(CertificateKey.spkiHash(certificate:))
             return (trusted, key)
         }.value
         let alias = CertificateAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId, host: host, port: port)
-        let decision = CertificateDecision.decide(systemTrusted: trusted, offered: key, confirmed: WebLocal.certificates.key(for: alias),
-                                                  expected: target.expectedTlsSpki)
+        let store = WebLocal.certificates
+        let decision = CertificateDecision.decide(systemTrusted: trusted, offered: key, confirmed: store.key(for: alias),
+                                                  expected: target.expectedTlsSpki,
+                                                  systemTrustedBefore: store.systemTrusted(for: alias))
         DebugBridge.log("web certificate port=\(port) system=\(trusted) decision=\(Self.debugName(decision))")
         let place = D(WebOrigin(scheme: "https", host: host, port: port).description)
         let own = WebOrigin(scheme: "https", host: host, port: port)
@@ -718,11 +720,20 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         switch decision {
         case .system:
             security = .system
+            // Remembered, so a later certificate that the system does not
+            // trust is not asked about as a first use. A failed write only
+            // loses that warning.
+            if !store.systemTrusted(for: alias) {
+                do { try store.markSystemTrusted(alias) } catch {
+                    DebugBridge.log("web certificate system mark not saved")
+                }
+            }
             return (.performDefaultHandling, nil)
         case .confirmed:
             security = .confirmed
             return (.useCredential, URLCredential(trust: trust))
-        case let .firstUse(key, matches):
+        case let .firstUse(key, matches), let .systemTrustLost(key, matches):
+            let trustedBefore = if case .systemTrustLost = decision { true } else { false }
             // The question waits for the person: this connection is
             // refused, and the page loads again after a confirmation.
             if !asking {
@@ -731,7 +742,8 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
                 state = .stopped(LWf("Waiting for you to confirm the certificate of %@.", place), hard: false)
                 Alerts.task(owner: alertOwner) { [self] in
                     defer { asking = false }
-                    let confirmed = await confirmCertificate(key: key, matchesExpected: matches, place: place)
+                    let confirmed = await confirmCertificate(key: key, matchesExpected: matches, place: place,
+                                                             trustedBefore: trustedBefore)
                     awaitingCertificate = false
                     if confirmed {
                         do {
@@ -773,7 +785,8 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         let alias = CertificateAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
                                           host: origin.host, port: port)
         let decision = CertificateDecision.decide(systemTrusted: systemTrusted, offered: key,
-                                                  confirmed: WebLocal.certificates.key(for: alias), expected: target.expectedTlsSpki)
+                                                  confirmed: WebLocal.certificates.key(for: alias), expected: target.expectedTlsSpki,
+                                                  systemTrustedBefore: WebLocal.certificates.systemTrusted(for: alias))
         return decision.allows ? key : nil
     }
 
@@ -784,14 +797,17 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         Task { await SSHHostKeyAlerts.stop(title: title, text: text, window: view.window) }
     }
 
-    /// First use of a certificate that the system does not trust: its key,
-    /// and a choice. Cancel is the default.
-    private func confirmCertificate(key: String, matchesExpected: Bool?, place: String) async -> Bool {
+    /// A certificate that the system does not trust, with no confirmed key:
+    /// its key, and a choice. Cancel is the default. `trustedBefore`: the
+    /// system trusted a certificate here before, so this is a change, not
+    /// a first use.
+    private func confirmCertificate(key: String, matchesExpected: Bool?, place: String,
+                                    trustedBefore: Bool) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = LWf("Trust the certificate of %@?", resourceName)
-        var text = [LWf("The system does not trust the certificate of %@. It may be self-signed or from a private CA. Compare the fingerprint of its key with the device itself before you trust it.", place),
-                    key]
+        alert.messageText = trustedBefore ? LWf("Trust the changed certificate of %@?", resourceName)
+                                          : LWf("Trust the certificate of %@?", resourceName)
+        var text = [Self.untrustedText(place: place, trustedBefore: trustedBefore), key]
         switch matchesExpected {
         case true?: text.append(LW("It is one of the keys that the workspace expects. That alone does not prove which device answers."))
         case false?, nil: text.append(LW("The workspace lists no expected key for this access entry."))
@@ -801,6 +817,14 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         alert.addButton(withTitle: LW("Cancel"))
         alert.addButton(withTitle: LW("Trust and Open"))
         return Alerts.index(await Alerts.run(alert, in: view.window)) == 1
+    }
+
+    /// The first paragraph of the question about a certificate that the
+    /// system does not trust.
+    static func untrustedText(place: String, trustedBefore: Bool) -> String {
+        trustedBefore
+            ? LWf("The system trusted the certificate of %@ before, and does not trust the one it presents now. The certificate may have expired or been replaced, or another device may be answering at this address. Compare the fingerprint of its key with the device itself before you trust it.", place)
+            : LWf("The system does not trust the certificate of %@. It may be self-signed or from a private CA. Compare the fingerprint of its key with the device itself before you trust it.", place)
     }
 
     private static func loginKey(_ space: URLProtectionSpace) -> String {
@@ -849,6 +873,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         case .system: "system"
         case .confirmed: "confirmed"
         case .firstUse: "first-use"
+        case .systemTrustLost: "system-trust-lost"
         case .notExpected: "not-expected"
         case .changed: "changed"
         case .unreadable: "unreadable"

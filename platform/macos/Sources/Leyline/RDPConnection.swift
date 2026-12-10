@@ -336,7 +336,9 @@ final class RDPConnection {
                 stop(hard: false, LR("Leyline could not read the server’s certificate, so it did not connect."))
                 return nil
             }
-            switch CertificateDecision.decide(systemTrusted: false, offered: key, confirmed: nil, expected: target.expected) {
+            // RDP has no system trust: no certificate was trusted before.
+            switch CertificateDecision.decide(systemTrusted: false, offered: key, confirmed: nil, expected: target.expected,
+                                              systemTrustedBefore: false) {
             case let .notExpected(key, expected, _):
                 stop(hard: true, LR("Stopped: the certificate is not the expected one"))
                 await prompts?.notExpected(key: key, expected: expected, confirmedBefore: false)

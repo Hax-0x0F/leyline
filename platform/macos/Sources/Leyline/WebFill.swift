@@ -299,7 +299,7 @@ final class WebTabFiller: NSObject {
     /// The SPKI hash of a trust's leaf certificate, without evaluating it.
     nonisolated static func leafKey(_ trust: SecTrust) -> String? {
         let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
-        return leaf.flatMap { CertificateKey.spkiHash(certificateDER: SecCertificateCopyData($0) as Data) }
+        return leaf.flatMap(CertificateKey.spkiHash(certificate:))
     }
 
     // MARK: Filling

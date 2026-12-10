@@ -753,6 +753,22 @@
         }
       }
     },
+    "The system trusted the certificate of %@ before, and does not trust the one it presents now. The certificate may have expired or been replaced, or another device may be answering at this address. Compare the fingerprint of its key with the device itself before you trust it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system trusted the certificate of %@ before, and does not trust the one it presents now. The certificate may have expired or been replaced, or another device may be answering at this address. Compare the fingerprint of its key with the device itself before you trust it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System ufał wcześniej certyfikatowi %@, a nie ufa temu, który przedstawia teraz. Certyfikat mógł wygasnąć albo zostać wymieniony, albo pod tym adresem odpowiada inne urządzenie. Zanim mu zaufasz, porównaj odcisk jego klucza z samym urządzeniem."
+          }
+        }
+      }
+    },
     "The URL is not one that Leyline opens: it must be http or https, with a plain host name or address, and without a user name or password.": {
       "localizations": {
         "en": {
@@ -1117,6 +1133,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zaufać certyfikatowi %@?"
+          }
+        }
+      }
+    },
+    "Trust the changed certificate of %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust the changed certificate of %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaufać zmienionemu certyfikatowi %@?"
           }
         }
       }

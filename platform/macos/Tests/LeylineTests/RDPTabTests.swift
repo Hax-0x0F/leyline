@@ -31,7 +31,8 @@ import LeylineRDP
         rig.connection.disconnect()
         #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
         #expect(rig.log.last?.hasPrefix("ended") == true)
-        #expect(rig.login.ended == [.accepted])
+        // Recorded in a task of its own, after the state changes.
+        #expect(await rig.until { rig.login.ended == [.accepted] })
     }
 
     @Test func aDeclinedFirstUseChoosesNoLoginAndKeepsNothing() async throws {

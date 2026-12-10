@@ -1432,29 +1432,42 @@ impl LoginChooser {
         vault.read(permit, &item)
     }
 
-    /// Seals the typed password of a ticket's connection under its permit.
-    /// It is taken out: a second attempt needs it typed again.
+    /// Seals the typed password of a ticket's connection under its permit,
+    /// if the workspace is still in the generation the ticket was issued
+    /// in, as [`LoginChooser::read`] requires for a vault value. It is taken
+    /// out: a second attempt needs it typed again.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::VaultError::Stale`] for a permit of another ticket, a vault
+    /// login or another generation, and [`crate::VaultError::Unavailable`]
+    /// when no password is kept for this connection and account: it was
+    /// never typed, the connection ended, Leyline locked, or it expired.
+    /// The permit is withdrawn; the password stays where it was.
     pub fn typed_delivery(
         &mut self,
         permit: leyline_sealed::Permit,
         ticket: &AttemptTicket,
+        generation: u64,
         now: Instant,
-    ) -> Option<leyline_sealed::Delivery> {
+    ) -> Result<leyline_sealed::Delivery, crate::vault::VaultError> {
         let mut typed = typed_lock(&self.typed);
         typed.expire(now);
-        let ok = permit.id() == ticket.permit
-            && ticket.attempt.login.mapping.is_none()
-            && typed
-                .entries
-                .get(&ticket.attempt.connection)
-                .is_some_and(|t| t.user == ticket.attempt.login.user);
-        if !ok {
-            drop(typed);
-            self.issuer.withdraw(permit);
-            return None;
-        }
-        let typed = typed.entries.remove(&ticket.attempt.connection)?;
-        Some(leyline_sealed::Delivery::seal(permit, typed.value))
+        let error = if !typed_ticket(&permit, ticket, generation) {
+            crate::vault::VaultError::Stale
+        } else if typed
+            .entries
+            .get(&ticket.attempt.connection)
+            .is_some_and(|t| t.user == ticket.attempt.login.user)
+            && let Some(t) = typed.entries.remove(&ticket.attempt.connection)
+        {
+            return Ok(leyline_sealed::Delivery::seal(permit, t.value));
+        } else {
+            crate::vault::VaultError::Unavailable
+        };
+        drop(typed);
+        self.issuer.withdraw(permit);
+        Err(error)
     }
 
     /// Seals a copy of the typed password of a ticket's connection under
@@ -1464,29 +1477,36 @@ impl LoginChooser {
     /// it without a new prompt, as the Windows client does (decided on
     /// 2026-12-09). The password stays for its connection and account only,
     /// and `disconnect`, `lock_all` and `expire` clear it as any typed
-    /// password; each delivery counts as a use for `expire`. A permit of
-    /// another ticket, or a password not typed for this connection and
-    /// account, gets nothing, and the permit is withdrawn.
+    /// password; each delivery counts as a use for `expire`. The workspace
+    /// must be in the generation the ticket was issued in.
+    ///
+    /// # Errors
+    ///
+    /// As [`LoginChooser::typed_delivery`]; the permit is withdrawn.
     pub fn typed_copy(
         &mut self,
         permit: leyline_sealed::Permit,
         ticket: &AttemptTicket,
+        generation: u64,
         now: Instant,
-    ) -> Option<leyline_sealed::Delivery> {
-        let ok = permit.id() == ticket.permit && ticket.attempt.login.mapping.is_none();
+    ) -> Result<leyline_sealed::Delivery, crate::vault::VaultError> {
         let mut typed = typed_lock(&self.typed);
         typed.expire(now);
-        let kept = typed
+        let error = if !typed_ticket(&permit, ticket, generation) {
+            crate::vault::VaultError::Stale
+        } else if let Some(t) = typed
             .entries
             .get_mut(&ticket.attempt.connection)
-            .filter(|t| ok && t.user == ticket.attempt.login.user);
-        if let Some(t) = kept {
+            .filter(|t| t.user == ticket.attempt.login.user)
+        {
             t.last_use = t.last_use.max(now);
-            return Some(leyline_sealed::Delivery::seal_copy(permit, &t.value));
-        }
+            return Ok(leyline_sealed::Delivery::seal_copy(permit, &t.value));
+        } else {
+            crate::vault::VaultError::Unavailable
+        };
         drop(typed);
         self.issuer.withdraw(permit);
-        None
+        Err(error)
     }
 
     /// A further delivery of a ticket's typed password, kept by
@@ -1653,6 +1673,16 @@ pub(crate) fn permit_target(target: &[u8; 32], generation: u64) -> leyline_seale
     hash.update(target);
     hash.update(generation.to_be_bytes());
     leyline_sealed::TargetId::from_digest(hash.finalize().into())
+}
+
+/// Whether `permit` is `ticket`'s, for a typed password, in the
+/// generation the ticket was issued in: a reload of the workspace after
+/// the attempt was chosen sends nothing, as for a vault value.
+#[cfg(feature = "vault")]
+fn typed_ticket(permit: &leyline_sealed::Permit, ticket: &AttemptTicket, generation: u64) -> bool {
+    permit.id() == ticket.permit
+        && generation == ticket.generation
+        && ticket.attempt.login.mapping.is_none()
 }
 
 /// The record of an issued permit, used up by recording its result.

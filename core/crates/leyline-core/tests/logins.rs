@@ -646,7 +646,7 @@ fn manual_password_only_for_its_connection() {
     let (permit, ticket) = w.chooser.issue(attempt);
     let delivery = w
         .chooser
-        .typed_delivery(permit, &ticket, now)
+        .typed_delivery(permit, &ticket, w.generation, now)
         .expect("the typed password");
     let mut sink = Sink::new(ticket.target());
     let receipt = delivery.deliver(&mut sink);
@@ -711,7 +711,7 @@ fn a_kept_typed_password_goes_again_to_the_same_ticket_once_per_delivery() {
     let (permit, mut ticket, value) = typed_ticket(&mut w, c, "operator", now);
     let first = w
         .chooser
-        .typed_copy(permit, &ticket, now)
+        .typed_copy(permit, &ticket, w.generation, now)
         .expect("the typed password");
     let (got, receipt) = deliver_to(&ticket, first);
     assert_eq!(got, vec![value.clone()]);
@@ -768,7 +768,10 @@ fn a_kept_typed_password_stops_on_disconnect_lock_expiry_and_reload() {
         let now = Instant::now();
         let c = ConnectionId(8);
         let (permit, mut ticket, _) = typed_ticket(&mut w, c, "operator", now);
-        let first = w.chooser.typed_copy(permit, &ticket, now).expect("typed");
+        let first = w
+            .chooser
+            .typed_copy(permit, &ticket, w.generation, now)
+            .expect("typed");
         let (_, receipt) = deliver_to(&ticket, first);
         let (later, generation) = clear(&mut w, c, now);
         let receipt = w
@@ -777,6 +780,43 @@ fn a_kept_typed_password_stops_on_disconnect_lock_expiry_and_reload() {
             .expect_err(name);
         assert_eq!(receipt.outcome(), leyline_sealed::Outcome::Delivered);
         assert_eq!(w.chooser.outstanding(), 1, "{name}: no new permit");
+    }
+}
+
+#[test]
+fn a_typed_password_chosen_before_a_reload_is_not_sent() {
+    // As a vault value: a permit of an earlier generation gets nothing,
+    // and the permit is withdrawn. The password stays for its connection,
+    // so the person connects again without typing it.
+    type Deliver = fn(
+        &mut World,
+        leyline_sealed::Permit,
+        &AttemptTicket,
+        u64,
+        Instant,
+    ) -> Result<leyline_sealed::Delivery, VaultError>;
+    let cases: [(&str, Deliver); 2] = [
+        ("typed_delivery", |w, p, t, g, now| {
+            w.chooser.typed_delivery(p, t, g, now)
+        }),
+        ("typed_copy", |w, p, t, g, now| {
+            w.chooser.typed_copy(p, t, g, now)
+        }),
+    ];
+    for (name, deliver) in cases {
+        let mut w = World::bob();
+        let now = Instant::now();
+        let (permit, ticket, _) = typed_ticket(&mut w, ConnectionId(10), "operator", now);
+        w.reload(support::workspace());
+        let generation = w.generation;
+        let stale = deliver(&mut w, permit, &ticket, generation, now);
+        assert_eq!(stale.err(), Some(VaultError::Stale), "{name}");
+        assert_eq!(
+            w.chooser.outstanding(),
+            0,
+            "{name}: the permit is withdrawn"
+        );
+        assert_eq!(w.chooser.typed_passwords().len(), 1, "{name}: still kept");
     }
 }
 
@@ -792,7 +832,12 @@ fn a_typed_copy_needs_the_password_of_its_connection_and_account() {
         Sealed::from_vec(support::made_value()),
         now,
     );
-    assert!(w.chooser.typed_copy(permit, &ticket, now).is_none());
+    assert_eq!(
+        w.chooser
+            .typed_copy(permit, &ticket, w.generation, now)
+            .err(),
+        Some(leyline_core::VaultError::Unavailable)
+    );
     assert_eq!(w.chooser.outstanding(), 0, "the permit is withdrawn");
 }
 
@@ -863,7 +908,12 @@ fn idle_timeout_clears_typed_password() {
     };
     let (permit, ticket) = w.chooser.issue(attempt);
     let late = start + AutoLockIdle::default().duration() + Duration::from_secs(1);
-    assert!(w.chooser.typed_delivery(permit, &ticket, late).is_none());
+    assert_eq!(
+        w.chooser
+            .typed_delivery(permit, &ticket, w.generation, late)
+            .err(),
+        Some(leyline_core::VaultError::Unavailable)
+    );
     assert_eq!(w.chooser.outstanding(), 0, "the permit is withdrawn");
 
     w.chooser.type_password(

@@ -2006,8 +2006,8 @@ impl Logins {
         let target = ticket.target();
         let delivery = if typed {
             chooser
-                .typed_delivery(permit, &ticket, Instant::now())
-                .ok_or(HandFailure::Unavailable)?
+                .typed_delivery(permit, &ticket, *generation, Instant::now())
+                .map_err(hand_failure)?
         } else {
             let mut vault: &VaultHelpers = vaults;
             chooser
@@ -2083,8 +2083,8 @@ impl Logins {
         let target = ticket.target();
         let delivery = if typed {
             chooser
-                .typed_delivery(permit, &ticket, Instant::now())
-                .ok_or(HandFailure::Unavailable)?
+                .typed_delivery(permit, &ticket, *generation, Instant::now())
+                .map_err(hand_failure)?
         } else {
             let mut vault: &VaultHelpers = vaults;
             chooser
@@ -2185,8 +2185,8 @@ impl Logins {
                     // 2026-12-09); cleared with the connection, on lock,
                     // after the idle time and when the attempt finishes.
                     chooser
-                        .typed_copy(permit, &ticket, Instant::now())
-                        .ok_or(HandFailure::Unavailable)?
+                        .typed_copy(permit, &ticket, *generation, Instant::now())
+                        .map_err(hand_failure)?
                 } else {
                     let mut vault: &VaultHelpers = vaults;
                     chooser
@@ -2725,7 +2725,8 @@ impl Logins {
     /// Unlocked vaults stay unlocked, and stored choices, bindings and
     /// stops are kept: a binding names its target, so a changed entry asks
     /// again. An attempt chosen before is from an earlier generation, and
-    /// sends nothing. Worker-only.
+    /// sends nothing, whether its password comes from a vault or was typed
+    /// (`HandFailure::Stale`). Worker-only.
     ///
     /// # Errors
     ///

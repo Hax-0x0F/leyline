@@ -347,7 +347,7 @@ struct LoginsPaneView: View {
                         .foregroundStyle(.orange)
                         .accessibilityIdentifier("settings.slots.unavailable")
                 case let .ready(rows) where rows.isEmpty:
-                    Text(LT("This workspace asks for no personal logins.")).foregroundStyle(.secondary)
+                    Text(LT("This workspace names no slots.")).foregroundStyle(.secondary)
                 case let .ready(rows):
                     ForEach(rows, id: \.name) { row in SlotRow(row: row, model: model) }
                 }
@@ -355,7 +355,7 @@ struct LoginsPaneView: View {
                     Text(notice).font(.callout).accessibilityIdentifier("settings.slots.notice")
                 }
             } header: {
-                Text(LT("Personal logins"))
+                Text(LT("Slots"))
             } footer: {
                 Text(LT("The workspace names a slot, such as admin, where each person uses their own account. Your user name and the vault entry or SSH key for each slot are kept in this Mac’s keychain, never in the workspace, and hold no password."))
                     .font(.callout).foregroundStyle(.secondary)

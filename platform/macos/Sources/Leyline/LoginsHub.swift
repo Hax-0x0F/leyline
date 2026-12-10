@@ -90,14 +90,21 @@ enum LocalDefaults {
 #if DEBUG
 /// A store in memory, for Debug launches with `--logins-state <file>`: the
 /// file holds a synthetic local state (`leyline.local/1`) for one location,
-/// so the login screens can be checked without the person's keychain. The
-/// Swift tests use an empty one.
+/// or is empty or missing for a new person, so the login screens can be
+/// checked without the person's keychain. The Swift tests use an empty one.
 final class MemoryLocalState: KeychainStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     private var seed: Data?
 
     init(seed: Data?) { self.seed = seed }
+
+    /// The state that a `--logins-state` file holds. An empty file is a new
+    /// person's state, as a missing one is: read as stored state it was
+    /// damaged, and every login fell back to the manual form.
+    static func seed(atPath path: String) -> Data? {
+        FileManager.default.contents(atPath: path).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     func load(service: String, account: String) throws -> Data? {
         lock.lock()
@@ -122,15 +129,17 @@ final class MemoryLocalState: KeychainStore, @unchecked Sendable {
 
 /// The core's `Logins` for each open workspace, and what locks them
 /// (ADR 0004). Opened once when a workspace opens, off the main thread;
-/// every vault starts locked. A note saved later reads the workspace again,
-/// but its resources and logins stay those of this load, so unlocked vaults
-/// stay unlocked. Locks on screen lock, logout and sleep, and `tick` runs
-/// every minute for the automatic lock.
+/// every vault starts locked. A write or a pull reads the workspace again,
+/// and `reload` gives the same logins the new load, so unlocked vaults stay
+/// unlocked. Locks on screen lock, logout and sleep, and `tick` runs every
+/// minute for the automatic lock.
 @MainActor
 final class LoginsHub {
     static let shared = LoginsHub()
 
     private var opened: [UUID: Task<Result<Logins, LoginsError>, Never>] = [:]
+    /// A workspace's logins taking its latest load, which a login waits for.
+    private var reloading: [UUID: Task<Void, Never>] = [:]
     /// The logins that finished opening, so locking never waits.
     private var ready: [UUID: Logins] = [:]
     private var timer: Timer?
@@ -162,7 +171,7 @@ final class LoginsHub {
         #if DEBUG
         UITestLaunch.stopIfRefused()
         if let path = SSHLocal.launchValue("--logins-state") {
-            return MemoryLocalState(seed: FileManager.default.contents(atPath: path))
+            return MemoryLocalState(seed: MemoryLocalState.seed(atPath: path))
         }
         if TestRun.isActive { return MemoryLocalState(seed: nil) }
         #endif
@@ -229,10 +238,64 @@ final class LoginsHub {
     }
 
     /// The workspace's logins, or why they cannot be used.
+    ///
+    /// A failure is not kept: the Keychain may have been locked, or its
+    /// prompt declined, when the workspace opened, and keeping that answer
+    /// left every connection on the manual form, with no slot or vault,
+    /// until the workspace was opened again. Each use tries once more.
+    /// Opening only reads the state and saves the marks it adds, so a second
+    /// failure changes nothing.
     func logins(for workspace: LoadedWorkspace) async -> Result<Logins, LoginsError> {
         prepare(workspace)
+        await reloading[workspace.id]?.value
         guard let task = opened[workspace.id] else { return .failure(.NoWorkspaceId) }
-        return await task.value
+        let result = await task.value
+        guard case .failure = result, opened[workspace.id] == task else { return result }
+        opened[workspace.id] = nil
+        DebugBridge.log("logins open again")
+        prepare(workspace)
+        guard let again = opened[workspace.id] else { return result }
+        return await again.value
+    }
+
+    /// The workspace was read again after a write in the app, a pull or a
+    /// conflict: its logins use the new load, so an entry added or changed
+    /// in the app is known when it connects (ADR 0004: the emergency marks
+    /// of each load are remembered first). Vaults stay unlocked. If the core
+    /// refuses, for example because the workspace id changed, the logins
+    /// are opened again for the new load.
+    func reload(_ workspace: LoadedWorkspace) {
+        guard let task = opened[workspace.id] else { return }
+        let id = workspace.id
+        let core = workspace.core
+        let previous = reloading[id]
+        reloading[id] = Task {
+            await previous?.value
+            guard case let .success(logins) = await task.value, opened[id] == task else { return }
+            switch await offMain({ Result { try logins.reload(workspace: core) } }) {
+            case .success:
+                DebugBridge.log("logins reloaded")
+            case let .failure(error):
+                DebugBridge.log("logins not reloaded \(error)")
+                logins.lockAll(event: .person)
+                ready[id] = nil
+                opened[id] = nil
+                if let current = WorkspaceStore.shared.workspace(id) { prepare(current) }
+            }
+        }
+    }
+
+    /// Why a workspace's logins cannot be used, in words, for the screens
+    /// that fall back to typing the login.
+    static func unavailableText(_ error: LoginsError) -> String {
+        switch error {
+        case .NoWorkspaceId:
+            LL("The workspace’s leyline.yml has no id that Leyline can read, so your slots, vaults and remembered logins cannot be used for it.")
+        case let .LocalState(message):
+            LLf("Leyline cannot read your logins for this workspace on this computer (%@), so your slots, vaults and remembered logins cannot be used. Check that the keychain is unlocked. Leyline tries again on the next connection.", D(message))
+        case .UnknownToken, .AutoLockOutOfRange:
+            LL("Your slots, vaults and remembered logins cannot be used for this workspace now.")
+        }
     }
 
     /// What the core needs to tell which `bw` folders are in use: the logins
@@ -256,6 +319,7 @@ final class LoginsHub {
     /// helpers end.
     func close(_ workspace: LoadedWorkspace) {
         WebLogins.memory.closeWorkspace(workspace.dataID)
+        reloading.removeValue(forKey: workspace.id)?.cancel()
         guard let task = opened.removeValue(forKey: workspace.id) else { return }
         ready.removeValue(forKey: workspace.id)?.lockAll(event: .person)
         Task {

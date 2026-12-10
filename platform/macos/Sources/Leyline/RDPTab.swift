@@ -686,8 +686,11 @@ final class RDPVaultLogins: RDPLoginSource {
 
     func prepare(logInAs: Bool, key: String) async -> RDPLoginPreparation {
         guard let workspace else { return .cancelled }
-        guard case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
-            return .refused(LR("Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password."))
+        let logins: Logins
+        switch await LoginsHub.shared.logins(for: workspace) {
+        case let .success(opened): logins = opened
+        case let .failure(error):
+            return .refused(LoginsHub.unavailableText(error) + " " + LR("Leyline cannot give the RDP session a password."))
         }
         let connection = LoginsHub.shared.newConnection()
         let (host, port) = (self.host, self.port)

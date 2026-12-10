@@ -1701,22 +1701,6 @@
         }
       }
     },
-    "Personal logins": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personal logins"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Miejsca logowania"
-          }
-        }
-      }
-    },
     "Preferred method": {
       "localizations": {
         "en": {
@@ -2409,6 +2393,22 @@
         }
       }
     },
+    "Slots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slots"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsca logowania"
+          }
+        }
+      }
+    },
     "The SSH certificate or Kerberos ticket is not complete.": {
       "localizations": {
         "en": {
@@ -2793,22 +2793,6 @@
         }
       }
     },
-    "This workspace asks for no personal logins.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This workspace asks for no personal logins."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten obszar roboczy nie wymaga żadnych miejsc logowania."
-          }
-        }
-      }
-    },
     "This workspace does not use it now.": {
       "localizations": {
         "en": {
@@ -2853,6 +2837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten obszar roboczy nie ma identyfikatora w leyline.yml, więc nie można skonfigurować jego sejfów."
+          }
+        }
+      }
+    },
+    "This workspace names no slots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace names no slots."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy nie podaje żadnych miejsc logowania."
           }
         }
       }

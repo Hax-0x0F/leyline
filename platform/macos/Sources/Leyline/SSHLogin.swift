@@ -3,7 +3,8 @@ import LeylineFFI
 import LeylineKit
 
 /// The manual login form, used only when the core's logins cannot be opened
-/// for a workspace (no workspace id, or local state that cannot be read):
+/// for a workspace (no workspace id, or local state that cannot be read;
+/// `LoginsHub.unavailableText` says which, in the form's note):
 /// the person types a user name and chooses a password, typed at OpenSSH's
 /// prompt in the terminal, or one key from their SSH agent. Otherwise
 /// `SSHLoginFlow` follows the core's steps, with vaults and the picker.
@@ -42,13 +43,13 @@ enum SSHLoginForm {
         case let .unknown(level):
             notes.append(LSf("The suggested login cannot be read (%@), so nothing is suggested.", Format.level(level)))
         case let .personal(slot):
-            notes.append(LSf("The workspace suggests your own account (slot “%@”). Slots are not set up yet: type your user name.", D(slot)))
+            notes.append(LSf("The workspace suggests your own account, slot “%@”. Without your logins the slot cannot be used: type your user name.", D(slot)))
         case let .shared(vault, localKey):
-            if vault { notes.append(LS("The workspace names a password in a vault. Vaults are not available yet: type the password in the terminal.")) }
+            if vault { notes.append(LS("The workspace names a password in a vault. Without your logins the vault cannot be used: type the password in the terminal.")) }
             if localKey { notes.append(LS("The workspace asks for your own key: choose it from your SSH agent.")) }
         }
         if target.suggestedMethod == .certificate || target.suggestedMethod == .kerberos {
-            notes.append(LS("The workspace names a login method that is not available yet. Choose a password or a key."))
+            notes.append(LS("The workspace names a login method that this form does not offer. Choose a password or a key."))
         }
         if let fingerprint = target.suggestedAgentKey, !agentKeys.contains(where: { $0.fingerprint == fingerprint }) {
             notes.append(LSf("The suggested key %@ is not in your SSH agent.", D(fingerprint)))

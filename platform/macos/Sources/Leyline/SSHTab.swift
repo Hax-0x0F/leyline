@@ -328,13 +328,13 @@ final class SSHTabController: NSViewController {
             case let .failure(error):
                 // Without the core's logins (no workspace id, or local
                 // state that cannot be read), only what needs no secret
-                // from Leyline is offered: the manual form, as before.
+                // from Leyline is offered: the manual form, which says why.
                 DebugBridge.log("logins unavailable \(error)")
                 // The host key is done: the bar says what happens now.
                 state = .choosingLogin
                 guard let choice = await SSHLoginForm.ask(target: target, resourceName: resourceName, accessName: accessName,
                                                           previous: lastChoice, window: view.window,
-                                                          note: LS("Vaults cannot be used for this workspace here.")) else {
+                                                          note: LoginsHub.unavailableText(error)) else {
                     state = .idle
                     DebugBridge.log("ssh login cancelled")
                     return

@@ -107,6 +107,7 @@ Part of [Glossary](../glossary.md).
 - **PL:** Miejsce logowania (decided)
 - **Is:** a name in shared data for a personal login or key, such as `admin`. Each person maps it locally to their own user name and methods, or to a key or certificate in the agent.
 - **Is not:** a secret, a vault item or an account. Shared data never says what a slot points to.
+- **Avoid (pl):** slot, sloty, slotu, slotów, slotem, slocie, slotom, slotami, slotach
 - **ADR:** [0004](../adr/0004-secrets.md#references)
 
 ### Separate login

@@ -192,7 +192,7 @@ enum Format {
     static func key(_ k: KeyReference) -> String {
         switch k {
         case let .sshAgent(fingerprint): Lf("key in the SSH agent, %@", D(fingerprint))
-        case let .local(slot): Lf("this computer's key slot “%@”", D(slot))
+        case let .local(slot): Lf("key in this computer's slot “%@”", D(slot))
         }
     }
 

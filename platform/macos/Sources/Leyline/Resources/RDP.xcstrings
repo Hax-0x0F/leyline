@@ -481,22 +481,6 @@
         }
       }
     },
-    "Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logins from vaults cannot be used for this workspace on this computer, so Leyline cannot give the RDP session a password."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logowań z sejfów nie można używać dla tego obszaru roboczego na tym komputerze, więc Leyline nie może przekazać hasła do sesji RDP."
-          }
-        }
-      }
-    },
     "RDP logs in with a password only. Choose a login with a password. Nothing was sent.": {
       "localizations": {
         "en": {
@@ -1069,6 +1053,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serwer próbował przenieść sesję"
+          }
+        }
+      }
+    },
+    "Leyline cannot give the RDP session a password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot give the RDP session a password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może przekazać hasła do sesji RDP."
           }
         }
       }

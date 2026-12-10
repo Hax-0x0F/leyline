@@ -2656,7 +2656,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konto osobiste, miejsce „%@”"
+            "value": "Konto osobiste, miejsce logowania „%@”"
           }
         }
       }
@@ -4581,6 +4581,22 @@
         }
       }
     },
+    "key in this computer's slot “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "key in this computer's slot “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klucz w miejscu logowania „%@” na tym komputerze"
+          }
+        }
+      }
+    },
     "line %lld": {
       "localizations": {
         "en": {
@@ -4821,22 +4837,6 @@
         }
       }
     },
-    "this computer's key slot “%@”": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "this computer's key slot “%@”"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "miejsce na klucz na tym komputerze „%@”"
-          }
-        }
-      }
-    },
     "this computer's slot “%@”": {
       "localizations": {
         "en": {
@@ -4848,7 +4848,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "miejsce na tym komputerze „%@”"
+            "value": "miejsce logowania „%@” na tym komputerze"
           }
         }
       }

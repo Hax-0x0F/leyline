@@ -229,7 +229,8 @@ enum SSHLoginFlow {
     static let pickerCodes = [
         "stopped", "nothing-to-use", "suggestion-unknown", "slot-not-mapped", "method-not-in-slot",
         "slot-has-no-method", "user-only", "no-user-name", "item-user-differs", "item-missing", "item-deleted",
-        "item-ambiguous", "vault-not-mapped", "vault-unavailable", "choose-again", "method-off", "key-not-in-agent",
+        "item-ambiguous", "vault-not-mapped", "vault-unavailable", "choose-again", "method-off", "password-only",
+        "key-not-in-agent",
         "person-asked", "already-filled",
     ]
 
@@ -239,7 +240,7 @@ enum SSHLoginFlow {
         case "nothing-to-use": LL("Neither the workspace nor your own settings suggest a login for this access entry.")
         case "suggestion-unknown": LL("The suggested login cannot be read, so nothing is suggested.")
         case "slot-not-mapped": LL("The workspace asks for your own login, but you have not set one up on this computer.")
-        case "method-not-in-slot": LL("The workspace names a login method that your own login does not have.")
+        case "method-not-in-slot": LL("Your own login for this slot does not have the login method that this access entry needs.")
         case "slot-has-no-method": LL("Your own login has no method set up.")
         case "user-only": LL("The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.")
         case "no-user-name": LL("The vault entry has no user name. Type the login by hand.")
@@ -252,6 +253,8 @@ enum SSHLoginFlow {
         case "vault-unavailable": LL("The vault cannot be reached now.")
         case "choose-again": LL("This login was emergency access before. Choose it again yourself before it is used automatically.")
         case "method-off": LL("The login method is not available in this version.")
+        case "password-only":
+            LL("This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent.")
         case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
         case "person-asked": LL("Choose the login for this connection. Emergency access is listed apart.")
         case "already-filled":

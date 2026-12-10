@@ -27,6 +27,33 @@ import Testing
         }
     }
 
+    /// When a workspace's logins cannot be opened, the screens that fall
+    /// back to typing the login say why, and never that slots or vaults are
+    /// not built.
+    @Test func everyReasonLoginsCannotBeUsedSaysWhy() {
+        let errors: [LoginsError] = [.NoWorkspaceId, .LocalState(message: "synthetic reason"), .UnknownToken, .AutoLockOutOfRange]
+        for error in errors {
+            let text = LoginsHub.unavailableText(error)
+            #expect(!text.isEmpty && !text.contains("%") && !text.contains("not set up yet"), "\(error)")
+        }
+        #expect(LoginsHub.unavailableText(.LocalState(message: "synthetic reason")).contains("synthetic reason"))
+    }
+
+    /// A GUI loop's empty `--logins-state` file is a new person, as a
+    /// missing file is, not a damaged state that turns logins off.
+    @Test func anEmptyLoginsStateFileIsANewPerson() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let empty = folder.appendingPathComponent("empty.json")
+        try Data().write(to: empty)
+        let stored = folder.appendingPathComponent("stored.json")
+        try Data("{}".utf8).write(to: stored)
+        #expect(MemoryLocalState.seed(atPath: empty.path) == nil)
+        #expect(MemoryLocalState.seed(atPath: folder.appendingPathComponent("missing.json").path) == nil)
+        #expect(MemoryLocalState.seed(atPath: stored.path) == Data("{}".utf8))
+    }
+
     /// Every way a quick unlock ends with the password field says why,
     /// except the person's own cancel; turning it on lists what it adds.
     @MainActor @Test func everyQuickUnlockEndHasItsText() {

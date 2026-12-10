@@ -561,22 +561,6 @@
         }
       }
     },
-    "Logins from vaults cannot be used for this workspace on this computer. Type the login.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logins from vaults cannot be used for this workspace on this computer. Type the login."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na tym komputerze nie można używać logowań z sejfów dla tego obszaru roboczego. Wpisz logowanie."
-          }
-        }
-      }
-    },
     "Malware running as you can ask for the password. macOS shows a Touch ID prompt each time, but it can look like Leyline’s.": {
       "localizations": {
         "en": {
@@ -1393,22 +1377,6 @@
         }
       }
     },
-    "The workspace names a login method that your own login does not have.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The workspace names a login method that your own login does not have."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obszar roboczy wskazuje metodę logowania, której nie ma Twoje własne logowanie."
-          }
-        }
-      }
-    },
     "The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.": {
       "localizations": {
         "en": {
@@ -2125,6 +2093,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline zapamiętuje na tym komputerze, które logowanie trafia do tego celu."
+          }
+        }
+      }
+    },
+    "The workspace’s leyline.yml has no id that Leyline can read, so your slots, vaults and remembered logins cannot be used for it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace’s leyline.yml has no id that Leyline can read, so your slots, vaults and remembered logins cannot be used for it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik leyline.yml obszaru roboczego nie ma identyfikatora, który Leyline potrafi odczytać, więc nie można użyć Twoich miejsc logowania, sejfów ani zapamiętanych logowań."
+          }
+        }
+      }
+    },
+    "Leyline cannot read your logins for this workspace on this computer (%@), so your slots, vaults and remembered logins cannot be used. Check that the keychain is unlocked. Leyline tries again on the next connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot read your logins for this workspace on this computer (%@), so your slots, vaults and remembered logins cannot be used. Check that the keychain is unlocked. Leyline tries again on the next connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może odczytać Twoich logowań dla tego obszaru roboczego na tym komputerze (%@), więc nie można użyć Twoich miejsc logowania, sejfów ani zapamiętanych logowań. Sprawdź, czy pęk kluczy jest odblokowany. Leyline spróbuje ponownie przy następnym połączeniu."
+          }
+        }
+      }
+    },
+    "Your slots, vaults and remembered logins cannot be used for this workspace now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your slots, vaults and remembered logins cannot be used for this workspace now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teraz nie można użyć Twoich miejsc logowania, sejfów ani zapamiętanych logowań dla tego obszaru roboczego."
+          }
+        }
+      }
+    },
+    "Type the login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz logowanie."
+          }
+        }
+      }
+    },
+    "Your own login for this slot does not have the login method that this access entry needs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own login for this slot does not have the login method that this access entry needs."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje własne logowanie dla tego miejsca logowania nie ma metody logowania, której wymaga ten dostęp."
+          }
+        }
+      }
+    },
+    "This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp loguje tylko hasłem, więc nie można użyć klucza, certyfikatu ani biletu Kerberos tego logowania. Nic nie zostało wysłane."
           }
         }
       }

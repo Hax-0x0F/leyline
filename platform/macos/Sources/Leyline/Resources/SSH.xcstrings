@@ -1505,54 +1505,6 @@
         }
       }
     },
-    "The workspace names a login method that is not available yet. Choose a password or a key.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The workspace names a login method that is not available yet. Choose a password or a key."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obszar roboczy wskazuje metodę logowania, która nie jest jeszcze dostępna. Wybierz hasło lub klucz."
-          }
-        }
-      }
-    },
-    "The workspace names a password in a vault. Vaults are not available yet: type the password in the terminal.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The workspace names a password in a vault. Vaults are not available yet: type the password in the terminal."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obszar roboczy wskazuje hasło w sejfie. Sejfy nie są jeszcze dostępne: wpisz hasło w terminalu."
-          }
-        }
-      }
-    },
-    "The workspace suggests your own account (slot “%@”). Slots are not set up yet: type your user name.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The workspace suggests your own account (slot “%@”). Slots are not set up yet: type your user name."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obszar roboczy proponuje Twoje własne konto (slot „%@”). Sloty nie są jeszcze dostępne: wpisz swoją nazwę użytkownika."
-          }
-        }
-      }
-    },
     "This access entry has no host, and the resource has no address.": {
       "localizations": {
         "en": {
@@ -1825,22 +1777,6 @@
         }
       }
     },
-    "Vaults cannot be used for this workspace here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vaults cannot be used for this workspace here."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sejfy nie działają tu dla tego obszaru roboczego."
-          }
-        }
-      }
-    },
     "The host name “%@” was not found. Check how it is spelled in the access entry. A name from a private network may need its VPN.": {
       "localizations": {
         "en": {
@@ -1853,6 +1789,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie znaleziono hosta „%@”. Sprawdź pisownię nazwy we wpisie dostępu. Nazwa z sieci prywatnej może wymagać VPN."
+          }
+        }
+      }
+    },
+    "The workspace suggests your own account, slot “%@”. Without your logins the slot cannot be used: type your user name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace suggests your own account, slot “%@”. Without your logins the slot cannot be used: type your user name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy proponuje Twoje własne konto, miejsce logowania „%@”. Bez Twoich logowań nie można użyć tego miejsca logowania: wpisz swoją nazwę użytkownika."
+          }
+        }
+      }
+    },
+    "The workspace names a password in a vault. Without your logins the vault cannot be used: type the password in the terminal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a password in a vault. Without your logins the vault cannot be used: type the password in the terminal."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wskazuje hasło w sejfie. Bez Twoich logowań nie można użyć sejfu: wpisz hasło w terminalu."
+          }
+        }
+      }
+    },
+    "The workspace names a login method that this form does not offer. Choose a password or a key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace names a login method that this form does not offer. Choose a password or a key."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy wskazuje metodę logowania, której ten formularz nie oferuje. Wybierz hasło albo klucz."
           }
         }
       }

@@ -240,8 +240,11 @@ final class WebTabFiller: NSObject {
     /// picker. `auto` never opens the picker by itself.
     private func chooseLogin(logInAs: Bool, auto: Bool) async -> (token: UInt64, info: AttemptInfo)? {
         guard let tab, let workspace = tab.workspace else { return nil }
-        guard case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else {
-            tab.showMessage(LL("Logins from vaults cannot be used for this workspace on this computer. Type the login."))
+        let logins: Logins
+        switch await LoginsHub.shared.logins(for: workspace) {
+        case let .success(opened): logins = opened
+        case let .failure(error):
+            tab.showMessage(LoginsHub.unavailableText(error) + " " + LL("Type the login."))
             return nil
         }
         guard let spki = await pageKey() else {

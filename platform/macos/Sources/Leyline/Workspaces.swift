@@ -187,6 +187,7 @@ final class WorkspaceStore {
     func replace(_ id: UUID, with read: ReadWorkspace) {
         guard let workspace = workspace(id) else { return }
         workspace.replace(with: read)
+        LoginsHub.shared.reload(workspace)
         onReplace?(id)
         NotificationCenter.default.post(name: .workspaceReplaced, object: id)
     }

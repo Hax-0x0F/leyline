@@ -6,6 +6,8 @@
     "MD024": { "siblings_only": true },
     // Procedures have a title in their front matter and as a heading.
     "MD025": { "front_matter_title": "" },
+    // Markdown cannot size an image; the README shows the 512 px icon at 128 px.
+    "MD033": { "allowed_elements": ["img"] },
     // Compact tables are allowed.
     "MD060": false
   },

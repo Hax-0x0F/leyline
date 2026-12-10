@@ -1,16 +1,16 @@
 # Leyline
 
-![Leyline app icon: a white node joined by three lines to three smaller nodes](docs/images/icon-512.png)
+<img src="docs/images/icon-512.png" width="128" alt="Leyline app icon: a white node joined by three lines to three smaller nodes">
 
 A native connection manager for macOS, GNOME and KDE that keeps connections next to
 the knowledge of how to work on them, and opens Claude Code with that context.
 A workspace is a git repository, a folder or a single `.leyline` file, and
 lives outside this repository. There is no server.
 
-**Status:** phase 0 (design) is not finished. The first slice of phase 2 is
-on `main`: the Rust [core](core/README.md) reads and checks a workspace folder
-and searches it, with a `leyline` command. There is no app yet.
-[ADRs](docs/adr/) 0001-0004 and 0013-0021 are accepted; the others are proposals.
+**Status:** early releases of the macOS app: SSH, web panels, Telnet, SFTP,
+VNC and RDP, notes, editing in the app, and logins from vaults. The GNOME and
+KDE shells come before 1.0. The current focus is in
+[docs/roadmap.md](docs/roadmap.md).
 
 - Contributor and agent rules: [AGENTS.md](AGENTS.md)
 - Roadmap and open decisions: [docs/roadmap.md](docs/roadmap.md)
@@ -52,7 +52,9 @@ and why. CI ignores both flags and runs everything on every pushed branch.
 
 ## Distribution
 
-There are no releases yet.
+macOS builds are attached to this repository's releases. They are not
+notarized yet; each release's notes say how to check the download and remove
+the quarantine ([why](platform/macos/docs/signing.md#builds-for-other-people)).
 
 ## Licence
 

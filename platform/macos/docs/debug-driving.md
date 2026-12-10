@@ -204,6 +204,16 @@ $S quit
   resource, is refused a taken name, and makes workspaces of an empty folder
   and of one with other files, which stay as they were. Cancel writes
   nothing. It prints `PASS: ui-workspace (<language>)`.
+- **The slot loop test,** `scripts/ui-slots.sh [pl|en]`, walks a slot on
+  first run (issue #76) against a disposable SSH server in Docker, as
+  `ui-ssh.sh` does, with the example's copy and an empty `--logins-state`
+  file in `$TMPDIR/leyline-ui-slots.*`. It checks that the copy's logins
+  open, makes a space whose SSH defaults name slot `admin` and a resource in
+  it, and connects: the picker names the slot and opens its sheet, the
+  slot is set up with a synthetic key, the first use asks once and logs in
+  with one attempt, the second does not ask, and another key asks again.
+  It prints `PASS: a slot on first run (<language>)` and the paths of its
+  screenshots.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
   Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
   Open in New Tab for the selected session or resource,

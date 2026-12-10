@@ -498,7 +498,7 @@ fn a_slots_password_goes_only_to_the_target_it_was_approved_for() {
         .expect("read");
     let mut elsewhere = Sink::new(TargetId::from_digest([0x55; 32]));
     let receipt = delivery.deliver(&mut elsewhere);
-    assert!(elsewhere.got.is_empty());
+    assert_eq!(elsewhere.got, Vec::<Vec<u8>>::new());
     assert!(
         matches!(receipt.outcome(), Outcome::WrongTarget { .. }),
         "{:?}",

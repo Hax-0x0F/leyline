@@ -12,7 +12,8 @@
 #      names the slot and offers to set it up, which opens its sheet in
 #      Settings; nothing reaches the server;
 #   4. the slot set up with alice's key, as the sheet's Save does; the first
-#      use asks once, and only that key logs in, in one attempt;
+#      use asks once, naming the protocol, and only that key logs in, in one
+#      attempt;
 #   5. connecting again runs without asking;
 #   6. another key for the slot drops the binding, and the next use asks
 #      again, naming the new key.
@@ -137,15 +138,15 @@ mkdir -p "$docs"
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-n=$(lines)
 "$ui" launch -AppleLanguages "($lang)" --open-example --example-folder "$docs" \
   --ssh-agent-socket "$sock" --ssh-state-dir "$tmp/state" \
   --logins-state "$tmp/empty-logins-state.json" >/dev/null
 
 echo "== 1. the example's copy opens with its logins"
-wait_log "$n" "example copied path=\"$copy\""
-wait_log "$n" "logins opened"
-if has_log "$n" "logins not opened"; then fail "the logins of the example's copy did not open"; fi
+# A launch starts the bridge's log again, so it is read from its start.
+wait_log 0 "example copied path=\"$copy\""
+wait_log 0 "logins opened"
+if has_log 0 "logins not opened"; then fail "the logins of the example's copy did not open"; fi
 
 echo "== 2. a space and a resource made in the app"
 n=$(lines)
@@ -208,6 +209,10 @@ wait_log "$n" "logins step confirm"
 sleep 1
 "$ui" alert | grep -q "alice" || fail "the confirmation does not name the slot's account"
 "$ui" alert | grep -qF "$alice_fp" || fail "the confirmation does not name the slot's key"
+# A slot's password also goes to web and RDP entries (ADR 0028), so the
+# confirmation names the protocol.
+case "$lang" in pl) protocol_line="Protokół: SSH" ;; *) protocol_line="Protocol: SSH" ;; esac
+"$ui" alert | grep -qF "$protocol_line" || fail "the confirmation does not name the protocol"
 echo "confirm: $(shot confirm)"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=key delivers=false"

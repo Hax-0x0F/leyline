@@ -6,6 +6,17 @@
 set -eu
 cd "$(dirname "$0")/../../.."
 
+# The bundle's version is VERSION: scripts/release-bump.sh writes both keys
+# into run.sh's Info.plist, and CFBundleVersion must grow before each
+# distributed build, which is always a release with a new version (#53).
+version="$(cat VERSION)"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  grep -q "<key>$key</key><string>$version</string>" platform/macos/run.sh || {
+    echo "platform/macos/run.sh: $key is not $version, the version in VERSION" >&2
+    exit 1
+  }
+done
+
 platform/macos/scripts/build-core.sh
 # The git tests with macOS's git (ADR 0025, section 8). The macOS CI job runs
 # only this script, so they run here as well as in scripts/check.sh. They

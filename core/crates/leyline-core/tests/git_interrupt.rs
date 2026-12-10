@@ -70,13 +70,17 @@ fn script(path: &Path, text: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
-/// An `ssh` that writes its process id and then waits forever.
+/// An `ssh` that writes its process id and then waits forever. The file
+/// appears whole, by a rename, so a reader never sees it empty.
 fn hanging_ssh(dir: &Path) -> (PathBuf, PathBuf) {
     let pid = dir.join("ssh.pid");
     let path = dir.join("hanging-ssh");
     script(
         &path,
-        &format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 120\n", pid.display()),
+        &format!(
+            "#!/bin/sh\necho $$ > '{pid}.tmp'\nmv '{pid}.tmp' '{pid}'\nexec sleep 120\n",
+            pid = pid.display()
+        ),
     );
     (path, pid)
 }
@@ -294,19 +298,32 @@ fn a_cancelled_fetch_changes_nothing_and_ends_ssh() {
     s.assert_clean();
 }
 
+/// The limit counts from git's start, so on a loaded computer it can pass
+/// before git has started the stand-in `ssh` (issue #77: the test then
+/// failed on "ssh ran"). Either way the fetch ends as timed out, no sooner
+/// than the limit, and changes nothing, and nothing that git started is
+/// left: `spawn` kills git's whole process group after git ends, so no
+/// `ssh` runs or starts after `fetch` returns. Whether the stand-in ran
+/// depends on how fast processes start, so it is checked only when it did;
+/// `a_cancelled_fetch_changes_nothing_and_ends_ssh` waits for it and checks
+/// that the same stop ends it.
 #[test]
 fn a_fetch_over_its_time_limit_is_ended() {
     let s = setup();
     let (ssh, pid_file) = hanging_ssh(&s.base);
     let git = s.open(&ssh);
     let before = s.snapshot();
-    git.set_timeout(Duration::from_millis(500));
+    let limit = Duration::from_millis(500);
+    git.set_timeout(limit);
+    let started = Instant::now();
     assert!(matches!(
         git.fetch(&s.local, &GitCancel::new()),
         Err(GitError::TimedOut { .. })
     ));
-    let pid = fs::read_to_string(pid_file).expect("ssh ran");
-    assert_gone(pid.trim());
+    assert!(started.elapsed() >= limit, "ended before its limit");
+    if let Ok(pid) = fs::read_to_string(&pid_file) {
+        assert_gone(pid.trim());
+    }
     assert_eq!(s.snapshot(), before);
     s.assert_clean();
 }

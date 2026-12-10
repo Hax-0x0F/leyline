@@ -174,15 +174,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let empty = WorkspaceStore.shared.workspaces.isEmpty
         sessionSplit.isHidden = empty
         if empty, !placeholderIsWelcome {
-            setPlaceholder(NSHostingView(rootView: WelcomeView()), welcome: true)
+            setPlaceholder(Self.placeholderHost(WelcomeView()), welcome: true)
         } else if !empty, placeholderIsWelcome {
             setPlaceholder(nil, welcome: false)
         }
     }
 
+    /// The view that hosts a placeholder. It takes the size of the session
+    /// area and never sets it.
+    static func placeholderHost(_ view: some View) -> NSView {
+        let host = NSHostingView(rootView: view)
+        // By default the SwiftUI view's minimum, ideal and maximum sizes
+        // become constraints, and the host is pinned to every edge of the
+        // area, so they resize the window: the welcome view made it taller
+        // than the screen, and the view without spaces shrank it.
+        host.sizingOptions = []
+        return host
+    }
+
     /// Shows the welcome view over the whole session area, or a workspace's
     /// view without spaces under the empty tab bar; `nil` removes it.
-    private func setPlaceholder(_ view: NSView?, welcome: Bool) {
+    func setPlaceholder(_ view: NSView?, welcome: Bool) {
         placeholder?.removeFromSuperview()
         placeholder = view
         placeholderIsWelcome = welcome && view != nil
@@ -345,7 +357,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The tab area of a workspace without spaces.
     private func showNoSpaces(_ workspace: LoadedWorkspace) {
         guard tabs.isEmpty else { return }
-        setPlaceholder(NSHostingView(rootView: NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems)),
+        setPlaceholder(Self.placeholderHost(NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems)),
                        welcome: false)
         DebugBridge.log("workspace has no spaces")
     }

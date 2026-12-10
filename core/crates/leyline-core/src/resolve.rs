@@ -24,6 +24,7 @@ use std::fmt;
 use crate::layout::Expected;
 use crate::model::{
     Access, Defaults, Id, Identity, Kind, Login, Object, Protocol, ProtocolDefaults, Resource,
+    RouteType,
 };
 use crate::workspace::{Document, ObjectFile};
 
@@ -196,6 +197,20 @@ pub struct Reference {
     pub file: Option<String>,
     /// Why the reference cannot be used, or `None` if it resolves.
     pub problem: Option<Unresolved>,
+    /// The type of the route, if this is a route that resolves. `None` for
+    /// a location, and for a route that cannot be used.
+    pub route_type: Option<RouteType>,
+}
+
+impl Reference {
+    /// Whether this is a route of type `direct` that resolves. Such a route
+    /// has nothing to check before route checks are built (ADR 0008,
+    /// proposed), so an entry that uses it connects as an entry without a
+    /// route does. Any other route, or one that cannot be read, is not.
+    #[must_use]
+    pub fn is_direct_route(&self) -> bool {
+        self.problem.is_none() && self.route_type == Some(RouteType::Direct)
+    }
 }
 
 /// The space that holds a resource.
@@ -746,7 +761,13 @@ impl<'a> Resolver<'a> {
             },
             None => chain.inherit(access, Field::Route, |d| default_route(d, protocol)),
         }
-        .map(|id| self.reference(id, Kind::Route, chain.folder).0);
+        .map(|id| {
+            let (mut reference, found) = self.reference(id, Kind::Route, chain.folder);
+            if let Some((_, Object::Route(route))) = found {
+                reference.route_type = Some(route.route_type);
+            }
+            reference
+        });
         let login = match &access.login {
             Some(login) => Resolved::Set {
                 value: login.clone(),
@@ -834,6 +855,7 @@ impl<'a> Resolver<'a> {
             name: None,
             file: None,
             problem: None,
+            route_type: None,
         };
         let document = match self.with_id(id.as_str())[..] {
             [document] => document,

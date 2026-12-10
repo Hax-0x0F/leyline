@@ -7,9 +7,9 @@
 //!
 //! **Provisional** until ADR 0008 is accepted:
 //!
-//! - **Routes:** route checks are not built, so an entry that needs a route
-//!   is refused ([`WebRefusal::RouteNeeded`]). An entry without a route
-//!   connects directly.
+//! - **Routes:** route checks are not built, so an entry whose route is not
+//!   `direct`, or cannot be read, is refused ([`WebRefusal::RouteNeeded`]).
+//!   An entry without a route, or with a `direct` route, connects directly.
 //! - **Identity:** the shell uses the system's trust, or a certificate key
 //!   that the person confirmed on first use. An expected key in shared data
 //!   is only compared, never trusted ([`WebTarget::expected_tls_spki`]).
@@ -73,8 +73,9 @@ pub enum WebRefusal {
     /// The host is a loopback address, such as `127.0.0.1`, `::1` or
     /// `localhost` (ADR 0008).
     Loopback,
-    /// The entry uses a route, and route checks are not built yet
-    /// (ADR 0008, proposed). Provisional.
+    /// The entry uses a route other than `direct`, or one that cannot be
+    /// read, and route checks are not built yet (ADR 0008, proposed).
+    /// Provisional.
     RouteNeeded {
         /// The route.
         route: Reference,
@@ -97,6 +98,8 @@ pub fn web_target(access: &ResolvedAccess) -> Result<WebTarget, WebRefusal> {
         return Err(WebRefusal::NotWeb);
     }
     match &access.route {
+        // A `direct` route has nothing to check yet: as no route.
+        Resolved::Set { value, .. } if value.is_direct_route() => {}
         Resolved::Set { value, .. } => {
             return Err(WebRefusal::RouteNeeded {
                 route: value.clone(),
@@ -308,8 +311,9 @@ fn user_is_plain(user: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Id, Identity};
+    use crate::model::{Id, Identity, RouteType};
     use crate::resolve::Place;
+    use crate::resolve::Unresolved;
 
     fn access(url: &str) -> ResolvedAccess {
         ResolvedAccess {
@@ -434,19 +438,39 @@ mod tests {
                 level: Level::Location
             })
         );
-        a.route = Resolved::Set {
+        let route = |route_type, problem| Resolved::Set {
             value: Reference {
                 id: Id("eeeeeeee-0000-4000-8000-000000000014".to_owned()),
                 name: None,
                 file: None,
-                problem: None,
+                problem,
+                route_type,
             },
             from: place(),
         };
+        for route_type in [
+            Some(RouteType::Jump),
+            Some(RouteType::External),
+            Some(RouteType::Any),
+            None,
+        ] {
+            a.route = route(route_type, None);
+            assert!(
+                matches!(web_target(&a), Err(WebRefusal::RouteNeeded { .. })),
+                "{route_type:?}"
+            );
+        }
+        a.route = route(Some(RouteType::Direct), Some(Unresolved::NotFound));
         assert!(matches!(
             web_target(&a),
             Err(WebRefusal::RouteNeeded { .. })
         ));
+        // A direct route has nothing to check yet: as no route.
+        a.route = route(Some(RouteType::Direct), None);
+        let mut plain = access("https://panel.example.com/");
+        plain.route = Resolved::NotSet;
+        assert_eq!(web_target(&a), web_target(&plain));
+        assert!(web_target(&a).is_ok());
     }
 
     #[test]

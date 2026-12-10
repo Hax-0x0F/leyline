@@ -1521,22 +1521,6 @@
         }
       }
     },
-    "This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten dostęp używa trasy „%@”. Trasy nie są jeszcze dostępne, więc Leyline nie łączy się przez nią."
-          }
-        }
-      }
-    },
     "This is emergency access.": {
       "localizations": {
         "en": {
@@ -1837,6 +1821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obszar roboczy wskazuje metodę logowania, której ten formularz nie oferuje. Wybierz hasło albo klucz."
+          }
+        }
+      }
+    },
+    "This access entry uses the route “%@”. Leyline does not check routes yet, so it connects only through a route of type direct or without a route. Choose one of these for the entry, its location or its space.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry uses the route “%@”. Leyline does not check routes yet, so it connects only through a route of type direct or without a route. Choose one of these for the entry, its location or its space."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp używa trasy „%@”. Leyline nie sprawdza jeszcze tras, więc łączy się tylko przez trasę typu direct albo bez trasy. Wybierz jedną z nich dla dostępu, jego lokalizacji lub przestrzeni."
+          }
+        }
+      }
+    },
+    "This access entry uses the route “%@”, which cannot be read (%@). Leyline does not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This access entry uses the route “%@”, which cannot be read (%@). Leyline does not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dostęp używa trasy „%@”, której nie można odczytać (%@). Leyline się nie łączy."
           }
         }
       }

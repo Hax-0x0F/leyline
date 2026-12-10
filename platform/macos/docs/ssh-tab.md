@@ -257,9 +257,11 @@ are the safe behaviour of version 1, not its rules. They are marked
 - **SSH agent:** an agent whose socket path contains a space, a quote, `%` or
   `~` cannot be passed to OpenSSH safely, so the login form says so and offers
   only a password, before any host key is read.
-- **Routes:** an access entry with a route, or a route that cannot be known,
-  is refused with "routes are not available yet" before any connection. Route
-  selection and route checks wait for ADR 0008.
+- **Routes:** an access entry whose route is `direct`, which has nothing to
+  check yet, connects as one without a route. Any other route, or one that
+  cannot be read or known, is refused before any connection, with "Leyline
+  does not check routes yet" and what the person can change (issue #78).
+  Route selection and route checks wait for ADR 0008.
 
 ### SFTP, Telnet and VNC
 

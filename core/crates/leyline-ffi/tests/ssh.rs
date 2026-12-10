@@ -1,6 +1,7 @@
 //! What the shell gets to open an SSH access entry: on the macOS shell's
-//! example workspace, where every SSH entry needs a route, and on a small
-//! synthetic workspace made when the test runs.
+//! example workspace, where most SSH entries need a route and the bastion's
+//! route is direct, and on a small synthetic workspace made when the test
+//! runs.
 
 use std::fs;
 use std::path::PathBuf;
@@ -55,6 +56,45 @@ fn example_entries_need_routes() {
             reason: SshRefusal::NoResource
         }
     );
+}
+
+/// A route of type `direct` has nothing to check yet, so the example's
+/// bastion opens on first run (issue #78); the routes of its other entries
+/// are still refused.
+#[test]
+fn example_direct_route_is_ready() {
+    let open = open_workspace(example_path().display().to_string(), default_limits()).unwrap();
+    let SshTargetOutcome::Ready { target } = open.ssh_target(
+        "spaces/office/resources/bastion.yml".to_owned(),
+        "ssh".to_owned(),
+    ) else {
+        panic!("the bastion's direct route connects");
+    };
+    assert_eq!(target.host, "bastion.example.com");
+    for (file, route) in [
+        (
+            "spaces/lab/resources/vm01.yml",
+            "eeeeeeee-0000-4000-8000-000000000016",
+        ),
+        (
+            "spaces/office/resources/fw01.yml",
+            "eeeeeeee-0000-4000-8000-000000000043",
+        ),
+        (
+            "spaces/office/resources/web01.yml",
+            "eeeeeeee-0000-4000-8000-000000000046",
+        ),
+    ] {
+        let outcome = open.ssh_target(file.to_owned(), "ssh".to_owned());
+        let SshTargetOutcome::Refused {
+            reason: SshRefusal::RouteNeeded { route: got },
+        } = outcome
+        else {
+            panic!("{file} needs its route: {outcome:?}");
+        };
+        assert_eq!(got.id, route, "{file}");
+        assert_eq!(got.problem, None, "{file}");
+    }
 }
 
 const WORKSPACE: &str =
@@ -116,6 +156,52 @@ fn a_direct_entry_is_ready() {
             slot: "rescue".to_owned()
         }
     );
+}
+
+#[test]
+fn a_direct_route_from_the_space_is_ready_and_other_routes_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("leyline.yml"), WORKSPACE).unwrap();
+    fs::create_dir_all(root.join("spaces/bench/resources")).unwrap();
+    fs::create_dir_all(root.join("spaces/bench/routes")).unwrap();
+    fs::write(
+        root.join("spaces/bench/space.yml"),
+        format!("{SPACE}    route: eeeeeeee-0000-4000-8000-0000000000a3\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("spaces/bench/routes/lan.yml"),
+        "schema: leyline/v0\nkind: route\nid: eeeeeeee-0000-4000-8000-0000000000a3\nname: LAN\ntype: direct\n",
+    )
+    .unwrap();
+    fs::write(root.join("spaces/bench/resources/box.yml"), RESOURCE).unwrap();
+    let open = open_workspace(root.display().to_string(), default_limits()).unwrap();
+    assert!(
+        open.report().summary.problems.errors == 0,
+        "{:?}",
+        open.report()
+    );
+    let file = || "spaces/bench/resources/box.yml".to_owned();
+    let SshTargetOutcome::Ready { target } = open.ssh_target(file(), "ssh".to_owned()) else {
+        panic!("a direct route from the space connects");
+    };
+    assert_eq!(target.host, "192.0.2.30");
+    assert_eq!(target.port, Some(2222));
+
+    // The same space with a jump route instead: refused, nothing guessed.
+    fs::write(
+        root.join("spaces/bench/routes/lan.yml"),
+        "schema: leyline/v0\nkind: route\nid: eeeeeeee-0000-4000-8000-0000000000a3\nname: LAN\ntype: jump\njump: {resource: eeeeeeee-0000-4000-8000-0000000000a2, access: rescue}\n",
+    )
+    .unwrap();
+    let open = open_workspace(root.display().to_string(), default_limits()).unwrap();
+    assert!(matches!(
+        open.ssh_target(file(), "ssh".to_owned()),
+        SshTargetOutcome::Refused {
+            reason: SshRefusal::RouteNeeded { .. }
+        }
+    ));
 }
 
 #[test]

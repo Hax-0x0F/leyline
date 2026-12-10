@@ -222,7 +222,8 @@ context menu, Connect in the resource's details, Session › Open Access, Open
 in New Tab and Log In As….
 
 - **The address:** the core's `rdp_target` applies the SSH entries' rules:
-  an entry with a route, or one that cannot be known, is refused; the host
+  an entry with a route other than `direct`, or one that cannot be known,
+  is refused; the host
   must be a plain name or address; the port is 3389 when none is set, and
   0 is refused. It also gives the workspace's expected keys (`tls_spki`).
 - **The server's identity first** (**provisional** until ADR 0008 is

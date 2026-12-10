@@ -169,8 +169,8 @@ Confirmed certificate keys are kept in
 `~/Library/Application Support/<bundle id>/web/certificates`, one line per
 key under a digest of the workspace, resource, access entry, host and port,
 so the file holds no names or addresses (ADR 0004 puts local state in the
-keychain, which is not built yet). An entry with a route, or one whose route
-cannot be known, is refused before any connection. Website data is in
+keychain, which is not built yet). An entry with a route other than `direct`,
+or one whose route cannot be known, is refused before any connection. Website data is in
 `~/Library/WebKit/<bundle id>/WebsiteDataStore/<store id>/`.
 
 ### Not tested yet

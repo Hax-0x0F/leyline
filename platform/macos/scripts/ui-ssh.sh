@@ -331,7 +331,7 @@ s=$(server_lines)
 "$ui" ssh-open spaces/bench/resources/routed.yml ssh >/dev/null
 wait_log "$n" "ssh refused reason=route-needed"
 wait_log "$n" "alert shown title=\"Leyline cannot open routed\""
-"$ui" alert | grep -q "Routes are not available yet" || fail "the refusal does not say why"
+"$ui" alert | grep -q "Leyline does not check routes yet" || fail "the refusal does not say why"
 "$ui" alert-press 0 >/dev/null
 [ -z "$(server_auth "$s")" ] || fail "the routed entry reached the server"
 

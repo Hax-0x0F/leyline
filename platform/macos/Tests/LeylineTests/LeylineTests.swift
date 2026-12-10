@@ -39,6 +39,18 @@ import Testing
         let shown = AccessEntryView.route(.unknown(level: .location), names: { _ in nil })
         #expect(shown.warning != nil)
     }
+
+    /// A refused route says what the person can change; one that cannot be
+    /// read says so instead (issue #78).
+    @Test func aRefusedRouteSaysWhatToChange() {
+        let jump = ReferenceInfo(id: "r", name: "Through the bastion", file: "spaces/office/routes/via-bastion.yml", problem: nil)
+        let text = SessionOpening.refusalText(SshRefusal.routeNeeded(route: jump))
+        #expect(text == LSf("This access entry uses the route “%@”. Leyline does not check routes yet, so it connects only through a route of type direct or without a route. Choose one of these for the entry, its location or its space.", D("Through the bastion")))
+        let broken = ReferenceInfo(id: "eeeeeeee-0000-4000-8000-000000000099", name: nil, file: nil, problem: .notFound)
+        let unread = SessionOpening.refusalText(SshRefusal.routeNeeded(route: broken))
+        #expect(unread == LSf("This access entry uses the route “%@”, which cannot be read (%@). Leyline does not connect.", D(broken.id), Format.unresolved(.notFound)))
+        #expect(SessionOpening.refusalText(WebRefusal.routeNeeded(route: jump)) == text)
+    }
 }
 
 @MainActor @Suite struct ReadingTextTests {

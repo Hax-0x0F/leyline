@@ -176,7 +176,13 @@ enum SessionOpening {
         case let .portUnknown(level): LSf("The port cannot be read: a level that could set it cannot be read (%@).", Format.level(level))
         case .portInvalid: LS("Port 0 is not a port.")
         case let .routeNeeded(route):
-            LSf("This access entry uses the route “%@”. Routes are not available yet, so Leyline does not connect through it.", D(route.name ?? route.id))
+            // The core lets a direct route through (issue #78); any other
+            // route, or one it cannot read, lands here.
+            if let problem = route.problem {
+                LSf("This access entry uses the route “%@”, which cannot be read (%@). Leyline does not connect.", D(route.name ?? route.id), Format.unresolved(problem))
+            } else {
+                LSf("This access entry uses the route “%@”. Leyline does not check routes yet, so it connects only through a route of type direct or without a route. Choose one of these for the entry, its location or its space.", D(route.name ?? route.id))
+            }
         case let .routeUnknown(level): LSf("Whether this access entry needs a route cannot be read: a level that could set it cannot be read (%@). Leyline does not connect.", Format.level(level))
         }
     }

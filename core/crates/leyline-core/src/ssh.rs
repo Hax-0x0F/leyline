@@ -14,9 +14,11 @@
 //!
 //! **Provisional** until ADR 0008 is accepted:
 //!
-//! - **Routes:** route checks are not built, so an entry that needs a route
-//!   is refused ([`SshRefusal::RouteNeeded`]) and never connected without its
-//!   checks. An entry without a route connects directly.
+//! - **Routes:** route checks are not built, so an entry whose route is not
+//!   `direct`, or cannot be read, is refused ([`SshRefusal::RouteNeeded`])
+//!   and never connected without its checks. An entry without a route, or
+//!   with a `direct` route, which has nothing to check yet, connects
+//!   directly ([`crate::Reference::is_direct_route`]).
 //! - **Host identity:** the shell confirms the host key on first use and
 //!   stops when it changes. An expected fingerprint in shared data is only
 //!   compared, never trusted ([`SshTarget::expected_host_keys`]).
@@ -127,8 +129,9 @@ pub enum SshRefusal {
     },
     /// Port 0 is not a port.
     PortInvalid,
-    /// The entry uses a route, and route checks are not built yet
-    /// (ADR 0008, proposed). Provisional.
+    /// The entry uses a route other than `direct`, or one that cannot be
+    /// read, and route checks are not built yet (ADR 0008, proposed).
+    /// Provisional.
     RouteNeeded {
         /// The route.
         route: Reference,
@@ -276,11 +279,14 @@ pub fn rdp_target(access: &ResolvedAccess) -> Result<RdpTarget, SshRefusal> {
     })
 }
 
-/// The host and port of an entry that connects directly: a route, or one
-/// that cannot be known, is refused first (provisional, ADR 0008).
+/// The host and port of an entry that connects directly: a route other than
+/// `direct`, or one that cannot be known, is refused first (provisional,
+/// ADR 0008).
 fn direct_address(access: &ResolvedAccess) -> Result<(String, Option<u16>), SshRefusal> {
-    // Routes first: an unknown or needed route stops everything else.
+    // Routes first: an unknown or needed route stops everything else. A
+    // `direct` route has nothing to check yet, so it connects as no route.
     match &access.route {
+        Resolved::Set { value, .. } if value.is_direct_route() => {}
         Resolved::Set { value, .. } => {
             return Err(SshRefusal::RouteNeeded {
                 route: value.clone(),
@@ -364,8 +370,9 @@ pub fn ssh_user_is_valid(user: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Id, Identity, SecretRef};
+    use crate::model::{Id, Identity, RouteType, SecretRef};
     use crate::resolve::Place;
+    use crate::resolve::Unresolved;
 
     fn place(level: Level) -> Place {
         Place {
@@ -405,19 +412,37 @@ mod tests {
         assert!(!t.emergency);
     }
 
-    #[test]
-    fn a_route_is_refused_before_anything_else() {
-        let mut a = access();
-        a.host = Resolved::NotSet;
-        a.route = Resolved::Set {
+    fn route(route_type: Option<RouteType>, problem: Option<Unresolved>) -> Resolved<Reference> {
+        Resolved::Set {
             value: Reference {
                 id: Id("eeeeeeee-0000-4000-8000-000000000014".to_owned()),
                 name: Some("VPN".to_owned()),
                 file: None,
-                problem: None,
+                problem,
+                route_type,
             },
             from: place(Level::Space),
-        };
+        }
+    }
+
+    #[test]
+    fn a_route_is_refused_before_anything_else() {
+        let mut a = access();
+        a.host = Resolved::NotSet;
+        for route_type in [
+            Some(RouteType::Jump),
+            Some(RouteType::External),
+            Some(RouteType::Any),
+            None,
+        ] {
+            a.route = route(route_type, None);
+            assert!(
+                matches!(ssh_target(&a), Err(SshRefusal::RouteNeeded { .. })),
+                "{route_type:?}"
+            );
+        }
+        // A direct route that cannot be read is not known to be direct.
+        a.route = route(Some(RouteType::Direct), Some(Unresolved::FileHasErrors));
         assert!(matches!(
             ssh_target(&a),
             Err(SshRefusal::RouteNeeded { .. })
@@ -431,6 +456,22 @@ mod tests {
                 level: Level::Location
             })
         );
+    }
+
+    #[test]
+    fn a_direct_route_connects_as_no_route() {
+        let mut a = access();
+        let plain = ssh_target(&a).unwrap();
+        a.route = route(Some(RouteType::Direct), None);
+        assert_eq!(ssh_target(&a), Ok(plain));
+        a.protocol = Protocol::Rdp;
+        assert!(rdp_target(&a).is_ok());
+        a.protocol = Protocol::Vnc;
+        assert!(vnc_target(&a).is_ok());
+        // The rest of the entry is still checked.
+        a.protocol = Protocol::Ssh;
+        a.host = Resolved::NotSet;
+        assert_eq!(ssh_target(&a), Err(SshRefusal::HostNotSet));
     }
 
     #[test]

@@ -1652,8 +1652,10 @@ fn delete_in(
 }
 
 mod moving;
+mod new_workspace;
 mod object;
 mod trash;
+pub use new_workspace::{CreatedWorkspace, NewWorkspaceFolder, create_workspace};
 pub use object::{
     AccessForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject, SpaceForm,
     SuspectedField,

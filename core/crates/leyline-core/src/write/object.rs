@@ -621,7 +621,7 @@ impl Workspace {
 
 /// A new version 4 UUID, in lowercase with hyphens, from the system's
 /// random source.
-fn new_uuid() -> Result<String, WriteError> {
+pub(super) fn new_uuid() -> Result<String, WriteError> {
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;

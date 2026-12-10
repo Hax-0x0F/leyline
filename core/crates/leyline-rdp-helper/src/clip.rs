@@ -126,6 +126,10 @@ struct Download {
     fd: Option<RawFd>,
     done: usize,
     total: u64,
+    /// The one File Contents Request without a response: its stream id
+    /// and the bytes it asked for. A response for any other stream is
+    /// dropped, and no response writes more than was asked.
+    pending: Option<(u32, u32)>,
 }
 
 struct Clip {
@@ -547,6 +551,7 @@ fn start_download(files: Vec<FileDesc>) {
             fd: None,
             done: 0,
             total: 0,
+            pending: None,
         })
     });
     next_file();
@@ -646,7 +651,10 @@ fn next_file() {
             Step::Request(i, pos, n) => {
                 let Some(c) = ctx() else { return };
                 let stream = with(|s| {
-                    s.stream += 1;
+                    s.stream = s.stream.wrapping_add(1);
+                    if let Some(d) = s.download.as_mut() {
+                        d.pending = Some((s.stream, n));
+                    }
                     s.stream
                 })
                 .unwrap_or(1);
@@ -677,7 +685,7 @@ unsafe extern "C" fn server_file_contents_response(
     r: *const ffi::CliprdrFileContentsResponse,
 ) -> u32 {
     // SAFETY: FreeRDP passes `cb_requested` bytes.
-    let (ok, data) = unsafe {
+    let (ok, stream, data) = unsafe {
         let r = &*r;
         let ok = u32::from(r.common.msg_flags) & ffi::CB_RESPONSE_OK != 0;
         let data = if ok && !r.data.is_null() {
@@ -685,20 +693,29 @@ unsafe extern "C" fn server_file_contents_response(
         } else {
             &[][..]
         };
-        (ok, data)
+        (ok, r.stream_id, data)
     };
+    // Only the outstanding request's response counts. Any other, a late
+    // one or one the server made up, is dropped and the download waits.
     let state = with(|s| {
         let on = s.on;
         let d = s.download.as_mut()?;
-        Some((on, d.fd?, d.pos))
+        let fd = d.fd?;
+        let (_, asked) = d.pending.filter(|p| p.0 == stream)?;
+        d.pending = None;
+        Some((on, fd, d.pos, asked))
     })
     .flatten();
-    let Some((on, fd, pos)) = state else {
+    let Some((on, fd, pos, asked)) = state else {
+        emit("clip_response_dropped", &[("stream", jnum(stream))]);
         return 0;
     };
     if !on {
         return 0;
     }
+    // A server that sends more than it was asked for does not write past
+    // the range, or past the file's size, which the request kept to.
+    let data = &data[..data.len().min(asked as usize)];
     if !ok || data.is_empty() {
         end_download(if ok { "short" } else { "refused" });
         return 0;
@@ -1021,9 +1038,12 @@ mod tests {
         c
     }
 
-    // The only test that uses the channel's global state.
+    /// Held by each test that uses the channel's global state.
+    static GLOBAL: Mutex<()> = Mutex::new(());
+
     #[test]
     fn an_offer_before_monitor_ready_is_announced_by_it() {
+        let _g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
         let mut c = fake_channel();
         let p: *mut Ctx = &mut *c;
         connected(p.cast(), None, true);
@@ -1056,6 +1076,94 @@ mod tests {
         unsafe { monitor_ready(p, std::ptr::null()) };
         assert_eq!(SENT.lock().unwrap().last(), Some(&vec![]));
         disconnected();
+    }
+
+    /// (stream, list index, bytes) of each File Contents Request sent.
+    static REQUESTS: Mutex<Vec<(u32, u32, u32)>> = Mutex::new(Vec::new());
+
+    unsafe extern "C" fn record_request(
+        _c: *mut Ctx,
+        r: *const ffi::CliprdrFileContentsRequest,
+    ) -> u32 {
+        // SAFETY: next_file passes a live request.
+        let r = unsafe { &*r };
+        REQUESTS
+            .lock()
+            .unwrap()
+            .push((r.stream_id, r.list_index, r.cb_requested));
+        0
+    }
+
+    fn respond(c: *mut Ctx, stream: u32, data: &[u8]) {
+        let r = ffi::CliprdrFileContentsResponse {
+            common: header(true, 4 + data.len() as u32),
+            stream_id: stream,
+            cb_requested: data.len() as u32,
+            data: data.as_ptr(),
+        };
+        // SAFETY: a live fake context and response.
+        unsafe { server_file_contents_response(c, &r) };
+    }
+
+    #[test]
+    fn a_download_takes_only_the_outstanding_stream_and_what_it_asked_for() {
+        use std::os::fd::IntoRawFd;
+        let _g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+        let mut c = fake_channel();
+        c.ClientFileContentsRequest = Some(record_request);
+        let p: *mut Ctx = &mut *c;
+        connected(p.cast(), None, true);
+        let path = std::env::temp_dir().join(format!("leyline-clip-{}.bin", std::process::id()));
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        // The download owns the descriptor and closes it when it ends.
+        let fd = file.into_raw_fd();
+        with(|s| {
+            s.download = Some(Download {
+                files: vec![FileDesc {
+                    name: "a.bin".into(),
+                    dir: false,
+                    size: 8,
+                }],
+                index: 0,
+                pos: 0,
+                fd: Some(fd),
+                done: 0,
+                total: 0,
+                pending: None,
+            })
+        });
+        next_file();
+        let (first, index, asked) = *REQUESTS.lock().unwrap().last().unwrap();
+        assert_eq!((index, asked), (0, 8));
+        // A response for a stream that was never asked for writes nothing.
+        respond(p, first.wrapping_add(7), b"XXXXXXXX");
+        assert_eq!(std::fs::read(&path).unwrap(), b"");
+        // A short answer is written, and the rest is asked for anew.
+        respond(p, first, b"abc");
+        let (second, _, asked) = *REQUESTS.lock().unwrap().last().unwrap();
+        assert_ne!(second, first);
+        assert_eq!(asked, 5);
+        // The first stream again, now late: dropped.
+        respond(p, first, b"zzzzz");
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+        // More than was asked for: only the 5 bytes asked for are written.
+        respond(p, second, b"defgh and past the end");
+        assert_eq!(std::fs::read(&path).unwrap(), b"abcdefgh");
+        assert!(
+            with(|s| s.download.is_none()).unwrap(),
+            "the download ended complete"
+        );
+        // After the end, a response has nowhere to go.
+        respond(p, second, b"ijk");
+        assert_eq!(std::fs::read(&path).unwrap(), b"abcdefgh");
+        disconnected();
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

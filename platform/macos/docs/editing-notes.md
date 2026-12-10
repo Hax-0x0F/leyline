@@ -20,8 +20,8 @@ reading tab. The core does the writing and decides what is allowed
   without smart quotes, dashes or text replacement, so Markdown stays as
   typed. **Save** (⌘S) saves; **Cancel** (or Esc) stops editing, and asks
   before it discards changes. While there are unsaved changes, the tab's
-  symbol is a filled pencil, the window's close button has a dot, and the
-  subtitle says "Edited".
+  close button and the window's close button have a dot, and the subtitle
+  says "Edited". The tab keeps its kind's symbol.
 - **New Note…** (⌘N) asks for a space, preset from the active tab, and a
   title. The note is saved at once, named after the title, with the title as
   its heading, and opens for editing.

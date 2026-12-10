@@ -68,6 +68,9 @@ final class Tab {
     var controller: NSViewController
     /// Whether the tab has changes that are not saved.
     var edited = false
+    /// What the tab is, when another tab of the window has the same title,
+    /// such as "Note" for the note router01 next to the resource router01.
+    var qualifier: String?
 
     init(content: TabContent, title: String, subtitle: String, symbol: String, controller: NSViewController) {
         self.content = content
@@ -160,18 +163,28 @@ final class TabBarView: NSView {
         identifierPrefix = index == 0 ? "tab" : "tab.\(index)"
     }
 
+    /// Shows the tabs. A tab that was shown keeps its view: the window
+    /// renders on every change, and a view removed under the pointer left
+    /// its help tag on screen (user report in issue #75) and lost its hover
+    /// state.
     func reload(tabs: [Tab], selected: Tab?, focused: Bool) {
         isFocusedGroup = focused
-        for v in stack.arrangedSubviews {
-            stack.removeArrangedSubview(v)
-            v.removeFromSuperview()
+        let shown = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        let items = tabs.map { tab in shown.first { $0.tab === tab } ?? TabItemView(tab: tab, bar: self) }
+        for old in shown where !items.contains(where: { $0 === old }) {
+            old.removeAllToolTips()
+            stack.removeArrangedSubview(old)
+            old.removeFromSuperview()
         }
-        for (index, tab) in tabs.enumerated() {
-            let item = TabItemView(tab: tab, bar: self)
-            item.isSelectedTab = tab === selected
+        for (index, item) in items.enumerated() {
+            if stack.arrangedSubviews.firstIndex(of: item) != index {
+                if item.superview != nil { stack.removeArrangedSubview(item) }
+                stack.insertArrangedSubview(item, at: index)
+            }
+            item.isSelectedTab = item.tab === selected
             item.hasFocus = hasFocus
             item.setAccessibilityIdentifier("\(identifierPrefix).\(index)")
-            stack.addArrangedSubview(item)
+            item.refresh()
         }
         layoutSubtreeIfNeeded()
         if let item = selectedItem { item.scrollToVisible(item.bounds) }
@@ -232,12 +245,20 @@ extension NSPasteboard.PasteboardType {
     static let leylineTab = Self((Bundle.main.bundleIdentifier ?? "leyline") + ".tab")
 }
 
+/// One tab: its kind's symbol and title, and a close button on the leading
+/// side, as in window tabs (HIG, Tab bars: a tab closes with its close
+/// button). The close button shows on the selected tab and under the
+/// pointer, and as a dot while the tab has unsaved changes, as a document
+/// window's close button does, so the kind's symbol is never replaced. Two
+/// tabs of the same name say what each is (`Tab.qualifier`).
 @MainActor
 final class TabItemView: NSButton, NSDraggingSource {
     let tab: Tab
     private weak var bar: TabBarView?
-    private var hovering = false { didSet { updateImage() } }
-    private var downOnClose = false
+    private let closeButton = NSButton()
+    private let iconView = NSImageView()
+    private let label = NSTextField(labelWithString: "")
+    private var hovering = false { didSet { update() } }
     private var downPoint: NSPoint?
 
     init(tab: Tab, bar: TabBarView) {
@@ -247,21 +268,60 @@ final class TabItemView: NSButton, NSDraggingSource {
         setButtonType(.momentaryPushIn)
         bezelStyle = .accessoryBarAction
         isBordered = false
-        title = tab.title
-        imagePosition = .imageLeading
-        imageHugsTitle = true
-        lineBreakMode = .byTruncatingTail
+        title = ""
+        imagePosition = .noImage
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
-        toolTip = tab.subtitle.isEmpty ? tab.title : "\(tab.title)\n\(tab.subtitle)"
-        if tab.edited { toolTip = (toolTip ?? "") + "\n" + LN("Edited") }
+        widthAnchor.constraint(lessThanOrEqualToConstant: 260).isActive = true
+        // The button draws the bezel; its close button, symbol and title
+        // are views in a row, so the close button has a place of its own.
+        iconView.imageScaling = .scaleNone
+        iconView.setAccessibilityElement(false)
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+        label.lineBreakMode = .byTruncatingTail
+        label.setAccessibilityElement(false)
+        label.setContentCompressionResistancePriority(.init(749), for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .horizontal)
         target = self
         action = #selector(clicked)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(tab.edited ? LNf("%@, edited", tab.title) : tab.title)
+
+        closeButton.isBordered = false
+        closeButton.bezelStyle = .accessoryBarAction
+        closeButton.imagePosition = .imageOnly
+        closeButton.target = self
+        closeButton.action = #selector(closeClicked)
+        closeButton.toolTip = L("Close Tab")
+        closeButton.setAccessibilityLabel(L("Close Tab"))
+        closeButton.refusesFirstResponder = true
+        let row = NSStackView(views: [closeButton, iconView, label])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 4
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 9)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+            heightAnchor.constraint(equalToConstant: 24),
+            closeButton.widthAnchor.constraint(equalToConstant: 14),
+            closeButton.heightAnchor.constraint(equalToConstant: 14),
+        ])
+        refresh()
+    }
+
+    /// Shows the tab as it is now: its title, symbol, edited state and help
+    /// tag change while the view stays.
+    func refresh() {
+        var help = tab.subtitle.isEmpty ? tab.title : "\(tab.title)\n\(tab.subtitle)"
+        if tab.edited { help += "\n" + LN("Edited") }
+        if toolTip != help { toolTip = help }
+        setAccessibilityLabel(accessibilityName)
         setAccessibilityHelp(tab.subtitle)
-        updateImage()
+        closeButton.setAccessibilityHelp(tab.title)
+        update()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -272,49 +332,93 @@ final class TabItemView: NSButton, NSDraggingSource {
     var isSelectedTab = false {
         didSet {
             isBordered = isSelectedTab
-            updateImage()
+            update()
         }
     }
 
     /// Whether the tab group has focus. Only then is the accent colour used.
-    var hasFocus = false { didSet { updateImage() } }
+    var hasFocus = false { didSet { update() } }
+
+    /// The title as shown: the tab's title, and what it is when another tab
+    /// has the same title ("router01 — Note").
+    static func shownTitle(_ tab: Tab) -> String {
+        guard let qualifier = tab.qualifier else { return tab.title }
+        return Lf("%@ — %@", tab.title, qualifier)
+    }
+
+    private var accessibilityName: String {
+        let name = Self.shownTitle(tab)
+        return tab.edited ? LNf("%@, edited", name) : name
+    }
 
     /// The colour of a tab's symbol: the accent only on the selected tab of
-    /// the focused group, and not under the pointer (it shows the close
-    /// mark then). `nil` is the system's own colour.
-    static func symbolColor(selected: Bool, focused: Bool, hovering: Bool) -> NSColor? {
-        if selected { return focused && !hovering ? .controlAccentColor : nil }
+    /// the focused group. `nil` is the system's own colour.
+    static func symbolColor(selected: Bool, focused: Bool) -> NSColor? {
+        if selected { return focused ? .controlAccentColor : nil }
         return .secondaryLabelColor
     }
 
-    private func updateImage() {
-        let name = hovering ? "xmark" : tab.symbol
-        var configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: hovering ? .semibold : .regular)
-        let color = Self.symbolColor(selected: isSelectedTab, focused: hasFocus, hovering: hovering)
+    /// What the close button shows: the close mark on the selected tab and
+    /// under the pointer, a dot for unsaved changes otherwise, or nothing.
+    enum CloseMark: Equatable { case none, close, edited }
+
+    static func closeMark(selected: Bool, hovering: Bool, edited: Bool) -> CloseMark {
+        if hovering { return .close }
+        if edited { return .edited }
+        return selected ? .close : .none
+    }
+
+    private func update() {
+        var configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        let color = Self.symbolColor(selected: isSelectedTab, focused: hasFocus)
         // `contentTintColor` applies only to borderless buttons (NSButton.h),
         // and the selected tab is bordered: the colour goes into the symbol.
         if isSelectedTab, let color { configuration = configuration.applying(.init(paletteColors: [color])) }
-        image = NSImage(systemSymbolName: name, accessibilityDescription: hovering ? L("Close Tab") : nil)?
-            .withSymbolConfiguration(configuration)
-        contentTintColor = isSelectedTab ? nil : color
+        iconView.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        iconView.contentTintColor = isSelectedTab ? nil : color
+        label.attributedStringValue = Self.title(tab, selected: isSelectedTab)
+
+        let mark = Self.closeMark(selected: isSelectedTab, hovering: hovering, edited: tab.edited)
+        let symbol = mark == .edited ? "circle.fill" : "xmark"
+        let size: CGFloat = mark == .edited ? 7 : 9
+        closeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: L("Close Tab"))?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .bold))
+        closeButton.contentTintColor = .secondaryLabelColor
+        // Hidden, it still takes the room, so the title never moves.
+        closeButton.alphaValue = mark == .none ? 0 : 1
+        closeButton.isEnabled = mark != .none
+    }
+
+    /// The title, with the qualifier of a shared name in the secondary
+    /// colour.
+    static func title(_ tab: Tab, selected: Bool) -> NSAttributedString {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let text = NSMutableAttributedString(string: tab.title, attributes: [
+            .font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+        ])
+        if let qualifier = tab.qualifier {
+            text.append(NSAttributedString(string: " — " + qualifier, attributes: [
+                .font: font, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+            ]))
+        }
+        return text
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
 
-    private func isOnSymbol(_ event: NSEvent) -> Bool { convert(event.locationInWindow, from: nil).x < 26 }
-
     override func mouseDown(with event: NSEvent) {
-        downOnClose = hovering && isOnSymbol(event)
         downPoint = event.locationInWindow
-        if !downOnClose { bar?.select(tab) }
+        bar?.select(tab)
     }
 
     /// Dragging a tab about three points starts a drag (HIG, Drag and drop):
     /// to another group's tab bar or into a group's content moves it there,
     /// and to a group's leading or trailing edge splits the area.
     override func mouseDragged(with event: NSEvent) {
-        guard let start = downPoint, !downOnClose else { return }
+        guard let start = downPoint else { return }
         let p = event.locationInWindow
         guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }
         downPoint = nil
@@ -332,10 +436,10 @@ final class TabItemView: NSButton, NSDraggingSource {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if downOnClose && isOnSymbol(event) { bar?.close(tab) }
-        downOnClose = false
         downPoint = nil
     }
+
+    @objc private func closeClicked() { bar?.close(tab) }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .withinApplication ? .move : []

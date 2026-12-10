@@ -25,8 +25,8 @@ Entering and leaving the form works as for notes
   Space, or **Edit Resource** and **Edit Space** in the sidebar's context
   menu, show the form in the same tab. **Save** (⌘S) and **Cancel** (or Esc)
   are in the bar and in the File menu, shared with notes. Cancel asks before
-  it discards changes. While the form has changes, the tab's symbol is a
-  filled pencil, the window's close button has a dot, and closing the tab,
+  it discards changes. While the form has changes, the tab's close button
+  and the window's close button have a dot, and closing the tab,
   the workspace or the window, or quitting, asks first. A tab with a form
   stays open when the sidebar selects another row; that row opens in another
   tab.

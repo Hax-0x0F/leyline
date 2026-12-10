@@ -19,8 +19,9 @@ extension MainWindowController {
     func wireObject(_ tab: Tab, _ object: ObjectTabController) {
         object.onStateChange = { [weak self, weak tab, weak object] in
             guard let self, let tab, let object, tab.controller === object else { return }
+            // The kind's symbol stays: the close button shows unsaved
+            // changes (Tabs.swift).
             tab.edited = object.isDirty
-            if object.editing { tab.symbol = object.isDirty ? "pencil.circle.fill" : "pencil" }
             self.updateDocumentEdited()
             self.tabChanged()
         }
@@ -54,7 +55,8 @@ extension MainWindowController {
         blank.view = NSView()
         let controller = ObjectTabController(object: kind, workspaceID: workspace.id, reading: blank)
         let subtitle = space.map { "\(workspace.name) › \(workspace.spaceName($0))" } ?? workspace.name
-        let tab = Tab(content: content, title: name, subtitle: subtitle, symbol: "pencil.circle.fill", controller: controller)
+        let symbol = if case .resource = kind { Format.resourceSymbol(category: nil, type: nil) } else { "square.3.layers.3d" }
+        let tab = Tab(content: content, title: name, subtitle: subtitle, symbol: symbol, controller: controller)
         tab.edited = true
         wireObject(tab, controller)
         addTab(tab)

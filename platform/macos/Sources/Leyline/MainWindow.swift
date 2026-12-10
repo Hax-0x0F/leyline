@@ -454,9 +454,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard let document = tab.controller as? DocumentTabController else { return }
         tab.title = D(document.document.reference.title)
         tab.edited = document.isDirty
-        tab.symbol = document.editing
-            ? (document.isDirty ? "pencil.circle.fill" : "pencil")
-            : Format.documentSymbol(document.document.reference.kind)
+        // The kind's symbol stays while editing: the close button shows
+        // unsaved changes (Tabs.swift).
+        tab.symbol = Format.documentSymbol(document.document.reference.kind)
         updateDocumentEdited()
         render()
     }
@@ -694,6 +694,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 structural = true
             }
         }
+        qualifySharedTitles()
         for (index, group) in layout.groups.enumerated() {
             groupViews[group.id]?.show(tabs: group.tabs.compactMap { tabByID[$0] }, selected: group.selected.flatMap { tabByID[$0] },
                                        focused: index == layout.focused, index: index, of: layout.groups.count)
@@ -704,6 +705,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         updateTitle()
         updateCheckButton()
         updateGitButton()
+    }
+
+    /// Tabs whose titles are the same, such as the resource router01 and
+    /// the note router01, say what each is in the tab bar (HIG, Tab bars:
+    /// a tab's title says what it shows). Sessions to the same resource
+    /// say the access entry.
+    private func qualifySharedTitles() {
+        let all = tabs
+        let counts = Dictionary(all.map { ($0.title, 1) }, uniquingKeysWith: +)
+        for tab in all {
+            tab.qualifier = counts[tab.title, default: 0] > 1 ? Self.kindName(tab) : nil
+        }
+    }
+
+    /// What a tab shows, in a word or two: "Note", "Resource", or a session's
+    /// access entry (the last part of its subtitle).
+    static func kindName(_ tab: Tab) -> String {
+        switch tab.content {
+        case let .overview(_, _, locationFile): locationFile == nil ? L("Space") : L("Location")
+        case .resource: L("Resource")
+        case let .document(_, path): path.contains("/procedures/") || path.hasPrefix("procedures/") ? L("Procedure") : L("Note")
+        case .session: tab.subtitle.components(separatedBy: " › ").last ?? LS("Session")
+        case .newObject: tab.symbol == "square.3.layers.3d" ? LO("New Space") : LO("New Resource")
+        }
     }
 
     /// Gives every group the same width.

@@ -878,10 +878,20 @@ extension NoteEditingTests {
 
 @MainActor @Suite struct TabAccentAndSSHBarTests {
     @Test func onlyTheFocusedGroupsSelectedTabIsAccented() {
-        #expect(TabItemView.symbolColor(selected: true, focused: true, hovering: false) == .controlAccentColor)
-        #expect(TabItemView.symbolColor(selected: true, focused: false, hovering: false) == nil)
-        #expect(TabItemView.symbolColor(selected: true, focused: true, hovering: true) == nil)
-        #expect(TabItemView.symbolColor(selected: false, focused: true, hovering: false) == .secondaryLabelColor)
+        #expect(TabItemView.symbolColor(selected: true, focused: true) == .controlAccentColor)
+        #expect(TabItemView.symbolColor(selected: true, focused: false) == nil)
+        #expect(TabItemView.symbolColor(selected: false, focused: true) == .secondaryLabelColor)
+    }
+
+    /// The close button shows on the selected tab and under the pointer,
+    /// and as a dot for unsaved changes, so the kind's symbol stays (issue
+    /// #75).
+    @Test func theCloseButtonShowsTheCloseMarkOrTheEditedDot() {
+        #expect(TabItemView.closeMark(selected: true, hovering: false, edited: false) == .close)
+        #expect(TabItemView.closeMark(selected: false, hovering: false, edited: false) == TabItemView.CloseMark.none)
+        #expect(TabItemView.closeMark(selected: false, hovering: true, edited: false) == .close)
+        #expect(TabItemView.closeMark(selected: true, hovering: false, edited: true) == .edited)
+        #expect(TabItemView.closeMark(selected: false, hovering: true, edited: true) == .close)
     }
 
     @Test func theTextsKeepTheRoomTheIconAndButtonsLeave() {

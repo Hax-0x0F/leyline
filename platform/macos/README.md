@@ -115,9 +115,9 @@ Keychain and Local Network. CI keeps the ad hoc signature.
 
 Overviews and resources share one tab that follows the sidebar, so the window
 shows the tree and one tab by default. Each note or procedure gets its own
-tab. Selection is subtle: the selected tab has the button's neutral bezel, the
-accent colour marks it only while the window has focus, and the sidebar draws
-its selection without the accent fill.
+tab, with a close button (a dot for unsaved changes) and its kind added when
+another tab has the same title. The selected tab has the neutral bezel, the
+accent colour only while the window has focus; the sidebar has no accent fill.
 
 The session area holds one or more tab groups side by side (ADR 0020,
 Layout), each with its own tab bar, in a split view with thin draggable

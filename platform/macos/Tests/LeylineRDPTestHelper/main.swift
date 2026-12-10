@@ -433,7 +433,11 @@ while let line = readLine(strippingNewline: true) {
             for k in kinds { emit("clip_request", [("format", json(k))]) }
         case "data" where parts.count > 3:
             let d = Data(base64Encoded: parts[3]) ?? Data()
-            if parts[2] == "files" { upload(d) } else { seen("data \(parts[2]) \(d.map { String(format: "%02x", $0) }.joined())") }
+            // Data past 1 MiB is reported by its size: its hex would be
+            // twice as long again in the app's log.
+            if parts[2] == "files" { upload(d) }
+            else if d.count > 1 << 20 { seen("data \(parts[2]) \(d.count) bytes") }
+            else { seen("data \(parts[2]) \(d.map { String(format: "%02x", $0) }.joined())") }
         case "nodata":
             seen("nodata \(parts.count > 2 ? parts[2] : "")")
         case "paste" where parts.count > 2 && parts[2] == "files":

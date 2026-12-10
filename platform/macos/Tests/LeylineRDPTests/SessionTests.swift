@@ -424,19 +424,39 @@ import Testing
         #expect(end.byApp)
     }
 
-    /// Commands that a stalled helper leaves unread are kept in memory only
-    /// up to `HelperProcess.pendingLimit`; past it the helper is ended.
+    /// Commands that a stalled helper leaves unread behind the oldest are
+    /// kept in memory only up to `HelperProcess.pendingLimit`; past it the
+    /// helper is ended. The first stays stuck in the full pipe and does not
+    /// count; the next two wait (96 MiB), and the fourth passes the limit.
     @Test func commandsPilingUpPastTheLimitEndTheHelper() throws {
         let r = Recorder()
         let s = session("stops-reading", recorder: r)
         try s.start()
         #expect(eventually { seen(s).contains("stopped reading") })
         let big = String(repeating: "x", count: 48 << 20)
-        for _ in 0..<3 { s.send(.text(big)) }
+        for _ in 0..<4 { s.send(.text(big)) }
         let end = try #require(r.waitEnd(30))
         #expect(end.helperExit.signal == SIGKILL)
         #expect(!end.byApp)
         #expect(s.log.contains { $0.contains("commands unread") })
+    }
+
+    /// A clipboard answer has no size limit of its own: a picture of 97 MiB
+    /// is a line of about 129 MiB in base64, past `pendingLimit`. Alone it
+    /// is the oldest command and never counts, so the helper gets it and
+    /// the session goes on.
+    @Test func aClipboardAnswerPastThePendingLimitReachesTheHelper() throws {
+        let r = Recorder(), board = RDPMemoryClipboard()
+        let size = 97 << 20
+        #expect((size + 2) / 3 * 4 > HelperProcess.pendingLimit)
+        board.set(.dib, Data(count: size))
+        let s = session("session", clipboard: board, recorder: r)
+        try s.start()
+        #expect(eventually(60) { seen(s).contains("data dib \(size) bytes") })
+        #expect(!s.log.contains { $0.contains("commands unread") })
+        s.end()
+        let end = try #require(r.waitEnd())
+        #expect(end.helperExit == RDPHelperExit(code: 0, signal: nil))
     }
 
     /// One line from the helper is at most 64 MiB: a helper that sends a

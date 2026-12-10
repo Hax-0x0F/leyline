@@ -76,8 +76,12 @@ final class HelperProcess: @unchecked Sendable {
     /// Where commands are written to the helper's input, one after the
     /// other (`send`).
     private let input = DispatchQueue(label: "leyline.rdp.helper.input")
-    /// Bytes of commands sent and not yet written.
-    private var pending = 0
+    /// The size of each command sent and not yet written, oldest first from
+    /// `oldestUnwritten`, and their sum. The oldest is the one being
+    /// written, or the next to be.
+    private var unwritten: [Int] = []
+    private var oldestUnwritten = 0
+    private var unwrittenBytes = 0
 
     // The callbacks hold their session until the helper ended; then they
     // are dropped, so neither keeps the other alive.
@@ -367,11 +371,39 @@ final class HelperProcess: @unchecked Sendable {
         reaped.wait(timeout: .now() + timeout) == .success
     }
 
-    /// The most bytes of commands that may wait for a helper that does not
-    /// read its input: the longest command (a clipboard answer of
-    /// `lineLimit`) twice. A helper that lets more pile up is ended, as one
-    /// that sends too long a line is.
+    /// The most bytes of commands that may wait behind the oldest unwritten
+    /// one for a helper that does not read its input. A helper that lets
+    /// more pile up is ended, as one that sends too long a line is.
+    ///
+    /// The oldest command does not count, whatever its size: a clipboard
+    /// answer has no size limit of its own (a 45-megapixel picture is about
+    /// 240 MB of base64), and the app already holds it in memory. Counted,
+    /// it ended the session on its first send. The helper reads its input
+    /// on a thread of its own and queues each line (session.rs,
+    /// `start_control`), so commands pile up here only when it has stopped
+    /// reading. The app then holds at most the oldest command and this
+    /// much behind it.
     static let pendingLimit = 2 * lineLimit
+
+    /// Bytes waiting behind the oldest unwritten command. Under `lock`.
+    private var waitingBytes: Int {
+        oldestUnwritten < unwritten.count ? unwrittenBytes - unwritten[oldestUnwritten] : 0
+    }
+
+    /// The oldest unwritten command was written, or dropped. Under `lock`.
+    private func unwrittenDone() {
+        unwrittenBytes -= unwritten[oldestUnwritten]
+        oldestUnwritten += 1
+        // The sizes written are dropped in bulk: one at a time from the
+        // front would copy the array each time.
+        if oldestUnwritten == unwritten.count {
+            unwritten.removeAll(keepingCapacity: true)
+            oldestUnwritten = 0
+        } else if oldestUnwritten >= 4096 && 2 * oldestUnwritten >= unwritten.count {
+            unwritten.removeFirst(oldestUnwritten)
+            oldestUnwritten = 0
+        }
+    }
 
     /// One command line, written in the order of the calls. Returns at
     /// once: a helper that stops reading its input fills the pipe, and the
@@ -383,8 +415,12 @@ final class HelperProcess: @unchecked Sendable {
         let line = Array((command + "\n").utf8)
         lock.lock()
         let closed = inputClosed
-        let over = pending + line.count > Self.pendingLimit
-        if !closed && !over { pending += line.count }
+        // A command with nothing before it is the oldest and never over.
+        let over = oldestUnwritten < unwritten.count && waitingBytes + line.count > Self.pendingLimit
+        if !closed && !over {
+            unwritten.append(line.count)
+            unwrittenBytes += line.count
+        }
         lock.unlock()
         guard !closed else { return }
         if over {
@@ -393,7 +429,7 @@ final class HelperProcess: @unchecked Sendable {
             return
         }
         input.async { [self] in
-            defer { lock.lock(); pending -= line.count; lock.unlock() }
+            defer { lock.lock(); unwrittenDone(); lock.unlock() }
             lock.lock(); let closed = inputClosed; lock.unlock()
             guard !closed else { return }
             // `stdinFd` stays open while this runs: it is closed on this

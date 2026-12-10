@@ -168,13 +168,34 @@ replaces one ([data model](../../../docs/data-model.md#rules)).
   workspace, opens a save panel in Documents. The name is the new folder's
   name and the workspace's name. The panel refuses a name that is taken in
   the chosen folder. The core makes the folder and its `leyline.yml`, and the
-  workspace opens with no spaces. Its view offers **New Space…**, and no
-  check report window opens unless the check found problems.
+  workspace opens with no spaces
+  ([what it shows](#a-workspace-without-spaces)).
 - Opening a folder without `leyline.yml`, with Open Workspace…, Open Recent or
   a drop on the window, asks whether to make it a workspace. The name field
   starts with the folder's name. **Create Workspace** adds only
   `leyline.yml`, and Cancel writes nothing. A folder restored at launch that
   has lost its `leyline.yml` does not open and does not ask.
+
+### A workspace without spaces
+
+Issue #86. The window shows **New Space…** in place of the tabs when a
+workspace without spaces is opened or made, when its last tab closes, when
+closing another workspace leaves nothing on screen, and when its row in the
+sidebar is selected (HIG, *Writing*: a blank screen gives a next step). The
+row of a workspace with spaces cannot be selected.
+
+Other workspaces' tabs stay open, with none selected. Choosing a tab, or a
+space or resource in the sidebar, shows them again. Commands act on the
+workspace on screen, and the New Space sheet names it (HIG, *Alerts*:
+informative text that adds value). The check report opens with the workspace
+only if the check found problems. When closing a workspace leaves nothing on
+screen and the next one has spaces, its first space opens.
+
+`scripts/ui-next-step.sh [en|pl]` is the GUI loop test, and
+`EmptyStateTests.swift` covers the same cases. The loop works in
+`.build/ui/next-step-test`: it makes a workspace while the example has a tab
+open, closes the example from the sidebar and from the File menu, and
+discards the first space's form.
 
 ### The example's copy
 

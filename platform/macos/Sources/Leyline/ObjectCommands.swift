@@ -169,7 +169,9 @@ extension MainWindowController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
         let alert = NSAlert()
         alert.messageText = LO("New Space")
-        alert.informativeText = LO("The space’s form opens next. Its folder is made when you save it.")
+        // Says where the space goes: with several workspaces open, the
+        // command's target is not otherwise on the sheet (HIG, Alerts).
+        alert.informativeText = LOf("The space will be created in the workspace “%@”. Its form opens next, and its folder is made when you save it.", workspace.name)
         alert.accessoryView = grid
         alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))

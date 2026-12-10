@@ -2129,18 +2129,18 @@
         }
       }
     },
-    "The space’s form opens next. Its folder is made when you save it.": {
+    "The space will be created in the workspace “%@”. Its form opens next, and its folder is made when you save it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The space’s form opens next. Its folder is made when you save it."
+            "value": "The space will be created in the workspace “%@”. Its form opens next, and its folder is made when you save it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Następnie otworzy się formularz przestrzeni. Jej folder powstanie przy zapisie."
+            "value": "Przestrzeń zostanie utworzona w obszarze roboczym „%@”. Następnie otworzy się jej formularz, a folder powstanie przy zapisie."
           }
         }
       }

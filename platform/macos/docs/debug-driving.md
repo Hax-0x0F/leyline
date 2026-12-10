@@ -195,7 +195,7 @@ $S quit
   `.build/ui` or `$TMPDIR/leyline-ui-*`. With `--ui-test` the example's copy
   goes to `.build/ui/documents`, or to the folder that `--example-folder`
   names. Identifiers: `welcome.new`, `welcome.open`, `welcome.example`,
-  `workspace.newSpace` and `newWorkspace.name`.
+  `workspace.newSpace` and `newWorkspace.name`. [Next step loop](editing-objects.md#a-workspace-without-spaces).
 - **The workspace loop test,** `scripts/ui-workspace.sh [en|pl]`, works in
   `.build/ui/workspace-test`. It opens the example twice and checks that the
   second open finds the same copy, that a folder of the copy's name that is

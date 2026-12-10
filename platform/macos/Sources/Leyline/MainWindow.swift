@@ -60,9 +60,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The tab groups, left to right.
     private let sessionSplit = NSSplitView()
     private var groupViews: [Int: TabGroupView] = [:]
-    /// The welcome view, or a workspace's view without spaces.
+    /// What the session area shows in place of a tab.
+    enum PlaceholderContent: Equatable {
+        case welcome
+        case noSpaces(workspace: UUID, name: String, problems: ProblemCounts, canAdd: Bool)
+    }
+
     private var placeholder: NSView?
-    private var placeholderIsWelcome = false
+    /// What `placeholder` shows, or `nil` for the tabs.
+    private(set) var placeholderContent: PlaceholderContent?
+    /// A workspace without spaces whose empty state is on screen although
+    /// tabs may be open: the person has just opened it, selected it in the
+    /// sidebar, or closed its last tab. Selecting any tab ends it.
+    private var emptyStateWorkspace: UUID?
     private var sidebarItem: NSSplitViewItem!
     private let checkButton = NSButton(title: "", target: nil, action: nil)
     /// The git status of the current workspace (MainWindowGit.swift).
@@ -78,8 +88,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     /// Every tab, group by group.
     var tabs: [Tab] { layout.allTabs.compactMap { tabByID[$0] } }
-    /// The active tab: the selected tab of the group with focus.
-    var selected: Tab? { layout.active.flatMap { tabByID[$0] } }
+    /// The active tab: the selected tab of the group with focus. `nil` while
+    /// a workspace's empty state covers the tabs, so no command acts on a
+    /// tab that is not on screen.
+    var selected: Tab? { emptyStateWorkspace == nil ? layout.active.flatMap { tabByID[$0] } : nil }
 
     static let eventLimit: UInt32 = 5
     /// The narrowest a tab group gets by dragging a divider.
@@ -124,6 +136,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         w.acceptOpenDrops()
 
         sidebar.onSelect = { [weak self] content in self?.show(content) }
+        sidebar.onSelectWorkspace = { [weak self] w in self?.showEmptyState(w) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
         sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
         sidebar.objectItems = { [weak self] kind in self?.objectMenuItems(for: kind) ?? [] }
@@ -166,21 +179,38 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let open = Set(WorkspaceStore.shared.workspaces.map(\.id))
         for tab in tabs where !open.contains(tab.content.workspace) { close(tab) }
         sidebar.reload()
-        updateWelcome()
-        updateCheckButton()
-        updateGitButton()
-        updateTitle()
+        render()
         window?.toolbar?.validateVisibleItems()
     }
 
-    private func updateWelcome() {
-        let empty = WorkspaceStore.shared.workspaces.isEmpty
-        sessionSplit.isHidden = empty
-        if empty, !placeholderIsWelcome {
-            setPlaceholder(Self.placeholderHost(WelcomeView()), welcome: true)
-        } else if !empty, placeholderIsWelcome {
+    /// The one rule for what the session area shows when there is nothing
+    /// open to show: with no workspace, the welcome view; for a workspace
+    /// without spaces, while its empty state is on screen or it is current
+    /// and no tab is open, the view that offers New Space… (HIG, Writing: a
+    /// blank screen gives a next step). It follows from the state as it is
+    /// now, so every way of getting there shows it.
+    private func updatePlaceholder() {
+        let wanted = wantedPlaceholder
+        sessionSplit.isHidden = wanted == .welcome
+        // The same view stays: a new one would lose a press in progress.
+        guard wanted != placeholderContent else { return }
+        placeholderContent = wanted
+        switch wanted {
+        case nil:
             setPlaceholder(nil, welcome: false)
+        case .welcome?:
+            setPlaceholder(Self.placeholderHost(WelcomeView()), welcome: true)
+        case let .noSpaces(_, name, problems, canAdd)?:
+            setPlaceholder(Self.placeholderHost(NoSpacesView(name: name, problems: problems, canAdd: canAdd)), welcome: false)
+            DebugBridge.log("workspace has no spaces name=\(name.debugDescription)")
         }
+    }
+
+    private var wantedPlaceholder: PlaceholderContent? {
+        if WorkspaceStore.shared.workspaces.isEmpty { return .welcome }
+        guard emptyStateWorkspace != nil || layout.isEmpty,
+              let w = currentWorkspace, w.tree.spaces.isEmpty else { return nil }
+        return .noSpaces(workspace: w.id, name: w.name, problems: w.report.summary.problems, canAdd: w.writing.refusal == nil)
     }
 
     /// The view that hosts a placeholder. It takes the size of the session
@@ -200,7 +230,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func setPlaceholder(_ view: NSView?, welcome: Bool) {
         placeholder?.removeFromSuperview()
         placeholder = view
-        placeholderIsWelcome = welcome && view != nil
         guard let view, let areaView = area.view as NSView? else { return }
         view.translatesAutoresizingMaskIntoConstraints = false
         areaView.addSubview(view)
@@ -212,9 +241,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         ])
     }
 
-    /// The workspace that commands act on: the active tab's, the selected
-    /// row's, or the only one.
+    /// The workspace that commands act on: the one whose empty state is on
+    /// screen, the active tab's, the selected row's, or the last one opened.
     var currentWorkspace: LoadedWorkspace? {
+        if let emptyStateWorkspace, let w = WorkspaceStore.shared.workspace(emptyStateWorkspace) { return w }
         if let selected, let w = WorkspaceStore.shared.workspace(selected.content.workspace) { return w }
         return sidebar.selectedWorkspace ?? WorkspaceStore.shared.workspaces.last
     }
@@ -224,10 +254,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// if the check found problems, which may say why. A new workspace has
     /// none, and gets no report window with nothing in it.
     func didOpen(_ workspace: LoadedWorkspace) {
-        if let first = workspace.tree.spaces.first {
-            show(.overview(workspace: workspace.id, space: first.folder, locationFile: nil))
-        } else {
-            showNoSpaces(workspace)
+        showStart(of: workspace)
+        if workspace.tree.spaces.isEmpty {
             let problems = workspace.report.summary.problems
             if problems.errors + problems.warnings > 0 {
                 CheckReportWindows.shared.show(workspace, main: self)
@@ -362,13 +390,42 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    /// The tab area of a workspace without spaces.
-    private func showNoSpaces(_ workspace: LoadedWorkspace) {
-        guard tabs.isEmpty else { return }
-        setPlaceholder(Self.placeholderHost(NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems,
-                                                         canAdd: workspace.writing.refusal == nil)),
-                       welcome: false)
-        DebugBridge.log("workspace has no spaces")
+    /// Where a workspace starts: its first space's overview, or its empty
+    /// state if it has no space.
+    private func showStart(of workspace: LoadedWorkspace) {
+        if let first = workspace.tree.spaces.first {
+            show(.overview(workspace: workspace.id, space: first.folder, locationFile: nil))
+        } else {
+            showEmptyState(workspace)
+        }
+    }
+
+    /// Shows a workspace without spaces in place of the tabs, which stay
+    /// open, and selects it in the sidebar.
+    private func showEmptyState(_ workspace: LoadedWorkspace) {
+        let responderGroup = groupIndexOfFirstResponder()
+        emptyStateWorkspace = workspace.id
+        render(reveal: true)
+        // The tab that had the keyboard is off screen now.
+        if responderGroup != nil { sidebar.focusTree() }
+    }
+
+    /// Ends the empty state of a workspace that has closed or has spaces
+    /// now. Returns whether it ended one.
+    private func dropStaleEmptyState() -> Bool {
+        guard let id = emptyStateWorkspace,
+              WorkspaceStore.shared.workspace(id)?.tree.spaces.isEmpty != true else { return false }
+        emptyStateWorkspace = nil
+        return true
+    }
+
+    /// The sidebar's selection follows what is on screen.
+    private func revealShown() {
+        if let emptyStateWorkspace {
+            sidebar.reveal(workspace: emptyStateWorkspace)
+        } else if let selected {
+            sidebar.reveal(selected.content)
+        }
     }
 
     // MARK: Opening
@@ -497,8 +554,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         updateDocumentEdited()
         sidebar.reload()
-        sidebar.reveal(selected?.content)
         render()
+        if emptyStateWorkspace == nil { sidebar.reveal(selected?.content) } else { revealShown() }
     }
 
     /// Builds one tab's view again from the workspace as it is now, such
@@ -614,6 +671,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func addTab(_ tab: Tab) {
         tabByID[tab.id] = tab
         let responderGroup = groupIndexOfFirstResponder()
+        emptyStateWorkspace = nil
         layout.add(tab.id)
         render(reveal: true)
         followFocus(from: responderGroup)
@@ -632,8 +690,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// Selects a tab in whichever group it is, and gives that group focus.
     func select(_ tab: Tab, force: Bool = false) {
         guard tabByID[tab.id] != nil else { return }
-        let changed = layout.active != tab.id
+        // Leaving an empty state shows the tab again, also the active one.
+        let changed = selected !== tab
         let responderGroup = groupIndexOfFirstResponder()
+        emptyStateWorkspace = nil
         layout.select(tab.id)
         render(reveal: changed || force)
         followFocus(from: responderGroup)
@@ -652,7 +712,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         (tab.controller as? RDPTabController)?.tabClosed()
         tab.controller.view.removeFromSuperview()
         window?.isDocumentEdited = !unsavedTabs().isEmpty
-        render(reveal: wasActive)
+        // Closing the last tab of a workspace without spaces, such as the
+        // form of its first space, leads back to its empty state.
+        // An empty state already on screen stays.
+        let leftEmpty = emptyStateWorkspace == nil && layout.isEmpty
+            && WorkspaceStore.shared.workspace(tab.content.workspace)?.tree.spaces.isEmpty == true
+        if leftEmpty { emptyStateWorkspace = tab.content.workspace }
+        render(reveal: wasActive || leftEmpty)
         followFocus(from: responderGroup)
         if wasActive, selected != nil { logSelected() }
     }
@@ -670,6 +736,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func render(reveal: Bool = false) {
         rendering = true
         defer { rendering = false }
+        let ended = dropStaleEmptyState()
         var structural = false
         let ids = Set(layout.groups.map(\.id))
         for (id, view) in groupViews where !ids.contains(id) {
@@ -696,12 +763,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         qualifySharedTitles()
         for (index, group) in layout.groups.enumerated() {
-            groupViews[group.id]?.show(tabs: group.tabs.compactMap { tabByID[$0] }, selected: group.selected.flatMap { tabByID[$0] },
+            // Under an empty state no tab is selected and none has its view
+            // in the window, so the keyboard cannot reach a hidden session.
+            let shown = emptyStateWorkspace == nil ? group.selected.flatMap { tabByID[$0] } : nil
+            groupViews[group.id]?.show(tabs: group.tabs.compactMap { tabByID[$0] }, selected: shown,
                                        focused: index == layout.focused, index: index, of: layout.groups.count)
         }
         if structural { shareWidth() }
-        if !layout.isEmpty, placeholder != nil, !placeholderIsWelcome { setPlaceholder(nil, welcome: false) }
-        if reveal, let active = selected { sidebar.reveal(active.content) }
+        updatePlaceholder()
+        if reveal || ended { revealShown() }
         updateTitle()
         updateCheckButton()
         updateGitButton()
@@ -779,6 +849,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// After a tab moved between groups: draw, and let the keyboard follow
     /// the tab when it was in the session area.
     private func moved(_ tab: Tab, responderGroup: Int?) {
+        // A tab dragged from under an empty state is shown where it lands.
+        emptyStateWorkspace = nil
         render(reveal: true)
         if responderGroup != nil, let view = focusedGroupView?.keyView() { window?.makeFirstResponder(view) }
         DebugBridge.log("tab moved title=\(tab.title.debugDescription) groups=\(layout.groups.map(\.tabs.count)) focused=\(layout.focused + 1)")
@@ -1174,6 +1246,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             LinksToFixWindows.shared.close(w.id)
             GitWindows.shared.close(w.id)
             WorkspaceStore.shared.close(w.id)
+            // If that left nothing on screen, the next workspace shows.
+            if layout.isEmpty, emptyStateWorkspace == nil, let next = currentWorkspace { showStart(of: next) }
         }
     }
 
@@ -1214,11 +1288,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return selectedDocument?.editing ?? selectedObject?.editing ?? false
         case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(editResource(_:)), #selector(editSpace(_:)):
             return validateObjectItem(item)
-        case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return focusedTabs.count > 1
+        case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return selected != nil && focusedTabs.count > 1
         case #selector(moveTabToNewGroup(_:)): return selected.map { layout.canMoveToNewGroup($0.id) } ?? false
         case #selector(moveTabToNextGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: 1) } ?? false
         case #selector(moveTabToPreviousGroup(_:)): return selected.map { layout.canMoveToNeighbour($0.id, by: -1) } ?? false
-        case #selector(focusNextTabGroup(_:)), #selector(focusPreviousTabGroup(_:)): return layout.groups.count > 1
+        case #selector(focusNextTabGroup(_:)), #selector(focusPreviousTabGroup(_:)): return selected != nil && layout.groups.count > 1
         case #selector(showCheckReport(_:)), #selector(closeWorkspace(_:)): return currentWorkspace != nil
         case #selector(showGit(_:)), #selector(gitCommit(_:)), #selector(gitFetch(_:)), #selector(gitPull(_:)), #selector(gitPush(_:)):
             return validateGitItem(item)

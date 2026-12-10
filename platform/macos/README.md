@@ -137,8 +137,8 @@ it, gives it focus, and the tree follows its selected tab. Show Next and
 Previous Tab move within the focused group. Opening something that already
 has a tab goes to that tab in whichever group it is. VoiceOver reads each
 group as "Tab Group 2 of 3" and its bar as "Tabs in Tab Group 2". Closing
-the window quits the app. A
-workspace without spaces opens with its check report.
+the window quits the app. See also
+[a workspace without spaces](docs/editing-objects.md#a-workspace-without-spaces).
 
 ## What does not work yet
 

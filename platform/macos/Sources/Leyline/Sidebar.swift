@@ -49,6 +49,8 @@ final class SidebarNode: NSObject {
 @MainActor
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
     var onSelect: ((TabContent) -> Void)?
+    /// The header of a workspace without spaces was selected.
+    var onSelectWorkspace: ((LoadedWorkspace) -> Void)?
     /// Double-click, Return or the context menu on a resource row (ADR 0020).
     var onOpenResource: ((LoadedWorkspace, ResourceNode, String?, Bool) -> Void)?
     /// Log In As… on an SSH or SFTP entry of a resource (its context menu).
@@ -187,10 +189,16 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         select(node, notify: false)
     }
 
+    /// Selects a workspace's header row without opening anything.
+    func reveal(workspace id: UUID) {
+        guard let node = roots.first(where: { if case let .workspace(w) = $0.kind { w.id == id } else { false } }) else { return }
+        select(node, notify: false)
+    }
+
     /// Selects the row of the object with this id, and opens it. For automation.
     @discardableResult
     func select(objectID: String) -> Bool {
-        guard let node = find(where: { $0.objectID == objectID && !$0.isGroup }) else { return false }
+        guard let node = find(where: { $0.objectID == objectID }), outlineView(outline, shouldSelectItem: node) else { return false }
         select(node, notify: true)
         return true
     }
@@ -284,8 +292,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         (item as? SidebarNode)?.isGroup ?? false
     }
 
+    /// A workspace's header is selectable only when it has no spaces: it is
+    /// then the only row that leads to the workspace.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        !((item as? SidebarNode)?.isGroup ?? false)
+        guard case let .workspace(w)? = (item as? SidebarNode)?.kind else { return true }
+        return w.tree.spaces.isEmpty
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -321,8 +332,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
-        guard !reloading, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, let content = node.content else { return }
-        onSelect?(content)
+        guard !reloading, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return }
+        if case let .workspace(w) = node.kind {
+            onSelectWorkspace?(w)
+        } else if let content = node.content {
+            onSelect?(content)
+        }
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {

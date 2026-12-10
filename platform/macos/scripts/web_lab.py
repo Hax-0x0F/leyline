@@ -36,6 +36,7 @@ file and logs every request. The test expects none: web tabs block loopback.
 import base64
 import json
 import socket
+import socketserver
 import ssl
 import sys
 import threading
@@ -254,6 +255,17 @@ class Server(ThreadingHTTPServer):
         self.role = role
         self.lab = lab
         super().__init__(address, Handler)
+
+    def server_bind(self):
+        # HTTPServer.server_bind names the server with socket.getfqdn, a
+        # reverse lookup of the address. On a Mac whose resolver answers
+        # reverse lookups of 127.0.0.1 slowly (35 s for gethostbyaddr and
+        # getnameinfo on 2026-12-10, while dig and dscacheutil answered at
+        # once) the loopback server missed the loop's start-up wait. The
+        # name only goes into CGI variables, which nothing here uses.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.socket.getsockname()[1]
 
 
 class TLSServer(Server):

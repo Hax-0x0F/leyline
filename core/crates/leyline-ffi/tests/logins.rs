@@ -1931,3 +1931,88 @@ fn a_reload_with_another_workspace_id_keeps_the_earlier_load() {
     let step = logins.connect(ADDED.to_owned(), "ssh".to_owned(), 1, target("192.0.2.40"));
     assert_eq!(refused_code(&step), "no-such-access");
 }
+
+// --- A slot on web and RDP entries (ADR 0028)
+
+/// `srv-desk` names slot `admin` on an RDP entry, `desktop`, and a web
+/// entry, `panel`.
+const DESK: &str = "spaces/lab/resources/srv-desk.yml";
+const DESK_HOST: &str = "srv-desk.example.com";
+const DESK_KEY: &str = "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+/// alice's logins with slot `admin` mapped to a password in the synthetic
+/// Vaultwarden, unlocked.
+fn desk_logins(dir: &std::path::Path) -> Arc<Logins> {
+    use leyline_ffi::logins::{SlotLoginValue, SlotMethodValue};
+    let logins = unlocked_vaultwarden(dir);
+    logins
+        .set_login_slot(
+            "admin".to_owned(),
+            SlotLoginValue {
+                user: "ops".to_owned(),
+                methods: vec![SlotMethodValue::VaultEntry {
+                    vault: "vaultwarden".to_owned(),
+                    id: OPS_ITEM.to_owned(),
+                    field: "password".to_owned(),
+                }],
+                preferred: None,
+            },
+        )
+        .expect("saved");
+    logins
+}
+
+fn desk(logins: &Logins, access: &str, port: u16) -> LoginStep {
+    logins.tls_identity_confirmed(1, DESK_HOST.to_owned(), port, DESK_KEY.to_owned());
+    logins.connect(
+        DESK.to_owned(),
+        access.to_owned(),
+        1,
+        TargetCheck {
+            address: DESK_HOST.to_owned(),
+            port,
+            agent_keys: Vec::new(),
+        },
+    )
+}
+
+#[test]
+fn the_first_use_of_a_slot_names_the_protocol_and_the_web_origin() {
+    use leyline_ffi::types::AccessProtocol;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let logins = desk_logins(dir.path());
+    let cases = [
+        ("desktop", 3389, AccessProtocol::Rdp, None),
+        (
+            "panel",
+            443,
+            AccessProtocol::Web,
+            Some("https://srv-desk.example.com"),
+        ),
+        (
+            "panel",
+            8443,
+            AccessProtocol::Web,
+            Some("https://srv-desk.example.com:8443"),
+        ),
+    ];
+    for (access, port, protocol, origin) in cases {
+        let step = desk(&logins, access, port);
+        let LoginStep::Confirm { summary, .. } = &step else {
+            panic!("{access}:{port}: expected a confirmation, got {step:?}");
+        };
+        assert_eq!(summary.protocol, protocol, "{access}");
+        assert_eq!(summary.origin.as_deref(), origin, "{access}:{port}");
+        assert_eq!(summary.method, "password");
+        assert_eq!(summary.account.text, "ops");
+    }
+    // An SSH binding names its protocol and no origin: srv-pw names the
+    // same slot with `method: password`.
+    host_key(&logins, 2, "192.0.2.16");
+    let step = logins.connect(PW.to_owned(), "ssh".to_owned(), 2, target("192.0.2.16"));
+    let LoginStep::Confirm { summary, .. } = &step else {
+        panic!("expected a confirmation, got {step:?}");
+    };
+    assert_eq!(summary.protocol, AccessProtocol::Ssh);
+    assert_eq!(summary.origin, None);
+}

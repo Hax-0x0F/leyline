@@ -83,7 +83,7 @@ import Testing
     /// own line for VoiceOver.
     @Test func theEmergencyScreenShowsItsBindingOnTheFirstUse() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
-        let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 22, account: root,
+        let binding = BindingSummary(access: "break-glass", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: root,
                                      method: "key", credential: "key SHA256:synthetic", unverifiedTarget: false,
                                      emergency: true)
         let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: binding.port, account: root, accessName: "Break-glass",
@@ -105,7 +105,7 @@ import Testing
     @Test func theConfirmationsShowThePortAndTheEntryTitle() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
         let id = "aaaaaaaa-0000-4000-8000-000000002222"
-        let binding = BindingSummary(access: id, address: "192.0.2.21", port: 2222, account: root,
+        let binding = BindingSummary(access: id, protocol: .ssh, origin: nil, address: "192.0.2.21", port: 2222, account: root,
                                      method: "password", credential: "lab / router", unverifiedTarget: false,
                                      emergency: false)
         let lines = SSHLoginFlow.bindingLines(binding, accessName: "SSH as admin")
@@ -118,12 +118,41 @@ import Testing
         #expect(lines.filter { $0.contains("SSH as admin") }.count == 3)
     }
 
+    /// ADR 0028: a slot's password goes to SSH, web and RDP entries, so
+    /// the first-use screen names the protocol, and for a web entry the
+    /// address with its scheme, before the target. The emergency screen
+    /// shows the same lines on the first use.
+    @Test func theConfirmationNamesTheProtocolAndTheWebAddress() {
+        let ops = ShownText(text: "ops", cut: false, suspicious: false)
+        let web = BindingSummary(access: "panel", protocol: .web, origin: "https://srv-desk.example.com:8443",
+                                 address: "srv-desk.example.com", port: 8443, account: ops, method: "password",
+                                 credential: "vaultwarden / item", unverifiedTarget: false, emergency: false)
+        let rdp = BindingSummary(access: "desktop", protocol: .rdp, origin: nil, address: "srv-desk.example.com",
+                                 port: 3389, account: ops, method: "password", credential: "vaultwarden / item",
+                                 unverifiedTarget: false, emergency: false)
+        let webLines = SSHLoginFlow.bindingLines(web, accessName: "Panel")
+        let webTarget = SSHLoginFlow.targetLine(address: "srv-desk.example.com", port: 8443, accessName: "Panel")
+        let protocolLine = LLf("Protocol: %@", Format.accessProtocol(.web))
+        let addressLine = LLf("Web address: %@", "https://srv-desk.example.com:8443")
+        let at = { (line: String) in webLines.firstIndex(of: line) ?? -1 }
+        #expect(at(protocolLine) >= 0 && at(protocolLine) + 1 == at(addressLine) && at(addressLine) + 1 == at(webTarget))
+        let rdpLines = SSHLoginFlow.bindingLines(rdp, accessName: "Desktop")
+        #expect(rdpLines.contains(LLf("Protocol: %@", Format.accessProtocol(.rdp))))
+        #expect(!rdpLines.contains { $0.contains("https://") })
+        let emergency = SSHLoginFlow.emergencyLines(target: "srv-desk.example.com", port: 8443, account: ops,
+                                                    accessName: "Panel", binding: web)
+        #expect(emergency.contains(protocolLine) && emergency.contains(addressLine))
+        for line in webLines + rdpLines + emergency {
+            #expect(!line.isEmpty && !line.contains("%") && !line.contains("\n"), "\(line)")
+        }
+    }
+
     /// Issue #4: every use shows the port, the facts come in the binding
     /// screen's order on both screens, and the screen says once that each
     /// new connection asks.
     @Test func theEmergencyScreenShowsThePortAndTheBindingOrder() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
-        let binding = BindingSummary(access: "break-glass", address: "192.0.2.21", port: 32804, account: root,
+        let binding = BindingSummary(access: "break-glass", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 32804, account: root,
                                      method: "password", credential: "lab / root", unverifiedTarget: false,
                                      emergency: true)
         let first = SSHLoginFlow.emergencyLines(target: "192.0.2.21", port: 32804, account: root, accessName: "Break-glass",

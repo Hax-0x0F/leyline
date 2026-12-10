@@ -103,7 +103,7 @@ func sshString(_ key: String, language: String) -> String {
         let factX = first.convert(first.bounds, to: nil).minX
         #expect(abs(infoX - factX) < 0.5, Comment(rawValue: "informative \(infoX), facts \(factX)"))
         let binding = SSHLoginFlow.bindingAlert(
-            BindingSummary(access: "a", address: "192.0.2.21", port: 22, account: ShownText(text: "root", cut: false, suspicious: false),
+            BindingSummary(access: "a", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: ShownText(text: "root", cut: false, suspicious: false),
                            method: "password", credential: "kdbx:lab / x", unverifiedTarget: false, emergency: false),
             resourceName: "lab router", accessName: "SSH as admin")
         binding.layout()
@@ -204,7 +204,7 @@ func sshString(_ key: String, language: String) -> String {
     /// hyphenate. The UUID stays whole in EN and in the longer PL lines.
     @Test func theBindingScreenKeepsIdsWhole() {
         let root = ShownText(text: "root", cut: false, suspicious: false)
-        let binding = BindingSummary(access: "a", address: "192.0.2.21", port: 22, account: root, method: "password",
+        let binding = BindingSummary(access: "a", protocol: .ssh, origin: nil, address: "192.0.2.21", port: 22, account: root, method: "password",
                                      credential: "kdbx:lab / aaaaaaaa-0000-4000-8000-000000000001",
                                      unverifiedTarget: false, emergency: false)
         let alert = SSHLoginFlow.bindingAlert(binding, resourceName: "lab router", accessName: "SSH as admin")

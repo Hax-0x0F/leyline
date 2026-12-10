@@ -348,11 +348,21 @@ enum SSHLoginFlow {
             LLf("Account: %@", shown(s.account)),
             LLf("Method: %@", method),
             LLf("Uses: %@", D(s.credential)),
-            targetLine(address: s.address, port: s.port, accessName: accessName),
-            LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."),
         ]
+        lines += whereLines(s, accessName: accessName)
+        lines.append(LL("Leyline remembers this confirmation on this computer for exactly this use. Any change to it asks again."))
         if s.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
         if s.emergency { lines.insert(LL("Emergency access."), at: 0) }
+        return lines
+    }
+
+    /// Where the login goes: the protocol, a web entry's address with its
+    /// scheme, then the target. A slot's password goes to SSH, web and RDP
+    /// entries alike (ADR 0028), so a person sees which one they confirm.
+    static func whereLines(_ s: BindingSummary, accessName: String) -> [String] {
+        var lines = [LLf("Protocol: %@", Format.accessProtocol(s.protocol))]
+        if let origin = s.origin { lines.append(LLf("Web address: %@", D(origin))) }
+        lines.append(targetLine(address: s.address, port: s.port, accessName: accessName))
         return lines
     }
 
@@ -406,8 +416,8 @@ enum SSHLoginFlow {
             lines += [
                 LLf("Method: %@", method),
                 LLf("Uses: %@", D(b.credential)),
-                targetLine(address: b.address, port: b.port, accessName: accessName),
             ]
+            lines += whereLines(b, accessName: accessName)
             if b.unverifiedTarget { lines.append(LL("The target’s identity cannot be confirmed.")) }
             lines.append(LL("Leyline remembers which login goes to this target on this computer."))
         } else {

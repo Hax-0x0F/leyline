@@ -50,6 +50,7 @@ use leyline_sealed::{
 };
 
 use crate::OpenWorkspace;
+use crate::types::AccessProtocol;
 
 mod slots;
 pub use slots::*;
@@ -257,6 +258,13 @@ fn shown(text: &str) -> ShownText {
 pub struct BindingSummary {
     /// The access entry's id.
     pub access: String,
+    /// The access entry's protocol: a slot's password now goes to SSH,
+    /// web and RDP entries, so the screen says which (ADR 0028).
+    pub protocol: AccessProtocol,
+    /// For a web entry, the origin the password is filled in at, with its
+    /// scheme, such as `https://192.0.2.10:8443`; the default port is left
+    /// out, as a browser writes an origin. `None` for other protocols.
+    pub origin: Option<String>,
     /// Where the connection goes.
     pub address: String,
     /// The port.
@@ -919,6 +927,8 @@ impl Pending {
 fn binding_summary(binding: &Binding, account: MetadataText) -> BindingSummary {
     BindingSummary {
         access: binding.access.clone(),
+        protocol: crate::convert::protocol(binding.protocol),
+        origin: (binding.protocol == Protocol::Web).then(|| web_origin(binding)),
         address: binding.address.clone(),
         port: binding.port,
         account: account.into(),
@@ -926,6 +936,27 @@ fn binding_summary(binding: &Binding, account: MetadataText) -> BindingSummary {
         credential: credential_text(&binding.credential),
         unverified_target: binding.identity == TargetIdentity::NotVerifiable,
         emergency: binding.emergency,
+    }
+}
+
+/// The origin of a web binding. Only HTTPS gets this far (rule 8b of the
+/// chooser refuses a web password without a confirmed TLS key), but the
+/// scheme follows the identity, so the screen never claims HTTPS for a
+/// target without one.
+fn web_origin(binding: &Binding) -> String {
+    let (scheme, default) = match binding.identity {
+        TargetIdentity::TlsSpki { .. } => ("https", 443),
+        _ => ("http", 80),
+    };
+    let host = if binding.address.contains(':') {
+        format!("[{}]", binding.address)
+    } else {
+        binding.address.clone()
+    };
+    if binding.port == default {
+        format!("{scheme}://{host}")
+    } else {
+        format!("{scheme}://{host}:{}", binding.port)
     }
 }
 

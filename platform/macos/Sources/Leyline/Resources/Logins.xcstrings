@@ -2192,6 +2192,38 @@
           }
         }
       }
+    },
+    "Protocol: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protocol: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protokół: %@"
+          }
+        }
+      }
+    },
+    "Web address: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web address: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres strony: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

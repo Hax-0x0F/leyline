@@ -1,6 +1,6 @@
 # 0028: A slot gives its password on web and RDP entries
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-10
 
 ## Context
@@ -34,9 +34,21 @@ slots for issue #76 on 2026-12-10.
 - Everything else stays as ADR 0004 says: the first use on each target
   needs a person's confirmation, the binding names the slot's item, and a
   new mapping asks again.
+- The first-use confirmation names the access entry's protocol, and for a
+  web entry the address the password is filled in at, with its scheme,
+  such as `https://srv-desk.example.com`. A person sees whether they
+  confirm an SSH, web or RDP use of the slot's password.
 
 ## Consequences
 
+- This widens where a slot's password can go. Before, a web or RDP entry
+  that named a slot got its key and could not log in. Now a web or RDP
+  entry in shared data that names a slot offers that slot's password to
+  its host, and the person's confirmation of the first use on that target
+  is the only check. Anyone who can change shared data can add such an
+  entry. Leyline cannot tell an entry that belongs there from one that
+  does not, so the person reads the protocol, the address and the target
+  on the confirmation before they agree.
 - One slot works for a person's SSH, web and RDP entries on the same
   account without a separate login per resource.
 - A person who wants another account for RDP than for SSH uses a separate

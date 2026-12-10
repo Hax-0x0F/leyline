@@ -2549,22 +2549,6 @@
         }
       }
     },
-    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować notatki."
-          }
-        }
-      }
-    },
     "Open this link?": {
       "localizations": {
         "en": {
@@ -4945,6 +4929,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@” nie jest jeszcze obszarem roboczym"
+          }
+        }
+      }
+    },
+    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować przestrzenie, zasoby i notatki."
+          }
+        }
+      }
+    },
+    "“%@” is no longer a workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer a workspace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nie jest już obszarem roboczym"
+          }
+        }
+      }
+    },
+    "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten folder był otwarty, gdy Leyline ostatnio się zamknął, ale nie ma już w nim pliku leyline.yml, więc nie jest już obszarem roboczym Leyline. Leyline może dodać ten plik ponownie z nazwą podaną niżej. Nic innego w folderze się nie zmieni."
           }
         }
       }

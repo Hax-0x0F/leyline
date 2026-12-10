@@ -723,7 +723,7 @@ struct DefaultRowSection: View {
             if row.showsLogin {
                 field("login") {
                     LoginEditor(login: $row.login, pointer: FieldPointer.defaults(row.proto, "login"), choices: model.choices,
-                                noLogin: ObjectText.noLogin(inherits: false, emergency: false),
+                                noLogin: ObjectText.noLogin(inherits: false, emergency: false, spaceDefaults: true),
                                 emergency: false, unlock: unlock, search: search)
                 }
             }

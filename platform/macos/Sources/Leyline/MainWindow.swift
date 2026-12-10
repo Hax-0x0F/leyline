@@ -52,7 +52,7 @@ final class MainWindow: NSWindow {
 /// or more tab groups side by side (ADR 0020, Layout), in a split view with
 /// draggable dividers (HIG, Split views).
 @MainActor
-final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation,
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSToolbarItemValidation,
     NSSplitViewDelegate, TabGroupHost {
     let split = NSSplitViewController()
     let sidebar = SidebarViewController()
@@ -170,6 +170,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         updateCheckButton()
         updateGitButton()
         updateTitle()
+        window?.toolbar?.validateVisibleItems()
     }
 
     private func updateWelcome() {
@@ -1153,6 +1154,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     @objc func openQuickly(_ sender: Any?) { OpenQuickly.shared.toggle() }
 
+    /// Open Quickly in the toolbar is dimmed with nothing to search, as its
+    /// menu item is.
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        item.action == #selector(openQuickly(_:)) ? !WorkspaceStore.shared.workspaces.isEmpty : true
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(toggleSidebarPanel(_:)):
@@ -1303,25 +1310,35 @@ struct WelcomeView: View {
         VStack(spacing: 14) {
             Image(systemName: "tray.full").font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(L("No workspace is open")).font(.title2)
-            Text(L("Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its notes."))
+            Text(L("Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 420)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button(L("New Workspace…")) { NSApp.sendAction(#selector(AppDelegate.newWorkspace(_:)), to: nil, from: nil) }
-                    .accessibilityIdentifier("welcome.new")
+            // Open Workspace… is the default button and comes first; New
+            // Workspace… is the second (the user's decision in issue #75).
+            // The default is prominent also while the window is not key, so
+            // the two never look equal (HIG, Buttons: make the preferred
+            // choice the default and give it the most visual weight).
+            HStack(spacing: 12) {
                 Button(L("Open Workspace…")) { NSApp.sendAction(#selector(AppDelegate.openWorkspace(_:)), to: nil, from: nil) }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("welcome.open")
-                if WorkspaceStore.exampleURL != nil {
-                    Button(L("Open Example Workspace")) { NSApp.sendAction(#selector(AppDelegate.openExampleWorkspace(_:)), to: nil, from: nil) }
-                        .accessibilityIdentifier("welcome.example")
-                }
+                Button(L("New Workspace…")) { NSApp.sendAction(#selector(AppDelegate.newWorkspace(_:)), to: nil, from: nil) }
+                    .accessibilityIdentifier("welcome.new")
             }
+            .controlSize(.large)
             if WorkspaceStore.exampleURL != nil {
-                Text(L("The example is made-up data that comes with Leyline."))
-                    .font(.caption).foregroundStyle(.secondary)
+                // A smaller, quieter way in: it is made-up data, not a workspace of the person's.
+                VStack(spacing: 4) {
+                    Button(L("Open Example Workspace")) { NSApp.sendAction(#selector(AppDelegate.openExampleWorkspace(_:)), to: nil, from: nil) }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("welcome.example")
+                    Text(L("The example is made-up data that comes with Leyline."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.top, 6)
             }
         }
         .padding(32)

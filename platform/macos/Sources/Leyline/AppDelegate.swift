@@ -31,9 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         Task {
             // Debug launch arguments open a named state instead.
             if await DebugBridge.applyLaunchArguments(main: main) { return }
-            for url in WorkspaceStore.shared.previouslyOpen {
-                _ = await WorkspaceStore.shared.open(url)
-            }
+            await restore(WorkspaceStore.shared.previouslyOpen)
             // What the Finder or the Dock asked to open goes last, so it is
             // the one shown.
             let asked = pendingOpen
@@ -153,9 +151,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                               name: NewWorkspace.name(folder, fallback: L("Untitled Workspace")))
     }
 
+    /// Opens the workspaces that were open when the app last quit. A folder
+    /// that has lost its `leyline.yml` since is not skipped without a word
+    /// (the user's decision in issue #75): the person is told that it is no
+    /// longer a workspace and may add the file again. Other folders that
+    /// cannot be read are left out, as before.
+    func restore(_ urls: [URL]) async {
+        for url in urls {
+            guard case let .failure(failure) = await WorkspaceStore.shared.open(url), failure.noWorkspaceFile else { continue }
+            DebugBridge.log("restored folder has no workspace file path=\(url.path.debugDescription)")
+            _ = await offerWorkspace(at: url, restored: true)
+        }
+    }
+
     /// Offers to make a folder without `leyline.yml` a workspace, with a
     /// name that the person can change. Nothing is written without Create.
-    func offerWorkspace(at url: URL) async -> LoadedWorkspace? {
+    /// `restored`: the folder was a workspace that was open at the last
+    /// quit, and its file is gone.
+    func offerWorkspace(at url: URL, restored: Bool = false) async -> LoadedWorkspace? {
         let folder = url.lastPathComponent
         let field = NSTextField(string: folder)
         field.placeholderString = L("Name")
@@ -167,13 +180,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         grid.rowAlignment = .firstBaseline
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
         let alert = NSAlert()
-        alert.messageText = Lf("“%@” is not a workspace yet", D(folder))
-        alert.informativeText = L("The folder has no leyline.yml, the file that makes a folder a Leyline workspace. Leyline can add it with the name below. Nothing else in the folder changes.")
+        if restored {
+            alert.messageText = Lf("“%@” is no longer a workspace", D(folder))
+            alert.informativeText = L("This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes.")
+        } else {
+            alert.messageText = Lf("“%@” is not a workspace yet", D(folder))
+            alert.informativeText = L("The folder has no leyline.yml, the file that makes a folder a Leyline workspace. Leyline can add it with the name below. Nothing else in the folder changes.")
+        }
         alert.accessoryView = grid
         alert.addButton(withTitle: L("Create Workspace"))
         alert.addButton(withTitle: L("Cancel"))
         alert.window.initialFirstResponder = field
-        guard Alerts.index(await Alerts.run(alert, in: main.window)) == 0 else { return nil }
+        guard Alerts.index(await Alerts.run(alert, in: main?.window)) == 0 else { return nil }
         return await createWorkspace(in: url, newFolder: nil, name: NewWorkspace.name(field.stringValue, fallback: folder))
     }
 
@@ -196,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         alert.messageText = title
         alert.informativeText = message
         // Through Alerts, so the Debug bridge reads and answers it.
-        _ = await Alerts.run(alert, in: main.window)
+        _ = await Alerts.run(alert, in: main?.window)
     }
 
     @objc func openRecent(_ sender: NSMenuItem) {
@@ -220,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if ExampleCopy.inBundle(url), WorkspaceStore.exampleURL != nil { return await openExample() }
         switch await WorkspaceStore.shared.open(url) {
         case let .success(workspace):
-            main.didOpen(workspace)
+            main?.didOpen(workspace)
             DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil)")
             return workspace
         case let .failure(failure) where failure.noWorkspaceFile:
@@ -233,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             alert.messageText = Lf("“%@” could not be opened", failure.url.lastPathComponent)
             alert.informativeText = failure.message
             // Through Alerts, so the Debug bridge reads and answers it.
-            _ = await Alerts.run(alert, in: main.window)
+            _ = await Alerts.run(alert, in: main?.window)
             return nil
         }
     }

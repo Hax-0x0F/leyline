@@ -3088,6 +3088,22 @@
           }
         }
       }
+    },
+    "None (a location may set one, or each person chooses)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None (a location may set one, or each person chooses)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak (może je ustawić lokalizacja albo wybiera każda osoba)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

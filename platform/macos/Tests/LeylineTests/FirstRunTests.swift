@@ -70,6 +70,38 @@ extension NoteEditingTests {
     }
 }
 
+extension NoteEditingTests {
+    /// A folder that was open at the last quit and has lost its
+    /// `leyline.yml` is not skipped without a word (issue #75): the person
+    /// is told it is no longer a workspace, and the file is added only when
+    /// they choose Create.
+    @Test func aRestoredFolderWithoutItsWorkspaceFileIsOffered() async throws {
+        _ = NSApplication.shared
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer {
+            Alerts.answer = nil
+            if let opened = WorkspaceStore.shared.workspace(at: dir) { WorkspaceStore.shared.close(opened.id) }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let delegate = AppDelegate()
+        var asked: [String] = []
+        Alerts.answer = { alert in
+            asked.append(alert.messageText)
+            return 1
+        }
+        await delegate.restore([dir])
+        #expect(asked == [Lf("“%@” is no longer a workspace", dir.lastPathComponent)])
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("leyline.yml").path))
+        #expect(WorkspaceStore.shared.workspace(at: dir) == nil)
+
+        Alerts.answer = { _ in 0 }
+        await delegate.restore([dir])
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("leyline.yml").path))
+        #expect(WorkspaceStore.shared.workspace(at: dir) != nil)
+    }
+}
+
 /// Which stops offer no choice of login (issue #68).
 @Suite struct SSHNetworkFailureTests {
     @Test func onlyNetworkFailuresAreNetworkFailures() {

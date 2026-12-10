@@ -138,6 +138,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func reload() {
         let selectedKey = (outline.item(atRow: outline.selectedRow) as? SidebarNode)?.key
         roots = buildTree()
+        // Nothing to filter with no workspace open (HIG, Search fields: a
+        // control that cannot act is dimmed).
+        filterField.isEnabled = !WorkspaceStore.shared.workspaces.isEmpty
         reloading = true
         outline.reloadData()
         func expand(_ nodes: [SidebarNode]) {

@@ -173,9 +173,13 @@ enum ObjectText {
         level == .location ? LOf("%@, from the location", value) : LOf("%@, from the space", value)
     }
 
-    /// The choice of no login, worded for where it is made.
-    static func noLogin(inherits: Bool, emergency: Bool) -> String {
+    /// The choice of no login, worded for where it is made: in an access
+    /// entry that inherits a login, in a space's defaults, where a location
+    /// may still set one (the user's decision in issue #75), or where
+    /// nothing is inherited.
+    static func noLogin(inherits: Bool, emergency: Bool, spaceDefaults: Bool = false) -> String {
         if emergency { return LO("None (emergency access needs its own login)") }
+        if spaceDefaults { return LO("None (a location may set one, or each person chooses)") }
         return inherits ? LO("None (from the defaults, or each person chooses)")
             : LO("None (each person chooses when connecting)")
     }

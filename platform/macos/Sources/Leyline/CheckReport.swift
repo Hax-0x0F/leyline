@@ -58,7 +58,11 @@ struct CheckReportView: View {
                             }
                         } header: {
                             HStack {
-                                Text(group.file.map(D) ?? L("The workspace as a whole")).font(.body.monospaced())
+                                // The label colour, not the List header's grey,
+                                // which was hard to read (HIG, Color: 4.5:1).
+                                Text(group.file.map(D) ?? L("The workspace as a whole"))
+                                    .font(.body.monospaced())
+                                    .foregroundStyle(Color(nsColor: .labelColor))
                                 Spacer()
                                 if let file = group.file, canOpen(file) {
                                     Button(L("Show")) { _ = open(file) }

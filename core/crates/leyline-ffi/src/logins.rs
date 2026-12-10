@@ -436,8 +436,8 @@ pub enum HandFailure {
     /// the one the attempt was chosen for, or this session attempt already
     /// had the password. Nothing was read.
     NotMatched,
-    /// `hand_rdp_password` only: the descriptor is not a pipe, or the
-    /// password could not be written into it whole.
+    /// `hand_rdp_password` only: the descriptor is not an anonymous pipe
+    /// of this user, or the password could not be written into it whole.
     Pipe,
 }
 
@@ -500,10 +500,15 @@ fn hand_failure(e: leyline_core::VaultError) -> HandFailure {
 }
 
 /// The pipe that an RDP session reads its password from: the write end,
-/// which the shell owns and closes. Only a pipe is written to, so a
-/// descriptor of another file never gets the value; and only a value that
-/// the helper can pass on whole as a C string, without a zero byte or a
-/// line break.
+/// which the shell owns and closes. Only an anonymous pipe of this user is
+/// written to: a descriptor of another file, a named FIFO (which any
+/// process of the user could open and read) or a pipe of another user never
+/// gets the value. Only a value that the helper can pass on whole as a C
+/// string goes, without a zero byte or a line break.
+///
+/// What it cannot check: that the pipe is the one the shell made for this
+/// hand-off. An anonymous pipe carries no mark of who made it or who reads
+/// it, so another pipe of the app passes (`Logins::hand_rdp_password`).
 struct PipeSink {
     target: TargetId,
     fd: i32,
@@ -522,7 +527,6 @@ impl TargetSink for PipeSink {
 
     fn accept(&mut self, value: &[u8]) -> std::io::Result<()> {
         use std::io::Write;
-        use std::os::unix::fs::FileTypeExt;
         if value.is_empty() || value.iter().any(|b| matches!(b, 0 | b'\n' | b'\r')) {
             return Err(std::io::ErrorKind::InvalidData.into());
         }
@@ -535,11 +539,25 @@ impl TargetSink for PipeSink {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .open(format!("/dev/fd/{}", self.fd))?;
-        if !file.metadata()?.file_type().is_fifo() {
+        // The checks read the duplicate, which stays the same file until it
+        // is closed, so nothing can change between the checks and the write.
+        if !is_anonymous_pipe(&file.metadata()?)? {
             return Err(std::io::ErrorKind::InvalidInput.into());
         }
         file.write_all(value)
     }
+}
+
+/// Whether `meta` is of an anonymous pipe made by this user: a FIFO on the
+/// device and with the user of a pipe made here and now. Anonymous pipes
+/// live on no file system (device 0 on macOS, the kernel's pipefs on
+/// Linux), and a named FIFO lives on the file system of its folder, so the
+/// device tells them apart without `unsafe`.
+fn is_anonymous_pipe(meta: &std::fs::Metadata) -> std::io::Result<bool> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let (reader, _writer) = std::io::pipe()?;
+    let own = std::fs::File::from(std::os::fd::OwnedFd::from(reader)).metadata()?;
+    Ok(meta.file_type().is_fifo() && meta.dev() == own.dev() && meta.uid() == own.uid())
 }
 
 /// Where a workspace was, as local state names it.
@@ -2137,6 +2155,13 @@ impl Logins {
     /// `cancel_attempt`), after which a reconnection gets `Unavailable`.
     /// **No value comes back**: the shell never holds it. Then call
     /// `finish_attempt` once, when the session ends. Worker-only.
+    ///
+    /// `pipe` must be the write end of the pipe that the shell made for
+    /// this session attempt, whose read end only this session's helper
+    /// holds. The core refuses a descriptor that is not an anonymous pipe
+    /// of this user (`HandFailure::Pipe`), but it cannot tell one of the
+    /// app's pipes from another: a shell that passes another pipe sends
+    /// the password to whatever reads that one.
     ///
     /// # Errors
     ///

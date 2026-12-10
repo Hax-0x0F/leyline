@@ -244,6 +244,55 @@ fn a_descriptor_that_is_not_a_pipe_gets_nothing() {
     assert_eq!(std::fs::read(&path).expect("read"), Vec::<u8>::new());
 }
 
+#[test]
+fn a_socket_gets_nothing() {
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    assert_eq!(
+        logins.hand_rdp_password(token, ours.as_raw_fd(), KEY.to_owned(), 0),
+        Err(HandFailure::Pipe)
+    );
+    drop(ours);
+    let mut got = Vec::new();
+    theirs.read_to_end(&mut got).expect("read");
+    assert_eq!(got, Vec::<u8>::new());
+}
+
+/// A named FIFO is a pipe that any process of the user can open by its
+/// name and read, so it never gets the password.
+#[test]
+fn a_named_fifo_gets_nothing() {
+    use std::io::Write;
+    let logins = plain();
+    logins.tls_identity_confirmed(1, HOST.to_owned(), 3389, KEY.to_owned());
+    let token = ready_token(&typed(&logins, 1));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&path)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+    // Read and write: opening it so never waits for the other end.
+    let mut fifo = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .expect("open");
+    assert_eq!(
+        logins.hand_rdp_password(token, fifo.as_raw_fd(), KEY.to_owned(), 0),
+        Err(HandFailure::Pipe)
+    );
+    // One byte of our own: a read gives everything the FIFO holds, so
+    // anything written before it would come back too.
+    fifo.write_all(b"!").expect("write");
+    let mut got = [0u8; 256];
+    let n = fifo.read(&mut got).expect("read");
+    assert_eq!(&got[..n], b"!");
+}
+
 /// Logins with the synthetic Vaultwarden vault mapped and unlocked, and the
 /// token of a ready attempt from it for the confirmed key.
 fn vault_attempt(dir: &std::path::Path) -> (Arc<Logins>, u64) {

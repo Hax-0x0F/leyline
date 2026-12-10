@@ -31,8 +31,10 @@ public protocol RDPLocalClipboard: AnyObject, Sendable {
     @MainActor var kinds: [RDPClipboardKind] { get }
     /// One format's data, or nil.
     @MainActor func data(_ kind: RDPClipboardKind) -> Data?
-    /// The folder whose contents are offered as files, or nil.
-    @MainActor var filesRoot: String? { get }
+    /// The folder whose contents are offered as files, or nil. A clipboard
+    /// that has to make that folder makes it inside `staging`, a private
+    /// folder of the session's that the session removes when it ends.
+    @MainActor func filesRoot(staging: String) -> String?
 }
 
 /// A clipboard in memory, for tests and for a session without the Mac's.
@@ -55,7 +57,7 @@ public final class RDPMemoryClipboard: RDPLocalClipboard, @unchecked Sendable {
     }
 
     public func data(_ kind: RDPClipboardKind) -> Data? { lock.lock(); defer { lock.unlock() }; return items[kind] }
-    public var filesRoot: String? { lock.lock(); defer { lock.unlock() }; return root }
+    public func filesRoot(staging: String) -> String? { lock.lock(); defer { lock.unlock() }; return root }
 }
 
 /// The RDP forms of the clipboard formats.
@@ -259,6 +261,8 @@ enum ClipboardNews {
 final class ClipboardBridge: @unchecked Sendable {
     let board: RDPLocalClipboard
     let downloads: String
+    /// Where the clipboard makes its folder of offered files.
+    let staging: String
     private let lock = NSLock()
     /// Answers are built here, one after the other, so they leave in the
     /// order the server asked, as they did when the event thread built them.
@@ -271,9 +275,10 @@ final class ClipboardBridge: @unchecked Sendable {
     /// session, whatever the helper asks or reports afterwards.
     private var stopped = false
 
-    init(board: RDPLocalClipboard, downloads: String) {
+    init(board: RDPLocalClipboard, downloads: String, staging: String) {
         self.board = board
         self.downloads = downloads
+        self.staging = staging
     }
 
     /// Stop Sharing, enforced here and not by the helper: from now on a
@@ -323,11 +328,11 @@ final class ClipboardBridge: @unchecked Sendable {
         case "clip_request":
             let name = ev.string("format") ?? ""
             let kind = RDPClipboardKind(rawValue: name)
-            let board = self.board, answers = self.answers
+            let board = self.board, answers = self.answers, staging = self.staging
             onMain { [self] in
                 let reply: Reply
                 if isStopped { reply = .none }
-                else if kind == .files, let root = board.filesRoot { reply = .files(root: root) }
+                else if kind == .files, let root = board.filesRoot(staging: staging) { reply = .files(root: root) }
                 else if let kind, let d = board.data(kind) { reply = .data(kind, d) }
                 else { reply = .none }
                 // The folder is listed and the answer encoded off the main

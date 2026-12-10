@@ -14,7 +14,7 @@ struct PasteboardTests {
         defer { pb.releaseGlobally() }
         let staging = tempFolder("staging")
         defer { try? FileManager.default.removeItem(atPath: staging) }
-        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb)
+        let board = RDPPasteboard(pasteboard: pb)
 
         pb.clearContents()
         pb.setString("Zażółć 🙂", forType: .string)
@@ -66,7 +66,7 @@ struct PasteboardTests {
         defer { pb.releaseGlobally() }
         let staging = tempFolder("staging")
         defer { try? FileManager.default.removeItem(atPath: staging) }
-        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb)
+        let board = RDPPasteboard(pasteboard: pb)
         for marker in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
             pb.clearContents()
             pb.setString("hasło", forType: .string)
@@ -87,11 +87,11 @@ struct PasteboardTests {
         let staging = tempFolder("staging"), src = tempFolder("src")
         defer { [staging, src].forEach { try? FileManager.default.removeItem(atPath: $0) } }
         try Data("treść".utf8).write(to: URL(fileURLWithPath: "\(src)/plik.txt"))
-        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb)
+        let board = RDPPasteboard(pasteboard: pb)
         pb.clearContents()
         pb.writeObjects([URL(fileURLWithPath: "\(src)/plik.txt") as NSURL])
         #expect(!board.kinds.contains(.files))
-        #expect(board.filesRoot == nil)
+        #expect(board.filesRoot(staging: staging) == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: staging).isEmpty)
     }
 
@@ -101,11 +101,11 @@ struct PasteboardTests {
         let staging = tempFolder("staging"), src = tempFolder("src")
         defer { [staging, src].forEach { try? FileManager.default.removeItem(atPath: $0) } }
         try Data("treść".utf8).write(to: URL(fileURLWithPath: "\(src)/plik.txt"))
-        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb, offersFiles: true)
+        let board = RDPPasteboard(pasteboard: pb, offersFiles: true)
         pb.clearContents()
         pb.writeObjects([URL(fileURLWithPath: "\(src)/plik.txt") as NSURL])
         #expect(board.kinds.contains(.files))
-        let root = try #require(board.filesRoot)
+        let root = try #require(board.filesRoot(staging: staging))
         #expect(root.hasPrefix(staging))
         #expect(listTree(root).map(\.rel) == ["plik.txt"])
         #expect(FileManager.default.contents(atPath: "\(root)/plik.txt") == Data("treść".utf8))

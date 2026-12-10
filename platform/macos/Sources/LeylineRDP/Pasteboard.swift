@@ -6,19 +6,16 @@ import Foundation
 
 public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     private let lock = NSLock()
+    /// The folder of links last offered, inside the session's folder.
     private var staged: String?
-    /// Where the links to offered files are made: a folder of the session's.
-    private let stagingParent: String
     private let pb: NSPasteboard
     /// Whether files on the pasteboard are offered. Off in the app: files
     /// on the clipboard are not in the tab yet (docs/rdp.md, The RDP tab),
     /// and the sharing line names only the clipboard.
     private let offersFiles: Bool
 
-    /// `stagingParent` is a private folder that the session removes. Tests
-    /// pass a named pasteboard instead of the general one.
-    public init(stagingParent: String, pasteboard: NSPasteboard = .general, offersFiles: Bool = false) {
-        self.stagingParent = stagingParent
+    /// Tests pass a named pasteboard instead of the general one.
+    public init(pasteboard: NSPasteboard = .general, offersFiles: Bool = false) {
         self.pb = pasteboard
         self.offersFiles = offersFiles
     }
@@ -78,16 +75,18 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     }
 
     /// Files on the pasteboard are offered from a folder of links, so one
-    /// root holds them all.
+    /// root holds them all. It is made in the session's `staging` folder,
+    /// which the session removes when it ends. After a crash of the app
+    /// the links stay only inside that private folder.
     @MainActor
-    public var filesRoot: String? {
+    public func filesRoot(staging: String) -> String? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard offersFiles, !Self.isPrivate(pb.types) else { return nil }
         let urls = fileURLs()
         guard !urls.isEmpty else { return nil }
         lock.lock(); defer { lock.unlock() }
         if let s = staged { try? FileManager.default.removeItem(atPath: s) }
-        let dir = "\(stagingParent)/offer-\(UUID().uuidString)"
+        let dir = "\(staging)/offer-\(UUID().uuidString)"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         for u in urls {

@@ -584,6 +584,29 @@ import Testing
         _ = r.waitEnd()
     }
 
+    /// The folder of offered files is made in the session's own folder,
+    /// which goes when the session ends, not in the temporary folder.
+    @Test func offeredFilesAreStagedInTheSessionsFolderAndGoWithIt() throws {
+        let r = Recorder(), src = tempFolder("staged-src")
+        defer { try? FileManager.default.removeItem(atPath: src) }
+        try "treść".write(toFile: "\(src)/plik.txt", atomically: true, encoding: .utf8)
+        let board = StagingClipboard(source: "\(src)/plik.txt")
+        let s = session("session", clipboard: board, recorder: r)
+        try s.start()
+        _ = r.wait { if case .connected = $0 { true } else { nil } }
+        let work = try #require(s.helperFolder.map { ($0 as NSString).deletingLastPathComponent })
+        board.offering = true
+        s.clipboardChanged()
+        #expect(eventually { seen(s).contains("upload file plik.txt treść") })
+        let staged = try #require(board.staged)
+        #expect(staged.hasPrefix("\(work)/clipboard/offer-"))
+        #expect(FileManager.default.fileExists(atPath: staged))
+        s.end()
+        _ = r.waitEnd()
+        #expect(!FileManager.default.fileExists(atPath: staged))
+        #expect(!FileManager.default.fileExists(atPath: work))
+    }
+
     /// The writer gets the key that the helper reported with each match,
     /// not the confirmed one, so the core's check of it can fail.
     @Test func theWriterGetsTheKeyThatTheHelperMatchedInEachAttempt() throws {
@@ -675,5 +698,33 @@ final class ThreadRecordingClipboard: RDPLocalClipboard, @unchecked Sendable {
         note("data \(kind.rawValue)")
         return kind == .text ? RDPFormats.unicodeText("text of the Mac") : nil
     }
-    nonisolated var filesRoot: String? { note("filesRoot"); return root }
+    nonisolated func filesRoot(staging: String) -> String? { note("filesRoot"); return root }
+}
+
+/// A clipboard that stages one file as `RDPPasteboard` does: a folder of
+/// links made inside the folder the session names.
+final class StagingClipboard: RDPLocalClipboard, @unchecked Sendable {
+    private let lock = NSLock()
+    private let source: String
+    private var made: String?
+    private var on = false
+    init(source: String) { self.source = source }
+
+    var offering: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return on }
+        set { lock.lock(); on = newValue; lock.unlock() }
+    }
+    var staged: String? { lock.lock(); defer { lock.unlock() }; return made }
+
+    nonisolated var kinds: [RDPClipboardKind] { offering ? [.files] : [] }
+    nonisolated func data(_ kind: RDPClipboardKind) -> Data? { nil }
+    nonisolated func filesRoot(staging: String) -> String? {
+        guard offering else { return nil }
+        let dir = "\(staging)/offer-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.createSymbolicLink(atPath: "\(dir)/plik.txt", withDestinationPath: source)
+        lock.lock(); made = dir; lock.unlock()
+        return dir
+    }
 }

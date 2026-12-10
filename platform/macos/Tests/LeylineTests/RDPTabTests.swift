@@ -342,7 +342,7 @@ import LeylineRDP
         let folder = NSTemporaryDirectory() + "leyline-rdp-tab-share-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: folder) }
-        rig.connection.makeClipboard = { _ in RDPMemoryClipboard() }
+        rig.connection.makeClipboard = { RDPMemoryClipboard() }
         rig.connection.sharing = RDPSharing(clipboard: true, folder: folder)
         await rig.connection.connect()
         #expect(await rig.until { rig.connection.state == .connected })

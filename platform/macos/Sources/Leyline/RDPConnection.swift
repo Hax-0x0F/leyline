@@ -222,7 +222,7 @@ final class RDPConnection {
     /// The desktop's size for the next connection, and on resize.
     var desktop = RDPDesktopSize(width: 1024, height: 768, scale: 100)
     /// The local clipboard, when the clipboard is shared.
-    var makeClipboard: (String) -> RDPLocalClipboard? = { RDPPasteboard(stagingParent: $0, pasteboard: RDPLocal.pasteboard) }
+    var makeClipboard: () -> RDPLocalClipboard? = { RDPPasteboard(pasteboard: RDPLocal.pasteboard) }
 
     var onStateChange: (() -> Void)?
     var onSurfaces: (([IOSurface]) -> Void)?
@@ -447,8 +447,7 @@ final class RDPConnection {
         options.sharedFolder = sharing.folder
         options.askBeforeReconnecting = true
         let (domain, name) = Self.split(user: login.user)
-        let downloads = NSTemporaryDirectory()
-        let clipboard = sharing.clipboard ? makeClipboard(downloads) : nil
+        let clipboard = sharing.clipboard ? makeClipboard() : nil
         let mine = generation
         let s = RDPSession(helper: helperPath, target: RDPTarget(host: target.host, port: target.port, user: name, domain: domain),
                            identity: .confirmed(hex), password: login.password, options: options,

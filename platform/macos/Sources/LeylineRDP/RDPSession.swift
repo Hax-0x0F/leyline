@@ -275,7 +275,8 @@ public final class RDPSession: @unchecked Sendable {
 
     private func launchOrThrow() throws {
         // A private folder of the session's: the helper's HOME, its
-        // FreeRDP folder, and the links of files offered from the Mac.
+        // FreeRDP folder, and the links of files offered from the Mac
+        // (`clipboard`). Removed when the session ends.
         let base = realPath(NSTemporaryDirectory()) ?? NSTemporaryDirectory()
         let work = "\(base)/leyline-rdp-\(UUID().uuidString)"
         let helperDir = "\(work)/helper"
@@ -326,7 +327,8 @@ public final class RDPSession: @unchecked Sendable {
                                             end()
                                         })
         let bridge = clipboard.map {
-            ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads")
+            ClipboardBridge(board: $0, downloads: downloadsPath ?? "\(work)/downloads",
+                            staging: "\(work)/clipboard")
         }
         lock.lock(); self.reconnection = reconnection; self.bridge = bridge; let stopped = sharingStopped; lock.unlock()
         // Stop Sharing pressed while the server was reached.

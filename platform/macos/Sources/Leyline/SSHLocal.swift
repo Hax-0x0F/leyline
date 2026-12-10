@@ -61,11 +61,16 @@ enum SSHLocal {
     struct Output: Sendable {
         let status: Int32
         let stdout: String
+        /// Empty unless `run` was asked to keep it.
+        let stderr: String
     }
 
     /// Runs a system program with exactly `arguments` and `environment`,
-    /// no input, and returns its output. Off the main thread.
-    static func run(_ program: String, _ arguments: [String], environment: [String: String]) async -> Output? {
+    /// no input, and returns its output. Off the main thread. Its errors are
+    /// dropped unless `keepingErrors`; they can hold workspace text, so they
+    /// are only read, never shown or logged.
+    static func run(_ program: String, _ arguments: [String], environment: [String: String],
+                    keepingErrors: Bool = false) async -> Output? {
         await Task.detached {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: program)
@@ -73,12 +78,18 @@ enum SSHLocal {
             process.environment = environment
             let out = Pipe()
             process.standardOutput = out
-            process.standardError = FileHandle.nullDevice
+            let errors = keepingErrors ? Pipe() : nil
+            process.standardError = errors ?? FileHandle.nullDevice
             process.standardInput = FileHandle.nullDevice
             do { try process.run() } catch { return nil }
+            // Both pipes are read at once: a program that fills one while
+            // only the other is read would never end.
+            async let errorData = Task.detached { errors?.fileHandleForReading.readDataToEndOfFile() ?? Data() }.value
             let data = out.fileHandleForReading.readDataToEndOfFile()
+            let failure = await errorData
             process.waitUntilExit()
-            return Output(status: process.terminationStatus, stdout: String(decoding: data, as: UTF8.self))
+            return Output(status: process.terminationStatus, stdout: String(decoding: data, as: UTF8.self),
+                          stderr: String(decoding: failure, as: UTF8.self))
         }.value
     }
 
@@ -89,11 +100,13 @@ enum SSHLocal {
         return SSHPublicKey.parseAgentList(out.stdout)
     }
 
-    /// The host keys that the server offers now, best type first.
-    static func scanHostKeys(host: String, port: UInt16?) async -> [SSHPublicKey] {
+    /// The host keys that the server offers now, best type first, and, if
+    /// there are none, why.
+    static func scanHostKeys(host: String, port: UInt16?) async -> (keys: [SSHPublicKey], failure: HostKeyScanFailure) {
         guard let args = try? SSHCommand.keyscanArguments(host: host, port: port, types: ["ed25519", "ecdsa", "rsa"]),
-              let out = await run(SSHCommand.keyscan, args, environment: ["PATH": "/usr/bin:/bin"]) else { return [] }
-        return SSHPublicKey.parseKeyscan(out.stdout)
+              let out = await run(SSHCommand.keyscan, args, environment: ["PATH": "/usr/bin:/bin"], keepingErrors: true)
+        else { return ([], .noAnswer) }
+        return (SSHPublicKey.parseKeyscan(out.stdout), HostKeyScanFailure.read(errors: out.stderr))
     }
 
     /// A new private folder for one connection, mode 0700, with no `%`,

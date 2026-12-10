@@ -34,8 +34,20 @@ enum SSHState: Equatable {
     /// Leyline did not connect, and says why. `hard` stops have no way
     /// around them in this version.
     case stopped(String, hard: Bool)
+    /// The network stopped it before OpenSSH ran: no address for the name,
+    /// or no answer.
+    case unreachable(String)
 
     var isRunning: Bool { self == .connecting || self == .connected }
+
+    /// The connection failed on the network. Connecting again may work; a
+    /// choice of login cannot help.
+    var isNetworkFailure: Bool {
+        switch self {
+        case .unreachable, .ended(.unreachable): true
+        default: false
+        }
+    }
 }
 
 /// One terminal session in a tab: the connection bar, which always says the
@@ -216,7 +228,9 @@ final class SSHTabController: NSViewController {
         case .connected where kind == .telnet:
             (LS("Connected without encryption: what you type, including any password, can be read on the network."), "lock.open.fill", .systemOrange)
         case .connected: (LS("Connected"), "circle.fill", .systemGreen)
+        case .ended(.unreachable(SSHOutcome.unresolvedName)): (Self.unresolvedText(target.host), "exclamationmark.triangle.fill", .systemOrange)
         case let .ended(outcome): Self.describe(outcome, kind: kind)
+        case let .unreachable(reason): (reason, "exclamationmark.triangle.fill", .systemOrange)
         case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", hard ? .systemRed : .systemOrange)
         }
         statusIcon.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
@@ -260,6 +274,12 @@ final class SSHTabController: NSViewController {
         }
     }
 
+    /// A name with no address: neither the device nor its key is the
+    /// problem.
+    static func unresolvedText(_ host: String) -> String {
+        LSf("The host name “%@” was not found. Check how it is spelled in the access entry. A name from a private network may need its VPN.", D(host))
+    }
+
     // MARK: Connecting
 
     /// Whether a person can connect now: Connect…, Reconnect… or Log In
@@ -269,8 +289,9 @@ final class SSHTabController: NSViewController {
         return !state.isRunning && state != .checkingHostKey && state != .choosingLogin
     }
 
-    /// Whether Log In As… is offered: as connecting, for SSH and SFTP.
-    var canLogInAs: Bool { kind != .telnet && canConnect }
+    /// Whether Log In As… is offered: as connecting, for SSH and SFTP, but
+    /// not after a network failure, where the login is not the problem.
+    var canLogInAs: Bool { kind != .telnet && canConnect && !state.isNetworkFailure }
 
     /// Log In As…: connects with the picker opened on the person's request
     /// (ADR 0004), the way to choose an emergency login.
@@ -309,9 +330,11 @@ final class SSHTabController: NSViewController {
                 // state that cannot be read), only what needs no secret
                 // from Leyline is offered: the manual form, as before.
                 DebugBridge.log("logins unavailable \(error)")
+                // The host key is done: the bar says what happens now.
+                state = .choosingLogin
                 guard let choice = await SSHLoginForm.ask(target: target, resourceName: resourceName, accessName: accessName,
                                                           previous: lastChoice, window: view.window,
-                                                          note: LL("Logins from vaults cannot be used for this workspace on this computer. Type the login.")) else {
+                                                          note: LS("Vaults cannot be used for this workspace here.")) else {
                     state = .idle
                     DebugBridge.log("ssh login cancelled")
                     return
@@ -465,7 +488,7 @@ final class SSHTabController: NSViewController {
         let alias = HostKeyAlias.make(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId,
                                       host: target.host, port: target.port)
         let entry = HostKeyAlias.entry(workspace: workspaceDataID, resource: target.resourceId, access: target.accessId)
-        let offered = await SSHLocal.scanHostKeys(host: target.host, port: target.port)
+        let (offered, scanFailure) = await SSHLocal.scanHostKeys(host: target.host, port: target.port)
         let confirmed = SSHLocal.knownHosts.key(for: alias)
         let addressChanged = confirmed == nil && SSHLocal.knownHosts.hasKey(forEntry: entry, otherThan: alias)
         switch HostKeyDecision.decide(confirmed: confirmed, offered: offered, expected: target.expectedHostKeys,
@@ -512,10 +535,12 @@ final class SSHTabController: NSViewController {
                                         window: view.window)
             return nil
         case .unreachable:
-            // No answer is not a changed key: a soft stop, and Reconnect
-            // works once the device answers again.
-            state = .stopped(LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
-                                 targetText), hard: false)
+            // No answer is not a changed key: Reconnect works once the
+            // device answers again.
+            state = .unreachable(scanFailure == .unresolvedName
+                ? Self.unresolvedText(target.host)
+                : LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
+                      targetText))
             return nil
         }
     }
@@ -757,6 +782,7 @@ final class SSHTabController: NSViewController {
         case .connected: "connected"
         case let .ended(o): "ended:\(Self.resultName(o))"
         case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
+        case .unreachable: "stopped"
         }
         return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-")"
     }

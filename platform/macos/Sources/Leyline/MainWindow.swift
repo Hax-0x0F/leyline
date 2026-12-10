@@ -67,6 +67,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private let checkButton = NSButton(title: "", target: nil, action: nil)
     /// The git status of the current workspace (MainWindowGit.swift).
     let gitButton = NSButton(title: "", target: nil, action: nil)
+    /// The toolbar item that holds it.
+    weak var gitItem: NSToolbarItem?
     private var mouseMonitor: Any?
     private var rendering = false
 
@@ -552,7 +554,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
             let title = D(overview.location?.name ?? overview.name)
             let subtitle = overview.location == nil ? workspace.name : "\(workspace.name) › \(D(overview.name))"
-            let host = NSHostingController(rootView: view)
+            let host = Self.tabHost(view)
             // A space's overview can be edited as the space (ADR 0023); a
             // location's cannot yet.
             let controller: NSViewController = locationFile == nil
@@ -566,7 +568,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let node = workspace.resourceNode(file)
             let view = ResourceView(details: details, spaceName: spaceName, actions: actions)
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
-                                                 reading: NSHostingController(rootView: view))
+                                                 reading: Self.tabHost(view))
             return Tab(content: content, title: D(details.name), subtitle: "\(workspace.name) › \(spaceName)",
                        symbol: Format.resourceSymbol(category: node?.category, type: node?.resourceType),
                        controller: controller)
@@ -583,6 +585,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             // The form of a new object is made by openNew (ObjectCommands.swift).
             return nil
         }
+    }
+
+    /// Hosts a tab's SwiftUI view. It takes the size of the tab and never
+    /// sets it: by default short content limited the tab's height, and the
+    /// bar above it took the rest (issue #66).
+    private static func tabHost(_ view: some View) -> NSViewController {
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = []
+        return host
     }
 
     /// Adds a tab at the end of the focused group and selects it, such as
@@ -1113,7 +1124,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     @objc func closeWorkspace(_ sender: Any?) {
-        guard let w = currentWorkspace else { return }
+        if let w = currentWorkspace { close(workspace: w) }
+    }
+
+    /// File › Close Workspace, and the same command in a workspace row's
+    /// context menu, which names its own workspace.
+    func close(workspace w: LoadedWorkspace) {
         Task {
             guard await reviewBeforeClosing(in: w.id) else { return }
             CheckReportWindows.shared.close(w.id)

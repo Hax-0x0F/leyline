@@ -35,9 +35,32 @@ enum ObjectText {
 
     /// The line above a space or resource: where it is saved, and who gets it.
     @MainActor
-    static func place(path: String, in workspace: LoadedWorkspace) -> String {
+    static func place(path: String, in workspace: LoadedWorkspace, resource: Bool) -> String {
         if workspace.isFile { return FileText.place(path: path, in: workspace) }
-        return LOf("Saved in %@, %@. %@", workspace.name, SafeText.line(path), NoteText.audience(workspace.writing))
+        return LOf("Saved in %@, %@. %@", workspace.name, SafeText.line(path), audience(workspace.writing, resource: resource))
+    }
+
+    /// Who gets a saved space or resource: in a `.leyline` file, anyone who
+    /// has the file; in a folder, as `audience(_ writing:resource:)` says.
+    @MainActor
+    static func audience(_ workspace: LoadedWorkspace, resource: Bool) -> String {
+        workspace.isFile ? FileText.audience : audience(workspace.writing, resource: resource)
+    }
+
+    /// The same rules as for a note (`NoteText.audience`), in sentences that
+    /// name what is being saved: Polish words them by the noun's gender.
+    static func audience(_ writing: NoteWriting, resource: Bool) -> String {
+        if writing.gitRepositoryAbove {
+            return resource
+                ? LO("The resource is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
+                : LO("The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
+        }
+        if writing.gitWorkingTree {
+            return resource ? LO("Others get the resource after a commit and push.") : LO("Others get the space after a commit and push.")
+        }
+        return resource
+            ? LO("Anyone with access to this folder may see the resource at once.")
+            : LO("Anyone with access to this folder may see the space at once.")
     }
 
     // MARK: Fields

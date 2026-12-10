@@ -109,8 +109,12 @@ extension MainWindowController {
         var items: [NSMenuItem] = []
         switch kind {
         case let .workspace(w):
-            guard objectRefusal(w) == nil else { return [] }
-            items.append(item(LO("New Space…"), "sidebar.newSpace") { [weak self] in Task { await self?.createSpace(in: w) } })
+            if objectRefusal(w) == nil {
+                items.append(item(LO("New Space…"), "sidebar.newSpace") { [weak self] in Task { await self?.createSpace(in: w) } })
+                items.append(.separator())
+            }
+            // Also for a workspace that cannot be written.
+            items.append(item(L("Close Workspace"), "sidebar.closeWorkspace") { [weak self] in self?.close(workspace: w) })
         case let .space(w, space):
             guard objectRefusal(w) == nil else { return [] }
             items.append(item(LO("Edit Space"), "sidebar.editSpace") { [weak self] in

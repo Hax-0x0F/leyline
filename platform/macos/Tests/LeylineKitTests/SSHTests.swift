@@ -263,6 +263,19 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
 }
 
 @Suite struct SSHOutcomeTests {
+    /// What `ssh-keyscan` of OpenSSH 10.5p1 wrote on macOS 27.2: a name with
+    /// no address is told apart from a device that does not answer.
+    @Test func aNameThatDoesNotResolveIsNotASilentDevice() {
+        #expect(HostKeyScanFailure.read(errors: "getaddrinfo no-such-host.invalid: nodename nor servname provided, or not known\n")
+            == .unresolvedName)
+        #expect(HostKeyScanFailure.read(errors: "write (127.0.0.1): Broken pipe\n") == .noAnswer)
+        // A timeout writes nothing.
+        #expect(HostKeyScanFailure.read(errors: "") == .noAnswer)
+        // OpenSSH's own words for the same failure, if it fails there.
+        #expect(SSHOutcome.read(log: "ssh: Could not resolve hostname no-such-host.invalid: nodename nor servname provided, or not known", exitCode: 255)
+            == .unreachable(SSHOutcome.unresolvedName))
+    }
+
     @Test func outcomes() {
         #expect(SSHOutcome.read(log: "Authenticated to 192.0.2.10 ([192.0.2.10]:22) using \"password\".", exitCode: nil) == .authenticated)
         #expect(SSHOutcome.read(log: "ops@192.0.2.10: Permission denied (password).", exitCode: 255) == .rejected)

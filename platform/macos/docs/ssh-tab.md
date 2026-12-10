@@ -245,7 +245,10 @@ are the safe behaviour of version 1, not its rules. They are marked
   accessory view; checked on the laid-out alert in `HostKeyAlertTests`).
 - **No answer is not a changed key:** when the device does not answer or
   offers no key (it is off, the VPN is down, the scan times out after 10 s),
-  the tab says that it cannot be reached and **Reconnect…** works again.
+  the tab says that it cannot be reached and **Reconnect…** works again. A
+  host name that does not resolve has its own message, read from
+  `ssh-keyscan`'s errors. After any network failure the bar offers no
+  **Log In As…**, and Session › Log In As… is dimmed: a login would not help.
 - **A changed address is not a first connection:** the store also notes a
   digest of the access entry alone. When its host or port changed since a key
   was confirmed, the question says that the address changed, as a critical

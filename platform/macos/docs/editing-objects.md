@@ -14,6 +14,7 @@ Entering and leaving the form works as for notes
 
 - **Where it is saved:** a resource's tab and a space's overview have a bar
   that says where the file is saved and who gets it, as a note's bar does.
+  The bar is only as high as its text, which wraps in a narrow tab.
   In a `.leyline` file the bar names the file, and saving works as in
   [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
   cannot be written, such as one with a newer schema, the bar says why and

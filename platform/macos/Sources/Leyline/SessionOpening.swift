@@ -320,7 +320,9 @@ extension MainWindowController {
            let existing = open.first(where: { $0.id == id }) {
             select(existing)
             if let session = existing.controller as? SSHTabController, !session.state.isRunning {
-                session.connect(logInAs: logInAs && session.canLogInAs)
+                // A person who asks for Log In As… gets the picker, also
+                // after a network failure, once the host answers.
+                session.connect(logInAs: logInAs && session.kind != .telnet)
             }
             if let web = existing.controller as? WebTabController, web.state.isStopped { web.open() }
             if let rdp = existing.controller as? RDPTabController, rdp.canConnect, !rdp.state.isRunning {

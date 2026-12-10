@@ -2656,6 +2656,102 @@
           }
         }
       }
+    },
+    "The resource is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób jest w repozytorium git powyżej tego folderu: inne osoby dostaną go po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć go od razu."
+          }
+        }
+      }
+    },
+    "The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń jest w repozytorium git powyżej tego folderu: inne osoby dostaną ją po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć ją od razu."
+          }
+        }
+      }
+    },
+    "Others get the resource after a commit and push.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others get the resource after a commit and push."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne osoby dostaną zasób po commicie i wypchnięciu (push)."
+          }
+        }
+      }
+    },
+    "Others get the space after a commit and push.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others get the space after a commit and push."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne osoby dostaną przestrzeń po commicie i wypchnięciu (push)."
+          }
+        }
+      }
+    },
+    "Anyone with access to this folder may see the resource at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with access to this folder may see the resource at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma dostęp do tego folderu, może od razu zobaczyć zasób."
+          }
+        }
+      }
+    },
+    "Anyone with access to this folder may see the space at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with access to this folder may see the space at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma dostęp do tego folderu, może od razu zobaczyć przestrzeń."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

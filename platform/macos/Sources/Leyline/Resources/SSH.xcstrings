@@ -49,22 +49,6 @@
         }
       }
     },
-    "%@ · %@. Leyline tries this one login once. If the server rejects it, nothing else is tried.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %@. Leyline tries this one login once. If the server rejects it, nothing else is tried."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@. Leyline próbuje tego jednego logowania jeden raz. Jeśli serwer je odrzuci, nic innego nie zostanie wypróbowane."
-          }
-        }
-      }
-    },
     "%@ › %@": {
       "localizations": {
         "en": {
@@ -1821,6 +1805,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucz hosta tego dostępu potwierdzono pod innym adresem. Obszar roboczy kieruje go teraz na %@. Zaufaj temu kluczowi tylko wtedy, gdy wiesz, dlaczego adres się zmienił, i porównaj odcisk klucza z samym urządzeniem."
+          }
+        }
+      }
+    },
+    "%@ · %@. Leyline tries this login once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@. Leyline tries this login once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@. Leyline spróbuje tego logowania tylko raz."
+          }
+        }
+      }
+    },
+    "Vaults cannot be used for this workspace here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaults cannot be used for this workspace here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sejfy nie działają tu dla tego obszaru roboczego."
+          }
+        }
+      }
+    },
+    "The host name “%@” was not found. Check how it is spelled in the access entry. A name from a private network may need its VPN.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host name “%@” was not found. Check how it is spelled in the access entry. A name from a private network may need its VPN."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono hosta „%@”. Sprawdź pisownię nazwy we wpisie dostępu. Nazwa z sieci prywatnej może wymagać VPN."
           }
         }
       }

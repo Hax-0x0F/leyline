@@ -67,7 +67,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   lists recent ones, and **Open Example Workspace** opens the synthetic
   example in [fixtures/example-workspace](fixtures/example-workspace). With no
   workspace open, the window offers both. Open workspaces reopen at the next
-  start. **Close Workspace** removes one from the window.
+  start. **Close Workspace** (File menu or the row's menu) removes one.
 - **Sidebar:** each workspace is a section, with its spaces, locations and
   resources. The filter (⌥⌘F) narrows it by name, address, platform, category
   or id. A symbol with a VoiceOver label shows problems from the check;

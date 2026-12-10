@@ -75,29 +75,28 @@ enum SSHLoginForm {
         user.placeholderString = LS("User name")
         user.setAccessibilityLabel(LS("User name"))
         user.setAccessibilityIdentifier("ssh.login.user")
-        user.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+        user.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
         for m in methods { popup.addItem(withTitle: title(m)) }
         popup.selectItem(at: preselected(methods, target: target, previous: previous))
         popup.setAccessibilityLabel(LS("Login method"))
         popup.setAccessibilityIdentifier("ssh.login.method")
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: LS("User name:")), user],
-            [NSTextField(labelWithString: LS("Log in with:")), popup],
+        let grid = SSHLoginFlow.labelledGrid([
+            (LS("User name:"), user),
+            (LS("Log in with:"), popup),
         ])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 420, height: 56)
 
         let alert = NSAlert()
         alert.messageText = LSf("Log in to %@", resourceName)
-        var info = [LSf("%@ · %@. Leyline tries this one login once. If the server rejects it, nothing else is tried.",
-                        target.port.map { "\(D(target.host)):\($0)" } ?? D(target.host), accessName)]
+        // One short paragraph; more only where something needs saying.
+        var first = LSf("%@ · %@. Leyline tries this login once.",
+                        target.port.map { "\(D(target.host)):\($0)" } ?? D(target.host), accessName)
+        if let note { first += " " + note }
+        var info = [first]
         if target.emergency {
             alert.alertStyle = .critical
             info.insert(LS("Emergency access. Use it only in an emergency. Your rules may require changing the password after use."), at: 0)
         }
-        if let note { info.append(note) }
         info += notes(target: target, agentKeys: keys, agentAvailable: socket != nil, agentUsable: usable)
         alert.informativeText = info.joined(separator: "\n\n")
         alert.accessoryView = grid

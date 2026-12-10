@@ -148,6 +148,23 @@ public enum HostKeyDecision: Equatable, Sendable {
     }
 }
 
+/// Why `ssh-keyscan` gave no key, read from what it writes to its standard
+/// error.
+public enum HostKeyScanFailure: Equatable, Sendable {
+    /// The host name has no address.
+    case unresolvedName
+    /// Anything else: down, refused, a timeout, no VPN, or no key of a type
+    /// that Leyline confirms.
+    case noAnswer
+
+    /// A name that does not resolve gives a line `getaddrinfo <host>:
+    /// <reason>` (observed with OpenSSH 10.5p1 on macOS 27.2, 2026-12-10).
+    /// A timeout writes nothing.
+    public static func read(errors: String) -> HostKeyScanFailure {
+        errors.split(whereSeparator: \.isNewline).contains { $0.hasPrefix("getaddrinfo ") } ? .unresolvedName : .noAnswer
+    }
+}
+
 /// Leyline's own known_hosts, in local state on this computer
 /// ([ADR 0013](../../../../docs/adr/0013-repository-boundaries.md)). It is
 /// never the person's `~/.ssh/known_hosts`, which Leyline neither reads nor

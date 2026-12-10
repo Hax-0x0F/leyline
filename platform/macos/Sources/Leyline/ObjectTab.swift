@@ -84,7 +84,8 @@ final class ObjectTabController: NSViewController {
     /// open one.
     var onCreated: ((ObjectFormModel.Kind) -> Void)?
 
-    private let bar = NSStackView()
+    private let bar = NSView()
+    private let buttons = NSStackView()
     private let placeLabel = NSTextField(wrappingLabelWithString: "")
     private let editButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
@@ -134,17 +135,22 @@ final class ObjectTabController: NSViewController {
 
     override func loadView() {
         let root = NSView()
-        bar.orientation = .horizontal
-        bar.alignment = .centerY
-        bar.spacing = 8
-        bar.edgeInsets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
         bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.setAccessibilityIdentifier("object.bar")
+        buttons.orientation = .horizontal
+        buttons.spacing = 8
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+        buttons.setHuggingPriority(.required, for: .horizontal)
+        placeLabel.translatesAutoresizingMaskIntoConstraints = false
         placeLabel.font = .preferredFont(forTextStyle: .subheadline)
         placeLabel.textColor = .secondaryLabelColor
-        placeLabel.maximumNumberOfLines = 2
-        placeLabel.lineBreakMode = .byTruncatingMiddle
+        // It wraps as far as it needs to: the bar grows, and nothing is cut.
+        placeLabel.maximumNumberOfLines = 0
+        placeLabel.lineBreakMode = .byWordWrapping
         placeLabel.isSelectable = true
+        placeLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        placeLabel.setContentCompressionResistancePriority(.required, for: .vertical)
         placeLabel.setAccessibilityIdentifier("object.place")
         for (button, title, id, action) in [
             (editButton, LO("Edit"), "object.edit", #selector(editObject(_:))),
@@ -160,11 +166,9 @@ final class ObjectTabController: NSViewController {
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : LO("Edit this space")
-        bar.addArrangedSubview(placeLabel)
-        bar.addArrangedSubview(NSView())
-        bar.addArrangedSubview(editButton)
-        bar.addArrangedSubview(cancelButton)
-        bar.addArrangedSubview(saveButton)
+        for button in [editButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
+        bar.addSubview(placeLabel)
+        bar.addSubview(buttons)
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
@@ -172,7 +176,20 @@ final class ObjectTabController: NSViewController {
         root.addSubview(bar)
         root.addSubview(line)
         root.addSubview(content)
+        // The bar is as low as its text and buttons allow, whatever is under
+        // it: left to the stack view and the hosted content, short content
+        // stretched the bar over most of the tab (issue #66).
+        let lowest = bar.heightAnchor.constraint(equalToConstant: 0)
+        lowest.priority = .fittingSizeCompression
         NSLayoutConstraint.activate([
+            lowest,
+            placeLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
+            placeLabel.trailingAnchor.constraint(equalTo: buttons.leadingAnchor, constant: -8),
+            placeLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            placeLabel.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: 6),
+            buttons.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
+            buttons.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            buttons.topAnchor.constraint(greaterThanOrEqualTo: bar.topAnchor, constant: 6),
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -221,9 +238,10 @@ final class ObjectTabController: NSViewController {
         if let refusal {
             text = ObjectText.refusal(refusal)
         } else if let workspace, isNew {
-            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name, NoteText.audience(workspace))
+            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name,
+                       ObjectText.audience(workspace, resource: isResource))
         } else if let workspace {
-            text = ObjectText.place(path: path, in: workspace)
+            text = ObjectText.place(path: path, in: workspace, resource: isResource)
             if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
         } else {
             text = ""
@@ -302,6 +320,9 @@ final class ObjectTabController: NSViewController {
             search: { [weak self] query in Task { await self?.loadChoices(query: query) } }
         )
         let host = NSHostingView(rootView: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }))
+        // The form takes the size of the tab and never sets it, as the
+        // main window's placeholders do (`MainWindowController.placeholderHost`).
+        host.sizingOptions = []
         formHost = host
         fill(host)
         updateBar()

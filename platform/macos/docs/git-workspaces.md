@@ -24,7 +24,8 @@ saves use, so the workspaces that come back replace each other in order.
   abort an alert says it again. **Continue Anyway** goes on; Cancel answers
   Escape, and no button is the default.
 - **The git window** (Git › Show Git Window, or the Git item in the
-  toolbar, which shows the last status that window read) shows the program,
+  toolbar, which shows the last status that window read and is not there for
+  a workspace without git) shows the program,
   the remote with its URL without credentials, the bound key's fingerprint
   and file, the person's description of who reads the remote, the author,
   the branch and its upstream, the changed files (files that are not

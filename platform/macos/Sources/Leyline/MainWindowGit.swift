@@ -51,6 +51,7 @@ extension MainWindowController {
         gitButton.action = #selector(showGit(_:))
         gitButton.setAccessibilityIdentifier("toolbar.git")
         item.view = gitButton
+        gitItem = item
         item.label = LG("Git")
         item.paletteLabel = LG("Git")
         NotificationCenter.default.addObserver(forName: .gitStatusChanged, object: nil, queue: .main) { [weak self] _ in
@@ -63,12 +64,14 @@ extension MainWindowController {
     /// Shows the last status of the current workspace that its git window
     /// read. Hidden for a workspace that is not a git working tree.
     func updateGitButton() {
+        // The item, not only its view: an item with a hidden view still
+        // draws an empty round button (issue #59).
         guard let workspace = currentGitWorkspace else {
-            gitButton.isHidden = true
+            gitItem?.isHidden = true
             gitButton.title = ""
             return
         }
-        gitButton.isHidden = false
+        gitItem?.isHidden = false
         // The last status the git window read: nothing runs git for the
         // toolbar alone.
         let model = GitModels.shared.model(workspace.id)

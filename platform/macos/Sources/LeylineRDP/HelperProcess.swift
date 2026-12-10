@@ -303,11 +303,10 @@ final class HelperProcess: @unchecked Sendable {
     /// The two send rights of a received surfaces message, or nil when the
     /// message is not exactly one: another id, size or descriptor count,
     /// or a descriptor that is not a port descriptor carrying a send right.
-    /// Only then may each name be given to `mach_port_deallocate`; any
-    /// other message goes to `mach_msg_destroy`, which frees what each of
-    /// its descriptors holds, whatever its kind.
-    static func surfacePorts(_ msg: UnsafeRawPointer, received: Int) -> [mach_port_t]? {
-        guard received >= surfacesMessageSize else { return nil }
+    /// `msg` holds at least `surfacesMessageSize` bytes. The size checked is
+    /// the header's `msgh_size`, which the kernel sets to the size of the
+    /// message it received, trailer not counted.
+    static func surfacePorts(_ msg: UnsafeRawPointer) -> [mach_port_t]? {
         let hdr = msg.load(as: mach_msg_header_t.self)
         guard hdr.msgh_id == surfacesMessageID,
               hdr.msgh_bits & MACH_MSGH_BITS_COMPLEX != 0,
@@ -327,6 +326,19 @@ final class HelperProcess: @unchecked Sendable {
         return names
     }
 
+    /// The surfaces of a message received into `msg`, or nil when it is
+    /// not a surfaces message (`surfacePorts`). Every right the message
+    /// brought is released either way, by `mach_msg_destroy`: the send
+    /// rights of its descriptors, whatever their kind, and those in its
+    /// header, a reply port and a voucher, which a sender may add to a
+    /// well-formed message too. `IOSurfaceLookupFromMachPort` takes its own
+    /// reference, so the surfaces outlive the rights. `msg` holds at least
+    /// `surfacesMessageSize` bytes.
+    static func takeSurfaces(_ msg: UnsafeMutablePointer<mach_msg_header_t>) -> [IOSurface]? {
+        defer { mach_msg_destroy(msg) }
+        return surfacePorts(UnsafeRawPointer(msg)).map { $0.compactMap(IOSurfaceLookupFromMachPort) }
+    }
+
     /// Receives the surfaces messages until the port is destroyed.
     private func receiveSurfaces() {
         let size = 256
@@ -339,15 +351,7 @@ final class HelperProcess: @unchecked Sendable {
             // large for the buffer; the port is still there.
             if kr == MACH_RCV_TOO_LARGE { continue }
             if kr != KERN_SUCCESS { return }  // the port was destroyed
-            guard let names = Self.surfacePorts(buf, received: size) else {
-                mach_msg_destroy(hdr)
-                continue
-            }
-            var list: [IOSurface] = []
-            for name in names {
-                if let s = IOSurfaceLookupFromMachPort(name) { list.append(s) }
-                mach_port_deallocate(mach_task_self_, name)
-            }
+            guard let list = Self.takeSurfaces(hdr) else { continue }
             lock.lock(); let f = onSurfaces; lock.unlock()
             f?(list)
         }

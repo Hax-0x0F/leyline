@@ -73,11 +73,11 @@ import Testing
             ProblemArg(name: "field", value: .value(value: "port")),
             ProblemArg(name: "expected", value: .phrases(phrases: [
                 ProblemPhrase(id: "phrase_a_whole_number", english: "a whole number", args: []),
-                ProblemPhrase(id: "phrase_text", english: "text", args: []),
+                ProblemPhrase(id: "phrase_a_list", english: "a list", args: []),
             ], join: .or)),
-            ProblemArg(name: "actual", value: .phrase(phrase: ProblemPhrase(id: "phrase_a_list", english: "a list", args: []))),
+            ProblemArg(name: "actual", value: .phrase(phrase: ProblemPhrase(id: "phrase_a_mapping", english: "a mapping", args: []))),
         ])
-        #expect(ProblemWords.text(types, bundle: pl) == "Pole „port” musi mieć typ: liczba całkowita lub tekst, a ma: lista.")
+        #expect(ProblemWords.text(types, bundle: pl) == "Pole „port” musi mieć typ: liczba całkowita lub lista, a ma: mapa pól.")
         // An id that the catalogue does not have falls back to English.
         let unknown = ProblemText(id: "not_in_the_catalogue", english: "Plain `x`.", args: [])
         #expect(ProblemWords.text(unknown, bundle: pl) == "Plain „x”.")

@@ -440,8 +440,8 @@ pub enum HandFailure {
     /// the one the attempt was chosen for, or this session attempt already
     /// had the password. Nothing was read.
     NotMatched,
-    /// `hand_rdp_password` only: the descriptor is not an anonymous pipe
-    /// of this user, or the password could not be written into it whole.
+    /// `hand_rdp_password` only: the descriptor is not an anonymous pipe,
+    /// or the password could not be written into it whole.
     Pipe,
 }
 
@@ -504,15 +504,17 @@ fn hand_failure(e: leyline_core::VaultError) -> HandFailure {
 }
 
 /// The pipe that an RDP session reads its password from: the write end,
-/// which the shell owns and closes. Only an anonymous pipe of this user is
-/// written to: a descriptor of another file, a named FIFO (which any
-/// process of the user could open and read) or a pipe of another user never
-/// gets the value. Only a value that the helper can pass on whole as a C
-/// string goes, without a zero byte or a line break.
+/// which the shell owns and closes. What is checked: the descriptor is a
+/// FIFO on the device of anonymous pipes, so a descriptor of another file
+/// or a named FIFO (which any process of the user could open and read)
+/// never gets the value. Only a value that the helper can pass on whole as
+/// a C string goes, without a zero byte or a line break.
 ///
-/// What it cannot check: that the pipe is the one the shell made for this
-/// hand-off. An anonymous pipe carries no mark of who made it or who reads
-/// it, so another pipe of the app passes (`Logins::hand_rdp_password`).
+/// What is not checked: that the pipe was made for this hand-off. An
+/// anonymous pipe carries no mark of who made it or who reads it, so any
+/// anonymous pipe the app holds passes (`Logins::hand_rdp_password`); a
+/// pipe that the core makes itself is #81. The uid check in
+/// `is_anonymous_pipe` does not narrow this on macOS, see there.
 struct PipeSink {
     target: TargetId,
     fd: i32,
@@ -552,11 +554,18 @@ impl TargetSink for PipeSink {
     }
 }
 
-/// Whether `meta` is of an anonymous pipe made by this user: a FIFO on the
-/// device and with the user of a pipe made here and now. Anonymous pipes
-/// live on no file system (device 0 on macOS, the kernel's pipefs on
-/// Linux), and a named FIFO lives on the file system of its folder, so the
-/// device tells them apart without `unsafe`.
+/// Whether `meta` is of an anonymous pipe: a FIFO on the device of a pipe
+/// made here and now. Anonymous pipes live on no file system (device 0 on
+/// macOS, the kernel's pipefs on Linux), and a named FIFO lives on the file
+/// system of its folder, so the device tells them apart without `unsafe`.
+///
+/// The uid is compared too, but it means something only on Linux, where
+/// a pipefs inode keeps the uid of the process that made it (`fs/pipe.c`,
+/// `get_pipe_inode`: `current_fsuid()`; not tested here). On macOS
+/// `fstat` of a pipe reports the uid of the caller, not of the maker
+/// (XNU `bsd/kern/sys_pipe.c`, `pipe_stat`: `st_uid = kauth_getuid()`,
+/// read on 2026-12-10), so there the comparison always passes and a pipe
+/// of another user is not told apart.
 fn is_anonymous_pipe(meta: &std::fs::Metadata) -> std::io::Result<bool> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     let (reader, _writer) = std::io::pipe()?;
@@ -2178,9 +2187,11 @@ impl Logins {
     /// `pipe` must be the write end of the pipe that the shell made for
     /// this session attempt, whose read end only this session's helper
     /// holds. The core refuses a descriptor that is not an anonymous pipe
-    /// of this user (`HandFailure::Pipe`), but it cannot tell one of the
-    /// app's pipes from another: a shell that passes another pipe sends
-    /// the password to whatever reads that one.
+    /// (`HandFailure::Pipe`): another file or a named FIFO. That is all it
+    /// checks. It cannot tell the pipe made for this hand-off from any
+    /// other anonymous pipe the app holds, and on macOS not even from one
+    /// another user made (`is_anonymous_pipe`): a shell that passes another
+    /// pipe sends the password to whatever reads that one.
     ///
     /// # Errors
     ///

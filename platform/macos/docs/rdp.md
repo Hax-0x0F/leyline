@@ -301,6 +301,9 @@ context menu, Session › Open Access, Open in New Tab and Log In As….
   the helper with nothing. With the clipboard shared, a
   change on the Mac's clipboard is offered to the server, and text, HTML
   or a picture from the server is put on the Mac's; files are not taken.
+  Files on the Mac's clipboard are not offered, and neither is an item
+  marked `org.nspasteboard.ConcealedType` or `TransientType`, as password
+  managers mark a copied password ([nspasteboard.org](http://nspasteboard.org)).
 - **Reconnecting** (the [reconnect prompt](../../../docs/glossary/working-on-connections.md#reconnect-prompt)):
   the session runs with `askBeforeReconnecting`. A link lost in the first
   10 s of a connection that a person started comes back without a question

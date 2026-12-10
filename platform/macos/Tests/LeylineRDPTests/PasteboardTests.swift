@@ -59,13 +59,49 @@ struct PasteboardTests {
         #expect(rep.pixelsWide == 2 && rep.pixelsHigh == 2)
     }
 
-    @Test func filesAreOfferedFromAFolderOfLinks() throws {
+    /// A password manager marks a copied password as concealed, and some
+    /// apps mark an item as transient: neither is offered or read.
+    @Test func concealedAndTransientItemsStayOnTheMac() throws {
+        let pb = NSPasteboard(name: NSPasteboard.Name("leyline-rdp-test-\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        let staging = tempFolder("staging")
+        defer { try? FileManager.default.removeItem(atPath: staging) }
+        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb)
+        for marker in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+            pb.clearContents()
+            pb.setString("hasło", forType: .string)
+            pb.setData(Data(), forType: NSPasteboard.PasteboardType(marker))
+            #expect(board.kinds.isEmpty, "\(marker)")
+            #expect(board.data(.text) == nil, "\(marker)")
+        }
+        pb.clearContents()
+        pb.setString("zwykły", forType: .string)
+        #expect(board.kinds == [.text])
+    }
+
+    /// Files on the clipboard are not in the tab: the app's pasteboard
+    /// offers none unless asked to.
+    @Test func filesAreNotOfferedByDefault() throws {
         let pb = NSPasteboard(name: NSPasteboard.Name("leyline-rdp-test-\(UUID().uuidString)"))
         defer { pb.releaseGlobally() }
         let staging = tempFolder("staging"), src = tempFolder("src")
         defer { [staging, src].forEach { try? FileManager.default.removeItem(atPath: $0) } }
         try Data("treść".utf8).write(to: URL(fileURLWithPath: "\(src)/plik.txt"))
         let board = RDPPasteboard(stagingParent: staging, pasteboard: pb)
+        pb.clearContents()
+        pb.writeObjects([URL(fileURLWithPath: "\(src)/plik.txt") as NSURL])
+        #expect(!board.kinds.contains(.files))
+        #expect(board.filesRoot == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: staging).isEmpty)
+    }
+
+    @Test func filesAreOfferedFromAFolderOfLinks() throws {
+        let pb = NSPasteboard(name: NSPasteboard.Name("leyline-rdp-test-\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        let staging = tempFolder("staging"), src = tempFolder("src")
+        defer { [staging, src].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+        try Data("treść".utf8).write(to: URL(fileURLWithPath: "\(src)/plik.txt"))
+        let board = RDPPasteboard(stagingParent: staging, pasteboard: pb, offersFiles: true)
         pb.clearContents()
         pb.writeObjects([URL(fileURLWithPath: "\(src)/plik.txt") as NSURL])
         #expect(board.kinds.contains(.files))

@@ -10,12 +10,29 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     /// Where the links to offered files are made: a folder of the session's.
     private let stagingParent: String
     private let pb: NSPasteboard
+    /// Whether files on the pasteboard are offered. Off in the app: files
+    /// on the clipboard are not in the tab yet (docs/rdp.md, The RDP tab),
+    /// and the sharing line names only the clipboard.
+    private let offersFiles: Bool
 
     /// `stagingParent` is a private folder that the session removes. Tests
     /// pass a named pasteboard instead of the general one.
-    public init(stagingParent: String, pasteboard: NSPasteboard = .general) {
+    public init(stagingParent: String, pasteboard: NSPasteboard = .general, offersFiles: Bool = false) {
         self.stagingParent = stagingParent
         self.pb = pasteboard
+        self.offersFiles = offersFiles
+    }
+
+    /// Types with which an app marks a pasteboard item that must not be
+    /// shared or kept: a password manager's copied password, or something
+    /// put there only for a moment (nspasteboard.org).
+    public static let privateTypes: Set<NSPasteboard.PasteboardType> = [
+        .init("org.nspasteboard.ConcealedType"), .init("org.nspasteboard.TransientType"),
+    ]
+
+    /// Whether an item with these types stays on the Mac.
+    public static func isPrivate(_ types: [NSPasteboard.PasteboardType]?) -> Bool {
+        types?.contains(where: privateTypes.contains) ?? false
     }
 
     deinit {
@@ -27,17 +44,20 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     @MainActor
     public var kinds: [RDPClipboardKind] {
         dispatchPrecondition(condition: .onQueue(.main))
+        guard !Self.isPrivate(pb.types) else { return [] }
         var k: [RDPClipboardKind] = []
         if pb.string(forType: .string) != nil { k.append(.text) }
         if pb.data(forType: .html) != nil { k.append(.html) }
         if pb.data(forType: .tiff) != nil || pb.data(forType: .png) != nil { k.append(.dib) }
-        if !fileURLs().isEmpty { k.append(.files) }
+        if offersFiles && !fileURLs().isEmpty { k.append(.files) }
         return k
     }
 
     @MainActor
     public func data(_ kind: RDPClipboardKind) -> Data? {
         dispatchPrecondition(condition: .onQueue(.main))
+        // Checked again here: the item may have changed since the offer.
+        guard !Self.isPrivate(pb.types) else { return nil }
         switch kind {
         case .text: return pb.string(forType: .string).map(RDPFormats.unicodeText)
         case .html: return pb.string(forType: .html).map(RDPFormats.cfHtml)
@@ -62,6 +82,7 @@ public final class RDPPasteboard: RDPLocalClipboard, @unchecked Sendable {
     @MainActor
     public var filesRoot: String? {
         dispatchPrecondition(condition: .onQueue(.main))
+        guard offersFiles, !Self.isPrivate(pb.types) else { return nil }
         let urls = fileURLs()
         guard !urls.isEmpty else { return nil }
         lock.lock(); defer { lock.unlock() }

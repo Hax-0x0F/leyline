@@ -31,7 +31,9 @@ use rustix::fs::{AtFlags, FileType};
 pub use parse::GIT_MINIMUM;
 pub use runner::{DEFAULT_GIT_TIMEOUT, GitCancel};
 
+use crate::diagnostic::Diagnostic;
 use crate::local::{GitAuthor, GitLocal};
+use crate::message::Text;
 use crate::source::{FolderSource, GitRepository, Source};
 use crate::workspace::Workspace;
 use parse::RemoteUrl;
@@ -318,10 +320,30 @@ pub struct MergeProblem {
     pub path: String,
     /// The problem's code.
     pub code: String,
-    /// The problem, for people.
+    /// The problem in English, as the CLI and logs give it.
     pub message: String,
+    /// The problem as a text id and its arguments, for a shell to put in
+    /// its own words, as with the check report.
+    pub text: Text,
+    /// How to fix it, as a text id and its arguments.
+    pub fix: Text,
     /// The line, if there is one.
     pub line: Option<u32>,
+}
+
+impl MergeProblem {
+    /// The merge problem for a check problem in a merged file.
+    #[must_use]
+    pub fn from_diagnostic(problem: &Diagnostic) -> MergeProblem {
+        MergeProblem {
+            path: problem.file.clone().unwrap_or_default(),
+            code: problem.code.to_string(),
+            message: problem.message.clone(),
+            text: problem.text.clone(),
+            fix: problem.fix.clone(),
+            line: problem.line,
+        }
+    }
 }
 
 /// Why a git operation did not run or did not finish.

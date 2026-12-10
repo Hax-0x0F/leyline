@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%1$@: %2$@ %3$@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ %3$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ %3$@"
+          }
+        }
+      }
+    },
     "%@ (renamed, as git recorded)": {
       "localizations": {
         "en": {
@@ -645,6 +661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przerwać merge?"
+          }
+        }
+      }
+    },
+    "And %lld more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "And %lld more."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I jeszcze %lld."
           }
         }
       }
@@ -2221,18 +2253,18 @@
         }
       }
     },
-    "Merged files do not pass Leyline’s check: %@.": {
+    "Merged files do not pass Leyline’s check:": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merged files do not pass Leyline’s check: %@."
+            "value": "Merged files do not pass Leyline’s check:"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki po merge nie przechodzą sprawdzenia Leyline: %@."
+            "value": "Pliki po merge nie przechodzą sprawdzenia Leyline:"
           }
         }
       }

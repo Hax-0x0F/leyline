@@ -450,12 +450,7 @@ impl GitWorkspace {
                 p.code.severity() == Severity::Error
                     && p.file.as_ref().is_some_and(|f| merged.contains(f))
             })
-            .map(|p| MergeProblem {
-                path: p.file.clone().unwrap_or_default(),
-                code: p.code.to_string(),
-                message: p.message.clone(),
-                line: p.line,
-            })
+            .map(|p| MergeProblem::from_diagnostic(&p))
             .collect();
         if !problems.is_empty() {
             return Err(GitError::CheckFailed(problems));

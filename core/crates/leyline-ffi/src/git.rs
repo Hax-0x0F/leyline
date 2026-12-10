@@ -17,7 +17,9 @@ use leyline_core as core;
 use leyline_core::{GitError, GitWorkspace, Limits, Version};
 
 use crate::OpenWorkspace;
+use crate::convert::problem_text;
 use crate::logins::{Logins, LoginsError};
+use crate::types::ProblemText;
 
 /// The programs and the known hosts file the person chose on this
 /// computer. Absolute paths.
@@ -293,10 +295,27 @@ pub struct MergeProblemInfo {
     pub path: String,
     /// The problem's code.
     pub code: String,
-    /// The problem.
+    /// The problem in English, for logs. The shell shows `text`.
     pub message: String,
+    /// The problem as an id and arguments, as a check report's problem has.
+    pub text: ProblemText,
+    /// How to fix it, as an id and arguments.
+    pub fix: ProblemText,
     /// The line, if known.
     pub line: Option<u32>,
+}
+
+impl From<core::MergeProblem> for MergeProblemInfo {
+    fn from(problem: core::MergeProblem) -> Self {
+        MergeProblemInfo {
+            text: problem_text(&problem.text),
+            fix: problem_text(&problem.fix),
+            path: problem.path,
+            code: problem.code,
+            message: problem.message,
+            line: problem.line,
+        }
+    }
 }
 
 /// The git settings of this workspace on this computer, for the sheets and
@@ -549,15 +568,7 @@ impl From<GitError> for GitFailure {
             GitError::MarkersRemain { path, line } => GitFailure::MarkersRemain { path, line },
             GitError::Unresolved { paths } => GitFailure::Unresolved { paths },
             GitError::CheckFailed(problems) => GitFailure::CheckFailed {
-                problems: problems
-                    .into_iter()
-                    .map(|p| MergeProblemInfo {
-                        path: p.path,
-                        code: p.code,
-                        message: p.message,
-                        line: p.line,
-                    })
-                    .collect(),
+                problems: problems.into_iter().map(MergeProblemInfo::from).collect(),
             },
             GitError::Changed { path } => GitFailure::Changed { path },
             GitError::SheetOutOfDate => GitFailure::SheetOutOfDate,
@@ -1104,4 +1115,45 @@ impl Logins {
 /// The fingerprint of the public key file, or `NotAPublicKey`.
 fn public_key_check(path: &str) -> Result<String, GitFailure> {
     core::git_public_key_fingerprint(std::path::Path::new(path)).map_err(GitFailure::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MergeProblemInfo;
+    use crate::types::ProblemArgValue;
+    use leyline_core::message::{phrase, text};
+    use leyline_core::{Code, Diagnostic, MergeProblem};
+
+    /// A merge that fails the check gives the shell the same text ids and
+    /// arguments as the check report, so the shell can translate them.
+    #[test]
+    fn merge_problems_cross_with_their_text_ids() {
+        let problem = Diagnostic::new(
+            Code::MissingReference,
+            text::missing_reference("parent", "11111111-1111-4111-8111-111111111111"),
+            text::missing_reference_fix(phrase::resource()),
+        )
+        .in_file("spaces/lab/resources/router01.yml");
+        let info = MergeProblemInfo::from(MergeProblem::from_diagnostic(&problem));
+        assert_eq!(info.path, "spaces/lab/resources/router01.yml");
+        assert_eq!(info.message, problem.message);
+        assert_eq!(info.text.id, "missing_reference");
+        assert_eq!(info.fix.id, "missing_reference_fix");
+        let field = info
+            .text
+            .args
+            .iter()
+            .find(|a| a.name == "field")
+            .expect("field");
+        assert_eq!(
+            field.value,
+            ProblemArgValue::Value {
+                value: "parent".to_owned()
+            }
+        );
+        assert!(matches!(
+            info.fix.args.first().map(|a| &a.value),
+            Some(ProblemArgValue::Phrase { phrase }) if phrase.id == "phrase_resource"
+        ));
+    }
 }

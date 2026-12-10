@@ -53,7 +53,7 @@ enum GitText {
         case let .MergeAttribute(path, attribute): LGf("%@ has the attribute %@ in .gitattributes, which would resolve a conflict without you. Leyline did not pull. Change the attribute with another tool.", D(path), D(attribute))
         case let .MarkersRemain(path, line): LGf("%@ still has conflict markers at line %lld.", D(path), Int64(line))
         case let .Unresolved(paths): LGf("These files are still unmerged: %@.", list(paths))
-        case let .CheckFailed(problems): LGf("Merged files do not pass Leyline’s check: %@.", problems.map { D($0.path) + ": " + D($0.message) }.joined(separator: "; "))
+        case let .CheckFailed(problems): checkFailed(problems)
         case let .Changed(path): LGf("%@ changed since it was read. Read it again.", D(path))
         case .SheetOutOfDate: LG("The branch changed since the sheet was shown.")
         case .NewRemoteNotConfirmed: LG("A first push to this remote needs a second confirmation.")
@@ -67,6 +67,17 @@ enum GitText {
         case .UnknownToken: LG("This host key question is no longer open. Try again.")
         case .NotFromFolder: LG("Git operations work only for a workspace folder, not a .leyline file.")
         }
+    }
+
+    /// The check problems that stop a merge, one per line, in the
+    /// interface language from the core's text ids (ProblemWords.swift), at
+    /// most five, then how many more.
+    static func checkFailed(_ problems: [MergeProblemInfo]) -> String {
+        var lines = problems.prefix(5).map { problem in
+            LGf("%1$@: %2$@ %3$@", D(problem.path), ProblemWords.text(problem.text), ProblemWords.text(problem.fix))
+        }
+        if problems.count > 5 { lines.append(LGf("And %lld more.", Int64(problems.count - 5))) }
+        return ([LG("Merged files do not pass Leyline’s check:")] + lines).joined(separator: "\n")
     }
 
     /// Paths, comma-separated, at most five, then how many more.

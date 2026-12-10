@@ -649,3 +649,26 @@ fn a_changed_host_key_is_never_confirmed() {
     ssh::confirm(&settings, &question(OLD, &[])).expect("same key");
     assert_eq!(std::fs::read_to_string(&known).expect("read").trim(), OLD);
 }
+
+/// A merge that fails the check gives each problem's text id and
+/// arguments, so a shell shows it in the interface language.
+#[test]
+fn merge_problems_carry_the_check_texts() {
+    use crate::diagnostic::{Code, Diagnostic};
+    use crate::message::{phrase, text};
+
+    let problem = Diagnostic::new(
+        Code::MissingReference,
+        text::missing_reference("parent", "11111111-1111-4111-8111-111111111111"),
+        text::missing_reference_fix(phrase::resource()),
+    )
+    .in_file("spaces/lab/resources/router01.yml");
+    let merged = super::MergeProblem::from_diagnostic(&problem);
+    assert_eq!(merged.path, "spaces/lab/resources/router01.yml");
+    assert_eq!(merged.code, Code::MissingReference.to_string());
+    assert_eq!(merged.message, problem.message);
+    assert_eq!(merged.text.id(), "missing_reference");
+    assert_eq!(merged.fix.id(), "missing_reference_fix");
+    assert_eq!(merged.text, problem.text);
+    assert_eq!(merged.fix, problem.fix);
+}

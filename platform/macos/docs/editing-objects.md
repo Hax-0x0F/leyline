@@ -136,3 +136,33 @@ The Debug bridge drives the form ([Driving the Debug app](debug-driving.md)).
 `Tests/LeylineKitTests/ObjectFormsTests.swift` cover saving, invalid values,
 secrets, refusals, conflicts and closing with changes, on copies of the
 example workspace.
+
+## Making a workspace
+
+Issue #70. The core writes the workspace file `leyline.yml` and never
+replaces one ([data model](../../../docs/data-model.md#rules)).
+
+- **File › New Workspace…**, or **New Workspace…** on the window with no
+  workspace, opens a save panel in Documents. The name is the new folder's
+  name and the workspace's name. The panel refuses a name that is taken in
+  the chosen folder. The core makes the folder and its `leyline.yml`, and the
+  workspace opens with no spaces. Its view offers **New Space…**, and no
+  check report window opens unless the check found problems.
+- Opening a folder without `leyline.yml`, with Open Workspace…, Open Recent or
+  a drop on the window, asks whether to make it a workspace. The name field
+  starts with the folder's name. **Create Workspace** adds only
+  `leyline.yml`, and Cancel writes nothing. A folder restored at launch that
+  has lost its `leyline.yml` does not open and does not ask.
+
+### The example's copy
+
+Issue #72. Leyline only reads and copies the example inside the app. The
+first **Open Example Workspace** copies it to "Leyline Example" in Documents
+and opens the copy. The copy is made under a hidden name and then renamed in
+one step that replaces nothing. Later uses open the copy, which Leyline finds
+by its workspace id. A folder of that name with another id or no
+`leyline.yml` is left alone, and the copy goes to "Leyline Example 2", then
+"Leyline Example 3", up to 20. A recent item or launch argument that names
+the example inside the app opens the copy too. GUI loops put the copy in
+`.build/ui/documents`, or in the folder that `--example-folder` names, never
+in the person's Documents.

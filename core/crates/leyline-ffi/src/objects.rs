@@ -818,3 +818,57 @@ impl OpenWorkspace {
         })
     }
 }
+
+// ---------------------------------------------------------------------------
+// A new workspace
+// ---------------------------------------------------------------------------
+
+/// A workspace that [`create_workspace`] made.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CreatedWorkspace {
+    /// The new workspace's id.
+    pub id: String,
+    /// The folder that holds its `leyline.yml`, to open it with
+    /// [`crate::open_workspace`].
+    pub path: String,
+}
+
+/// Makes a workspace called `name` (issue #70): writes `leyline.yml` with
+/// `kind: workspace`, a new id and the name, in the folder at `path`, or
+/// with `new_folder`, in a new folder of that name inside it. Nothing else
+/// is written, and a `leyline.yml` that is there is never overwritten.
+///
+/// # Errors
+///
+/// `Conflict` with `Exists` if `leyline.yml` or the new folder is there
+/// already; `NotAnObject` with `BadName` for a folder name that a new folder
+/// may not have; `Invalid` for a name that the file cannot hold, such as an
+/// empty one; `Other` if the folder cannot be opened; and the other errors
+/// of a write.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn create_workspace(
+    path: String,
+    new_folder: Option<String>,
+    name: String,
+    limits: crate::types::WorkspaceLimits,
+) -> Result<CreatedWorkspace, ObjectWriteError> {
+    let limits: core::Limits = (&limits).into();
+    let parent = std::path::Path::new(&path);
+    let folder = core::FolderSource::open(parent).map_err(|error| ObjectWriteError::Other {
+        message: error.to_string(),
+    })?;
+    let place = match &new_folder {
+        Some(child) => core::NewWorkspaceFolder::New(child),
+        None => core::NewWorkspaceFolder::Here,
+    };
+    let created = core::create_workspace(&folder, place, &name, &limits)?;
+    let path = match &new_folder {
+        Some(child) => parent.join(child).to_string_lossy().into_owned(),
+        None => path,
+    };
+    Ok(CreatedWorkspace {
+        id: created.id.to_string(),
+        path,
+    })
+}

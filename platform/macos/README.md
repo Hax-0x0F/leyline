@@ -63,11 +63,11 @@ Keychain and Local Network. CI keeps the ad hoc signature.
 
 ## What works
 
-- **File › Open Workspace…** (⌘O) opens a workspace folder, **Open Recent**
-  lists recent ones, and **Open Example Workspace** opens the synthetic
-  example in [fixtures/example-workspace](fixtures/example-workspace). With no
-  workspace open, the window offers both. Open workspaces reopen at the next
-  start. **Close Workspace** (File menu or the row's menu) removes one.
+- **File › New Workspace…**, **Open Workspace…** (⌘O), **Open Recent** and
+  **Open Example Workspace**, which opens a copy in Documents and never the
+  example inside the app ([making workspaces](docs/editing-objects.md#making-a-workspace)).
+  With no workspace open, the window offers them. Open workspaces reopen at the
+  next start. **Close Workspace** (File menu or the row's menu) removes one.
 - **Sidebar:** each workspace is a section, with its spaces, locations and
   resources. The filter (⌥⌘F) narrows it by name, address, platform, category
   or id. A symbol with a VoiceOver label shows problems from the check;
@@ -189,7 +189,7 @@ automation below. On Linux it skips this step.
 | Page | Covers |
 |---|---|
 | [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
-| [Editing spaces and resources](docs/editing-objects.md) | the forms for spaces, resources and access entries, refusals, secrets and conflicts |
+| [Editing spaces and resources](docs/editing-objects.md) | the forms for spaces, resources and access entries, refusals, secrets and conflicts; making a workspace and the example's copy |
 | [Editing `.leyline` files](docs/editing-leyline-files.md) | opening a `.leyline` file, saving in it, Save a Copy, conflicts and deleting notes |
 | [Git workspaces](docs/git-workspaces.md) | choosing git, the git window, commit, push, pull, merge conflicts and the rename git recorded |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |

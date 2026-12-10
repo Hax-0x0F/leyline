@@ -275,6 +275,7 @@ enum DebugBridge {
             NSApp.terminate(nil)
             reportAfterQuitAsked("quit", request: id)
         default:
+            if WorkspaceDebug.handle(action, info, request: id) { return }
             if SSHDebug.handle(action, info, request: id, main: main) { return }
             if WebDebug.handle(action, info, request: id, main: main) { return }
             if RDPDebug.handle(action, info, request: id, main: main) { return }
@@ -354,11 +355,21 @@ enum DebugBridge {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
             used = true
         }
-        var url: URL?
-        if args.contains("--open-example") { url = WorkspaceStore.exampleURL }
-        if let path = value("--open") { url = URL(fileURLWithPath: path) }
-        guard let url else { return used }
-        guard let delegate = NSApp.delegate as? AppDelegate, let workspace = await delegate.open(url) else { return true }
+        guard let delegate = NSApp.delegate as? AppDelegate else { return used }
+        let opened: LoadedWorkspace?
+        if let path = value("--open") {
+            opened = await delegate.open(URL(fileURLWithPath: path))
+        } else if args.contains("--open-example") {
+            // The example's copy, in the folder that --example-folder names
+            // or in .build/ui (ExampleCopy.documents).
+            opened = await delegate.openExample()
+        } else {
+            return used
+        }
+        guard let workspace = opened else {
+            log("launch state applied")
+            return true
+        }
         if let id = value("--select") { main.sidebar.select(objectID: id) }
         if let path = value("--document") { main.show(.document(workspace: workspace.id, path: path)) }
         if let query = value("--palette") { OpenQuickly.shared.show(query: query) }

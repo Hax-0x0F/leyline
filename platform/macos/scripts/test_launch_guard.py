@@ -208,6 +208,7 @@ class GuardRefuses(unittest.TestCase):
             "--drafts",
             "--logins-state",
             "--file-copy-to",
+            "--example-folder",
             "--ssh-state-dir",
             "--web-state-dir",
             "--git-state-dir",

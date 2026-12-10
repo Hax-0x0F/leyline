@@ -12,6 +12,11 @@
 #   ui.sh appearance light|dark|light-contrast|dark-contrast|system
 #   ui.sh state | reading | close-tab | quit
 #   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
+#   ui.sh new-workspace              File › New Workspace…: opens its panel
+#   ui.sh new-workspace-choose <folder> <name> | new-workspace-cancel   answer that panel
+#                                    (folder: under .build/ui or $TMPDIR/leyline-ui-<name> only)
+#   ui.sh open-example               File › Open Example Workspace: the example's copy
+#   ui.sh open-folder <folder>       open a folder as Open Workspace… does (same folders only)
 #   ui.sh trash | drafts             move the note to the Trash; list drafts
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
 #   ui.sh links | link-click <n>     the selected note's links; click link n (not a broken one)
@@ -247,6 +252,11 @@ alert-press) request action=alert-press "value=${1:?button index, from 0}" ${2+"
 alert-field) request action=alert-field "value=${1?text}" ${2+"sheet=$2"} ;;
 window-close) request_ending window-close ;;
 close-workspace) request action=close-workspace ;;
+new-workspace) request action=new-workspace ;;
+new-workspace-choose) request action=new-workspace-choose "folder=${1:?absolute folder path}" "name=${2:?name}" ;;
+new-workspace-cancel) request action=new-workspace-cancel ;;
+open-example) request action=open-example ;;
+open-folder) request action=open-folder "folder=${1:?absolute folder path}" ;;
 quit) request_ending quit ;;
 groups) request action=groups ;;
 group-move) request action=group-move "value=${1:?new, next or previous}" ;;

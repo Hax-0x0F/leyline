@@ -186,6 +186,24 @@ $S quit
   selects another row, asks when a tab with changes closes, and, after a
   relaunch with a file that schema v0 does not know, dims the commands with
   the reason. It prints `PASS: editing spaces and resources`.
+- **Making workspaces:** `ui.sh new-workspace` opens File › New Workspace…'s
+  panel, and `new-workspace-choose <folder> <name>` answers it with the
+  panel's own check for a taken name, then ends the sheet, because AppKit
+  refuses the panel's `ok(_:)` from code. `new-workspace-cancel` closes it.
+  `open-folder <folder>` opens a folder as Open Workspace… does, and
+  `open-example` runs Open Example Workspace. Folders must be under
+  `.build/ui` or `$TMPDIR/leyline-ui-*`. With `--ui-test` the example's copy
+  goes to `.build/ui/documents`, or to the folder that `--example-folder`
+  names. Identifiers: `welcome.new`, `welcome.open`, `welcome.example`,
+  `workspace.newSpace` and `newWorkspace.name`.
+- **The workspace loop test,** `scripts/ui-workspace.sh [en|pl]`, works in
+  `.build/ui/workspace-test`. It opens the example twice and checks that the
+  second open finds the same copy, that a folder of the copy's name that is
+  not the copy is left alone, and that the example in the app bundle is
+  unchanged. It makes a workspace with New Workspace… and adds a space and a
+  resource, is refused a taken name, and makes workspaces of an empty folder
+  and of one with other files, which stay as they were. Cancel writes
+  nothing. It prints `PASS: ui-workspace (<language>)`.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
   Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
   Open in New Tab for the selected session or resource,

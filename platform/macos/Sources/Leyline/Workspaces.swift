@@ -96,6 +96,9 @@ struct ReadWorkspace: Sendable {
 struct OpenFailure: Error {
     let url: URL
     let message: String
+    /// The folder has no `leyline.yml`: the person may make it a workspace
+    /// (issue #70) instead of only reading why it did not open.
+    var noWorkspaceFile = false
 }
 
 /// The open workspaces, and the local list of recent ones. Recent and open
@@ -148,9 +151,19 @@ final class WorkspaceStore {
     /// one encrypted with age), fails.
     func open(_ url: URL) async -> Result<LoadedWorkspace, OpenFailure> {
         if let existing = workspace(at: url) { return .success(existing) }
+        // The example inside the app bundle is never opened, so nothing is
+        // ever written there (issue #72): Open Example opens its copy.
+        if ExampleCopy.inBundle(url) {
+            return .failure(OpenFailure(url: url, message: L("This is the example inside the app, which Leyline does not open. Use Open Example Workspace, which opens its copy in Documents.")))
+        }
         let loaded = await Task.detached(priority: .userInitiated) { Self.read(url) }.value
         switch loaded {
         case let .success((read, file)):
+            // A folder that is not a workspace is not opened: the caller
+            // may offer to make it one.
+            if file == nil, read.report.problems.contains(where: { $0.code == Self.noWorkspaceFileCode }) {
+                return .failure(OpenFailure(url: url, message: L("The folder has no leyline.yml, so it is not a Leyline workspace."), noWorkspaceFile: true))
+            }
             // Another open of the same folder may have finished meanwhile.
             if let existing = workspace(at: url) { return .success(existing) }
             let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read, file: file)
@@ -222,7 +235,11 @@ final class WorkspaceStore {
         }
     }
 
-    /// The synthetic example workspace inside the app bundle.
+    /// The core's problem code for a folder without `leyline.yml`.
+    nonisolated static let noWorkspaceFileCode = "workspace-file-missing"
+
+    /// The synthetic example workspace inside the app bundle. It is only
+    /// read and copied (`ExampleCopy`), never opened.
     static var exampleURL: URL? {
         Bundle.main.resourceURL.map { $0.appendingPathComponent("Example Workspace", isDirectory: true) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }

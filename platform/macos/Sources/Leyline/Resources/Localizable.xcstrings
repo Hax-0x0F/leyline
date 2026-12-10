@@ -341,6 +341,22 @@
         }
       }
     },
+    "A file or folder named “%@” is there already. Nothing was changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file or folder named “%@” is there already. Nothing was changed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik lub folder o nazwie „%@” już istnieje. Nic nie zostało zmienione."
+          }
+        }
+      }
+    },
     "A link is for information only. It gives no access and is not a route.": {
       "localizations": {
         "en": {
@@ -385,6 +401,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przestrzeń to folder w spaces/ z plikiem space.yml."
+          }
+        }
+      }
+    },
+    "A space is a separate area, such as a lab, a site or an organisation. Add one to hold its resources, notes and procedures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A space is a separate area, such as a lab, a site or an organisation. Add one to hold its resources, notes and procedures."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń to odrębny obszar, na przykład laboratorium, oddział lub organizacja. Dodaj ją, aby trzymać w niej zasoby, notatki i procedury."
           }
         }
       }
@@ -693,6 +725,22 @@
         }
       }
     },
+    "Choose another name. To make a workspace of a folder that is there already, open it with Open Workspace…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another name. To make a workspace of a folder that is there already, open it with Open Workspace…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz inną nazwę. Aby z istniejącego folderu zrobić obszar roboczy, otwórz go poleceniem Otwórz obszar roboczy…"
+          }
+        }
+      }
+    },
     "Clear Menu": {
       "localizations": {
         "en": {
@@ -805,6 +853,38 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz"
+          }
+        }
+      }
+    },
+    "Create Workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Workspace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz obszar roboczy"
+          }
+        }
+      }
+    },
     "Cut": {
       "localizations": {
         "en": {
@@ -881,6 +961,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Znaleziony, niepotwierdzony przez człowieka"
+          }
+        }
+      }
+    },
+    "Documents has too many folders named “%@” that are not the example’s copy. Move or rename some of them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documents has too many folders named “%@” that are not the example’s copy. Move or rename some of them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W Dokumentach jest zbyt wiele folderów o nazwie „%@”, które nie są kopią przykładu. Przenieś niektóre z nich lub zmień ich nazwy."
           }
         }
       }
@@ -1589,6 +1685,22 @@
         }
       }
     },
+    "Leyline makes a folder with this name, with the workspace file leyline.yml in it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline makes a folder with this name, with the workspace file leyline.yml in it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline utworzy folder o tej nazwie, a w nim plik obszaru roboczego leyline.yml."
+          }
+        }
+      }
+    },
     "Links to other spaces": {
       "localizations": {
         "en": {
@@ -1845,6 +1957,38 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa"
+          }
+        }
+      }
+    },
+    "Name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa:"
+          }
+        }
+      }
+    },
     "Neither the entry nor the resource has an address.": {
       "localizations": {
         "en": {
@@ -1873,6 +2017,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sieć"
+          }
+        }
+      }
+    },
+    "New Workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Workspace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy obszar roboczy"
+          }
+        }
+      }
+    },
+    "New Workspace…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Workspace…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy obszar roboczy…"
           }
         }
       }
@@ -3429,6 +3605,38 @@
         }
       }
     },
+    "The example could not be opened": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The example could not be opened"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się otworzyć przykładu"
+          }
+        }
+      }
+    },
+    "The example inside the app could not be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The example inside the app could not be read."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odczytać przykładu z aplikacji."
+          }
+        }
+      }
+    },
     "The example is made-up data that comes with Leyline.": {
       "localizations": {
         "en": {
@@ -3461,6 +3669,54 @@
         }
       }
     },
+    "The folder has no leyline.yml, so it is not a Leyline workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has no leyline.yml, so it is not a Leyline workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder nie ma pliku leyline.yml, więc nie jest obszarem roboczym Leyline."
+          }
+        }
+      }
+    },
+    "The folder has no leyline.yml, the file that makes a folder a Leyline workspace. Leyline can add it with the name below. Nothing else in the folder changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has no leyline.yml, the file that makes a folder a Leyline workspace. Leyline can add it with the name below. Nothing else in the folder changes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder nie ma pliku leyline.yml, który czyni folder obszarem roboczym Leyline. Leyline może go dodać z nazwą podaną niżej. Nic innego w folderze się nie zmieni."
+          }
+        }
+      }
+    },
+    "The folder has “%@”, which differs only in case or accents. Leyline does not add a second one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has “%@”, which differs only in case or accents. Leyline does not add a second one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W folderze jest „%@”, który różni się tylko wielkością liter lub znakami diakrytycznymi. Leyline nie dodaje drugiego."
+          }
+        }
+      }
+    },
     "The front page continues.": {
       "localizations": {
         "en": {
@@ -3489,6 +3745,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie można użyć lokalizacji %@: %@."
+          }
+        }
+      }
+    },
+    "The name cannot be a folder’s name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot be a folder’s name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta nazwa nie może być nazwą folderu."
           }
         }
       }
@@ -3557,6 +3829,38 @@
         }
       }
     },
+    "The workspace file would not pass its checks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace file would not pass its checks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik obszaru roboczego nie przeszedłby sprawdzenia."
+          }
+        }
+      }
+    },
+    "The workspace was not created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workspace was not created"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie utworzono obszaru roboczego"
+          }
+        }
+      }
+    },
     "This file is empty.": {
       "localizations": {
         "en": {
@@ -3585,6 +3889,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "To nie jest folder (%@)."
+          }
+        }
+      }
+    },
+    "This is the example inside the app, which Leyline does not open. Use Open Example Workspace, which opens its copy in Documents.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the example inside the app, which Leyline does not open. Use Open Example Workspace, which opens its copy in Documents."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To przykład wewnątrz aplikacji, którego Leyline nie otwiera. Użyj polecenia Otwórz przykładowy obszar roboczy, które otwiera jego kopię w Dokumentach."
           }
         }
       }
@@ -3713,6 +4033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nieznane: nie można przeczytać poziomu %@"
+          }
+        }
+      }
+    },
+    "Untitled Workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled Workspace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy bez nazwy"
           }
         }
       }
@@ -4417,6 +4753,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie można otworzyć „%@”"
+          }
+        }
+      }
+    },
+    "“%@” has a leyline.yml already, so it is a workspace. Nothing was changed. Open it with Open Workspace…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has a leyline.yml already, so it is a workspace. Nothing was changed. Open it with Open Workspace…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” ma już plik leyline.yml, więc jest obszarem roboczym. Nic nie zostało zmienione. Otwórz go poleceniem Otwórz obszar roboczy…"
+          }
+        }
+      }
+    },
+    "“%@” is here already": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is here already"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” już tu jest"
+          }
+        }
+      }
+    },
+    "“%@” is not a workspace yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not a workspace yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nie jest jeszcze obszarem roboczym"
           }
         }
       }

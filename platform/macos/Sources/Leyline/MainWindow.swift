@@ -219,13 +219,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     /// Shows a workspace that has just opened: its first space's overview,
-    /// or, if it has no space, its check report, which says why.
+    /// or, if it has no space, a view that says so, and its check report
+    /// if the check found problems, which may say why. A new workspace has
+    /// none, and gets no report window with nothing in it.
     func didOpen(_ workspace: LoadedWorkspace) {
         if let first = workspace.tree.spaces.first {
             show(.overview(workspace: workspace.id, space: first.folder, locationFile: nil))
         } else {
             showNoSpaces(workspace)
-            CheckReportWindows.shared.show(workspace, main: self)
+            let problems = workspace.report.summary.problems
+            if problems.errors + problems.warnings > 0 {
+                CheckReportWindows.shared.show(workspace, main: self)
+            }
         }
         AppActivation.show(window)
         Task {
@@ -359,7 +364,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The tab area of a workspace without spaces.
     private func showNoSpaces(_ workspace: LoadedWorkspace) {
         guard tabs.isEmpty else { return }
-        setPlaceholder(Self.placeholderHost(NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems)),
+        setPlaceholder(Self.placeholderHost(NoSpacesView(name: workspace.name, problems: workspace.report.summary.problems,
+                                                         canAdd: workspace.writing.refusal == nil)),
                        welcome: false)
         DebugBridge.log("workspace has no spaces")
     }
@@ -1257,6 +1263,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 struct NoSpacesView: View {
     let name: String
     let problems: ProblemCounts
+    /// Whether spaces can be added here; a new workspace can.
+    var canAdd = false
 
     var body: some View {
         ContentUnavailableView {
@@ -1264,13 +1272,26 @@ struct NoSpacesView: View {
         } description: {
             Text(problems.errors + problems.warnings > 0
                 ? Lf("The check found %@. The check report lists them.", Format.counts(problems))
+                : canAdd
+                ? L("A space is a separate area, such as a lab, a site or an organisation. Add one to hold its resources, notes and procedures.")
                 : L("A space is a folder in spaces/ with a space.yml file."))
+        } actions: {
+            if canAdd {
+                // To the window's controller itself: the window need not be key.
+                Button(LO("New Space…")) {
+                    NSApp.sendAction(#selector(MainWindowController.newSpace(_:)), to: (NSApp.delegate as? AppDelegate)?.main, from: nil)
+                }
+                    .accessibilityIdentifier("workspace.newSpace")
+            }
         }
+        // A container of its own, so the button keeps its identifier.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.noSpaces")
     }
 }
 
-/// Shown when no workspace is open: open one, or the bundled example.
+/// Shown when no workspace is open: make one, open one, or open the
+/// example's copy.
 struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 14) {
@@ -1282,6 +1303,8 @@ struct WelcomeView: View {
                 .frame(maxWidth: 420)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
+                Button(L("New Workspace…")) { NSApp.sendAction(#selector(AppDelegate.newWorkspace(_:)), to: nil, from: nil) }
+                    .accessibilityIdentifier("welcome.new")
                 Button(L("Open Workspace…")) { NSApp.sendAction(#selector(AppDelegate.openWorkspace(_:)), to: nil, from: nil) }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("welcome.open")
@@ -1297,6 +1320,9 @@ struct WelcomeView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A container of its own, so the buttons keep their identifiers
+        // instead of all taking this one.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("welcome")
     }
 }

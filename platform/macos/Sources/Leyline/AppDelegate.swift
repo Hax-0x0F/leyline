@@ -112,8 +112,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func openExampleWorkspace(_ sender: Any?) {
-        guard let url = WorkspaceStore.exampleURL else { return }
-        Task { await open(url) }
+        Task { await openExample() }
+    }
+
+    /// Opens the example's copy in Documents, made at the first use, and
+    /// never the example inside the bundle (issue #72, `ExampleCopy`).
+    @discardableResult
+    func openExample() async -> LoadedWorkspace? {
+        guard let example = WorkspaceStore.exampleURL else { return nil }
+        let documents = ExampleCopy.documents
+        let outcome = await Task.detached(priority: .userInitiated) {
+            ExampleCopy.prepare(example: example, in: documents)
+        }.value
+        switch outcome {
+        case let .success(.copied(url)):
+            DebugBridge.log("example copied path=\(url.path.debugDescription)")
+            return await open(url)
+        case let .success(.opened(url)):
+            DebugBridge.log("example copy found path=\(url.path.debugDescription)")
+            return await open(url)
+        case let .failure(failure):
+            DebugBridge.log("example failed")
+            await showOpenFailure(L("The example could not be opened"), failure.message)
+            return nil
+        }
+    }
+
+    // MARK: New workspace
+
+    /// File › New Workspace…: a folder and a name in a save panel; the core
+    /// makes the folder and its `leyline.yml`, and the workspace opens.
+    @objc func newWorkspace(_ sender: Any?) {
+        Task { await chooseNewWorkspace() }
+    }
+
+    func chooseNewWorkspace() async {
+        guard let url = await NewWorkspace.choose(in: main.window) else { return }
+        let folder = url.lastPathComponent
+        await createWorkspace(in: url.deletingLastPathComponent(), newFolder: folder,
+                              name: NewWorkspace.name(folder, fallback: L("Untitled Workspace")))
+    }
+
+    /// Offers to make a folder without `leyline.yml` a workspace, with a
+    /// name that the person can change. Nothing is written without Create.
+    func offerWorkspace(at url: URL) async -> LoadedWorkspace? {
+        let folder = url.lastPathComponent
+        let field = NSTextField(string: folder)
+        field.placeholderString = L("Name")
+        field.setAccessibilityLabel(L("Name"))
+        field.setAccessibilityIdentifier("newWorkspace.name")
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        let grid = NSGridView(views: [[NSTextField(labelWithString: L("Name:")), field]])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
+        let alert = NSAlert()
+        alert.messageText = Lf("“%@” is not a workspace yet", D(folder))
+        alert.informativeText = L("The folder has no leyline.yml, the file that makes a folder a Leyline workspace. Leyline can add it with the name below. Nothing else in the folder changes.")
+        alert.accessoryView = grid
+        alert.addButton(withTitle: L("Create Workspace"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.window.initialFirstResponder = field
+        guard Alerts.index(await Alerts.run(alert, in: main.window)) == 0 else { return nil }
+        return await createWorkspace(in: url, newFolder: nil, name: NewWorkspace.name(field.stringValue, fallback: folder))
+    }
+
+    @discardableResult
+    func createWorkspace(in parent: URL, newFolder: String?, name: String) async -> LoadedWorkspace? {
+        switch await NewWorkspace.create(in: parent, newFolder: newFolder, name: name) {
+        case let .success(folder):
+            DebugBridge.log("workspace created path=\(folder.path.debugDescription)")
+            return await open(folder)
+        case let .failure(failure):
+            DebugBridge.log("workspace not created error=\(String(describing: failure.error).debugDescription)")
+            await showOpenFailure(L("The workspace was not created"), failure.message)
+            return nil
+        }
+    }
+
+    private func showOpenFailure(_ title: String, _ message: String) async {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        // Through Alerts, so the Debug bridge reads and answers it.
+        _ = await Alerts.run(alert, in: main.window)
     }
 
     @objc func openRecent(_ sender: NSMenuItem) {
@@ -132,11 +215,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// alert; problems inside a workspace never stop it from opening.
     @discardableResult
     func open(_ url: URL) async -> LoadedWorkspace? {
+        // A recent item or a launch argument can still name the example
+        // inside the bundle: its copy opens instead.
+        if ExampleCopy.inBundle(url), WorkspaceStore.exampleURL != nil { return await openExample() }
         switch await WorkspaceStore.shared.open(url) {
         case let .success(workspace):
             main.didOpen(workspace)
             DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil)")
             return workspace
+        case let .failure(failure) where failure.noWorkspaceFile:
+            DebugBridge.log("workspace file missing path=\(failure.url.path.debugDescription)")
+            return await offerWorkspace(at: url)
         case let .failure(failure):
             DebugBridge.log("workspace failed path=\(failure.url.path.debugDescription)")
             let alert = NSAlert()
@@ -204,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         bar.addItem(submenu(app, appName))
 
         let file = NSMenu(title: L("File"))
+        file.add(L("New Workspace…"), #selector(newWorkspace(_:)), target: self)
         file.add(L("Open Workspace…"), #selector(openWorkspace(_:)), "o", target: self)
         let recentItem = NSMenuItem(title: L("Open Recent"), action: nil, keyEquivalent: "")
         recentMenu.title = L("Open Recent")

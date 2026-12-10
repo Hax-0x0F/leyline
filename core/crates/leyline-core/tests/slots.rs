@@ -6,12 +6,14 @@ mod support;
 
 use leyline_core::model::LoginMethod;
 use leyline_core::{
-    AccessKey, AttemptResult, LocalLogin, LocalState, LoginOrigin, MemoryStore, Next, PickerReason,
-    SlotChange, SlotLogin, SlotProblem, StoreKey, load_local_state, named_login_slots,
-    open_for_logins, save_local_state,
+    AccessKey, AttemptResult, ConnectionId, LocalLogin, LocalState, LoginOrigin, MemoryStore, Next,
+    PickerReason, Purpose, SlotChange, SlotLogin, SlotProblem, StoreKey, Target, TargetIdentity,
+    load_local_state, named_login_slots, open_for_logins, save_local_state,
 };
+use leyline_sealed::{Outcome, TargetId};
 use support::{
-    ALICE_PW, FakeAgent, SLOT_KEY, SLOT_OLD_KEY, World, connect, id, kdbx, key, password, place,
+    ALICE_PW, FakeAgent, SLOT_KEY, SLOT_OLD_KEY, Sink, World, connect, id, kdbx, key, password,
+    place, target_of,
 };
 
 fn ready(next: &Next) -> &leyline_core::ReadyAttempt {
@@ -405,4 +407,189 @@ fn a_slot_and_its_separate_logins_are_saved_and_read_again() {
         load_local_state(&store, &place()),
         leyline_core::Loaded::Unreadable(leyline_core::LocalStateError::Damaged)
     ));
+}
+
+/// Another synthetic entry of the person's own KDBX database.
+const ALICE_OTHER_PW: &str = "44444444-4444-4444-8444-4444444444a2";
+
+/// A person whose `admin` slot maps to a password in their own database.
+fn with_password_slot() -> World {
+    let mut w = nobody();
+    w.vault.put(kdbx("own", ALICE_OTHER_PW), Some("alice"));
+    w.local
+        .set_login_slot(
+            "admin",
+            login("alice", vec![password(kdbx("own", ALICE_PW))]),
+        )
+        .expect("valid");
+    w
+}
+
+#[test]
+fn a_slots_password_is_read_only_after_its_first_use_is_confirmed() {
+    let mut w = with_password_slot();
+    // `srv-pw` names `{account: personal, slot: admin, method: password}`.
+    let first = w.next("srv-pw", "ssh", connect());
+    let Next::Confirm { login: l, .. } = &first else {
+        panic!("expected a confirmation, got {first:?}");
+    };
+    assert_eq!(l.user, "alice");
+    assert_eq!(l.slot.as_deref(), Some("admin"));
+    assert_eq!(w.vault.reads, 0, "nothing is read before a person confirms");
+    let next = w.next_confirmed("srv-pw", "ssh", connect());
+    let got = w.attempt(next, AttemptResult::Accepted);
+    assert_eq!(got, [w.vault.value(&kdbx("own", ALICE_PW))]);
+    assert_eq!(w.vault.reads, 1);
+    // Bound now: the next use runs without asking.
+    assert!(matches!(w.next("srv-pw", "ssh", connect()), Next::Ready(_)));
+}
+
+#[test]
+fn a_slots_password_goes_only_to_the_target_it_was_approved_for() {
+    let mut w = with_password_slot();
+    let next = w.next_confirmed("srv-pw", "ssh", connect());
+    w.attempt(next, AttemptResult::Accepted);
+    assert_eq!(w.vault.reads, 1);
+    // The same access entry at another address or port, or with another
+    // host key, is another target: a person is asked, and nothing is read.
+    let resource = w.resource("srv-pw");
+    let usual = target_of(&resource);
+    let others = [
+        Target {
+            address: "192.0.2.99".to_owned(),
+            ..usual.clone()
+        },
+        Target {
+            port: 2222,
+            ..usual.clone()
+        },
+        Target {
+            identity: TargetIdentity::SshHostKey {
+                fingerprint: "SHA256:host-elsewhere".to_owned(),
+            },
+            ..usual.clone()
+        },
+    ];
+    for other in &others {
+        let next = w.next_to(
+            &resource,
+            "ssh",
+            other,
+            connect(),
+            Purpose::Login,
+            ConnectionId(1),
+        );
+        assert!(matches!(next, Next::Confirm { .. }), "{other:?}: {next:?}");
+    }
+    // Another resource that names the same slot asks too.
+    assert!(matches!(
+        w.next("srv-space", "ssh", connect()),
+        Next::Confirm { .. }
+    ));
+    assert_eq!(w.vault.reads, 1);
+    // A value read for `srv-pw` never reaches a sink for another target.
+    let Next::Ready(attempt) = w.next("srv-pw", "ssh", connect()) else {
+        panic!("bound to srv-pw");
+    };
+    let (permit, ticket) = w.chooser.issue(attempt);
+    let delivery = w
+        .chooser
+        .read(&mut w.vault, &w.local, permit, &ticket, w.generation)
+        .expect("read");
+    let mut elsewhere = Sink::new(TargetId::from_digest([0x55; 32]));
+    let receipt = delivery.deliver(&mut elsewhere);
+    assert!(elsewhere.got.is_empty());
+    assert!(
+        matches!(receipt.outcome(), Outcome::WrongTarget { .. }),
+        "{:?}",
+        receipt.outcome()
+    );
+}
+
+#[test]
+fn a_slot_mapped_to_another_vault_entry_asks_again_before_reading() {
+    let mut w = with_password_slot();
+    let next = w.next_confirmed("srv-pw", "ssh", connect());
+    w.attempt(next, AttemptResult::Accepted);
+    let change = w
+        .local
+        .set_login_slot(
+            "admin",
+            login("alice", vec![password(kdbx("own", ALICE_OTHER_PW))]),
+        )
+        .expect("valid");
+    assert_eq!(change.dropped_bindings, 1);
+    let next = w.next("srv-pw", "ssh", connect());
+    let Next::Confirm { login: l, .. } = &next else {
+        panic!("expected a confirmation, got {next:?}");
+    };
+    assert_eq!(l.mapping, Some(password(kdbx("own", ALICE_OTHER_PW))));
+    assert_eq!(
+        w.vault.reads, 1,
+        "the new entry is not read before a person confirms"
+    );
+    // Once confirmed, the new entry's value goes, and only to this target.
+    let next = w.next_confirmed("srv-pw", "ssh", connect());
+    let got = w.attempt(next, AttemptResult::Accepted);
+    assert_eq!(got, [w.vault.value(&kdbx("own", ALICE_OTHER_PW))]);
+}
+
+/// `srv-desk` names `{account: personal, slot: admin}` on an RDP and a
+/// web entry, at a server whose TLS key was confirmed.
+fn desk(w: &World, access: &str) -> Next {
+    let resource = w.resource("srv-desk");
+    let target = Target {
+        address: "192.0.2.24".to_owned(),
+        port: if access == "desktop" { 3389 } else { 443 },
+        route: None,
+        peer: None,
+        identity: TargetIdentity::TlsSpki {
+            hash: "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_owned(),
+        },
+    };
+    w.next_to(
+        &resource,
+        access,
+        &target,
+        connect(),
+        Purpose::Login,
+        ConnectionId(1),
+    )
+}
+
+#[test]
+fn on_rdp_and_web_a_slot_gives_its_password_whatever_it_prefers() {
+    let mut w = nobody();
+    let mut slot = login(
+        "alice",
+        vec![key(SLOT_KEY), password(kdbx("own", ALICE_PW))],
+    );
+    // For SSH this slot logs in with its key.
+    slot.preferred = Some(LoginMethod::Key);
+    w.local.set_login_slot("admin", slot).expect("valid");
+    for access in ["desktop", "panel"] {
+        let next = desk(&w, access);
+        let Next::Confirm { login: l, .. } = &next else {
+            panic!("{access}: expected a confirmation, got {next:?}");
+        };
+        assert_eq!(l.method, LoginMethod::Password, "{access}");
+        assert_eq!(l.mapping, Some(password(kdbx("own", ALICE_PW))));
+        assert_eq!(l.slot.as_deref(), Some("admin"));
+    }
+    assert_eq!(w.vault.reads, 0, "nothing is read before a person confirms");
+}
+
+#[test]
+fn on_rdp_and_web_a_slot_without_a_password_opens_the_picker() {
+    let mut w = nobody();
+    w.local
+        .set_login_slot("admin", login("alice", vec![key(SLOT_KEY)]))
+        .expect("valid");
+    for access in ["desktop", "panel"] {
+        assert_picker(
+            &desk(&w, access),
+            &PickerReason::MethodNotInSlot(LoginMethod::Password),
+        );
+    }
+    assert_eq!(w.vault.reads, 0);
 }

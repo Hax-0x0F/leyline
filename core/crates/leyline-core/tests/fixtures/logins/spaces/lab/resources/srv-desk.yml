@@ -1,0 +1,14 @@
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000114
+name: srv-desk
+type: device
+address: 192.0.2.24
+access:
+  - id: desktop
+    protocol: rdp
+    login: {account: personal, slot: admin}
+  - id: panel
+    protocol: web
+    url: https://srv-desk.example.com/
+    login: {account: personal, slot: admin}

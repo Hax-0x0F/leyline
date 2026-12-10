@@ -1792,3 +1792,142 @@ fn check_bw_program_refuses_a_bw_others_can_change_and_never_runs_it() {
     assert!(!check_bw_program("bw".to_owned()), "a relative path");
     assert!(!ran.exists(), "the check never runs bw");
 }
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("mkdir");
+    for entry in std::fs::read_dir(from).expect("read dir") {
+        let entry = entry.expect("entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("copy");
+        }
+    }
+}
+
+/// A resource added in the app after the workspace opened: one entry
+/// names slot `admin`, the other is emergency access.
+const ADDED: &str = "spaces/lab/resources/srv-added.yml";
+const ADDED_YAML: &str = "schema: leyline/v0
+kind: resource
+id: eeeeeeee-0005-4000-8000-000000000140
+name: srv-added
+type: device
+address: 192.0.2.40
+access:
+  - id: ssh
+    protocol: ssh
+    login: {account: personal, slot: admin}
+  - id: rescue
+    protocol: ssh
+    emergency: true
+    login:
+      account: shared
+      user: root
+      secret: {provider: vaultwarden, item: 33333333-3333-4333-8333-3333333333a4}
+";
+
+fn refused_code(step: &LoginStep) -> &str {
+    match step {
+        LoginStep::Refused { reason } => reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_entry_added_after_opening_logs_in_once_the_workspace_is_read_again() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("logins");
+    copy_tree(&fixture(), &root);
+    let open =
+        || open_workspace(root.to_string_lossy().into_owned(), default_limits()).expect("open");
+    let logins = open_logins(open(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    std::fs::write(root.join(ADDED), ADDED_YAML).expect("write");
+    host_key(&logins, 1, "192.0.2.40");
+    let step = logins.connect(ADDED.to_owned(), "ssh".to_owned(), 1, target("192.0.2.40"));
+    assert_eq!(
+        refused_code(&step),
+        "no-such-access",
+        "the earlier load does not have it"
+    );
+
+    logins.reload(open()).expect("reload");
+    let step = logins.connect(ADDED.to_owned(), "ssh".to_owned(), 1, target("192.0.2.40"));
+    let LoginStep::Confirm { summary, .. } = step else {
+        panic!("expected a confirmation, got {step:?}");
+    };
+    assert_eq!(summary.account.text, "alice");
+    assert_eq!(summary.method, "key");
+    // The new entry's emergency mark was remembered before any login.
+    let step = logins.connect(
+        ADDED.to_owned(),
+        "rescue".to_owned(),
+        1,
+        target("192.0.2.40"),
+    );
+    assert_eq!(refused_code(&step), "emergency-never-automatic");
+}
+
+#[test]
+fn a_reload_keeps_unchanged_bindings() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("logins");
+    copy_tree(&fixture(), &root);
+    let open =
+        || open_workspace(root.to_string_lossy().into_owned(), default_limits()).expect("open");
+    let logins = open_logins(open(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    host_key(&logins, 1, "192.0.2.12");
+    let LoginStep::Confirm { token, .. } = logins.connect(
+        PERSONAL.to_owned(),
+        "ssh".to_owned(),
+        1,
+        target("192.0.2.12"),
+    ) else {
+        panic!("expected a confirmation");
+    };
+    logins.confirm_binding(token).expect("confirm");
+    assert!(matches!(
+        logins.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            1,
+            target("192.0.2.12")
+        ),
+        LoginStep::Ready { .. }
+    ));
+    logins.reload(open()).expect("reload");
+    // The binding stays: the same entry is ready again without asking.
+    assert!(matches!(
+        logins.connect(
+            PERSONAL.to_owned(),
+            "ssh".to_owned(),
+            1,
+            target("192.0.2.12")
+        ),
+        LoginStep::Ready { .. }
+    ));
+}
+
+#[test]
+fn a_reload_with_another_workspace_id_keeps_the_earlier_load() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("logins");
+    copy_tree(&fixture(), &root);
+    let open =
+        || open_workspace(root.to_string_lossy().into_owned(), default_limits()).expect("open");
+    let logins = open_logins(open(), LOCATION.to_owned(), keychain(), paths(), 15).expect("logins");
+    std::fs::write(
+        root.join("leyline.yml"),
+        "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0005-4000-8000-0000000000ff\nname: Another\n",
+    )
+    .expect("write");
+    std::fs::write(root.join(ADDED), ADDED_YAML).expect("write");
+    assert!(matches!(
+        logins.reload(open()),
+        Err(LoginsError::LocalState { .. })
+    ));
+    host_key(&logins, 1, "192.0.2.40");
+    let step = logins.connect(ADDED.to_owned(), "ssh".to_owned(), 1, target("192.0.2.40"));
+    assert_eq!(refused_code(&step), "no-such-access");
+}

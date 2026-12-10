@@ -350,6 +350,9 @@ pub enum PickerReason {
     ChooseAgain,
     /// The method is off on this platform.
     MethodOff(LoginMethod),
+    /// The access entry logs in with a password only (web and RDP), and the
+    /// login's method is another one.
+    PasswordOnly(LoginMethod),
     /// The key is not in the agent.
     KeyNotInAgent,
     /// A person asked for the picker (**Log in as…**).
@@ -675,10 +678,10 @@ impl LoginChooser {
             return picker(PickerReason::MethodOff(login.method), None);
         }
 
-        // 7a. A web page takes only a user name and a password: a key,
-        // certificate or ticket cannot be filled in.
-        if access.protocol == Protocol::Web && login.method != LoginMethod::Password {
-            return picker(PickerReason::MethodOff(login.method), None);
+        // 7a. A web page and an RDP server take only a user name and a
+        // password: a key, certificate or ticket cannot be used there.
+        if password_only(access.protocol) && login.method != LoginMethod::Password {
+            return picker(PickerReason::PasswordOnly(login.method), None);
         }
 
         // 8. `WinBox` gets no password, whichever way it was chosen.
@@ -857,7 +860,7 @@ impl LoginChooser {
         }
         match &access.login {
             Resolved::Set { value, from } => {
-                suggestion(value, from.level, local, &resource.id, vaults)
+                suggestion(value, from.level, local, resource, access.protocol, vaults)
             }
             Resolved::Unknown { .. } => {
                 Err(Box::new(picker(PickerReason::SuggestionUnknown, None)))
@@ -956,6 +959,11 @@ fn over_ssh(protocol: Protocol) -> bool {
     matches!(protocol, Protocol::Ssh | Protocol::Sftp)
 }
 
+/// Web and RDP, which log in with a user name and a password only.
+fn password_only(protocol: Protocol) -> bool {
+    matches!(protocol, Protocol::Web | Protocol::Rdp)
+}
+
 fn picker(reason: PickerReason, prefill_user: Option<String>) -> Next {
     Next::Picker {
         reason,
@@ -969,10 +977,12 @@ fn suggestion(
     login: &Login,
     level: Level,
     local: &LocalState,
-    resource: &Id,
+    resource: &ResolvedResource,
+    protocol: Protocol,
     vaults: &dyn VaultView,
 ) -> Result<UsableLogin, Box<Next>> {
     let origin = LoginOrigin::Suggestion(level);
+    let resource = &resource.id;
     match login {
         Login::Personal { slot, method } => {
             let Some(mapped) = local.login_slots.get(slot) else {
@@ -986,7 +996,14 @@ fn suggestion(
             // resource.
             let mapped = mapped.for_resource(resource);
             let has = |m: LoginMethod| mapped.method(m).is_some();
+            // A method in shared data is for SSH (ADR 0004). Web and RDP
+            // take a password only, so there the slot gives its password
+            // whatever its preferred method is: the slot's own key,
+            // certificate or ticket could never be used, and its password is
+            // part of the same login, so nothing is combined (ADR 0028).
+            let for_protocol = password_only(protocol).then_some(LoginMethod::Password);
             let chosen = method
+                .or(for_protocol)
                 .or(mapped.preferred)
                 .or_else(|| has(LoginMethod::Key).then_some(LoginMethod::Key))
                 .or_else(|| has(LoginMethod::Password).then_some(LoginMethod::Password));

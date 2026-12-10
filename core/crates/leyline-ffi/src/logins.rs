@@ -1086,6 +1086,7 @@ fn picker_code(reason: &PickerReason) -> &'static str {
         PickerReason::VaultUnavailable => "vault-unavailable",
         PickerReason::ChooseAgain => "choose-again",
         PickerReason::MethodOff(_) => "method-off",
+        PickerReason::PasswordOnly(_) => "password-only",
         PickerReason::KeyNotInAgent => "key-not-in-agent",
         PickerReason::PersonAsked => "person-asked",
     }
@@ -2683,6 +2684,44 @@ impl Logins {
             .to_owned(),
             location: from.location.clone(),
         })
+    }
+
+    /// Uses `workspace`, the same workspace read again after a write in the
+    /// app or a pull, from now on: its emergency marks are remembered and
+    /// saved first, as after any load, and then the choice of logins sees
+    /// its resources and access entries. Without this, an entry added in
+    /// the app was unknown here until the workspace was opened again.
+    /// Unlocked vaults stay unlocked, and stored choices, bindings and
+    /// stops are kept: a binding names its target, so a changed entry asks
+    /// again. An attempt chosen before is from an earlier generation, and
+    /// sends nothing. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// [`LoginsError::LocalState`] if the workspace now has another id, or
+    /// the marks could not be saved. The earlier load is then still used,
+    /// and the shell opens the workspace again.
+    pub fn reload(&self, workspace: Arc<OpenWorkspace>) -> Result<(), LoginsError> {
+        let mut guard = self.lock();
+        let state = &mut *guard;
+        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+        let mut local = state.opened.local.clone();
+        let (observed, version) = EmergencyMemory::observe(
+            workspace.view.workspace(),
+            generation,
+            &mut local,
+            &mut state.store,
+            state.opened.version,
+        )
+        .map_err(|e| LoginsError::LocalState {
+            message: e.to_string(),
+        })?;
+        state.opened.local = local;
+        state.opened.version = version;
+        state.opened.observed = observed;
+        state.workspace = workspace;
+        state.generation = generation;
+        Ok(())
     }
 
     /// Emergency marks that shared data dropped, waiting for a person.

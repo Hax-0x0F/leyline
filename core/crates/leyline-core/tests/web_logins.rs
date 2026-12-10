@@ -176,7 +176,7 @@ fn a_web_page_takes_only_a_password() {
         matches!(
             step,
             Next::Picker {
-                reason: PickerReason::MethodOff(LoginMethod::Key),
+                reason: PickerReason::PasswordOnly(LoginMethod::Key),
                 ..
             }
         ),

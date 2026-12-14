@@ -1,6 +1,6 @@
-# 0030: A new workspace starts as a folder, a new git repository, a clone or a single file
+# 0030: A new workspace is a git repository or a single file
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Amends: [0025](0025-git-workspaces-in-the-app.md) section 9
 
@@ -16,16 +16,17 @@ A clone brings a tree that other people wrote onto this computer. Everything in 
 
 ## Decision
 
-### 1. New Workspace asks how the workspace is kept
+### 1. New Workspace offers two kinds
 
-One sheet with four choices, each with one sentence on who it suits:
+On 2026-12-14 the user decided that a workspace folder is a git repository. A plain folder gives one person nothing that a repository without a remote does not, and a third kind would be one more decision at the start. One sheet offers:
 
 | Choice | For whom | What Leyline does |
 |---|---|---|
-| A folder on this computer | One person; backups by the system | As today |
-| A new git repository | One person or a team, with history and a server | Section 2 |
-| From a git server | A person who joins a team's workspace | Section 3 |
+| A git repository: new on this computer | One person or a team; the remote can come later | Section 2 |
+| A git repository: from a git server | A person who joins a team's workspace with a URL | Section 3 |
 | A single `.leyline` file | A file to move or send, encrypted or not | [ADR 0015](0015-single-file-workspace.md), [ADR 0024](0024-encrypted-leyline-files.md) |
+
+New Workspace no longer makes a plain folder. A folder workspace made before this decision still opens, and section 4 turns it into a repository.
 
 ### 2. A new git repository
 
@@ -69,6 +70,8 @@ An integration test with synthetic data in a temporary folder: a new repository 
 - Revisit if teams need several remotes or branches, or if `git clone` gains a way to stop before checkout with the same guarantees.
 
 ## Rejected alternatives
+
+- **A plain folder as a separate choice** (the first draft of this ADR): a repository without a remote serves one person just as well and adds history. The extra choice only makes the start harder.
 
 - **`git clone --no-checkout`, then the checks:** close to section 3, but `clone` also writes the server's default branch and remote config in one step that Leyline does not control. The steps above are as long and use only calls the runner already makes.
 - **Leave clone and init to another tool** (ADR 0025 as it was): a new team member cannot start from the app, which fails the shared reference scenario ([features](../features.md#reference-scenarios)).

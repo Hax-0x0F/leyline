@@ -25,8 +25,9 @@ local.git.record_push(&info.url);               // the caller saves local state
 ```
 
 Each call runs git, so a shell calls it off its main thread, one at a time
-for a workspace. Nothing runs by itself: each operation is one call after a
-person's click in the native UI.
+for a workspace. Two things run without a click ([ADR 0029](../../docs/adr/0029-automatic-commit-and-pull.md)):
+the commit of each save and a fetch with a fast-forward. Push, merge and
+the commit sheet each follow a person's click in the native UI.
 
 ### The runner
 
@@ -107,6 +108,51 @@ staged stay staged and uncommitted. The author is the one in local state
 `user.useConfigOnly=true`; without it there is no commit (`NoAuthor`).
 Commits are not signed. A commit during a merge is refused (`Merging`):
 Finish commits the merge.
+
+### The commit of each save
+
+Every write says what it changed: `SavedChange` (`src/write/change.rs`)
+holds the action, the kind and names of the objects, and every path the
+write wrote, created or removed. A deletion's paths are each removed file,
+the space's folder for a space, and each file whose references were
+cleared; its Undo has the same paths. The FFI keeps the change with the
+workspace that the write returns, and the shell takes it once, when it puts
+that workspace in place, so every write path reaches one commit.
+
+`commit_save` takes those paths and a one-line message that the shell wrote
+in its interface language. It commits the files among the paths that
+differ from the last commit, a folder standing for the changed files below
+it, with the same `add` and `commit --only` as the commit sheet, and
+nothing else in the working tree. It needs a branch, not an upstream, so a
+repository without a remote, such as a new one, gets its commits.
+`NothingChanged` when no path differs. A message with a line break or a
+control character is refused (`BadMessage`), as is a save without an author
+(`NoAuthor`): the save stays written and waits. Undo is a save of its own
+and a commit of its own; nothing is amended.
+
+### A fetch by itself
+
+`sync` fetches the upstream branch with the bound key, as `fetch` does,
+then moves forward only when the branch has no commit the remote lacks and
+no tracked file has a change (`FastForward`). Otherwise it changes nothing:
+`Diverged` waits for a person's merge, `Waiting` names the changed files.
+It never asks the person anything:
+
+- with a git that may lack the security fix, nothing runs (`AutoPullOff`);
+- a security key (`sk-…`) needs a touch, so `ssh` is not started (`NeedsTouch`);
+- `ssh` runs with `BatchMode=yes` and `SSH_ASKPASS_REQUIRE=never`, in the
+  cleared environment, so a key that needs a passphrase fails
+  (`KeyRefused`), as does an agent that refuses;
+- an unknown or changed host key is a `HostKey` question for a fetch by hand;
+- an unreachable remote is `Unreachable`;
+- `GitCancel::with_limit` ends each call sooner than the runner's limit, so
+  an agent that waits for a confirmation ends the fetch (`TimedOut`).
+
+**What `BatchMode` cannot stop:** an agent that asks for a confirmation
+(`ssh-add -c`, or an agent of a password manager) shows its own dialog,
+outside `ssh`. Leyline cannot tell such a key beforehand; the time limit
+ends the wait, and the shell fetches by itself no more until the person
+fetches by hand.
 
 ### Push
 
@@ -228,6 +274,7 @@ descriptions and pushes, and drops every key binding.
 
 - **A bug in git** can still be reached by repository content. Only a fixed git protects against known ones, and Leyline warns about an old one without refusing it.
 - **A conflict in a binary file, or one over the size limit,** has no text to show; the person resolves it with another tool, or by `Resolution::Delete`.
+- **An agent's own confirmation dialog** can appear during a fetch by itself, as above.
 - **Prototypes:** the two-person test uses a stand-in `ssh`, so a real `sshd`, an agent and `~/.ssh/config` are not tested here.
 
 ### Tests
@@ -241,6 +288,7 @@ git on `PATH` and fails, never skips, without it. Both CI jobs run them: the Lin
 
 - **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, and no call had an argument of section 7. Every fetch and push named the URL after `--` with one refspec, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
 - `tests/git_review_poc.rs`, from the review of #56. A second `remote.<name>.url` is refused, as is a remote named `--update-head-ok` or `--upload-pack=…`. So is a `.git` folder with `commondir`, `gitdir`, `alternates` or files of the old remote layout, and a `.git` file. Fetch and push name the URL. A server's "Host key verification failed" with a known key is not shown as a changed key.
+- `tests/git_auto.rs` (ADR 0029): a save is one commit of only its paths, as the author, with one line; other changes and files stay; the same text again commits nothing; a message with a body and a save without an author are refused. Undo of a note and of a deletion are new commits on top, whose tree equals the one before. A fetch by itself moves forward, waits for a changed tracked file, and leaves a diverged branch, its files and `HEAD` alone. It stops instead of asking: a refused key in batch mode, an agent that hangs (the time limit), an unknown host key (nothing kept), a security key and an old git (`ssh` not started). A repository without a remote gets its first commit.
 - An HTTPS remote, keys outside the allow list, `.gitmodules`, a detached `HEAD`, no upstream and a repository above the workspace are refused.
 - `tests/git_renames.rs`: a note renamed twice in two commits is found at its place now and suggested before a note with the same file name; a deleted note and a path git never had give nothing; a path outside the workspace is refused; every `log` and `diff-tree` call has `--no-ext-diff --no-textconv`.
 - A `pre-commit` hook in the repository and a filter named by `.gitattributes` never run; a commit without an author or of an unchanged path is refused, and only the named path is committed.

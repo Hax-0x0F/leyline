@@ -41,6 +41,22 @@ const KEY_TYPES: &[&str] = &[
 /// an OpenSSH public key file: one line `<type> <base64> [comment]`. A
 /// file that is anything else is refused, and nothing of it is returned.
 pub(crate) fn public_key_fingerprint(path: &Path) -> Result<String, GitError> {
+    let (_, decoded) = public_key(path)?;
+    Ok(fingerprint(&decoded))
+}
+
+/// Whether the key in the public key file at `path` is a security key
+/// (`sk-…`), which asks for a touch when it signs, unless it was made
+/// without that. A fetch by itself never uses one (ADR 0029, section 2).
+/// A file that is not a public key counts as one, so nothing waits.
+pub(crate) fn needs_touch(path: &Path) -> bool {
+    public_key(path)
+        .ok()
+        .is_none_or(|(kind, _)| kind.starts_with("sk-"))
+}
+
+/// The type and the key of an OpenSSH public key file.
+fn public_key(path: &Path) -> Result<(String, Vec<u8>), GitError> {
     let refused = || GitError::NotAPublicKey {
         path: path.display().to_string(),
     };
@@ -75,7 +91,7 @@ pub(crate) fn public_key_fingerprint(path: &Path) -> Result<String, GitError> {
         return Err(refused());
     }
     let decoded = base64_decode(blob).ok_or_else(refused)?;
-    Ok(fingerprint(&decoded))
+    Ok((kind.to_owned(), decoded))
 }
 
 /// `SHA256:` and the unpadded base64 of the key blob's SHA-256, as

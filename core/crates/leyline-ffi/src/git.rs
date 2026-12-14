@@ -242,6 +242,43 @@ pub struct CommitDone {
     pub workspace: Arc<OpenWorkspace>,
 }
 
+/// The commit of a save (ADR 0029).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SaveCommitDone {
+    /// The new commit.
+    pub commit: String,
+    /// The files in it.
+    pub paths: Vec<String>,
+}
+
+/// What a fetch by itself did after the fetch.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SyncOutcome {
+    /// Nothing on the remote's branch is not here.
+    NothingNew,
+    /// Moved forward to the remote's commit.
+    FastForward {
+        /// The commit now.
+        head: String,
+    },
+    /// Both have commits: a person merges them (Merge…).
+    Diverged,
+    /// New commits wait for these files with uncommitted changes.
+    Waiting {
+        /// The files.
+        paths: Vec<String>,
+    },
+}
+
+/// A fetch by itself, and the workspace read again if the branch moved.
+#[derive(uniffi::Record)]
+pub struct SyncDone {
+    /// What happened after the fetch.
+    pub outcome: SyncOutcome,
+    /// The workspace read again, after a fast-forward only.
+    pub workspace: Option<Arc<OpenWorkspace>>,
+}
+
 /// One version of a file in a conflict.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ConflictText {
@@ -524,6 +561,25 @@ pub enum GitFailure {
     UnknownToken,
     /// The workspace was not read from a folder.
     NotFromFolder,
+    /// This git lacks the security fix: nothing is fetched or pulled by
+    /// itself (ADR 0029).
+    AutoPullOff {
+        /// What `git --version` said.
+        version: String,
+    },
+    /// The key is a security key that needs a touch: fetch by hand.
+    NeedsTouch,
+    /// The remote did not accept the key without the person: fetch by
+    /// hand.
+    KeyRefused {
+        /// The words of `ssh` or the remote.
+        message: String,
+    },
+    /// The remote could not be reached.
+    Unreachable {
+        /// The words of `ssh`.
+        message: String,
+    },
 }
 
 impl fmt::Display for GitFailure {
@@ -580,6 +636,10 @@ impl From<GitError> for GitFailure {
             GitError::NotUtf8Path => GitFailure::NotUtf8Path,
             GitError::Cancelled => GitFailure::Cancelled,
             GitError::TimedOut { seconds } => GitFailure::TimedOut { seconds },
+            GitError::AutoPullOff { version } => GitFailure::AutoPullOff { version },
+            GitError::NeedsTouch => GitFailure::NeedsTouch,
+            GitError::KeyRefused { message } => GitFailure::KeyRefused { message },
+            GitError::Unreachable { message } => GitFailure::Unreachable { message },
             other => GitFailure::Failed {
                 message: other.to_string(),
             },
@@ -784,6 +844,71 @@ impl GitRepo {
         Ok(CommitDone {
             commit,
             workspace: self.reread()?,
+        })
+    }
+
+    /// Commits exactly the changed files among `paths`, the paths a save
+    /// wrote ([`crate::saved::SavedChangeInfo::paths`]), with Leyline's
+    /// one-line `message` in the interface language, as the author in local
+    /// state (ADR 0029). Local only; needs no remote. `None` when no path
+    /// differs from the last commit.
+    ///
+    /// # Errors
+    ///
+    /// `NoAuthor` until the person gave one: the save waits. `Merging`,
+    /// `BadMessage`, `BadPath` and the refusals of every operation;
+    /// nothing is committed then.
+    pub fn commit_save(
+        &self,
+        paths: Vec<String>,
+        message: String,
+        logins: Arc<Logins>,
+    ) -> Result<Option<SaveCommitDone>, GitFailure> {
+        let local = logins.git_local();
+        let done = self
+            .inner
+            .commit_save(
+                &core::SaveCommit {
+                    paths: &paths,
+                    message: &message,
+                },
+                &local,
+            )
+            .map_err(|e| self.failure(e))?;
+        Ok(match done {
+            core::SaveCommitted::Commit { id, paths } => Some(SaveCommitDone { commit: id, paths }),
+            _ => None,
+        })
+    }
+
+    /// Fetches the upstream branch by itself and moves forward to it when
+    /// that cannot surprise anyone (ADR 0029, section 2): never merges, and
+    /// never asks the person anything. `seconds` limits each git call.
+    ///
+    /// # Errors
+    ///
+    /// `AutoPullOff`, `NeedsTouch`, `NotBound`, `HostKey`, `KeyRefused`,
+    /// `Unreachable` and others: the status says what to do.
+    pub fn sync(&self, logins: Arc<Logins>, seconds: u32) -> Result<SyncDone, GitFailure> {
+        let cancel =
+            core::GitCancel::with_limit(std::time::Duration::from_secs(u64::from(seconds.max(1))));
+        *self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel.clone());
+        let result = self
+            .inner
+            .sync(&logins.git_local(), &cancel)
+            .map_err(|e| self.failure(e))?;
+        let (outcome, moved) = match result {
+            core::SyncResult::FastForward { head } => (SyncOutcome::FastForward { head }, true),
+            core::SyncResult::Diverged => (SyncOutcome::Diverged, false),
+            core::SyncResult::Waiting { paths } => (SyncOutcome::Waiting { paths }, false),
+            _ => (SyncOutcome::NothingNew, false),
+        };
+        Ok(SyncDone {
+            outcome,
+            workspace: if moved { Some(self.reread()?) } else { None },
         })
     }
 

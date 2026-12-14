@@ -26,6 +26,7 @@ pub mod logins;
 mod notes;
 pub mod objects;
 pub mod procedures;
+pub mod saved;
 pub mod single_file;
 pub mod ssh;
 pub mod telnet;
@@ -38,7 +39,9 @@ pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
 use std::path::Path;
 use std::sync::Arc;
 
-use leyline_core::{Base, FolderSource, Limits, NoteChange, SecretCheck, Version};
+use leyline_core::{
+    Base, FolderSource, Limits, NoteChange, SaveAction, SavedChange, SecretCheck, Version,
+};
 use types::{
     CheckReport, EventSummary, NoteWriteError, NoteWriting, OpenError, ProblemTemplate,
     ReadingDocument, ResourceDetails, SavedNote, SearchOutcome, SpaceOverview, WorkspaceInfo,
@@ -115,6 +118,9 @@ pub struct OpenWorkspace {
     /// go through ([`single_file`]). `None` for a folder.
     file: Option<Arc<single_file::OpenFile>>,
     limits: Limits,
+    /// What the write that returned this workspace changed, until the
+    /// shell takes it ([`saved`]).
+    change: std::sync::Mutex<Option<leyline_core::SavedChange>>,
 }
 
 impl OpenWorkspace {
@@ -127,6 +133,7 @@ impl OpenWorkspace {
             folder: None,
             file: None,
             limits: Limits::default(),
+            change: std::sync::Mutex::new(None),
         }
     }
 
@@ -154,6 +161,7 @@ impl OpenWorkspace {
             folder: Some(folder),
             file: None,
             limits,
+            change: std::sync::Mutex::new(None),
         }
     }
 
@@ -331,9 +339,22 @@ impl OpenWorkspace {
             .view
             .workspace()
             .save_note(folder, &change, &self.limits)?;
+        let action = if base == Base::New {
+            SaveAction::Add
+        } else {
+            SaveAction::Change
+        };
+        let read = self.reread(folder, saved.workspace);
+        let change = SavedChange::new(
+            action,
+            None,
+            vec![read.name_of(&saved.path)],
+            [saved.path.clone()],
+        );
+        read.keep_change(change);
         Ok(SavedNote {
             version: saved.version.to_string(),
-            workspace: self.reread(folder, saved.workspace),
+            workspace: read,
             path: saved.path,
         })
     }

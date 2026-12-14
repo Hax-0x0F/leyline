@@ -906,6 +906,7 @@ impl OpenFile {
             folder: None,
             limits: self.limits.clone(),
             file: Some(self),
+            change: std::sync::Mutex::new(None),
         })
     }
 

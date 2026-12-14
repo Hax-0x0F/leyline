@@ -102,11 +102,17 @@ impl OpenWorkspace {
             .ok_or(NoteWriteError::Other {
                 message: "the check for the Trash was used already".to_owned(),
             })?;
+        let change = leyline_core::SavedChange::new(
+            leyline_core::SaveAction::Delete,
+            None,
+            vec![self.name_of(&check.path)],
+            [check.path.clone()],
+        );
         let workspace = self
             .view
             .workspace()
             .after_trash(folder, check, &self.limits)?;
-        Ok(self.reread(folder, workspace))
+        Ok(self.reread_saved(folder, workspace, change))
     }
 
     /// The drafts of this workspace in `drafts`, by a key made from the

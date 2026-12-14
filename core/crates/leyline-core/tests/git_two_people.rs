@@ -627,8 +627,12 @@ fn https_remotes_and_unsafe_config_are_refused() {
         let workspace = Workspace::read(&folder, &Limits::default());
         GitWorkspace::open(&settings, &workspace, &folder)
     };
-    // No upstream yet.
-    assert!(matches!(open(), Err(GitError::NoUpstream { .. })));
+    // No upstream yet: it opens, so its saves are committed (ADR 0029),
+    // and every operation that needs the remote refuses it.
+    assert!(matches!(
+        open().expect("opens without an upstream").status(),
+        Err(GitError::NoUpstream { .. })
+    ));
     setup_git(
         &git,
         &root,

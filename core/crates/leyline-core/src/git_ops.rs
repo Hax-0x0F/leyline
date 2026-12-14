@@ -16,6 +16,7 @@
 //!
 //! The behaviour and its limits are in `core/docs/git.md`.
 
+mod auto;
 mod merge;
 mod parse;
 mod rename;
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::{AtFlags, FileType};
 
+pub use auto::{MAX_SAVE_MESSAGE, SaveCommit, SaveCommitted, SyncResult};
 pub use parse::GIT_MINIMUM;
 pub use runner::{DEFAULT_GIT_TIMEOUT, GitCancel};
 
@@ -525,6 +527,30 @@ pub enum GitError {
         /// Git's own words.
         message: String,
     },
+    /// This git lacks the security fix of ADR 0025, section 1, so nothing
+    /// is fetched or pulled by itself (ADR 0029, section 2). The person
+    /// can still pull by hand after the warning.
+    AutoPullOff {
+        /// What `git --version` said.
+        version: String,
+    },
+    /// The key bound to the remote is a security key, which needs a touch:
+    /// a fetch by itself would wait for it. The person fetches by hand.
+    NeedsTouch,
+    /// The remote did not accept the key without the person: the key needs
+    /// a passphrase, the agent asks for a confirmation or refused, or the
+    /// remote does not know the key. `ssh` runs with `BatchMode=yes`, so it
+    /// asks nothing; the person fetches by hand.
+    KeyRefused {
+        /// The words of `ssh` or the remote.
+        message: String,
+    },
+    /// The remote could not be reached: offline, a name that does not
+    /// resolve, or a connection that timed out.
+    Unreachable {
+        /// The words of `ssh`.
+        message: String,
+    },
 }
 
 impl fmt::Display for GitError {
@@ -580,13 +606,6 @@ impl fmt::Display for GitError {
                 },
                 question.fingerprint
             ),
-            GitError::HostKeyUnreadable => f.write_str("the host key could not be read"),
-            GitError::HostKeyChanged { host } => {
-                write!(
-                    f,
-                    "the host key of {host} changed; Leyline does not replace it"
-                )
-            }
             GitError::NotSsh => f.write_str("the remote is not an SSH remote"),
             GitError::NoAuthor => f.write_str("no author name and e-mail address are set"),
             GitError::BadMessage => f.write_str("the commit message is empty or too long"),
@@ -625,11 +644,47 @@ impl fmt::Display for GitError {
                 write!(f, "git took longer than {seconds} seconds and was stopped")
             }
             GitError::Failed { message } => write!(f, "git failed: {message}"),
+            GitError::HostKeyUnreadable
+            | GitError::HostKeyChanged { .. }
+            | GitError::AutoPullOff { .. }
+            | GitError::NeedsTouch
+            | GitError::KeyRefused { .. }
+            | GitError::Unreachable { .. } => self.fmt_remote(f),
         }
     }
 }
 
 impl std::error::Error for GitError {}
+
+impl GitError {
+    /// The words of errors from reaching the remote, also by itself
+    /// (ADR 0029).
+    fn fmt_remote(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GitError::HostKeyUnreadable => f.write_str("the host key could not be read"),
+            GitError::HostKeyChanged { host } => {
+                write!(
+                    f,
+                    "the host key of {host} changed; Leyline does not replace it"
+                )
+            }
+            GitError::AutoPullOff { version } => write!(
+                f,
+                "{version} may lack a security fix, so nothing is fetched or pulled by itself"
+            ),
+            GitError::NeedsTouch => f.write_str(
+                "the key is a security key that needs a touch, so nothing is fetched by itself",
+            ),
+            GitError::KeyRefused { message } => {
+                write!(f, "the remote did not accept the key by itself: {message}")
+            }
+            GitError::Unreachable { message } => {
+                write!(f, "the remote could not be reached: {message}")
+            }
+            _ => Ok(()),
+        }
+    }
+}
 
 /// A workspace whose git repository Leyline can work on, with the person's
 /// chosen programs. Every operation checks the repository again first.
@@ -651,6 +706,18 @@ struct Repo {
     /// The remote-tracking ref of the upstream, if it was fetched.
     upstream: Option<String>,
     merging: bool,
+    /// What `git --version` said for this operation.
+    version: GitVersion,
+}
+
+/// The branch and the repository's config, read for one operation that
+/// needs no remote.
+#[derive(Debug, Clone)]
+struct LocalRepo {
+    branch: String,
+    entries: Vec<(String, String)>,
+    merging: bool,
+    version: GitVersion,
 }
 
 impl GitWorkspace {
@@ -699,7 +766,9 @@ impl GitWorkspace {
                 message: e.to_string(),
             })?,
         };
-        git.repo()?;
+        // A repository without an upstream opens: its saves are committed
+        // (ADR 0029); fetch, pull and push refuse it each time.
+        git.local_repo()?;
         Ok(git)
     }
 
@@ -727,6 +796,56 @@ impl GitWorkspace {
     /// The checks before every operation: git's version, the top folder,
     /// no submodules, the config allow list, a branch with an upstream.
     fn repo(&self) -> Result<Repo, GitError> {
+        let local = self.local_repo()?;
+        let branch = local.branch;
+        let entries = local.entries;
+        // Each key is there at most once (`config_problem`).
+        let value = |key: String| {
+            entries
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.clone())
+        };
+        let no_upstream = || GitError::NoUpstream {
+            branch: branch.clone(),
+        };
+        let remote = value(format!("branch.{branch}.remote")).ok_or_else(no_upstream)?;
+        let merge = value(format!("branch.{branch}.merge")).ok_or_else(no_upstream)?;
+        let remote_branch = merge
+            .strip_prefix("refs/heads/")
+            .ok_or_else(no_upstream)?
+            .to_owned();
+        if remote == "." || remote.is_empty() {
+            return Err(no_upstream());
+        }
+        let url = value(format!("remote.{remote}.url")).ok_or_else(no_upstream)?;
+        // The ref that the core's own fetch refspec writes; not read from
+        // the remote's fetch refspecs.
+        let tracking = tracking_ref(&remote, &remote_branch);
+        let upstream = self
+            .runner
+            .run(Call::new(
+                "rev-parse",
+                ["--verify", "-q", tracking.as_str()],
+            ))?
+            .ok()
+            .then_some(tracking);
+        Ok(Repo {
+            branch,
+            remote,
+            url,
+            remote_branch,
+            upstream,
+            merging: local.merging,
+            version: local.version,
+        })
+    }
+
+    /// The checks that do not need a remote: git's version, the top
+    /// folder, no submodules, the config allow list, and a branch, which
+    /// may have no commit yet. A commit of a save needs only these
+    /// (ADR 0029), so a repository without an upstream gets its commits.
+    fn local_repo(&self) -> Result<LocalRepo, GitError> {
         let version = GitVersion::of(&self.settings.git)?;
         if version.number < GIT_MINIMUM {
             return Err(GitError::TooOld {
@@ -793,44 +912,11 @@ impl GitWorkspace {
             .strip_prefix("refs/heads/")
             .ok_or(GitError::Detached)?
             .to_owned();
-        // Each key is there at most once (`config_problem`).
-        let value = |key: String| {
-            entries
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, v)| v.clone())
-        };
-        let no_upstream = || GitError::NoUpstream {
-            branch: branch.clone(),
-        };
-        let remote = value(format!("branch.{branch}.remote")).ok_or_else(no_upstream)?;
-        let merge = value(format!("branch.{branch}.merge")).ok_or_else(no_upstream)?;
-        let remote_branch = merge
-            .strip_prefix("refs/heads/")
-            .ok_or_else(no_upstream)?
-            .to_owned();
-        if remote == "." || remote.is_empty() {
-            return Err(no_upstream());
-        }
-        let url = value(format!("remote.{remote}.url")).ok_or_else(no_upstream)?;
-        // The ref that the core's own fetch refspec writes; not read from
-        // the remote's fetch refspecs.
-        let tracking = tracking_ref(&remote, &remote_branch);
-        let upstream = self
-            .runner
-            .run(Call::new(
-                "rev-parse",
-                ["--verify", "-q", tracking.as_str()],
-            ))?
-            .ok()
-            .then_some(tracking);
-        Ok(Repo {
+        Ok(LocalRepo {
             branch,
-            remote,
-            url,
-            remote_branch,
-            upstream,
+            entries,
             merging: crate::git::state(&self.folder).operation == Some(crate::GitOperation::Merge),
+            version,
         })
     }
 
@@ -1008,7 +1094,7 @@ impl GitWorkspace {
         call.stop = CallStop::Cancel(cancel.clone());
         let output = self.runner.run(call)?;
         if !output.ok() && ssh::host_key_refused(&output.stderr) {
-            let stop = runner::Stop::Cancel(self.runner.timeout(), cancel.clone());
+            let stop = runner::Stop::Cancel(cancel.limit(self.runner.timeout()), cancel.clone());
             let question = ssh::probe(&self.settings, parsed, &stop)?;
             // The words can come from the server after login. A key that
             // Leyline already knows is not a host key problem: report the

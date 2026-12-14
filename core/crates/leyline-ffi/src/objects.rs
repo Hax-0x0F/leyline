@@ -985,16 +985,28 @@ impl OpenWorkspace {
                 SecretCheck::Look
             },
         };
+        let (kind, name) = match form {
+            ObjectForm::Space(f) => (model::Kind::Space, f.name.clone()),
+            ObjectForm::Location(f) => (model::Kind::Location, f.name.clone()),
+            ObjectForm::Resource(f) => (model::Kind::Resource, f.name.clone()),
+        };
         let saved = self
             .view
             .workspace()
             .save_object(folder, &change, &self.limits)?;
+        let action = if base == Base::New {
+            core::SaveAction::Add
+        } else {
+            core::SaveAction::Change
+        };
+        // A new space also makes its folder; only the file is written.
+        let change = core::SavedChange::new(action, Some(kind), vec![name], [saved.path.clone()]);
         Ok(SavedObject {
             path: saved.path,
             version: saved.version.to_string(),
             id: saved.id.to_string(),
             access_ids: saved.access,
-            workspace: self.reread(folder, saved.workspace),
+            workspace: self.reread_saved(folder, saved.workspace, change),
         })
     }
 }

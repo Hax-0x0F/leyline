@@ -9,7 +9,10 @@
 //!
 //! Only notes are written: `spaces/<space>/notes/**/*.md`. A workspace that
 //! opens read-only refuses every write ([`NotWritable`]). A `.leyline` file
-//! is changed as a whole file, through [`crate::SingleFile`]. The core never commits, stages, pulls or pushes.
+//! is changed as a whole file, through [`crate::SingleFile`]. Writing never
+//! runs git: each write says what it changed ([`SavedChange`]), and in a git
+//! workspace the shell commits those paths through
+//! `GitWorkspace::commit_save` (ADR 0029).
 
 use std::fmt;
 use std::fs::File;
@@ -1679,12 +1682,14 @@ fn delete_in(
     Err(WriteError::Conflict(conflict))
 }
 
+mod change;
 mod delete;
 mod moving;
 mod new_workspace;
 mod object;
 mod procedure;
 mod trash;
+pub use change::{SaveAction, SavedChange};
 pub use delete::{
     ClearedField, ClearedReference, DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan,
     RemovedBecause, RemovedFile,

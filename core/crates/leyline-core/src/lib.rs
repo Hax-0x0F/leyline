@@ -74,8 +74,9 @@ pub use git::{GitOperation, conflict_markers};
 pub use git_ops::{
     ChangeKind, ConflictFile, ConflictSide, DEFAULT_GIT_TIMEOUT, GIT_MINIMUM, GitCancel, GitChange,
     GitCommitInfo, GitCommitRequest, GitError, GitSettings, GitStatus, GitVersion, GitWorkspace,
-    HostKeyQuestion, MAX_COMMIT_MESSAGE, MAX_GIT_COMMITS, MergeProblem, PullResult, PushApproval,
-    PushInfo, Resolution, git_public_key_fingerprint,
+    HostKeyQuestion, MAX_COMMIT_MESSAGE, MAX_GIT_COMMITS, MAX_SAVE_MESSAGE, MergeProblem,
+    PullResult, PushApproval, PushInfo, Resolution, SaveCommit, SaveCommitted, SyncResult,
+    git_public_key_fingerprint,
 };
 pub use layout::Expected;
 pub use limits::Limits;
@@ -145,8 +146,8 @@ pub use write::{
     AccessForm, Base, ClearedField, ClearedReference, Conflict, ConflictKind, CreatedWorkspace,
     DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan, LocationForm, NewWorkspaceFolder,
     NotANote, NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, PROCEDURE_SECTIONS,
-    ProcedureChange, ProcedureForm, RemovedBecause, RemovedFile, ResourceForm, Saved, SavedObject,
-    SavedProcedure, SecretCheck, SpaceForm, SuspectedField, TrashCheck, Unsafe, Version,
-    WriteError, create_workspace, new_procedure_text,
+    ProcedureChange, ProcedureForm, RemovedBecause, RemovedFile, ResourceForm, SaveAction, Saved,
+    SavedChange, SavedObject, SavedProcedure, SecretCheck, SpaceForm, SuspectedField, TrashCheck,
+    Unsafe, Version, WriteError, create_workspace, new_procedure_text,
 };
 pub use yaml_edit::NotEditable;

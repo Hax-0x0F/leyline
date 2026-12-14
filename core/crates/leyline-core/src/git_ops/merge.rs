@@ -120,13 +120,13 @@ impl GitWorkspace {
         })
     }
 
-    fn rev(&self, name: &str) -> Result<String, GitError> {
+    pub(super) fn rev(&self, name: &str) -> Result<String, GitError> {
         let spec = format!("{name}^{{commit}}");
         let out = self.ok(Call::new("rev-parse", ["--verify", "-q", spec.as_str()]))?;
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 
-    fn is_ancestor(&self, a: &str, b: &str) -> Result<bool, GitError> {
+    pub(super) fn is_ancestor(&self, a: &str, b: &str) -> Result<bool, GitError> {
         let output = self
             .runner
             .run(Call::new("merge-base", ["--is-ancestor", a, b]))?;

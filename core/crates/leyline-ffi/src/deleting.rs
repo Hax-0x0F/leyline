@@ -248,7 +248,11 @@ impl OpenWorkspace {
             .view
             .workspace()
             .finish_deletion(folder, check, &self.limits)?;
-        Ok(self.reread(folder, workspace))
+        Ok(self.reread_saved(
+            folder,
+            workspace,
+            core::SavedChange::deletion(&deletion.plan),
+        ))
     }
 
     /// Puts back every reference that `deletion` cleared, in files that
@@ -274,7 +278,14 @@ impl OpenWorkspace {
             self.view
                 .workspace()
                 .restore_references(folder, &deletion.plan, &self.limits)?;
-        Ok(self.reread(folder, workspace))
+        // Undo is a new commit of what is back (ADR 0029, section 1); after
+        // a move to the Trash that failed, nothing differs from the last
+        // commit, and nothing is committed.
+        Ok(self.reread_saved(
+            folder,
+            workspace,
+            core::SavedChange::restored(&deletion.plan),
+        ))
     }
 }
 

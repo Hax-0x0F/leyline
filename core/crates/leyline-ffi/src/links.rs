@@ -600,7 +600,14 @@ impl OpenWorkspace {
             secrets(accept_suspected_secrets),
             &self.limits,
         )?;
-        Ok(self.links_saved(folder, saved))
+        let names = saved.saved.iter().map(|(p, _)| self.name_of(p)).collect();
+        let change = core::SavedChange::new(
+            core::SaveAction::FixLinks,
+            None,
+            names,
+            saved.saved.iter().map(|(p, _)| p.clone()),
+        );
+        Ok(self.links_saved(folder, saved, change))
     }
 
     /// Renames or moves a note as the person confirmed, then saves its own
@@ -637,12 +644,31 @@ impl OpenWorkspace {
             secrets(accept_suspected_secrets),
             &self.limits,
         )?;
-        Ok(self.links_saved(folder, saved))
+        let folder_of = |p: &str| p.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+        let action = if folder_of(&plan.from) == folder_of(&plan.to) {
+            core::SaveAction::Rename
+        } else {
+            core::SaveAction::Move
+        };
+        let change = core::SavedChange::new(
+            action,
+            None,
+            vec![self.name_of(&plan.from)],
+            [plan.from.clone(), plan.to.clone()]
+                .into_iter()
+                .chain(saved.saved.iter().map(|(p, _)| p.clone())),
+        );
+        Ok(self.links_saved(folder, saved, change))
     }
 }
 
 impl OpenWorkspace {
-    fn links_saved(&self, folder: &Arc<core::FolderSource>, saved: core::EditsSaved) -> LinksSaved {
+    fn links_saved(
+        &self,
+        folder: &Arc<core::FolderSource>,
+        saved: core::EditsSaved,
+        change: core::SavedChange,
+    ) -> LinksSaved {
         LinksSaved {
             saved: saved
                 .saved
@@ -660,7 +686,7 @@ impl OpenWorkspace {
                     error: error.into(),
                 })
                 .collect(),
-            workspace: self.reread(folder, saved.workspace),
+            workspace: self.reread_saved(folder, saved.workspace, change),
         }
     }
 }

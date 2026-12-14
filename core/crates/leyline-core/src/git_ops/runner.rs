@@ -496,7 +496,7 @@ impl Runner {
         let ssh = call.ssh.unwrap_or_else(|| "false".to_owned());
         let stop = match call.stop {
             CallStop::Timeout => Stop::After(self.timeout()),
-            CallStop::Cancel(cancel) => Stop::Cancel(self.timeout(), cancel),
+            CallStop::Cancel(cancel) => Stop::Cancel(cancel.limit(self.timeout()), cancel),
             CallStop::Never => Stop::Never,
         };
         spawn(&self.git, &full, Some(&ssh), call.stdin, call.limit, &stop)
@@ -561,10 +561,14 @@ pub(crate) fn spawn(
         command.env("GIT_SSH_COMMAND", ssh);
         // The agent that holds the key: the only variable taken from the
         // app's own environment, and only its socket's path.
-        if ssh != "false"
-            && let Some(socket) = std::env::var_os("SSH_AUTH_SOCK")
-        {
-            command.env("SSH_AUTH_SOCK", socket);
+        if ssh != "false" {
+            // `ssh` never starts an askpass program, also when a key needs
+            // a passphrase or a confirmation: with `BatchMode=yes` it fails
+            // instead (ADR 0029, section 2).
+            command.env("SSH_ASKPASS_REQUIRE", "never");
+            if let Some(socket) = std::env::var_os("SSH_AUTH_SOCK") {
+                command.env("SSH_AUTH_SOCK", socket);
+            }
         }
     }
     if let Stop::Cancel(_, cancel) = stop
@@ -692,9 +696,13 @@ fn stop_reason(stop: &Stop, started: Instant, overflow: &AtomicBool) -> Option<G
 }
 
 /// A way for the person to stop a fetch, pull or push that is running. A
-/// clone shares the same flag; it never clears.
+/// clone shares the same flag; it never clears. It may carry a shorter time
+/// limit than the runner's, for a fetch that runs by itself (ADR 0029).
 #[derive(Clone, Debug, Default)]
-pub struct GitCancel(Arc<AtomicBool>);
+pub struct GitCancel {
+    flag: Arc<AtomicBool>,
+    limit: Option<Duration>,
+}
 
 impl GitCancel {
     /// A new flag, not set.
@@ -703,15 +711,30 @@ impl GitCancel {
         GitCancel::default()
     }
 
+    /// A new flag, not set, whose calls also end after `limit` when that
+    /// is shorter than the runner's time limit.
+    #[must_use]
+    pub fn with_limit(limit: Duration) -> GitCancel {
+        GitCancel {
+            flag: Arc::default(),
+            limit: Some(limit),
+        }
+    }
+
     /// Stops the operation: the git call that runs now is ended, and no
     /// other call that can be cancelled starts.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.flag.store(true, Ordering::SeqCst);
     }
 
     /// Whether [`GitCancel::cancel`] was called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.flag.load(Ordering::SeqCst)
+    }
+
+    /// The time limit of a call: the runner's, or this flag's if shorter.
+    pub(crate) fn limit(&self, runner: Duration) -> Duration {
+        self.limit.map_or(runner, |l| l.min(runner))
     }
 }

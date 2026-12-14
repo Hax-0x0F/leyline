@@ -17,6 +17,17 @@ enum ObjectsDebug {
         case "object-new-resource":
             main.newResource(nil)
             log("object new resource asked")
+        case "object-new-location":
+            main.newLocation(nil)
+            log("object new location asked")
+        case "object-delete":
+            guard main.selectedObject != nil else { log("error the selected tab is not a space, location or resource"); return true }
+            main.deleteObject(nil)
+            log("object delete asked")
+        case "object-new-location-in-form":
+            guard let object = main.selectedObject, object.editing else { log("error no form is open"); return true }
+            Task { await object.newLocationFromForm() }
+            log("object new location in form asked")
         case "object-edit":
             guard let object = main.selectedObject else { log("error the selected tab is not a space or resource"); return true }
             Task { await object.beginEditing() }
@@ -56,11 +67,14 @@ enum ObjectsDebug {
             main.cancelNoteEditing(nil)
             log("object cancel asked")
         case "object-menu", "object-menu-run":
-            guard let kind = rowKind(info["id_value"] ?? "") else { log("error no space or resource with id \(info["id_value"] ?? "")"); return true }
+            guard let kind = rowKind(info["id_value"] ?? "") else { log("error no space, location or resource with id \(info["id_value"] ?? "")"); return true }
             let items = main.objectMenuItems(for: kind)
+            // An item is named by its place (from 0) or by its title.
+            let value = info["value"] ?? ""
+            let index = Int(value) ?? items.firstIndex { $0.title == value }
             if action == "object-menu" {
                 log("object menu items=\(items.map(\.title))")
-            } else if let n = Int(info["value"] ?? ""), items.indices.contains(n), let item = items[n] as? ClosureMenuItem {
+            } else if let n = index, items.indices.contains(n), let item = items[n] as? ClosureMenuItem {
                 _ = item.target?.perform(item.action, with: item)
                 log("object menu ran \(item.title.debugDescription)")
             } else {
@@ -103,6 +117,9 @@ enum ObjectsDebug {
         switch name {
         case "new-space": #selector(MainWindowController.newSpace(_:))
         case "new-resource": #selector(MainWindowController.newResource(_:))
+        case "new-location": #selector(MainWindowController.newLocation(_:))
+        case "edit-location": #selector(MainWindowController.editLocation(_:))
+        case "delete": #selector(MainWindowController.deleteObject(_:))
         case "edit-space": #selector(MainWindowController.editSpace(_:))
         case "edit-resource": #selector(MainWindowController.editResource(_:))
         default: nil
@@ -115,6 +132,7 @@ enum ObjectsDebug {
             if w.tree.workspace.id == id { return .workspace(w) }
             for space in w.tree.spaces {
                 if space.id == id { return .space(w, space) }
+                for l in space.locations where l.id == id { return .location(w, space: space.folder, l) }
                 for r in space.resources + space.locations.flatMap(\.resources) where r.id == id { return .resource(w, r) }
             }
         }

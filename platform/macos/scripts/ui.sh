@@ -50,15 +50,15 @@
 #   ui.sh settings-slot-entry <slot> <user> <vault> <id> <field> [resource file]  the same, with a vault entry
 #   ui.sh settings-slot-remove <slot> [resource file]
 #   ui.sh settings-slot-edit <slot> | settings-slot-escape  open a slot's sheet; send Escape to the open sheet
-#   ui.sh object-new-space | object-new-resource | object-edit | object-state | object-save | object-cancel
+#   ui.sh object-new-space | object-new-resource | object-new-location | object-delete | object-new-location-in-form | object-edit | object-state | object-save | object-cancel
 #   ui.sh object-set <pointer> <value>   set a field of the open form, e.g. /address or /access/0/port
 #   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
-#   ui.sh object-menu <object id> | object-menu-run <object id> <n>   the sidebar row's New and Edit items
+#   ui.sh object-menu <object id> | object-menu-run <object id> <n or title>   the sidebar row's New, Edit and Delete items
 #   ui.sh object-add-link | object-remove-link <n>   a link to another space in the open form
 #   ui.sh sidebar-tree                 the sidebar's rows, indented by level, with > or v when they can open
 #   ui.sh sidebar-drop <file> <object id>   drops a resource's row on a row, as a drag that ends there
 #   ui.sh undo | redo                  Edit › Undo or Redo in the main window
-#   ui.sh object-validate new-space|new-resource|edit-space|edit-resource   whether the File menu item is enabled, and why not
+#   ui.sh object-validate new-space|new-resource|new-location|edit-space|edit-resource|edit-location|delete   whether the File menu item is enabled, and why not
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
 #   ui.sh ssh-resize <width> <height>   the window's content size
@@ -307,6 +307,9 @@ settings-slot-edit) request action=settings-slot-edit "slot=${1:?slot}" ;;
 settings-slot-escape) request action=settings-slot-escape ;;
 object-new-space) request action=object-new-space ;;
 object-new-resource) request action=object-new-resource ;;
+object-new-location) request action=object-new-location ;;
+object-delete) request action=object-delete ;;
+object-new-location-in-form) request action=object-new-location-in-form ;;
 object-edit) request action=object-edit ;;
 object-state) request action=object-state ;;
 object-save) request action=object-save ;;
@@ -316,8 +319,8 @@ object-add-access) request action=object-add-access "value=${1:?protocol}" ;;
 object-remove-access) request action=object-remove-access "value=${1:?index, from 0}" ;;
 object-add-defaults) request action=object-add-defaults "value=${1:?protocol}" ;;
 object-menu) request action=object-menu "id_value=${1:?object id}" ;;
-object-menu-run) request action=object-menu-run "id_value=${1:?object id}" "value=${2:?item, from 0}" ;;
-object-validate) request action=object-menu-validate "value=${1:?new-space, new-resource, edit-space or edit-resource}" ;;
+object-menu-run) request action=object-menu-run "id_value=${1:?object id}" "value=${2:?item, from 0, or its title}" ;;
+object-validate) request action=object-menu-validate "value=${1:?new-space, new-resource, new-location, edit-space, edit-resource, edit-location or delete}" ;;
 object-add-link) request action=object-add-link ;;
 object-remove-link) request action=object-remove-link "value=${1:?index, from 0}" ;;
 sidebar-tree) request action=sidebar-tree ;;

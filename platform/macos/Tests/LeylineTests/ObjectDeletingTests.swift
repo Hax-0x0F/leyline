@@ -1,0 +1,312 @@
+import AppKit
+import Foundation
+import LeylineFFI
+import LeylineKit
+import Testing
+@testable import Leyline
+
+// Deleting spaces, locations and resources (issues #92 and #93, ADR 0023,
+// "Deleting"), on copies of the example workspace. The Trash is a folder of
+// the test, never the real one. In the serialized suite of the note editing
+// tests, which share `Alerts.answer` and the workspace store's callbacks.
+extension NoteEditingTests {
+    static let rackFile = "spaces/lab/locations/rack.yml"
+    static let rackID = "eeeeeeee-0000-4000-8000-000000000011"
+    static let nasFile = "spaces/lab/resources/nas01.yml"
+    static let routerFile = "spaces/lab/resources/router01.yml"
+    static let anyRoute = "spaces/lab/routes/local-or-vpn.yml"
+
+    /// A copy of the example workspace, a Trash folder and a window.
+    private func deletionFixture(prepare: (URL) throws -> Void = { _ in })
+        async throws -> (dir: URL, trash: URL, workspace: LoadedWorkspace, main: MainWindowController) {
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        let dir = root.appendingPathComponent("workspace")
+        let trash = root.appendingPathComponent("Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: example, to: dir)
+        try prepare(dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        main.didOpen(workspace)
+        main.deletionTrash = Self.fakeTrash(trash)
+        return (dir, trash, workspace, main)
+    }
+
+    private static func fakeTrash(_ trash: URL) -> TrashMove {
+        { place in
+            let landed = trash.appendingPathComponent(UUID().uuidString + "-" + URL(fileURLWithPath: place).lastPathComponent)
+            try FileManager.default.moveItem(at: URL(fileURLWithPath: place), to: landed)
+            return landed.path
+        }
+    }
+
+    private func finish(_ dir: URL, _ workspace: LoadedWorkspace, _ main: MainWindowController) {
+        Alerts.answer = nil
+        WorkspaceStore.shared.close(workspace.id)
+        try? FileManager.default.removeItem(at: dir.deletingLastPathComponent())
+        main.close()
+    }
+
+    /// Answers every alert with a choice and keeps what it said.
+    private final class Said: @unchecked Sendable {
+        var titles: [String] = []
+        var infos: [String] = []
+    }
+
+    private func answer(_ choice: String?) -> Said {
+        let said = Said()
+        Alerts.answer = { alert in
+            said.titles.append(alert.messageText)
+            said.infos.append(alert.informativeText)
+            return alert.buttons.firstIndex { $0.title == choice } ?? 0
+        }
+        return said
+    }
+
+    private func read(_ dir: URL, _ file: String) -> String? {
+        try? String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+    }
+
+    // MARK: Folder
+
+    @Test func aResourceIsMovedToTheTrashItsPageClosesAndUndoPutsItBack() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let nas = try #require(read(dir, Self.nasFile))
+        let readme = try #require(read(dir, "spaces/lab/notes/README.md"))
+        _ = main.show(.resource(workspace: workspace.id, file: Self.nasFile))
+        #expect(main.tabs.contains { $0.content == .resource(workspace: workspace.id, file: Self.nasFile) })
+
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+
+        #expect(said.titles == [LOf("Delete the resource “%@”?", "nas01")])
+        #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == true)
+        #expect(read(dir, Self.nasFile) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).count == 1)
+        // The tab of the deleted resource closed, and the sidebar lost its row.
+        #expect(!main.tabs.contains { $0.content == .resource(workspace: workspace.id, file: Self.nasFile) })
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.resourceNode(Self.nasFile) == nil)
+        // Note text is never changed.
+        #expect(read(dir, "spaces/lab/notes/README.md") == readme)
+        #expect(main.window?.undoManager?.undoMenuItemTitle.contains("nas01") == true)
+
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.nasFile) == nas)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.resourceNode(Self.nasFile) != nil)
+        #expect(main.window?.undoManager?.canRedo == true)
+
+        // Redo deletes again without asking a second time.
+        main.window?.undoManager?.redo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.nasFile) == nil)
+        #expect(said.titles.count == 1)
+    }
+
+    @Test func aLocationIsDeletedAndTheReferencesToItAreClearedAndPutBack() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let router = try #require(read(dir, Self.routerFile))
+        #expect(router.contains(Self.rackID))
+        await main.delete(.object(path: Self.rackFile), in: workspace)
+        #expect(read(dir, Self.rackFile) == nil)
+        #expect(read(dir, Self.routerFile)?.contains(Self.rackID) == false)
+        #expect(said.infos.first?.contains(LOf("Resources and networks that lose their location: %lld", 4)) == true)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.routerFile) == router)
+        #expect(read(dir, Self.rackFile) != nil)
+    }
+
+    @Test func aSpaceGoesWithItsFolderAndUndoBringsTheFolderBack() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        await main.delete(.space(folder: "office"), in: workspace)
+        #expect(said.titles == [LOf("Delete the space “%@”?", "Example office")])
+        #expect(said.infos.first?.contains(LO("It goes with everything in it:")) == true)
+        #expect(said.infos.first?.contains(LOf("Resources: %lld", 0).replacingOccurrences(of: "0", with: "")) == true)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/office").path))
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("office") == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).count == 1)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/office/space.yml").path))
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("office") != nil)
+    }
+
+    @Test func cancelDeletesNothing() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        _ = answer(LO("Cancel"))
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        #expect(read(dir, Self.nasFile) != nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+        #expect(main.window?.undoManager?.canUndo != true)
+    }
+
+    /// A deletion is never the default button, and Escape cancels it.
+    @Test func theConfirmationHasNoDefaultAndEscapeCancels() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        var buttons: [(String, String, Bool)] = []
+        Alerts.answer = { alert in
+            buttons = alert.buttons.map { ($0.title, $0.keyEquivalent, $0.hasDestructiveAction) }
+            return 0
+        }
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        #expect(buttons.map(\.0) == [LO("Cancel"), LO("Delete")])
+        #expect(buttons[0].1 == "\u{1b}")
+        #expect(buttons[1].1 == "" && buttons[1].2)
+    }
+
+    /// A session tab of a deleted resource keeps running; the alert says how
+    /// many are open.
+    @Test func aSessionTabKeepsRunningAndTheAlertCountsIt() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let session = Tab(content: .session(workspace: workspace.id, file: Self.nasFile, access: "panel"),
+                          title: "nas01", subtitle: "", symbol: "terminal", controller: NSViewController())
+        main.addTab(session)
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        #expect(said.infos.first?.contains(LOf("Open sessions: %lld. They keep running until you close them.", 1)) == true)
+        #expect(main.tabs.contains { $0 === session })
+        #expect(read(dir, Self.nasFile) == nil)
+    }
+
+    @Test func aFormOfTheObjectBlocksTheDeletion() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("OK"))
+        _ = main.show(.resource(workspace: workspace.id, file: Self.nasFile))
+        let object = try #require(main.selectedObject)
+        #expect(await object.beginEditing())
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        #expect(said.infos == [LOf("“%@” is open in a form. Save or cancel the form first.", "nas01")])
+        #expect(read(dir, Self.nasFile) != nil)
+    }
+
+    /// An `any` route that would be left with one option is not deleted
+    /// around: the deletion is refused and names the route.
+    @Test func anAnyRouteLeftWithOneOptionRefusesTheDeletion() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture { dir in
+            let url = dir.appendingPathComponent(Self.anyRoute)
+            let text = try String(contentsOf: url, encoding: .utf8)
+                .replacingOccurrences(of: "eeeeeeee-0000-4000-8000-000000000015", with: "eeeeeeee-0000-4000-8000-000000000016")
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        defer { finish(dir, workspace, main) }
+        let before = read(dir, Self.routerFile)
+        let said = answer(LO("OK"))
+        await main.delete(.object(path: Self.routerFile), in: workspace)
+        #expect(said.titles == [LOf("“%@” was not deleted", "router01")])
+        #expect(said.infos.first?.contains("local-or-vpn.yml") == true)
+        #expect(said.infos.first?.contains(LO("Nothing was changed.")) == true)
+        #expect(read(dir, Self.routerFile) == before)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+    }
+
+    /// The Trash refuses: the references that were cleared are put back, and
+    /// nothing is deleted. web01 in the other space links to a resource of
+    /// the space that goes.
+    @Test func aMoveThatFailsPutsBackTheReferencesAndDeletesNothing() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let web = "spaces/office/resources/web01.yml"
+        let before = try #require(read(dir, web))
+        main.deletionTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
+        await main.delete(.space(folder: "lab"), in: workspace)
+        #expect(said.titles.last == LOf("“%@” was not deleted", "Home lab"))
+        #expect(read(dir, web) == before)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/lab").path))
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("lab") != nil)
+        #expect(main.window?.undoManager?.canUndo != true)
+    }
+
+    // MARK: `.leyline` file
+
+    @Test func aSpaceIsDeletedFromAFileForGoodAndUndoBringsItBack() async throws {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        main.didOpen(workspace)
+        defer {
+            Self.closeFile(root, workspace)
+            main.close()
+        }
+        let said = answer(LO("Delete"))
+        let before = try #require(Self.entry(url, "spaces/office/space.yml"))
+        await main.delete(.space(folder: "office"), in: workspace)
+        #expect(said.infos.first?.contains(LO("They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.")) == true)
+        #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == false)
+        #expect(Self.entry(url, "spaces/office/space.yml") == nil)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(Self.entry(url, "spaces/office/space.yml") == before)
+    }
+
+    @Test func aResourceInAFileIsDeletedThroughTheFile() async throws {
+        let (root, url) = try Self.makeFile()
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        main.didOpen(workspace)
+        defer {
+            Self.closeFile(root, workspace)
+            main.close()
+        }
+        _ = answer(LO("Delete"))
+        let before = try #require(Self.entry(url, Self.nasFile))
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        #expect(Self.entry(url, Self.nasFile) == nil)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(Self.entry(url, Self.nasFile) == before)
+    }
+
+    // MARK: Links to Fix
+
+    /// A note's link to a resource that was deleted is a link to fix, and the
+    /// note's text is not changed.
+    @Test func aNoteLinkToADeletedResourceIsListedAsALinkToFix() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        _ = answer(LO("Delete"))
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.core.linksToFix().isEmpty == true)
+        await main.delete(.object(path: Self.nasFile), in: workspace)
+        let fixes = WorkspaceStore.shared.workspace(workspace.id)?.core.linksToFix() ?? []
+        let notes = Set(fixes.map(\.note))
+        #expect(notes.contains("spaces/lab/notes/README.md"))
+        #expect(notes.contains("spaces/lab/notes/backups.md"))
+    }
+
+    // MARK: Words
+
+    @Test func theConfirmationListsAResourcesChildrenAndLinks() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        guard case let .planned(deletion) = await NoteWrites.shared.plan(workspace.core, target: .object(path: Self.routerFile)) else {
+            Issue.record("the plan failed")
+            return
+        }
+        let summary = deletion.summary()
+        let lines = DeletionText.lines(summary, sessions: 0)
+        #expect(lines.contains { $0.hasPrefix(LOf("Resources that move to the top level: %lld", 0).replacingOccurrences(of: "0", with: "")) })
+        #expect(lines.contains { $0.hasPrefix(LOf("Routes through it that go with it: %@", "").trimmingCharacters(in: .whitespaces)) })
+        #expect(DeletionText.title(summary) == LOf("Delete the resource “%@”?", "router01"))
+        #expect(DeletionText.named((1 ... 8).map { "r\($0)" }) == LOf("%1$@ and %2$lld more", "r1, r2, r3, r4, r5", 3))
+    }
+}

@@ -1,28 +1,27 @@
-# macOS: editing spaces and resources
+# macOS: editing spaces, locations and resources
 
 Part of [Leyline for macOS](../README.md).
 
-## Editing spaces and resources
+## Editing spaces, locations and resources
 
-A person adds and changes a space, or a resource with its access entries, in a
-form in the object's own tab. The core writes the file as a minimal edit and
+A person adds and changes a space, a location, or a resource with its access
+entries, in a form in the object's own tab, and deletes any of them. The core writes the file as a minimal edit and
 decides what is allowed
 ([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md),
 [core: Writing spaces and resources](../../../core/docs/writing-objects.md#writing-spaces-and-resources)).
 Entering and leaving the form works as for notes
 ([Editing notes](editing-notes.md#editing-notes)).
 
-- **Where it is saved:** a resource's tab and a space's overview have a bar
+- **Where it is saved:** a resource's tab, and a space's or location's overview, have a bar
   that says where the file is saved and who gets it, as a note's bar does.
   The bar is only as high as its text, which wraps in a narrow tab.
   In a `.leyline` file the bar names the file, and saving works as in
   [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
   cannot be written, such as one with a newer schema, the bar says why and
   has no **Edit**. The menu items
-  are dimmed, and their tooltip gives the same reason. A location's overview
-  has no bar: locations are not edited yet.
-- **Edit, Save, Cancel:** **Edit** in the bar, File › Edit Resource or Edit
-  Space, or **Edit Resource** and **Edit Space** in the sidebar's context
+  are dimmed, and their tooltip gives the same reason.
+- **Edit, Save, Cancel:** **Edit** in the bar, File › Edit Resource, Edit
+  Space or Edit Location, or the same items in the sidebar's context
   menu, show the form in the same tab. **Save** (⌘S) and **Cancel** (or Esc)
   are in the bar and in the File menu, shared with notes. Cancel asks before
   it discards changes. While the form has changes, the tab's close button
@@ -30,18 +29,26 @@ Entering and leaving the form works as for notes
   the workspace or the window, or quitting, asks first. A tab with a form
   stays open when the sidebar selects another row; that row opens in another
   tab.
-- **New Space… and New Resource…** (File menu and the sidebar's context
-  menu) ask for a name, and for a resource its space and parent, then open the form in
-  a new tab. Unlike New Note, nothing is written yet: the file (and a new
+- **New Space…, New Location… and New Resource…** (File menu and the
+  sidebar's context menu; New Location… is also a button in a space's bar and
+  the last item of the resource form's Location pop-up) ask for a name, and
+  for a resource or location its space (and a resource's parent), then open
+  the form in a new tab. Unlike New Note, nothing is written yet: the file (and a new
   space's folder) is made at the first Save, at a path the core suggests
   from the name in the form at that moment. Until then the form counts as
   unsaved: its bar says so, and closing it asks as for any change. Its tab
   belongs to no file, so the sidebar never selects it, and a file with the
   same name opens in a tab of its own. Cancel
-  and Don't Save close the tab and leave nothing on disk, because the app
-  cannot delete spaces or resources. A new resource starts as a device
+  and Don't Save close the tab and leave nothing on disk. A new resource starts as a device
   without access entries. New Space… works in a workspace without spaces
   too.
+- **A location's form** has a space's fields: name, description, tags and
+  the defaults for access entries of the resources at that location. Its
+  file is `spaces/<space>/locations/<name>.yml`. **New Location…** in a
+  resource form's Location pop-up asks only for a name and saves the
+  location at once, because it is a file of its own, then chooses it in the
+  form. The person's other changes to the form stay, and the resource's own
+  file is not touched until Save.
 - **The form** holds the fields of the core's form. A resource: name, type,
   status, address, category, platform, version, model, serial number,
   location and parent (pop-ups of the space's locations and resources), tags
@@ -181,6 +188,69 @@ run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
 `resource.newChild`, `sidebar.newResourceUnder`, `sidebar.moveUnder` and
 `sidebar.moveToTop`. The loop `scripts/ui-tree.sh [en|pl]` uses them.
 
+### Deleting
+
+**Delete…** removes a space, a location or a resource
+([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md#deleting),
+[core: Deleting](../../../core/docs/writing-objects.md#deleting-spaces-locations-and-resources)).
+It is in the sidebar's context menu (**Delete Space…**, **Delete Location…**,
+**Delete Resource…**), in the Edit menu (its title follows the tab), and as a
+button in the bar of the object's page. It has no shortcut: ⌘⌫ is Move to
+Trash for a note.
+
+- **One confirmation** (HIG, *Alerts*): the core plans the deletion first,
+  and the alert lists what changes besides the object, as a label and a
+  count so that no sentence needs a plural: for a space, its locations,
+  resources, access entries, notes, procedures and other files; for any
+  object, the resources that move to the top level, the references that
+  are cleared (a location, links, evidence, the resources a procedure
+  applies to, routes), the events and jump routes that go with a
+  resource, and the other files that change. **Cancel** answers Escape.
+  **Delete** is destructive and not the default.
+- **In a folder** the files go to the Trash, the space's whole folder for a
+  space, and the cleared references are written first. **In a `.leyline`
+  file** the alert says the files are gone for good: a file has no Trash.
+  Undo brings them back while the app runs.
+- **Undo and Redo** work as for a move. Undo moves the files back from the
+  Trash and puts the references back. It stops, and changes nothing, if a
+  file is no longer in the Trash or the place is taken; a reference that
+  changed since is kept as it is and named. Redo plans the deletion again
+  from the workspace as it is, without a second confirmation.
+- **Refused:** a generated resource; a file that names the object in a way
+  Leyline does not rewrite; an `any` route that would be left with one
+  option (the message names the file to fix first); and, while a form or a
+  note editor holds one of the files that go or change, until it is saved
+  or cancelled.
+- **Tabs:** the page tabs of a deleted object close when the workspace is
+  read again. A session tab (SSH, RDP, web) of a deleted resource keeps
+  running until the person closes it; the alert says how many are open.
+- **Local state stays.** Bindings and login choices in the keychain that
+  name a deleted resource are not removed.
+- **Notes are not changed.** A note's link to a deleted object is a link to
+  fix; **Show Links to Fix…** lists it.
+
+### Driving locations and deletion
+
+The Debug bridge has `object-new-location` (File › New Location…, then
+`alert-field` and `alert-press`), `object-new-location-in-form` (New
+Location… in the open resource form's Location pop-up), `object-delete`
+(Edit › Delete… for the selected tab; the alert's Delete is button 1), and
+`object-menu` and `object-menu-run <object id> <n or title>`, which now
+also serve a location's row. `object-validate` takes `new-location`,
+`edit-location` and `delete`. A deletion logs `object deleted name=… kind=…
+landed=[…]`, with the places in the Trash; Undo logs `object deletion
+undone`, and a refusal `delete refused`. Identifiers: `sidebar.newLocation`,
+`sidebar.editLocation`, `sidebar.deleteSpace`, `sidebar.deleteLocation`,
+`sidebar.deleteResource`, `object.newLocation` and `object.delete`.
+
+`scripts/ui-delete.sh` works in `.build/ui/delete-test`. It makes, edits and
+renames a location, adds one from a resource form's pop-up, deletes a
+location, a resource and a space from the sidebar's menu and the Edit menu,
+checks the files, Links to Fix and the Trash, and undoes and redoes a
+deletion, then repeats a space's deletion in a `.leyline` file. The files go
+to the real Trash of the session; they are synthetic. It prints `PASS:
+locations and deletion`.
+
 ## Limits
 
 - **Routes are typed as ids.** The core offers no list of a space's routes,
@@ -201,10 +271,12 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 
 - *Context menus:* every command is also in the menu bar, and an item that
   cannot be used is hidden rather than dimmed.
-- *Menus:* menu items that cannot be used are dimmed, and New Space… and New
-  Resource… end in an ellipsis because they ask for more.
+- *Menus:* menu items that cannot be used are dimmed, and New Space…, New
+  Location…, New Resource… and Delete… end in an ellipsis because they ask
+  for more.
 - *Alerts:* Cancel and Keep Editing answer Escape, a destructive button is
-  never the default, and Save Anyway is never the default.
+  never the default, and Save Anyway and Delete are never the default. The
+  deletion's button says what it does (**Delete**), not OK.
 - *Entering data:* a port is checked as it is typed, and each field shows
   its own problem.
 - *Combo boxes:* category, platform and slot offer likely values and keep
@@ -214,8 +286,10 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 ### Debug and tests
 
 The Debug bridge drives the form ([Driving the Debug app](debug-driving.md)).
-`scripts/ui-objects.sh` is the GUI loop test. The tests in
-`Tests/LeylineTests/ObjectEditingTests.swift` and
+`scripts/ui-objects.sh` is the GUI loop test, and `scripts/ui-delete.sh`
+the one for locations and deletion. The tests in
+`Tests/LeylineTests/ObjectEditingTests.swift`, `LocationFormTests.swift`,
+`ObjectDeletingTests.swift` (the Trash is a folder of the test) and
 `Tests/LeylineKitTests/ObjectFormsTests.swift` cover saving, invalid values,
 secrets, refusals, conflicts and closing with changes, on copies of the
 example workspace. `ObjectInheritedTextTests.swift` and

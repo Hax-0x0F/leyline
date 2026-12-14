@@ -1,0 +1,611 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+// Deleting a space, a location or a resource (issues #92 and #93, ADR 0023,
+// "Deleting"). The core plans the deletion and the shell asks once, in an
+// alert that lists everything the plan changes besides the object. In a
+// folder the files go to the Trash between the core's two steps, as a note
+// does (`NoteWrites.trash`); in a `.leyline` file the core saves one change,
+// and the files are gone for good. Undo and Redo follow `ResourceMoves`.
+//
+// Local state stays: bindings and login choices in the keychain that name a
+// deleted resource are not touched (the user decided so on 2026-12-14).
+// Page tabs of the object close when the workspace is read again; a session
+// tab (SSH, RDP, web) keeps running until the person closes it.
+
+// MARK: - Writing off the main thread
+
+/// Moves one place of the workspace to the Trash and says where it landed.
+/// Tests give another one, so that they never fill the real Trash.
+typealias TrashMove = @Sendable (_ place: String) throws -> String
+
+/// A place that went to the Trash, and where it is now.
+struct LandedFile: Sendable, Equatable {
+    let place: String
+    let landed: String
+}
+
+/// What planning a deletion gave.
+enum DeletionPlanResult: Sendable {
+    case planned(Deletion)
+    case failed(ObjectWriteError)
+}
+
+/// What running a planned deletion gave.
+enum DeletionRunResult: Sendable {
+    /// The files are gone; `landed` is where each went in the Trash (none in
+    /// a `.leyline` file).
+    case deleted(read: ReadWorkspace, landed: [LandedFile])
+    /// The core refused before anything moved, or found a problem after the
+    /// files had moved (`moved` is true: they stay in the Trash).
+    case failed(ObjectWriteError, moved: Bool)
+    /// The system could not move a place to the Trash. What moved was put
+    /// back; `read` is the workspace after the references were put back, or
+    /// `nil` if that failed too.
+    case notMoved(String, read: ReadWorkspace?)
+    /// A `.leyline` file could not be saved in place.
+    case fileFailed(FileFailure)
+}
+
+/// What Undo of a deletion gave.
+enum DeletionUndoResult: Sendable {
+    case restored(ReadWorkspace)
+    /// Nothing changed: the Trash or the workspace is not as it was.
+    case refused(String)
+    /// The files are back, but a reference could not be put back.
+    case partial(String, read: ReadWorkspace?)
+    case fileFailed(FileFailure)
+}
+
+extension NoteWrites {
+    /// The system's Trash.
+    static let systemTrash: TrashMove = { place in
+        var landed: NSURL?
+        try FileManager.default.trashItem(at: URL(fileURLWithPath: place), resultingItemURL: &landed)
+        return (landed as URL?)?.path ?? ""
+    }
+
+    /// Plans a deletion. Reads files and changes nothing.
+    func plan(_ core: OpenWorkspace, target: DeletionTarget) -> DeletionPlanResult {
+        do {
+            return .planned(try core.planDeletion(target: target))
+        } catch let error as ObjectWriteError {
+            return .failed(error)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription))
+        }
+    }
+
+    /// Runs a planned deletion. In a folder: the core checks the files and
+    /// clears the references, this moves each place to the Trash, and the
+    /// core checks what is left. A place that cannot be moved puts back
+    /// what moved and the references.
+    func run(_ core: OpenWorkspace, _ deletion: Deletion, trash: TrashMove) -> DeletionRunResult {
+        if let file = core.file() {
+            let step = saveInFile(file, check: { try file.deletionChange(deletion: deletion) },
+                                  failure: { ($0 as? ObjectWriteError) ?? .Other(message: $0.localizedDescription) })
+            switch step {
+            case let .success(.saved(saved, _)): return .deleted(read: ReadWorkspace(saved.workspace), landed: [])
+            case let .success(.failed(failure)): return .fileFailed(failure)
+            case let .failure(error): return .failed(error, moved: false)
+            }
+        }
+        let places: [String]
+        do {
+            places = try core.startDeletion(deletion: deletion)
+        } catch let error as ObjectWriteError {
+            return .failed(error, moved: false)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription), moved: false)
+        }
+        var landed: [LandedFile] = []
+        for place in places {
+            do {
+                landed.append(LandedFile(place: place, landed: try trash(place)))
+            } catch {
+                let stuck = Self.moveBack(landed)
+                let after = try? core.restoreReferences(deletion: deletion)
+                var text = error.localizedDescription
+                if !stuck.isEmpty {
+                    text += "\n\n" + LOf("These are still in the Trash: %@.", stuck.map { D(URL(fileURLWithPath: $0.place).lastPathComponent) }.joined(separator: ", "))
+                }
+                return .notMoved(text, read: after.map(ReadWorkspace.init))
+            }
+        }
+        do {
+            return .deleted(read: ReadWorkspace(try core.finishDeletion(deletion: deletion)), landed: landed)
+        } catch let error as ObjectWriteError {
+            return .failed(error, moved: true)
+        } catch {
+            return .failed(.Other(message: error.localizedDescription), moved: true)
+        }
+    }
+
+    /// Undo: the places come back from the Trash, then the references. A
+    /// place that cannot come back leaves everything as it was.
+    func undo(_ core: OpenWorkspace, _ deletion: Deletion, landed: [LandedFile]) -> DeletionUndoResult {
+        if let file = core.file() {
+            let step = saveInFile(file, check: { try file.restoreChange(deletion: deletion) },
+                                  failure: { ($0 as? ObjectWriteError) ?? .Other(message: $0.localizedDescription) })
+            switch step {
+            case let .success(.saved(saved, _)): return .restored(ReadWorkspace(saved.workspace))
+            case let .success(.failed(failure)): return .fileFailed(failure)
+            case let .failure(error): return .refused(ObjectText.reason(error))
+            }
+        }
+        let manager = FileManager.default
+        for item in landed {
+            if item.landed.isEmpty || !manager.fileExists(atPath: item.landed) {
+                return .refused(LOf("“%@” is no longer in the Trash, so it cannot be put back. Nothing was changed.", D(URL(fileURLWithPath: item.place).lastPathComponent)))
+            }
+            if manager.fileExists(atPath: item.place) {
+                return .refused(LOf("Something is at “%@” now, so what was deleted cannot be put back there. Nothing was changed.", D(item.place)))
+            }
+        }
+        var moved: [LandedFile] = []
+        for item in landed.reversed() {
+            do {
+                try manager.moveItem(at: URL(fileURLWithPath: item.landed), to: URL(fileURLWithPath: item.place))
+                moved.append(item)
+            } catch {
+                _ = Self.moveBack(moved, reverse: true)
+                return .refused(error.localizedDescription + "\n\n" + LO("Nothing was changed."))
+            }
+        }
+        do {
+            return .restored(ReadWorkspace(try core.restoreReferences(deletion: deletion)))
+        } catch let error as ObjectWriteError {
+            return .partial(DeletionText.undoFailure(error), read: nil)
+        } catch {
+            return .partial(error.localizedDescription, read: nil)
+        }
+    }
+
+    /// Puts places back from where they landed, or (`reverse`) sends them
+    /// to where they landed again. Returns those that did not move.
+    private static func moveBack(_ items: [LandedFile], reverse: Bool = false) -> [LandedFile] {
+        var stuck: [LandedFile] = []
+        for item in items.reversed() {
+            let from = reverse ? item.place : item.landed
+            let to = reverse ? item.landed : item.place
+            do {
+                try FileManager.default.moveItem(at: URL(fileURLWithPath: from), to: URL(fileURLWithPath: to))
+            } catch {
+                stuck.append(item)
+            }
+        }
+        return stuck
+    }
+}
+
+// MARK: - Words
+
+/// The confirmation and the refusals, as pure text. A list is a label and a
+/// count, never a sentence with a plural, so that Polish needs no forms.
+enum DeletionText {
+    /// How many names are listed before "and N more".
+    static let listed = 5
+
+    static func title(_ summary: DeletionSummary) -> String {
+        switch summary.kind {
+        case .space: LOf("Delete the space “%@”?", D(summary.name))
+        case .location: LOf("Delete the location “%@”?", D(summary.name))
+        default: LOf("Delete the resource “%@”?", D(summary.name))
+        }
+    }
+
+    /// What the plan changes besides the object, one line each. `sessions`
+    /// is how many session tabs of the removed resources are open.
+    static func lines(_ s: DeletionSummary, sessions: Int) -> [String] {
+        var lines: [String] = []
+        if s.kind == .space {
+            // Everything of the space goes, so each kind is counted.
+            func all(_ kind: FoundKind) -> Int { s.removed.filter { $0.kind == kind }.count }
+            if all(.location) > 0 { lines.append(LOf("Locations: %lld", all(.location))) }
+            let resources = s.removed.filter { $0.kind == .resource }
+            if !resources.isEmpty {
+                lines.append(LOf("Resources: %lld", resources.count))
+                let entries = resources.reduce(0) { $0 + Int($1.accessEntries) }
+                if entries > 0 { lines.append(LOf("Access entries: %lld", entries)) }
+            }
+            if all(.note) > 0 { lines.append(LOf("Notes: %lld", all(.note))) }
+            if all(.procedure) > 0 { lines.append(LOf("Procedures: %lld", all(.procedure))) }
+            if all(.event) > 0 { lines.append(LOf("Events: %lld", all(.event))) }
+            if all(.network) > 0 { lines.append(LOf("Networks: %lld", all(.network))) }
+            if all(.route) > 0 { lines.append(LOf("Routes: %lld", all(.route))) }
+            if !s.otherFiles.isEmpty { lines.append(LOf("Other files in its folder: %lld", s.otherFiles.count)) }
+        } else {
+            if s.kind == .resource, let target = s.removed.first, target.accessEntries > 0 {
+                lines.append(LOf("Its access entries: %lld", Int(target.accessEntries)))
+            }
+            let events = s.removed.filter { $0.reason == .eventOfResource }.count
+            if events > 0 { lines.append(LOf("Events of this resource that go with it: %lld", events)) }
+            let undos = s.removed.filter { $0.reason == .undoOfEvent }.count
+            if undos > 0 { lines.append(LOf("Events that undo them: %lld", undos)) }
+            let jumps = s.removed.filter { $0.reason == .jumpRoute }
+            if !jumps.isEmpty {
+                lines.append(LOf("Routes through it that go with it: %@", named(jumps.map { $0.name ?? $0.path })))
+            }
+        }
+        func cleared(_ fields: ClearedFieldKind...) -> Int { s.cleared.filter { fields.contains($0.field) }.count }
+        let parents = cleared(.parent)
+        if parents > 0 { lines.append(LOf("Resources that move to the top level: %lld", parents)) }
+        let locations = cleared(.location)
+        if locations > 0 { lines.append(LOf("Resources and networks that lose their location: %lld", locations)) }
+        let links = cleared(.link)
+        if links > 0 { lines.append(LOf("Links to it that are removed: %lld", links)) }
+        let evidence = cleared(.evidence)
+        if evidence > 0 { lines.append(LOf("Evidence items that lose their resource: %lld", evidence)) }
+        let applies = cleared(.appliesTo)
+        if applies > 0 { lines.append(LOf("Procedures that no longer apply to it: %lld", applies)) }
+        let routes = cleared(.route, .routeOption)
+        if routes > 0 { lines.append(LOf("Routes and defaults that lose a route: %lld", routes)) }
+        if !s.changedFiles.isEmpty { lines.append(LOf("Other files that change: %lld", s.changedFiles.count)) }
+        if sessions > 0 {
+            lines.append(LOf("Open sessions: %lld. They keep running until you close them.", sessions))
+        }
+        return lines
+    }
+
+    /// The first few names, then how many more.
+    static func named(_ names: [String]) -> String {
+        let shown = names.prefix(listed).map { D($0) }.joined(separator: ", ")
+        return names.count > listed ? LOf("%1$@ and %2$lld more", shown, names.count - listed) : shown
+    }
+
+    /// The alert's text under its title.
+    static func info(_ s: DeletionSummary, sessions: Int) -> String {
+        var parts: [String] = []
+        let lines = lines(s, sessions: sessions)
+        if !lines.isEmpty {
+            parts.append((s.kind == .space ? LO("It goes with everything in it:") : LO("This changes with it:")) + "\n" + lines.joined(separator: "\n"))
+        }
+        parts.append(s.goneForGood
+            ? LO("They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.")
+            : LO("The files are moved to the Trash. Undo puts them back."))
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// Why a deletion could not be planned.
+    static func planFailure(_ error: ObjectWriteError, name: String, path: String, generatedBy: String?) -> (title: String, info: String) {
+        let title = LOf("“%@” was not deleted", D(name))
+        switch error {
+        case let .Invalid(problems):
+            let first = problems.first
+            let place = first?.file.map { LOf("In %@: ", SafeText.line($0)) } ?? ""
+            let what = first.map { "\($0.displayText) \($0.displayFix)" } ?? ""
+            return (title, place + what + "\n\n" + LO("Fix this first, then delete again. Nothing was changed."))
+        case let .NotEditable(reason, _, _) where reason == .generated:
+            return (title, ObjectText.notEditable(name: name, path: path, reason: reason, generatedBy: generatedBy).info)
+        case let .NotCleared(file, reason, field, _):
+            return (title, LOf("The file %@ names it, and Leyline cannot change that file.", SafeText.line(file)) + " "
+                + ObjectText.notEditableOnSave(reason: reason, field: field, path: file, access: [])
+                + "\n\n" + LO("Nothing was changed."))
+        case .Conflict:
+            return (title, LO("Another person or program changed a file that the deletion needs. Nothing was changed. The workspace was read again; delete it again if it is still needed."))
+        default:
+            let info = ObjectText.reason(error)
+            return (title, info + (info.isEmpty ? "" : "\n\n") + LO("Nothing was changed."))
+        }
+    }
+
+    /// Why a deletion failed after the files had moved.
+    static func movedFailure(_ error: ObjectWriteError) -> String {
+        switch error {
+        case .LeftInTrash:
+            LO("Another person or program changed a file while it was moved to the Trash. It stays in the Trash with their change; nothing was deleted for good. Look at the workspace as it is now.")
+        case .NotTrashed:
+            LO("Another program renamed a file while it was moved to the Trash. Nothing was deleted for good. Look at the workspace as it is now.")
+        default:
+            ObjectText.reason(error) + "\n\n" + LO("Look at the workspace as it is now.")
+        }
+    }
+
+    static func undoFailure(_ error: ObjectWriteError) -> String {
+        switch error {
+        case .Conflict:
+            LO("The files are back, but another file changed since the deletion, so some references were not put back. They keep their change. Check the links of the resource, and the check report.")
+        default:
+            ObjectText.reason(error) + "\n\n" + LO("The files are back, but some references were not put back. Check the check report.")
+        }
+    }
+}
+
+// MARK: - The command
+
+/// One deletion, kept for Undo and Redo while the app runs.
+@MainActor
+final class DeletionRecord {
+    let workspace: UUID
+    let target: DeletionTarget
+    let name: String
+    let kind: FoundKind
+    var deletion: Deletion
+    var landed: [LandedFile] = []
+    /// The page of what was deleted, to show it again after Undo.
+    let content: TabContent?
+
+    init(workspace: UUID, target: DeletionTarget, name: String, kind: FoundKind, deletion: Deletion, content: TabContent?) {
+        self.workspace = workspace
+        self.target = target
+        self.name = name
+        self.kind = kind
+        self.deletion = deletion
+        self.content = content
+    }
+}
+
+/// What Undo and Redo of deletions are registered with, and the deletion
+/// or Undo that started last, which tests wait for.
+@MainActor
+final class ObjectDeleteUndo: NSObject {
+    var running: Task<Bool, Never>?
+}
+
+extension ObjectTabController {
+    /// Whether Delete… is possible: a saved object that is not being edited.
+    var canDelete: Bool {
+        guard !isNew, !editing, !saving, let workspace = WorkspaceStore.shared.workspace(workspaceID) else { return false }
+        return workspace.writing.refusal == nil
+    }
+
+    /// What Delete… deletes.
+    var deletionTarget: DeletionTarget {
+        switch object {
+        case let .resource(file), let .location(file): .object(path: file)
+        case let .space(folder): .space(folder: folder)
+        }
+    }
+}
+
+extension MainWindowController {
+    /// The Edit menu's title for the tab that is selected.
+    static func deleteTitle(_ object: ObjectTabController?) -> String {
+        guard let object else { return LO("Delete…") }
+        switch object.object {
+        case .resource: return LO("Delete Resource…")
+        case .location: return LO("Delete Location…")
+        case .space: return LO("Delete Space…")
+        }
+    }
+
+    func deleteSelectedObject() async {
+        guard let object = selectedObject, object.canDelete, let workspace = WorkspaceStore.shared.workspace(object.workspaceID) else { return }
+        await delete(object.deletionTarget, in: workspace)
+    }
+
+    /// Plans, confirms, deletes and registers Undo. Called by the commands.
+    func delete(_ target: DeletionTarget, in given: LoadedWorkspace) async {
+        guard let workspace = WorkspaceStore.shared.workspace(given.id) else { return }
+        let name = Self.deletionName(target, in: workspace)
+        if let refusal = objectRefusal(workspace) {
+            await tellDelete(LOf("“%@” was not deleted", name), refusal)
+            return
+        }
+        let path = Self.deletionPath(target)
+        switch await NoteWrites.shared.plan(workspace.core, target: target) {
+        case let .failed(error):
+            DebugBridge.log("delete refused path=\(path.debugDescription) error=\(error)")
+            let source = workspace.core.resource(file: path)?.fields?.source?.system
+            let text = DeletionText.planFailure(error, name: name, path: path, generatedBy: source)
+            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(workspace.id) }
+            await tellDelete(text.title, text.info)
+        case let .planned(deletion):
+            let summary = deletion.summary()
+            if let blocker = deletionBlocker(summary, target: target, in: workspace) {
+                DebugBridge.log("delete refused path=\(path.debugDescription) reason=editing")
+                await tellDelete(LOf("“%@” was not deleted", name), blocker)
+                return
+            }
+            let sessions = openSessions(of: summary, in: workspace)
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = DeletionText.title(summary)
+            alert.informativeText = DeletionText.info(summary, sessions: sessions)
+            // Cancel is the cancel button and Escape chooses it; Delete is
+            // destructive and never the default (HIG, Alerts).
+            alert.addButton(withTitle: LO("Cancel")).keyEquivalent = "\u{1b}"
+            let button = alert.addButton(withTitle: LO("Delete"))
+            button.keyEquivalent = ""
+            button.hasDestructiveAction = true
+            guard Alerts.index(await Alerts.run(alert, in: window)) == 1 else { return }
+            let record = DeletionRecord(workspace: workspace.id, target: target, name: name, kind: summary.kind,
+                                        deletion: deletion, content: Self.content(of: summary, in: workspace.id))
+            deleteUndoTarget.running = Task {
+                let done = await self.runDeletion(record)
+                if done { self.registerDeletionUndo(record, undoing: true) }
+                return done
+            }
+            _ = await deleteUndoTarget.running?.value
+        }
+    }
+
+    // MARK: Running
+
+    /// Deletes what `record` plans. Returns whether the files are gone.
+    private func runDeletion(_ record: DeletionRecord) async -> Bool {
+        guard let workspace = WorkspaceStore.shared.workspace(record.workspace) else { return false }
+        let title = LOf("“%@” was not deleted", record.name)
+        let trash = deletionTrash
+        switch await NoteWrites.shared.run(workspace.core, record.deletion, trash: trash) {
+        case let .deleted(read, landed):
+            record.landed = landed
+            WorkspaceStore.shared.replace(record.workspace, with: read)
+            DebugBridge.log("object deleted name=\(record.name.debugDescription) kind=\(record.kind) landed=\(landed.map(\.landed))")
+            announce(LOf("“%@” was deleted.", D(record.name)))
+            return true
+        case let .failed(error, moved):
+            DebugBridge.log("object not deleted error=\(error) moved=\(moved)")
+            if moved {
+                _ = await WorkspaceStore.shared.reload(record.workspace)
+                await tellDelete(title, DeletionText.movedFailure(error))
+            } else {
+                let source = workspace.core.resource(file: Self.deletionPath(record.target))?.fields?.source?.system
+                if case .Conflict = error { _ = await WorkspaceStore.shared.reload(record.workspace) }
+                let text = DeletionText.planFailure(error, name: record.name, path: Self.deletionPath(record.target), generatedBy: source)
+                await tellDelete(title, text.info)
+            }
+            return false
+        case let .notMoved(text, read):
+            DebugBridge.log("object not deleted: the Trash refused")
+            if let read { WorkspaceStore.shared.replace(record.workspace, with: read) } else { _ = await WorkspaceStore.shared.reload(record.workspace) }
+            await tellDelete(title, text + "\n\n" + LO("Nothing was deleted."))
+            return false
+        case let .fileFailed(failure):
+            DebugBridge.log("object not deleted: file failure")
+            switch await FileSaveFlow.resolve(failure, in: workspace, window: window) {
+            case .copied, .keepEditing: break
+            case .written, .reload, .reapply: _ = await WorkspaceStore.shared.reload(record.workspace)
+            }
+            return false
+        }
+    }
+
+    /// Undo: brings the files and references back.
+    private func undoDeletion(_ record: DeletionRecord) async -> Bool {
+        guard let workspace = WorkspaceStore.shared.workspace(record.workspace) else { return false }
+        let title = LOf("“%@” was not put back", record.name)
+        switch await NoteWrites.shared.undo(workspace.core, record.deletion, landed: record.landed) {
+        case let .restored(read):
+            WorkspaceStore.shared.replace(record.workspace, with: read)
+            DebugBridge.log("object deletion undone name=\(record.name.debugDescription)")
+            showRestored(record)
+            return true
+        case let .refused(text):
+            DebugBridge.log("object deletion not undone")
+            await tellDelete(title, text)
+            return false
+        case let .partial(text, read):
+            DebugBridge.log("object deletion partly undone")
+            if let read { WorkspaceStore.shared.replace(record.workspace, with: read) } else { _ = await WorkspaceStore.shared.reload(record.workspace) }
+            await tellDelete(LOf("“%@” is back, with a problem", record.name), text)
+            showRestored(record)
+            return false
+        case let .fileFailed(failure):
+            switch await FileSaveFlow.resolve(failure, in: workspace, window: window) {
+            case .copied, .keepEditing: break
+            case .written, .reload, .reapply: _ = await WorkspaceStore.shared.reload(record.workspace)
+            }
+            return false
+        }
+    }
+
+    /// Redo: plans the deletion again from the workspace as it is, without a
+    /// second confirmation. The person confirmed it once.
+    private func redoDeletion(_ record: DeletionRecord) async -> Bool {
+        guard let workspace = WorkspaceStore.shared.workspace(record.workspace) else { return false }
+        switch await NoteWrites.shared.plan(workspace.core, target: record.target) {
+        case let .failed(error):
+            let path = Self.deletionPath(record.target)
+            let text = DeletionText.planFailure(error, name: record.name, path: path,
+                                                generatedBy: workspace.core.resource(file: path)?.fields?.source?.system)
+            await tellDelete(text.title, text.info)
+            return false
+        case let .planned(deletion):
+            if let blocker = deletionBlocker(deletion.summary(), target: record.target, in: workspace) {
+                await tellDelete(LOf("“%@” was not deleted", record.name), blocker)
+                return false
+            }
+            record.deletion = deletion
+            return await runDeletion(record)
+        }
+    }
+
+    /// Registers the reverse of what runs now, inside the action that runs,
+    /// so that Redo works although the work runs later. An action that
+    /// fails clears both, so neither repeats it.
+    private func registerDeletionUndo(_ record: DeletionRecord, undoing: Bool) {
+        guard let undo = window?.undoManager else { return }
+        undo.registerUndo(withTarget: deleteUndoTarget) { [weak self] _ in
+            guard let self else { return }
+            self.registerDeletionUndo(record, undoing: !undoing)
+            let before = self.deleteUndoTarget.running
+            self.deleteUndoTarget.running = Task {
+                _ = await before?.value
+                let done = undoing ? await self.undoDeletion(record) : await self.redoDeletion(record)
+                if !done { self.window?.undoManager?.removeAllActions(withTarget: self.deleteUndoTarget) }
+                return done
+            }
+        }
+        undo.setActionName(LOf("Delete “%@”", D(record.name)))
+    }
+
+    // MARK: Checks
+
+    /// Why the deletion cannot run now: a form or a note editor holds a
+    /// file that goes or changes. Saving it would write the object back or
+    /// conflict.
+    func deletionBlocker(_ summary: DeletionSummary, target: DeletionTarget, in workspace: LoadedWorkspace) -> String? {
+        let affected = Set(summary.removed.map(\.path) + summary.changedFiles + [summary.path])
+        for tab in tabs where tab.content.workspace == workspace.id {
+            if let object = tab.controller as? ObjectTabController, object.editing {
+                // A new resource or location of the space has no file yet,
+                // and would be saved into a space that is gone.
+                let intoSpace = object.isNew && summary.kind == .space && object.newSpaceFolder == summary.space
+                if intoSpace || affected.contains(object.path) { return LOf("“%@” is open in a form. Save or cancel the form first.", object.objectName) }
+            }
+            if let document = tab.controller as? DocumentTabController, document.editing, affected.contains(document.path) {
+                return LOf("The note “%@” is open in the editor. Save or cancel it first.", D(document.document.reference.title))
+            }
+        }
+        return nil
+    }
+
+    /// Open session tabs of the resources that go.
+    func openSessions(of summary: DeletionSummary, in workspace: LoadedWorkspace) -> Int {
+        let files = Set(summary.removed.filter { $0.kind == .resource }.map(\.path))
+        return tabs.filter {
+            if case let .session(w, file, _) = $0.content { return w == workspace.id && files.contains(file) }
+            return false
+        }.count
+    }
+
+    // MARK: Helpers
+
+    private static func deletionName(_ target: DeletionTarget, in workspace: LoadedWorkspace) -> String {
+        switch target {
+        case let .space(folder): workspace.spaceName(folder)
+        case let .object(path):
+            workspace.resourceNode(path).map { D($0.name) } ?? workspace.locationNode(path).map { D($0.location.name) } ?? D(path)
+        }
+    }
+
+    private static func deletionPath(_ target: DeletionTarget) -> String {
+        switch target {
+        case let .space(folder): "spaces/\(folder)/space.yml"
+        case let .object(path): path
+        }
+    }
+
+    private static func content(of summary: DeletionSummary, in id: UUID) -> TabContent? {
+        switch summary.kind {
+        case .space: .overview(workspace: id, space: summary.space, locationFile: nil)
+        case .location: .overview(workspace: id, space: summary.space, locationFile: summary.path)
+        case .resource: .resource(workspace: id, file: summary.path)
+        default: nil
+        }
+    }
+
+    /// Shows what Undo brought back.
+    private func showRestored(_ record: DeletionRecord) {
+        if let content = record.content, WorkspaceStore.shared.workspace(record.workspace) != nil {
+            _ = show(content)
+            sidebar.reveal(content)
+        }
+        announce(LOf("“%@” is back.", D(record.name)))
+    }
+
+    private func announce(_ text: String) {
+        NSAccessibility.post(element: window as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    private func tellDelete(_ title: String, _ info: String) async {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = info
+        alert.addButton(withTitle: LO("OK"))
+        _ = await Alerts.run(alert, in: window)
+    }
+}

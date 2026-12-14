@@ -63,6 +63,14 @@ final class LoadedWorkspace {
 
     func spaceName(_ folder: String) -> String { space(folder).map { D($0.name) } ?? D(folder) }
 
+    /// The location in this file, with its space.
+    func locationNode(_ file: String) -> (space: SpaceNode, location: LocationNode)? {
+        for space in tree.spaces {
+            if let location = space.locations.first(where: { $0.file == file }) { return (space, location) }
+        }
+        return nil
+    }
+
     func resourceNode(_ file: String) -> ResourceNode? {
         for space in tree.spaces {
             if let r = space.resources.first(where: { $0.file == file }) { return r }

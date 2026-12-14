@@ -329,7 +329,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Cancel Editing serve both.
         file.add(LO("New Space…"), #selector(MainWindowController.newSpace(_:)))
         file.add(LO("New Resource…"), #selector(MainWindowController.newResource(_:)))
+        file.add(LO("New Location…"), #selector(MainWindowController.newLocation(_:)))
         file.add(LO("Edit Space"), #selector(MainWindowController.editSpace(_:)))
+        file.add(LO("Edit Location"), #selector(MainWindowController.editLocation(_:)))
         file.add(LO("Edit Resource"), #selector(MainWindowController.editResource(_:)))
         file.add(LN("Save"), #selector(MainWindowController.saveNote(_:)), "s")
         file.add(LN("Cancel Editing"), #selector(MainWindowController.cancelNoteEditing(_:)))
@@ -355,6 +357,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         edit.add(L("Copy"), #selector(NSText.copy(_:)), "c")
         edit.add(L("Paste"), #selector(NSText.paste(_:)), "v")
         edit.add(L("Select All"), #selector(NSText.selectAll(_:)), "a")
+        edit.separator()
+        // Deletes the space, location or resource of the tab (issues #92,
+        // #93). No shortcut: ⌘⌫ is Move to Trash for a note, and a
+        // deletion that needs a confirmation is not one to press by habit.
+        edit.add(LO("Delete…"), #selector(MainWindowController.deleteObject(_:)))
         edit.separator()
         // No shortcut: ⌘K is Open Quickly. Only while a note is edited.
         edit.add(LN("Insert Link…"), #selector(MainWindowController.insertLink(_:)))

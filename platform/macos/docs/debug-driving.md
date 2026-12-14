@@ -142,8 +142,7 @@ $S quit
   `object-menu-run <object id> <n>` (a sidebar row's New and Edit items), and
   `object-validate <command>` (whether File › New Space…, New Resource…,
   Edit Space or Edit Resource is enabled, and its tooltip); [parents and
-  links](editing-objects.md#driving-parents-and-links). The log names pointers,
-  never field values. Identifiers: `object.place`, `object.edit`, `object.save`, `object.cancel`, `object.form`, `object.notice`,
+  links](editing-objects.md#driving-parents-and-links) and [locations and deletion](editing-objects.md#driving-locations-and-deletion). The log names pointers, never field values. Identifiers: `object.place`, `object.edit`, `object.save`, `object.cancel`, `object.form`, `object.notice`,
   `object.problems`, `object.field.<pointer>`, `object.problem.<pointer>`,
   `object.secret.<pointer>`, `object.access.<n>`, `object.access.<n>.remove`,
   `object.access.add`, `object.defaults.add`, `object.login.<pointer>.*`,

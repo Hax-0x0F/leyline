@@ -25,6 +25,8 @@ extension MainWindowController {
             self.updateDocumentEdited()
             self.tabChanged()
         }
+        object.onNewLocation = { [weak self] in Task { await self?.createLocation(space: nil) } }
+        object.onDelete = { [weak self] in Task { await self?.deleteSelectedObject() } }
         object.onGone = { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.close(tab)
@@ -40,6 +42,9 @@ extension MainWindowController {
             switch kind {
             case let .resource(file): tab.content = .resource(workspace: tab.content.workspace, file: file)
             case let .space(folder): tab.content = .overview(workspace: tab.content.workspace, space: folder, locationFile: nil)
+            case let .location(file):
+                guard let folder = ObjectFormModel.spaceFolder(ofLocation: file) else { return }
+                tab.content = .overview(workspace: tab.content.workspace, space: folder, locationFile: file)
             }
         }
     }
@@ -55,7 +60,11 @@ extension MainWindowController {
         blank.view = NSView()
         let controller = ObjectTabController(object: kind, workspaceID: workspace.id, reading: blank)
         let subtitle = space.map { "\(workspace.name) › \(workspace.spaceName($0))" } ?? workspace.name
-        let symbol = if case .resource = kind { Format.resourceSymbol(category: nil, type: nil) } else { "square.3.layers.3d" }
+        let symbol = switch kind {
+        case .resource: Format.resourceSymbol(category: nil, type: nil)
+        case .location: "building.2"
+        case .space: "square.3.layers.3d"
+        }
         let tab = Tab(content: content, title: name, subtitle: subtitle, symbol: symbol, controller: controller)
         tab.edited = true
         wireObject(tab, controller)
@@ -68,8 +77,11 @@ extension MainWindowController {
 
     @objc func newSpace(_ sender: Any?) { Task { await createSpace() } }
     @objc func newResource(_ sender: Any?) { Task { await createResource(space: nil, parent: selectedResourceForNew) } }
+    @objc func newLocation(_ sender: Any?) { Task { await createLocation(space: nil) } }
+    @objc func deleteObject(_ sender: Any?) { Task { await deleteSelectedObject() } }
     @objc func editResource(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
     @objc func editSpace(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
+    @objc func editLocation(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
 
     /// Why spaces and resources cannot be added or changed in a workspace,
     /// or `nil` if they can.
@@ -94,11 +106,26 @@ extension MainWindowController {
                 return false
             }
             return true
+        case #selector(newLocation(_:)):
+            if workspace.tree.spaces.isEmpty {
+                item.toolTip = LO("Add a space first.")
+                return false
+            }
+            return true
+        case #selector(deleteObject(_:)):
+            // The title follows what is selected, as Move to Trash follows a
+            // note.
+            item.title = Self.deleteTitle(selectedObject)
+            guard let object = selectedObject else { return false }
+            return object.canDelete
         case #selector(editResource(_:)):
             guard let object = selectedObject, object.isResource else { return false }
             return !object.editing
         case #selector(editSpace(_:)):
-            guard let object = selectedObject, !object.isResource else { return false }
+            guard let object = selectedObject, !object.isResource, !object.isLocation else { return false }
+            return !object.editing
+        case #selector(editLocation(_:)):
+            guard let object = selectedObject, object.isLocation else { return false }
             return !object.editing
         default:
             return false
@@ -124,6 +151,13 @@ extension MainWindowController {
             })
             items.append(item(LO("New Resource…"), "sidebar.newResource") { [weak self] in
                 Task { await self?.createResource(space: space.folder, in: w) }
+            })
+            items.append(item(LO("New Location…"), "sidebar.newLocation") { [weak self] in
+                Task { await self?.createLocation(space: space.folder, in: w) }
+            })
+            items.append(.separator())
+            items.append(item(LO("Delete Space…"), "sidebar.deleteSpace") { [weak self] in
+                Task { await self?.delete(.space(folder: space.folder), in: w) }
             })
         case let .resource(w, resource):
             guard objectRefusal(w) == nil else { return [] }
@@ -151,8 +185,25 @@ extension MainWindowController {
                     self?.moveResource(resource, to: .topLevel, in: w)
                 })
             }
-        case .location:
-            break
+            items.append(.separator())
+            items.append(item(LO("Delete Resource…"), "sidebar.deleteResource") { [weak self] in
+                Task { await self?.delete(.object(path: resource.file), in: w) }
+            })
+        case let .location(w, space, location):
+            guard objectRefusal(w) == nil else { return [] }
+            items.append(item(LO("Edit Location"), "sidebar.editLocation") { [weak self] in
+                self?.editInTab(.overview(workspace: w.id, space: space, locationFile: location.file))
+            })
+            items.append(item(LO("New Resource…"), "sidebar.newResource") { [weak self] in
+                Task { await self?.createResource(space: space, in: w) }
+            })
+            items.append(item(LO("New Location…"), "sidebar.newLocation") { [weak self] in
+                Task { await self?.createLocation(space: space, in: w) }
+            })
+            items.append(.separator())
+            items.append(item(LO("Delete Location…"), "sidebar.deleteLocation") { [weak self] in
+                Task { await self?.delete(.object(path: location.file), in: w) }
+            })
         }
         return items
     }
@@ -203,6 +254,49 @@ extension MainWindowController {
         let parts = path.split(separator: "/").map(String.init)
         let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
         openNew(.space(folder: parts.count > 1 ? parts[1] : name), form: .space(form), space: nil, name: D(name), in: workspace)
+    }
+
+    // MARK: New location
+
+    /// Asks for a space and a name and opens the new location's form. Its
+    /// file is made at the first Save, as a resource's is.
+    func createLocation(space preset: String?, in given: LoadedWorkspace? = nil) async {
+        guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
+        let spaces = workspace.tree.spaces
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        for space in spaces { popup.addItem(withTitle: D(space.name)) }
+        let current = preset ?? currentObjectSpace(workspace)
+        if let current, let index = spaces.firstIndex(where: { $0.folder == current }) { popup.selectItem(at: index) }
+        popup.setAccessibilityLabel(LO("Space"))
+        popup.setAccessibilityIdentifier("newObject.space")
+        let field = NSTextField(string: "")
+        field.placeholderString = LO("Name")
+        field.setAccessibilityLabel(LO("Name"))
+        field.setAccessibilityIdentifier("newObject.name")
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: LO("Space:")), popup],
+            [NSTextField(labelWithString: LO("Name:")), field],
+        ])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 58)
+        let alert = NSAlert()
+        alert.messageText = LO("New Location")
+        alert.informativeText = LO("The location’s form opens next. Its file is made when you save it.")
+        alert.accessoryView = grid
+        alert.addButton(withTitle: LO("Continue"))
+        alert.addButton(withTitle: LO("Cancel"))
+        alert.window.initialFirstResponder = field
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
+        let space = spaces[max(0, popup.indexOfSelectedItem)].folder
+        let name = FormText.optional(field.stringValue) ?? LO("New Location")
+        guard let path = workspace.core.suggestLocationPath(space: space, name: name) else {
+            await failCreate(LO("The location was not created"), LO("No name for the location’s file was found. Choose another name."))
+            return
+        }
+        let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
+        openNew(.location(file: path), form: .space(form), space: space, name: D(name), in: workspace)
     }
 
     // MARK: New resource

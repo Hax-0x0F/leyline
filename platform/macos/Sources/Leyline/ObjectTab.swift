@@ -23,7 +23,8 @@ extension NoteWrites {
             let step = saveInFile(file, check: {
                 switch form {
                 case let .resource(r): try file.resourceChange(path: path, form: r, baseVersion: base, acceptSuspectedSecrets: accept)
-                case let .space(s): try file.spaceChange(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+                case let .space(s) where ObjectFormModel.isSpaceFile(path): try file.spaceChange(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+                case let .space(s): try file.locationChange(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
                 }
             }, failure: { ($0 as? ObjectWriteError) ?? .Other(message: $0.localizedDescription) })
             switch step {
@@ -38,7 +39,8 @@ extension NoteWrites {
         do {
             let saved = switch form {
             case let .resource(r): try core.saveResource(path: path, form: r, baseVersion: base, acceptSuspectedSecrets: accept)
-            case let .space(s): try core.saveSpace(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+            case let .space(s) where ObjectFormModel.isSpaceFile(path): try core.saveSpace(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
+            case let .space(s): try core.saveLocation(path: path, form: s, baseVersion: base, acceptSuspectedSecrets: accept)
             }
             return .saved(path: saved.path, version: saved.version, id: saved.id, read: ReadWorkspace(saved.workspace))
         } catch let error as ObjectWriteError {
@@ -74,6 +76,9 @@ final class ObjectTabController: NSViewController {
     private(set) var model: ObjectFormModel?
     /// Called when editing starts or ends, or the form changes.
     var onStateChange: (() -> Void)?
+    /// Called by the bar's New Location… and Delete… buttons.
+    var onNewLocation: (() -> Void)?
+    var onDelete: (() -> Void)?
     /// Called when the object is gone and the tab should close.
     var onGone: (() -> Void)?
     /// Called when editing ended without a save, so the window shows the
@@ -90,6 +95,8 @@ final class ObjectTabController: NSViewController {
     private let editButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
+    private let newLocationButton = NSButton(title: "", target: nil, action: nil)
+    private let deleteButton = NSButton(title: "", target: nil, action: nil)
     private let content = NSView()
     private var formHost: NSHostingView<AnyView>?
     private var observing = false
@@ -110,6 +117,7 @@ final class ObjectTabController: NSViewController {
         switch object {
         case let .resource(file): file
         case let .space(folder): "spaces/\(folder)/space.yml"
+        case let .location(file): file
         }
     }
 
@@ -117,16 +125,18 @@ final class ObjectTabController: NSViewController {
     var objectName: String {
         if isNew {
             let typed = FormText.optional(model?.name ?? "")
-            return typed.map(D) ?? (isResource ? LO("New Resource") : LO("New Space"))
+            return typed.map(D) ?? (isResource ? LO("New Resource") : isLocation ? LO("New Location") : LO("New Space"))
         }
         guard let workspace else { return D(path) }
         switch object {
         case let .resource(file): return workspace.resourceNode(file).map { D($0.name) } ?? D(file)
         case let .space(folder): return workspace.spaceName(folder)
+        case let .location(file): return workspace.locationNode(file).map { D($0.location.name) } ?? D(file)
         }
     }
 
     var isResource: Bool { if case .resource = object { true } else { false } }
+    var isLocation: Bool { if case .location = object { true } else { false } }
 
     /// Whether there are changes that are not saved.
     var isDirty: Bool { editing && (isNew || (model?.isDirty ?? false)) }
@@ -152,6 +162,8 @@ final class ObjectTabController: NSViewController {
         placeLabel.setAccessibilityIdentifier("object.place")
         for (button, title, id, action) in [
             (editButton, LO("Edit"), "object.edit", #selector(editObject(_:))),
+            (newLocationButton, LO("New Location…"), "object.newLocation", #selector(newLocationPressed(_:))),
+            (deleteButton, LO("Delete…"), "object.delete", #selector(deletePressed(_:))),
             (cancelButton, LO("Cancel"), "object.cancel", #selector(cancelEditing(_:))),
             (saveButton, LO("Save"), "object.save", #selector(saveObject(_:))),
         ] {
@@ -161,8 +173,10 @@ final class ObjectTabController: NSViewController {
             button.action = action
             button.setAccessibilityIdentifier(id)
         }
-        editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : LO("Edit this space")
-        for button in [editButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
+        editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : isLocation ? LO("Edit this location") : LO("Edit this space")
+        newLocationButton.toolTip = LO("Add a location to this space")
+        deleteButton.toolTip = isResource ? LO("Delete this resource") : isLocation ? LO("Delete this location") : LO("Delete this space and everything in it")
+        for button in [editButton, newLocationButton, deleteButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
         bar.addSubview(placeLabel)
         bar.addSubview(buttons)
         let line = NSBox()
@@ -224,6 +238,10 @@ final class ObjectTabController: NSViewController {
         let workspace = workspace
         let refusal = workspace?.writing.refusal
         editButton.isHidden = editing || refusal != nil
+        // A space adds locations; any saved object can be deleted.
+        let isSpace = !isResource && !isLocation
+        newLocationButton.isHidden = editing || refusal != nil || isNew || !isSpace
+        deleteButton.isHidden = editing || refusal != nil || isNew
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
         saveButton.isEnabled = !saving
@@ -237,9 +255,9 @@ final class ObjectTabController: NSViewController {
             text = ObjectText.refusal(refusal)
         } else if let workspace, isNew {
             text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name,
-                       ObjectText.audience(workspace, resource: isResource))
+                       ObjectText.audience(workspace, resource: isResource, location: isLocation))
         } else if let workspace {
-            text = ObjectText.place(path: path, in: workspace, resource: isResource)
+            text = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
             if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
         } else {
             text = ""
@@ -265,6 +283,8 @@ final class ObjectTabController: NSViewController {
     // MARK: Editing
 
     @objc func editObject(_ sender: Any?) { Task { await beginEditing() } }
+    @objc private func newLocationPressed(_ sender: Any?) { onNewLocation?() }
+    @objc private func deletePressed(_ sender: Any?) { onDelete?() }
 
     /// Reads the form from the core and shows it. A workspace that cannot be
     /// written, a generated resource and a file that does not pass its checks
@@ -287,6 +307,9 @@ final class ObjectTabController: NSViewController {
             case let .space(folder):
                 let e = try workspace.core.editSpace(space: folder)
                 edit = (.space(e.form), e.version)
+            case let .location(file):
+                let e = try workspace.core.editLocation(file: file)
+                edit = (.space(e.form), e.version)
             }
         } catch let error as ObjectWriteError {
             await refuse(error)
@@ -300,7 +323,7 @@ final class ObjectTabController: NSViewController {
     }
 
     /// Opens the form of a new space or resource, with nothing on disk yet.
-    /// `space` is a new resource's space.
+    /// `space` is a new resource's or location's space.
     func beginNew(form: ObjectFormValue, space: String?) {
         guard !editing, let workspace else { return }
         isNew = true
@@ -315,7 +338,8 @@ final class ObjectTabController: NSViewController {
         let form = ObjectFormView(
             model: model,
             unlock: { [weak self] vault in Task { await self?.unlock(vault) } },
-            search: { [weak self] query in Task { await self?.loadChoices(query: query) } }
+            search: { [weak self] query in Task { await self?.loadChoices(query: query) } },
+            newLocation: isResource && workspace.writing.refusal == nil ? { [weak self] in Task { await self?.newLocationFromForm() } } : nil
         )
         let host = NSHostingView(rootView: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }))
         // The form takes the size of the tab and never sets it, as the
@@ -338,6 +362,7 @@ final class ObjectTabController: NSViewController {
         let spaceFolder: String? = switch object {
         case .resource: newSpaceFolder ?? details?.spaceFolder
         case let .space(folder): folder
+        case let .location(file): ObjectFormModel.spaceFolder(ofLocation: file)
         }
         guard let spaceFolder else { return }
         model.routeName = Self.routeNames(workspace.core, space: spaceFolder)
@@ -394,6 +419,59 @@ final class ObjectTabController: NSViewController {
             lockedVaults: statuses.filter { !$0.unlocked }.map(\.vault),
             keys: keys, loaded: true
         )
+    }
+
+    /// New Location… in the form's Location pop-up: asks for a name, saves
+    /// a location with only that name at once (it is a file of its own, not
+    /// a field of this form), and chooses it. The form keeps the person's
+    /// other changes; its own file is not touched.
+    func newLocationFromForm() async {
+        guard editing, !saving, let model, let workspace, model.locationAdding == false,
+              let space = newSpaceFolder ?? workspace.core.resource(file: path)?.spaceFolder else { return }
+        let field = NSTextField(string: "")
+        field.placeholderString = LO("Name")
+        field.setAccessibilityLabel(LO("Name"))
+        field.setAccessibilityIdentifier("newObject.name")
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        let grid = NSGridView(views: [[NSTextField(labelWithString: LO("Name:")), field]])
+        grid.column(at: 0).xPlacement = .trailing
+        grid.rowAlignment = .firstBaseline
+        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
+        let alert = NSAlert()
+        alert.messageText = LO("New Location")
+        alert.informativeText = LOf("The location is saved in the space “%@” now, and chosen here. Its other fields can be set later. Your changes to this form are kept.", workspace.spaceName(space))
+        alert.accessoryView = grid
+        alert.addButton(withTitle: LO("Add"))
+        alert.addButton(withTitle: LO("Cancel"))
+        alert.window.initialFirstResponder = field
+        guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return }
+        let name = FormText.optional(field.stringValue) ?? LO("New Location")
+        guard let target = workspace.core.suggestLocationPath(space: space, name: name) else {
+            await tell(title: LO("The location was not created"), info: LO("No name for the location’s file was found. Choose another name."))
+            return
+        }
+        model.locationAdding = true
+        defer { model.locationAdding = false }
+        let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
+        switch await write(workspace.core, path: target, form: .space(form), base: nil, accept: false) {
+        case let .saved(savedPath, _, id, read):
+            WorkspaceStore.shared.replace(workspaceID, with: read)
+            if self.model === model, let fresh = self.workspace {
+                fillChoices(model, fresh)
+                model.location = id
+            }
+            DebugBridge.log("location added from form path=\(savedPath.debugDescription)")
+        case let .failed(error):
+            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(workspaceID) }
+            let info = ObjectText.reason(error)
+            await tell(title: LO("The location was not created"), info: info)
+        case let .fileFailed(failure):
+            guard let workspace = self.workspace else { return }
+            switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+            case .copied, .keepEditing: break
+            case .written, .reload, .reapply: _ = await WorkspaceStore.shared.reload(workspaceID)
+            }
+        }
     }
 
     private func unlock(_ vault: String) async {
@@ -494,6 +572,7 @@ final class ObjectTabController: NSViewController {
             let suggested = switch object {
             case .resource: newSpaceFolder.flatMap { workspace.core.suggestResourcePath(space: $0, name: name) }
             case .space: workspace.core.suggestSpacePath(name: name)
+            case .location: newSpaceFolder.flatMap { workspace.core.suggestLocationPath(space: $0, name: name) }
             }
             guard let suggested else {
                 await tell(title: LOf("“%@” was not saved", objectName), info: LO("No free name for its file was found. Choose another name."))
@@ -519,7 +598,9 @@ final class ObjectTabController: NSViewController {
             case let .saved(savedPath, version, _, read):
                 if isNew {
                     let parts = savedPath.split(separator: "/").map(String.init)
-                    object = isResource ? .resource(file: savedPath) : .space(folder: parts.count > 1 ? parts[1] : savedPath)
+                    object = isResource ? .resource(file: savedPath)
+                        : isLocation ? .location(file: savedPath)
+                        : .space(folder: parts.count > 1 ? parts[1] : savedPath)
                     isNew = false
                     newSpaceFolder = nil
                     onCreated?(object)
@@ -697,6 +778,13 @@ final class ObjectTabController: NSViewController {
                 DebugBridge.log("object reapplied path=\(path.debugDescription) gone=\(merged.gone.count)")
             case let (.space(folder), .space(m), .space(b)):
                 let fresh = try workspace.core.editSpace(space: folder)
+                let merged = FormReapply.space(disk: fresh.form, base: b, mine: m)
+                model.reset(base: .space(fresh.form), version: fresh.version, fields: .space(merged.form))
+                model.notice = merged.gone.isEmpty ? nil
+                    : LOf("Your changes to the defaults for %@ were not put back, because they were removed on disk.", merged.gone.map(D).joined(separator: ", "))
+                DebugBridge.log("object reapplied path=\(path.debugDescription) gone=\(merged.gone.count)")
+            case let (.location(file), .space(m), .space(b)):
+                let fresh = try workspace.core.editLocation(file: file)
                 let merged = FormReapply.space(disk: fresh.form, base: b, mine: m)
                 model.reset(base: .space(fresh.form), version: fresh.version, fields: .space(merged.form))
                 model.notice = merged.gone.isEmpty ? nil

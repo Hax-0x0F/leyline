@@ -8,7 +8,7 @@ A `.leyline` file is a whole workspace in one file
 ([ADR 0015](../../../docs/adr/0015-single-file-workspace.md)). The app opens
 it and edits its notes, spaces and resources with the same flows as a
 folder ([Editing notes](editing-notes.md#editing-notes),
-[Editing spaces and resources](editing-objects.md#editing-spaces-and-resources)).
+[Editing spaces, locations and resources](editing-objects.md#editing-spaces-locations-and-resources)).
 The core reads, checks and saves the file
 ([core: saving `.leyline` files](../../../core/docs/single-file.md)); the
 shell asks and reports.

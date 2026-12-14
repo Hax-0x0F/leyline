@@ -59,6 +59,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The target of Undo and Redo for moves of resources, so that a failed
     /// one can clear only those (ResourceMoves.swift).
     let moveUndoTarget = ResourceMoveUndo()
+    let deleteUndoTarget = ObjectDeleteUndo()
+    /// Moves a place to the Trash when a deletion runs. Tests set another.
+    var deletionTrash: TrashMove = NoteWrites.systemTrash
     private let area = NSViewController()
     /// The tab groups, left to right.
     private let sessionSplit = NSSplitView()
@@ -635,10 +638,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let title = D(overview.location?.name ?? overview.name)
             let subtitle = overview.location == nil ? workspace.name : "\(workspace.name) › \(D(overview.name))"
             let host = Self.tabHost(view)
-            // A space's overview can be edited as the space (ADR 0023); a
-            // location's cannot yet.
-            let controller: NSViewController = locationFile == nil
-                ? ObjectTabController(object: .space(folder: space), workspaceID: workspace.id, reading: host) : host
+            // A space's or a location's overview can be edited as that object
+            // (ADR 0023).
+            let controller = ObjectTabController(object: locationFile.map { .location(file: $0) } ?? .space(folder: space),
+                                                 workspaceID: workspace.id, reading: host)
             return Tab(content: content, title: title, subtitle: subtitle,
                        symbol: overview.location == nil ? "square.3.layers.3d" : "building.2",
                        controller: controller)
@@ -1298,7 +1301,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return currentWorkspace != nil
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
             return selectedDocument?.editing ?? selectedObject?.editing ?? false
-        case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(editResource(_:)), #selector(editSpace(_:)):
+        case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(newLocation(_:)), #selector(editResource(_:)), #selector(editSpace(_:)),
+             #selector(editLocation(_:)), #selector(deleteObject(_:)):
             return validateObjectItem(item)
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return selected != nil && focusedTabs.count > 1
         case #selector(moveTabToNewGroup(_:)): return selected.map { layout.canMoveToNewGroup($0.id) } ?? false

@@ -197,9 +197,24 @@ final class ObjectFormModel {
     enum Kind: Equatable {
         case resource(file: String)
         case space(folder: String)
+        /// A location's file. Its form has a space's fields
+        /// (`ObjectFormValue.space`).
+        case location(file: String)
     }
 
     let kind: Kind
+    /// Whether New Location… in the pop-up is saving a location.
+    var locationAdding = false
+
+    /// Whether `path` is a space's own file; any other file of a space
+    /// folder that a form saves is a location's.
+    nonisolated static func isSpaceFile(_ path: String) -> Bool { path.hasSuffix("/space.yml") }
+
+    /// The space folder of a location's file, `spaces/<space>/locations/…`.
+    nonisolated static func spaceFolder(ofLocation file: String) -> String? {
+        let parts = file.split(separator: "/").map(String.init)
+        return parts.count > 1 && parts[0] == "spaces" ? parts[1] : nil
+    }
     /// The form that editing started from, as the core gave it, and its
     /// version on disk.
     private(set) var base: ObjectFormValue
@@ -315,7 +330,7 @@ final class ObjectFormModel {
                 address: FormText.optional(address), tags: FormText.tags(tags), access: access.map(\.form),
                 links: links.compactMap(\.form)
             ))
-        case .space:
+        case .space, .location:
             .space(SpaceForm(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                 description: FormText.optional(spaceDescription), tags: FormText.tags(tags),
@@ -404,7 +419,7 @@ final class ObjectFormModel {
                 }
             }
             return all
-        case .space:
+        case .space, .location:
             var all = ["name", "description", "tags", "defaults"].map(FieldPointer.object)
             for row in defaults {
                 all.append(FieldPointer.defaults(row.proto))
@@ -459,7 +474,8 @@ final class ObjectFormModel {
     }
 }
 
-/// A space's or resource's form, as the core takes it.
+/// A space's, location's or resource's form, as the core takes it. A
+/// location has a space's fields, so its form is a `SpaceForm` too.
 enum ObjectFormValue: Equatable {
     case resource(ResourceForm)
     case space(SpaceForm)
@@ -476,6 +492,12 @@ struct ObjectFormView: View {
     var unlock: (String) -> Void = { _ in }
     /// Searches the unlocked vaults' entries.
     var search: (String) -> Void = { _ in }
+    /// New Location… in the Location pop-up: makes a location and chooses
+    /// it (issue #92). `nil` hides the item.
+    var newLocation: (() -> Void)?
+
+    /// The pop-up item that makes a new location; never an id.
+    static let newLocationTag = "\u{0}new-location"
 
     var body: some View {
         Form {
@@ -495,7 +517,8 @@ struct ObjectFormView: View {
             }
             switch model.kind {
             case .resource: resourceSections
-            case .space: spaceSections
+            case .space: spaceSections(location: false)
+            case .location: spaceSections(location: true)
             }
         }
         .formStyle(.grouped)
@@ -534,7 +557,7 @@ struct ObjectFormView: View {
                 field("model") { TextField(LO("Model"), text: $model.model) }
                 field("serial") { TextField(LO("Serial number"), text: $model.serial) }
             }
-            field("location") { idPicker(LO("Location"), selection: $model.location, choices: model.locations) }
+            field("location") { locationPicker }
             field("parent") { idPicker(LO("Parent"), selection: $model.parent, choices: model.resources) }
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
         }
@@ -580,8 +603,8 @@ struct ObjectFormView: View {
     // MARK: Space
 
     @ViewBuilder
-    private var spaceSections: some View {
-        Section(LO("Space")) {
+    private func spaceSections(location: Bool) -> some View {
+        Section(location ? LO("Location") : LO("Space")) {
             field("name") { TextField(LO("Name"), text: $model.name) }
             field("description") { TextField(LO("Description"), text: $model.spaceDescription, axis: .vertical).lineLimit(2 ... 6) }
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
@@ -597,7 +620,9 @@ struct ObjectFormView: View {
             }
             .disabled(model.protocolsWithoutDefaults.isEmpty)
             .accessibilityIdentifier("object.defaults.add")
-            Text(LO("Access entries in this space use these values when they set none of their own."))
+            Text(location
+                ? LO("Access entries of resources at this location use these values when they set none of their own, before the space’s.")
+                : LO("Access entries in this space use these values when they set none of their own."))
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -610,6 +635,28 @@ struct ObjectFormView: View {
         LabeledContent(title) {
             ComboBox(label: title, text: text, choices: choices,
                      identifier: "object.field.\(FieldPointer.object(key))")
+        }
+    }
+
+    /// The Location pop-up, with New Location… at its end (HIG, Pop-up
+    /// buttons: an item that adds a choice). Choosing it keeps the location
+    /// as it was until the new one is saved.
+    private var locationPicker: some View {
+        Picker(LO("Location"), selection: $model.location) {
+            Text(LO("None")).tag(String?.none)
+            if let current = model.location, current != Self.newLocationTag, !model.locations.contains(where: { $0.id == current }) {
+                Text(LOf("Unknown (%@)", D(current))).tag(String?.some(current))
+            }
+            ForEach(model.locations, id: \.id) { c in Text(D(c.name)).tag(String?.some(c.id)) }
+            if newLocation != nil {
+                Divider()
+                Text(LO("New Location…")).tag(String?.some(Self.newLocationTag))
+            }
+        }
+        .onChange(of: model.location) { old, new in
+            guard new == Self.newLocationTag else { return }
+            model.location = old
+            newLocation?()
         }
     }
 

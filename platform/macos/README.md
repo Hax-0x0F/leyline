@@ -189,7 +189,7 @@ automation below. On Linux it skips this step.
 | Page | Covers |
 |---|---|
 | [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
-| [Editing spaces and resources](docs/editing-objects.md) | the forms for spaces, resources and access entries, refusals, secrets and conflicts; making a workspace and the example's copy |
+| [Editing spaces, locations and resources](docs/editing-objects.md) | the forms for spaces, locations, resources and access entries, deleting them with Undo, refusals, secrets and conflicts; making a workspace and the example's copy |
 | [Editing `.leyline` files](docs/editing-leyline-files.md) | opening a `.leyline` file, saving in it, Save a Copy, conflicts and deleting notes |
 | [Git workspaces](docs/git-workspaces.md) | choosing git, the git window, commit, push, pull, merge conflicts and the rename git recorded |
 | [SSH tab](docs/ssh-tab.md) | the terminal tab, logins from vaults, settings, SFTP, Telnet and VNC |

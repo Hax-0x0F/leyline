@@ -331,7 +331,7 @@ tail -n +"$((n + 1))" "$log" | grep "vnc open" | grep -q "viewer" && fail "the l
 
 echo "== 6. records and the bridge's log"
 records="$("$ui" sessions)"
-echo "$records" | grep -q "access=sftp account=alice method=password .* result=ended" || fail "no SFTP record: $records"
+echo "$records" | grep -q "access=sftp account=alice method=delivered-password .* result=ended" || fail "no SFTP record: $records"
 echo "$records" | grep -q "access=telnet account= method=typed .* result=ended" || fail "no Telnet record: $records"
 echo "$records" | grep -q "access=vnc account= method=external .* result=opened-outside-leyline" || fail "no VNC record: $records"
 grep -qF "$pw" "$log" && fail "the SSH password is in the bridge's log"

@@ -233,6 +233,81 @@ extension NoteEditingTests {
         #expect(main.window?.undoManager?.canUndo != true)
     }
 
+    /// The plan the person confirmed is the one Redo runs. After Undo, a pull
+    /// or another person can add a resource that names the location; Redo
+    /// then asks again, and Cancel leaves everything as it is.
+    @Test func redoAsksAgainWhenThePlanHasGrownSinceTheConfirmation() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        final class Count: @unchecked Sendable { var asked = 0 }
+        let count = Count()
+        let said = Said()
+        Alerts.answer = { alert in
+            said.titles.append(alert.messageText)
+            said.infos.append(alert.informativeText)
+            count.asked += 1
+            // Delete the first time, Cancel the second.
+            return count.asked == 1 ? 1 : 0
+        }
+        await main.delete(.object(path: Self.rackFile), in: workspace)
+        #expect(read(dir, Self.rackFile) == nil)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.rackFile) != nil)
+
+        // Something arrives from outside: a new resource in the location.
+        let late = "spaces/lab/resources/late01.yml"
+        try """
+        schema: leyline/v0
+        kind: resource
+        id: eeeeeeee-0000-4000-8000-0000000000e2
+        name: late01
+        type: device
+        location: \(Self.rackID)
+
+        """.write(to: dir.appendingPathComponent(late), atomically: true, encoding: .utf8)
+        _ = await WorkspaceStore.shared.reload(workspace.id)
+
+        main.window?.undoManager?.redo()
+        #expect(await main.deleteUndoTarget.running?.value == false)
+        // It asked a second time, named the new count, and Cancel deleted nothing.
+        #expect(said.titles.count == 2)
+        #expect(said.infos.last?.contains(LOf("Resources and networks that lose their location: %lld", 5)) == true)
+        #expect(read(dir, Self.rackFile) != nil)
+        #expect(read(dir, late)?.contains(Self.rackID) == true)
+    }
+
+    @Test func redoOfAGrownPlanDeletesWhenTheSecondConfirmationIsAccepted() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        await main.delete(.object(path: Self.rackFile), in: workspace)
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        let late = "spaces/lab/resources/late01.yml"
+        try """
+        schema: leyline/v0
+        kind: resource
+        id: eeeeeeee-0000-4000-8000-0000000000e2
+        name: late01
+        type: device
+        location: \(Self.rackID)
+
+        """.write(to: dir.appendingPathComponent(late), atomically: true, encoding: .utf8)
+        _ = await WorkspaceStore.shared.reload(workspace.id)
+        main.window?.undoManager?.redo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(said.titles.count == 2)
+        #expect(read(dir, Self.rackFile) == nil)
+        #expect(read(dir, late)?.contains(Self.rackID) == false)
+        // And a Redo of what was confirmed twice does not ask a third time.
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        main.window?.undoManager?.redo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(said.titles.count == 2)
+    }
+
     // MARK: `.leyline` file
 
     @Test func aSpaceIsDeletedFromAFileForGoodAndUndoBringsItBack() async throws {

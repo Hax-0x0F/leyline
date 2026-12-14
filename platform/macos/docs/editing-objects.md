@@ -215,7 +215,10 @@ Trash for a note.
   Trash and puts the references back. It stops, and changes nothing, if a
   file is no longer in the Trash or the place is taken; a reference that
   changed since is kept as it is and named. Redo plans the deletion again
-  from the workspace as it is, without a second confirmation.
+  from the workspace as it is. It runs without a second question only when
+  the new plan removes and clears the same things as the one the person
+  confirmed; if a pull or another person added objects or references since,
+  it shows the confirmation again.
 - **Refused:** a generated resource; a file that names the object in a way
   Leyline does not rewrite; an `any` route that would be left with one
   option (the message names the file to fix first); and, while a form or a

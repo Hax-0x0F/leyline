@@ -254,6 +254,18 @@ enum DeletionText {
         return lines
     }
 
+    /// Whether two plans change the same things: the files that go, the
+    /// references that are cleared and the other files of a space's folder.
+    /// Redo asks again when the plan is not the one the person confirmed.
+    static func sameChanges(_ a: DeletionSummary, _ b: DeletionSummary) -> Bool {
+        func cleared(_ s: DeletionSummary) -> [String] {
+            s.cleared.map { "\($0.path)\u{0}\($0.field)\u{0}\($0.targetId)" }.sorted()
+        }
+        return a.removed.map(\.path).sorted() == b.removed.map(\.path).sorted()
+            && cleared(a) == cleared(b)
+            && a.otherFiles.sorted() == b.otherFiles.sorted()
+    }
+
     /// The first few names, then how many more.
     static func named(_ names: [String]) -> String {
         let shown = names.prefix(listed).map { D($0) }.joined(separator: ", ")
@@ -328,6 +340,9 @@ final class DeletionRecord {
     let name: String
     let kind: FoundKind
     var deletion: Deletion
+    /// What the person confirmed. Redo runs without asking only for a plan
+    /// that changes the same things.
+    var confirmed: DeletionSummary
     var landed: [LandedFile] = []
     /// The page of what was deleted, to show it again after Undo.
     let content: TabContent?
@@ -338,6 +353,7 @@ final class DeletionRecord {
         self.name = name
         self.kind = kind
         self.deletion = deletion
+        self.confirmed = deletion.summary()
         self.content = content
     }
 }
@@ -404,18 +420,7 @@ extension MainWindowController {
                 await tellDelete(LOf("“%@” was not deleted", name), blocker)
                 return
             }
-            let sessions = openSessions(of: summary, in: workspace)
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = DeletionText.title(summary)
-            alert.informativeText = DeletionText.info(summary, sessions: sessions)
-            // Cancel is the cancel button and Escape chooses it; Delete is
-            // destructive and never the default (HIG, Alerts).
-            alert.addButton(withTitle: LO("Cancel")).keyEquivalent = "\u{1b}"
-            let button = alert.addButton(withTitle: LO("Delete"))
-            button.keyEquivalent = ""
-            button.hasDestructiveAction = true
-            guard Alerts.index(await Alerts.run(alert, in: window)) == 1 else { return }
+            guard await confirmDeletion(summary, in: workspace) else { return }
             let record = DeletionRecord(workspace: workspace.id, target: target, name: name, kind: summary.kind,
                                         deletion: deletion, content: Self.content(of: summary, in: workspace.id))
             deleteUndoTarget.running = Task {
@@ -425,6 +430,21 @@ extension MainWindowController {
             }
             _ = await deleteUndoTarget.running?.value
         }
+    }
+
+    /// The one confirmation: what the plan changes, Cancel and Delete.
+    private func confirmDeletion(_ summary: DeletionSummary, in workspace: LoadedWorkspace) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = DeletionText.title(summary)
+        alert.informativeText = DeletionText.info(summary, sessions: openSessions(of: summary, in: workspace))
+        // Cancel is the cancel button and Escape chooses it; Delete is
+        // destructive and never the default (HIG, Alerts).
+        alert.addButton(withTitle: LO("Cancel")).keyEquivalent = "\u{1b}"
+        let button = alert.addButton(withTitle: LO("Delete"))
+        button.keyEquivalent = ""
+        button.hasDestructiveAction = true
+        return Alerts.index(await Alerts.run(alert, in: window)) == 1
     }
 
     // MARK: Running
@@ -497,8 +517,10 @@ extension MainWindowController {
         }
     }
 
-    /// Redo: plans the deletion again from the workspace as it is, without a
-    /// second confirmation. The person confirmed it once.
+    /// Redo: plans the deletion again from the workspace as it is. A plan that
+    /// changes what the person confirmed runs without a second question. One
+    /// that changes more or other things (a pull or another person added
+    /// objects or references since) is confirmed again.
     private func redoDeletion(_ record: DeletionRecord) async -> Bool {
         guard let workspace = WorkspaceStore.shared.workspace(record.workspace) else { return false }
         switch await NoteWrites.shared.plan(workspace.core, target: record.target) {
@@ -512,6 +534,12 @@ extension MainWindowController {
             if let blocker = deletionBlocker(deletion.summary(), target: record.target, in: workspace) {
                 await tellDelete(LOf("“%@” was not deleted", record.name), blocker)
                 return false
+            }
+            let summary = deletion.summary()
+            if !DeletionText.sameChanges(summary, record.confirmed) {
+                DebugBridge.log("redo asks again: the plan changed")
+                guard await confirmDeletion(summary, in: workspace) else { return false }
+                record.confirmed = summary
             }
             record.deletion = deletion
             return await runDeletion(record)

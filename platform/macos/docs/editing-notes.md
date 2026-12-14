@@ -15,13 +15,40 @@ reading tab. The core does the writing and decides what is allowed
   the folder, so the bar says both. In a workspace
   that cannot be written, such as one with a newer schema, the bar says why,
   and there is no Edit. Procedures have no bar: only notes are edited.
-- **Edit, Save, Cancel:** **Edit** (or File › Edit Note) shows the text in a
-  monospaced editor in the same reading column, with undo and find, and
+- **Edit, Save, Cancel:** **Edit** (or File › Edit Note) shows the text in an
+  editor in the same reading column, with undo and find, and
   without smart quotes, dashes or text replacement, so Markdown stays as
   typed. **Save** (⌘S) saves; **Cancel** (or Esc) stops editing, and asks
   before it discards changes. While there are unsaved changes, the tab's
   close button and the window's close button have a dot, and the subtitle
   says "Edited". The tab keeps its kind's symbol.
+- **Styled as you type** (issue #95): the editor shows the Markdown as text,
+  styled, not as a preview. Body text is in the system font. Headings are
+  larger and bold. Emphasis, strikethrough, inline code, code blocks, quotes
+  and links are styled. The markers (`#`, `**`, `` ` ``, `[ ]`, the brackets and
+  destination of a link) stay in the text, dimmed. Fonts are the system's text
+  styles and colours are semantic ones, so Dark Mode follows
+  (HIG, *Typography* and *Dark Mode*).
+  - **Nothing is rewritten.** Styling only sets attributes. The saved file is
+    byte for byte what was typed, and opening a note for editing does not mark
+    it as changed.
+  - **Not closed yet means not styled yet.** `**bold` gets its style when the
+    closing `**` is typed. A link that Leyline does not open (`file:`, `ssh:`,
+    a path that is neither a note nor an object) and an image are plain text.
+  - **Obsidian's own syntax stays plain:** `==highlight==`, `%% comment %%`,
+    `[[wikilinks]]` and `^block` ids are not styled, because GitHub and Gitea
+    show them as plain characters (issue #95, 2026-12-14).
+  - **A checklist box is a click away.** A click on `[ ]` or `[x]` at the start
+    of a list item ticks or unticks it. It changes one character and is one
+    step of Undo. Any other click places the caret.
+  - **Only the paragraph you edit is restyled** on each key press. Fenced
+    code is the exception: the lines below a fence change with it, up to the
+    point where their state is the same again. The first styling of a note
+    reads every paragraph once. A line longer than 4,000 UTF-16 units gets
+    block styling only.
+  - **Where it lives:** `NoteStyle` in `LeylineKit` reads one line and gives
+    ranges and roles; `NoteStyler` paints them on a text storage. A view that
+    shows another Markdown document, such as a procedure, can use both.
 - **New Note…** (⌘N) asks for a space, preset from the active tab, and a
   title. The note is saved at once, named after the title, with the title as
   its heading, and opens for editing.
@@ -127,6 +154,14 @@ shows, asks and saves.
   destination of each object and note link is replaced by a marker with a
   random scheme, so the rendered text and the core's links match one to one.
   A note cannot forge a marker. Reference-style links are not clickable.
+- **In the editor:** a link to an object or a note, and a web or mail
+  address, is styled as a link, but a plain click only places the caret.
+  **Command-click** opens it. The core reads the links of the text as it is
+  in the editor, including text that is not saved, so a link typed a moment
+  ago works. It opens the same tab as in reading, or shows the address of a
+  web link first, and never connects. The editor does not mark broken or
+  out-of-date links as it is typed: Command-click shows the usual menu for a
+  broken link, and the note's tab lists the links to fix once it is saved.
 - **Out-of-date path** ([glossary](../../../docs/glossary/working-on-connections.md#out-of-date-path)):
   the link opens its object, the text is followed by "(path out of date)",
   the object's tab shows a notice with **Fix Path…**, and the note's tab has

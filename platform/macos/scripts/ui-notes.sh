@@ -15,6 +15,10 @@
 #      Save, which removes the draft;
 #   9. closing the window with unsaved changes asks; Cancel keeps the app
 #      running, and Don't Save quits;
+#  11. (run before 9) Markdown styled as it is typed: a note with headings, a
+#      checklist and links opens unchanged (not dirty) in English and Polish,
+#      in light and dark mode, snapshots are taken, and a save writes exactly
+#      what was typed;
 #  10. (run first, before 9) links in notes: a click on an object link opens
 #      its tab; out-of-date and broken links are listed and fixed only after a
 #      confirmation; renaming a note fixes the links to it; Insert Link writes
@@ -278,6 +282,52 @@ wait_log "$n" "note saved path=\"$note\""
 contains "$note" "](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)"
 [ "$(head -n 1 "$ws/$note")" = "$first_line" ] || fail "the link broke the first line of $note"
 case "$(tail -n 1 "$ws/$note")" in "Tail line. ["*"](../resources/switch01.yml#id=eeeeeeee-0000-4000-8000-000000000021)") ;; *) fail "the link is not at the end of $note, after the typed text and one space" ;; esac
+
+echo "== 11. styled Markdown in the editor (issue #95)"
+# A note with headings, a checklist, links, code and Obsidian's syntax,
+# opened for editing in English and Polish, in light and dark mode. Styling
+# only paints: the editor holds exactly the file's bytes, so it is not dirty,
+# and what is typed is the only difference when the note is saved.
+styled="spaces/lab/notes/styled.md"
+stop_app
+# shellcheck disable=SC2016 # the backticks are Markdown, not command substitution
+printf '%s\n' \
+  '# Styled note' '' \
+  'Body text in the system font, with **bold**, *italic*, `code` and ~~gone~~.' '' \
+  '## Checklist' '' \
+  '- [ ] open item' '- [x] done item' '' \
+  '## Links' '' \
+  'The [NAS](../resources/nas01.yml#id=eeeeeeee-0000-4000-8000-000000000024), the [router note](router01.md) and <https://example.com>.' '' \
+  '```' '# code, not a heading' '```' '' \
+  'Obsidian syntax stays plain: ==mark== %% comment %% [[Wiki Link]] ^block-id' >"$ws/$styled"
+expected="$here/.build/ui/notes-test/styled.expected"
+cp "$ws/$styled" "$expected"
+for lang in en pl; do
+  stop_app
+  "$ui" launch -AppleLanguages "($lang)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$styled"
+  "$ui" edit
+  "$ui" editor | grep -q "editing=true dirty=false" || fail "the styled note is not as the file is ($lang)"
+  "$ui" appearance light
+  "$ui" snapshot --window "notes-styled-$lang-light" >/dev/null
+  "$ui" appearance dark
+  "$ui" snapshot --window "notes-styled-$lang-dark" >/dev/null
+  "$ui" appearance system
+  "$ui" cancel-edit
+  cmp -s "$ws/$styled" "$expected" || fail "looking at the styled note changed the file ($lang)"
+done
+# Typing keeps every byte: the file is the old text and the typed line.
+"$ui" edit
+"$ui" editor-append "Typed **here**, with a [link](router01.md).
+"
+n=$(lines)
+"$ui" save
+wait_log "$n" "note saved path=\"$styled\""
+{ cat "$expected"; printf 'Typed **here**, with a [link](router01.md).\n'; } >"$here/.build/ui/notes-test/styled.want"
+cmp -s "$ws/$styled" "$here/.build/ui/notes-test/styled.want" || fail "the saved styled note differs from what was typed"
+# Not done here, because the bridge has no command for them: ticking a box
+# with a click, and Command-click on a link (see the report).
+stop_app
+"$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$note"
 
 echo "== 9. closing the window with unsaved changes"
 "$ui" open document "$note"

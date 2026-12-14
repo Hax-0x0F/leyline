@@ -295,10 +295,25 @@ actor NoteWrites {
 
 // MARK: - The editor's text view
 
-/// A plain text view for Markdown, in the reading column. Escape asks to
-/// stop editing.
+/// A text view for Markdown, in the reading column. The Markdown stays plain
+/// text, styled as it is typed (`NoteStyler`). A click on a checklist box
+/// ticks it, and Command-click follows a link. Escape asks to stop editing.
 final class NoteTextView: ReadingTextView {
     var onCancel: (() -> Void)?
+    /// Command-click at a character index and the point of the click;
+    /// returns whether it followed a link.
+    var onCommandClick: ((_ index: Int, _ point: NSPoint) -> Bool)?
+    private(set) var styler: NoteStyler?
+
+    /// Styles the text from now on, and reads what is in it now. The text's
+    /// characters are never changed by it.
+    @MainActor
+    func enableMarkdownStyling() {
+        guard styler == nil, let storage = textStorage else { return }
+        font = MarkdownText.body
+        styler = NoteStyler(storage: storage)
+        styler?.restyleAll()
+    }
 
     /// Insert Link… is also in the editor's context menu, so it is found
     /// where the text is.
@@ -309,6 +324,51 @@ final class NoteTextView: ReadingTextView {
         menu?.insertItem(item, at: 0)
         menu?.insertItem(.separator(), at: 1)
         return menu
+    }
+
+    // MARK: Clicks
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 1 {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let point = convert(event.locationInWindow, from: nil)
+            if flags == .command, let index = character(at: point), onCommandClick?(index, point) == true {
+                return
+            }
+            if flags.isEmpty, isEditable, let index = character(at: point), tickCheckbox(at: index) { return }
+        }
+        super.mouseDown(with: event)
+    }
+
+    /// The character under `point`, not the insertion point nearest to it.
+    private func character(at point: NSPoint) -> Int? {
+        let length = (string as NSString).length
+        let insertion = characterIndexForInsertion(at: point)
+        for index in [insertion, insertion - 1] where index >= 0 && index < length {
+            let screen = firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil)
+            guard let window, screen != .zero else { return index == insertion ? index : nil }
+            let local = convert(window.convertFromScreen(screen), from: nil)
+            if local.insetBy(dx: -1, dy: -1).contains(point) { return index }
+        }
+        return nil
+    }
+
+    /// Ticks or unticks the checklist box that has the character at `index`.
+    /// It edits the text as typing would: one change to undo.
+    @discardableResult
+    func tickCheckbox(at index: Int) -> Bool {
+        guard isEditable, let storage = textStorage, index >= 0, index < storage.length else { return false }
+        var box = NSRange()
+        guard storage.attribute(NoteStyler.checkbox, at: index, longestEffectiveRange: &box, in: NSRange(location: 0, length: storage.length)) != nil,
+              box.length == 3 else { return false }
+        let inner = NSRange(location: box.location + 1, length: 1)
+        let ticked = (string as NSString).substring(with: inner) == " "
+        let replacement = ticked ? "x" : " "
+        if shouldChangeText(in: inner, replacementString: replacement) {
+            replaceCharacters(in: inner, with: replacement)
+            didChangeText()
+        }
+        return true
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -731,7 +791,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         text.isAutomaticLinkDetectionEnabled = false
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
-        text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        text.font = MarkdownText.body
         text.textColor = .textColor
         text.drawsBackground = false
         text.isVerticallyResizable = true
@@ -741,8 +801,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = true
         text.textContainerInset = NSSize(width: 32, height: 24)
+        text.enableMarkdownStyling()
         text.string = original
         text.delegate = self
+        text.onCommandClick = { [weak self] index, point in self?.followLink(inEditorAt: index, point: point) ?? false }
         text.onCancel = { [weak self] in self?.cancelEditing(nil) }
         text.setAccessibilityIdentifier("note.editor")
         text.setAccessibilityLabel(LNf("Markdown text of %@", noteTitle))
@@ -756,6 +818,29 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         view.window?.makeFirstResponder(text)
         onStateChange?()
         DebugBridge.log("note editing path=\(path.debugDescription)")
+    }
+
+    /// Command-click on a link in the editor, at a character of the text. The
+    /// core reads the links of the text as it is now, so a link typed a
+    /// moment ago works, and decides what each one is. A link to an object or
+    /// a note opens its tab, a web or mail address is shown before it goes to
+    /// the browser, and nothing connects or runs (ADR 0018). Returns whether
+    /// the click was on a link.
+    func followLink(inEditorAt index: Int, point: NSPoint) -> Bool {
+        guard editing, let editor, let core = workspace?.core else { return false }
+        let found = core.linksInText(note: path, text: editor.string)
+        guard let link = found.first(where: { Int($0.utf16Start) <= index && index < Int($0.utf16End) }) else { return false }
+        switch link.target {
+        case let .web(address):
+            if let url = URL(string: address) { LinkOpener.confirmAndOpen(url, from: view.window) }
+        case let .mail(address):
+            if let url = URL(string: "mailto:" + address) { LinkOpener.confirmAndOpen(url, from: view.window) }
+        case .object, .note:
+            actions.followLink(link, path, LinkAnchor(view: editor, point: point))
+        case .other:
+            return false
+        }
+        return true
     }
 
     func textDidChange(_ notification: Notification) {

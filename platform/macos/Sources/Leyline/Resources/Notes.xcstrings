@@ -689,6 +689,38 @@
         }
       }
     },
+    "Click to tick or untick": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to tick or untick"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kliknij, aby zaznaczyć lub odznaczyć"
+          }
+        }
+      }
+    },
+    "Command-click to open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command-click to open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kliknij z klawiszem ⌘, aby otworzyć"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "en": {

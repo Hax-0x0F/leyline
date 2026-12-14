@@ -150,7 +150,9 @@ mod tests {
     #[test]
     fn a_prompt_that_is_not_text_is_not() {
         use std::os::unix::ffi::OsStringExt;
-        assert!(!asks_for_password(&std::ffi::OsString::from_vec(b"Password\xff:".to_vec())));
+        assert!(!asks_for_password(&std::ffi::OsString::from_vec(
+            b"Password\xff:".to_vec()
+        )));
     }
 }
 

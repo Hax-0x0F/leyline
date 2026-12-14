@@ -194,23 +194,23 @@ run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
 ([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md#deleting),
 [core: Deleting](../../../core/docs/writing-objects.md#deleting-spaces-locations-and-resources)).
 It is in the sidebar's context menu (**Delete Space…**, **Delete Location…**,
-**Delete Resource…**), in the Edit menu (its title follows the tab), and under **More** in the bar of the object's page
-(a pull-down, so that the bar stays narrow). It has no shortcut: ⌘⌫ is Move to
-Trash for a note.
+**Delete Resource…**), in the Edit menu (its title follows the tab), and under
+**More** in the bar of the object's page, a pull-down that keeps the bar
+narrow. It has no shortcut, because ⌘⌫ is Move to Trash for a note.
 
-- **One confirmation** (HIG, *Alerts*): the core plans the deletion first,
-  and the alert lists what changes besides the object, as a label and a
-  count so that no sentence needs a plural: for a space, its locations,
-  resources, access entries, notes, procedures and other files; for any
-  object, the resources that move to the top level, the references that
-  are cleared (a location, links, evidence, the resources a procedure
-  applies to, routes), the events and jump routes that go with a
+- **One confirmation** (HIG, *Alerts*). The core plans the deletion first.
+  The alert then lists what changes besides the object, one label and count
+  per line, so that Polish needs no plural forms. For a space it counts its
+  locations, resources, access entries, notes, procedures and other files.
+  For any object it counts the resources that move to the top level, the
+  references that are cleared (a location, links, evidence, the resources a
+  procedure applies to, routes), the events and jump routes that go with a
   resource, and the other files that change. For a location, or when a
   route or a default loses its route, one more line says that resources
   which inherit defaults from it use their own settings or the space's
-  afterwards: the core's plan does not count them (a limit). **Cancel**
-  answers Escape.
-  **Delete** is destructive and not the default.
+  afterwards. The core's plan does not count those resources, so the line
+  gives no number. **Cancel** answers Escape. **Delete** is destructive and
+  not the default.
 - **In a folder** the files go to the Trash, the space's whole folder for a
   space, and the cleared references are written first. **In a `.leyline`
   file** the alert says the files are gone for good: a file has no Trash.
@@ -221,11 +221,10 @@ Trash for a note.
   changed since is kept as it is and named. Redo plans the deletion again
   from the workspace as it is. It runs without a second question only when
   the new plan removes and clears the same things as the one the person
-  confirmed; if a pull or another person added objects or references since,
-  it shows the confirmation again.
-  If a file changed in the Trash after the move, the deletion reports it
-  and keeps the files in the Trash; the references stay cleared, so Undo is
-  still registered and puts both back.
+  confirmed. If a pull or another person added objects or references since,
+  it shows the confirmation again. If a file changed in the Trash after the
+  move, the deletion reports it and keeps the files in the Trash. The
+  references stay cleared, so Undo is still registered and puts both back.
 - **Refused:** a generated resource; a file that names the object in a way
   Leyline does not rewrite; an `any` route that would be left with one
   option (the message names the file to fix first); and, while a form or a
@@ -234,10 +233,10 @@ Trash for a note.
 - **Tabs:** the page tabs of a deleted object close when the workspace is
   read again. A session tab (SSH, RDP, web) of a deleted resource keeps
   running until the person closes it; the alert says how many are open.
-- **Local state stays.** Bindings and login choices in the keychain that
-  name a deleted resource are not removed.
-- **Notes are not changed.** A note's link to a deleted object is a link to
-  fix; **Show Links to Fix…** lists it.
+- Bindings and login choices in the keychain that name a deleted resource
+  are not removed.
+- A note's text is not changed. Its link to a deleted object becomes a link
+  to fix, and **Show Links to Fix…** lists it.
 
 ### Driving locations and deletion
 
@@ -253,13 +252,18 @@ undone`, and a refusal `delete refused`. Identifiers: `sidebar.newLocation`,
 `sidebar.editLocation`, `sidebar.deleteSpace`, `sidebar.deleteLocation`,
 `sidebar.deleteResource`, `object.more`, `object.newLocation` and `object.delete`.
 
-`scripts/ui-delete.sh` works in `.build/ui/delete-test`. It makes, edits and
-renames a location, adds one from a resource form's pop-up, deletes a
-location, a resource and a space from the sidebar's menu and the Edit menu,
-checks the files, Links to Fix and the Trash, and undoes and redoes a
-deletion, then repeats a space's deletion in a `.leyline` file. The files go
-to the real Trash of the session; they are synthetic. It prints `PASS:
-locations and deletion`.
+`scripts/ui-delete.sh [en|pl]` works in `.build/ui/delete-test-<language>`.
+It makes, edits and renames a location, adds one from a resource form's
+pop-up, deletes a location, a resource and a space from the sidebar's menu
+and the Edit menu, checks the files, Links to Fix and the Trash, and
+undoes and redoes a deletion. It also deletes a resource whose SSH tab is
+open (the session ends at a closed port of 127.0.0.1): the alert counts the
+session, the tab stays, and closing it later does not crash the app. A
+connected session is not driven here. Last, it repeats a space's deletion
+in a `.leyline` file. The files go to the real Trash of the session; they
+are synthetic. The loops read the alert texts from the string catalogs by
+their English keys (`scripts/xc_text.py`), so the same steps run in both
+languages. It prints `PASS: locations and deletion`.
 
 ## Limits
 
@@ -284,9 +288,9 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 - *Menus:* menu items that cannot be used are dimmed, and New Space…, New
   Location…, New Resource… and Delete… end in an ellipsis because they ask
   for more.
-- *Alerts:* Cancel and Keep Editing answer Escape, a destructive button is
-  never the default, and Save Anyway and Delete are never the default. The
-  deletion's button says what it does (**Delete**), not OK.
+- *Alerts:* Cancel and Keep Editing answer Escape, and a destructive
+  button (Save Anyway, Delete) is never the default. The deletion's button
+  says what it does (**Delete**), not OK.
 - *Entering data:* a port is checked as it is typed, and each field shows
   its own problem.
 - *Combo boxes:* category, platform and slot offer likely values and keep
@@ -296,8 +300,8 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
 ### Debug and tests
 
 The Debug bridge drives the form ([Driving the Debug app](debug-driving.md)).
-`scripts/ui-objects.sh` is the GUI loop test, and `scripts/ui-delete.sh`
-the one for locations and deletion. The tests in
+`scripts/ui-objects.sh [en|pl]` is the GUI loop test, and
+`scripts/ui-delete.sh [en|pl]` the one for locations and deletion. The tests in
 `Tests/LeylineTests/ObjectEditingTests.swift`, `LocationFormTests.swift`,
 `ObjectDeletingTests.swift` (the Trash is a folder of the test) and
 `Tests/LeylineKitTests/ObjectFormsTests.swift` cover saving, invalid values,

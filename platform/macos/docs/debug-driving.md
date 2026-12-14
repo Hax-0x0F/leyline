@@ -148,10 +148,10 @@ $S quit
   `object.access.add`, `object.defaults.add`, `object.login.<pointer>.*`,
   `newObject.space`, `newObject.name` and `sidebar.newSpace`,
   `sidebar.newResource`, `sidebar.editSpace`, `sidebar.editResource`.
-- **The spaces and resources loop test,** `scripts/ui-objects.sh`, copies the
-  example workspace to `.build/ui/objects-test`, adds a synthetic generated
-  resource and one that does not pass its checks, launches the app in
-  English, and checks the files on disk while it changes a resource (one
+- **The spaces and resources loop test,** `scripts/ui-objects.sh [en|pl]`,
+  copies the example workspace to `.build/ui/objects-test-<language>`, adds a
+  synthetic generated resource and one that does not pass its checks,
+  launches the app (in English by default), and checks the files on disk while it changes a resource (one
   changed line), adds an access entry, creates a resource from the sidebar's
   context menu and a space from the File menu (each written only at its
   first Save), cancels a new resource and checks that it left no file, is

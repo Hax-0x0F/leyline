@@ -189,6 +189,59 @@ import Testing
         #expect(Array(view.string.utf8) == Array(original.utf8))
     }
 
+    /// A tick after typing is its own step of Undo: undoing it leaves what was typed.
+    @Test func aTickAfterTypingIsNotMergedIntoTheTyping() {
+        let (view, window) = makeView("- [ ] one\n")
+        window.makeFirstResponder(view)
+        guard let undo = view.undoManager else {
+            Issue.record("the editor has no undo manager")
+            return
+        }
+        undo.removeAllActions()
+        // Each event of a person is a group of its own; a test has no run loop to make them.
+        undo.groupsByEvent = false
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        undo.beginUndoGrouping()
+        view.insertText("abc", replacementRange: NSRange(location: NSNotFound, length: 0))
+        undo.endUndoGrouping()
+        undo.beginUndoGrouping()
+        #expect(view.tickCheckbox(at: 3))
+        undo.endUndoGrouping()
+        #expect(view.string == "- [x] one\nabc")
+        undo.undo()
+        #expect(view.string == "- [ ] one\nabc")
+    }
+
+    @Test func aNewLineAfterAHeadingIsTypedInTheBodyFont() {
+        let (view, window) = makeView("# Title")
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 7, length: 0))
+        view.insertText("\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(view.typingAttributes[.font] as? NSFont == MarkdownText.body)
+        let font = view.textStorage?.attribute(.font, at: 7, effectiveRange: nil) as? NSFont
+        #expect(font == MarkdownText.body)
+    }
+
+    /// Typing in a paragraph moves nothing above it, and typing markers in
+    /// body text does not change the height of its line (layout stability).
+    @Test func typingMarkersDoesNotMoveTheLinesAroundIt() {
+        let (view, window) = makeView("# Title\n\nfirst paragraph\n\nsecond paragraph\n\nlast\n")
+        window.makeFirstResponder(view)
+        func top(_ fragment: String) -> CGFloat {
+            let range = (view.string as NSString).range(of: fragment)
+            return view.firstRect(forCharacterRange: NSRange(location: range.location, length: 1), actualRange: nil).origin.y
+        }
+        let titleTop = top("# Title")
+        let lastTop = top("last")
+        let location = (view.string as NSString).range(of: "second paragraph").upperBound
+        view.setSelectedRange(NSRange(location: location, length: 0))
+        for character in " **bold** and *it* and ~~x~~" {
+            view.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(abs(top("# Title") - titleTop) <= 2)
+            #expect(abs(top("last") - lastTop) <= 2)
+        }
+    }
+
     @Test func aTickOnlyChangesTheBox() {
         let (view, _) = makeView("- [ ] **one** [a](b.md)\n")
         #expect(view.tickCheckbox(at: 2))
@@ -355,6 +408,44 @@ import Testing
         #expect(tab.isDirty)
         let onDisk = try String(contentsOf: dir.appendingPathComponent(Self.note), encoding: .utf8)
         #expect(!onDisk.contains("Go to [the NAS]"))
+    }
+
+    /// The tracker's "done when": a note with the bytes that Markdown makes
+    /// difficult opens for editing as the file is, and after a tick, typing and
+    /// Save the file is the old bytes with only those changes.
+    @Test func aStyledNoteSavesExactlyTheBytesThatWereTyped() async throws {
+        NoteEditingTests.useTestDrafts()
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        let original = "# Zażółć gęślą\r\n\r\n- [ ] one\r\n- [x] two   \r\n\tTabbed **bold** and an **unclosed\r\nNFD: a\u{0328} o\u{0301} \u{1F600} `x` \\*escaped\\*\r\n```swift\r\n# not a heading\r\n```\r\n~~~\r\n- [ ] not a box\r\n~~~\r\n==mark== %% comment %% [[Wiki|alias]] ^block\r\nnotes: [a](router01.md) <https://example.com> [c](ssh://host)\r\n"
+        let path = dir.appendingPathComponent(Self.note)
+        try Data(original.utf8).write(to: path)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir),
+              let document = workspace.core.document(path: Self.note)
+        else { throw CocoaError(.fileReadUnknown) }
+        defer { close(dir, workspace) }
+        let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
+        _ = tab.view
+        tab.beginEditing()
+        let editor = try #require(tab.editor)
+        #expect(!tab.isDirty)
+        #expect(Array(editor.string.utf8) == Array(original.utf8))
+
+        let box = (editor.string as NSString).range(of: "[ ] one").location
+        #expect(editor.tickCheckbox(at: box + 1))
+        #expect(editor.tickCheckbox(at: box + 1))
+        #expect(Array(editor.string.utf8) == Array(original.utf8))
+        #expect(!tab.isDirty)
+        // The box in a fence is not a box.
+        #expect(!editor.tickCheckbox(at: (editor.string as NSString).range(of: "[ ] not a box").location + 1))
+
+        tab.debugSetText("tail **x**\r\n", append: true)
+        #expect(await tab.save() == .saved)
+        let saved = try Data(contentsOf: path)
+        #expect(Array(saved) == Array((original + "tail **x**\r\n").utf8))
     }
 
     @Test func editingStaysOnTextKit2AfterStylingAndClicks() async throws {

@@ -325,7 +325,9 @@ wait_log "$n" "note saved path=\"$styled\""
 { cat "$expected"; printf 'Typed **here**, with a [link](router01.md).\n'; } >"$here/.build/ui/notes-test/styled.want"
 cmp -s "$ws/$styled" "$here/.build/ui/notes-test/styled.want" || fail "the saved styled note differs from what was typed"
 # Not done here, because the bridge has no command for them: ticking a box
-# with a click, and Command-click on a link (see the report).
+# with a click, and Command-click on a link (see the report). The NAS link of
+# this note points at nas01.yml, which step 10 renamed: it shows as a link
+# that needs a fix, which is fine for the snapshots.
 stop_app
 "$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$note"
 

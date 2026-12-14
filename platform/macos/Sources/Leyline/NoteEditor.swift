@@ -324,8 +324,9 @@ final class NoteTextView: ReadingTextView {
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
+        let composed = hasMarkedText()
         super.insertText(string, replacementRange: replacementRange)
-        styler?.restyleParagraphs(around: selectedRange())
+        if composed { styler?.restyleParagraphs(around: selectedRange()) }
     }
 
     /// Insert Link… is also in the editor's context menu, so it is found
@@ -343,7 +344,8 @@ final class NoteTextView: ReadingTextView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 1 {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            // Caps Lock and the function keys do not count.
+            let flags = event.modifierFlags.intersection([.shift, .control, .option, .command])
             let point = convert(event.locationInWindow, from: nil)
             if flags == .command, let index = character(at: point), onCommandClick?(index, point) == true {
                 return
@@ -377,10 +379,13 @@ final class NoteTextView: ReadingTextView {
         let inner = NSRange(location: box.location + 1, length: 1)
         let ticked = (string as NSString).substring(with: inner) == " "
         let replacement = ticked ? "x" : " "
+        // Typing before it, or after it, is a step of Undo of its own.
+        breakUndoCoalescing()
         if shouldChangeText(in: inner, replacementString: replacement) {
             replaceCharacters(in: inner, with: replacement)
             didChangeText()
         }
+        breakUndoCoalescing()
         return true
     }
 

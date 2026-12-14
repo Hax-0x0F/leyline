@@ -107,6 +107,8 @@ $S quit
 - **Editing notes:** `ui.sh new-note`, `edit`, `editor` (its state),
   `editor-set <text>`, `editor-append <text>`, `save`, `cancel-edit`,
   `trash`, `drafts` and `window-close` drive the editor.
+  The clicks, the links and the notes loop test (`scripts/ui-notes.sh`) are in
+  [editing notes](editing-notes.md#driving-the-editor-in-the-debug-app).
 - **Alerts and sheets:** `ui.sh alert` prints one line for every open
   alert and sheet of every window, then `alert done count=<n>`, or `alert
   none`. A line gives the title, `text=` (the informative text) and
@@ -129,31 +131,6 @@ $S quit
   they answer `error … blocked by: <list>` and exit 1 instead. Otherwise they
   wait until the app ends, or until it asks (`quit asked: <list>`), and fail
   after 10 s with a message if neither happens.
-- **Links in notes:** `ui.sh links` lists the selected note's links as the
-  core resolved them (line, form, what a click does, mark), `link-click <n>`
-  follows link `n` (not a broken one: its menu waits for the pointer),
-  `insert-link resource|access|note <file or path> [access]` inserts a link
-  at the end of the text being edited (also when the caret is there: the range
-  is clamped, not intersected, so it never lands at offset 0; a space goes
-  before it after a character that is not whitespace, as in the menu), `fix-paths` asks to fix the note's
-  out-of-date paths, `links-window` opens the list of links to fix, and
-  `move-note` starts Rename or Move…, whose name field `alert-field` fills.
-  Identifiers: `note.links`, `note.links.fix`, `note.links.list`,
-  `note.move`, `links.notice`, `links.changes`, `links.list`, `links.window`,
-  `moveNote.name` and `moveNote.folder`.
-- **The notes loop test,** `scripts/ui-notes.sh`, copies the example
-  workspace to `.build/ui/notes-test`, launches the app in English, and
-  checks the files on disk while it edits and saves a note, makes a conflict
-  and saves a copy, refuses a suspected secret, creates a note, closes a tab
-  with unsaved changes, moves a note to the Trash, refuses to move a note
-  that changed on disk, kills the app while a draft is kept and checks that
-  it is recovered and written only by Save, and closes the window with
-  unsaved changes. Its step 10 also follows a link, shows an out-of-date path
-  and a broken link, fixes them only after a confirmation, renames a note and
-  checks that the links to it were fixed, and inserts a link. Its drafts go to `.build/ui/notes-test/drafts`. macOS
-  protects the Trash, so the note which the test moves there may stay in it. It stops an earlier Debug app of
-  this checkout first. It prints `PASS: editing notes` when every step
-  passed.
 - **Editing spaces and resources:** `ui.sh object-edit`, `object-state`
   (the form's path, whether it is editing, has changes or is saving, the
   pointers of changed fields, problems and suspected secrets, the access

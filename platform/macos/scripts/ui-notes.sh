@@ -297,7 +297,7 @@ printf '%s\n' \
   '## Checklist' '' \
   '- [ ] open item' '- [x] done item' '' \
   '## Links' '' \
-  'The [NAS](../resources/nas01.yml#id=eeeeeeee-0000-4000-8000-000000000024), the [router note](router01.md) and <https://example.com>.' '' \
+  'The [NAS](../resources/nas01-renamed.yml#id=eeeeeeee-0000-4000-8000-000000000024), the [router note](router01.md) and <https://example.com>.' '' \
   '```' '# code, not a heading' '```' '' \
   'Obsidian syntax stays plain: ==mark== %% comment %% [[Wiki Link]] ^block-id' >"$ws/$styled"
 expected="$here/.build/ui/notes-test/styled.expected"
@@ -307,6 +307,9 @@ for lang in en pl; do
   "$ui" launch -AppleLanguages "($lang)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$styled"
   "$ui" edit
   "$ui" editor | grep -q "editing=true dirty=false" || fail "the styled note is not as the file is ($lang)"
+  # Tall enough for the whole note in the snapshots (ssh-resize sets the
+  # window's content size, whatever the tab).
+  "$ui" ssh-resize 760 640 >/dev/null
   "$ui" appearance light
   "$ui" snapshot --window "notes-styled-$lang-light" >/dev/null
   "$ui" appearance dark
@@ -315,19 +318,41 @@ for lang in en pl; do
   "$ui" cancel-edit
   cmp -s "$ws/$styled" "$expected" || fail "looking at the styled note changed the file ($lang)"
 done
-# Typing keeps every byte: the file is the old text and the typed line.
+# Clicks, then typing. The boxes are ticked by the bridge's tick (what a click
+# calls), and by a mouse-down event through the editor's own hit test
+# (the Debug app's windows sit under other apps, so a click at screen
+# coordinates would reach whatever is on top: see debug-driving.md). The file
+# is the old text, the two changed boxes and the typed line, byte for byte.
+work="$here/.build/ui/notes-test"
 "$ui" edit
+"$ui" editor-tick 0 | grep -q "ticked=true box=\"\[x\]\"" || fail "the first box was not ticked"
+"$ui" editor-click box 1 | grep -q "editor click box 1" || fail "the click on the second box did nothing"
+"$ui" editor | grep -q "dirty=true" || fail "the ticks did not change the text"
+# A plain click on a link only places the caret: no bytes, no tab.
+"$ui" editor-click link 0 | grep -q "selected=\"Styled note\"" || fail "a plain click on a link opened something"
 "$ui" editor-append "Typed **here**, with a [link](router01.md).
 "
 n=$(lines)
 "$ui" save
 wait_log "$n" "note saved path=\"$styled\""
-{ cat "$expected"; printf 'Typed **here**, with a [link](router01.md).\n'; } >"$here/.build/ui/notes-test/styled.want"
-cmp -s "$ws/$styled" "$here/.build/ui/notes-test/styled.want" || fail "the saved styled note differs from what was typed"
-# Not done here, because the bridge has no command for them: ticking a box
-# with a click, and Command-click on a link (see the report). The NAS link of
-# this note points at nas01.yml, which step 10 renamed: it shows as a link
-# that needs a fix, which is fine for the snapshots.
+sed -e 's/^- \[ \] open item$/- [x] open item/' -e 's/^- \[x\] done item$/- [ ] done item/' "$expected" >"$work/styled.want"
+printf 'Typed **here**, with a [link](router01.md).\n' >>"$work/styled.want"
+cmp -s "$ws/$styled" "$work/styled.want" || fail "the saved styled note differs from the ticks and the typed text"
+# A click that misses every box changes nothing: the ticks above came from
+# the hit test, not from any click being taken for a box.
+"$ui" editor | grep -q "editing=true" || "$ui" edit
+"$ui" editor-click link 1 | grep -q "editor click link 1" || fail "the click on a link failed"
+"$ui" editor | grep -q "dirty=false" || fail "a click on a link changed the text"
+"$ui" snapshot --window notes-styled-ticked >/dev/null
+# Command-click follows a link: the bridge's call, then a mouse-down with
+# Command held. The NAS link resolves, since the file was renamed in step 10.
+"$ui" editor-command-click 0 | grep -q "followed=true" || fail "Command-click did not follow the link"
+"$ui" state | grep -q "resource:nas01" || fail "Command-click did not open nas01"
+"$ui" close-tab
+"$ui" state | grep -q "resource:nas01" && fail "the resource tab did not close"
+"$ui" editor-click link 0 command | grep -q "editor click link 0" || fail "the Command-click event failed"
+"$ui" state | grep -q "resource:nas01" || fail "a Command-click through the hit test did not open nas01"
+"$ui" cancel-edit >/dev/null 2>&1 || true
 stop_app
 "$ui" launch -AppleLanguages "(en)" --drafts "$drafts" --logins-state "$no_logins" --open "$ws" --document "$note"
 

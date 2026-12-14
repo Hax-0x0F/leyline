@@ -83,7 +83,8 @@ final class NoteStyler {
         let made: NSFont
         if monospaced {
             let isBold = font.fontDescriptor.symbolicTraits.contains(.bold)
-            made = .monospacedSystemFont(ofSize: font.pointSize, weight: isBold ? .bold : .regular)
+            // A little smaller: SF Mono at the size of SF Pro looks larger next to it.
+            made = .monospacedSystemFont(ofSize: (font.pointSize * 0.9).rounded(), weight: isBold ? .bold : .regular)
         } else {
             made = MarkdownText.styled(font, bold: bold, italic: italic)
         }
@@ -203,9 +204,13 @@ final class NoteStyler {
             text.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
         case .code:
             fonts { variant($0, monospaced: true) }
-            text.addAttribute(.backgroundColor, value: NSColor.quaternarySystemFill, range: range)
+            // tertiary: the quaternary fill is hardly visible on a dark editor.
+            text.addAttribute(.backgroundColor, value: NSColor.tertiarySystemFill, range: range)
         case .quote:
-            text.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            // The text of a quote keeps the label colour: secondary text is
+            // below 4.5:1 on a light editor, and this is text people read.
+            // The dimmed `>` marker shows the quote.
+            break
         case .link:
             text.addAttributes([
                 .foregroundColor: NSColor.linkColor,
@@ -214,7 +219,7 @@ final class NoteStyler {
             ], range: range)
         case let .checkbox(checked):
             text.addAttributes([
-                .foregroundColor: checked ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
+                .foregroundColor: checked ? NSColor.labelColor : NSColor.secondaryLabelColor,
                 Self.checkbox: checked,
                 .toolTip: boxTip,
             ], range: range)

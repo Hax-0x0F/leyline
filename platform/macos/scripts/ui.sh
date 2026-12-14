@@ -19,6 +19,8 @@
 #   ui.sh open-folder <folder>       open a folder as Open Workspace… does (same folders only)
 #   ui.sh trash | drafts             move the note to the Trash; list drafts
 #   ui.sh editor-set <text> | editor-append <text>   change the note being edited
+#   ui.sh editor-tick <n> | editor-command-click <n>   tick box n; follow link n as Command-click does (from 0)
+#   ui.sh editor-click box|link <n> [command]   a mouse-down on that box or link, through the view's own hit test
 #   ui.sh links | link-click <n>     the selected note's links; click link n (not a broken one)
 #   ui.sh insert-link resource|access|note <file or path> [access]   at the end of the text being edited
 #   ui.sh fix-paths | links-window | move-note   fix out-of-date paths, list links to fix, rename or move the note
@@ -241,6 +243,9 @@ edit) request action=edit ;;
 editor) request action=editor ;;
 editor-set) request action=editor-set "value=${1?text}" ;;
 editor-append) request action=editor-append "value=${1?text}" ;;
+editor-tick) request action=editor-tick "value=${1:?box number, from 0}" ;;
+editor-command-click) request action=editor-command-click "value=${1:?link number, from 0}" ;;
+editor-click) request action=editor-click "kind=${1:?box or link}" "value=${2:?its number, from 0}" "modifiers=${3:-none}" ;;
 save) request action=save ;;
 trash) request action=trash ;;
 drafts) request action=drafts ;;

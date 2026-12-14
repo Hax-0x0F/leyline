@@ -24,8 +24,10 @@ reading tab. The core does the writing and decides what is allowed
   says "Edited". The tab keeps its kind's symbol.
 - **Styled as you type** (issue #95): the editor shows the Markdown as text,
   styled, not as a preview. Body text is in the system font. Headings are
-  larger and bold. Emphasis, strikethrough, inline code, code blocks, quotes
-  and links are styled. The markers (`#`, `**`, `` ` ``, `[ ]`, the brackets and
+  larger and bold. Emphasis, strikethrough, inline code, code blocks and
+  links are styled; a quote is marked by its dimmed `>` and keeps the text
+  colour, which is dark enough to read. A ticked box is in the text colour and
+  an open one is dimmed, so the box does not look like a link. The markers (`#`, `**`, `` ` ``, `[ ]`, the brackets and
   destination of a link) stay in the text, dimmed. Fonts are the system's text
   styles and colours are semantic ones, so Dark Mode follows
   (HIG, *Typography* and *Dark Mode*).
@@ -200,3 +202,54 @@ shows, asks and saves.
   of it: the core's check does not read note links, and the report is fixed
   while this list changes with every fix. It lists, by note, every broken
   link and out-of-date path with its line, and fixes them as above.
+
+## Driving the editor in the Debug app
+
+The Debug bridge ([driving the Debug app](debug-driving.md)) drives notes; Debug builds only.
+
+- **Clicks in the note editor:** `ui.sh editor-tick <n>` ticks or unticks
+  checklist box `n` (from 0, in the order of the text) as a click on it does,
+  and `editor-command-click <n>` follows link `n` (from 0, as the core reads
+  the links of the text now) as Command-click does. Both answer with what
+  they did: `ticked=` and the box as it is now, or `followed=` and the
+  selected tab. `editor-click box|link <n> [command]` is a click itself: a
+  mouse-down event at the middle of the box or the link's label, delivered
+  to the editor's `mouseDown`, so the hit test (the character under the
+  pointer, not the nearest insertion point) runs. **It is not a click from
+  outside the app:** `uitool` never posts mouse events, and with `--ui-test`
+  the app's windows lie under the windows of other apps, so a click at screen
+  coordinates would reach whatever is on top. The editor needs `edit` first.
+  A click that hits no box is a plain click: it places the caret and writes
+  nothing. `ui.sh ssh-resize <width> <height>` sets the window's content
+  size for any tab, so a snapshot shows the whole note.
+- **Links in notes:** `ui.sh links` lists the selected note's links as the
+  core resolved them (line, form, what a click does, mark), `link-click <n>`
+  follows link `n` (not a broken one: its menu waits for the pointer),
+  `insert-link resource|access|note <file or path> [access]` inserts a link
+  at the end of the text being edited (also when the caret is there: the range
+  is clamped, not intersected, so it never lands at offset 0; a space goes
+  before it after a character that is not whitespace, as in the menu), `fix-paths` asks to fix the note's
+  out-of-date paths, `links-window` opens the list of links to fix, and
+  `move-note` starts Rename or Move…, whose name field `alert-field` fills.
+  Identifiers: `note.links`, `note.links.fix`, `note.links.list`,
+  `note.move`, `links.notice`, `links.changes`, `links.list`, `links.window`,
+  `moveNote.name` and `moveNote.folder`.
+- **The notes loop test,** `scripts/ui-notes.sh`, copies the example
+  workspace to `.build/ui/notes-test`, launches the app in English, and
+  checks the files on disk while it edits and saves a note, makes a conflict
+  and saves a copy, refuses a suspected secret, creates a note, closes a tab
+  with unsaved changes, moves a note to the Trash, refuses to move a note
+  that changed on disk, kills the app while a draft is kept and checks that
+  it is recovered and written only by Save, and closes the window with
+  unsaved changes. Its step 11 opens a styled note (headings, a checklist,
+links, a code block, Obsidian syntax) for editing in English and Polish, in
+light and dark mode, saves `snapshot --window` frames, checks that it is not
+dirty and the file is unchanged, ticks a box and clicks one, clicks a link
+without Command (nothing happens), types, saves and compares the file byte
+for byte, then follows the note's link to a resource with Command-click, by
+the bridge's call and by the event. Its step 10 also follows a link, shows an out-of-date path
+  and a broken link, fixes them only after a confirmation, renames a note and
+  checks that the links to it were fixed, and inserts a link. Its drafts go to `.build/ui/notes-test/drafts`. macOS
+  protects the Trash, so the note which the test moves there may stay in it. It stops an earlier Debug app of
+  this checkout first. It prints `PASS: editing notes` when every step
+  passed.

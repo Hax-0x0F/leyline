@@ -30,7 +30,7 @@ Entering and leaving the form works as for notes
   stays open when the sidebar selects another row; that row opens in another
   tab.
 - **New Space…, New Location… and New Resource…** (File menu and the
-  sidebar's context menu; New Location… is also a button in a space's bar and
+  sidebar's context menu; New Location… is also under **More** in a space's bar and
   the last item of the resource form's Location pop-up) ask for a name, and
   for a resource or location its space (and a resource's parent), then open
   the form in a new tab. Unlike New Note, nothing is written yet: the file (and a new
@@ -194,8 +194,8 @@ run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
 ([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md#deleting),
 [core: Deleting](../../../core/docs/writing-objects.md#deleting-spaces-locations-and-resources)).
 It is in the sidebar's context menu (**Delete Space…**, **Delete Location…**,
-**Delete Resource…**), in the Edit menu (its title follows the tab), and as a
-button in the bar of the object's page. It has no shortcut: ⌘⌫ is Move to
+**Delete Resource…**), in the Edit menu (its title follows the tab), and under **More** in the bar of the object's page
+(a pull-down, so that the bar stays narrow). It has no shortcut: ⌘⌫ is Move to
 Trash for a note.
 
 - **One confirmation** (HIG, *Alerts*): the core plans the deletion first,
@@ -241,7 +241,7 @@ also serve a location's row. `object-validate` takes `new-location`,
 landed=[…]`, with the places in the Trash; Undo logs `object deletion
 undone`, and a refusal `delete refused`. Identifiers: `sidebar.newLocation`,
 `sidebar.editLocation`, `sidebar.deleteSpace`, `sidebar.deleteLocation`,
-`sidebar.deleteResource`, `object.newLocation` and `object.delete`.
+`sidebar.deleteResource`, `object.more`, `object.newLocation` and `object.delete`.
 
 `scripts/ui-delete.sh` works in `.build/ui/delete-test`. It makes, edits and
 renames a location, adds one from a resource form's pop-up, deletes a

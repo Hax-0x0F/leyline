@@ -95,8 +95,9 @@ final class ObjectTabController: NSViewController {
     private let editButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
-    private let newLocationButton = NSButton(title: "", target: nil, action: nil)
-    private let deleteButton = NSButton(title: "", target: nil, action: nil)
+    /// New Location… and Delete… in a pull-down, so that the bar stays
+    /// narrow next to its text in a narrow tab (issue #66).
+    private let moreButton = NSPopUpButton(frame: .zero, pullsDown: true)
     private let content = NSView()
     private var formHost: NSHostingView<AnyView>?
     private var observing = false
@@ -162,8 +163,6 @@ final class ObjectTabController: NSViewController {
         placeLabel.setAccessibilityIdentifier("object.place")
         for (button, title, id, action) in [
             (editButton, LO("Edit"), "object.edit", #selector(editObject(_:))),
-            (newLocationButton, LO("New Location…"), "object.newLocation", #selector(newLocationPressed(_:))),
-            (deleteButton, LO("Delete…"), "object.delete", #selector(deletePressed(_:))),
             (cancelButton, LO("Cancel"), "object.cancel", #selector(cancelEditing(_:))),
             (saveButton, LO("Save"), "object.save", #selector(saveObject(_:))),
         ] {
@@ -174,9 +173,12 @@ final class ObjectTabController: NSViewController {
             button.setAccessibilityIdentifier(id)
         }
         editButton.toolTip = isResource ? LO("Edit this resource and its access entries") : isLocation ? LO("Edit this location") : LO("Edit this space")
-        newLocationButton.toolTip = LO("Add a location to this space")
-        deleteButton.toolTip = isResource ? LO("Delete this resource") : isLocation ? LO("Delete this location") : LO("Delete this space and everything in it")
-        for button in [editButton, newLocationButton, deleteButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
+        moreButton.setAccessibilityIdentifier("object.more")
+        moreButton.setAccessibilityLabel(LO("More"))
+        moreButton.toolTip = LO("More commands for this object")
+        moreButton.controlSize = .regular
+        moreButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for button in [editButton, moreButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
         bar.addSubview(placeLabel)
         bar.addSubview(buttons)
         let line = NSBox()
@@ -240,8 +242,21 @@ final class ObjectTabController: NSViewController {
         editButton.isHidden = editing || refusal != nil
         // A space adds locations; any saved object can be deleted.
         let isSpace = !isResource && !isLocation
-        newLocationButton.isHidden = editing || refusal != nil || isNew || !isSpace
-        deleteButton.isHidden = editing || refusal != nil || isNew
+        moreButton.isHidden = editing || refusal != nil || isNew
+        moreButton.removeAllItems()
+        moreButton.addItem(withTitle: LO("More"))
+        if isSpace {
+            let item = NSMenuItem(title: LO("New Location…"), action: #selector(newLocationPressed(_:)), keyEquivalent: "")
+            item.target = self
+            item.toolTip = LO("Add a location to this space")
+            item.setAccessibilityIdentifier("object.newLocation")
+            moreButton.menu?.addItem(item)
+        }
+        let delete = NSMenuItem(title: LO("Delete…"), action: #selector(deletePressed(_:)), keyEquivalent: "")
+        delete.target = self
+        delete.toolTip = isResource ? LO("Delete this resource") : isLocation ? LO("Delete this location") : LO("Delete this space and everything in it")
+        delete.setAccessibilityIdentifier("object.delete")
+        moreButton.menu?.addItem(delete)
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
         saveButton.isEnabled = !saving

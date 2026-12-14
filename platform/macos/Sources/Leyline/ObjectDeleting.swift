@@ -37,9 +37,12 @@ enum DeletionRunResult: Sendable {
     /// The files are gone; `landed` is where each went in the Trash (none in
     /// a `.leyline` file).
     case deleted(read: ReadWorkspace, landed: [LandedFile])
-    /// The core refused before anything moved, or found a problem after the
-    /// files had moved (`moved` is true: they stay in the Trash).
-    case failed(ObjectWriteError, moved: Bool)
+    /// The core refused before anything moved.
+    case failed(ObjectWriteError)
+    /// The files moved, and the core found a problem after (a file changed
+    /// in the Trash, or was renamed there). The references stay cleared and
+    /// the files stay where they landed, so Undo has work to do.
+    case leftInTrash(ObjectWriteError, landed: [LandedFile])
     /// The system could not move a place to the Trash. What moved was put
     /// back; `read` is the workspace after the references were put back, or
     /// `nil` if that failed too.
@@ -88,16 +91,16 @@ extension NoteWrites {
             switch step {
             case let .success(.saved(saved, _)): return .deleted(read: ReadWorkspace(saved.workspace), landed: [])
             case let .success(.failed(failure)): return .fileFailed(failure)
-            case let .failure(error): return .failed(error, moved: false)
+            case let .failure(error): return .failed(error)
             }
         }
         let places: [String]
         do {
             places = try core.startDeletion(deletion: deletion)
         } catch let error as ObjectWriteError {
-            return .failed(error, moved: false)
+            return .failed(error)
         } catch {
-            return .failed(.Other(message: error.localizedDescription), moved: false)
+            return .failed(.Other(message: error.localizedDescription))
         }
         var landed: [LandedFile] = []
         for place in places {
@@ -116,9 +119,9 @@ extension NoteWrites {
         do {
             return .deleted(read: ReadWorkspace(try core.finishDeletion(deletion: deletion)), landed: landed)
         } catch let error as ObjectWriteError {
-            return .failed(error, moved: true)
+            return .leftInTrash(error, landed: landed)
         } catch {
-            return .failed(.Other(message: error.localizedDescription), moved: true)
+            return .leftInTrash(.Other(message: error.localizedDescription), landed: landed)
         }
     }
 
@@ -449,7 +452,9 @@ extension MainWindowController {
 
     // MARK: Running
 
-    /// Deletes what `record` plans. Returns whether the files are gone.
+    /// Deletes what `record` plans. Returns whether something moved, so that
+    /// Undo has work: the files are gone, or they are in the Trash with their
+    /// references cleared after a late failure.
     private func runDeletion(_ record: DeletionRecord) async -> Bool {
         guard let workspace = WorkspaceStore.shared.workspace(record.workspace) else { return false }
         let title = LOf("“%@” was not deleted", record.name)
@@ -461,18 +466,22 @@ extension MainWindowController {
             DebugBridge.log("object deleted name=\(record.name.debugDescription) kind=\(record.kind) landed=\(landed.map(\.landed))")
             announce(LOf("“%@” was deleted.", D(record.name)))
             return true
-        case let .failed(error, moved):
-            DebugBridge.log("object not deleted error=\(error) moved=\(moved)")
-            if moved {
-                _ = await WorkspaceStore.shared.reload(record.workspace)
-                await tellDelete(title, DeletionText.movedFailure(error))
-            } else {
-                let source = workspace.core.resource(file: Self.deletionPath(record.target))?.fields?.source?.system
-                if case .Conflict = error { _ = await WorkspaceStore.shared.reload(record.workspace) }
-                let text = DeletionText.planFailure(error, name: record.name, path: Self.deletionPath(record.target), generatedBy: source)
-                await tellDelete(title, text.info)
-            }
+        case let .failed(error):
+            DebugBridge.log("object not deleted error=\(error) moved=false")
+            let source = workspace.core.resource(file: Self.deletionPath(record.target))?.fields?.source?.system
+            if case .Conflict = error { _ = await WorkspaceStore.shared.reload(record.workspace) }
+            let text = DeletionText.planFailure(error, name: record.name, path: Self.deletionPath(record.target), generatedBy: source)
+            await tellDelete(title, text.info)
             return false
+        case let .leftInTrash(error, landed):
+            // The references are cleared and the files are in the Trash, so
+            // Undo is registered: it puts both back, and refuses safely when
+            // a place is taken or a file is no longer in the Trash.
+            DebugBridge.log("object not deleted error=\(error) moved=true landed=\(landed.map(\.landed))")
+            record.landed = landed
+            _ = await WorkspaceStore.shared.reload(record.workspace)
+            await tellDelete(title, DeletionText.movedFailure(error) + "\n\n" + LO("Undo puts the files and the references back."))
+            return true
         case let .notMoved(text, read):
             DebugBridge.log("object not deleted: the Trash refused")
             if let read { WorkspaceStore.shared.replace(record.workspace, with: read) } else { _ = await WorkspaceStore.shared.reload(record.workspace) }

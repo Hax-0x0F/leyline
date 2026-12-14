@@ -233,6 +233,37 @@ extension NoteEditingTests {
         #expect(main.window?.undoManager?.canUndo != true)
     }
 
+    /// The files moved, then the core found that one changed in the Trash. The
+    /// references stay cleared, so Undo must be there to put both back.
+    @Test func aFailureAfterTheMoveStillRegistersUndo() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let router = try #require(read(dir, Self.routerFile))
+        let fake = Self.fakeTrash(trash)
+        main.deletionTrash = { place in
+            let landed = try fake(place)
+            // Another program changes the file after it moved.
+            let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: landed))
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data("# edited in the Trash\n".utf8))
+            try handle.close()
+            return landed
+        }
+        await main.delete(.object(path: Self.rackFile), in: workspace)
+        #expect(said.titles.last == LOf("“%@” was not deleted", "Rack"))
+        #expect(said.infos.last?.contains(LO("Undo puts the files and the references back.")) == true)
+        // The references are still cleared, and Undo is there.
+        #expect(read(dir, Self.routerFile)?.contains(Self.rackID) == false)
+        #expect(main.window?.undoManager?.canUndo == true)
+
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.routerFile) == router)
+        #expect(read(dir, Self.rackFile)?.contains("# edited in the Trash") == true)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+    }
+
     /// The plan the person confirmed is the one Redo runs. After Undo, a pull
     /// or another person can add a resource that names the location; Redo
     /// then asks again, and Cancel leaves everything as it is.

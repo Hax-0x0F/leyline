@@ -4864,6 +4864,22 @@
           }
         }
       }
+    },
+    "Undo puts the files and the references back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo puts the files and the references back."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polecenie Cofnij odłoży pliki i przywróci odwołania do nich."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

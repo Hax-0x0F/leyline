@@ -219,6 +219,9 @@ Trash for a note.
   the new plan removes and clears the same things as the one the person
   confirmed; if a pull or another person added objects or references since,
   it shows the confirmation again.
+  If a file changed in the Trash after the move, the deletion reports it
+  and keeps the files in the Trash; the references stay cleared, so Undo is
+  still registered and puts both back.
 - **Refused:** a generated resource; a file that names the object in a way
   Leyline does not rewrite; an `any` route that would be left with one
   option (the message names the file to fix first); and, while a form or a

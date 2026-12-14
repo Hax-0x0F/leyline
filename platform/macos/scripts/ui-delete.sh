@@ -15,23 +15,33 @@
 #      link to it is a link to fix, and Undo brings it back;
 #   6. Cancel, and a form that is open for the object, delete nothing;
 #   7. a space goes with its folder, and Undo brings the folder back;
-#   8. in a .leyline file the alert says the files are gone for good, the
+#   8. a resource that has a session tab open is deleted: the alert counts the
+#      session, the tab stays and the app runs on, and closing the tab
+#      afterwards does not crash (the session ends at a closed port of
+#      127.0.0.1, so no server is needed);
+#   9. in a .leyline file the alert says the files are gone for good, the
 #      deletion is one save, and Undo brings the space back.
 #
-# What it does not drive: that a live session tab keeps running after its
-# resource is deleted. A unit test covers that the tab stays and the alert
-# counts it (aSessionTabKeepsRunningAndTheAlertCountsIt); a person or the
-# SSH loop can check a real session.
+#   ui-delete.sh [en|pl]   the interface language, en by default
+#
+# What it does not drive: that a *connected* session keeps running after its
+# resource is deleted. Step 8 uses a session that could not connect, so it
+# shows that the tab stays, that the alert counts it and that closing it
+# is safe; a unit test covers the same with a fake
+# (aSessionTabKeepsRunningAndTheAlertCountsIt), and the SSH loop can check
+# a real session.
 #
 # Files go to the real Trash of this login session: they are synthetic, and
 # the script lists where they landed. Needs a logged-in session
 # (scripts/check-ui-env.sh) and the Debug app (run.sh --debug --build-only).
 # It never opens a real workspace, and never runs in herdr.
 set -eu
+lang="${1:-en}"
+case "$lang" in en | pl) ;; *) echo "usage: ui-delete.sh [en|pl]" >&2; exit 2 ;; esac
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
-test_dir="$here/.build/ui/delete-test"
+test_dir="$here/.build/ui/delete-test-$lang"
 ws="$test_dir/workspace"
 fixture="$here/fixtures/example-workspace"
 no_logins="$test_dir/no-logins-state.json"
@@ -48,6 +58,10 @@ rack="spaces/lab/locations/rack.yml"
 rack_id="eeeeeeee-0000-4000-8000-000000000011"
 lab_id="eeeeeeee-0000-4000-8000-000000000010"
 office_id="eeeeeeee-0000-4000-8000-000000000040"
+
+# An interface string in the language of the run, by its English key
+# (scripts/xc_text.py); %@ in the key takes the next argument.
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
 
 fail() {
   echo "FAIL: $*" >&2
@@ -106,13 +120,13 @@ stop_app
 rm -rf "$test_dir"
 mkdir -p "$ws" "$file_dir"
 cp -R "$fixture/." "$ws/"
-"$ui" launch -AppleLanguages "(en)" --logins-state "$no_logins" --open "$ws" --select "$lab_id"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open "$ws" --select "$lab_id"
 
 echo "== 1. a new location from the File menu"
 "$ui" object-validate new-location | grep -q "enabled=true" || fail "New Location… is not enabled"
 n=$(lines)
 "$ui" object-new-location >/dev/null
-wait_log "$n" 'alert shown title="New Location"'
+wait_log "$n" "alert shown title=\"$(T 'New Location')\""
 "$ui" alert-field "Attic" >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" 'object editing path="spaces/lab/locations/Attic.yml" new=true'
@@ -134,8 +148,8 @@ edit "$rack"
 save "object saved path=\"$rack\""
 contains "$rack" "name: Server rack"
 contains "$rack" "id: $rack_id"
-"$ui" object-menu "$rack_id" | grep -q '"Delete Location…"' || fail "the location's menu has no Delete Location…"
-"$ui" object-menu "$lab_id" | grep -q '"New Location…"' || fail "the space's menu has no New Location…"
+"$ui" object-menu "$rack_id" | grep -qF "\"$(T 'Delete Location…')\"" || fail "the location's menu has no Delete Location…"
+"$ui" object-menu "$lab_id" | grep -qF "\"$(T 'New Location…')\"" || fail "the space's menu has no New Location…"
 # Back to its name through the form, so that the app and the disk agree.
 edit "$rack"
 "$ui" object-set /name "Rack" >/dev/null
@@ -147,7 +161,7 @@ echo "== 3. New Location… in a resource's Location pop-up"
 edit "$switch"
 n=$(lines)
 "$ui" object-new-location-in-form >/dev/null
-wait_log "$n" 'alert shown title="New Location"'
+wait_log "$n" "alert shown title=\"$(T 'New Location')\""
 "$ui" alert-field "Loft" >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" 'location added from form path="spaces/lab/locations/Loft.yml"'
@@ -159,12 +173,12 @@ contains "$switch" "location: $loft_id"
 echo "== 4. delete a location, Undo, Redo"
 router_before="$(cat "$ws/$router")"
 n=$(lines)
-"$ui" object-menu-run "$rack_id" "Delete Location…" >/dev/null
-wait_log "$n" 'alert shown title="Delete the location “Rack”?"'
-alert_has "Resources and networks that lose their location:"
-alert_has "The files are moved to the Trash."
+"$ui" object-menu-run "$rack_id" "$(T 'Delete Location…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the location “%@”?' Rack)\""
+alert_has "$(T 'Resources and networks that lose their location: %lld' --prefix)"
+alert_has "$(T 'The files are moved to the Trash. Undo puts them back.')"
 "$ui" snapshot delete-location >/dev/null
-"$ui" alert | grep -q 'buttons=\["Cancel", "Delete"\]' || "$ui" alert | grep -q "Delete" || fail "the alert has no Delete button"
+"$ui" alert | grep -qF "buttons=[\"$(T 'Cancel')\", \"$(T 'Delete')\"]" || fail "the alert's buttons are not Cancel and Delete"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="Rack" kind=location'
 missing "$rack"
@@ -193,7 +207,7 @@ echo "== 5. delete a resource from the Edit menu"
 nas_before="$(cat "$ws/$nas")"
 n=$(lines)
 "$ui" object-delete >/dev/null
-wait_log "$n" 'alert shown title="Delete the resource “nas01”?"'
+wait_log "$n" "alert shown title=\"$(T 'Delete the resource “%@”?' nas01)\""
 "$ui" snapshot delete-resource >/dev/null
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="nas01" kind=resource'
@@ -207,26 +221,26 @@ wait_log "$n" 'object deletion undone name="nas01"'
 
 echo "== 6. Cancel, and a form that is open, delete nothing"
 n=$(lines)
-"$ui" object-menu-run "$switch_id" "Delete Resource…" >/dev/null
-wait_log "$n" 'alert shown title="Delete the resource “switch01”?"'
+"$ui" object-menu-run "$switch_id" "$(T 'Delete Resource…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the resource “%@”?' switch01)\""
 "$ui" alert-press 0 >/dev/null
 exists "$switch"
 "$ui" select "$switch_id" >/dev/null
 edit "$switch"
 n=$(lines)
-"$ui" object-menu-run "$switch_id" "Delete Resource…" >/dev/null
-wait_log "$n" 'alert shown title="“switch01” was not deleted"'
-alert_has "is open in a form"
+"$ui" object-menu-run "$switch_id" "$(T 'Delete Resource…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T '“%@” was not deleted' switch01)\""
+alert_has "$(T '“%@” is open in a form. Save or cancel the form first.' switch01)"
 "$ui" alert-press 0 >/dev/null
 exists "$switch"
 "$ui" object-cancel >/dev/null
 
 echo "== 7. delete a space with its folder"
 n=$(lines)
-"$ui" object-menu-run "$office_id" "Delete Space…" >/dev/null
-wait_log "$n" 'alert shown title="Delete the space “Example office”?"'
-alert_has "It goes with everything in it:"
-alert_has "Resources:"
+"$ui" object-menu-run "$office_id" "$(T 'Delete Space…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Example office')\""
+alert_has "$(T 'It goes with everything in it:')"
+alert_has "$(T 'Resources: %lld' --prefix)"
 "$ui" snapshot delete-space >/dev/null
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="Example office" kind=space'
@@ -236,15 +250,62 @@ n=$(lines)
 wait_log "$n" 'object deletion undone name="Example office"'
 same_as_fixture "spaces/office"
 
-echo "== 8. in a .leyline file"
+echo "== 8. a resource with a session tab open"
 stop_app
+# A resource whose SSH access ends at a closed port of this Mac: the tab is a
+# session tab, in the state "cannot be reached".
+cat >"$ws/spaces/lab/resources/probe01.yml" <<'EOF'
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000000e1
+name: probe01
+type: device
+address: 127.0.0.1
+access:
+  - id: ssh
+    protocol: ssh
+    port: 1
+EOF
+probe="spaces/lab/resources/probe01.yml"
+probe_id="eeeeeeee-0000-4000-8000-0000000000e1"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --ssh-state-dir "$test_dir/ssh-state" --no-external-apps --open "$ws" --select "$lab_id"
+"$ui" ssh-open "$probe" ssh >/dev/null
+i=0
+until "$ui" groups | grep -q "session:probe01"; do
+  i=$((i + 1))
+  [ $i -lt 50 ] || fail "no session tab of probe01"
+  sleep 0.2
+done
+n=$(lines)
+"$ui" object-menu-run "$probe_id" "$(T 'Delete Resource…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the resource “%@”?' probe01)\""
+alert_has "$(T 'Open sessions: %lld. They keep running until you close them.' 1)"
+"$ui" snapshot "delete-resource-session-$lang" --window | tail -n 1
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" 'object deleted name="probe01" kind=resource'
+missing "$probe"
+"$ui" groups | grep -q "session:probe01" || fail "the session tab went with its resource"
+"$ui" state >/dev/null || fail "the app does not answer after the deletion"
+if "$ui" sidebar-tree | grep -q "probe01"; then fail "the sidebar still has probe01"; fi
+"$ui" close-tab >/dev/null
+i=0
+while "$ui" groups | grep -q "session:probe01"; do
+  i=$((i + 1))
+  [ $i -lt 50 ] || fail "the session tab did not close"
+  sleep 0.2
+done
+"$ui" state >/dev/null || fail "the app does not answer after the session tab closed"
+
+echo "== 9. in a .leyline file"
+stop_app
+rm -f "$ws/$probe"
 rm -f "$file"
 (cd "$ws" && zip -q -0 -X -D -r "$file" . -x '*.DS_Store')
-"$ui" launch -AppleLanguages "(en)" --logins-state "$no_logins" --file-store "$store" --drafts "$drafts" --open "$file" --select "$office_id"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --file-store "$store" --drafts "$drafts" --open "$file" --select "$office_id"
 n=$(lines)
-"$ui" object-menu-run "$office_id" "Delete Space…" >/dev/null
-wait_log "$n" 'alert shown title="Delete the space “Example office”?"'
-alert_has "gone for good"
+"$ui" object-menu-run "$office_id" "$(T 'Delete Space…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Example office')\""
+alert_has "$(T 'They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.')"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="Example office" kind=space'
 [ -z "$(entry "$file" spaces/office/space.yml)" ] || fail "the space is still in the file"

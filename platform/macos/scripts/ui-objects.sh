@@ -22,13 +22,18 @@
 #  10. in a workspace that opens read-only, the commands are dimmed with
 #      the reason, and Edit says why.
 #
+#   ui-objects.sh [en|pl]   the interface language, en by default
+#
 # Needs a logged-in session (scripts/check-ui-env.sh) and the Debug app
-# (run.sh --debug --build-only). It never opens a real workspace.
+# (run.sh --debug --build-only). It never opens a real workspace. Run it
+# under the shared lock: lockf -t 3600 /tmp/leyline-gui.lock <this script>
 set -eu
+lang="${1:-en}"
+case "$lang" in en | pl) ;; *) echo "usage: ui-objects.sh [en|pl]" >&2; exit 2 ;; esac
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
-test_dir="$here/.build/ui/objects-test"
+test_dir="$here/.build/ui/objects-test-$lang"
 ws="$test_dir/workspace"
 fixture="$here/fixtures/example-workspace"
 # A path to no file: logins use an empty store in memory, never the
@@ -38,6 +43,15 @@ switch="spaces/lab/resources/switch01.yml"
 switch_id="eeeeeeee-0000-4000-8000-000000000021"
 router_id="eeeeeeee-0000-4000-8000-000000000020"
 lab_id="eeeeeeee-0000-4000-8000-000000000010"
+
+# An interface string in the language of the run, by its English key
+# (scripts/xc_text.py); %@ in the key takes the next argument, and --prefix
+# gives the text before the first one.
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
+
+# "read-only" in the language of the run, for the reasons that dimmed
+# commands give.
+if [ "$lang" = pl ]; then read_only="tylko do odczytu"; else read_only="read-only"; fi
 
 fail() {
   echo "FAIL: $*" >&2
@@ -113,7 +127,7 @@ id: eeeeeeee-0000-4000-8000-0000000000f1
 name: broken
 type: spaceship
 EOF
-"$ui" launch -AppleLanguages "(en)" --logins-state "$no_logins" --open "$ws" --select "$switch_id"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open "$ws" --select "$switch_id"
 
 echo "== 1. change a resource"
 "$ui" open resource "$switch"
@@ -141,10 +155,10 @@ contains "$switch" "slot: admin"
 contains "$switch" "id: ssh"
 
 echo "== 3. a new resource from the sidebar"
-"$ui" object-menu "$lab_id" | grep -q '"New Resource…"' || fail "the space's context menu has no New Resource…"
+"$ui" object-menu "$lab_id" | grep -qF "\"$(T 'New Resource…')\"" || fail "the space's context menu has no New Resource…"
 n=$(lines)
 "$ui" object-menu-run "$lab_id" 1
-wait_log "$n" 'alert shown title="New Resource"'
+wait_log "$n" "alert shown title=\"$(T 'New Resource')\""
 "$ui" snapshot objects-new-resource >/dev/null
 "$ui" alert-field "edge02"
 "$ui" alert-press 0
@@ -160,7 +174,7 @@ contains spaces/lab/resources/edge02.yml "address: 192.0.2.60"
 echo "== 4. a new space"
 n=$(lines)
 "$ui" object-new-space
-wait_log "$n" 'alert shown title="New Space"'
+wait_log "$n" "alert shown title=\"$(T 'New Space')\""
 "$ui" alert-field "branch"
 "$ui" alert-press 0
 wait_log "$n" 'object editing path="spaces/branch/space.yml" new=true'
@@ -175,13 +189,13 @@ contains spaces/branch/space.yml "port: 2200"
 # Cancel on a new resource writes nothing, and closes its tab.
 n=$(lines)
 "$ui" object-new-resource
-wait_log "$n" 'alert shown title="New Resource"'
+wait_log "$n" "alert shown title=\"$(T 'New Resource')\""
 "$ui" alert-field "edge03"
 "$ui" alert-press 0
 # The space is preset from the active tab, the new space's overview.
 wait_log "$n" 'object editing path="spaces/[a-z]*/resources/edge03.yml" new=true'
 "$ui" object-cancel >/dev/null
-wait_log "$n" 'alert shown title="Discard the new “edge03”?"'
+wait_log "$n" "alert shown title=\"$(T 'Discard the new “%@”?' edge03)\""
 "$ui" alert-press 1
 wait_log "$n" 'object editing cancelled path=".*edge03.yml" new=true'
 if find "$ws" -name 'edge03.yml' | grep -q .; then fail "a cancelled new resource left a file"; fi
@@ -191,8 +205,8 @@ echo "== 5. refusals: generated, and not checked"
 "$ui" open resource spaces/lab/resources/vm02.yml
 n=$(lines)
 "$ui" object-edit >/dev/null
-wait_log "$n" 'alert shown title="“vm02” is generated" buttons=\["OK", "Show in Finder"\]'
-"$ui" alert | grep -q "edited by hand" || fail "the refusal does not say that the file can be edited by hand"
+wait_log "$n" "alert shown title=\"$(T '“%@” is generated' vm02)\""
+"$ui" alert | grep -qF "$(T 'If you must, the file can be edited by hand: %@.' --prefix)" || fail "the refusal does not say that the file can be edited by hand"
 "$ui" snapshot objects-generated >/dev/null
 "$ui" alert-press 0
 state_has "editing=false"
@@ -200,7 +214,7 @@ state_has "editing=false"
 n=$(lines)
 "$ui" object-edit >/dev/null
 wait_log "$n" "object refused path=\"spaces/lab/resources/broken.yml\" reason=notChecked"
-"$ui" alert | grep -q "does not pass its checks" || fail "the refusal does not say why"
+"$ui" alert | grep -qF "$(T 'The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@.' --prefix)" || fail "the refusal does not say why"
 "$ui" alert-press 0
 state_has "editing=false"
 
@@ -217,27 +231,27 @@ state_has "unplaced=0"
 cmp -s "$test_dir/before.yml" "$ws/$switch" || fail "an invalid form changed the file"
 n=$(lines)
 "$ui" object-cancel
-wait_log "$n" "alert shown title=.*Discard"
+wait_log "$n" "alert shown title=\"$(T 'Discard your changes to “%@”?' switch01)\""
 "$ui" alert-press 1
 wait_log "$n" "object editing cancelled"
 
 echo "== 7. a suspected secret waits for a choice"
 edit "$switch"
 "$ui" object-set /access/0/label "admin password: Tr0ub4dor-3"
-save 'alert shown title="Some fields may contain a secret"'
-"$ui" alert | grep -q "Access entry 1 (.*): Label, line 1" || fail "the alert does not name the field"
+save "alert shown title=\"$(T 'Some fields may contain a secret')\""
+"$ui" alert | grep -q "$(T 'Access entry %lld' 1) (.*): $(T 'Label'), $(T 'line %lld' 1)" || fail "the alert does not name the field"
 "$ui" snapshot objects-secret >/dev/null
 "$ui" alert-press 0
 state_has 'suspected=["/access/0/label"]'
 state_has "editing=true"
 lacks "$switch" "Tr0ub4dor-3"
 # Each save asks again.
-save 'alert shown title="Some fields may contain a secret"'
+save "alert shown title=\"$(T 'Some fields may contain a secret')\""
 "$ui" alert-press 0
 lacks "$switch" "Tr0ub4dor-3"
 n=$(lines)
 "$ui" object-cancel
-wait_log "$n" "alert shown title=.*Discard"
+wait_log "$n" "alert shown title=\"$(T 'Discard your changes to “%@”?' switch01)\""
 "$ui" alert-press 1
 wait_log "$n" "object editing cancelled"
 
@@ -246,7 +260,7 @@ edit "$switch"
 "$ui" object-set /address 192.0.2.14
 sed 's/^platform: swos$/platform: swos-lite/' "$ws/$switch" >"$test_dir/changed.yml"
 cat "$test_dir/changed.yml" >"$ws/$switch"
-save 'alert shown title="“switch01” changed on disk"'
+save "alert shown title=\"$(T '“%@” changed on disk' switch01)\""
 "$ui" snapshot objects-conflict >/dev/null
 lacks "$switch" "192.0.2.14"
 n=$(lines)
@@ -269,7 +283,7 @@ edit "$switch"
 state_has "editing=true"
 n=$(lines)
 "$ui" close-tab
-wait_log "$n" "alert shown title=.*save the changes"
+wait_log "$n" "alert shown title=\"$(T 'Do you want to save the changes to “%@”?' switch01)\""
 "$ui" alert-press 2
 lacks "$switch" "192.0.2.15"
 
@@ -285,12 +299,12 @@ name: future
 type: device
 future-field: 1
 EOF
-"$ui" launch -AppleLanguages "(en)" --logins-state "$no_logins" --open "$ws" --select "$switch_id"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open "$ws" --select "$switch_id"
 "$ui" open resource "$switch"
-"$ui" object-validate new-space | grep -q 'enabled=false reason=".*read-only' || fail "New Space… is not dimmed with the reason"
+"$ui" object-validate new-space | grep -q "enabled=false reason=\".*$read_only" || fail "New Space… is not dimmed with the reason"
 "$ui" object-validate edit-resource | grep -q "enabled=false" || fail "Edit Resource is not dimmed"
 "$ui" object-menu "$lab_id" | grep -q "items=\[\]" || fail "the context menu offers New or Edit"
-"$ui" ax tree 30 | grep -q "read-only" || fail "the bar does not say why"
+"$ui" ax tree 30 | grep -q "$read_only" || fail "the bar does not say why"
 n=$(lines)
 "$ui" object-edit >/dev/null
 wait_log "$n" "object refused path=\"$switch\" reason=workspace"

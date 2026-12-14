@@ -67,6 +67,12 @@ lines() { wc -l <"$log" | tr -d ' '; }
 contains() { grep -qF -- "$2" "$ws/$1" || fail "$1 does not contain '$2'"; }
 lacks() { if grep -qF -- "$2" "$ws/$1"; then fail "$1 contains '$2'"; fi; }
 same() { cmp -s "$fixture/$1" "$ws/$1" || fail "$1 differs from the fixture"; }
+# The same lines in any order: Undo of a move to the top level puts `parent:`
+# back as an added field, which goes after the file's last field (ADR 0023),
+# so the file has the fixture's lines but not its order.
+same_lines() {
+  [ "$(sort "$fixture/$1")" = "$(sort "$ws/$1")" ] || fail "$1 has other lines than the fixture"
+}
 changed_lines() { diff "$fixture/$1" "$ws/$1" | grep -c '^>' || true; }
 
 # The sidebar's rows, one a line, indented two spaces a level.
@@ -177,13 +183,14 @@ wait_log "$n" "resource moved path=\"$vm\" target=restore:-"
 n=$(lines)
 "$ui" undo >/dev/null
 wait_log "$n" "resource moved path=\"$vm\" target=restore:$server_id"
-same "$vm"
+same_lines "$vm"
+contains "$vm" "parent: $server_id"
 
 echo "== 5. New Resource Under"
 n=$(lines)
 "$ui" object-menu-run "$server_id" 2 >/dev/null
 wait_log "$n" "alert shown"
-"$ui" alert | grep -q "server01" || fail "the sheet does not preset server01 as the parent"
+"$ui" ax tree 40 | grep 'id=newObject.parent' | grep -q 'value="server01"' || fail "the sheet does not preset server01 as the parent"
 "$ui" snapshot "tree-$lang-new-under" --window | tail -n 1
 "$ui" alert-field "guest02" >/dev/null
 "$ui" alert-press 0 >/dev/null

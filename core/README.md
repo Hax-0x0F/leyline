@@ -7,9 +7,13 @@ This first slice reads a workspace folder or a `.leyline` file, checks it agains
 access entries inherit. **It writes notes,** which it can also rename or
 move with the links to it fixed after a confirmation
 ([Writing notes](docs/writing-notes.md#writing-notes),
-[Links in notes](docs/note-links.md#links-in-notes)), **and spaces and
-resources** with their access entries, as minimal edits of their files
+[Links in notes](docs/note-links.md#links-in-notes)), **and spaces,
+locations and resources** with their access entries, as minimal edits of
+their files
 ([Writing spaces and resources](docs/writing-objects.md#writing-spaces-and-resources)).
+It deletes a location or resource, or a space with its contents, and clears
+the references to it in the same change
+([Deleting](docs/writing-objects.md#deleting-spaces-locations-and-resources)).
 In a workspace folder it writes each file in place. In a `.leyline` file
 it makes the same changes with the same checks and saves the whole file,
 and never overwrites a conflict that it finds; renaming and moving notes
@@ -150,7 +154,7 @@ in English.
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
 | [Git](docs/git.md) | commit, pull and push with the person's git: the runner, the checks before each operation, push sheets, conflicts, SSH and what remains |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
-| [Writing spaces and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, and what it refuses |
+| [Writing and deleting spaces, locations and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, what it refuses, and deletion with cleared references |
 | [Saving `.leyline` files](docs/single-file.md) | notes, spaces and resources in a file, the save with a lock, hash check, backup and exchange, comparing three versions, the local store, volumes, crashes and what remains |
 | [Links in notes](docs/note-links.md) | finding, resolving and writing links in notes; proposals that fix them; renaming or moving a note |
 | [Bindings](docs/bindings.md) | what a binding holds and when it stops being valid |

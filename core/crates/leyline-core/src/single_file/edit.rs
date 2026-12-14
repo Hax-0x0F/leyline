@@ -1,5 +1,5 @@
-//! Notes, spaces and resources in a `.leyline` file (ADR 0015, ADR 0018,
-//! ADR 0023).
+//! Notes, spaces, locations and resources in a `.leyline` file (ADR 0015,
+//! ADR 0018, ADR 0023), and deleting spaces, locations and resources.
 //!
 //! A change goes through the same checks as a write in a folder: the place
 //! in the layout, names, the version it was based on, the look for secrets,
@@ -23,14 +23,14 @@
 
 use super::{FileEdit, SingleFile};
 use crate::limits::Limits;
-use crate::model::Id;
+use crate::model::{Id, Kind};
 use crate::reader::collision_key;
 use crate::secrets::suspected_secrets;
 use crate::source::Source;
 use crate::workspace::Workspace;
 use crate::write::{
-    Base, Conflict, ConflictKind, NotWritable, NoteChange, ObjectChange, SecretCheck, Version,
-    WriteError, editable_text, keep_form,
+    Base, Conflict, ConflictKind, DeleteTarget, DeletionPlan, NotWritable, NoteChange,
+    ObjectChange, SecretCheck, Version, WriteError, editable_text, keep_form,
 };
 
 /// One checked change to a file in a `.leyline` file. Save it with
@@ -215,6 +215,98 @@ impl SingleFile {
         })
     }
 
+    /// Plans the deletion of `target`, as [`Workspace::plan_deletion`] does
+    /// in a folder. The files that go are kept in the plan, with their
+    /// bytes, for Undo: a file has no Trash.
+    ///
+    /// # Errors
+    ///
+    /// As [`Workspace::plan_deletion`], without the errors that come from a
+    /// folder on disk. Nothing is written.
+    pub fn plan_deletion(
+        &self,
+        target: DeleteTarget<'_>,
+        limits: &Limits,
+    ) -> Result<DeletionPlan, WriteError> {
+        let workspace = self.workspace(limits);
+        can_write(&workspace).map_err(WriteError::NotWritable)?;
+        let mut plan = workspace.plan(&self.source, target, limits)?;
+        let paths: Vec<String> = if plan.kind == Kind::Space {
+            // Every file in the space's folder goes, also one that is not
+            // read, which the archive would otherwise keep.
+            let prefix = format!("spaces/{}/", plan.space);
+            self.source
+                .file_paths()
+                .into_iter()
+                .filter(|p| p.starts_with(&prefix))
+                .collect()
+        } else {
+            plan.removed.iter().map(|r| r.path.clone()).collect()
+        };
+        for path in paths {
+            let bytes = self
+                .source
+                .read(&path, u64::MAX)
+                .map_err(|_| WriteError::Conflict(Conflict::new(ConflictKind::Changed, None)))?;
+            plan.kept.push((path, bytes));
+        }
+        Ok(plan)
+    }
+
+    /// The changes that make the deletion of `plan` in this file: every
+    /// file that goes is removed and every changed file is put, in one
+    /// save. Each names the version that was planned.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict` if a file is no longer that version in the opened file.
+    pub fn deletion_change(
+        &self,
+        plan: &DeletionPlan,
+        limits: &Limits,
+    ) -> Result<Vec<FileChange>, WriteError> {
+        can_write(&self.workspace(limits)).map_err(WriteError::NotWritable)?;
+        let mut changes = Vec::new();
+        for (path, bytes) in &plan.kept {
+            let base = Version::of(bytes);
+            self.current(path, Base::Read(base), limits)?;
+            changes.push(removal(path, base));
+        }
+        for edit in &plan.edits {
+            let base = Version::of(&edit.old);
+            self.current(&edit.path, Base::Read(base), limits)?;
+            changes.push(put(&edit.path, &edit.new, Base::Read(base)));
+        }
+        Ok(changes)
+    }
+
+    /// The changes that undo the deletion of `plan`: the files that went
+    /// come back, and changed files get their old bytes if they still have
+    /// the bytes the deletion wrote.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict` if a file is at a path that the deletion emptied, or a
+    /// changed file changed again.
+    pub fn restore_change(
+        &self,
+        plan: &DeletionPlan,
+        limits: &Limits,
+    ) -> Result<Vec<FileChange>, WriteError> {
+        can_write(&self.workspace(limits)).map_err(WriteError::NotWritable)?;
+        let mut changes = Vec::new();
+        for (path, bytes) in &plan.kept {
+            self.current(path, Base::New, limits)?;
+            changes.push(put(path, bytes, Base::New));
+        }
+        for edit in &plan.edits {
+            let base = Version::of(&edit.new);
+            self.current(&edit.path, Base::Read(base), limits)?;
+            changes.push(put(&edit.path, &edit.old, Base::Read(base)));
+        }
+        Ok(changes)
+    }
+
     /// The bytes at `path` in the opened archive, checked against `base`:
     /// nothing for [`Base::New`], where a name that differs only in case or
     /// Unicode form is a conflict too; that version for [`Base::Read`].
@@ -283,6 +375,30 @@ impl Workspace {
     /// [`NotWritable::ReadOnly`] with the reasons.
     pub fn writable_as_file(&self) -> Result<(), NotWritable> {
         can_write(self)
+    }
+}
+
+/// A change that removes `path`, which had the version `base`.
+fn removal(path: &str, base: Version) -> FileChange {
+    FileChange {
+        path: path.to_owned(),
+        bytes: None,
+        base: Base::Read(base),
+        version: None,
+        id: None,
+        access: Vec::new(),
+    }
+}
+
+/// A change that puts `bytes` at `path`.
+fn put(path: &str, bytes: &[u8], base: Base) -> FileChange {
+    FileChange {
+        path: path.to_owned(),
+        bytes: Some(bytes.to_vec()),
+        base,
+        version: Some(Version::of(bytes)),
+        id: None,
+        access: Vec::new(),
     }
 }
 

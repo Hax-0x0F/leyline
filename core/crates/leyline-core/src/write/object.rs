@@ -1,6 +1,7 @@
-//! Writing spaces and resources with their access entries (ADR 0023).
+//! Writing spaces, locations and resources with their access entries
+//! (ADR 0023).
 //!
-//! A person changes a space or a resource in a form. The core turns the
+//! A person changes a space, a location or a resource in a form. The core turns the
 //! form into the object's new value, keeps every field that the form does
 //! not show, checks the result as reading would, and writes it on the same
 //! path as a note: a private temporary file, a flush and a replace in one
@@ -21,8 +22,8 @@ use crate::diagnostic::{Code, Diagnostic, Severity, pointer_join};
 use crate::layout::{Action, DirRole, Expected, Place, decide};
 use crate::limits::Limits;
 use crate::model::{
-    Access, Defaults, Id, Kind, Link, Login, Object, Protocol, ProtocolDefaults, Relation,
-    Resource, ResourceType, RouteDefaults, Space, Status,
+    Access, Defaults, Id, Kind, Link, Location, Login, Object, Protocol, ProtocolDefaults,
+    Relation, Resource, ResourceType, RouteDefaults, Space, Status,
 };
 use crate::reader::{RawFile, collision_key, join};
 use crate::resolve::Index;
@@ -42,6 +43,21 @@ pub struct SpaceForm {
     /// Tags; an empty list leaves the field out.
     pub tags: Vec<String>,
     /// Values that access entries inherit; empty ones are left out.
+    pub defaults: Defaults,
+}
+
+/// The fields of a location that a form shows: the same as a space's. Its
+/// `defaults` are inherited before the space's (data model, Inheritance).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LocationForm {
+    /// The name, which must not be empty.
+    pub name: String,
+    /// A description; `None` or empty leaves the field out.
+    pub description: Option<String>,
+    /// Tags; an empty list leaves the field out.
+    pub tags: Vec<String>,
+    /// Values that access entries of the location's resources inherit;
+    /// empty ones are left out.
     pub defaults: Defaults,
 }
 
@@ -123,6 +139,19 @@ impl SpaceForm {
     }
 }
 
+impl LocationForm {
+    /// The form of a location as read.
+    #[must_use]
+    pub fn of(location: &Location) -> LocationForm {
+        LocationForm {
+            name: location.name.clone(),
+            description: location.description.clone(),
+            tags: location.tags.clone(),
+            defaults: location.defaults.clone().unwrap_or_default(),
+        }
+    }
+}
+
 impl ResourceForm {
     /// The form of a resource as read.
     #[must_use]
@@ -187,14 +216,17 @@ impl AccessForm {
 pub enum ObjectForm<'a> {
     /// `spaces/<space>/space.yml`.
     Space(&'a SpaceForm),
+    /// `spaces/<space>/locations/<name>.yml`.
+    Location(&'a LocationForm),
     /// `spaces/<space>/resources/<name>.yml`.
     Resource(&'a ResourceForm),
 }
 
-/// A space or resource to save.
+/// A space, location or resource to save.
 #[derive(Clone, Copy, Debug)]
 pub struct ObjectChange<'a> {
-    /// The file: `spaces/<space>/space.yml` or
+    /// The file: `spaces/<space>/space.yml`,
+    /// `spaces/<space>/locations/<name>.yml` or
     /// `spaces/<space>/resources/<name>.yml`.
     pub path: &'a str,
     /// The new fields.
@@ -206,7 +238,8 @@ pub struct ObjectChange<'a> {
     pub secrets: SecretCheck,
 }
 
-/// A space or resource that was saved, and the workspace read again.
+/// A space, location or resource that was saved, and the workspace read
+/// again.
 #[derive(Debug)]
 pub struct SavedObject {
     /// The file, exactly as it is named on disk.
@@ -222,14 +255,14 @@ pub struct SavedObject {
     pub workspace: Workspace,
 }
 
-/// Why a path cannot be a space or resource file.
+/// Why a path cannot be a space, location or resource file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NotAnObject {
     /// Empty, too long, or with an empty, `.` or `..` part, or a NUL.
     BadPath,
-    /// Not `spaces/<space>/space.yml` or
-    /// `spaces/<space>/resources/<name>.yml`.
+    /// Not `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml`
+    /// or `spaces/<space>/resources/<name>.yml`.
     OutsideLayout,
     /// The form is of another kind than the file.
     WrongKind,
@@ -247,7 +280,7 @@ impl fmt::Display for NotAnObject {
         f.write_str(match self {
             NotAnObject::BadPath => "the path is empty, too long or not a plain relative path",
             NotAnObject::OutsideLayout => {
-                "the path is not spaces/<space>/space.yml or spaces/<space>/resources/<name>.yml"
+                "the path is not spaces/<space>/space.yml, spaces/<space>/locations/<name>.yml or spaces/<space>/resources/<name>.yml"
             }
             NotAnObject::WrongKind => "the form does not match the kind of file",
             NotAnObject::NoSuchSpace => "the workspace has no such space",
@@ -362,7 +395,31 @@ impl Workspace {
         name: &str,
         limits: &Limits,
     ) -> Option<String> {
-        let folder = format!("spaces/{space}/resources");
+        self.suggest_object_path(space, "resources", name, "Resource", limits)
+    }
+
+    /// A path for a new location called `name` in the space folder `space`:
+    /// `spaces/<space>/locations/<name>.yml`, unique in that folder, by the
+    /// rules of [`Workspace::suggest_resource_path`].
+    #[must_use]
+    pub fn suggest_location_path(
+        &self,
+        space: &str,
+        name: &str,
+        limits: &Limits,
+    ) -> Option<String> {
+        self.suggest_object_path(space, "locations", name, "Location", limits)
+    }
+
+    fn suggest_object_path(
+        &self,
+        space: &str,
+        kind_folder: &str,
+        name: &str,
+        fallback: &str,
+        limits: &Limits,
+    ) -> Option<String> {
+        let folder = format!("spaces/{space}/{kind_folder}");
         let taken: Vec<String> = self
             .documents()
             .iter()
@@ -375,7 +432,7 @@ impl Workspace {
             .max_path_length
             .saturating_sub(folder.len() + 1)
             .min(255);
-        let stem = super::clean_name_of(name, "Resource", ".yml");
+        let stem = super::clean_name_of(name, fallback, ".yml");
         let file = super::free_name(&stem, ".yml", &taken, room)?;
         let path = join(&folder, &file);
         self.object_path(&path, limits, true)
@@ -405,7 +462,7 @@ impl Workspace {
             }
         }
         let Action::Read(Place {
-            expected: Expected::Object(kind @ (Kind::Space | Kind::Resource)),
+            expected: Expected::Object(kind @ (Kind::Space | Kind::Location | Kind::Resource)),
             ..
         }) = decide(&role, name, false, limits)
         else {
@@ -425,7 +482,7 @@ impl Workspace {
                 if !known {
                     return Err(NotAnObject::NoSuchSpace);
                 }
-                if new && kind == Kind::Resource && !good_new_name(name) {
+                if new && !good_new_name(name) {
                     return Err(NotAnObject::BadName);
                 }
                 2
@@ -495,6 +552,7 @@ impl Workspace {
             .map_err(WriteError::NotAnObject)?;
         let wanted = match change.form {
             ObjectForm::Space(_) => Kind::Space,
+            ObjectForm::Location(_) => Kind::Location,
             ObjectForm::Resource(_) => Kind::Resource,
         };
         if target.kind != wanted {
@@ -737,7 +795,7 @@ fn defaults_value(defaults: &Defaults) -> Option<Value> {
     (!map.is_empty()).then_some(Value::Object(map))
 }
 
-/// The fields that a space's form holds.
+/// The fields that a space's or location's form holds.
 const SPACE_KEYS: &[&str] = &["name", "description", "tags", "defaults"];
 /// The fields that a resource's form holds.
 const RESOURCE_KEYS: &[&str] = &[
@@ -775,6 +833,15 @@ fn object_value(
                 _ => None,
             },
         ),
+        ObjectForm::Location(form) => (
+            location_value(raw, form, id),
+            match read {
+                Some(Object::Location(location)) => {
+                    Some(location_value(raw, &LocationForm::of(location), id))
+                }
+                _ => None,
+            },
+        ),
         ObjectForm::Resource(form) => (
             resource_value(raw, form, id)?,
             match read {
@@ -791,7 +858,7 @@ fn object_value(
         return Ok(value);
     };
     let keys = match form {
-        ObjectForm::Space(_) => SPACE_KEYS,
+        ObjectForm::Space(_) | ObjectForm::Location(_) => SPACE_KEYS,
         ObjectForm::Resource(_) => RESOURCE_KEYS,
     };
     keep_unchanged(new, raw, before, keys);
@@ -821,11 +888,44 @@ fn keep_unchanged(
 }
 
 fn space_value(raw: Option<&Value>, form: &SpaceForm, id: &Id) -> Value {
-    let mut map = start(raw, Kind::Space, id);
-    map.insert("name".to_owned(), Value::from(form.name.as_str()));
-    set_text(&mut map, "description", form.description.as_deref());
-    set_list(&mut map, "tags", &form.tags);
-    set_value(&mut map, "defaults", defaults_value(&form.defaults));
+    area_value(
+        raw,
+        Kind::Space,
+        id,
+        &form.name,
+        form.description.as_deref(),
+        &form.tags,
+        &form.defaults,
+    )
+}
+
+fn location_value(raw: Option<&Value>, form: &LocationForm, id: &Id) -> Value {
+    area_value(
+        raw,
+        Kind::Location,
+        id,
+        &form.name,
+        form.description.as_deref(),
+        &form.tags,
+        &form.defaults,
+    )
+}
+
+/// A space's or a location's fields: they have the same ones.
+fn area_value(
+    raw: Option<&Value>,
+    kind: Kind,
+    id: &Id,
+    name: &str,
+    description: Option<&str>,
+    tags: &[String],
+    defaults: &Defaults,
+) -> Value {
+    let mut map = start(raw, kind, id);
+    map.insert("name".to_owned(), Value::from(name));
+    set_text(&mut map, "description", description);
+    set_list(&mut map, "tags", tags);
+    set_value(&mut map, "defaults", defaults_value(defaults));
     Value::Object(map)
 }
 
@@ -962,7 +1062,7 @@ fn in_form(kind: Kind, pointer: &str) -> bool {
     let mut parts = pointer.split('/').skip(1);
     let top = parts.next().unwrap_or_default();
     match kind {
-        Kind::Space => SPACE_KEYS.contains(&top),
+        Kind::Space | Kind::Location => SPACE_KEYS.contains(&top),
         Kind::Resource if top == "access" => {
             parts.next().is_some_and(|i| i.parse::<usize>().is_ok())
                 && parts.next().is_some_and(|key| ACCESS_KEYS.contains(&key))

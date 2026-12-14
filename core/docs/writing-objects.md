@@ -1,11 +1,11 @@
-# Core: writing spaces and resources
+# Core: writing and deleting spaces, locations and resources
 
 Part of [Leyline core](../README.md).
 
 ## Writing spaces and resources
 
-A person adds or changes a space, or a resource with its access entries, in
-a form ([ADR 0023](../../docs/adr/0023-editing-workspace-objects.md), proposed).
+A person adds or changes a space, a location, or a resource with its access
+entries, in a form ([ADR 0023](../../docs/adr/0023-editing-workspace-objects.md), proposed).
 The write goes the same way as a note's
 ([Writing notes](writing-notes.md#writing-notes)): the same refusal of a
 read-only workspace, the same version check, private temporary file, flush
@@ -40,16 +40,19 @@ let saved = workspace.save_object(
 
 ### Where a write may go
 
-- **Only** `spaces/<space>/space.yml` and `spaces/<space>/resources/<name>.yml`, decided by the layout rules of reading. Anything else is `NotAnObject::OutsideLayout`, and a form of the other kind is `WrongKind`.
-- A resource needs a space that was read (`NoSuchSpace`). A new space makes its folder, and `spaces/` if it is missing; a folder that is on disk already, even without a readable `space.yml`, is an `Exists` conflict that names it, so its files never join the new space. A new resource makes `resources/`. Folders made for a write that fails are removed again.
-- A new space folder or resource file name follows the rules for a new note's name (`BadName`), and one that differs from another in its folder only in case or Unicode form is a `SimilarName` conflict.
-- `suggest_space_path(name)` and `suggest_resource_path(space, name)` give a free path from a name, as `suggest_note_path` does: `Switch 01` becomes `spaces/lab/resources/Switch 01.yml`, then `Switch 01 2.yml`.
+- **Only** `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml` and `spaces/<space>/resources/<name>.yml`, decided by the layout rules of reading. Anything else is `NotAnObject::OutsideLayout`, and a form of the other kind is `WrongKind`.
+- A location or resource needs a space that was read (`NoSuchSpace`). A new space makes its folder, and `spaces/` if it is missing; a folder that is on disk already, even without a readable `space.yml`, is an `Exists` conflict that names it, so its files never join the new space. A new location makes `locations/`, a new resource `resources/`. Folders made for a write that fails are removed again.
+- A new space folder, location or resource file name follows the rules for a new note's name (`BadName`), and one that differs from another in its folder only in case or Unicode form is a `SimilarName` conflict.
+- `suggest_space_path(name)`, `suggest_location_path(space, name)` and `suggest_resource_path(space, name)` give a free path from a name, as `suggest_note_path` does: `Switch 01` becomes `spaces/lab/resources/Switch 01.yml`, then `Switch 01 2.yml`.
 
 ### Forms
 
-`SpaceForm` and `ResourceForm`, with `AccessForm` for each access entry, hold
-the fields a person changes. `SpaceForm::of` and `ResourceForm::of` make one
-from an object that was read.
+`SpaceForm`, `LocationForm` and `ResourceForm`, with `AccessForm` for each
+access entry, hold the fields a person changes. `SpaceForm::of`,
+`LocationForm::of` and `ResourceForm::of` make one from an object that was
+read. A location has the same fields as a space: name, description, tags and
+`defaults`, which its resources inherit before the space's
+([data model](../../docs/data-model.md#rules), Inheritance).
 
 - **Text fields:** `None` or an empty text leaves the field out. Tags and lists: an empty list leaves the field out. `defaults` that set nothing are left out.
 - **A field the form did not change** stays as it was read, even where the form cannot tell it from a missing field, such as `tags: []`, `access: []` or `defaults: {}`. Only a field whose value differs from the one read is written.
@@ -57,7 +60,7 @@ from an object that was read.
 - **Access entries** are in the form's order. An entry with an `id` keeps the rest of its fields, such as `identity`. An entry that is not in the form is removed. An entry without an `id` is new; one with an id that the file does not have is refused (`NoSuchAccess`).
 - **Links** (issue #97) are in the form's order. An empty list leaves the field out. A changed link is edited in place, a new one goes at the end, and a removed one takes its lines; a new order is refused, as for access entries.
 - **Fields the form does not hold** stay as they are: `facts`, `intended`, `macs`, `evidence`, `verified`, `source`, an entry's `identity`, and fields that schema v0 does not know (a workspace with those opens read-only anyway).
-- **Ids:** a new space or resource gets a version 4 UUID from `/dev/urandom`. A new access entry gets its protocol as its id, or `ssh-2`, `ssh-3` and so on, because the schema makes it a slug unique within the resource. An existing id never changes. `SavedObject` returns the object's id and the entries' ids in the form's order.
+- **Ids:** a new space, location or resource gets a version 4 UUID from `/dev/urandom`. A new access entry gets its protocol as its id, or `ssh-2`, `ssh-3` and so on, because the schema makes it a slug unique within the resource. An existing id never changes. `SavedObject` returns the object's id and the entries' ids in the form's order.
 
 ### Before the write
 
@@ -103,3 +106,71 @@ rename does not keep are the same as for notes
 ([What remains](writing-notes.md#what-remains)). In a git working tree, a
 write is refused during a merge, rebase, cherry-pick or revert, and when the
 file has conflict markers.
+
+## Deleting spaces, locations and resources
+
+A person deletes a location or a resource, or a space with everything in it
+(issues #92 and #93, decided on 2026-12-14; [ADR 0023](../../docs/adr/0023-editing-workspace-objects.md),
+proposed). References to it are cleared, not refused, and the whole change
+is shown in one confirmation and written as one change.
+
+### The plan
+
+`Workspace::plan_deletion(folder, target)` and `SingleFile::plan_deletion(target)`
+change nothing. They give a `DeletionPlan`: the files that go (`removed`,
+each with `because`), the references in other files that are cleared
+(`cleared`, each with its file, object, `ClearedField` and the id it named),
+and for a space in a folder, the files in its folder that Leyline does not
+read (`other_files`), which go with the folder.
+
+The plan checks the whole workspace without the files that go. Each new
+`missing-reference` is fixed, and the plan is made again until nothing more
+has to go:
+
+| Field that names an object that goes | What happens |
+|---|---|
+| a resource's `parent` | removed: the resource moves to the top level |
+| the `location` of a resource or a network | removed |
+| a link (`links`) | the link is removed; an empty list goes |
+| an evidence item's `resource` | removed |
+| an item of a procedure's `applies_to.resources` | removed; an empty list, then an empty `applies_to`, go |
+| the `route` of an access entry, a network or a default | removed; an empty default goes |
+| an option of an `any` route | removed; fewer than two options is an error, so the deletion is refused |
+| an event's `resource` | the event goes too (`EventOfResource`) |
+| an `undo` event's `undoes` | the event goes too (`UndoOfEvent`) |
+| a jump route's `jump` | the route goes too (`JumpRoute`), and what names it is cleared |
+
+A missing reference that the workspace had before is left alone. Note text
+is never changed: a link in a note to an object that went is a link to fix
+([Links in notes](note-links.md#links-in-notes)).
+
+Every change is a minimal edit of its file, as above; a procedure's front
+matter is edited in place and its Markdown stays. The result is checked as
+a whole, and the deletion is refused with `Invalid` if it would have an
+error that the workspace did not have.
+
+**Refused:** a generated resource (`NotEditable::Generated`); a file that
+names the object and cannot be changed here, such as a generated resource or
+a flow list over several lines (`NotCleared`, with the file and the reason);
+a target that is not a space, location or resource that was read
+(`NotAnObject`); and everything that refuses a write.
+
+### In a folder
+
+1. `start_deletion(folder, plan)` checks every file that goes and every file that changes against the version planned (a `Conflict` otherwise), holds each item that goes open, and then writes the cleared references. If one write fails, those written before it are put back. Its `DeletionCheck` lists the items (`items`): each file that goes, or the space's whole folder, with where it is on this computer now (`location`).
+2. The shell moves each item to the system Trash, as for a note ([Moving a note to the Trash](writing-notes.md#moving-a-note-to-the-trash)).
+3. `finish_deletion(folder, check)` looks at the items it held open, never at the Trash: each must have left the workspace and still hold the versions checked. An item still at its path is an `Io` error; one renamed inside the workspace is `NotTrashed`; one that changed in between is `LeftInTrash`: it stays there, and the person is told.
+
+If a move fails, the shell puts back what it moved and calls
+`restore_references(folder, plan)`, which writes the old text of each changed
+file that still has the text the deletion wrote. Undo does the same, after the
+shell moved the items back from the Trash; a file changed since is a
+`Conflict` and keeps its change.
+
+### In a `.leyline` file
+
+`deletion_change(plan)` gives the removals and changes as `FileChange`s,
+saved together in one save. A file has no Trash, so the files that go are
+gone for good; the plan keeps their bytes, and `restore_change(plan)` puts
+them back for Undo while the app runs. For a space, every file of its folder
+in the archive goes.

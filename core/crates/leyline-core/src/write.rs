@@ -350,6 +350,15 @@ pub enum WriteError {
     /// The new space or resource would not pass the checks: the errors in
     /// its file, as the check would report them.
     Invalid(Vec<Diagnostic>),
+    /// A deletion would have to clear a reference in another file, at
+    /// `path`, and that change cannot be made in the app (ADR 0023). The
+    /// person can clear it by hand, then delete again.
+    NotCleared {
+        /// The file that names the deleted object.
+        path: String,
+        /// Why it cannot be changed here.
+        reason: NotEditable,
+    },
     /// Text fields of a space or resource look like they hold secrets.
     /// Save with [`SecretCheck::Accepted`] only after the person chose to.
     SuspectedSecretFields(Vec<SuspectedField>),
@@ -417,6 +426,9 @@ impl fmt::Display for WriteError {
             ),
             WriteError::NotAnObject(reason) => write!(f, "not written: {reason}"),
             WriteError::NotEditable(reason) => write!(f, "not written: {reason}"),
+            WriteError::NotCleared { path, reason } => {
+                write!(f, "not deleted: {path} names it and cannot be changed here: {reason}")
+            }
             WriteError::Invalid(errors) => write!(
                 f,
                 "not written: the result would have {} errors; the first: {}",
@@ -1309,6 +1321,9 @@ pub(crate) enum NewText<'a> {
     /// breaks if all of them were CR LF. The byte order mark and CR LF
     /// breaks are put back as for any text. Only for a file that is there.
     Edit(&'a mut dyn FnMut(&str) -> Result<String, WriteError>),
+    /// Exactly these bytes, which already have the form they should have:
+    /// bytes that the core wrote or read before, put back by Undo.
+    Exact(&'a [u8]),
 }
 
 pub(crate) fn write_in(
@@ -1365,12 +1380,25 @@ pub(crate) fn write_in(
             (Some(bytes.as_slice()), Some(*mode), Some(*gid))
         }
     };
-    let given = match (new, &edited) {
-        (_, Some(text)) => text.as_str(),
-        (NewText::Text(text), None) => *text,
+    let bytes = match (new, &edited) {
+        (_, Some(text)) => keep_form(old, text, limits)?,
+        (NewText::Text(text), None) => keep_form(old, text, limits)?,
+        (NewText::Exact(bytes), None) => {
+            if bytes.len() as u64 > limits.max_file_size {
+                return Err(WriteError::TooLarge {
+                    limit: limits.max_file_size,
+                });
+            }
+            if in_git && let Some(line) = conflict_markers(&String::from_utf8_lossy(bytes)) {
+                return Err(WriteError::ConflictMarkers {
+                    line,
+                    on_disk: false,
+                });
+            }
+            bytes.to_vec()
+        }
         (NewText::Edit(_), None) => return Err(io::Error::other("no file to edit").into()),
     };
-    let bytes = keep_form(old, given, limits)?;
     let written = Version::of(&bytes);
 
     // A new note gets the usual permissions for new files (0666 less the
@@ -1651,14 +1679,19 @@ fn delete_in(
     Err(WriteError::Conflict(conflict))
 }
 
+mod delete;
 mod moving;
 mod new_workspace;
 mod object;
 mod trash;
+pub use delete::{
+    ClearedField, ClearedReference, DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan,
+    RemovedBecause, RemovedFile,
+};
 pub use new_workspace::{CreatedWorkspace, NewWorkspaceFolder, create_workspace};
 pub use object::{
-    AccessForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject, SpaceForm,
-    SuspectedField,
+    AccessForm, LocationForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject,
+    SpaceForm, SuspectedField,
 };
 pub use trash::TrashCheck;
 #[cfg(feature = "git")]

@@ -142,9 +142,10 @@ pub use vault::{
 pub use web::{MAX_WEB_URL, WebRefusal, WebScheme, WebTarget, host_is_loopback, web_target};
 pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Workspace, check_file};
 pub use write::{
-    AccessForm, Base, Conflict, ConflictKind, CreatedWorkspace, NewWorkspaceFolder, NotANote,
-    NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, ResourceForm, Saved,
-    SavedObject, SecretCheck, SpaceForm, SuspectedField, TrashCheck, Unsafe, Version, WriteError,
-    create_workspace,
+    AccessForm, Base, ClearedField, ClearedReference, Conflict, ConflictKind, CreatedWorkspace,
+    DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan, LocationForm, NewWorkspaceFolder,
+    NotANote, NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, RemovedBecause,
+    RemovedFile, ResourceForm, Saved, SavedObject, SecretCheck, SpaceForm, SuspectedField,
+    TrashCheck, Unsafe, Version, WriteError, create_workspace,
 };
 pub use yaml_edit::NotEditable;

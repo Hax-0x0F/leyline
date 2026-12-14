@@ -225,7 +225,7 @@ impl Workspace {
 
 /// The whole content of an open file, from its start, or `None` if it is
 /// larger than `limit`.
-fn contents(file: &mut File, limit: u64) -> Result<Option<Vec<u8>>, WriteError> {
+pub(super) fn contents(file: &mut File, limit: u64) -> Result<Option<Vec<u8>>, WriteError> {
     file.seek(SeekFrom::Start(0))?;
     let mut bytes = Vec::new();
     file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
@@ -254,7 +254,10 @@ fn restore(
 /// The path in the workspace of an open file that still has a name, or
 /// `None` if it is outside the workspace folder now. Both paths come from
 /// open handles, so a renamed workspace folder is followed.
-fn in_workspace(folder: &FolderSource, file: &File) -> Result<Option<PathBuf>, WriteError> {
+pub(super) fn in_workspace(
+    folder: &FolderSource,
+    file: impl std::os::fd::AsFd,
+) -> Result<Option<PathBuf>, WriteError> {
     let root = open_path(folder.root())?;
     let now = open_path(file)?;
     Ok(now.strip_prefix(&root).ok().map(PathBuf::from))

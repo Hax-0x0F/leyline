@@ -1,4 +1,4 @@
-# 0023: Editing spaces and resources in the app
+# 0023: Editing spaces, locations and resources in the app
 
 - Status: proposed
 - Date: 2026-12-08
@@ -22,11 +22,21 @@ edit.
 
 ### What is written
 
-- `spaces/<space>/space.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace. A new space makes its folder.
-- A form holds the fields a person changes. A space: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
+- `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace, and in a `.leyline` file ([ADR 0015](0015-single-file-workspace.md)). A new space makes its folder.
+- A form holds the fields a person changes. A space and a location: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
 - Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, `links`, an access entry's `identity`, and fields that the form does not know.
-- Ids: a new space or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
+- Ids: a new space, location or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
 - A new file's name comes from the object's name, by the rules for a new note's name, and is unique in its folder.
+
+### Deleting
+
+Added after the user's decision of 2026-12-14 (issues #92 and #93).
+
+- A location or a resource is deleted with its file, and a space with everything in its folder: resources, locations, networks, routes, notes, procedures and events.
+- References to what goes are cleared, not refused: a resource's `parent` (it moves to the top level), the `location` of a resource or network, links from other spaces, an evidence item's `resource`, items of a procedure's `applies_to.resources`, and a `route` or `any` option that names a route that goes. An event of a resource that goes, an `undo` event of an event that goes, and a jump route through a resource that goes, go too, because they cannot be without it.
+- One confirmation lists everything that changes besides the object, and for a space how many of each kind go. All of it is written as one change, and each changed file is a minimal edit as below.
+- In a folder, the files go to the system Trash, as notes do. In a `.leyline` file they are gone for good, and the confirmation says so. Undo puts the files and the cleared references back while the app runs.
+- Note text is never changed: a link in a note to an object that went is a link to fix.
 
 ### How a file changes
 
@@ -49,6 +59,10 @@ make that change by hand.
 - A flow collection written over several lines, and a block scalar (`|` or `>`).
 - A change of the order of a list's items, and the removal of the first field of a list item, which sits on the line of its `-`.
 - A form based on another version than the file on disk: a conflict, as for notes.
+- Deleting a generated resource; its inventory owns it.
+- A deletion that would have to clear a reference in a file that cannot be changed here: a generated resource, or a field refused above. The refusal names the file.
+- A deletion whose result would have an error that the workspace did not have, such as an `any` route left with one option.
+- A deletion based on another version of any file that goes or changes: a conflict.
 
 ## Consequences
 
@@ -60,7 +74,7 @@ written. Some hand-written forms can only be edited by hand. A comment above a
 removed item can stay behind, and a comment inside it goes with it.
 
 Revisit this if people often meet a refusal in a file the app wrote, or if
-deleting and moving objects needs the same edits.
+a deletion is often refused for a file it would have to change.
 
 ## Rejected alternatives
 

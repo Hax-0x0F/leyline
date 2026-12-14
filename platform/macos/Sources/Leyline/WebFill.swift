@@ -273,7 +273,7 @@ final class WebTabFiller: NSObject {
         switch result {
         case let .ready(token, info):
             return (token, info)
-        case .cancelled, .typedInTerminal:
+        case .cancelled:
             if auto { autoDeclined = true }
             DebugBridge.log("web fill cancelled")
         case let .pickerNeeded(text), let .refused(text):

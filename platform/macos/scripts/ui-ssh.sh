@@ -7,7 +7,7 @@
 #   2. first use, from Connect next to the access entry in the resource's
 #      details (selecting the row alone connects nothing): the host key's
 #      fingerprint to confirm first, then the core's picker (Log In As…),
-#      and a password typed in the terminal, exactly one attempt on the
+#      and a password typed in it, exactly one attempt on the
 #      server; the tab names the key exchange that OpenSSH and the server
 #      agree on by default (issue #49);
 #   3. Polish and wide text, and a resize that the server sees; the sidebar
@@ -298,12 +298,13 @@ launch() {
     --logins-state "$tmp/no-logins-state.json" >/dev/null
 }
 
-# Chooses "Password, typed in the terminal" in the open picker, as alice,
-# and connects; the password is then typed at OpenSSH's prompt.
-typed_in_terminal() {
-  wait_log "$1" "alert shown title=\"Log In As… · $2\""
-  "$ui" logins-picker typed-terminal alice | grep -q 'selected="Password, typed in the terminal"' ||
-    fail "the picker did not offer typing the password in the terminal"
+# Chooses "Type a password" in the open picker, as alice, with the password
+# given (never written to the bridge's log), and connects; Leyline hands it
+# to OpenSSH through its askpass helper.
+typed_password() {
+  wait_log "$1" "alert shown title=\"Choose a login for $2\""
+  "$ui" logins-picker typed-here alice "$3" | grep -q 'selected="Type a password"' ||
+    fail "the picker did not offer typing a password"
   "$ui" alert-press 0 >/dev/null
 }
 
@@ -351,10 +352,7 @@ wait_log "$n" "ssh host key confirmed $host_fp"
 # The host key comes first; only then does the core choose a login.
 wait_log "$n" "logins step picker reason=nothing-to-use"
 "$ui" snapshot ssh-login >/dev/null
-typed_in_terminal "$n" box
-wait_screen "password:"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
+typed_password "$n" box "$pw"
 wait_state connected
 "$ui" ssh-state | grep -q " kex=$default_kex " || fail "the tab does not name the key exchange $default_kex: $("$ui" ssh-state)"
 [ "$(wc -l <"$tmp/state/known_hosts" | tr -d ' ')" = 1 ] || fail "known_hosts should hold one key"
@@ -393,11 +391,8 @@ server_reload
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-typed_in_terminal "$n" box
-wait_screen "password:"
+typed_password "$n" box "$pw"
 tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "a known host key was asked again"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
 wait_state connected
 "$ui" ssh-state | grep -q " kex=curve25519-sha256 " || fail "the tab does not name the classic key exchange: $("$ui" ssh-state)"
 "$ui" snapshot ssh-classic-kex >/dev/null
@@ -412,10 +407,7 @@ echo "== 5. a wrong password stops after one attempt"
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-typed_in_terminal "$n" box
-wait_screen "password:"
-"$ui" ssh-type "wrong-$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
+typed_password "$n" box "wrong-$pw"
 wait_state "ended:rejected"
 sleep 3
 "$ui" ssh-state | grep -q "state=ended:rejected" || fail "the session did not stay stopped"
@@ -437,10 +429,7 @@ dk unpause "$name" >/dev/null
 n=$(lines)
 s=$(server_lines)
 "$ui" ssh-reconnect >/dev/null
-typed_in_terminal "$n" box
-wait_screen "password:"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
+typed_password "$n" box "$pw"
 wait_state connected
 [ "$(server_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "the tab did not connect again"
 
@@ -464,10 +453,7 @@ echo "== 5d. a second SSH tab of the same entry is its own session"
 n=$(lines)
 s=$(server_lines)
 "$ui" sidebar-open eeeeeeee-0000-4000-8000-0000000000c1 >/dev/null
-typed_in_terminal "$n" box
-wait_screen "password:"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
+typed_password "$n" box "$pw"
 wait_state connected
 first_folder="$(new_folder "$n")"
 n=$(lines)
@@ -475,11 +461,8 @@ n=$(lines)
 wait_log "$n" "ssh tab opened access=ssh"
 # Its own login flow: the picker again, but not the host key, which is
 # confirmed for this access entry.
-typed_in_terminal "$n" box
-wait_screen "password:"
+typed_password "$n" box "$pw"
 tail -n +"$((n + 1))" "$log" | grep -q "Trust the host key" && fail "the second tab asked for a confirmed host key"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
 wait_state connected
 second_folder="$(new_folder "$n")"
 [ -n "$second_folder" ] && [ "$second_folder" != "$first_folder" ] || fail "the second tab has no connection of its own"
@@ -595,10 +578,7 @@ n=$(lines)
 "$ui" ssh-open spaces/bench/resources/movebox.yml ssh >/dev/null
 wait_log "$n" "alert shown title=\"Trust the host key of movebox?\""
 "$ui" alert-press 1 >/dev/null
-typed_in_terminal "$n" movebox
-wait_screen "password:"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
+typed_password "$n" movebox "$pw"
 wait_state connected
 folder="$(new_folder "$n")"
 [ -n "$folder" ] && [ -d "$app_tmp/$folder" ] || fail "no connection folder ($folder)"
@@ -664,7 +644,7 @@ echo "$state" | grep -q '\[kdbx:lab status=notSetUp workspace=true mapping=none\
 wait_log "$n" "alert shown title=\"Trust the host key of vaultbox?\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "logins step picker reason=vault-not-mapped"
-wait_log "$n" "alert shown title=\"Log In As… · vaultbox\""
+wait_log "$n" "alert shown title=\"Choose a login for vaultbox\""
 "$ui" alert | grep -q "not set up on this computer" || fail "the picker does not say the vault is not set up"
 "$ui" alert-press 1 >/dev/null
 wait_state idle
@@ -725,7 +705,7 @@ echo "$state" | grep -q '\[admin status=notSetUp workspace=true login=none separ
 wait_log "$n" "alert shown title=\"Trust the host key of slotbox?\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "logins step picker reason=slot-not-mapped slot=admin"
-wait_log "$n" "alert shown title=\"Log In As… · slotbox\""
+wait_log "$n" "alert shown title=\"Choose a login for slotbox\""
 "$ui" alert | grep -qF 'Set Up Your Login for “admin”…' || fail "the picker does not offer to set up the slot"
 "$ui" snapshot ssh-slot-picker >/dev/null
 "$ui" alert-press 2 >/dev/null
@@ -821,7 +801,7 @@ wait_state stopped
 n=$(lines)
 "$ui" ssh-tab-log-in-as >/dev/null
 wait_log "$n" "logins step picker reason=person-asked"
-wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+wait_log "$n" "alert shown title=\"Choose a login for emerbox\""
 "$ui" logins-picker unlock:kdbx:lab >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" 'alert shown title="Unlock KeePassXC database “lab”"'
@@ -829,7 +809,7 @@ wait_log "$n" 'alert shown title="Unlock KeePassXC database “lab”"'
 n=$(lines)
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins unlocked"
-wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+wait_log "$n" "alert shown title=\"Choose a login for emerbox\""
 "$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
 # Issue #5: one emergency screen, which on the first use also shows the
@@ -865,7 +845,7 @@ wait_state "ended:ended"
 # screen again; the binding is saved, so it shows the access without it.
 n=$(lines)
 "$ui" ssh-tab-log-in-as >/dev/null
-wait_log "$n" "alert shown title=\"Log In As… · emerbox\""
+wait_log "$n" "alert shown title=\"Choose a login for emerbox\""
 "$ui" logins-picker "entry:$router" | grep -qF "$emergency_row" || fail "the picker does not list the entry under Emergency access"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step confirm-emergency binding=false"
@@ -882,7 +862,7 @@ s=$(server_lines)
 wait_log "$n" "alert shown title=\"Trust the host key of plainbox?\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "logins step picker reason=person-asked"
-wait_log "$n" "alert shown title=\"Log In As… · plainbox\""
+wait_log "$n" "alert shown title=\"Choose a login for plainbox\""
 picked="$("$ui" logins-picker "entry:$router")"
 echo "$picked" | grep -q "selected=" || fail "the picker has no vault entry: $picked"
 echo "$picked" | grep -qF "$emergency_row" && fail "plainbox's picker lists emerbox's emergency entry under Emergency access"

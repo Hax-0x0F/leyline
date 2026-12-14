@@ -58,6 +58,9 @@ enum SSHLoginForm {
             notes.append(LS("No SSH agent is available, so only a password can be used."))
         } else if !agentUsable {
             notes.append(LS("The path of your SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely, so its keys cannot be used. Only a password can be used."))
+        } else if agentKeys.isEmpty {
+            // Where keys come from, as in the picker (issue #94).
+            notes.append(SSHLoginFlow.agentText(.available))
         }
         return notes
     }

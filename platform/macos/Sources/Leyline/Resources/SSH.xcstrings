@@ -1856,6 +1856,182 @@
           }
         }
       }
+    },
+    "Leyline stopped after this one attempt and will not try again by itself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline stopped after this one attempt and will not try again by itself."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zatrzymał się po tej jednej próbie i nie spróbuje ponownie sam."
+          }
+        }
+      }
+    },
+    "The server did not accept this key for this account.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept this key for this account."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tego klucza dla tego konta."
+          }
+        }
+      }
+    },
+    "The server rejected the password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server rejected the password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił hasło."
+          }
+        }
+      }
+    },
+    "This server accepts only keys; a password cannot work. Nothing was sent. Add your key to the SSH agent, then log in again with it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server accepts only keys; a password cannot work. Nothing was sent. Add your key to the SSH agent, then log in again with it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer przyjmuje tylko klucze; hasło nie zadziała. Nic nie zostało wysłane. Dodaj swój klucz do agenta SSH, a potem zaloguj się nim ponownie."
+          }
+        }
+      }
+    },
+    "This server does not accept keys for this account; log in with a password. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server does not accept keys for this account; log in with a password. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer nie przyjmuje kluczy dla tego konta; zaloguj się hasłem. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "This server accepts only %@, which Leyline does not offer. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server accepts only %@, which Leyline does not offer. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer przyjmuje tylko %@, czego Leyline nie oferuje. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "This server takes the password only through keyboard-interactive, which this form does not offer. Nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server takes the password only through keyboard-interactive, which this form does not offer. Nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer przyjmuje hasło tylko przez keyboard-interactive, którego ten formularz nie oferuje. Nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The server asked for something other than the password, such as a one-time code. Leyline answers only a password prompt, so nothing was sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server asked for something other than the password, such as a one-time code. Leyline answers only a password prompt, so nothing was sent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer zapytał o coś innego niż hasło, na przykład o kod jednorazowy. Leyline odpowiada tylko na pytanie o hasło, więc nic nie zostało wysłane."
+          }
+        }
+      }
+    },
+    "The server asked more than one question, such as a one-time code after the password. Leyline answers only one password prompt, so this login cannot work here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server asked more than one question, such as a one-time code after the password. Leyline answers only one password prompt, so this login cannot work here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer zadał więcej niż jedno pytanie, na przykład o kod jednorazowy po haśle. Leyline odpowiada tylko na jedno pytanie o hasło, więc to logowanie tu nie zadziała."
+          }
+        }
+      }
+    },
+    "No session in this tab.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No session in this tab."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak sesji w tej karcie."
+          }
+        }
+      }
+    },
+    "No session in this tab. The bar above says what happened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No session in this tab. The bar above says what happened."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak sesji w tej karcie. Pasek powyżej mówi, co się stało."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -25,6 +25,11 @@ public final class TerminalView: NSView, NSTextInputClient {
     public var onResize: ((Int, Int) -> Void)?
     /// Whether keys reach `output`. Off when no program is running.
     public var acceptsInput = true
+    /// Whether the cursor is drawn. Off when no program is running: a
+    /// cursor says that typing goes somewhere (issue #89).
+    public var showsCursor = true {
+        didSet { if showsCursor != oldValue { needsDisplay = true } }
+    }
 
     private var renderState: GhosttyRenderState?
     private var rowIterator: GhosttyRenderStateRowIterator?
@@ -238,7 +243,7 @@ public final class TerminalView: NSView, NSTextInputClient {
             flush()
             y += cellSize.height
         }
-        drawCursor(colors: colors)
+        if showsCursor { drawCursor(colors: colors) }
         ghostty_render_state_clean(renderState)
     }
 

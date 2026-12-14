@@ -24,15 +24,22 @@ fn delivery(issuer: &mut PermitIssuer, target: TargetId, value: &[u8]) -> Delive
     Delivery::seal(issuer.issue(target), Sealed::from_vec(value.to_vec()))
 }
 
-/// Runs the helper as `ssh` would, with only the socket in its environment.
+/// Runs the helper as `ssh` would for the password method, with only the
+/// socket in its environment.
 fn ask(socket: Option<&Path>) -> Output {
+    ask_with(socket, "alice@192.0.2.10's password: ", None)
+}
+
+/// Runs the helper with OpenSSH's prompt and, if given, the kind of prompt
+/// that OpenSSH names in `SSH_ASKPASS_PROMPT`.
+fn ask_with(socket: Option<&Path>, prompt: &str, kind: Option<&str>) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_leyline-askpass"));
-    command
-        .env_clear()
-        .arg("alice@192.0.2.10's password: ")
-        .stdin(Stdio::null());
+    command.env_clear().arg(prompt).stdin(Stdio::null());
     if let Some(socket) = socket {
         command.env(SOCKET_ENV, socket);
+    }
+    if let Some(kind) = kind {
+        command.env("SSH_ASKPASS_PROMPT", kind);
     }
     command.output().expect("run")
 }
@@ -163,4 +170,50 @@ fn a_parent_that_cannot_hold_the_socket_cancels_the_delivery() {
     )
     .expect_err("no folder");
     assert_eq!(error.receipt.outcome(), Outcome::NotSent);
+}
+
+#[test]
+fn a_keyboard_interactive_password_prompt_gets_the_value() {
+    let mut issuer = PermitIssuer::new();
+    let handoff = AskpassHandoff::start(
+        &parent(),
+        TARGET,
+        delivery(&mut issuer, TARGET, b"fake-askpass-value"),
+        DEFAULT_WAIT,
+    )
+    .expect("start");
+    let out = ask_with(
+        Some(handoff.socket_path()),
+        "(alice@192.0.2.10) Password: ",
+        None,
+    );
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"fake-askpass-value\n");
+    assert_eq!(handoff.finish().outcome(), Outcome::Delivered);
+}
+
+#[test]
+fn another_question_leaves_the_value_with_the_app() {
+    for (prompt, kind) in [
+        ("(alice@192.0.2.10) Verification code: ", None),
+        ("(alice@192.0.2.10) New password: ", None),
+        ("Allow use of key?", Some("confirm")),
+        ("alice@192.0.2.10's password: ", Some("none")),
+    ] {
+        let mut issuer = PermitIssuer::new();
+        let handoff = AskpassHandoff::start(
+            &parent(),
+            TARGET,
+            delivery(&mut issuer, TARGET, b"fake-askpass-value"),
+            DEFAULT_WAIT,
+        )
+        .expect("start");
+        let out = ask_with(Some(handoff.socket_path()), prompt, kind);
+        assert!(!out.status.success(), "{prompt:?}");
+        assert_eq!(out.stdout, b"", "{prompt:?}");
+        // The helper never connected: the next ask, for the password,
+        // would still find the value.
+        assert!(handoff.socket_path().exists(), "{prompt:?}");
+        assert_eq!(handoff.finish().outcome(), Outcome::NotSent, "{prompt:?}");
+    }
 }

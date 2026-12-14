@@ -37,14 +37,13 @@ enum SSHDebug {
             LoginsHub.shared.lockAll(.screenLocked)
             log("logins lock asked")
         case "logins-picker":
-            // Chooses a row of the open picker: `typed-terminal`,
-            // `typed-here` (with `password`, never logged), `key:<fingerprint>`,
+            // Chooses a row of the open picker: `typed-here` (with
+            // `password`, never logged), `key:<fingerprint>`,
             // `entry:<id>` or `unlock:<vault>`; and the user name.
             guard let picker = SSHDebugHooks.picker else { log("error no picker"); return true }
             let wanted = info["row"] ?? ""
             let index = picker.rows.firstIndex { row in
                 switch row {
-                case .typedInTerminal?: wanted == "typed-terminal"
                 case .typedHere?: wanted == "typed-here"
                 case let .key(key)?: wanted == "key:\(key.fingerprint)"
                 case let .entry(entry, _)?: wanted == "entry:\(entry.id)"
@@ -61,7 +60,8 @@ enum SSHDebug {
             }
             if let user = info["user"], picker.user.isEnabled { picker.user.stringValue = user }
             if let password = info["password"], picker.password.isEnabled { picker.password.stringValue = password }
-            log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription)")
+            let focus = (picker.popup.window?.firstResponder as? NSView).map(Self.focusName) ?? "-"
+            log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription) remember=\(picker.remember.isEnabled) note=\(picker.rememberNote.stringValue.debugDescription) focus=\(focus)")
         case "ssh-state":
             guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
             // The sidebar's width changes the terminal's size, so the UI
@@ -120,6 +120,22 @@ enum SSHDebug {
             return false
         }
         return true
+    }
+
+    /// The accessibility identifier of the focused field. A text field's
+    /// editor is its field editor, an NSTextView inside it.
+    static func focusName(_ view: NSView) -> String {
+        var current: NSView? = view
+        while let v = current {
+            let id = v.accessibilityIdentifier()
+            if !id.isEmpty { return id }
+            if let editor = v as? NSTextView, let field = editor.delegate as? NSView {
+                current = field
+                continue
+            }
+            current = v.superview
+        }
+        return "-"
     }
 
     /// The width of the first pane of the split view that the main window

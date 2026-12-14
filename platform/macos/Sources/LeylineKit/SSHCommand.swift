@@ -3,9 +3,16 @@ import Foundation
 /// How the person logs in, version 1 (ADR 0004, manual entry). Exactly one
 /// method, so OpenSSH makes exactly one attempt (prototype 5).
 public enum SSHLoginMethod: Equatable, Sendable {
-    /// The person types the password at OpenSSH's prompt in the terminal.
-    /// Leyline never sees it as a value: the keys go to the PTY.
+    /// The `password` method. With `SSHAskpass`, Leyline hands the one
+    /// password to its askpass helper; without, the person types it at
+    /// OpenSSH's prompt in the terminal (the manual login form only).
     case password
+    /// The `keyboard-interactive` method, only with `SSHAskpass`: the helper
+    /// answers one password prompt and nothing else (`leyline-askpass`).
+    /// Used only for a server that does not list `password`, so one run
+    /// never offers both methods: OpenSSH would try the second after the
+    /// first was refused, a second attempt.
+    case keyboardInteractive
     /// One key from the person's SSH agent: only that key is offered.
     /// `publicKeyFile` holds its public key, `agentSocket` is the agent.
     case agentKey(publicKeyFile: String, agentSocket: String)
@@ -123,8 +130,11 @@ public enum SSHCommand {
             // `SSHKeyExchange`). Not `-v` or `LogLevel=DEBUG1`, which also log
             // the server's own version text before the host key is checked;
             // `SSHOutcome.read` searches this log. Never for sftp, which has
-            // no log file: the line would reach the terminal.
-            "-o", "LogVerbose=kex.c:choose_kex():*",
+            // no log file: the line would reach the terminal. The second
+            // pattern logs how many questions each keyboard-interactive
+            // request asks (`num_prompts N`), never a question or an answer
+            // (OpenSSH 10.5p1, seen on 2026-12-14), for `SSHRefusal`.
+            "-o", "LogVerbose=kex.c:choose_kex():*,sshconnect2.c:input_userauth_info_req():*",
         ] + shared
         if let port = input.port { args += ["-p", String(port)] }
         args += ["-l", input.user, "-t", "--", input.host]
@@ -186,7 +196,6 @@ public enum SSHCommand {
             "-o", "GSSAPIAuthentication=no",
             "-o", "GSSAPIDelegateCredentials=no",
             "-o", "HostbasedAuthentication=no",
-            "-o", "KbdInteractiveAuthentication=no",
             "-o", "AddKeysToAgent=no",
             "-o", "CanonicalizeHostname=no",
             "-o", "ConnectTimeout=15",
@@ -198,6 +207,7 @@ public enum SSHCommand {
             guard safePath(publicKeyFile) else { throw .path(publicKeyFile) }
             guard safePath(agentSocket) else { throw .path(agentSocket) }
             args += [
+                "-o", "KbdInteractiveAuthentication=no",
                 "-o", "PreferredAuthentications=publickey",
                 "-o", "PubkeyAuthentication=yes",
                 "-o", "PasswordAuthentication=no",
@@ -208,9 +218,20 @@ public enum SSHCommand {
             ]
         case .password:
             args += [
+                "-o", "KbdInteractiveAuthentication=no",
                 "-o", "PreferredAuthentications=password",
                 "-o", "PubkeyAuthentication=no",
                 "-o", "PasswordAuthentication=yes",
+                "-o", "IdentityAgent=none",
+                "-o", "IdentitiesOnly=yes",
+                "-o", "IdentityFile=none",
+            ]
+        case .keyboardInteractive:
+            args += [
+                "-o", "KbdInteractiveAuthentication=yes",
+                "-o", "PreferredAuthentications=keyboard-interactive",
+                "-o", "PubkeyAuthentication=no",
+                "-o", "PasswordAuthentication=no",
                 "-o", "IdentityAgent=none",
                 "-o", "IdentitiesOnly=yes",
                 "-o", "IdentityFile=none",

@@ -60,6 +60,102 @@ public enum SSHOutcome: Equatable, Sendable {
     }
 }
 
+/// Why the server refused a login, read after `SSHOutcome.rejected` from
+/// OpenSSH's last message, `user@host: Permission denied (<methods>).`,
+/// which lists the methods that the server still accepts (OpenSSH 10.5p1,
+/// `sshconnect2.c`, seen against key-only and keyboard-interactive servers
+/// on 2026-12-14). OpenSSH tries only a method that the server lists, so a
+/// list without the offered method means that nothing was offered.
+public enum SSHRefusal: Equatable, Sendable {
+    /// What one run of OpenSSH offered.
+    public enum Offered: Equatable, Sendable {
+        case password
+        case keyboardInteractive
+        case key
+    }
+
+    /// The server refused what was sent: a wrong password, or a key that it
+    /// does not accept for this account. Also when the list cannot be read.
+    case refused(Offered)
+    /// A password was to go, but the server accepts only keys. OpenSSH
+    /// never asked for it.
+    case keysOnly
+    /// A key was to go, but the server lists no key method.
+    case noKeys
+    /// The server lists none of the methods Leyline uses, such as only
+    /// GSSAPI or host-based. Its list, as the server sent it.
+    case noMethodInCommon([String])
+    /// A password was to go, and the server takes it only through
+    /// keyboard-interactive. Nothing was sent: the shell connects once more
+    /// with that method and the same password.
+    case keyboardInteractiveOnly
+    /// Keyboard-interactive: the server asked something other than the
+    /// password, such as a one-time code, which `leyline-askpass` does not
+    /// answer. Nothing was sent.
+    case notAPasswordPrompt
+    /// Keyboard-interactive: the server asked more than one question, such
+    /// as a code after the password. The password went to this server; the
+    /// rest got an empty answer.
+    case moreThanOneQuestion
+
+    /// The methods in OpenSSH's last `Permission denied (…)` line, or `nil`
+    /// if there is none. The names come from the server: shown only after
+    /// `SafeText`.
+    public static func serverMethods(log: String) -> [String]? {
+        guard let line = log.split(whereSeparator: \.isNewline).last(where: { $0.contains("Permission denied (") }),
+              let open = line.range(of: "Permission denied ("),
+              let close = line[open.upperBound...].firstIndex(of: ")") else { return nil }
+        let names = line[open.upperBound..<close].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        return names.isEmpty || names.contains(where: \.isEmpty) ? nil : names
+    }
+
+    /// The number of questions in each keyboard-interactive request that
+    /// asked any (`num_prompts N` under `LogVerbose`, `SSHCommand`).
+    public static func questions(log: String) -> [Int] {
+        log.split(whereSeparator: \.isNewline).compactMap { line -> Int? in
+            guard line.contains("input_userauth_info_req"), let r = line.range(of: "num_prompts ") else { return nil }
+            return Int(line[r.upperBound...].prefix { $0.isNumber })
+        }.filter { $0 > 0 }
+    }
+
+    /// Reads a refusal. `nothingSent` is the core's answer for a handed
+    /// password (`AttemptRecord.nothingSent`), `nil` when there is none.
+    public static func read(log: String, offered: Offered, nothingSent: Bool?) -> SSHRefusal {
+        guard let methods = serverMethods(log: log) else { return .refused(offered) }
+        let password = methods.contains("password")
+        let interactive = methods.contains("keyboard-interactive")
+        let keys = methods.contains("publickey")
+        switch offered {
+        case .key:
+            if keys { return .refused(.key) }
+            return password || interactive ? .noKeys : .noMethodInCommon(methods)
+        case .password where password, .keyboardInteractive where interactive:
+            guard offered == .keyboardInteractive else { return .refused(.password) }
+            let asked = questions(log: log)
+            if asked.reduce(0, +) > 1 { return .moreThanOneQuestion }
+            if nothingSent == true, !asked.isEmpty { return .notAPasswordPrompt }
+            return .refused(.keyboardInteractive)
+        case .password, .keyboardInteractive:
+            if interactive, offered == .password { return .keyboardInteractiveOnly }
+            if password { return .refused(offered) }
+            return keys ? .keysOnly : .noMethodInCommon(methods)
+        }
+    }
+
+    /// A short code for the Debug bridge's log and the tests.
+    public var code: String {
+        switch self {
+        case let .refused(offered): "refused-\(offered)"
+        case .keysOnly: "keys-only"
+        case .noKeys: "no-keys"
+        case .noMethodInCommon: "no-method-in-common"
+        case .keyboardInteractiveOnly: "keyboard-interactive-only"
+        case .notAPasswordPrompt: "not-a-password-prompt"
+        case .moreThanOneQuestion: "more-than-one-question"
+        }
+    }
+}
+
 /// One session in the local log: when and where, never what was typed or
 /// shown, and no secret (ADR 0004: the local log records each use).
 public struct SessionRecord: Equatable, Sendable {

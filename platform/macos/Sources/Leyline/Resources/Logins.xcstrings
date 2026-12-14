@@ -161,22 +161,6 @@
         }
       }
     },
-    "Choose the login for this connection. Emergency access is listed apart.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the login for this connection. Emergency access is listed apart."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz logowanie dla tego połączenia. Dostęp awaryjny jest wymieniony osobno."
-          }
-        }
-      }
-    },
     "Choosing the login…": {
       "localizations": {
         "en": {
@@ -769,38 +753,6 @@
         }
       }
     },
-    "Password, typed here": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password, typed here"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasło wpisane tutaj"
-          }
-        }
-      }
-    },
-    "Password, typed in the terminal": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password, typed in the terminal"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasło wpisane w terminalu"
-          }
-        }
-      }
-    },
     "Password:": {
       "localizations": {
         "en": {
@@ -893,22 +845,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Szukaj w odblokowanych sejfach"
-          }
-        }
-      }
-    },
-    "Search:": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search:"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Szukaj:"
           }
         }
       }
@@ -1713,22 +1649,6 @@
         }
       }
     },
-    "Type by hand": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type by hand"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wpisz ręcznie"
-          }
-        }
-      }
-    },
     "Type the vault’s password, or use Touch ID. Leyline’s vault helper keeps the vault open until it locks.": {
       "localizations": {
         "en": {
@@ -2285,6 +2205,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adres strony: %@"
+          }
+        }
+      }
+    },
+    "Choose the login for this connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the login for this connection."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie dla tego połączenia."
+          }
+        }
+      }
+    },
+    "Emergency access is listed apart.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access is listed apart."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny jest wymieniony osobno."
+          }
+        }
+      }
+    },
+    "Choose a login for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a login for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz logowanie do %@"
+          }
+        }
+      }
+    },
+    "Type a password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a password"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz hasło"
+          }
+        }
+      }
+    },
+    "No key is offered: Leyline was started without an SSH agent (SSH_AUTH_SOCK).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key is offered: Leyline was started without an SSH agent (SSH_AUTH_SOCK)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma kluczy do wyboru: Leyline uruchomiono bez agenta SSH (SSH_AUTH_SOCK)."
+          }
+        }
+      }
+    },
+    "No key is offered: the path of the SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key is offered: the path of the SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma kluczy do wyboru: ścieżka gniazda agenta SSH zawiera spację, cudzysłów, % albo ~, a takiej Leyline nie przekaże bezpiecznie do OpenSSH."
+          }
+        }
+      }
+    },
+    "No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma kluczy do wyboru: klucze pochodzą z agenta SSH, z którym uruchomiono Leyline, a ten nie ma żadnego. Leyline nie czyta ~/.ssh/config, więc klucz ani agent wskazany tam nie zostanie użyty. Aby dodać klucz, uruchom w Terminalu ssh-add z plikiem klucza, a potem połącz ponownie."
+          }
+        }
+      }
+    },
+    "Leyline then chooses this vault entry first for this access entry, on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline then chooses this vault entry first for this access entry, on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline wybierze wtedy ten wpis jako pierwszy dla tego dostępu, na tym komputerze."
+          }
+        }
+      }
+    },
+    "Emergency access is never remembered.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access is never remembered."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny nigdy nie jest zapamiętywany."
+          }
+        }
+      }
+    },
+    "A typed password is used for this connection only and never saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A typed password is used for this connection only and never saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisane hasło służy tylko do tego połączenia i nigdy nie jest zapisywane."
+          }
+        }
+      }
+    },
+    "Only a vault entry can be remembered.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a vault entry can be remembered."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapamiętać można tylko wpis z sejfu."
           }
         }
       }

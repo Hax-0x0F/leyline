@@ -38,7 +38,7 @@
 #   ui.sh ssh-login [user] [method]  fill in the open login form (method: index, from 0)
 #   ui.sh logins-lock                lock as a screen lock does: vaults, typed passwords, HTTP logins
 #   ui.sh logins-picker <row> [user] [password]  choose in the open picker (Log In As…):
-#                                    typed-terminal, typed-here, key:<fp>, entry:<id>, unlock:<vault>
+#                                    typed-here, key:<fp>, entry:<id>, unlock:<vault>
 #   ui.sh settings-open | settings-state | settings-close   the Settings window and its vaults
 #   ui.sh settings-map-kdbx <vault> <path> [key file]  set up a KDBX vault, as the sheet's Save does
 #   ui.sh settings-remove <vault> | settings-minutes <n>
@@ -277,7 +277,7 @@ ssh-login)
   ;;
 logins-lock) request action=logins-lock ;;
 logins-picker)
-  # row: typed-terminal | typed-here | key:<fingerprint> | entry:<id> | unlock:<vault>
+  # row: typed-here | key:<fingerprint> | entry:<id> | unlock:<vault>
   set -- action=logins-picker "row=${1:-}" ${2+"user=$2"} ${3+"password=$3"}
   request "$@"
   ;;

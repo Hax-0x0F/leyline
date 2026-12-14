@@ -22,7 +22,7 @@ import Testing
     /// `alert none` while another tab's picker was on screen.
     @Test func anOlderAlertStaysListedWhenANewerOneEnds() {
         _ = NSApplication.shared
-        let picker = alert("Log In As… · O1 picker"), binding = alert("Use this login for O1?")
+        let picker = alert("Choose a login for O1 picker"), binding = alert("Use this login for O1?")
         Alerts.$owner.withValue("router01 / SSH") { Alerts.track(picker, in: nil) }
         Alerts.track(binding, in: nil)
         Alerts.untrack(binding)
@@ -30,7 +30,7 @@ import Testing
         #expect(Alerts.open.contains { $0.alert === picker && $0.owner == "router01 / SSH" })
         #expect(!Alerts.open.contains { $0.alert === binding })
         let listed = DebugSheets.all().filter { $0.title.contains("O1") }
-        #expect(listed.map(\.title) == ["Log In As… · O1 picker"])
+        #expect(listed.map(\.title) == ["Choose a login for O1 picker"])
         #expect(listed.first?.tab == "router01 / SSH")
         // Not on screen: it waits, and alert-press never presses it.
         #expect(listed.first?.state == .waiting)

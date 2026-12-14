@@ -17,22 +17,6 @@
         }
       }
     },
-    "An RDP session takes its password from Leyline: choose a vault entry, or type the password in Leyline.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An RDP session takes its password from Leyline: choose a vault entry, or type the password in Leyline."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesja RDP dostaje hasło od Leyline: wybierz wpis z sejfu albo wpisz hasło w Leyline."
-          }
-        }
-      }
-    },
     "Certificate (SHA-256):": {
       "localizations": {
         "en": {

@@ -71,6 +71,11 @@ final class SSHTabController: NSViewController {
 
     private(set) var state: SSHState = .idle { didSet { stateChanged() } }
     private(set) var lastChoice: SSHLoginChoice?
+    /// Why the server refused the last login (`SSHState.ended(.rejected)`),
+    /// and whether the core stopped the access entry after it. Set before
+    /// the state.
+    private(set) var refusal: SSHRefusal?
+    private var refusalStopped = false
     /// The key exchange that OpenSSH negotiated for the last SSH connection
     /// (`SSHKeyExchange`), shown under the target. SFTP and Telnet have none.
     private(set) var keyExchange: String?
@@ -88,6 +93,10 @@ final class SSHTabController: NSViewController {
     /// In Again (not for Telnet, which gets no login from Leyline).
     private let logInAsButton = NSButton(title: "", target: nil, action: nil)
     private let disconnectButton = NSButton(title: "", target: nil, action: nil)
+    /// Over an empty terminal when no session runs, so a failed connection
+    /// does not leave a blank terminal that looks ready for typing (issue
+    /// #89; HIG, Feedback: tell people the state; the bar says why).
+    let placeholder = NSTextField(labelWithString: "")
 
     /// The running OpenSSH, behind a lock: the terminal's replies to
     /// queries reach it from the PTY queue.
@@ -179,9 +188,17 @@ final class SSHTabController: NSViewController {
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
 
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        placeholder.textColor = .secondaryLabelColor
+        placeholder.alignment = .center
+        placeholder.lineBreakMode = .byWordWrapping
+        placeholder.maximumNumberOfLines = 0
+        placeholder.setAccessibilityIdentifier("ssh.placeholder")
+
         root.addSubview(bar)
         root.addSubview(line)
         root.addSubview(terminal)
+        root.addSubview(placeholder)
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -197,6 +214,9 @@ final class SSHTabController: NSViewController {
             terminal.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             terminal.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             terminal.heightAnchor.constraint(greaterThanOrEqualToConstant: terminal.cellSize.height * 2 + 2 * Self.terminalInset.height),
+            placeholder.centerXAnchor.constraint(equalTo: terminal.centerXAnchor),
+            placeholder.centerYAnchor.constraint(equalTo: terminal.centerYAnchor),
+            placeholder.widthAnchor.constraint(lessThanOrEqualTo: terminal.widthAnchor, constant: -40),
         ])
         view = root
         stateChanged()
@@ -234,10 +254,11 @@ final class SSHTabController: NSViewController {
         case .connected where kind == .telnet:
             (LS("Connected without encryption: what you type, including any password, can be read on the network."), "lock.open.fill", .systemOrange)
         case .connected: (LS("Connected"), "circle.fill", .systemGreen)
-        case .ended(.unreachable(SSHOutcome.unresolvedName)): (Self.unresolvedText(target.host), "exclamationmark.triangle.fill", .systemOrange)
+        case .ended(.unreachable(SSHOutcome.unresolvedName)): (Self.unresolvedText(target.host), Self.failedSymbol, .systemRed)
+        case .ended(.rejected) where refusal != nil: (Self.refusalText(refusal!, stopped: refusalStopped), Self.failedSymbol, .systemRed)
         case let .ended(outcome): Self.describe(outcome, kind: kind)
-        case let .unreachable(reason): (reason, "exclamationmark.triangle.fill", .systemOrange)
-        case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", hard ? .systemRed : .systemOrange)
+        case let .unreachable(reason): (reason, Self.failedSymbol, .systemRed)
+        case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : Self.failedSymbol, .systemRed)
         }
         statusIcon.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         statusIcon.contentTintColor = tint
@@ -248,13 +269,30 @@ final class SSHTabController: NSViewController {
         default: actionButton.title = LS("Reconnect…")
         }
         actionButton.isHidden = !canConnect
-        logInAsButton.isHidden = !canLogInAs
+        // After a refusal, Log In Again… opens the picker (`connectAgain`):
+        // a second button that does the same would only ask which to use
+        // (issue #89).
+        logInAsButton.isHidden = !canLogInAs || state == .ended(.rejected)
+        terminal.showsCursor = state.isRunning
+        updatePlaceholder()
         // After the buttons: the bar's height depends on which of them show.
         bar.set(state: text, target: barTarget)
         terminal.acceptsInput = state.isRunning
         view.setAccessibilityLabel(text)
         onStateChange?()
         DebugBridge.log("ssh state \(debugState)")
+    }
+
+    /// Shows the placeholder over an empty terminal while no session runs.
+    /// A session that ended keeps its text, and no placeholder covers it.
+    private func updatePlaceholder() {
+        let empty = !state.isRunning && engine.screenText().allSatisfy(\.isWhitespace)
+        placeholder.isHidden = !empty
+        guard empty else { return }
+        placeholder.stringValue = switch state {
+        case .idle, .checkingHostKey, .choosingLogin: LS("No session in this tab.")
+        default: LS("No session in this tab. The bar above says what happened.")
+        }
     }
 
     /// The bar's second part: the target and access entry, then the key
@@ -267,16 +305,49 @@ final class SSHTabController: NSViewController {
         return ConnectionBar.wrappable(target) + "\n" + LSf("Key exchange: %@", keyExchange)
     }
 
+    /// Every connection that failed shows the same symbol and colour: a
+    /// name that does not resolve, a device that does not answer and a
+    /// refused login are all errors (issue #89; HIG, Color: use colour
+    /// consistently, and never as the only way to tell states apart: the
+    /// text says what happened). A hard stop, with no way around it, has the
+    /// octagon. A connection without encryption that works is a warning, in
+    /// orange.
+    static let failedSymbol = "xmark.circle.fill"
+
     /// The text for an ended connection, its symbol and colour.
     static func describe(_ outcome: SSHOutcome, kind: TerminalKind = .ssh) -> (String, String, NSColor) {
         switch outcome {
         case let .other(code) where kind != .ssh:
             (code.map { LSf("The connection ended (exit code %d).", $0) } ?? LS("The connection ended."), "circle", .secondaryLabelColor)
         case .authenticated: (LS("Disconnected"), "circle", .secondaryLabelColor)
-        case .rejected: (LS("The server rejected the login. Leyline stopped after one attempt and will not try again by itself."), "xmark.circle.fill", .systemRed)
+        case .rejected: (LS("The server rejected the login. Leyline stopped after one attempt and will not try again by itself."), failedSymbol, .systemRed)
         case .hostKeyRefused: (LS("OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent."), "xmark.octagon.fill", .systemRed)
-        case let .unreachable(reason): (LSf("The connection could not be made (%@).", reason), "exclamationmark.triangle.fill", .systemOrange)
+        case let .unreachable(reason): (LSf("The connection could not be made (%@).", reason), failedSymbol, .systemRed)
         case let .other(code): (code.map { LSf("The connection ended (OpenSSH exit code %d).", $0) } ?? LS("The connection ended."), "circle", .secondaryLabelColor)
+        }
+    }
+
+    /// Why the server refused the login, in words (issue #94): a password
+    /// that cannot work on this server is not a wrong password. `stopped`:
+    /// the core stopped the access entry, so nothing tries it again until a
+    /// person chooses.
+    static func refusalText(_ refusal: SSHRefusal, stopped: Bool) -> String {
+        let after = stopped ? " " + LS("Leyline stopped after this one attempt and will not try again by itself.") : ""
+        return switch refusal {
+        case .refused(.key): LS("The server did not accept this key for this account.") + after
+        case .refused: LS("The server rejected the password.") + after
+        case .keysOnly:
+            LS("This server accepts only keys; a password cannot work. Nothing was sent. Add your key to the SSH agent, then log in again with it.")
+        case .noKeys: LS("This server does not accept keys for this account; log in with a password. Nothing was sent.")
+        case let .noMethodInCommon(methods):
+            LSf("This server accepts only %@, which Leyline does not offer. Nothing was sent.",
+                D(String(methods.joined(separator: ", ").prefix(120))))
+        case .keyboardInteractiveOnly:
+            LS("This server takes the password only through keyboard-interactive, which this form does not offer. Nothing was sent.")
+        case .notAPasswordPrompt:
+            LS("The server asked for something other than the password, such as a one-time code. Leyline answers only a password prompt, so nothing was sent.")
+        case .moreThanOneQuestion:
+            LS("The server asked more than one question, such as a one-time code after the password. Leyline answers only one password prompt, so this login cannot work here.") + after
         }
     }
 
@@ -313,8 +384,11 @@ final class SSHTabController: NSViewController {
     /// confirmed for this connection (decided on 2026-12-02).
     func connect(logInAs: Bool = false) {
         guard canConnect else { return }
-        // The last connection's key exchange says nothing about the next.
+        // The last connection's key exchange and refusal say nothing about
+        // the next.
         keyExchange = nil
+        refusal = nil
+        refusalStopped = false
         if kind == .telnet {
             Alerts.task(owner: alertOwner) { [self] in
                 guard await confirmPlainText() else {
@@ -361,11 +435,22 @@ final class SSHTabController: NSViewController {
     /// How OpenSSH gets the login.
     enum Launch {
         /// Typed by the person at OpenSSH's prompt; Leyline never holds it.
+        /// Only from the manual login form, without the core's logins.
         case typedInTerminal
         /// One key from the agent.
         case agentKey(SSHPublicKey)
-        /// A password that Leyline hands to the askpass helper.
-        case handedPassword(socket: String)
+        /// A password that Leyline hands to the askpass helper, through the
+        /// `password` method, or through `keyboard-interactive` for a
+        /// server that does not list `password` (issue #94).
+        case handedPassword(socket: String, keyboardInteractive: Bool)
+
+        var offered: SSHRefusal.Offered {
+            switch self {
+            case .typedInTerminal: .password
+            case .agentKey: .key
+            case let .handedPassword(_, interactive): interactive ? .keyboardInteractive : .password
+            }
+        }
     }
 
     /// Follows the core's steps for this connection, then starts OpenSSH
@@ -392,17 +477,13 @@ final class SSHTabController: NSViewController {
         case let .refused(text):
             await offMain { logins.disconnect(connection: connection) }
             state = .stopped(text, hard: false)
-        case let .typedInTerminal(user):
-            await offMain { logins.disconnect(connection: connection) }
-            lastChoice = SSHLoginChoice(user: user, method: .password)
-            start(user: user, launch: .typedInTerminal, key: key)
         case let .ready(token, info):
             let pending = PendingAttempt(logins: logins, token: token, connection: connection, emergency: info.emergency)
             let launch: Launch
             if info.deliversPassword {
                 switch await offMain({ Result { try logins.handPassword(token: token) } }) {
                 case let .success(path):
-                    launch = .handedPassword(socket: path)
+                    launch = .handedPassword(socket: path, keyboardInteractive: false)
                 case let .failure(error):
                     await offMain { logins.disconnect(connection: connection) }
                     state = .stopped((error as? HandFailure).map(SSHLoginFlow.handText)
@@ -421,7 +502,13 @@ final class SSHTabController: NSViewController {
         }
     }
 
-    @objc func connectAgain(_ sender: Any?) { connect() }
+    /// Connect…, Reconnect… and Log In Again…. After a refusal that the core
+    /// did not record, because nothing was sent (a password for a server
+    /// that accepts only keys), auto would choose the same login again: the
+    /// picker opens instead. After a recorded one, the core opens it anyway.
+    @objc func connectAgain(_ sender: Any?) {
+        connect(logInAs: state == .ended(.rejected) && !refusalStopped && kind != .telnet)
+    }
 
     // MARK: Telnet
 
@@ -551,7 +638,11 @@ final class SSHTabController: NSViewController {
         }
     }
 
-    private func start(user: String, launch: Launch, key: SSHPublicKey, attempt: PendingAttempt? = nil) {
+    /// Starts OpenSSH with one login. `continuing`: the session record of
+    /// a first run that ended before anything was sent, which this run
+    /// carries on (keyboard-interactive, `followUp`).
+    private func start(user: String, launch: Launch, key: SSHPublicKey, attempt: PendingAttempt? = nil,
+                       continuing: SessionRecord? = nil) {
         // Whatever stops before OpenSSH runs: nothing was sent.
         let abandon = { attempt?.abandon() }
         let folder: URL
@@ -571,8 +662,8 @@ final class SSHTabController: NSViewController {
         switch launch {
         case .typedInTerminal:
             method = .password
-        case let .handedPassword(socket):
-            method = .password
+        case let .handedPassword(socket, interactive):
+            method = interactive ? .keyboardInteractive : .password
             askpass = SSHAskpass(helper: LoginsHub.askpassHelper, socket: socket)
             recordMethod = .deliveredPassword
         case let .agentKey(agentKey):
@@ -609,10 +700,10 @@ final class SSHTabController: NSViewController {
         terminal.receive(Array("\u{1b}[2J\u{1b}[H".utf8))
         let size = terminal.gridSize
         let view = terminal!
-        let rec = SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
-                                accessID: target.accessId, account: user,
-                                method: recordMethod, keyFingerprint: fingerprint,
-                                emergency: target.emergency || (attempt?.emergency ?? false))
+        let rec = continuing ?? SessionRecord(id: UUID(), start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
+                                              accessID: target.accessId, account: user,
+                                              method: recordMethod, keyFingerprint: fingerprint,
+                                              emergency: target.emergency || (attempt?.emergency ?? false))
         let output = kind == .sftp ? SFTPOutput() : nil
         do {
             let p = try PTYProcess(
@@ -627,11 +718,28 @@ final class SSHTabController: NSViewController {
                     // The folder and the record are ended here, not by the
                     // tab, so they are also ended when the tab is gone.
                     Task { @MainActor in
-                        let outcome = Self.finish(status: status, folder: folder, log: log, sftpOutput: output, record: rec.id)
+                        let (outcome, text) = Self.read(status: status, log: log, sftpOutput: output)
+                        let refusal = outcome == .rejected
+                            ? SSHRefusal.read(log: text, offered: launch.offered, nothingSent: nil) : nil
+                        // A server that takes the password only through
+                        // keyboard-interactive: OpenSSH never asked for it,
+                        // so the same handed password goes once, through
+                        // that method, on a second connection.
+                        if refusal == .keyboardInteractiveOnly, case let .handedPassword(socket, false) = launch, let self {
+                            Self.close(folder: folder, sftpOutput: output)
+                            DebugBridge.log("ssh keyboard-interactive only, connecting once more folder=\(folder.lastPathComponent)")
+                            self.followUp { self.start(user: user, launch: .handedPassword(socket: socket, keyboardInteractive: true),
+                                                      key: key, attempt: attempt, continuing: rec) }
+                            return
+                        }
+                        Self.finish(outcome: outcome, folder: folder, sftpOutput: output, record: rec.id)
                         // The core records the server's answer, also when
                         // the tab is gone.
-                        await attempt?.ended(LoginRules.result(outcome))
-                        self?.processEnded(outcome)
+                        let record = await attempt?.ended(LoginRules.result(outcome))
+                        let read = refusal.map { _ in
+                            SSHRefusal.read(log: text, offered: launch.offered, nothingSent: record?.nothingSent)
+                        }
+                        self?.processEnded(outcome, refusal: read, stopped: record?.stopped ?? false)
                     }
                 })
             process = p
@@ -646,7 +754,7 @@ final class SSHTabController: NSViewController {
         sftpOutput = output
         record = rec
         self.attempt = attempt
-        SSHLocal.sessionLog.started(rec)
+        if continuing == nil { SSHLocal.sessionLog.started(rec) }
         DebugBridge.log("ssh started folder=\(folder.lastPathComponent)")
         state = .connecting
         self.view.window?.makeFirstResponder(terminal)
@@ -676,23 +784,48 @@ final class SSHTabController: NSViewController {
         }
     }
 
-    /// After OpenSSH ended: reads the outcome, removes the connection's
-    /// folder and ends the session record. Needs no tab.
-    static func finish(status: Int32, folder: URL, log: URL, sftpOutput: SFTPOutput?, record: UUID) -> SSHOutcome {
+    /// After OpenSSH ended: the outcome, and the text it was read from (the
+    /// log, or what `sftp` showed), for `SSHRefusal`. The text is only read,
+    /// never shown or logged. Needs no tab.
+    static func read(status: Int32, log: URL, sftpOutput: SFTPOutput?) -> (SSHOutcome, String) {
         let code = PTYProcess.exitCode(status)
-        let outcome = if let sftpOutput {
-            sftpOutput.outcome(exitCode: code) ?? .other(code: nil)
-        } else {
-            SSHOutcome.read(log: (try? String(contentsOf: log, encoding: .utf8)) ?? "", exitCode: code) ?? .other(code: nil)
+        if let sftpOutput {
+            return (sftpOutput.outcome(exitCode: code) ?? .other(code: nil), sftpOutput.text)
         }
-        sftpOutput?.stop()
-        try? FileManager.default.removeItem(at: folder)
-        SSHLocal.sessionLog.ended(record, at: Date(), result: resultName(outcome))
-        DebugBridge.log("ssh ended folder=\(folder.lastPathComponent) result=\(resultName(outcome))")
-        return outcome
+        let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        return (SSHOutcome.read(log: text, exitCode: code) ?? .other(code: nil), text)
     }
 
-    private func processEnded(_ outcome: SSHOutcome) {
+    /// Removes the connection's folder and ends the session record. Needs
+    /// no tab.
+    static func finish(outcome: SSHOutcome, folder: URL, sftpOutput: SFTPOutput?, record: UUID) {
+        close(folder: folder, sftpOutput: sftpOutput)
+        SSHLocal.sessionLog.ended(record, at: Date(), result: resultName(outcome))
+        DebugBridge.log("ssh ended folder=\(folder.lastPathComponent) result=\(resultName(outcome))")
+    }
+
+    /// Removes the folder of one run of OpenSSH, and what `sftp` showed.
+    static func close(folder: URL, sftpOutput: SFTPOutput?) {
+        sftpOutput?.stop()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Clears the first run's state and starts the second one at once: the
+    /// state stays `connecting`, so the bar does not show a refusal between
+    /// them.
+    private func followUp(_ next: () -> Void) {
+        pollTask?.cancel()
+        pollTask = nil
+        process = nil
+        folder = nil
+        logFile = nil
+        sftpOutput = nil
+        record = nil
+        attempt = nil
+        next()
+    }
+
+    private func processEnded(_ outcome: SSHOutcome, refusal: SSHRefusal? = nil, stopped: Bool = false) {
         pollTask?.cancel()
         pollTask = nil
         process = nil
@@ -702,7 +835,10 @@ final class SSHTabController: NSViewController {
         record = nil
         attempt = nil
         terminal.acceptsInput = false
+        self.refusal = refusal
+        refusalStopped = stopped
         state = .ended(outcome)
+        if let refusal { DebugBridge.log("ssh refusal \(refusal.code) stopped=\(stopped)") }
     }
 
     static func resultName(_ outcome: SSHOutcome) -> String {
@@ -790,7 +926,9 @@ final class SSHTabController: NSViewController {
         case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
         case .unreachable: "stopped"
         }
-        return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-")"
+        let placeholderText = placeholder.isHidden ? "-" : placeholder.stringValue
+        return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-") "
+            + "refusal=\(refusal?.code ?? "-") cursor=\(terminal?.showsCursor ?? false) placeholder=\(placeholderText.debugDescription)"
     }
 }
 
@@ -816,6 +954,14 @@ final class SFTPOutput: @unchecked Sendable {
         defer { lock.unlock() }
         guard !stopped else { return }
         bytes += chunk.prefix(max(0, 65_536 - bytes.count))
+    }
+
+    /// What `sftp` showed before the login was accepted, to read a refusal
+    /// (`SSHRefusal`). Empty once the login was accepted or `stop()` ran.
+    var text: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// The outcome: `.authenticated` once the login was accepted, else
@@ -860,6 +1006,8 @@ final class PendingAttempt {
     let connection: UInt64
     let emergency: Bool
     private var done = false
+    /// The core's answer, once recorded.
+    private(set) var record: AttemptRecord?
 
     init(logins: Logins, token: UInt64, connection: UInt64, emergency: Bool) {
         self.logins = logins
@@ -877,6 +1025,7 @@ final class PendingAttempt {
         if !done {
             done = true
             let record = await offMain { try? logins.finishAttempt(token: token, result: result) }
+            self.record = record
             DebugBridge.log("logins recorded result=\(result) stopped=\(record?.stopped ?? false) nothing-sent=\(record?.nothingSent ?? false)")
             used = record?.emergencyUse
         }
@@ -884,11 +1033,14 @@ final class PendingAttempt {
     }
 
     /// OpenSSH ended: records its answer if not yet, and forgets the
-    /// connection's typed password and host key.
-    func ended(_ result: LoginResult) async {
+    /// connection's typed password and host key. Returns the core's answer:
+    /// whether it stopped the entry, and whether nothing was sent.
+    @discardableResult
+    func ended(_ result: LoginResult) async -> AttemptRecord? {
         await finish(result)
         let (logins, connection) = (logins, connection)
         await offMain { logins.disconnect(connection: connection) }
+        return record
     }
 
     /// OpenSSH never started: nothing was sent.

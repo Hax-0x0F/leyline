@@ -115,10 +115,14 @@ enum SessionOpening {
         return access
     }
 
-    /// An entry's name for people: its label, or its protocol and id.
+    /// An entry's name for people: its label, or its protocol and id, but
+    /// not an id that only repeats the protocol ("SSH", not "SSH (ssh)";
+    /// issue #89), as the resource's details name it.
     static func name(_ entry: AccessDetails) -> String {
         if let label = entry.label { return D(label) }
-        return "\(Format.accessProtocol(entry.protocol)) (\(D(entry.id)))"
+        let proto = Format.accessProtocol(entry.protocol)
+        if entry.id.lowercased() == FieldPointer.name(of: entry.protocol) { return proto }
+        return "\(proto) (\(D(entry.id)))"
     }
 
     static func menuItem(_ entry: AccessDetails, run: @escaping () -> Void) -> NSMenuItem {

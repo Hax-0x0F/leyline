@@ -243,18 +243,61 @@ import Testing
         model.popup.selectItem(at: emergencyRow)
         model.choiceChanged(nil)
         #expect(!model.remember.isEnabled)
+        #expect(model.rememberNote.stringValue == LL("Emergency access is never remembered."))
         // Typing by hand: the user name is the person's, the password field
-        // opens only for "typed here", and is emptied when left.
+        // opens only for the one typed row, and is emptied when left.
         let typedHere = model.rows.firstIndex { $0 == .typedHere }!
         model.popup.selectItem(at: typedHere)
         model.choiceChanged(nil)
         #expect(model.user.isEnabled && model.password.isEnabled)
+        #expect(model.rememberNote.stringValue == LL("A typed password is used for this connection only and never saved."))
         model.password.stringValue = "fake-typed"
-        let terminal = model.rows.firstIndex { $0 == .typedInTerminal }!
-        model.popup.selectItem(at: terminal)
+        model.popup.selectItem(at: model.rows.firstIndex { $0 == .entry(entry("1", user: "ops"), emergency: false) }!)
         model.choiceChanged(nil)
         #expect(!model.password.isEnabled)
         #expect(model.password.stringValue.isEmpty)
+    }
+
+    /// Issue #89: one way to type a password, after a separator and with
+    /// no header; with nothing else to choose it is the only row, and focus
+    /// goes to the user name, then the password.
+    @Test func thePickerOffersOnePasswordRow() {
+        let model = PickerModel(popup: NSPopUpButton(), user: NSTextField(), password: NSSecureTextField(),
+                                remember: NSButton(checkboxWithTitle: "", target: nil, action: nil))
+        model.fill(results: PickerResults(entries: [], emergency: []), keys: [], locked: [])
+        #expect(model.rows == [.typedHere])
+        #expect(model.popup.itemArray.map(\.title) == [LL("Type a password")])
+        #expect(model.firstField(search: nil) === model.user)
+        model.user.stringValue = "alice"
+        #expect(model.firstField(search: nil) === model.password)
+        #expect(!model.remember.isEnabled)
+        // With other rows, a separator comes before it, never a header.
+        model.fill(results: PickerResults(entries: [entry("1", user: "ops")], emergency: []), keys: [], locked: [])
+        #expect(model.popup.itemArray.last?.title == LL("Type a password"))
+        #expect(model.popup.itemArray.dropLast().last?.isSeparatorItem == true)
+        #expect(model.rows.filter { $0 == .typedHere }.count == 1)
+    }
+
+    /// Issue #94 and #89: the picker says where keys come from when the
+    /// agent offers none, and names emergency access only when it lists
+    /// some.
+    @Test func thePickerSaysWhereKeysComeFrom() {
+        let none = SSHLoginFlow.pickerInfo(reason: "person-asked", accessName: "SSH", emergencyListed: false, ssh: true,
+                                           agentKeys: [], agent: .available)
+        #expect(none.contains(SSHLoginFlow.agentText(.available)))
+        #expect(none.contains("ssh-add") && none.contains("~/.ssh/config"))
+        #expect(!none.contains(LL("Emergency access is listed apart.")))
+        let listed = SSHLoginFlow.pickerInfo(reason: "person-asked", accessName: "SSH", emergencyListed: true, ssh: true,
+                                             agentKeys: [], agent: .none)
+        #expect(listed.contains(LL("Emergency access is listed apart.")))
+        #expect(listed.contains(SSHLoginFlow.agentText(.none)))
+        // A web or RDP picker says nothing about SSH keys.
+        let web = SSHLoginFlow.pickerInfo(reason: "nothing-to-use", accessName: "Web", emergencyListed: false, ssh: false,
+                                          agentKeys: [], agent: .available)
+        #expect(!web.contains("ssh-add"))
+        for agent in [SSHLoginFlow.AgentState.none, .unusable, .available] {
+            #expect(SSHLoginFlow.agentText(agent) != SSHLoginFlow.agentText(.available) || agent == .available)
+        }
     }
 
     /// Issue #10: VoiceOver could choose a section header, and Connect then
@@ -265,6 +308,7 @@ import Testing
                                 remember: NSButton(checkboxWithTitle: "", target: nil, action: nil))
         let results = PickerResults(entries: [entry("1", user: "ops")], emergency: [entry("3", user: "breakglass")])
         model.fill(results: results, keys: [], locked: [])
+        // Two headers and the separator before the typed password.
         let headers = model.rows.indices.filter { model.rows[$0] == nil }
         #expect(headers.count == 3)
         for index in headers {

@@ -46,6 +46,24 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         #expect(args.contains("2222"))
     }
 
+    /// Keyboard-interactive (issue #94): only that method, only through
+    /// the askpass helper's one answer, and the line that counts its
+    /// questions in the log.
+    @Test func keyboardInteractiveOptionsOfferOnlyThatMethod() throws {
+        let joined = try SSHCommand.arguments(input(.keyboardInteractive)).joined(separator: " ")
+        for option in ["PreferredAuthentications=keyboard-interactive", "KbdInteractiveAuthentication=yes",
+                       "PasswordAuthentication=no", "PubkeyAuthentication=no", "IdentityAgent=none",
+                       "NumberOfPasswordPrompts=1", "sshconnect2.c:input_userauth_info_req():*"] {
+            #expect(joined.contains(option), "missing \(option)")
+        }
+        #expect(!joined.contains("KbdInteractiveAuthentication=no"))
+        #expect(!joined.contains("PreferredAuthentications=password"))
+        // The password method never offers keyboard-interactive as well.
+        let password = try SSHCommand.arguments(input()).joined(separator: " ")
+        #expect(password.contains("KbdInteractiveAuthentication=no"))
+        #expect(!password.contains("KbdInteractiveAuthentication=yes"))
+    }
+
     @Test func keyOptionsOfferOnlyThatKey() throws {
         let args = try SSHCommand.arguments(input(.agentKey(publicKeyFile: "/tmp/x/key.pub", agentSocket: "/tmp/agent.sock")))
         let joined = args.joined(separator: " ")
@@ -318,5 +336,65 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         #expect(PaletteRanking.accessScore(resource: 80, id: "ssh", label: nil, protocolName: "ssh", query: "pve") == 79)
         // A part of a word does not name an entry.
         #expect(PaletteRanking.accessScore(resource: 80, id: "ssh", label: nil, protocolName: "ssh", query: "pve ss") == 79)
+    }
+}
+
+/// Reading why a server refused a login (issue #94), from OpenSSH 10.5p1's
+/// log lines as they were seen against synthetic servers on 2026-12-14.
+@Suite struct SSHRefusalTests {
+    let keysOnly = "alice@192.0.2.10: Permission denied (publickey)."
+    let keysAndInteractive = """
+        sshconnect2.c:userauth():549 (bin=/usr/bin/ssh, pid=19332): alice@192.0.2.10: Permission denied (publickey,keyboard-interactive).
+        """
+    let passwordRefused = "Permission denied, please try again.\nalice@192.0.2.10: Permission denied (publickey,password)."
+
+    @Test func theServersMethodsAreParsed() {
+        #expect(SSHRefusal.serverMethods(log: keysOnly) == ["publickey"])
+        #expect(SSHRefusal.serverMethods(log: keysAndInteractive) == ["publickey", "keyboard-interactive"])
+        #expect(SSHRefusal.serverMethods(log: passwordRefused) == ["publickey", "password"])
+        #expect(SSHRefusal.serverMethods(log: "Connection refused") == nil)
+        #expect(SSHRefusal.serverMethods(log: "x: Permission denied ().") == nil)
+        #expect(SSHRefusal.serverMethods(log: "x: Permission denied (publickey") == nil)
+        // The last line counts.
+        #expect(SSHRefusal.serverMethods(log: "a: Permission denied (password).\nb: Permission denied (publickey).")
+            == ["publickey"])
+    }
+
+    @Test func aKeyOnlyServerIsNotAWrongPassword() {
+        #expect(SSHRefusal.read(log: keysOnly, offered: .password, nothingSent: true) == .keysOnly)
+        #expect(SSHRefusal.read(log: keysOnly, offered: .password, nothingSent: nil) == .keysOnly)
+        #expect(SSHRefusal.read(log: passwordRefused, offered: .password, nothingSent: false) == .refused(.password))
+        #expect(SSHRefusal.read(log: "Too many authentication failures", offered: .password, nothingSent: false)
+            == .refused(.password))
+    }
+
+    @Test func aServerWithoutPasswordButWithKeyboardInteractiveGetsIt() {
+        #expect(SSHRefusal.read(log: keysAndInteractive, offered: .password, nothingSent: true) == .keyboardInteractiveOnly)
+    }
+
+    @Test func keysAndOtherMethods() {
+        let passwordOnly = "alice@192.0.2.10: Permission denied (password,keyboard-interactive)."
+        #expect(SSHRefusal.read(log: passwordOnly, offered: .key, nothingSent: nil) == .noKeys)
+        #expect(SSHRefusal.read(log: passwordRefused, offered: .key, nothingSent: nil) == .refused(.key))
+        let gssapi = "alice@192.0.2.10: Permission denied (gssapi-with-mic,hostbased)."
+        #expect(SSHRefusal.read(log: gssapi, offered: .key, nothingSent: nil) == .noMethodInCommon(["gssapi-with-mic", "hostbased"]))
+        #expect(SSHRefusal.read(log: gssapi, offered: .password, nothingSent: true) == .noMethodInCommon(["gssapi-with-mic", "hostbased"]))
+    }
+
+    @Test func keyboardInteractiveQuestionsAreCounted() {
+        let line = { (n: Int) in "debug2: sshconnect2.c:input_userauth_info_req():2134 (bin=/usr/bin/ssh, pid=1): num_prompts \(n)" }
+        let entering = "debug2: sshconnect2.c:input_userauth_info_req():2102 (bin=/usr/bin/ssh, pid=1): entering"
+        let one = [entering, line(1), keysAndInteractive].joined(separator: "\n")
+        let two = [entering, line(1), entering, line(1), keysAndInteractive].joined(separator: "\n")
+        let twoInOne = [entering, line(2), keysAndInteractive].joined(separator: "\n")
+        #expect(SSHRefusal.questions(log: one) == [1])
+        #expect(SSHRefusal.questions(log: [entering, line(1), entering, line(0)].joined(separator: "\n")) == [1])
+        // A wrong password: one question, answered.
+        #expect(SSHRefusal.read(log: one, offered: .keyboardInteractive, nothingSent: false) == .refused(.keyboardInteractive))
+        // A one-time code: the helper did not answer, nothing was sent.
+        #expect(SSHRefusal.read(log: one, offered: .keyboardInteractive, nothingSent: true) == .notAPasswordPrompt)
+        // A password, then a code; or both at once.
+        #expect(SSHRefusal.read(log: two, offered: .keyboardInteractive, nothingSent: false) == .moreThanOneQuestion)
+        #expect(SSHRefusal.read(log: twoInOne, offered: .keyboardInteractive, nothingSent: false) == .moreThanOneQuestion)
     }
 }

@@ -4,7 +4,7 @@
 # what the app shows and what the servers logged:
 #
 #   1. SFTP, first use: the host key to confirm first, then the core's
-#      picker (Log In As…), a password typed in the terminal, one attempt,
+#      picker (Log In As…), a password typed in it, one attempt,
 #      the sftp prompt, and the server's sftp subsystem;
 #   2. SFTP with an expected fingerprint that does not match: a stop before
 #      any login is asked for, and no attempt on the server;
@@ -226,13 +226,10 @@ wait_log "$n" "alert shown title=\"Trust the host key of filebox?\""
 wait_log "$n" "ssh host key confirmed $host_fp"
 # SFTP follows SSH's login rules: the host key first, then the core's picker.
 wait_log "$n" "logins step picker reason=nothing-to-use"
-wait_log "$n" "alert shown title=\"Log In As… · filebox\""
-"$ui" logins-picker typed-terminal alice | grep -q 'selected="Password, typed in the terminal"' ||
-  fail "the picker did not offer typing the password in the terminal"
+wait_log "$n" "alert shown title=\"Choose a login for filebox\""
+"$ui" logins-picker typed-here alice "$pw" | grep -q 'selected="Type a password"' ||
+  fail "the picker did not offer typing a password"
 "$ui" alert-press 0 >/dev/null
-wait_screen "password:"
-"$ui" ssh-type "$pw" >/dev/null
-"$ui" ssh-key enter >/dev/null
 wait_screen "sftp>"
 wait_state connected
 "$ui" ssh-state | grep -q "kind=sftp" || fail "the tab is not an SFTP tab"

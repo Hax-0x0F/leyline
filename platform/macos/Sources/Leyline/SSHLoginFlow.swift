@@ -25,9 +25,6 @@ struct LoginRequest {
 enum LoginFlowResult {
     /// One attempt is ready.
     case ready(token: UInt64, attempt: AttemptInfo)
-    /// The person chose to type the password at OpenSSH's prompt in the
-    /// terminal, as before: Leyline never holds it.
-    case typedInTerminal(user: String)
     /// The person cancelled; nothing was sent.
     case cancelled
     /// Auto in a web tab needs the picker, which it does not open by
@@ -48,7 +45,6 @@ enum SSHLoginFlow {
         case vaultEntry(PickerEntry, remember: Bool)
         case key(fingerprint: String, user: String)
         case typedHere(user: String, password: Data)
-        case typedInTerminal(user: String)
         case unlock(vault: String)
         case trySameAgain
         /// The person chose to set up the personal login slot that the
@@ -145,7 +141,6 @@ enum SSHLoginFlow {
                     SettingsWindowController.shared.setUpSlot(slot, current: current)
                     DebugBridge.log("logins set up slot=\(slot)")
                     return .cancelled
-                case let .typedInTerminal(user): return .typedInTerminal(user: user)
                 case .trySameAgain: call = tryAgain
                 case let .unlock(vault):
                     guard await unlock(vault: vault, logins: logins, window: window) else { return .cancelled }
@@ -256,7 +251,7 @@ enum SSHLoginFlow {
         case "password-only":
             LL("This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent.")
         case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
-        case "person-asked": LL("Choose the login for this connection. Emergency access is listed apart.")
+        case "person-asked": LL("Choose the login for this connection.")
         case "already-filled":
             LL("Leyline already filled a password on this connection. If the login form appeared again, the server may have rejected it, so Leyline does not fill it again by itself: choose a login.")
         default: LLf("Choose a login (%@).", code)
@@ -583,9 +578,59 @@ enum SSHLoginFlow {
     enum PickerRow {
         case entry(PickerEntry, emergency: Bool)
         case key(SSHPublicKey)
+        /// The password typed in the picker's Password field, the one way
+        /// to type a password (decided on 2026-12-14, issue #89).
         case typedHere
-        case typedInTerminal
         case unlock(String)
+    }
+
+    /// The picker's text: why it opened, what is tried, and, for SSH, where
+    /// keys come from when the agent offers none (issue #94). Emergency
+    /// access is named only when the picker lists some (issue #89).
+    static func pickerInfo(reason: String, accessName: String, emergencyListed: Bool, ssh: Bool,
+                           agentKeys: [SSHPublicKey], agent: AgentState) -> String {
+        var text = pickerText(reason)
+        if reason == "person-asked", emergencyListed { text += " " + LL("Emergency access is listed apart.") }
+        var parts = [text, LLf("%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.", accessName)]
+        if ssh, agentKeys.isEmpty { parts.append(agentText(agent)) }
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// The SSH agent that the app was started with (`SSHLocal.agentSocket`).
+    enum AgentState: Equatable {
+        case none
+        case unusable
+        case available
+
+        @MainActor static var current: AgentState {
+            guard let socket = SSHLocal.agentSocket else { return .none }
+            return SSHCommand.agentSocketIsUsable(socket) ? .available : .unusable
+        }
+    }
+
+    /// Why no key is offered, and how to add one. Leyline runs OpenSSH with
+    /// `-F /dev/null`, so `~/.ssh/config` (an `IdentityFile`, or an
+    /// `IdentityAgent` such as a password manager's) is never read.
+    static func agentText(_ agent: AgentState) -> String {
+        switch agent {
+        case .none:
+            LL("No key is offered: Leyline was started without an SSH agent (SSH_AUTH_SOCK).")
+        case .unusable:
+            LL("No key is offered: the path of the SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely.")
+        case .available:
+            LL("No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again.")
+        }
+    }
+
+    /// Why Remember is on or off for the chosen row: a disabled checkbox
+    /// says why (issue #89; HIG, Toggles: a disabled control's reason).
+    static func rememberNote(_ row: PickerRow?) -> String {
+        switch row {
+        case .entry(_, false)?: LL("Leyline then chooses this vault entry first for this access entry, on this computer.")
+        case .entry(_, true)?: LL("Emergency access is never remembered.")
+        case .typedHere?: LL("A typed password is used for this connection only and never saved.")
+        case .key?, .unlock?, nil: LL("Only a vault entry can be remembered.")
+        }
     }
 
     /// The picker (glossary: Log In As…): the unlocked vaults' entries, with
@@ -597,10 +642,13 @@ enum SSHLoginFlow {
                        rdp: Bool = false, window: NSWindow?) async -> PickerChoice {
         let statuses = await offMain { logins.vaultStatuses() }
         let results = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: "", limit: 50) }
+        let ssh = !web && !rdp
         let alert = NSAlert()
-        alert.messageText = LLf("Log In As… · %@", resourceName)
-        alert.informativeText = pickerText(reason) + "\n\n"
-            + LLf("%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.", accessName)
+        // No ellipsis: the title names what the sheet is for (issue #89;
+        // HIG, Alerts: a title that describes the situation).
+        alert.messageText = LLf("Choose a login for %@", resourceName)
+        alert.informativeText = pickerInfo(reason: reason, accessName: accessName, emergencyListed: !results.emergency.isEmpty,
+                                           ssh: ssh, agentKeys: agentKeys, agent: ssh ? .current : .available)
 
         let search = NSSearchField()
         search.placeholderString = LL("Search unlocked vaults")
@@ -616,11 +664,16 @@ enum SSHLoginFlow {
         let password = secureField(LL("Password"), identifier: "logins.picker.password")
         let remember = NSButton(checkboxWithTitle: LL("Remember for this access entry"), target: nil, action: nil)
         remember.setAccessibilityIdentifier("logins.picker.remember")
-        for view in [search, popup, user] as [NSView] {
+        let rememberNote = NSTextField(wrappingLabelWithString: "")
+        rememberNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        rememberNote.textColor = .secondaryLabelColor
+        rememberNote.preferredMaxLayoutWidth = 320
+        rememberNote.setAccessibilityIdentifier("logins.picker.remember-note")
+        for view in [search, popup, user, rememberNote] as [NSView] {
             view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
         }
 
-        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, terminal: !web && !rdp)
+        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, rememberNote: rememberNote)
         model.fill(results: results, keys: agentKeys,
                    locked: statuses.filter { !$0.unlocked }.map(\.vault))
         search.target = model
@@ -630,15 +683,23 @@ enum SSHLoginFlow {
             model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
         }
 
-        let grid = labelledGrid([
-            (LL("Search:"), search),
+        // The search goes over unlocked vaults only: with none unlocked it
+        // has nothing to find, and is left out. Without a label: its
+        // placeholder says what it searches (issue #89; HIG, Search fields).
+        let searchable = statuses.contains(where: \.unlocked)
+        var rows: [(String?, NSView)] = searchable ? [(nil, search)] : []
+        rows += [
             (LL("Log in with:"), popup),
             (LL("User name:"), user),
             (LL("Password:"), password),
             (nil, remember),
-        ])
+            (nil, rememberNote),
+        ]
+        let grid = labelledGrid(rows)
         alert.accessoryView = grid
-        alert.window.initialFirstResponder = popup
+        // A pop-up button takes focus only with keyboard navigation on, so
+        // focus goes to the first field that needs typing (issue #89).
+        alert.window.initialFirstResponder = model.firstField(search: searchable ? search : nil)
         alert.addButton(withTitle: web ? LL("Fill") : LL("Connect"))
         alert.addButton(withTitle: LL("Cancel"))
         // The third button, if any: trying the same login again after a
@@ -678,8 +739,6 @@ enum SSHLoginFlow {
                 let bytes = LoginRules.bytes(password.stringValue)
                 password.stringValue = ""
                 return .typedHere(user: name, password: bytes)
-            case .typedInTerminal? where valid(name):
-                return .typedInTerminal(user: name)
             case nil:
                 // Not a choice; never a silent cancel. The picker stays.
                 continue
@@ -702,18 +761,19 @@ final class PickerModel: NSObject {
     let user: NSTextField
     let password: NSSecureTextField
     let remember: NSButton
-    /// Whether to offer typing the password in the terminal: SSH, not web.
-    let terminal: Bool
+    /// Says why Remember is on or off.
+    let rememberNote: NSTextField
     private(set) var rows: [SSHLoginFlow.PickerRow?] = []
     var search: ((String) async -> Void)?
     private var pending: Task<Void, Never>?
 
-    init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton, terminal: Bool = true) {
+    init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton,
+         rememberNote: NSTextField = NSTextField(labelWithString: "")) {
         self.popup = popup
         self.user = user
         self.password = password
         self.remember = remember
-        self.terminal = terminal
+        self.rememberNote = rememberNote
         super.init()
         popup.target = self
         popup.action = #selector(choiceChanged(_:))
@@ -765,9 +825,15 @@ final class PickerModel: NSObject {
             header(LL("Keys in your SSH agent"))
             for k in keys { add(SSHLoginForm.title(.agentKey(k)), .key(k)) }
         }
-        header(LL("Type by hand"))
-        add(LL("Password, typed here"), .typedHere)
-        if terminal { add(LL("Password, typed in the terminal"), .typedInTerminal) }
+        // One way to type a password, after a separator and without a
+        // header, which read like a third choice (issue #89).
+        if !rows.isEmpty {
+            let line = NSMenuItem.separator()
+            line.isEnabled = false
+            menu.addItem(line)
+            rows.append(nil)
+        }
+        add(LL("Type a password"), .typedHere)
         menu.autoenablesItems = false
         popup.menu = menu
         if let first = usableRow(near: 0) { popup.selectItem(at: first) }
@@ -804,6 +870,17 @@ final class PickerModel: NSObject {
         if case .entry(_, false)? = row { canRemember = true }
         remember.isEnabled = canRemember
         if !canRemember { remember.state = .off }
+        rememberNote.stringValue = SSHLoginFlow.rememberNote(row)
+    }
+
+    /// The field that gets focus when the picker opens: the search when
+    /// there is something to search, else the user name if it is empty,
+    /// else the password for a typed password.
+    func firstField(search: NSSearchField?) -> NSView {
+        if let search { return search }
+        if user.isEnabled, user.stringValue.isEmpty { return user }
+        if case .typedHere? = selected { return password }
+        return popup
     }
 
     @objc func searchChanged(_ sender: NSSearchField) {
@@ -822,7 +899,7 @@ extension SSHLoginFlow.PickerRow: Equatable {
         switch (a, b) {
         case let (.entry(x, ex), .entry(y, ey)): x == y && ex == ey
         case let (.key(x), .key(y)): x == y
-        case (.typedHere, .typedHere), (.typedInTerminal, .typedInTerminal): true
+        case (.typedHere, .typedHere): true
         case let (.unlock(x), .unlock(y)): x == y
         default: false
         }

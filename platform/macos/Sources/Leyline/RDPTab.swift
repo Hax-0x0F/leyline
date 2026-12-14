@@ -707,9 +707,6 @@ final class RDPVaultLogins: RDPLoginSource {
         case let .refused(text):
             await disconnect()
             return .refused(text)
-        case .typedInTerminal:
-            await disconnect()
-            return .refused(LR("An RDP session takes its password from Leyline: choose a vault entry, or type the password in Leyline."))
         case let .ready(token, info):
             guard info.deliversPassword else {
                 await offMain { logins.cancelAttempt(token: token); logins.disconnect(connection: connection) }

@@ -825,8 +825,8 @@ extension NoteEditingTests {
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-sftp-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let outcome = SSHTabController.finish(status: 0, folder: folder, log: folder.appendingPathComponent("ssh.log"),
-                                              sftpOutput: output, record: UUID())
+        let (outcome, _) = SSHTabController.read(status: 0, log: folder.appendingPathComponent("ssh.log"), sftpOutput: output)
+        SSHTabController.finish(outcome: outcome, folder: folder, sftpOutput: output, record: UUID())
         #expect(outcome == .authenticated)
         #expect(SSHTabController.resultName(outcome) == "ended")
         #expect(!FileManager.default.fileExists(atPath: folder.path))
@@ -837,6 +837,8 @@ extension NoteEditingTests {
         let output = SFTPOutput()
         output.append(Array("alice@192.0.2.10: Permission denied (password).\r\nConnection closed\r\n".utf8))
         #expect(output.outcome(exitCode: 255) == .rejected)
+        // What sftp showed is also where a refusal is read (issue #94).
+        #expect(SSHRefusal.read(log: output.text, offered: .password, nothingSent: nil) == .refused(.password))
         let empty = SFTPOutput()
         empty.stop()
         #expect(empty.outcome(exitCode: 1) == .other(code: 1))

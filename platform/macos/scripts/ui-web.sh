@@ -598,7 +598,7 @@ wait_log "$n" "logins recorded result=unknown stopped=true"
 # so "logins step ready" below is the pick's and not the new tab's.
 n=$(lines)
 "$ui" web-log-in-as >/dev/null
-wait_log "$n" 'alert shown title="Log In As… · vaultweb"'
+wait_log "$n" 'alert shown title="Choose a login for vaultweb"'
 "$ui" logins-picker "entry:$vault_entry" | grep -q "selected=" || fail "the picker has no vault entry"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "logins step ready method=password delivers=true"
@@ -637,7 +637,7 @@ n=$(lines)
 js "location.reload(); return 1" >/dev/null
 sleep 1
 "$ui" web-log-in-as >/dev/null
-wait_log "$n" 'alert shown title="Log In As… · vaultweb"'
+wait_log "$n" 'alert shown title="Choose a login for vaultweb"'
 "$ui" logins-picker "entry:$vault_entry" | grep -q "selected=" || fail "the picker has no vault entry"
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "web fill staged"
@@ -735,7 +735,7 @@ wait_log "$n" "logins step refused reason=emergency-never-automatic"
 "$ui" web-state | grep -q "never used automatically" || fail "the tab does not say why"
 tail -n +"$((n + 1))" "$log" | grep -q "web fill filled=true" && fail "auto filled emergency access"
 "$ui" web-log-in-as >/dev/null
-wait_log "$n" 'alert shown title="Log In As… · breakglass"'
+wait_log "$n" 'alert shown title="Choose a login for breakglass"'
 "$ui" logins-picker "entry:$vault_entry" >/dev/null
 "$ui" alert-press 0 >/dev/null
 # Issue #5: one screen shows the emergency access and its binding, and

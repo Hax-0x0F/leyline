@@ -25,6 +25,8 @@ terms:
   - {id: peer, en: Peer, pl: Peer, status: in-use}
   - {id: jump-host, en: Jump host, pl: Jump host, status: decided}
   - {id: resource, en: Resource, pl: Zasób, status: in-use}
+  - {id: parent-resource, en: Parent resource, pl: Nadrzędny zasób, status: in-use}
+  - {id: child-resource, en: Child resource, pl: Podrzędny zasób, status: decided}
   - {id: access-entry, en: Access entry, pl: Dostęp, status: decided}
   - {id: login, en: Login, pl: Logowanie, status: decided}
   - {id: account, en: Account, pl: Konto, status: in-use}

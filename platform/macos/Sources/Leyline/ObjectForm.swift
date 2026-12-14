@@ -110,6 +110,37 @@ struct AccessRow: Identifiable, Equatable {
     }
 }
 
+/// A link to a resource in another space, while it is edited. A new one
+/// has no resource until the person picks one.
+struct LinkRow: Identifiable, Equatable {
+    let uid = UUID()
+    var relation: Relation
+    /// The linked resource and its space, as ids.
+    var target: LinkTarget?
+
+    var id: UUID { uid }
+
+    init(_ form: ResourceLinkForm) {
+        relation = form.relation
+        target = LinkTarget(space: form.space, resource: form.resource)
+    }
+
+    init(new relation: Relation) {
+        self.relation = relation
+    }
+
+    /// The link as saved, or `nil` while it names no resource.
+    var form: ResourceLinkForm? {
+        target.map { ResourceLinkForm(relation: relation, space: $0.space, resource: $0.resource) }
+    }
+}
+
+/// A resource in another space, by the ids that a link names.
+struct LinkTarget: Hashable {
+    let space: String
+    let resource: String
+}
+
 /// The defaults of one protocol in a space, while they are edited.
 struct DefaultRow: Identifiable, Equatable {
     let uid = UUID()
@@ -188,6 +219,7 @@ final class ObjectFormModel {
     var address = ""
     var tags = ""
     var access: [AccessRow] = []
+    var links: [LinkRow] = []
     // Space fields.
     var spaceDescription = ""
     var defaults: [DefaultRow] = []
@@ -204,6 +236,8 @@ final class ObjectFormModel {
     /// Locations and resources of the space, for the pop-ups: id and name.
     var locations: [(id: String, name: String)] = []
     var resources: [(id: String, name: String)] = []
+    /// The other spaces of the workspace and their resources, for links.
+    var linkChoices: [(space: String, name: String, resources: [(id: String, name: String)])] = []
     /// The saved file's access entries as the core resolves them, and the
     /// space's defaults (`nil` if `space.yml` cannot be read), for what an
     /// empty field will use.
@@ -248,6 +282,7 @@ final class ObjectFormModel {
             address = r.address ?? ""
             tags = FormText.tagsText(r.tags)
             access = r.access.map(AccessRow.init)
+            links = r.links.map(LinkRow.init)
         case let .space(s):
             name = s.name
             spaceDescription = s.description ?? ""
@@ -277,7 +312,8 @@ final class ObjectFormModel {
                 category: FormText.optional(category), platform: FormText.optional(platform),
                 version: FormText.optional(softwareVersion), model: FormText.optional(model),
                 serial: FormText.optional(serial), status: status, location: location, parent: parent,
-                address: FormText.optional(address), tags: FormText.tags(tags), access: access.map(\.form)
+                address: FormText.optional(address), tags: FormText.tags(tags), access: access.map(\.form),
+                links: links.compactMap(\.form)
             ))
         case .space:
             .space(SpaceForm(
@@ -325,7 +361,21 @@ final class ObjectFormModel {
 
     /// Whether the form differs from the one editing started from, or holds
     /// a port that is not a number.
-    var isDirty: Bool { form != base || !portProblems.isEmpty }
+    var isDirty: Bool { form != base || !portProblems.isEmpty || !linkProblems.isEmpty }
+
+    /// Links that name no resource yet: checked here, before anything is
+    /// sent, because the form leaves them out.
+    var linkProblems: [String] {
+        links.indices.filter { links[$0].target == nil }.map { FieldPointer.object("links") + "/\($0)" }
+    }
+
+    /// The name of a linked resource and its space, if the workspace has
+    /// them.
+    func linkName(_ target: LinkTarget) -> (space: String, resource: String)? {
+        guard let space = linkChoices.first(where: { $0.space == target.space }),
+              let resource = space.resources.first(where: { $0.id == target.resource }) else { return nil }
+        return (space.name, resource.name)
+    }
 
     /// Fields whose typed port is not a number from 1 to 65535: checked here,
     /// before anything is sent, because the form holds a number.
@@ -345,7 +395,8 @@ final class ObjectFormModel {
         switch kind {
         case .resource:
             var all = ["name", "type", "category", "platform", "version", "model", "serial", "status", "location",
-                       "parent", "address", "tags", "access"].map(FieldPointer.object)
+                       "parent", "address", "tags", "access", "links"].map(FieldPointer.object)
+            for i in links.indices { all.append(FieldPointer.object("links") + "/\(i)") }
             for i in access.indices {
                 all.append(FieldPointer.access(i))
                 for key in ["label", "protocol", "host", "port", "url", "route", "connector", "emergency", "login"] {
@@ -389,6 +440,7 @@ final class ObjectFormModel {
             ]
             changed += pairs.filter(\.1).map { FieldPointer.object($0.0) }
             if a.access != b.access { changed.append(FieldPointer.object("access")) }
+            if a.links != b.links { changed.append(FieldPointer.object("links")) }
             return changed
         case let (.space(a), .space(b)):
             let pairs: [(String, Bool)] = [
@@ -490,6 +542,7 @@ struct ObjectFormView: View {
             let index = model.access.firstIndex { $0.uid == row.uid } ?? 0
             AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search)
         }
+        linkSection
         Section {
             Menu(LO("Add Access Entry")) {
                 ForEach(AccessProtocol.allForms, id: \.self) { p in
@@ -499,6 +552,28 @@ struct ObjectFormView: View {
             .accessibilityIdentifier("object.access.add")
             Text(LO("Access entries keep their order. A new one is added at the end."))
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Links
+
+    /// Links to resources in other spaces of the workspace: added, changed
+    /// and removed here, kept in their order (ADR 0023).
+    private var linkSection: some View {
+        Section {
+            ForEach($model.links) { $row in
+                let index = model.links.firstIndex { $0.uid == row.uid } ?? 0
+                LinkRowView(model: model, row: $row, index: index)
+            }
+            Button(LO("Add Link")) { model.links.append(LinkRow(new: .runsOn)) }
+                .disabled(model.linkChoices.allSatisfy(\.resources.isEmpty))
+                .accessibilityIdentifier("object.links.add")
+            Text(model.linkChoices.allSatisfy(\.resources.isEmpty)
+                ? LO("No other space of this workspace has a resource to link to.")
+                : L("A link is for information only. It gives no access and is not a route."))
+                .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            Text(L("Links to other spaces")).accessibilityIdentifier("object.links")
         }
     }
 
@@ -563,12 +638,13 @@ struct FieldView<Content: View>: View {
         let problems = model.problems(at: pointer)
         let secret = model.suspected.contains(pointer)
         let portInvalid = model.portProblems.contains(pointer)
+        let linkMissing = model.linkProblems.contains(pointer)
         VStack(alignment: .leading, spacing: 4) {
             // The control keeps its own value for VoiceOver; a problem adds a
             // hint, and the problem's label below is read on its own.
             content()
                 .accessibilityIdentifier("object.field.\(pointer)")
-                .accessibilityHint(problems.isEmpty && !secret && !portInvalid ? "" : LO("Has a problem"))
+                .accessibilityHint(problems.isEmpty && !secret && !portInvalid && !linkMissing ? "" : LO("Has a problem"))
             ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
                 Label(p.displayText, systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)
@@ -578,6 +654,11 @@ struct FieldView<Content: View>: View {
             }
             if portInvalid {
                 Label(LO("A port is a number from 1 to 65535."), systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red).font(.callout)
+                    .accessibilityIdentifier("object.problem.\(pointer)")
+            }
+            if linkMissing {
+                Label(LO("Choose the resource to link to, or remove the link."), systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red).font(.callout)
                     .accessibilityIdentifier("object.problem.\(pointer)")
             }
@@ -701,6 +782,52 @@ struct AccessRowSection: View {
     private func field<Content: View>(_ key: String, help: String? = nil, note: String? = nil,
                                       @ViewBuilder _ content: @escaping () -> Content) -> some View {
         FieldView(model: model, pointer: FieldPointer.access(index, key), help: help, note: note, content: content)
+    }
+}
+
+/// One link: how the resource relates, to which resource, and Remove.
+struct LinkRowView: View {
+    let model: ObjectFormModel
+    @Binding var row: LinkRow
+    let index: Int
+
+    var body: some View {
+        FieldView(model: model, pointer: FieldPointer.object("links") + "/\(index)", help: nil) {
+            HStack(alignment: .firstTextBaseline) {
+                Picker(LO("Relation"), selection: $row.relation) {
+                    ForEach([Relation.runsOn, .dependsOn, .related], id: \.self) { r in Text(Format.relation(r)).tag(r) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel(LOf("Link %lld, relation", Int64(index + 1)))
+                .accessibilityIdentifier("object.links.\(index).relation")
+                Picker(LO("Resource"), selection: $row.target) {
+                    Text(LO("Choose a Resource")).tag(LinkTarget?.none)
+                    if let target = row.target, model.linkName(target) == nil {
+                        Text(LOf("Unknown (%@)", D(target.resource))).tag(LinkTarget?.some(target))
+                    }
+                    ForEach(model.linkChoices, id: \.space) { space in
+                        Section(D(space.name)) {
+                            ForEach(space.resources, id: \.id) { r in
+                                Text(D(r.name)).tag(LinkTarget?.some(LinkTarget(space: space.space, resource: r.id)))
+                            }
+                        }
+                    }
+                }
+                .labelsHidden()
+                .accessibilityLabel(LOf("Link %lld, resource", Int64(index + 1)))
+                .accessibilityIdentifier("object.links.\(index).resource")
+                Button(role: .destructive) {
+                    model.links.removeAll { $0.uid == row.uid }
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help(LO("Remove Link"))
+                .accessibilityLabel(LOf("Remove link %lld", Int64(index + 1)))
+                .accessibilityIdentifier("object.links.\(index).remove")
+            }
+        }
     }
 }
 

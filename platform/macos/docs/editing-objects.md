@@ -31,7 +31,7 @@ Entering and leaving the form works as for notes
   stays open when the sidebar selects another row; that row opens in another
   tab.
 - **New Space… and New Resource…** (File menu and the sidebar's context
-  menu) ask for a name, and for a resource its space, then open the form in
+  menu) ask for a name, and for a resource its space and parent, then open the form in
   a new tab. Unlike New Note, nothing is written yet: the file (and a new
   space's folder) is made at the first Save, at a path the core suggests
   from the name in the form at that moment. Until then the form counts as
@@ -45,7 +45,7 @@ Entering and leaving the form works as for notes
 - **The form** holds the fields of the core's form. A resource: name, type,
   status, address, category, platform, version, model, serial number,
   location and parent (pop-ups of the space's locations and resources), tags
-  (separated by commas), then each access entry: protocol, label, URL for
+  (separated by commas), links to other spaces, then each access entry: protocol, label, URL for
   `web` or connector for `mcp`, host, port, route, login and the emergency
   mark. **Add Access Entry** adds one at the end, and **Remove Access Entry**
   removes it. There is no reordering, because the core refuses it. A space:
@@ -119,7 +119,69 @@ Entering and leaving the form works as for notes
 - Strings are in their own catalogue,
   [Objects.xcstrings](../Sources/Leyline/Resources/Objects.xcstrings).
 
-### Limits
+### Parents and links
+
+Issue #97. A resource's `parent` names a resource of its own space, such as
+the hypervisor of a virtual machine; `links` name resources in other spaces
+([data model](../../../docs/data-model.md#rules)).
+
+- **The sidebar nests** a resource under its parent, wherever the parent is:
+  at a location or not. A parent id that no resource of the space has, or
+  that several have, and parents that form a loop, leave the resource where it
+  would be without a parent, so no row disappears; the check reports them.
+  While the filter is in use, a resource is nested only under a parent that
+  the filter keeps. Rows that the person collapsed stay collapsed on this
+  computer, in the app's preferences (HIG, Outline views: retain expansion
+  state). `LeylineKit/ResourceTree.swift` builds the tree.
+- **The parent's page** lists its child resources, each opening its page, and
+  offers **New Resource Under “name”…**.
+- **A drag** of a resource's row onto another resource of its space makes that
+  one its parent; onto a location, it moves the resource there without a
+  parent; onto the space, it clears the parent and keeps the location. Rows
+  keep their order by name, so a drop between rows is a drop on the row that
+  holds them. A drop that would make a loop, onto itself, onto a resource
+  without a unique id, or into another space or workspace is refused before
+  anything is saved: no row takes it, and if the drag ends there an alert
+  says why. A workspace that cannot be written offers no drag.
+- **The same moves without a mouse:** the resource's context menu has
+  **Move Under…** (a pop-up of the resources it can be under; those under it
+  are left out) and, when it has a parent, **Move to Top Level** (HIG, Drag
+  and drop: offer alternatives).
+- **A move is a save** of the resource's form with only `parent`, and for a
+  location `location`, changed: the same checks, minimal edit, conflicts and
+  `.leyline` saving as the form ([ADR 0023](../../../docs/adr/0023-editing-workspace-objects.md)).
+  After it, the resource is selected under its new parent and its page opens,
+  and VoiceOver hears where it went. **Edit › Undo Move “name”** (⌘Z) puts
+  the parent and location back with another save, and Redo makes the move
+  again (HIG, Undo and redo). A move or Undo that fails says why and clears
+  the moves from Undo. A resource whose form is open is not moved: its form
+  would meet a conflict on Save.
+- **New Resource…** has a **Parent** pop-up: None, or a resource of the
+  chosen space with an id. It follows the space pop-up, and is preset to the
+  resource of the active tab or the row's resource.
+- **Links to other spaces** are a section of the resource's form: each link
+  has a relation (Runs on, Depends on, Related to) and a resource, chosen from
+  the other spaces' resources, grouped by space, with **Add Link** and a
+  remove button. A link without a resource is not saved, and its row says so.
+  The core refuses a link to the resource's own space and a repeated link.
+
+### Driving parents and links
+
+The Debug bridge ([driving the Debug app](debug-driving.md)) has
+`object-add-link`, `object-remove-link <n>`, and `object-set
+/links/<n>/relation runs-on` or `/links/<n>/resource <space id>/<resource
+id>`. `sidebar-tree` prints the sidebar's rows, indented by level, with `>`
+or `v` on a row that can open. `sidebar-drop <file> <object id>` drops a
+resource's row on a row, with the checks and the save of a drag that ends
+there; the pointer and the drop highlight are not driven. `undo` and `redo`
+run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
+`moveUnder.parent`, `object.links`, `object.links.add`,
+`object.links.<n>.relation`, `object.links.<n>.resource`,
+`object.links.<n>.remove`, `resource.children`, `resource.child.<file>`,
+`resource.newChild`, `sidebar.newResourceUnder`, `sidebar.moveUnder` and
+`sidebar.moveToTop`. The loop `scripts/ui-tree.sh [en|pl]` uses them.
+
+## Limits
 
 - **Routes are typed as ids.** The core offers no list of a space's routes,
   so an access entry's route and a default's route are text fields that hold

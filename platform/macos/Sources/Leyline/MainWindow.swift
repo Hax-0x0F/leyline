@@ -56,6 +56,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     NSSplitViewDelegate, TabGroupHost {
     let split = NSSplitViewController()
     let sidebar = SidebarViewController()
+    /// The target of Undo and Redo for moves of resources, so that a failed
+    /// one can clear only those (ResourceMoves.swift).
+    let moveUndoTarget = ResourceMoveUndo()
     private let area = NSViewController()
     /// The tab groups, left to right.
     private let sessionSplit = NSSplitView()
@@ -140,6 +143,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
         sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
         sidebar.objectItems = { [weak self] kind in self?.objectMenuItems(for: kind) ?? [] }
+        sidebar.canMove = { [weak self] w in self?.objectRefusal(w) == nil }
+        sidebar.onMove = { [weak self] w, r, target in self?.moveResource(r, to: target, in: w) }
+        sidebar.onRefusedMove = { [weak self] r, reason in self?.refuseMove(r, reason) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 200
         sidebarItem.maximumThickness = 420
@@ -608,6 +614,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             moveNote: { [weak self] note in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 Task { await self.moveNote(note, in: w) }
+            },
+            newResourceUnder: objectRefusal(workspace) != nil ? nil : { [weak self] file in
+                guard let self, let w = WorkspaceStore.shared.workspace(id), let node = w.resourceNode(file), let parent = node.id else { return }
+                Task { await self.createResource(space: w.core.resource(file: file)?.spaceFolder, parent: parent, in: w) }
             }
         )
     }
@@ -636,7 +646,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             guard let details = core.resource(file: file) else { return nil }
             let spaceName = workspace.spaceName(details.spaceFolder)
             let node = workspace.resourceNode(file)
-            let view = ResourceView(details: details, spaceName: spaceName, actions: actions)
+            let children = node.flatMap { n in workspace.space(details.spaceFolder).map { ResourceTree.children(of: n, in: $0) } } ?? []
+            let view = ResourceView(details: details, spaceName: spaceName, actions: actions, children: children,
+                                    canHaveChildren: node?.id != nil)
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
                                                  reading: Self.tabHost(view))
             return Tab(content: content, title: D(details.name), subtitle: "\(workspace.name) › \(spaceName)",

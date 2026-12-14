@@ -67,6 +67,20 @@ Part of [Glossary](../glossary.md).
 - **Is not:** an address. The same address can belong to different resources.
 - **ADR:** [0008](../adr/0008-sessions-and-routes.md#sessions), [data model](../data-model.md)
 
+### Parent resource
+
+- **PL:** Nadrzędny zasób (in use). The form's field is *Nadrzędny*.
+- **Is:** the resource in the same space that a resource's `parent` names, such as the hypervisor of a virtual machine. The sidebar shows the resource under it.
+- **Is not:** a location, or a link to a resource in another space.
+- **ADR:** [data model](../data-model.md#rules)
+
+### Child resource
+
+- **PL:** Podrzędny zasób (decided), plural *Podrzędne zasoby*
+- **Is:** a resource whose `parent` names another resource of its space. The parent's page lists its child resources.
+- **Is not:** a resource at a location, or one that links to it from another space.
+- **ADR:** [data model](../data-model.md#rules)
+
 ### Access entry
 
 - **PL:** Dostęp (decided), plural *Dostępy*

@@ -14,11 +14,14 @@ final class SidebarNode: NSObject {
     let kind: Kind
     /// Stable across reloads: the workspace's folder and the file of the row.
     let key: String
+    /// The space folder of a space's, location's or resource's row.
+    let space: String?
     var children: [SidebarNode] = []
 
-    init(_ kind: Kind, key: String) {
+    init(_ kind: Kind, key: String, space: String? = nil) {
         self.kind = kind
         self.key = key
+        self.space = space
     }
 
     var isGroup: Bool { if case .workspace = kind { true } else { false } }
@@ -49,6 +52,12 @@ final class SidebarNode: NSObject {
 @MainActor
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
     var onSelect: ((TabContent) -> Void)?
+    /// Whether resources of a workspace can be moved: it can be written.
+    var canMove: ((LoadedWorkspace) -> Bool)?
+    /// A resource was dropped where it can go (issue #97).
+    var onMove: ((LoadedWorkspace, ResourceNode, ResourceMoveTarget) -> Void)?
+    /// A resource was dropped where it cannot go: the reason is shown.
+    var onRefusedMove: ((ResourceNode, ResourceMoveRefusal) -> Void)?
     /// The header of a workspace without spaces was selected.
     var onSelectWorkspace: ((LoadedWorkspace) -> Void)?
     /// Double-click, Return or the context menu on a resource row (ADR 0020).
@@ -62,7 +71,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private var roots: [SidebarNode] = []
     private var filter = ""
     private var reloading = false
-    private var collapsed: Set<String> = []
+    /// Rows the person collapsed, kept on this computer only (HIG, Outline
+    /// views: retain expansion state).
+    private var collapsed = Set(UserDefaults.standard.stringArray(forKey: SidebarViewController.collapsedKey) ?? []) {
+        didSet { UserDefaults.standard.set(Array(collapsed.sorted().suffix(2000)), forKey: Self.collapsedKey) }
+    }
+    static let collapsedKey = "SidebarCollapsedRows"
+    /// A drop that the last check refused, and the row it was over: if the
+    /// drag ends there, the reason is shown.
+    private var refusedDrop: (row: Int, node: ResourceNode, reason: ResourceMoveRefusal)?
 
     override func loadView() {
         let v = NSView()
@@ -91,6 +108,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.doubleAction = #selector(openClickedRow)
         outline.onReturn = { [weak self] option in self?.openSelectedRow(newTab: option) }
         outline.menuForRow = { [weak self] row in self?.rowMenu(row: row) }
+        // Dragging a resource onto another row sets its parent or location
+        // (HIG, Drag and drop: the context menu offers the same moves).
+        outline.registerForDraggedTypes([Self.resourceType])
+        outline.setDraggingSourceOperationMask(.move, forLocal: true)
+        outline.setDraggingSourceOperationMask([], forLocal: false)
 
         let scroll = NSScrollView()
         scroll.documentView = outline
@@ -121,16 +143,23 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let base = workspace.url.path
             let root = SidebarNode(.workspace(workspace), key: base)
             let tree = TreeFilter.apply(filter, to: workspace.tree)
-            func resources(_ list: [ResourceNode]) -> [SidebarNode] {
-                list.map { SidebarNode(.resource(workspace, $0), key: "\(base)/\($0.file)") }
-            }
             root.children = tree.spaces.map { space in
-                let node = SidebarNode(.space(workspace, space), key: "\(base)/spaces/\(space.folder)")
-                node.children = space.locations.map { location in
-                    let l = SidebarNode(.location(workspace, space: space.folder, location), key: "\(base)/\(location.file)")
-                    l.children = resources(location.resources)
+                // A resource is nested under its parent among the rows that
+                // the filter keeps (issue #97).
+                func resources(_ list: [ResourceBranch]) -> [SidebarNode] {
+                    list.map { branch in
+                        let node = SidebarNode(.resource(workspace, branch.node), key: "\(base)/\(branch.node.file)", space: space.folder)
+                        node.children = resources(branch.children)
+                        return node
+                    }
+                }
+                let nested = ResourceTree.nest(space)
+                let node = SidebarNode(.space(workspace, space), key: "\(base)/spaces/\(space.folder)", space: space.folder)
+                node.children = zip(space.locations, nested.locations).map { location, list in
+                    let l = SidebarNode(.location(workspace, space: space.folder, location), key: "\(base)/\(location.file)", space: space.folder)
+                    l.children = resources(list)
                     return l
-                } + resources(space.resources)
+                } + resources(nested.top)
                 return node
             }
             return root
@@ -346,6 +375,153 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     func outlineViewItemDidExpand(_ notification: Notification) {
         if !reloading, filter.isEmpty, let node = notification.userInfo?["NSObject"] as? SidebarNode { collapsed.remove(node.key) }
+    }
+
+    // MARK: Moving resources
+
+    /// The pasteboard type of a resource's row while it is dragged. Only
+    /// this window takes it; the drag carries the row's key.
+    static let resourceType = NSPasteboard.PasteboardType((Bundle.main.bundleIdentifier ?? "leyline") + ".sidebar-resource")
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+        guard let node = item as? SidebarNode, case let .resource(w, _) = node.kind, canMove?(w) ?? false else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(node.key, forType: Self.resourceType)
+        return item
+    }
+
+    private func dragged(_ info: any NSDraggingInfo) -> SidebarNode? {
+        guard (info.draggingSource as? NSOutlineView) === outline,
+              let key = info.draggingPasteboard.string(forType: Self.resourceType) else { return nil }
+        return find(key)
+    }
+
+    /// What a drop of `node` on `target` does.
+    private enum Drop {
+        case move(LoadedWorkspace, ResourceNode, ResourceMoveTarget)
+        case refused(ResourceNode, ResourceMoveRefusal)
+        /// Nothing to do, such as onto its own parent.
+        case nothing
+    }
+
+    private func drop(_ node: SidebarNode, on target: SidebarNode) -> Drop {
+        guard case let .resource(w, resource) = node.kind, let folder = node.space else { return .nothing }
+        let targetWorkspace: LoadedWorkspace
+        switch target.kind {
+        case .workspace: return .nothing
+        case let .space(tw, _), let .location(tw, _, _), let .resource(tw, _): targetWorkspace = tw
+        }
+        // A parent stays in its space; links cover other spaces (data model).
+        guard targetWorkspace.id == w.id, target.space == folder else { return .refused(resource, .otherSpace) }
+        guard let space = w.space(folder) else { return .nothing }
+        switch target.kind {
+        case .workspace:
+            return .nothing
+        case .space:
+            return resource.parent == nil ? .nothing : .move(w, resource, .topLevel)
+        case let .location(_, _, location):
+            guard let id = location.id else { return .nothing }
+            let there = location.resources.contains { $0.file == resource.file }
+            return there && resource.parent == nil ? .nothing : .move(w, resource, .location(id: id, name: location.name))
+        case let .resource(_, parent):
+            switch ResourceTree.refusal(moving: resource, under: parent, in: space) {
+            case nil: return .move(w, resource, .parent(id: parent.id ?? "", name: parent.name))
+            case .alreadyThere?: return .nothing
+            case let reason?: return .refused(resource, reason == .targetWithoutID ? .targetWithoutID(parent.name) : .refusal(reason, parent.name))
+            }
+        }
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo, proposedItem item: Any?,
+                     proposedChildIndex index: Int) -> NSDragOperation {
+        refusedDrop = nil
+        guard let node = dragged(info), var target = item as? SidebarNode else { return [] }
+        // Rows keep their order by name, so a drop between rows is a drop
+        // on the row that holds them.
+        if index != NSOutlineViewDropOnItemIndex { outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex) }
+        if target === node { return [] }
+        target = find(target.key) ?? target
+        switch drop(node, on: target) {
+        case .move: return .move
+        case let .refused(resource, reason):
+            refusedDrop = (outlineView.row(forItem: target), resource, reason)
+            return []
+        case .nothing: return []
+        }
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        refusedDrop = nil
+        guard let node = dragged(info), let target = item as? SidebarNode,
+              case let .move(w, resource, to) = drop(node, on: target) else { return false }
+        DebugBridge.log("sidebar drop file=\(resource.file.debugDescription) target=\(target.key.debugDescription)")
+        onMove?(w, resource, to)
+        return true
+    }
+
+    /// A drag that ended over a row that refused it says why, as the
+    /// keyboard's Move Under… does, so a refusal is never silent.
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                     operation: NSDragOperation) {
+        defer { refusedDrop = nil }
+        guard operation == [], let refused = refusedDrop, let window = outlineView.window else { return }
+        let point = outlineView.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        guard outlineView.row(at: point) == refused.row else { return }
+        DebugBridge.log("sidebar drop refused file=\(refused.node.file.debugDescription) reason=\(refused.reason)")
+        onRefusedMove?(refused.node, refused.reason)
+    }
+
+    /// Each row's frame by its key, and where the list is scrolled, for the
+    /// layout stability test.
+    var debugLayout: (rows: [String: NSRect], scroll: NSPoint) {
+        var rows: [String: NSRect] = [:]
+        for row in 0..<outline.numberOfRows {
+            if let node = outline.item(atRow: row) as? SidebarNode { rows[node.key] = outline.rect(ofRow: row) }
+        }
+        return (rows, outline.enclosingScrollView?.contentView.bounds.origin ?? .zero)
+    }
+
+    /// The selected row's name, for tests.
+    var selectedRowName: String? {
+        guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, case let .resource(_, r) = node.kind else { return nil }
+        return r.name
+    }
+
+    /// The rows as shown, indented two spaces a level, with `*` after the
+    /// selected one, for the Debug bridge and tests.
+    var debugRows: [String] {
+        (0..<outline.numberOfRows).compactMap { row in
+            guard let node = outline.item(atRow: row) as? SidebarNode else { return nil }
+            let name: String = switch node.kind {
+            case let .workspace(w): w.name
+            case let .space(_, s): s.name
+            case let .location(_, _, l): l.name
+            case let .resource(_, r): r.name
+            }
+            let mark = outline.isExpandable(node) ? (outline.isItemExpanded(node) ? "v " : "> ") : ""
+            let selected = row == outline.selectedRow ? " *" : ""
+            return String(repeating: "  ", count: outline.level(forRow: row)) + mark + name + selected
+        }
+    }
+
+    /// Simulates a drop of one row on another, for the Debug bridge: it
+    /// takes the same checks and the same path as a drag.
+    @discardableResult
+    func debugDrop(file: String, onto targetID: String) -> Bool {
+        guard let node = find(where: { if case let .resource(_, r) = $0.kind { r.file == file } else { false } }),
+              let target = find(where: { $0.objectID == targetID }) else { return false }
+        switch drop(node, on: target) {
+        case let .move(w, resource, to):
+            DebugBridge.log("sidebar drop file=\(resource.file.debugDescription) target=\(target.key.debugDescription)")
+            onMove?(w, resource, to)
+            return true
+        case let .refused(resource, reason):
+            DebugBridge.log("sidebar drop refused file=\(resource.file.debugDescription) reason=\(reason)")
+            onRefusedMove?(resource, reason)
+            return false
+        case .nothing:
+            return false
+        }
     }
 }
 

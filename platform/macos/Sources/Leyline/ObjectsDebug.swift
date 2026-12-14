@@ -66,6 +66,28 @@ enum ObjectsDebug {
             } else {
                 log("error no menu item \(info["value"] ?? "")")
             }
+        case "object-add-link":
+            guard let model = main.selectedObject?.model else { log("error no form is open"); return true }
+            model.links.append(LinkRow(new: .runsOn))
+            log("object link added index=\(model.links.count - 1)")
+        case "object-remove-link":
+            guard let model = main.selectedObject?.model, let i = Int(info["value"] ?? ""), model.links.indices.contains(i) else {
+                log("error no such link"); return true
+            }
+            model.links.remove(at: i)
+            log("object link removed index=\(i)")
+        case "sidebar-tree":
+            log("sidebar tree rows=\(main.sidebar.debugRows)")
+        case "sidebar-drop":
+            let file = info["value"] ?? "", target = info["id_value"] ?? ""
+            let moved = main.sidebar.debugDrop(file: file, onto: target)
+            log("sidebar drop asked moves=\(moved)")
+        case "undo", "redo":
+            guard let undo = main.window?.undoManager else { log("error no undo manager"); return true }
+            let title = action == "undo" ? undo.undoMenuItemTitle : undo.redoMenuItemTitle
+            let can = action == "undo" ? undo.canUndo : undo.canRedo
+            if can { action == "undo" ? undo.undo() : undo.redo() }
+            log("\(action) ran=\(can) title=\(title.debugDescription)")
         case "object-menu-validate":
             let item = NSMenuItem(title: "", action: selector(info["value"] ?? ""), keyEquivalent: "")
             let enabled = main.validateMenuItem(item)
@@ -121,7 +143,22 @@ enum ObjectsDebug {
             case "description": model.spaceDescription = value
             case "location": model.location = value.isEmpty ? nil : value
             case "parent": model.parent = value.isEmpty ? nil : value
-            default: return false
+            default:
+                // A link: /links/<n>/relation (runs-on, depends-on,
+                // related) or /links/<n>/resource (<space id>/<resource id>).
+                let parts = pointer.split(separator: "/").map(String.init)
+                guard parts.count == 3, parts[0] == "links", let i = Int(parts[1]), model.links.indices.contains(i) else { return false }
+                switch parts[2] {
+                case "relation":
+                    let relations: [String: Relation] = ["runs-on": .runsOn, "depends-on": .dependsOn, "related": .related]
+                    guard let r = relations[value] else { return false }
+                    model.links[i].relation = r
+                case "resource":
+                    let ids = value.split(separator: "/").map(String.init)
+                    guard ids.count == 2 else { return false }
+                    model.links[i].target = LinkTarget(space: ids[0], resource: ids[1])
+                default: return false
+                }
             }
             return true
         case let .access(i, key?):

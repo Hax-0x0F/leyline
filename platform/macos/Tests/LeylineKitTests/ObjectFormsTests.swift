@@ -10,7 +10,7 @@ import Testing
 private func resource(address: String? = "192.0.2.1", access: [AccessForm] = []) -> ResourceForm {
     ResourceForm(
         name: "router01", resourceType: .device, category: "router", platform: "routeros", version: nil, model: nil,
-        serial: nil, status: .active, location: nil, parent: nil, address: address, tags: ["core"], access: access
+        serial: nil, status: .active, location: nil, parent: nil, address: address, tags: ["core"], access: access, links: []
     )
 }
 

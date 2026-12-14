@@ -52,6 +52,10 @@
 #   ui.sh object-set <pointer> <value>   set a field of the open form, e.g. /address or /access/0/port
 #   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
 #   ui.sh object-menu <object id> | object-menu-run <object id> <n>   the sidebar row's New and Edit items
+#   ui.sh object-add-link | object-remove-link <n>   a link to another space in the open form
+#   ui.sh sidebar-tree                 the sidebar's rows, indented by level, with > or v when they can open
+#   ui.sh sidebar-drop <file> <object id>   drops a resource's row on a row, as a drag that ends there
+#   ui.sh undo | redo                  Edit › Undo or Redo in the main window
 #   ui.sh object-validate new-space|new-resource|edit-space|edit-resource   whether the File menu item is enabled, and why not
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
 #   ui.sh ssh-type <text> | ssh-key enter|tab|escape|up|down|left|right|backspace|ctrl-<letter>
@@ -309,6 +313,12 @@ object-add-defaults) request action=object-add-defaults "value=${1:?protocol}" ;
 object-menu) request action=object-menu "id_value=${1:?object id}" ;;
 object-menu-run) request action=object-menu-run "id_value=${1:?object id}" "value=${2:?item, from 0}" ;;
 object-validate) request action=object-menu-validate "value=${1:?new-space, new-resource, edit-space or edit-resource}" ;;
+object-add-link) request action=object-add-link ;;
+object-remove-link) request action=object-remove-link "value=${1:?index, from 0}" ;;
+sidebar-tree) request action=sidebar-tree ;;
+sidebar-drop) request action=sidebar-drop "value=${1:?resource file}" "id_value=${2:?target object id}" ;;
+undo) request action=undo ;;
+redo) request action=redo ;;
 ssh-state) request action=ssh-state ;;
 ssh-screen) request action=ssh-screen ;;
 ssh-type) request action=ssh-type "value=${1?text}" ;;

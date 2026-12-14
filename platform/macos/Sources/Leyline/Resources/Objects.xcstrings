@@ -3104,6 +3104,550 @@
           }
         }
       }
+    },
+    "A field of its file looks like a secret. Open its form to save it, or fix the file by hand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A field of its file looks like a secret. Open its form to save it, or fix the file by hand."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole w jego pliku wygląda na sekret. Otwórz jego formularz, aby go zapisać, albo popraw plik ręcznie."
+          }
+        }
+      }
+    },
+    "A link names no resource yet. Choose the resource to link to, or remove the link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link names no resource yet. Choose the resource to link to, or remove the link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik nie wskazuje jeszcze zasobu. Wybierz zasób albo usuń odnośnik."
+          }
+        }
+      }
+    },
+    "A resource can be placed only under a resource of its own space. To relate it to a resource in another space, add a link in its form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A resource can be placed only under a resource of its own space. To relate it to a resource in another space, add a link in its form."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób może być tylko pod zasobem z tej samej przestrzeni. Aby powiązać go z zasobem z innej przestrzeni, dodaj odnośnik w jego formularzu."
+          }
+        }
+      }
+    },
+    "A resource cannot be its own parent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A resource cannot be its own parent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób nie może być swoim własnym nadrzędnym."
+          }
+        }
+      }
+    },
+    "Add Link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj odnośnik"
+          }
+        }
+      }
+    },
+    "Another person or program changed its file. Nothing was saved and nothing was overwritten. The workspace was read again; move it again if it is still needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed its file. Nothing was saved and nothing was overwritten. The workspace was read again; move it again if it is still needed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmienił jego plik. Nic nie zapisano i nic nie nadpisano. Obszar roboczy wczytano ponownie; przenieś zasób jeszcze raz, jeśli nadal trzeba."
+          }
+        }
+      }
+    },
+    "Choose a Resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz zasób"
+          }
+        }
+      }
+    },
+    "Choose the resource to link to, or remove the link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the resource to link to, or remove the link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz zasób albo usuń odnośnik."
+          }
+        }
+      }
+    },
+    "Its form is open. Save or cancel the form first, or change the parent there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its form is open. Save or cancel the form first, or change the parent there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego formularz jest otwarty. Najpierw zapisz lub anuluj formularz albo zmień nadrzędny zasób w nim."
+          }
+        }
+      }
+    },
+    "Its space has no other resource that it can be under. A resource cannot be under one of its own child resources.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its space has no other resource that it can be under. A resource cannot be under one of its own child resources."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W jego przestrzeni nie ma innego zasobu, pod którym mógłby być. Zasób nie może być pod żadnym ze swoich podrzędnych zasobów."
+          }
+        }
+      }
+    },
+    "Link %lld, relation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link %lld, relation"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik %lld, relacja"
+          }
+        }
+      }
+    },
+    "Link %lld, resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link %lld, resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odnośnik %lld, zasób"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś"
+          }
+        }
+      }
+    },
+    "Move Under…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Under…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś pod…"
+          }
+        }
+      }
+    },
+    "Move to Top Level": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Top Level"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś na najwyższy poziom"
+          }
+        }
+      }
+    },
+    "Move “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przeniesienie „%@”"
+          }
+        }
+      }
+    },
+    "Move “%@” Under": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” Under"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś „%@” pod"
+          }
+        }
+      }
+    },
+    "New Resource Under “%@”…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Resource Under “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy zasób pod „%@”…"
+          }
+        }
+      }
+    },
+    "No other space of this workspace has a resource to link to.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other space of this workspace has a resource to link to."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna inna przestrzeń tego obszaru roboczego nie ma zasobu, do którego można dodać odnośnik."
+          }
+        }
+      }
+    },
+    "Nothing was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nie zapisano."
+          }
+        }
+      }
+    },
+    "Parent:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadrzędny:"
+          }
+        }
+      }
+    },
+    "Relation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relation"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relacja"
+          }
+        }
+      }
+    },
+    "Remove Link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Link"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń odnośnik"
+          }
+        }
+      }
+    },
+    "Remove link %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove link %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń odnośnik %lld"
+          }
+        }
+      }
+    },
+    "The resource’s file is saved with the new parent. Its own child resources are not listed, because a resource cannot be under one of them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resource’s file is saved with the new parent. Its own child resources are not listed, because a resource cannot be under one of them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik zasobu zostanie zapisany z nowym nadrzędnym zasobem. Jego podrzędne zasoby nie są na liście, bo zasób nie może być pod żadnym z nich."
+          }
+        }
+      }
+    },
+    "“%1$@” is already under “%2$@”.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” is already under “%2$@”."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@” już jest pod „%2$@”."
+          }
+        }
+      }
+    },
+    "“%1$@” is now at “%2$@”, without a parent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” is now at “%2$@”, without a parent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@” jest teraz w lokalizacji „%2$@”, bez nadrzędnego zasobu."
+          }
+        }
+      }
+    },
+    "“%1$@” is now under “%2$@”.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” is now under “%2$@”."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@” jest teraz pod „%2$@”."
+          }
+        }
+      }
+    },
+    "“%1$@” is under “%2$@”, so their parents would form a loop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” is under “%2$@”, so their parents would form a loop."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@” jest pod „%2$@”, więc nadrzędne zasoby utworzyłyby pętlę."
+          }
+        }
+      }
+    },
+    "“%@” cannot be moved under another resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be moved under another resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można przenieść „%@” pod inny zasób"
+          }
+        }
+      }
+    },
+    "“%@” has no id that is unique in its space, so it cannot be a parent. Fix its file first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has no id that is unique in its space, so it cannot be a parent. Fix its file first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nie ma identyfikatora unikalnego w swojej przestrzeni, więc nie może być nadrzędny. Najpierw popraw jego plik."
+          }
+        }
+      }
+    },
+    "“%@” has no parent now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has no parent now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nie ma teraz nadrzędnego zasobu."
+          }
+        }
+      }
+    },
+    "“%@” is back where it was.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is back where it was."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” wrócił na poprzednie miejsce."
+          }
+        }
+      }
+    },
+    "“%@” was not moved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not moved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie przeniesiono „%@”"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

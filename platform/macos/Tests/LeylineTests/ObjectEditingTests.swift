@@ -281,7 +281,7 @@ extension NoteEditingTests {
 
     private func newResourceForm(_ name: String) -> ObjectFormValue {
         .resource(ResourceForm(name: name, resourceType: .device, category: nil, platform: nil, version: nil, model: nil,
-                               serial: nil, status: .active, location: nil, parent: nil, address: nil, tags: [], access: []))
+                               serial: nil, status: .active, location: nil, parent: nil, address: nil, tags: [], access: [], links: []))
     }
 
     /// New objects cannot be deleted in the app, so nothing is written

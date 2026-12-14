@@ -67,7 +67,7 @@ extension MainWindowController {
     // MARK: Commands
 
     @objc func newSpace(_ sender: Any?) { Task { await createSpace() } }
-    @objc func newResource(_ sender: Any?) { Task { await createResource(space: nil) } }
+    @objc func newResource(_ sender: Any?) { Task { await createResource(space: nil, parent: selectedResourceForNew) } }
     @objc func editResource(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
     @objc func editSpace(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
 
@@ -134,6 +134,23 @@ extension MainWindowController {
             items.append(item(LO("New Resource…"), "sidebar.newResource") { [weak self] in
                 Task { await self?.createResource(space: space, in: w) }
             })
+            // Where the person is: a child of this resource (issue #97).
+            if let id = resource.id {
+                items.append(item(LOf("New Resource Under “%@”…", D(resource.name)), "sidebar.newResourceUnder") { [weak self] in
+                    Task { await self?.createResource(space: space, parent: id, in: w) }
+                })
+            }
+            // The moves a drag makes, for the keyboard and VoiceOver (HIG,
+            // Drag and drop: offer alternatives).
+            items.append(.separator())
+            items.append(item(LO("Move Under…"), "sidebar.moveUnder") { [weak self] in
+                Task { await self?.moveUnder(resource, in: w) }
+            })
+            if resource.parent != nil {
+                items.append(item(LO("Move to Top Level"), "sidebar.moveToTop") { [weak self] in
+                    self?.moveResource(resource, to: .topLevel, in: w)
+                })
+            }
         case .location:
             break
         }
@@ -190,10 +207,19 @@ extension MainWindowController {
 
     // MARK: New resource
 
-    /// Asks for a space and a name and opens the new resource's form. Its
-    /// file is made at the first Save. The space is preset from the active
-    /// tab or the row.
-    func createResource(space preset: String?, in given: LoadedWorkspace? = nil) async {
+    /// The resource of the active tab, which File › New Resource… presets
+    /// as the new one's parent (issue #97), with its space.
+    private var selectedResourceForNew: String? {
+        guard case let .resource(id, file)? = selected?.content,
+              let workspace = WorkspaceStore.shared.workspace(id) else { return nil }
+        return workspace.resourceNode(file)?.id
+    }
+
+    /// Asks for a space, a parent and a name and opens the new resource's
+    /// form. Its file is made at the first Save. The space is preset from
+    /// the active tab or the row; the parent from the command, if it is a
+    /// resource of that space.
+    func createResource(space preset: String?, parent presetParent: String? = nil, in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
         let spaces = workspace.tree.spaces
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -202,6 +228,26 @@ extension MainWindowController {
         if let current, let index = spaces.firstIndex(where: { $0.folder == current }) { popup.selectItem(at: index) }
         popup.setAccessibilityLabel(LO("Space"))
         popup.setAccessibilityIdentifier("newObject.space")
+        // The parent: None, or a resource with an id of the chosen space. It
+        // follows the space pop-up.
+        let parentPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        parentPopup.setAccessibilityLabel(LO("Parent"))
+        parentPopup.setAccessibilityIdentifier("newObject.parent")
+        var parents: [ResourceNode] = []
+        let fillParents = {
+            let space = spaces[max(0, popup.indexOfSelectedItem)]
+            let chosen = parentPopup.indexOfSelectedItem > 0 ? parents[parentPopup.indexOfSelectedItem - 1].id : presetParent
+            parents = ResourceTree.all(space).filter { r in r.id.map { ResourceTree.resource(id: $0, in: space) != nil } ?? false }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            parentPopup.removeAllItems()
+            parentPopup.addItem(withTitle: LO("None"))
+            for r in parents { parentPopup.addItem(withTitle: D(r.name)) }
+            if let chosen, let index = parents.firstIndex(where: { $0.id == chosen }) { parentPopup.selectItem(at: index + 1) }
+        }
+        fillParents()
+        let follow = PopUpFollower(fillParents)
+        popup.target = follow
+        popup.action = #selector(PopUpFollower.changed)
         let field = NSTextField(string: "")
         field.placeholderString = LO("Name")
         field.setAccessibilityLabel(LO("Name"))
@@ -209,11 +255,12 @@ extension MainWindowController {
         field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: LO("Space:")), popup],
+            [NSTextField(labelWithString: LO("Parent:")), parentPopup],
             [NSTextField(labelWithString: LO("Name:")), field],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 56)
+        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 86)
         let alert = NSAlert()
         alert.messageText = LO("New Resource")
         alert.informativeText = LO("The resource’s form opens next. Its file is made when you save it.")
@@ -221,8 +268,11 @@ extension MainWindowController {
         alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))
         alert.window.initialFirstResponder = field
-        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
+        let answer = Alerts.index(await Alerts.run(alert, in: window))
+        withExtendedLifetime(follow) {}
+        guard answer == 0 else { return }
         let space = spaces[max(0, popup.indexOfSelectedItem)].folder
+        let parent = parentPopup.indexOfSelectedItem > 0 ? parents[parentPopup.indexOfSelectedItem - 1].id : nil
         let name = FormText.optional(field.stringValue) ?? LO("New Resource")
         guard let path = workspace.core.suggestResourcePath(space: space, name: name) else {
             await failCreate(LO("The resource was not created"), LO("No name for the resource’s file was found. Choose another name."))
@@ -230,7 +280,7 @@ extension MainWindowController {
         }
         let form = ResourceForm(
             name: name, resourceType: .device, category: nil, platform: nil, version: nil, model: nil, serial: nil,
-            status: .active, location: nil, parent: nil, address: nil, tags: [], access: []
+            status: .active, location: nil, parent: parent, address: nil, tags: [], access: [], links: []
         )
         openNew(.resource(file: path), form: .resource(form), space: space, name: D(name), in: workspace)
     }
@@ -254,4 +304,14 @@ extension MainWindowController {
         alert.addButton(withTitle: LO("OK"))
         _ = await Alerts.run(alert, in: window)
     }
+}
+
+/// Runs a closure when a pop-up's choice changes, such as the parents that
+/// follow the chosen space.
+final class PopUpFollower: NSObject {
+    private let run: () -> Void
+
+    init(_ run: @escaping () -> Void) { self.run = run }
+
+    @objc func changed() { run() }
 }

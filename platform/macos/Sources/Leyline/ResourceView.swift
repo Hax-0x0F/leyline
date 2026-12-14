@@ -10,6 +10,10 @@ struct ResourceView: View {
     let details: ResourceDetails
     let spaceName: String
     let actions: ViewActions
+    /// The resources whose parent this one is, by name (issue #97).
+    var children: [ResourceNode] = []
+    /// Whether it has an id, which a child's `parent` names.
+    var canHaveChildren = false
     /// What a link from a note found here, and the access entry it names.
     var notice: LinkNoticeModel?
     var linkedAccess: String?
@@ -35,6 +39,7 @@ struct ResourceView: View {
                 }
                 accessSection
                 if let fields = details.fields { fieldSections(fields) }
+                childSection
                 DetailSection(title: L("History")) {
                     if details.events.isEmpty {
                         EmptyNote(text: L("No events"))
@@ -67,6 +72,33 @@ struct ResourceView: View {
     private func scroll(to access: String?, _ proxy: ScrollViewProxy) {
         guard let access else { return }
         proxy.scrollTo("access.\(access)", anchor: .center)
+    }
+
+    // MARK: Child resources
+
+    /// The resources under this one, each opening its page, and New
+    /// Resource Under where resources can be added.
+    @ViewBuilder
+    private var childSection: some View {
+        let add = canHaveChildren ? actions.newResourceUnder : nil
+        if !children.isEmpty || add != nil {
+            DetailSection(title: L("Child resources")) {
+                if children.isEmpty {
+                    EmptyNote(text: L("No resource has this one as its parent."))
+                }
+                ForEach(children, id: \.file) { child in
+                    OpenLink(title: D(child.name),
+                             symbol: Format.resourceSymbol(category: child.category, type: child.resourceType),
+                             identifier: "resource.child.\(child.file)") { actions.openResource(child.file) }
+                }
+                if let add {
+                    Button(Lf("New Resource Under “%@”…", D(details.name))) { add(details.file) }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("resource.newChild")
+                }
+            }
+            .accessibilityIdentifier("resource.children")
+        }
     }
 
     // MARK: Header

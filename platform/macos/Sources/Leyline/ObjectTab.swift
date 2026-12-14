@@ -351,6 +351,13 @@ final class ObjectTabController: NSViewController {
         let all = space.resources + space.locations.flatMap(\.resources)
         let own = workspace.resourceNode(file)?.id
         model.resources = all.compactMap { r in r.id.flatMap { $0 == own ? nil : ($0, r.name) } }
+        // A link names a resource of another space (data model: Links).
+        model.linkChoices = workspace.tree.spaces.compactMap { other in
+            guard other.folder != spaceFolder, let id = other.id else { return nil }
+            let resources = ResourceTree.all(other).compactMap { r in r.id.map { ($0, r.name) } }
+                .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+            return (id, other.name, resources)
+        }
     }
 
     /// Finds a route's name by its id, in memory, once for each id. The
@@ -472,6 +479,11 @@ final class ObjectTabController: NSViewController {
         if let pointer = model.portProblems.first {
             await tell(title: LOf("“%@” was not saved", objectName),
                        info: LOf("%@: a port is a number from 1 to 65535.", ObjectText.pointer(pointer, access: model.accessForms)))
+            return .notSaved
+        }
+        if !model.linkProblems.isEmpty {
+            await tell(title: LOf("“%@” was not saved", objectName),
+                       info: LO("A link names no resource yet. Choose the resource to link to, or remove the link."))
             return .notSaved
         }
         let form = model.form

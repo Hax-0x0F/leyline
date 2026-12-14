@@ -69,14 +69,14 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   With no workspace open, the window offers them. Open workspaces reopen at the
   next start. **Close Workspace** (File menu or the row's menu) removes one.
 - **Sidebar:** each workspace is a section, with its spaces, locations and
-  resources. The filter (⌥⌘F) narrows it by name, address, platform, category
-  or id. A symbol with a VoiceOver label shows problems from the check;
-  the details say them in words.
+  resources, each under its [parent](docs/editing-objects.md#parents-and-links).
+  The filter (⌥⌘F) narrows it by name, address, platform, category or id. A
+  symbol with a VoiceOver label shows problems; the details say them in words.
 - **Overview:** selecting a space shows its name, description, front page
   (`notes/README.md`) as Markdown, notes, procedures, warnings from the check
   and recent events. A location narrows it to that location's resources.
 - **Resource details:** kind, address, status, facts and intended state,
-  links and parent, evidence, history, the procedures that name it or its
+  links and parent, child resources, evidence, history, the procedures that name it or its
   platform, and every access entry with its host, port, route and login after
   inheritance, and **Connect** where it opens. Where each value comes from
   (level, field, file and line) is shown on demand: the ⓘ button next to it

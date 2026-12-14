@@ -24,6 +24,9 @@ struct ViewActions {
     var showLinksToFix: () -> Void = {}
     /// Renames or moves a note, with the links that point at it.
     var moveNote: (_ note: String) -> Void = { _ in }
+    /// New Resource Under on a resource's page: the resource's file. `nil`
+    /// where resources cannot be added.
+    var newResourceUnder: ((_ file: String) -> Void)?
 }
 
 /// Where a link was clicked, so a menu can open there.

@@ -4996,6 +4996,54 @@
           }
         }
       }
+    },
+    "Child resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Child resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrzędne zasoby"
+          }
+        }
+      }
+    },
+    "New Resource Under “%@”…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Resource Under “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy zasób pod „%@”…"
+          }
+        }
+      }
+    },
+    "No resource has this one as its parent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No resource has this one as its parent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden zasób nie ma tego jako nadrzędnego."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

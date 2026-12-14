@@ -33,6 +33,10 @@ final class NoteStyler {
     private weak var storage: NSTextStorage?
     nonisolated(unsafe) private var observer: (any NSObjectProtocol)?
     private var styling = false
+    /// Whether the person is composing a character (a dead key, an input
+    /// method). The text view gives its composition its own attributes, so
+    /// the paragraph is styled again when it ends, not while it lasts.
+    var isComposing: () -> Bool = { false }
 
     init(storage: NSTextStorage) {
         self.storage = storage
@@ -95,8 +99,17 @@ final class NoteStyler {
         style(from: 0, through: storage.length)
     }
 
+    /// Styles the paragraphs that `range` touches, after a composition ends.
+    func restyleParagraphs(around range: NSRange) {
+        guard let storage else { return }
+        let text = storage.string as NSString
+        guard range.location <= text.length else { return }
+        let paragraphs = text.paragraphRange(for: NSRange(location: range.location, length: min(range.length, text.length - range.location)))
+        style(from: paragraphs.location, through: paragraphs.upperBound)
+    }
+
     private func processed() {
-        guard !styling, let storage, storage.editedMask.contains(.editedCharacters) else { return }
+        guard !styling, !isComposing(), let storage, storage.editedMask.contains(.editedCharacters) else { return }
         let text = storage.string as NSString
         let edited = storage.editedRange
         guard edited.location != NSNotFound, edited.location <= text.length else { return }

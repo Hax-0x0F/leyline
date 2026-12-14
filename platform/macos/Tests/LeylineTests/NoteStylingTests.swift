@@ -149,6 +149,22 @@ import Testing
         #expect(list.string == "- [[x]]\n")
     }
 
+    /// A dead key or input method marks text while it composes. The styler
+    /// leaves it alone, then styles the paragraph when it ends.
+    @Test func aCompositionIsStyledWhenItEnds() {
+        let (view, window) = makeView("# Title\n")
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 7, length: 0))
+        view.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 7, length: 0))
+        #expect(view.hasMarkedText())
+        view.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(!view.hasMarkedText())
+        #expect(view.string == "# Titleé\n")
+        let font = view.textStorage?.attribute(.font, at: 7, effectiveRange: nil) as? NSFont
+        #expect(font == attributes(view, of: "Title")[.font] as? NSFont)
+        #expect(font?.pointSize ?? 0 > MarkdownText.body.pointSize)
+    }
+
     // MARK: Checklist boxes
 
     @Test func aTickIsOneUndoableChangeToTheText() {

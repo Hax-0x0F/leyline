@@ -311,8 +311,21 @@ final class NoteTextView: ReadingTextView {
     func enableMarkdownStyling() {
         guard styler == nil, let storage = textStorage else { return }
         font = MarkdownText.body
-        styler = NoteStyler(storage: storage)
-        styler?.restyleAll()
+        let styler = NoteStyler(storage: storage)
+        styler.isComposing = { [weak self] in self?.hasMarkedText() ?? false }
+        self.styler = styler
+        styler.restyleAll()
+    }
+
+    // The text of a composition is styled when it ends.
+    override func unmarkText() {
+        super.unmarkText()
+        styler?.restyleParagraphs(around: selectedRange())
+    }
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
+        styler?.restyleParagraphs(around: selectedRange())
     }
 
     /// Insert Link… is also in the editor's context menu, so it is found

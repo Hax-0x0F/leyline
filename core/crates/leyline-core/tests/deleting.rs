@@ -466,7 +466,11 @@ fn a_file_changed_just_before_the_move_is_left_in_the_trash_and_said() {
     let check = workspace
         .start_deletion(&folder, &plan, &limits())
         .expect("start");
-    put(&root, "spaces/lab/notes/README.md", b"# Changed by another person\n");
+    put(
+        &root,
+        "spaces/lab/notes/README.md",
+        b"# Changed by another person\n",
+    );
     let landed = shell_moves(&check, &trash);
     let error = workspace
         .finish_deletion(&folder, check, &limits())

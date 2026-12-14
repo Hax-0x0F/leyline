@@ -24,8 +24,11 @@ use leyline_core::{
 };
 
 use crate::convert;
+use crate::deleting::Deletion;
 use crate::notes::{DraftFolder, NoteDrafts};
-use crate::objects::{ObjectWriteError, ResourceForm, SpaceForm, core_resource, core_space};
+use crate::objects::{
+    ObjectWriteError, ResourceForm, SpaceForm, core_location, core_resource, core_space,
+};
 use crate::types::{
     ConflictKind, DraftFailure, NoteWriteError, Problem, ReadOnlyReason, UnsafeKind,
     WorkspaceLimits, WriteRefusal,
@@ -178,6 +181,38 @@ pub struct FileBackups {
 #[derive(uniffi::Object)]
 pub struct PendingChange {
     inner: core::FileChange,
+    /// The other files of a change that touches several, such as a
+    /// deletion, saved together with `inner`.
+    more: Vec<core::FileChange>,
+}
+
+impl PendingChange {
+    fn one(inner: core::FileChange) -> Arc<PendingChange> {
+        Arc::new(PendingChange {
+            inner,
+            more: Vec::new(),
+        })
+    }
+
+    /// A change of several files, saved together; `None` for no change.
+    pub(crate) fn many(mut changes: Vec<core::FileChange>) -> Option<Arc<PendingChange>> {
+        if changes.is_empty() {
+            return None;
+        }
+        let inner = changes.remove(0);
+        Some(Arc::new(PendingChange {
+            inner,
+            more: changes,
+        }))
+    }
+
+    fn edits(&self) -> Vec<core::FileEdit<'_>> {
+        let mut edits = self.inner.edits();
+        for change in &self.more {
+            edits.extend(change.edits());
+        }
+        edits
+    }
 }
 
 #[uniffi::export]
@@ -562,7 +597,7 @@ impl OpenFile {
             secrets: secrets(accept_suspected_secrets),
         };
         let inner = self.lock().note_change(&change, &self.limits)?;
-        Ok(Arc::new(PendingChange { inner }))
+        Ok(PendingChange::one(inner))
     }
 
     /// Checks the removal of the note in `path`, which must still be
@@ -581,7 +616,7 @@ impl OpenFile {
             .map_err(|refusal| NoteWriteError::NotWritable { refusal })?;
         let base = Version::parse(&base_version).ok_or(NoteWriteError::BadVersion)?;
         let inner = self.lock().note_removal(&path, base, &self.limits)?;
-        Ok(Arc::new(PendingChange { inner }))
+        Ok(PendingChange::one(inner))
     }
 
     /// Checks a space to save at `path`, as [`OpenWorkspace::save_space`]
@@ -604,6 +639,69 @@ impl OpenFile {
             base_version,
             accept_suspected_secrets,
         )
+    }
+
+    /// Checks a location to save at `path`, as
+    /// [`OpenWorkspace::save_location`] does in a folder.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]. Nothing is written.
+    pub fn location_change(
+        &self,
+        path: String,
+        form: SpaceForm,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        let form = core_location(&form)?;
+        self.object_change(
+            &path,
+            ObjectForm::Location(&form),
+            base_version,
+            accept_suspected_secrets,
+        )
+    }
+
+    /// The deletion planned in `deletion`, as one change of this file: the
+    /// files that go are removed and the files whose references are cleared
+    /// are changed, in one save. A file has no Trash, so what goes is gone
+    /// for good after the save; `deletion` keeps it for Undo.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]: `Conflict` if a file changed since the
+    /// plan. Nothing is written.
+    pub fn deletion_change(
+        &self,
+        deletion: Arc<Deletion>,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        self.writable()
+            .map_err(|refusal| ObjectWriteError::NotWritable { refusal })?;
+        let changes = self.lock().deletion_change(deletion.plan(), &self.limits)?;
+        PendingChange::many(changes).ok_or(ObjectWriteError::Other {
+            message: "the deletion changes nothing".to_owned(),
+        })
+    }
+
+    /// The change that undoes `deletion` in this file: the files that went
+    /// come back, and changed files get their old text if they still have
+    /// the text the deletion wrote.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]: `Conflict` if a file is at a path that
+    /// the deletion emptied, or a changed file changed again.
+    pub fn restore_change(
+        &self,
+        deletion: Arc<Deletion>,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        self.writable()
+            .map_err(|refusal| ObjectWriteError::NotWritable { refusal })?;
+        let changes = self.lock().restore_change(deletion.plan(), &self.limits)?;
+        PendingChange::many(changes).ok_or(ObjectWriteError::Other {
+            message: "the deletion changed nothing".to_owned(),
+        })
     }
 
     /// Checks a resource to save at `path`, as
@@ -641,7 +739,7 @@ impl OpenFile {
         let (saved, workspace) = {
             let mut file = self.lock();
             let saved = file
-                .save(&change.inner.edits(), &self.store, &self.limits)
+                .save(&change.edits(), &self.store, &self.limits)
                 .map_err(save_error)?;
             share_history(&mut file);
             (saved, file.workspace(&self.limits))
@@ -665,7 +763,7 @@ impl OpenFile {
         change: Arc<PendingChange>,
         to: String,
     ) -> Result<String, FileSaveError> {
-        self.copy(&change.inner.edits(), &to)
+        self.copy(&change.edits(), &to)
     }
 
     /// Saves the file as it was opened as a new file at `to`, which must
@@ -780,6 +878,16 @@ impl OpenFile {
         })
     }
 
+    /// Plans a deletion in this file, for [`OpenWorkspace::plan_deletion`].
+    pub(crate) fn plan_deletion(
+        &self,
+        target: core::DeleteTarget<'_>,
+    ) -> Result<core::DeletionPlan, ObjectWriteError> {
+        self.writable()
+            .map_err(|refusal| ObjectWriteError::NotWritable { refusal })?;
+        Ok(self.lock().plan_deletion(target, &self.limits)?)
+    }
+
     fn object_change(
         &self,
         path: &str,
@@ -797,7 +905,7 @@ impl OpenFile {
             secrets: secrets(accept_suspected_secrets),
         };
         let inner = self.lock().object_change(&change, &self.limits)?;
-        Ok(Arc::new(PendingChange { inner }))
+        Ok(PendingChange::one(inner))
     }
 }
 

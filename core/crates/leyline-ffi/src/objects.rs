@@ -1,5 +1,5 @@
-//! Adding and changing spaces and resources with their access entries
-//! (ADR 0023, proposed).
+//! Adding and changing spaces, locations and resources with their access
+//! entries (ADR 0023, proposed).
 //!
 //! The shell reads a form with [`OpenWorkspace::edit_space`] or
 //! [`OpenWorkspace::edit_resource`], lets a person change it, and saves it
@@ -25,7 +25,8 @@ use crate::types::{
     WriteRefusal,
 };
 
-/// A space's fields in a form. A login holds references, never a secret.
+/// A space's or a location's fields in a form: both have the same ones. A
+/// login holds references, never a secret.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct SpaceForm {
     /// The name.
@@ -127,10 +128,10 @@ pub struct AccessForm {
     pub emergency: bool,
 }
 
-/// A space as a form, with the version it was read at.
+/// A space or a location as a form, with the version it was read at.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct SpaceEdit {
-    /// `spaces/<space>/space.yml`.
+    /// `spaces/<space>/space.yml`, or a location's file.
     pub path: String,
     /// The version to name when saving.
     pub version: String,
@@ -182,7 +183,8 @@ impl fmt::Debug for SavedObject {
 pub enum NotAnObjectReason {
     /// Empty, too long, or not a plain relative path.
     BadPath,
-    /// Not `spaces/<space>/space.yml` or `spaces/<space>/resources/<name>.yml`.
+    /// Not `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml`
+    /// or `spaces/<space>/resources/<name>.yml`.
     OutsideLayout,
     /// The form is of another kind than the file.
     WrongKind,
@@ -258,6 +260,19 @@ pub enum ObjectWriteError {
         /// The core's explanation, in English.
         message: String,
     },
+    /// A deletion would have to clear a reference in the file `path`, and
+    /// that change cannot be made in the app. The person can clear it by
+    /// hand, then delete again.
+    NotCleared {
+        /// The file that names the deleted object.
+        path: String,
+        /// Why it cannot be changed here.
+        reason: NotEditableReason,
+        /// The field, as a JSON Pointer, if the reason has one.
+        field: Option<String>,
+        /// The core's explanation, in English.
+        message: String,
+    },
     /// The form does not fit its fields, such as a login in the defaults of
     /// `web` or a second default for one protocol.
     BadForm {
@@ -319,6 +334,19 @@ pub enum ObjectWriteError {
         /// Whether they are in the file on disk.
         on_disk: bool,
     },
+    /// An item of a deletion was moved to the Trash, but what is there is
+    /// not what was checked, or it changed in between. It stays in the
+    /// Trash; nothing was deleted for good.
+    LeftInTrash {
+        /// The version of the file found changed, if it could be read.
+        current_version: Option<String>,
+    },
+    /// An item of a deletion was not moved to the Trash: another program
+    /// renamed it in the workspace at the same moment, to `now`.
+    NotTrashed {
+        /// Its path in the workspace now, if it is known.
+        now: Option<String>,
+    },
     /// Any other error from the system.
     Other {
         /// What the system said.
@@ -363,6 +391,8 @@ impl From<crate::types::NoteWriteError> for ObjectWriteError {
             N::ConflictMarkers { line, on_disk } => {
                 ObjectWriteError::ConflictMarkers { line, on_disk }
             }
+            N::LeftInTrash { current_version } => ObjectWriteError::LeftInTrash { current_version },
+            N::NotTrashed { now } => ObjectWriteError::NotTrashed { now },
             other => ObjectWriteError::Other {
                 message: other.to_string(),
             },
@@ -377,6 +407,24 @@ impl From<core::WriteError> for ObjectWriteError {
                 reason: not_an_object(reason),
             },
             core::WriteError::NotEditable(reason) => not_editable(&reason),
+            core::WriteError::NotCleared { path, reason } => {
+                let ObjectWriteError::NotEditable {
+                    reason,
+                    field,
+                    message,
+                } = not_editable(&reason)
+                else {
+                    return ObjectWriteError::Other {
+                        message: format!("{path}: {reason}"),
+                    };
+                };
+                ObjectWriteError::NotCleared {
+                    path,
+                    reason,
+                    field,
+                    message,
+                }
+            }
             core::WriteError::Invalid(errors) => ObjectWriteError::Invalid {
                 problems: errors.iter().map(convert::problem).collect(),
             },
@@ -433,15 +481,39 @@ fn not_editable(reason: &core::NotEditable) -> ObjectWriteError {
 // ---------------------------------------------------------------------------
 
 fn space_form(space: &model::Space) -> SpaceForm {
-    let mut defaults = Vec::new();
-    if let Some(d) = &space.defaults {
+    area_form(
+        &space.name,
+        space.description.as_ref(),
+        &space.tags,
+        space.defaults.as_ref(),
+    )
+}
+
+fn location_form(location: &model::Location) -> SpaceForm {
+    area_form(
+        &location.name,
+        location.description.as_ref(),
+        &location.tags,
+        location.defaults.as_ref(),
+    )
+}
+
+/// The form of a space or a location, which have the same fields.
+fn area_form(
+    name: &str,
+    description: Option<&String>,
+    tags: &[String],
+    defaults: Option<&model::Defaults>,
+) -> SpaceForm {
+    let mut list = Vec::new();
+    if let Some(d) = defaults {
         for (protocol, value) in [
             (AccessProtocol::Ssh, &d.ssh),
             (AccessProtocol::Rdp, &d.rdp),
             (AccessProtocol::Winbox, &d.winbox),
         ] {
             if let Some(value) = value {
-                defaults.push(ProtocolDefault {
+                list.push(ProtocolDefault {
                     protocol,
                     login: value.login.as_ref().map(convert::login),
                     port: value.port,
@@ -456,7 +528,7 @@ fn space_form(space: &model::Space) -> SpaceForm {
             (AccessProtocol::Vnc, &d.vnc),
         ] {
             if let Some(value) = value {
-                defaults.push(ProtocolDefault {
+                list.push(ProtocolDefault {
                     protocol,
                     login: None,
                     port: None,
@@ -466,10 +538,10 @@ fn space_form(space: &model::Space) -> SpaceForm {
         }
     }
     SpaceForm {
-        name: space.name.clone(),
-        description: space.description.clone(),
-        tags: space.tags.clone(),
-        defaults,
+        name: name.to_owned(),
+        description: description.cloned(),
+        tags: tags.to_vec(),
+        defaults: list,
     }
 }
 
@@ -638,6 +710,17 @@ pub(crate) fn core_space(form: &SpaceForm) -> Result<core::SpaceForm, ObjectWrit
     })
 }
 
+/// A location's form for the core: the same fields and rules as a space's.
+pub(crate) fn core_location(form: &SpaceForm) -> Result<core::LocationForm, ObjectWriteError> {
+    let space = core_space(form)?;
+    Ok(core::LocationForm {
+        name: space.name,
+        description: space.description,
+        tags: space.tags,
+        defaults: space.defaults,
+    })
+}
+
 pub(crate) fn core_resource(form: &ResourceForm) -> core::ResourceForm {
     core::ResourceForm {
         name: form.name.clone(),
@@ -717,6 +800,25 @@ impl OpenWorkspace {
         })
     }
 
+    /// The location in `file` as a form, which has the same fields as a
+    /// space's. Reads only memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`OpenWorkspace::edit_space`].
+    pub fn edit_location(&self, file: String) -> Result<SpaceEdit, ObjectWriteError> {
+        self.can_write_objects()?;
+        let document = self.object_document(&file)?;
+        let Some(Object::Location(object)) = document.object() else {
+            return Err(not_editable(&core::NotEditable::NotChecked));
+        };
+        Ok(SpaceEdit {
+            path: file,
+            version: document.version.to_string(),
+            form: location_form(object),
+        })
+    }
+
     /// The resource in `file` as a form. Reads only memory.
     ///
     /// # Errors
@@ -762,6 +864,29 @@ impl OpenWorkspace {
         )
     }
 
+    /// Saves a location at `path` (`spaces/<space>/locations/<name>.yml`).
+    /// `base_version` is the version from [`OpenWorkspace::edit_location`],
+    /// or `None` for a new location, which gets a new id.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]. Nothing is written after an error.
+    pub fn save_location(
+        &self,
+        path: String,
+        form: SpaceForm,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<SavedObject, ObjectWriteError> {
+        let form = core_location(&form)?;
+        self.save_object(
+            &path,
+            ObjectForm::Location(&form),
+            base_version,
+            accept_suspected_secrets,
+        )
+    }
+
     /// Saves a resource at `path` (`spaces/<space>/resources/<name>.yml`).
     /// `base_version` is the version from [`OpenWorkspace::edit_resource`],
     /// or `None` for a new resource, which gets a new id. New access entries
@@ -792,6 +917,15 @@ impl OpenWorkspace {
         self.view
             .workspace()
             .suggest_space_path(&name, &self.limits)
+    }
+
+    /// A free path for a new location called `name` in the space folder
+    /// `space`, or `None` if there is no such space.
+    #[must_use]
+    pub fn suggest_location_path(&self, space: String, name: String) -> Option<String> {
+        self.view
+            .workspace()
+            .suggest_location_path(&space, &name, &self.limits)
     }
 
     /// A free path for a new resource called `name` in the space folder

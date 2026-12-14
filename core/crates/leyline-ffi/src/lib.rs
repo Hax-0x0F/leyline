@@ -19,6 +19,7 @@
 
 pub mod bw_folders;
 mod convert;
+pub mod deleting;
 pub mod git;
 pub mod links;
 pub mod logins;

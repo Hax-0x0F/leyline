@@ -222,7 +222,7 @@ $S quit
   Open in New Tab for the selected session or resource,
   `ssh-login [user] [method]` fills in the manual login form (only shown
   when logins cannot be opened), `logins-picker <row> [user] [password]`
-  chooses in the picker (`typed-terminal`, `typed-here`, `key:<fp>`,
+  chooses in the picker (`typed-here`, `key:<fp>`,
   `entry:<id>` or `unlock:<vault>`; the password is never logged), `logins-lock`
   locks as a screen lock does, and `ssh-state`,
   `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
@@ -259,7 +259,7 @@ $S quit
   127.0.0.1 only, with synthetic accounts, passwords and keys made for the
   run. It launches the app with its own known_hosts folder, a synthetic SSH
   agent and logins in memory, never the person's, and checks: a route refused;
-  Connect in the resource's details; the first-use fingerprint confirmation, then the picker and a password typed in the terminal, with exactly
+  Connect in the resource's details; the first-use fingerprint confirmation, then the picker and a password typed in it, with exactly
   one attempt on the server; Polish and wide text and a resize that the
   server sees; disconnect and reconnect; a wrong password that stops after
   one attempt; an agent key that the workspace suggests, confirmed with one
@@ -298,7 +298,7 @@ $S quit
   As…), which is an ordinary row there: the ordinary binding, no
   emergency screen and `emergency=false`. It removes the
   container, the agent and its files at the end, also after a failure, and
-  prints `PASS: SSH tab`.
+  prints `PASS: SSH tab`. [`ui-ssh-login.sh`](ssh-tab.md#the-login-loop-test) covers logins that cannot work.
 - **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts
   prototype 5's SSH server on 127.0.0.1 with sshd's built-in SFTP turned on
   for the run, and [telnet_lab.py](../scripts/telnet_lab.py), a synthetic Telnet

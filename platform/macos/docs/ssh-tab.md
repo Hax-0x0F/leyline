@@ -169,6 +169,30 @@ the standard user defaults in the app, and in a test run a suite of its own
 open and recent workspaces, the last access entry and the Settings choices
 go there, so a test run never touches the person's settings.
 
+### The login loop test
+
+`scripts/ui-ssh-login.sh` starts the disposable server of
+`fixtures/sshd-auth` in Docker (a local context, `orbstack` by default;
+127.0.0.1 only), whose methods it switches with `leyline-mode`, with a
+synthetic account and password and an SSH agent that holds no key, made for
+the run. Logins are in memory. In English, then in Polish, it checks:
+
+1. the login sheet without agent keys: one way to type a password, no search
+   without an unlocked vault, focus in the user name, Remember off with its
+   reason, where keys come from, `~/.ssh/config` not read, and `ssh-add`;
+2. a server that accepts only keys: no attempt reaches the server, and the
+   bar offers one button, no cursor and a note over the empty terminal;
+3. (English only) a server that takes the password only through
+   keyboard-interactive: Log In Again… opens the picker, and one attempt
+   logs in;
+4. a server that asks for a one-time code: refused, nothing sent;
+5. a host that does not resolve and a closed port: the same error colour,
+   and the entry is named "SSH", not "SSH (ssh)".
+
+`scripts/ssh-auth-e2e.sh` runs the server cases against the core without the
+app. The loop removes the container, the agent and its files at the end, also
+after a failure, and prints `PASS: SSH logins say why they cannot work`.
+
 ### Settings
 
 **Leyline › Settings…** (⌘,) opens the standard settings window with two

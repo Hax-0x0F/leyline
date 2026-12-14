@@ -105,6 +105,18 @@ fn asks_for_password(prompt: &OsString) -> bool {
         || text.strip_suffix("'s password").is_some_and(one_word)
 }
 
+/// No core dump can hold the value.
+fn harden() {
+    use rustix::process::{Resource, Rlimit, setrlimit};
+    let _ = setrlimit(
+        Resource::Core,
+        Rlimit {
+            current: Some(0),
+            maximum: Some(0),
+        },
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::asks_for_password;
@@ -154,16 +166,4 @@ mod tests {
             b"Password\xff:".to_vec()
         )));
     }
-}
-
-/// No core dump can hold the value.
-fn harden() {
-    use rustix::process::{Resource, Rlimit, setrlimit};
-    let _ = setrlimit(
-        Resource::Core,
-        Rlimit {
-            current: Some(0),
-            maximum: Some(0),
-        },
-    );
 }

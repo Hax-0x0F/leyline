@@ -324,10 +324,10 @@ import Testing
 
 // MARK: - In the note's tab
 
-@MainActor @Suite(.serialized) struct NoteEditorTabStylingTests {
-    static let note = "spaces/lab/notes/backups.md"
-
-    private func open(followed: @escaping (NoteLink) -> Void = { _ in }) async throws -> (URL, LoadedWorkspace, DocumentTabController) {
+// In the serialized suite of the note editing tests: they open workspaces in
+// the shared workspace store, which the tests of the main window read.
+extension NoteEditingTests {
+    private func openStyled(followed: @escaping (NoteLink) -> Void = { _ in }) async throws -> (URL, LoadedWorkspace, DocumentTabController) {
         NoteEditingTests.useTestDrafts()
         let example = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -344,7 +344,7 @@ import Testing
         return (dir, workspace, tab)
     }
 
-    private func close(_ dir: URL, _ workspace: LoadedWorkspace) {
+    private func closeStyled(_ dir: URL, _ workspace: LoadedWorkspace) {
         Alerts.answer = nil
         WorkspaceStore.shared.close(workspace.id)
         try? FileManager.default.removeItem(at: dir)
@@ -353,8 +353,8 @@ import Testing
     /// Opening a note for editing styles it, and the text is what the file
     /// holds: nothing to save until the person types.
     @Test func editingStartsStyledAndNotDirty() async throws {
-        let (dir, workspace, tab) = try await open()
-        defer { close(dir, workspace) }
+        let (dir, workspace, tab) = try await openStyled()
+        defer { closeStyled(dir, workspace) }
         let onDisk = try Data(contentsOf: dir.appendingPathComponent(Self.note))
         tab.beginEditing()
         let editor = try #require(tab.editor)
@@ -369,8 +369,8 @@ import Testing
     }
 
     @Test func aDraftThatIsRecoveredIsStyledToo() async throws {
-        let (dir, workspace, tab) = try await open()
-        defer { close(dir, workspace) }
+        let (dir, workspace, tab) = try await openStyled()
+        defer { closeStyled(dir, workspace) }
         let draft = NoteDraft(note: Self.note, baseVersion: tab.document.version, saved: 1, text: "## Recovered\n- [ ] box\n")
         #expect(tab.recover(draft))
         let editor = try #require(tab.editor)
@@ -387,8 +387,8 @@ import Testing
     /// object or a note through the usual link code, never as a URL.
     @Test func commandClickFollowsALinkInTheTypedText() async throws {
         var followed: [NoteLink] = []
-        let (dir, workspace, tab) = try await open { followed.append($0) }
-        defer { close(dir, workspace) }
+        let (dir, workspace, tab) = try await openStyled { followed.append($0) }
+        defer { closeStyled(dir, workspace) }
         tab.beginEditing()
         let editor = try #require(tab.editor)
         tab.debugSetText("Go to [the NAS](../resources/nas01.yml#id=eeeeeeee-0000-4000-8000-000000000024) or [router](router01.md).\n[bad](file:///etc/passwd)\n", append: false)
@@ -426,7 +426,7 @@ import Testing
         guard case let .success(workspace) = await WorkspaceStore.shared.open(dir),
               let document = workspace.core.document(path: Self.note)
         else { throw CocoaError(.fileReadUnknown) }
-        defer { close(dir, workspace) }
+        defer { closeStyled(dir, workspace) }
         let tab = DocumentTabController(document: document, workspaceID: workspace.id, actions: ViewActions())
         _ = tab.view
         tab.beginEditing()
@@ -449,8 +449,8 @@ import Testing
     }
 
     @Test func editingStaysOnTextKit2AfterStylingAndClicks() async throws {
-        let (dir, workspace, tab) = try await open()
-        defer { close(dir, workspace) }
+        let (dir, workspace, tab) = try await openStyled()
+        defer { closeStyled(dir, workspace) }
         tab.beginEditing()
         let editor = try #require(tab.editor)
         tab.debugSetText("- [ ] a\n", append: true)

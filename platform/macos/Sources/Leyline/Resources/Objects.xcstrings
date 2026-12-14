@@ -4880,6 +4880,22 @@
           }
         }
       }
+    },
+    "Resources that inherit defaults from this location or route use their own settings or the space’s after it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resources that inherit defaults from this location or route use their own settings or the space’s after it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasoby, które dziedziczą wartości domyślne z tej lokalizacji lub trasy, użyją potem własnych ustawień albo ustawień przestrzeni."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -244,6 +244,12 @@ enum DeletionText {
         if applies > 0 { lines.append(LOf("Procedures that no longer apply to it: %lld", applies)) }
         let routes = cleared(.route, .routeOption)
         if routes > 0 { lines.append(LOf("Routes and defaults that lose a route: %lld", routes)) }
+        // The core's plan does not say which resources inherit a route, login or
+        // port from a default that goes or loses its route, so the alert says
+        // that they exist. A location's defaults are not readable either.
+        if s.kind == .location || routes > 0 || (s.kind != .space && s.removed.contains { $0.kind == .route }) {
+            lines.append(LO("Resources that inherit defaults from this location or route use their own settings or the space’s after it."))
+        }
         // For one object the names are few and say what the person is about to change.
         if s.kind != .space {
             var seen = Set<String>()

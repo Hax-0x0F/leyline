@@ -401,6 +401,24 @@ extension NoteEditingTests {
 
     // MARK: Words
 
+    /// The plan does not say which resources inherit a route, login or port from
+    /// a default that goes or loses its route, so the alert says that some may.
+    @Test func theConfirmationSaysThatInheritedDefaultsChange() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        let line = LO("Resources that inherit defaults from this location or route use their own settings or the space’s after it.")
+        func lines(_ target: DeletionTarget) async throws -> [String] {
+            guard case let .planned(deletion) = await NoteWrites.shared.plan(workspace.core, target: target) else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return DeletionText.lines(deletion.summary(), sessions: 0)
+        }
+        // A location's defaults go with it.
+        #expect(try await lines(.object(path: Self.rackFile)).contains(line))
+        // A resource with no route behind it changes no defaults.
+        #expect(try await lines(.object(path: Self.nasFile)).contains(line) == false)
+    }
+
     @Test func theConfirmationListsAResourcesChildrenAndLinks() async throws {
         let (dir, _, workspace, main) = try await deletionFixture()
         defer { finish(dir, workspace, main) }

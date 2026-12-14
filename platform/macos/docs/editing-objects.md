@@ -205,7 +205,11 @@ Trash for a note.
   object, the resources that move to the top level, the references that
   are cleared (a location, links, evidence, the resources a procedure
   applies to, routes), the events and jump routes that go with a
-  resource, and the other files that change. **Cancel** answers Escape.
+  resource, and the other files that change. For a location, or when a
+  route or a default loses its route, one more line says that resources
+  which inherit defaults from it use their own settings or the space's
+  afterwards: the core's plan does not count them (a limit). **Cancel**
+  answers Escape.
   **Delete** is destructive and not the default.
 - **In a folder** the files go to the Trash, the space's whole folder for a
   space, and the cleared references are written first. **In a `.leyline`

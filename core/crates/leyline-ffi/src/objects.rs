@@ -21,7 +21,8 @@ use crate::OpenWorkspace;
 use crate::convert;
 use crate::types::{
     AccessProtocol, ConflictKind, GitOperationKind, KeyReference, LoginMethod, LoginSuggestion,
-    Problem, ResourceStatus, ResourceType, SecretKind, SecretReference, UnsafeKind, WriteRefusal,
+    Problem, Relation, ResourceStatus, ResourceType, SecretKind, SecretReference, UnsafeKind,
+    WriteRefusal,
 };
 
 /// A space's fields in a form. A login holds references, never a secret.
@@ -52,9 +53,10 @@ pub struct ProtocolDefault {
     pub route: Option<String>,
 }
 
-/// A resource's fields in a form, with its access entries. Fields that the
-/// form does not hold (facts, intended state, MAC addresses, evidence, the
-/// date it was verified, links, an entry's expected identity) are kept.
+/// A resource's fields in a form, with its access entries and links. Fields
+/// that the form does not hold (facts, intended state, MAC addresses,
+/// evidence, the date it was verified, an entry's expected identity) are
+/// kept.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ResourceForm {
     /// The name.
@@ -83,6 +85,20 @@ pub struct ResourceForm {
     pub tags: Vec<String>,
     /// The access entries in this order. One that is left out is removed.
     pub access: Vec<AccessForm>,
+    /// Links to resources in other spaces of the workspace, in this order.
+    /// An empty list leaves them out.
+    pub links: Vec<ResourceLinkForm>,
+}
+
+/// A link in a form: a resource in another space, for information only.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ResourceLinkForm {
+    /// How the resource relates to the linked one.
+    pub relation: Relation,
+    /// The id of the linked resource's space.
+    pub space: String,
+    /// The id of the linked resource.
+    pub resource: String,
 }
 
 /// An access entry in a form.
@@ -487,6 +503,15 @@ fn resource_form(resource: &model::Resource) -> ResourceForm {
                 emergency: a.emergency,
             })
             .collect(),
+        links: resource
+            .links
+            .iter()
+            .map(|l| ResourceLinkForm {
+                relation: convert::relation(l.relation),
+                space: l.space.to_string(),
+                resource: l.resource.to_string(),
+            })
+            .collect(),
     }
 }
 
@@ -649,6 +674,19 @@ pub(crate) fn core_resource(form: &ResourceForm) -> core::ResourceForm {
                 route: id(a.route.as_ref()),
                 connector: a.connector.clone(),
                 emergency: a.emergency,
+            })
+            .collect(),
+        links: form
+            .links
+            .iter()
+            .map(|l| model::Link {
+                relation: match l.relation {
+                    Relation::RunsOn => model::Relation::RunsOn,
+                    Relation::DependsOn => model::Relation::DependsOn,
+                    Relation::Related => model::Relation::Related,
+                },
+                space: Id(l.space.clone()),
+                resource: Id(l.resource.clone()),
             })
             .collect(),
     }

@@ -6,7 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use leyline_core::model::{
-    Id, KeyRef, Login, Object, Protocol, ProtocolDefaults, ResourceType, SecretRef, Status,
+    Id, KeyRef, Link, Login, Object, Protocol, ProtocolDefaults, Relation, ResourceType, SecretRef,
+    Status,
 };
 use leyline_core::{
     AccessForm, Base, Code, ConflictKind, FolderSource, Limits, NotAnObject, NotEditable,
@@ -158,6 +159,7 @@ fn new_resource(name: &str) -> ResourceForm {
             }),
             ..AccessForm::new(Protocol::Ssh)
         }],
+        links: Vec::new(),
     }
 }
 
@@ -878,4 +880,233 @@ fn a_new_space_refuses_a_folder_that_is_there() {
     }
     assert!(dir.path().join("spaces/empty").is_dir());
     no_leftovers(dir.path());
+}
+
+const VM_PATH: &str = "spaces/lab/resources/vm01.yml";
+const VM: &str = "\
+schema: leyline/v0
+kind: resource
+id: dddddddd-0000-4000-8000-000000000020
+name: vm01   # a guest
+type: device
+address: 192.0.2.20
+";
+const OTHER_SPACE: &str =
+    "schema: leyline/v0\nkind: space\nid: dddddddd-0000-4000-8000-000000000030\nname: Office\n";
+const OTHER_PATH: &str = "spaces/office/resources/host01.yml";
+const OTHER: &str = "schema: leyline/v0\nkind: resource\nid: dddddddd-0000-4000-8000-000000000031\nname: host01\ntype: device\n";
+
+/// The lab with a second resource, and a second space with one resource.
+fn tree_dir() -> TempDir {
+    let dir = workspace_dir();
+    put(dir.path(), VM_PATH, VM.as_bytes());
+    put(
+        dir.path(),
+        "spaces/office/space.yml",
+        OTHER_SPACE.as_bytes(),
+    );
+    put(dir.path(), OTHER_PATH, OTHER.as_bytes());
+    dir
+}
+
+fn edit_at(
+    root: &Path,
+    path: &str,
+    change: impl FnOnce(&mut ResourceForm),
+) -> Result<SavedObject, WriteError> {
+    let (_, workspace) = open(root);
+    let (mut form, version) = resource_form(&workspace, path);
+    change(&mut form);
+    save(root, path, ObjectForm::Resource(&form), Base::Read(version))
+}
+
+fn id(text: &str) -> Id {
+    Id(text.to_owned())
+}
+
+/// A drop in the sidebar saves the form with only `parent` changed: one
+/// line is added, and clearing it takes that line away again.
+#[test]
+fn a_parent_set_and_cleared_changes_only_its_line() {
+    let dir = tree_dir();
+    edit_at(dir.path(), VM_PATH, |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000010"));
+    })
+    .expect("saved");
+    let nested = format!("{VM}parent: dddddddd-0000-4000-8000-000000000010\n");
+    assert_eq!(read(dir.path(), VM_PATH), nested);
+    let (_, workspace) = open(dir.path());
+    let (form, _) = resource_form(&workspace, VM_PATH);
+    assert_eq!(
+        form.parent,
+        Some(id("dddddddd-0000-4000-8000-000000000010"))
+    );
+
+    edit_at(dir.path(), VM_PATH, |form| form.parent = None).expect("saved");
+    assert_eq!(read(dir.path(), VM_PATH), VM);
+    no_leftovers(dir.path());
+}
+
+/// A parent that would make a loop is refused, whichever file of the loop
+/// the check reports it at: the save of either one writes nothing.
+#[test]
+fn a_parent_that_makes_a_cycle_is_refused_from_either_side() {
+    let dir = tree_dir();
+    edit_at(dir.path(), VM_PATH, |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000010"));
+    })
+    .expect("saved");
+    let nested = read(dir.path(), VM_PATH);
+    let result = edit_resource(dir.path(), |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000020"));
+    });
+    assert!(
+        matches!(&result, Err(WriteError::Invalid(e)) if e.iter().any(|e| e.code == Code::ParentCycle)),
+        "{result:?}"
+    );
+    assert_eq!(read(dir.path(), RESOURCE_PATH), RESOURCE);
+
+    // The other way round: the router is the child, the guest closes the loop.
+    edit_at(dir.path(), VM_PATH, |form| form.parent = None).expect("saved");
+    edit_resource(dir.path(), |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000020"));
+    })
+    .expect("saved");
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000010"));
+    });
+    assert!(
+        matches!(&result, Err(WriteError::Invalid(e)) if e.iter().any(|e| e.code == Code::ParentCycle)),
+        "{result:?}"
+    );
+    assert_eq!(read(dir.path(), VM_PATH), VM);
+    assert_ne!(nested, VM);
+
+    // A resource as its own parent.
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000020"));
+    });
+    assert!(matches!(&result, Err(WriteError::Invalid(_))), "{result:?}");
+    assert_eq!(read(dir.path(), VM_PATH), VM);
+    no_leftovers(dir.path());
+}
+
+#[test]
+fn a_parent_in_another_space_is_refused() {
+    let dir = tree_dir();
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.parent = Some(id("dddddddd-0000-4000-8000-000000000031"));
+    });
+    assert!(matches!(&result, Err(WriteError::Invalid(_))), "{result:?}");
+    assert_eq!(read(dir.path(), VM_PATH), VM);
+}
+
+/// Links are in the form: added at the end, changed in place, removed, and
+/// a flow list on one line stays one.
+#[test]
+fn links_are_added_changed_and_removed() {
+    let dir = tree_dir();
+    let link = |relation| Link {
+        relation,
+        space: id("dddddddd-0000-4000-8000-000000000030"),
+        resource: id("dddddddd-0000-4000-8000-000000000031"),
+    };
+    edit_at(dir.path(), VM_PATH, |form| {
+        assert_eq!(form.links, []);
+        form.links.push(link(Relation::RunsOn));
+    })
+    .expect("saved");
+    let linked = format!(
+        "{VM}links:\n  - relation: runs-on\n    space: dddddddd-0000-4000-8000-000000000030\n    resource: dddddddd-0000-4000-8000-000000000031\n"
+    );
+    assert_eq!(read(dir.path(), VM_PATH), linked);
+
+    edit_at(dir.path(), VM_PATH, |form| {
+        assert_eq!(form.links, [link(Relation::RunsOn)]);
+        form.links[0].relation = Relation::DependsOn;
+    })
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), VM_PATH),
+        linked.replace("runs-on", "depends-on")
+    );
+
+    // A second link goes at the end, and the first can be removed.
+    edit_at(dir.path(), VM_PATH, |form| {
+        form.links.push(link(Relation::Related));
+    })
+    .expect("saved");
+    let two = read(dir.path(), VM_PATH);
+    assert_eq!(
+        two,
+        format!(
+            "{}  - relation: related\n    space: dddddddd-0000-4000-8000-000000000030\n    resource: dddddddd-0000-4000-8000-000000000031\n",
+            linked.replace("runs-on", "depends-on")
+        )
+    );
+    // A new order is refused: the minimal edit keeps the order of the file.
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.links.swap(0, 1);
+        form.links.push(link(Relation::RunsOn));
+    });
+    assert!(
+        matches!(
+            &result,
+            Err(WriteError::NotEditable(NotEditable::Reorder(_)))
+        ),
+        "{result:?}"
+    );
+    assert_eq!(read(dir.path(), VM_PATH), two);
+    edit_at(dir.path(), VM_PATH, |form| {
+        form.links.remove(0);
+    })
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), VM_PATH),
+        format!(
+            "{VM}links:\n  - relation: related\n    space: dddddddd-0000-4000-8000-000000000030\n    resource: dddddddd-0000-4000-8000-000000000031\n"
+        )
+    );
+
+    edit_at(dir.path(), VM_PATH, |form| form.links.clear()).expect("saved");
+    assert_eq!(read(dir.path(), VM_PATH), VM);
+
+    // One line in flow style stays one.
+    let flow = format!(
+        "{VM}links: [{{relation: related, space: dddddddd-0000-4000-8000-000000000030, resource: dddddddd-0000-4000-8000-000000000031}}]  # kept\n"
+    );
+    put(dir.path(), VM_PATH, flow.as_bytes());
+    edit_at(dir.path(), VM_PATH, |form| {
+        form.links[0].relation = Relation::RunsOn;
+    })
+    .expect("saved");
+    assert_eq!(
+        read(dir.path(), VM_PATH),
+        flow.replace("relation: related", "relation: runs-on")
+    );
+    no_leftovers(dir.path());
+}
+
+/// A link stays out of its own space, and one link is not written twice.
+#[test]
+fn a_link_to_the_same_space_or_a_repeated_link_is_refused() {
+    let dir = tree_dir();
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.links.push(Link {
+            relation: Relation::Related,
+            space: id("dddddddd-0000-4000-8000-000000000002"),
+            resource: id("dddddddd-0000-4000-8000-000000000010"),
+        });
+    });
+    assert!(matches!(&result, Err(WriteError::Invalid(_))), "{result:?}");
+    let other = Link {
+        relation: Relation::Related,
+        space: id("dddddddd-0000-4000-8000-000000000030"),
+        resource: id("dddddddd-0000-4000-8000-000000000031"),
+    };
+    let result = edit_at(dir.path(), VM_PATH, |form| {
+        form.links = vec![other.clone(), other.clone()];
+    });
+    assert!(matches!(&result, Err(WriteError::Invalid(_))), "{result:?}");
+    assert_eq!(read(dir.path(), VM_PATH), VM);
 }

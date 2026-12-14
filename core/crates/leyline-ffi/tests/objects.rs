@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use leyline_ffi::objects::{
     AccessForm, NotAnObjectReason, NotEditableReason, ObjectWriteError, ProtocolDefault,
-    ResourceForm, SpaceForm,
+    ResourceForm, ResourceLinkForm, SpaceForm,
 };
 use leyline_ffi::types::{
-    AccessProtocol, ConflictKind, LoginSuggestion, ResourceStatus, ResourceType, SecretReference,
+    AccessProtocol, ConflictKind, LoginSuggestion, Relation, ResourceStatus, ResourceType,
+    SecretReference,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 use tempfile::TempDir;
@@ -154,6 +155,7 @@ fn a_new_space_and_resource_get_new_ids() {
         address: Some("198.51.100.1".to_owned()),
         tags: Vec::new(),
         access: Vec::new(),
+        links: Vec::new(),
     };
     let created = saved
         .workspace
@@ -258,4 +260,55 @@ fn conflicts_and_refusals_reach_the_shell() {
         false,
     );
     assert!(matches!(result, Err(ObjectWriteError::BadVersion)));
+}
+
+/// The tree names each resource's parent, so the shell can nest it; a
+/// link changed in the form is written in its own flow style.
+#[test]
+fn the_tree_names_parents_and_links_reach_the_form() {
+    let (dir, workspace) = example_copy();
+    let lab = workspace
+        .tree()
+        .spaces
+        .into_iter()
+        .find(|s| s.folder == "lab")
+        .unwrap();
+    let all: Vec<_> = lab
+        .resources
+        .iter()
+        .chain(lab.locations.iter().flat_map(|l| l.resources.iter()))
+        .collect();
+    let vm = all.iter().find(|r| r.name == "vm01").unwrap();
+    assert_eq!(
+        vm.parent.as_deref(),
+        Some("eeeeeeee-0000-4000-8000-000000000022")
+    );
+    assert!(
+        all.iter()
+            .find(|r| r.name == "nas01")
+            .unwrap()
+            .parent
+            .is_none()
+    );
+
+    let web = "spaces/office/resources/web01.yml";
+    let before = fs::read_to_string(dir.path().join(web)).unwrap();
+    let edit = workspace.edit_resource(web.to_owned()).unwrap();
+    assert_eq!(
+        edit.form.links,
+        [ResourceLinkForm {
+            relation: Relation::DependsOn,
+            space: "eeeeeeee-0000-4000-8000-000000000010".to_owned(),
+            resource: "eeeeeeee-0000-4000-8000-000000000024".to_owned(),
+        }]
+    );
+    let mut form = edit.form.clone();
+    form.links[0].relation = Relation::RunsOn;
+    workspace
+        .save_resource(web.to_owned(), form, Some(edit.version), false)
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.path().join(web)).unwrap(),
+        before.replace("{relation: depends-on,", "{relation: runs-on,")
+    );
 }

@@ -316,6 +316,9 @@ pub struct ResourceNode {
     pub platform: Option<String>,
     /// The address as written.
     pub address: Option<String>,
+    /// The id of its parent as written, if it is text. The shell nests the
+    /// resource under the resource of its space with that id.
+    pub parent: Option<String>,
     /// The status as written, if the file could be read.
     pub status: Option<ResourceStatus>,
     /// Problems that the check found in the resource's file.

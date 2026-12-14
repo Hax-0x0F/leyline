@@ -138,6 +138,7 @@ impl View {
             category: file.and_then(|f| raw_str(f, "category")).map(str::to_owned),
             platform: file.and_then(|f| raw_str(f, "platform")).map(str::to_owned),
             address: file.and_then(|f| raw_str(f, "address")).map(str::to_owned),
+            parent: file.and_then(|f| raw_str(f, "parent")).map(str::to_owned),
             status: typed.map(|r| convert::resource_status(r.status)),
             problems: self.counts(&document.path),
         }

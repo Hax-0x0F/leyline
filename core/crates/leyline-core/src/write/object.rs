@@ -17,12 +17,12 @@ use super::{
     Base, Folders, NewText, SecretCheck, Step, Version, WriteError, WritePlace, git_check,
     good_new_name, write_in,
 };
-use crate::diagnostic::{Diagnostic, Severity, pointer_join};
+use crate::diagnostic::{Code, Diagnostic, Severity, pointer_join};
 use crate::layout::{Action, DirRole, Expected, Place, decide};
 use crate::limits::Limits;
 use crate::model::{
-    Access, Defaults, Id, Kind, Login, Object, Protocol, ProtocolDefaults, Resource, ResourceType,
-    RouteDefaults, Space, Status,
+    Access, Defaults, Id, Kind, Link, Login, Object, Protocol, ProtocolDefaults, Relation,
+    Resource, ResourceType, RouteDefaults, Space, Status,
 };
 use crate::reader::{RawFile, collision_key, join};
 use crate::resolve::Index;
@@ -45,10 +45,10 @@ pub struct SpaceForm {
     pub defaults: Defaults,
 }
 
-/// The fields of a resource that a form shows, with its access entries.
-/// Other fields of the file (`facts`, `intended`, `macs`, `evidence`,
-/// `verified`, `links`, and an access entry's `identity`) are kept as they
-/// are.
+/// The fields of a resource that a form shows, with its access entries and
+/// links. Other fields of the file (`facts`, `intended`, `macs`,
+/// `evidence`, `verified`, and an access entry's `identity`) are kept as
+/// they are.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResourceForm {
     /// The name, which must not be empty.
@@ -79,6 +79,9 @@ pub struct ResourceForm {
     /// The access entries, in this order. An entry that is not here is
     /// removed; one without an `id` is new.
     pub access: Vec<AccessForm>,
+    /// Links to resources in other spaces, in this order; an empty list
+    /// leaves the field out.
+    pub links: Vec<Link>,
 }
 
 /// An access entry in a form.
@@ -138,6 +141,7 @@ impl ResourceForm {
             address: resource.address.clone(),
             tags: resource.tags.clone(),
             access: resource.access.iter().map(AccessForm::of).collect(),
+            links: resource.links.clone(),
         }
     }
 }
@@ -605,7 +609,7 @@ impl Workspace {
         problems.extend(
             crate::check::workspace(&documents, &index)
                 .into_iter()
-                .filter(|p| p.file.as_deref() == Some(path)),
+                .filter(|p| p.file.as_deref() == Some(path) || in_cycle(p, path)),
         );
         let errors: Vec<Diagnostic> = problems
             .into_iter()
@@ -617,6 +621,16 @@ impl Workspace {
             Err(WriteError::Invalid(errors))
         }
     }
+}
+
+/// Whether `path` is one of the files of a loop that the check reports at
+/// another file of the loop: the loop is then this file's error too, or a
+/// save of the other end would close it unseen.
+fn in_cycle(problem: &Diagnostic, path: &str) -> bool {
+    matches!(
+        problem.code,
+        Code::ParentCycle | Code::ExtendsCycle | Code::RouteCycle
+    ) && problem.related.iter().any(|r| r.file == path)
 }
 
 /// A new version 4 UUID, in lowercase with hyphens, from the system's
@@ -728,7 +742,7 @@ const SPACE_KEYS: &[&str] = &["name", "description", "tags", "defaults"];
 /// The fields that a resource's form holds.
 const RESOURCE_KEYS: &[&str] = &[
     "name", "type", "category", "platform", "version", "model", "serial", "status", "location",
-    "parent", "address", "tags", "access",
+    "parent", "address", "tags", "access", "links",
 ];
 /// The fields that an access entry's form holds.
 const ACCESS_KEYS: &[&str] = &[
@@ -849,7 +863,25 @@ fn resource_value(raw: Option<&Value>, form: &ResourceForm, id: &Id) -> Result<V
         "access",
         (!access.is_empty()).then_some(Value::Array(access)),
     );
+    set_value(
+        &mut map,
+        "links",
+        (!form.links.is_empty()).then(|| Value::Array(form.links.iter().map(link_value).collect())),
+    );
     Ok(Value::Object(map))
+}
+
+fn link_value(link: &Link) -> Value {
+    let mut map = Map::new();
+    let relation = match link.relation {
+        Relation::RunsOn => "runs-on",
+        Relation::DependsOn => "depends-on",
+        Relation::Related => "related",
+    };
+    map.insert("relation".to_owned(), Value::from(relation));
+    map.insert("space".to_owned(), Value::from(link.space.as_str()));
+    map.insert("resource".to_owned(), Value::from(link.resource.as_str()));
+    Value::Object(map)
 }
 
 fn status(status: Status) -> &'static str {

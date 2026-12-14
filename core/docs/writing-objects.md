@@ -55,14 +55,15 @@ from an object that was read.
 - **A field the form did not change** stays as it was read, even where the form cannot tell it from a missing field, such as `tags: []`, `access: []` or `defaults: {}`. Only a field whose value differs from the one read is written.
 - **Status:** `active` is the default, so it is written only when the file already has `status`, or the status is another one.
 - **Access entries** are in the form's order. An entry with an `id` keeps the rest of its fields, such as `identity`. An entry that is not in the form is removed. An entry without an `id` is new; one with an id that the file does not have is refused (`NoSuchAccess`).
-- **Fields the form does not hold** stay as they are: `facts`, `intended`, `macs`, `evidence`, `verified`, `links`, `source`, an entry's `identity`, and fields that schema v0 does not know (a workspace with those opens read-only anyway).
+- **Links** (issue #97) are in the form's order. An empty list leaves the field out. A changed link is edited in place, a new one goes at the end, and a removed one takes its lines; a new order is refused, as for access entries.
+- **Fields the form does not hold** stay as they are: `facts`, `intended`, `macs`, `evidence`, `verified`, `source`, an entry's `identity`, and fields that schema v0 does not know (a workspace with those opens read-only anyway).
 - **Ids:** a new space or resource gets a version 4 UUID from `/dev/urandom`. A new access entry gets its protocol as its id, or `ssh-2`, `ssh-3` and so on, because the schema makes it a slug unique within the resource. An existing id never changes. `SavedObject` returns the object's id and the entries' ids in the form's order.
 
 ### Before the write
 
 1. **The file must be editable.** It was read at the version that the change names, or the result is a `Changed` conflict. It passed the checks of a single file (`NotEditable::NotChecked`) and has no `source` (`NotEditable::Generated`): a generated resource belongs to its inventory ([data model](../../docs/data-model.md#rules)).
 2. **Secrets.** Every text field of the new object goes through the check for notes ([Secrets](writing-notes.md#secrets)), also a field that the form does not show, such as one in `facts`: a secret in the file is a problem whichever field holds it. A field that looks like a secret refuses the write with `SuspectedSecretFields`: each field as a JSON Pointer, such as `/access/0/label`, with the line in that field, the kind and whether the form shows it (`in_form`), never the text. One that the form does not show can only be fixed by hand in the file. `SecretCheck::Accepted` saves anyway, after a person's choice. A login holds only references, because the form's types have no field for a value.
-3. **The new text is checked** as reading does: the checks of a single file, then the whole workspace with the new file in place. Any error in that file refuses the write with `Invalid` and the diagnostics, such as a web entry without a URL or a route that no object has. Errors in other files do not count. A new file is checked before any folder is made; a changed one after the edit below, from the text on disk.
+3. **The new text is checked** as reading does: the checks of a single file, then the whole workspace with the new file in place. Any error in that file refuses the write with `Invalid` and the diagnostics, such as a web entry without a URL or a route that no object has. Errors in other files do not count, except a loop of `parent`, `extends` or routes that this file is part of: the check reports a loop at one of its files, so a save of another file of the loop would otherwise close it unseen. A new file is checked before any folder is made; a changed one after the edit below, from the text on disk.
 
 ### The minimal edit
 
@@ -88,7 +89,8 @@ the line after its `-` (`Shape`). The person makes such a change by hand.
 **A new file** has block style, two spaces of indentation, and this order of
 fields: `schema`, `kind`, `id`, `name`, `type`, `category`, `platform`,
 `version`, `model`, `serial`, `status`, `description`, `location`, `parent`,
-`address`, `tags`, `defaults`, `access`. An access entry: `id`, `label`,
+`address`, `tags`, `defaults`, `access`, `links`. A link: `relation`,
+`space`, `resource`. An access entry: `id`, `label`,
 `protocol`, `host`, `port`, `url`, `route`, `connector`, `emergency`,
 `login`. Defaults: `ssh`, `rdp`, `winbox`, `web`, `sftp`, `telnet`, `vnc`.
 A login: `account`, `user`, `slot`, `method`, `secret`, `key`; a reference:

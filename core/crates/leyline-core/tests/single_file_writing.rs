@@ -275,6 +275,87 @@ fn a_resource_is_changed_by_a_minimal_edit() {
     );
 }
 
+/// A drop in the sidebar sets `parent` in a `.leyline` file as in a
+/// folder: one line, and a loop is refused before anything is saved.
+#[test]
+fn a_parent_is_set_in_the_file_and_a_loop_is_refused() {
+    let host = "schema: leyline/v0\nkind: resource\nid: eeeeeeee-0000-4000-8000-000000000020\nname: host\ntype: device\nparent: eeeeeeee-0000-4000-8000-000000000010\n";
+    let setup = setup(&[("spaces/lab/resources/host.yml", host.as_bytes())]);
+    let mut file = open(&setup);
+    let (mut form, base) = resource_form(&file);
+    form.parent = Some(leyline_core::model::Id(
+        "eeeeeeee-0000-4000-8000-000000000020".to_owned(),
+    ));
+    let change = ObjectChange {
+        path: RESOURCE,
+        form: ObjectForm::Resource(&form),
+        base: Base::Read(base),
+        secrets: SecretCheck::Look,
+    };
+    let result = file.object_change(&change, &limits());
+    assert!(
+        matches!(&result, Err(WriteError::Invalid(e)) if e.iter().any(|e| e.code == Code::ParentCycle)),
+        "{result:?}"
+    );
+    assert_eq!(
+        text_in(&setup.path, RESOURCE).as_deref(),
+        Some(RESOURCE_TEXT)
+    );
+
+    // The host leaves the router, and the router goes under the host.
+    let workspace = file.workspace(&limits());
+    let document = workspace
+        .documents()
+        .iter()
+        .find(|d| d.path == "spaces/lab/resources/host.yml")
+        .expect("host");
+    let Some(Object::Resource(read)) = document.object() else {
+        panic!("a resource");
+    };
+    let mut free = ResourceForm::of(read);
+    free.parent = None;
+    let change = file
+        .object_change(
+            &ObjectChange {
+                path: "spaces/lab/resources/host.yml",
+                form: ObjectForm::Resource(&free),
+                base: Base::Read(document.version),
+                secrets: SecretCheck::Look,
+            },
+            &limits(),
+        )
+        .expect("checked");
+    save(&mut file, &change, &setup);
+    let mut file = open(&setup);
+    let (mut form, base) = resource_form(&file);
+    form.parent = Some(leyline_core::model::Id(
+        "eeeeeeee-0000-4000-8000-000000000020".to_owned(),
+    ));
+    let change = file
+        .object_change(
+            &ObjectChange {
+                path: RESOURCE,
+                form: ObjectForm::Resource(&form),
+                base: Base::Read(base),
+                secrets: SecretCheck::Look,
+            },
+            &limits(),
+        )
+        .expect("checked");
+    save(&mut file, &change, &setup);
+    assert_eq!(
+        text_in(&setup.path, RESOURCE).as_deref(),
+        Some(format!("{RESOURCE_TEXT}parent: eeeeeeee-0000-4000-8000-000000000020\n").as_str())
+    );
+    assert_eq!(
+        text_in(&setup.path, "spaces/lab/resources/host.yml").as_deref(),
+        Some(
+            host.replace("parent: eeeeeeee-0000-4000-8000-000000000010\n", "")
+                .as_str()
+        )
+    );
+}
+
 #[test]
 fn a_new_resource_and_a_new_space_are_added() {
     let setup = setup(&[]);

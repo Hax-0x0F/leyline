@@ -113,6 +113,11 @@ const ORDER: &[&str] = &[
     "tags",
     "defaults",
     "access",
+    "links",
+    // A link.
+    "relation",
+    "space",
+    "resource",
     // An access entry.
     "label",
     "protocol",
@@ -643,11 +648,18 @@ impl Editor<'_> {
         if items.len() != old.len() {
             return Err(NotEditable::Shape(field()));
         }
-        let (Some(old_keys), Some(new_keys)) = (identities(old), identities(new)) else {
-            // Items without an identity can only change in place.
-            if old.len() != new.len() {
-                return Err(NotEditable::Reorder(field()));
-            }
+        let keys = match (identities(old, false), identities(new, false)) {
+            (Some(old_keys), Some(new_keys)) => Some((old_keys, new_keys)),
+            // Items without an id change in place while there are as many.
+            _ if old.len() == new.len() => None,
+            // Otherwise a mapping without an id, such as a link, which the
+            // schema keeps unique, is known by its whole value.
+            _ => match (identities(old, true), identities(new, true)) {
+                (Some(old_keys), Some(new_keys)) => Some((old_keys, new_keys)),
+                _ => return Err(NotEditable::Reorder(field())),
+            },
+        };
+        let Some((old_keys, new_keys)) = keys else {
             for (index, ((item, o), n)) in items.iter().zip(old).zip(new).enumerate() {
                 let at = pointer_join(pointer, &index.to_string());
                 self.diff(item, o, n, &at, Slot::SeqItem)?;
@@ -736,11 +748,14 @@ fn above_comments(text: &str, mut at: usize) -> usize {
 
 /// What tells list items apart: an object's `id`, or a scalar itself.
 /// `None` if an item has none, or two items share one.
-fn identities(items: &[Value]) -> Option<Vec<String>> {
+fn identities(items: &[Value], whole: bool) -> Option<Vec<String>> {
     let mut seen = BTreeSet::new();
     let mut keys = Vec::with_capacity(items.len());
     for item in items {
         let key = match item {
+            Value::Object(map) if whole && !map.contains_key("id") => {
+                format!("whole:{}", canonical(item))
+            }
             Value::Object(map) => format!("id:{}", map.get("id")?.as_str()?),
             Value::Array(_) => return None,
             scalar => format!("value:{scalar}"),
@@ -751,6 +766,27 @@ fn identities(items: &[Value]) -> Option<Vec<String>> {
         keys.push(key);
     }
     Some(keys)
+}
+
+/// A value as text with its mappings' keys in order, so that equal values
+/// give equal text whatever order they were read or built in.
+fn canonical(value: &Value) -> String {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let fields: Vec<String> = keys
+                .into_iter()
+                .map(|k| format!("{}:{}", Value::from(k.as_str()), canonical(&map[k])))
+                .collect();
+            format!("{{{}}}", fields.join(","))
+        }
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(canonical).collect();
+            format!("[{}]", items.join(","))
+        }
+        scalar => scalar.to_string(),
+    }
 }
 
 fn is_collection(value: &Value) -> bool {

@@ -43,6 +43,10 @@ server_id="eeeeeeee-0000-4000-8000-000000000022"
 vm_id="eeeeeeee-0000-4000-8000-000000000023"
 web_id="eeeeeeee-0000-4000-8000-000000000048"
 
+# An interface string in the language of the run, by its English key
+# (scripts/xc_text.py).
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
+
 fail() {
   echo "FAIL: $*" >&2
   exit 1
@@ -119,7 +123,7 @@ stop_app
 rm -rf "$test_dir"
 mkdir -p "$ws"
 cp -R "$fixture/." "$ws/"
-"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open "$ws" --select "$lab_id"
+"$ui" launch -AppleLanguages "($lang)" --appearance light --logins-state "$no_logins" --open "$ws" --select "$lab_id"
 
 echo "== 1. nested rows"
 nested server01 vm01
@@ -218,6 +222,9 @@ wait_log "$n" "object editing path=\"$web\""
 n=$(lines)
 "$ui" object-save >/dev/null
 wait_log "$n" "object saved path=\"$web\""
+# The page shows the new link in its Links section.
+"$ui" ax tree 80 | grep -qF "$(T 'Links to other spaces')" || fail "web01's page has no Links section"
+"$ui" snapshot "tree-$lang-links-page" --window | tail -n 1
 contains "$web" "relation: related"
 contains "$web" "resource: $router_id"
 # The first link keeps its flow style and its line.

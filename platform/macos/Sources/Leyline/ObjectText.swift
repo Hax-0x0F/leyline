@@ -294,7 +294,11 @@ enum ObjectText {
         case let .Other(message): return SafeText.line(message)
         case let .NotEditable(reason, field, _):
             return notEditableOnSave(reason: reason, field: field, path: "", access: [])
-        case .Invalid, .Conflict, .SuspectedSecrets: return ""
+        case let .NotCleared(path, reason, field, _):
+            return notEditableOnSave(reason: reason, field: field, path: path, access: [])
+        // Only a deletion's move to the Trash gives these; its flow says
+        // what happened in its own words.
+        case .Invalid, .Conflict, .SuspectedSecrets, .LeftInTrash, .NotTrashed: return ""
         }
     }
 

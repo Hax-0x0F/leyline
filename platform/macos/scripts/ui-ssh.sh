@@ -521,7 +521,7 @@ wait_state "ended:ended"
 
 echo "== 10. Open Quickly offers the access entry"
 n=$(lines)
-"$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH (ssh) | keybox" ||
+"$ui" palette "keybox ssh" | grep -q "palette results=keybox › SSH | keybox" ||
   fail "Open Quickly does not list the access entry first: $(tail -1 "$log")"
 "$ui" palette-open >/dev/null
 # The key's binding was confirmed in step 6, so auto connects without

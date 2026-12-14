@@ -167,7 +167,8 @@ check_picker() {
   wait_log "$1" "logins step picker reason=$2"
   wait_log "$1" "alert shown"
   picker="$("$ui" logins-picker)"
-  echo "$picker" | grep -q "rows=\[\"$3\"\]" || fail "the picker should offer only \"$3\": $picker"
+  # The debug log quotes a row twice: rows=["\"Type a password\""].
+  echo "$picker" | grep -qF "rows=[\"\\\"$3\\\"\"]" || fail "the picker should offer only \"$3\": $picker"
   echo "$picker" | grep -q "remember=false" || fail "Remember is on: $picker"
   echo "$picker" | grep -q "focus=logins.picker.user" || fail "focus is not in the user name: $picker"
 }

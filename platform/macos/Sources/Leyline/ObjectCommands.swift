@@ -25,8 +25,16 @@ extension MainWindowController {
             self.updateDocumentEdited()
             self.tabChanged()
         }
-        object.onNewLocation = { [weak self] in Task { await self?.createLocation(space: nil) } }
-        object.onDelete = { [weak self] in Task { await self?.deleteSelectedObject() } }
+        // The bar's own object, not the selected tab: another tab group may
+        // have the selection.
+        object.onNewLocation = { [weak self, weak object] in
+            guard let self, let object, case let .space(folder) = object.object else { return }
+            Task { await self.createLocation(space: folder, in: WorkspaceStore.shared.workspace(object.workspaceID)) }
+        }
+        object.onDelete = { [weak self, weak object] in
+            guard let self, let object, object.canDelete, let workspace = WorkspaceStore.shared.workspace(object.workspaceID) else { return }
+            Task { await self.delete(object.deletionTarget, in: workspace) }
+        }
         object.onGone = { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.close(tab)

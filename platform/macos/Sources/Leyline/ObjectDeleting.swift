@@ -241,6 +241,12 @@ enum DeletionText {
         if applies > 0 { lines.append(LOf("Procedures that no longer apply to it: %lld", applies)) }
         let routes = cleared(.route, .routeOption)
         if routes > 0 { lines.append(LOf("Routes and defaults that lose a route: %lld", routes)) }
+        // For one object the names are few and say what the person is about to change.
+        if s.kind != .space {
+            var seen = Set<String>()
+            let names = s.cleared.map { $0.name ?? $0.path }.filter { seen.insert($0).inserted }
+            if !names.isEmpty { lines.append(LOf("Objects that change: %@", named(names))) }
+        }
         if !s.changedFiles.isEmpty { lines.append(LOf("Other files that change: %lld", s.changedFiles.count)) }
         if sessions > 0 {
             lines.append(LOf("Open sessions: %lld. They keep running until you close them.", sessions))

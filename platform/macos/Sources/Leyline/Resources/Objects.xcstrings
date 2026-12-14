@@ -4092,7 +4092,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zdarzenia tego zasobu, które znikną razem z nim: %lld"
+            "value": "Zdarzenia tego zasobu usuwane razem z nim: %lld"
           }
         }
       }
@@ -4124,7 +4124,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasy przez niego, które znikną razem z nim: %@"
+            "value": "Trasy przez niego usuwane razem z nim: %@"
           }
         }
       }
@@ -4140,7 +4140,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zasoby, które przejdą na najwyższy poziom: %lld"
+            "value": "Zasoby przenoszone na najwyższy poziom: %lld"
           }
         }
       }
@@ -4156,7 +4156,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zasoby i sieci, które stracą lokalizację: %lld"
+            "value": "Zasoby i sieci tracące lokalizację: %lld"
           }
         }
       }
@@ -4172,7 +4172,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odnośniki do niego, które zostaną usunięte: %lld"
+            "value": "Usuwane odnośniki: %lld"
           }
         }
       }
@@ -4188,7 +4188,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dowody, które stracą zasób: %lld"
+            "value": "Dowody tracące zasób: %lld"
           }
         }
       }
@@ -4204,7 +4204,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procedury, które przestaną go dotyczyć: %lld"
+            "value": "Procedury przestające go dotyczyć: %lld"
           }
         }
       }
@@ -4220,7 +4220,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasy i wartości domyślne, które stracą trasę: %lld"
+            "value": "Trasy i wartości domyślne tracące trasę: %lld"
           }
         }
       }
@@ -4236,7 +4236,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne pliki, które się zmienią: %lld"
+            "value": "Inne zmieniane pliki: %lld"
           }
         }
       }
@@ -4316,7 +4316,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Znikną na stałe: plik .leyline nie ma Kosza. Cofnij je przywróci, ale tylko dopóki Leyline jest otwarty."
+            "value": "Znikną na stałe: plik .leyline nie ma Kosza. Polecenie Cofnij je przywróci, ale tylko dopóki Leyline jest otwarty."
           }
         }
       }
@@ -4332,7 +4332,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki trafią do Kosza. Cofnij je odłoży."
+            "value": "Pliki trafią do Kosza. Polecenie Cofnij je odłoży."
           }
         }
       }
@@ -4348,7 +4348,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” nie została usunięta"
+            "value": "Nie usunięto „%@”"
           }
         }
       }
@@ -4524,7 +4524,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” została usunięta."
+            "value": "Usunięto „%@”."
           }
         }
       }
@@ -4556,7 +4556,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” nie została odłożona"
+            "value": "Nie przywrócono „%@”"
           }
         }
       }
@@ -4572,7 +4572,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” wróciła, ale z problemem"
+            "value": "Przywrócono „%@”, ale z problemem"
           }
         }
       }
@@ -4604,7 +4604,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” jest otwarta w formularzu. Najpierw zapisz formularz albo go anuluj."
+            "value": "„%@” ma otwarty formularz. Najpierw zapisz formularz albo go anuluj."
           }
         }
       }
@@ -4620,7 +4620,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notatka „%@” jest otwarta w edytorze. Najpierw ją zapisz albo anuluj."
+            "value": "Notatka „%@” ma otwarty edytor. Najpierw zapisz zmiany albo je anuluj."
           }
         }
       }
@@ -4636,7 +4636,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” wróciła."
+            "value": "Przywrócono „%@”."
           }
         }
       }
@@ -4845,6 +4845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Więcej poleceń dla tego obiektu"
+          }
+        }
+      }
+    },
+    "Objects that change: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objects that change: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniane obiekty: %@"
           }
         }
       }

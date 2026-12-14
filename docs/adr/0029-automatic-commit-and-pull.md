@@ -1,6 +1,6 @@
 # 0029: A git workspace commits each save and pulls by itself; push stays a click
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Amends: [0003](0003-workspace-data.md), [0025](0025-git-workspaces-in-the-app.md) sections 4 and 6
 

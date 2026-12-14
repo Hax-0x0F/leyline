@@ -64,42 +64,31 @@ final class Listener: @unchecked Sendable {
     }
 }
 
-/// A port on 127.0.0.1 that refuses every connection, for as long as the
-/// tests run. Not the port of a closed listener: the system hands a freed
-/// port out again, to a listener of another test. Not a socket bound
-/// without `listen` either: macOS drops a connection to one, and the
-/// connect waits for its timeout. It is the port of one connection that
-/// stays open after its listener closed: nothing listens there, and the
-/// open socket keeps the port from being handed out again. Both ends close
-/// on exec, so no helper inherits them.
+/// A port on 127.0.0.1 that refuses every connection: TCP port 1, below
+/// the ephemeral range (49152 to 65535), so the system never hands it out
+/// to a listener of a test running in parallel. A port that was free, or
+/// one held open after its listener closed, is not safe: on macOS 27 a
+/// dual-stack `::` bind to port 0 got a held port, and a bind with
+/// `SO_REUSEADDR` always does (#84). Not a socket bound without `listen`
+/// either: macOS drops a connection to one, and the connect waits for its
+/// timeout. The check fails the test at once if something listens there.
 func closedPort() -> UInt16 {
-    let lfd = socket(AF_INET, SOCK_STREAM, 0)
+    let port: UInt16 = 1
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    defer { close(fd) }
     var a = sockaddr_in()
     a.sin_family = sa_family_t(AF_INET)
+    a.sin_port = port.bigEndian
     a.sin_addr.s_addr = inet_addr("127.0.0.1")
-    var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let client = socket(AF_INET, SOCK_STREAM, 0)
-    let ok = withUnsafeMutablePointer(to: &a) {
+    let result = withUnsafePointer(to: &a) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-            bind(lfd, $0, len) == 0 && listen(lfd, 1) == 0 && getsockname(lfd, $0, &len) == 0
-                && connect(client, $0, len) == 0
+            connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
         }
     }
-    let server = ok ? accept(lfd, nil, nil) : -1
-    precondition(server >= 0, "closedPort: no connection to hold the port")
-    close(lfd)
-    for fd in [client, server] { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
-    heldPorts.keep([client, server])
-    return UInt16(bigEndian: a.sin_port)
-}
-
-/// The connections that hold the ports of `closedPort`, never closed.
-private let heldPorts = HeldDescriptors()
-
-private final class HeldDescriptors: @unchecked Sendable {
-    private let lock = NSLock()
-    private var fds: [Int32] = []
-    func keep(_ more: [Int32]) { lock.lock(); fds += more; lock.unlock() }
+    let error = errno
+    precondition(result != 0 && error == ECONNREFUSED,
+                 "closedPort: 127.0.0.1:1 does not refuse a connection (errno \(error)); something listens there")
+    return port
 }
 
 /// Collects a session's events in order.

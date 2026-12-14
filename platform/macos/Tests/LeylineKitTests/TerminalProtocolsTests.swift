@@ -211,11 +211,7 @@ private func contains(_ hay: [UInt8], _ needle: [UInt8]) -> Bool {
     }
 
     @Test func aClosedPortIsUnreachable() async throws {
-        // A port that was just free: nothing listens on it.
-        let lab = try TelnetLab()
-        let port = try await lab.start()
-        lab.listener.cancel()
-        try await Task.sleep(for: .milliseconds(100))
+        let port = closedPort()
         let got = Collected()
         let channel = TelnetChannel(host: "127.0.0.1", port: port, cols: 80, rows: 24, terminalType: "xterm-256color",
                                     queue: DispatchQueue(label: "telnet.test2"),

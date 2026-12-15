@@ -1,0 +1,373 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+import UniformTypeIdentifiers
+
+// New Workspace…, a clone, a `.leyline` file, Make It a Git Repository and
+// the one git server of a workspace (ADR 0030, sections 1 to 4). Every git
+// call runs in the core, off the main thread, after a person's click; the
+// first commit is a save's (ADR 0029), and the first push goes through the
+// push sheet (ADR 0025, section 5).
+
+extension AppDelegate {
+    // MARK: New Workspace…
+
+    /// File › New Workspace…: the kind, then its own steps.
+    func chooseNewWorkspaceKind() async {
+        guard let kind = await NewWorkspaceKindSheet.choose(in: main.window) else { return }
+        switch kind {
+        case .repository: await newRepository()
+        case .clone: await cloneWorkspace()
+        case .file: await newFileWorkspace()
+        }
+    }
+
+    /// A git repository new on this computer (section 2): the folder and
+    /// `leyline.yml`, `git init` with the branch `main`, the workspace
+    /// file as the first commit, then an optional git server.
+    func newRepository() async {
+        let window = main.window
+        guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
+        guard let url = await NewWorkspace.choose(in: window, kind: .repository) else { return }
+        let folderName = url.lastPathComponent
+        let name = NewWorkspace.name(folderName, fallback: L("Untitled Workspace"))
+        let folder: URL
+        switch await NewWorkspace.create(in: url.deletingLastPathComponent(), newFolder: folderName, name: name) {
+        case let .success(made): folder = made
+        case let .failure(failure):
+            DebugBridge.log("workspace not created error=\(String(describing: failure.error).debugDescription)")
+            await WorkspaceCreation.tell(L("The workspace was not created"), failure.message, in: window)
+            return
+        }
+        DebugBridge.log("workspace created path=\(folder.path.debugDescription)")
+        let path = folder.path
+        let initialised = await offMain { () -> NewRepoFailure? in
+            do { try gitInitWorkspace(paths: paths, path: path); return nil } catch let f as NewRepoFailure { return f } catch {
+                return .Git(failure: .Failed(message: error.localizedDescription))
+            }
+        }
+        if let initialised {
+            // The folder is a workspace without git: opening it offers to
+            // make it a repository again.
+            DebugBridge.log("git init failed")
+            await WorkspaceCreation.tell(LWS("The workspace is not a git repository yet"), WorkspaceCreation.text(initialised), in: window)
+            await open(folder)
+            return
+        }
+        DebugBridge.log("git init done path=\(path.debugDescription)")
+        guard let workspace = await open(folder) else { return }
+        guard await firstCommit(of: workspace, paths: ["leyline.yml"]) else { return }
+        await addServer(to: workspace)
+    }
+
+    /// Commits Leyline's own files of a workspace that just became a
+    /// repository, as a save; asks for the author the first time.
+    private func firstCommit(of workspace: LoadedWorkspace, paths: [String]) async -> Bool {
+        let model = GitModels.shared.model(workspace.id)
+        let message = WorkspaceCreation.addMessage(workspace.name)
+        var result: Result<SaveCommitDone?, GitFailure>?
+        await model.run(from: main.window) { m in
+            result = await m.perform(.commit, warn: false) { repo, logins in
+                try repo.commitSave(paths: paths, message: message, logins: logins)
+            }
+        }
+        switch result {
+        case let .success(done):
+            DebugBridge.log("workspace first commit \(done?.commit ?? "nothing") paths=\(done?.paths ?? [])")
+            await model.refresh()
+            return true
+        case let .failure(failure):
+            DebugBridge.log("workspace first commit failed \(GitWorkspaceModel.code(failure))")
+            await WorkspaceCreation.tell(LWS("The first commit was not made"), GitText.failure(failure) + "\n\n" + LWS("The files are saved. Leyline commits them with the next save."), in: main.window)
+            return false
+        case .none:
+            DebugBridge.log("workspace first commit stopped")
+            return false
+        }
+    }
+
+    // MARK: The git server
+
+    /// Git › Add Remote…, and the step after a new repository: the
+    /// address, its confirmation with the host in large type, the remote
+    /// and upstream written by the core, the key, then the push sheet.
+    func addServer(to workspace: LoadedWorkspace) async {
+        let window = main.window
+        guard let picked = await WorkspaceCreation.askURL(
+            title: LWSf("Add a remote for “%@”?", workspace.name),
+            text: LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later with File › Add Remote…."),
+            skip: LWS("Not Now"), in: window)
+        else {
+            DebugBridge.log("remote skipped")
+            return
+        }
+        guard await WorkspaceCreation.confirmServer(
+            picked.view,
+            title: LWS("Use this remote for the workspace?"),
+            text: LWS("Leyline keeps this address as the workspace’s one remote. Nothing is sent now: each push asks you first, and everyone who can read this remote may get what you push."),
+            confirm: LWS("Use This Remote"), in: window)
+        else {
+            DebugBridge.log("remote not confirmed")
+            return
+        }
+        let model = GitModels.shared.model(workspace.id)
+        guard let repo = await model.openRepoQuietly() else {
+            await WorkspaceCreation.tell(LWS("The remote was not added"), model.refusal ?? "", in: window)
+            return
+        }
+        let url = picked.url
+        let set = await offMain { () -> NewRepoFailure? in
+            do { try repo.setRemote(url: url); return nil } catch let f as NewRepoFailure { return f } catch {
+                return .Git(failure: .Failed(message: error.localizedDescription))
+            }
+        }
+        if let set {
+            DebugBridge.log("remote not set")
+            await WorkspaceCreation.tell(LWS("The remote was not added"), WorkspaceCreation.text(set), in: window)
+            return
+        }
+        DebugBridge.log("remote set host=\(picked.view.host)")
+        await model.run(from: window) { m in
+            guard await m.chooseKey(for: url, asked: true) else { return }
+            await m.refresh()
+            await m.push()
+        }
+    }
+
+    /// Whether File › Add Remote… can be used for `workspace`: a git
+    /// repository at its top. One that has a server already is refused by
+    /// the core, with the reason.
+    func mayAddServer(_ workspace: LoadedWorkspace) -> Bool {
+        GitWorkspaceModel.isGitWorkspace(workspace)
+    }
+
+    // MARK: A clone
+
+    /// A git repository from a remote (section 3): the address,
+    /// confirmed; the key; a new folder; then the core fetches, checks and
+    /// checks out. A refusal names what it found, and the folder goes to
+    /// the Trash.
+    func cloneWorkspace() async {
+        let window = main.window
+        guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
+        guard let picked = await WorkspaceCreation.askURL(
+            title: LWS("Clone a workspace from a remote"),
+            text: LWS("Type the remote’s address, as the team gave it to you. This version reaches SSH remotes only."),
+            skip: LWS("Cancel"), in: window)
+        else { return }
+        guard await WorkspaceCreation.confirmServer(
+            picked.view,
+            title: LWS("Clone the workspace from this remote?"),
+            text: LWS("Leyline fetches the workspace from this address and checks every file before it writes any to this computer. A repository with links, submodules or files that are too large is refused."),
+            confirm: LWS("Continue"), in: window)
+        else {
+            DebugBridge.log("clone not confirmed")
+            return
+        }
+        guard let keyFile = await choosePublicKey(host: picked.view.host, in: window) else { return }
+        guard let target = await NewWorkspace.choose(in: window, kind: .clone, name: Self.suggestedName(picked.view.shown)) else { return }
+        let parent = target.deletingLastPathComponent().path
+        let name = target.lastPathComponent
+        let started = await offMain { () -> Result<GitClone, NewRepoFailure> in
+            do { return .success(try gitCloneStart(paths: paths, parent: parent, name: name)) } catch let f as NewRepoFailure { return .failure(f) } catch {
+                return .failure(.Git(failure: .Failed(message: error.localizedDescription)))
+            }
+        }
+        let clone: GitClone
+        switch started {
+        case let .success(made): clone = made
+        case let .failure(failure):
+            await WorkspaceCreation.tell(LWS("The workspace was not cloned"), WorkspaceCreation.text(failure), in: window)
+            return
+        }
+        DebugBridge.log("clone started path=\(clone.path().debugDescription)")
+        let url = picked.url
+        let progress = CloneProgressSheet(host: picked.view.host) { Task.detached { clone.cancel() } }
+        progress.show(in: window)
+        while true {
+            let result = await offMain { () -> Result<ClonedInfo, NewRepoFailure> in
+                do { return .success(try clone.run(url: url, keyFile: keyFile, limits: defaultLimits())) } catch let f as NewRepoFailure { return .failure(f) } catch {
+                    return .failure(.Git(failure: .Failed(message: error.localizedDescription)))
+                }
+            }
+            switch result {
+            case let .success(info):
+                progress.close()
+                DebugBridge.log("clone done branch=\(info.branch) path=\(info.path.debugDescription)")
+                await openClone(URL(fileURLWithPath: info.path, isDirectory: true), url: url, keyFile: keyFile)
+                return
+            case let .failure(.Git(.HostKey(prompt))):
+                progress.close()
+                let answer = Alerts.index(await Alerts.run(GitWorkspaceModel.hostKeyAlert(prompt), in: window))
+                guard prompt.previous.isEmpty, answer == 1 else {
+                    await discard(clone, reason: nil, in: window)
+                    return
+                }
+                let kept = await offMain { () -> NewRepoFailure? in
+                    do { try clone.confirmHostKey(token: prompt.token); return nil } catch let f as NewRepoFailure { return f } catch {
+                        return .Git(failure: .Failed(message: error.localizedDescription))
+                    }
+                }
+                if let kept {
+                    await discard(clone, reason: kept, in: window)
+                    return
+                }
+                DebugBridge.log("clone host key confirmed \(prompt.fingerprint)")
+                progress.show(in: window)
+            case let .failure(failure):
+                progress.close()
+                await discard(clone, reason: failure, in: window)
+                return
+            }
+        }
+    }
+
+    /// Moves the clone's folder to the Trash and says why.
+    private func discard(_ clone: GitClone, reason: NewRepoFailure?, in window: NSWindow?) async {
+        let folder = URL(fileURLWithPath: clone.path(), isDirectory: true)
+        let trashed = await offMain { (try? FileManager.default.trashItem(at: folder, resultingItemURL: nil)) != nil }
+        DebugBridge.log("clone discarded trashed=\(trashed) reason=\(reason.map { String(describing: $0).split(separator: "(").first.map(String.init) ?? "-" } ?? "stopped")")
+        if case let .Refused(problem, path, _) = reason { DebugBridge.log("clone refused problem=\(problem) path=\(path.debugDescription)") }
+        let place = trashed ? LWSf("The folder “%@” went to the Trash.", D(folder.lastPathComponent)) : LWSf("Leyline could not move the folder “%@” to the Trash. Remove it in the Finder.", D(folder.path))
+        guard let reason else {
+            if !trashed { await WorkspaceCreation.tell(LWS("The workspace was not cloned"), place, in: window) }
+            return
+        }
+        await WorkspaceCreation.tell(LWS("The workspace was not cloned"), WorkspaceCreation.text(reason) + "\n\n" + place, in: window)
+    }
+
+    /// Opens a clone. The key is bound to its address in the workspace's
+    /// local state before the workspace opens, so the first fetch by
+    /// itself finds it.
+    private func openClone(_ folder: URL, url: String, keyFile: String) async {
+        let path = folder.path
+        let keychain = LoginsHub.keychain
+        let helpers = LoginsHub.helperPaths
+        let minutes = LoginsHub.autoLockMinutes
+        let bound = await offMain { () -> Bool in
+            guard let core = try? LeylineFFI.openWorkspace(path: path, limits: defaultLimits()),
+                  let logins = try? openLogins(workspace: core, location: path, keychain: keychain, paths: helpers, autoLockMinutes: minutes)
+            else { return false }
+            return (try? logins.bindGitKey(url: url, keyFile: keyFile)) != nil
+        }
+        DebugBridge.log("clone key bound=\(bound)")
+        await open(folder)
+    }
+
+    /// The public key file that the server knows. Leyline reads only the
+    /// public key; ssh and the agent sign with the private one.
+    private func choosePublicKey(host: String, in window: NSWindow?) async -> String? {
+        if let chosen = GitWorkspaceModel.debugKeyFile {
+            GitWorkspaceModel.debugKeyFile = nil
+            return chosen
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.showsHiddenFiles = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+        panel.message = LWSf("Choose the public key file (.pub) that %@ knows. The SSH agent or ssh signs with the private key, which Leyline never reads.", D(host))
+        panel.prompt = LWS("Choose")
+        let response: NSApplication.ModalResponse
+        if let window { response = await panel.beginSheetModal(for: window) } else { response = panel.runModal() }
+        guard response == .OK, let url = panel.url else { return nil }
+        return url.path
+    }
+
+    /// A folder name from the address's last part, without `.git`.
+    nonisolated static func suggestedName(_ shown: String) -> String {
+        let last = shown.split(whereSeparator: { $0 == "/" || $0 == ":" }).last.map(String.init) ?? ""
+        let name = last.hasSuffix(".git") ? String(last.dropLast(4)) : last
+        let clean = name.trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || clean.hasPrefix(".") ? L("Untitled Workspace") : clean
+    }
+
+    // MARK: A .leyline file
+
+    /// A single `.leyline` file (ADR 0015): a name and a place, then the
+    /// core writes the file, which opens.
+    func newFileWorkspace() async {
+        let window = main.window
+        guard let url = await NewWorkspace.choose(in: window, kind: .file) else { return }
+        let picked = url.lastPathComponent
+        let fileName = picked.hasSuffix(".leyline") ? picked : picked + ".leyline"
+        let name = NewWorkspace.name(String(fileName.dropLast(".leyline".count)), fallback: L("Untitled Workspace"))
+        let parent = url.deletingLastPathComponent().path
+        let made = await offMain { () -> Result<CreatedWorkspace, ObjectWriteError> in
+            do { return .success(try createFileWorkspace(path: parent, fileName: fileName, name: name, limits: defaultLimits())) } catch let e as ObjectWriteError {
+                return .failure(e)
+            } catch {
+                return .failure(.Other(message: error.localizedDescription))
+            }
+        }
+        switch made {
+        case let .success(created):
+            DebugBridge.log("workspace file created path=\(created.path.debugDescription)")
+            await open(URL(fileURLWithPath: created.path))
+        case let .failure(error):
+            DebugBridge.log("workspace file not created")
+            let failure = NewWorkspace.CreateFailure(error: error, folder: fileName, newFolder: true)
+            await WorkspaceCreation.tell(L("The workspace was not created"), failure.message, in: window)
+        }
+    }
+
+    // MARK: Make It a Git Repository
+
+    /// Opening a folder workspace without git offers to make it a
+    /// repository (section 4). Not for a folder inside another repository.
+    func offerGitRepository(_ workspace: LoadedWorkspace) async {
+        guard Self.mayMakeRepository(workspace) else { return }
+        let alert = NSAlert()
+        alert.messageText = LWSf("Make “%@” a git repository?", workspace.name)
+        alert.informativeText = LWS("Leyline then keeps the history of every change, and the workspace can get a remote. The first commit takes only Leyline’s own files; other files in the folder stay as they are, not committed.")
+        alert.addButton(withTitle: LWS("Make It a Git Repository"))
+        alert.addButton(withTitle: LWS("Not Now")).keyEquivalent = "\u{1b}"
+        guard Alerts.index(await Alerts.run(alert, in: main.window)) == 0 else {
+            DebugBridge.log("git repository not now")
+            return
+        }
+        await makeGitRepository(workspace)
+    }
+
+    /// A folder workspace with no git repository at or above it.
+    static func mayMakeRepository(_ workspace: LoadedWorkspace) -> Bool {
+        !workspace.isFile && !workspace.writing.gitWorkingTree && !workspace.writing.gitRepositoryAbove && workspace.writing.refusal == nil
+    }
+
+    /// Runs `git init`, reads the workspace again and commits Leyline's
+    /// own files; lists the others, which stay uncommitted.
+    func makeGitRepository(_ workspace: LoadedWorkspace) async {
+        let window = main.window
+        guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
+        let path = workspace.url.path
+        let made = await offMain { () -> NewRepoFailure? in
+            do { try gitInitWorkspace(paths: paths, path: path); return nil } catch let f as NewRepoFailure { return f } catch {
+                return .Git(failure: .Failed(message: error.localizedDescription))
+            }
+        }
+        if let made {
+            await WorkspaceCreation.tell(LWS("The workspace is not a git repository yet"), WorkspaceCreation.text(made), in: window)
+            return
+        }
+        DebugBridge.log("git init done path=\(path.debugDescription)")
+        guard await WorkspaceStore.shared.reload(workspace.id), let now = WorkspaceStore.shared.workspace(workspace.id) else { return }
+        let model = GitModels.shared.model(now.id)
+        await model.refresh()
+        let changes = model.status?.changes ?? []
+        let ours = changes.filter { $0.leyline }.map(\.path)
+        let others = changes.filter { !$0.leyline }.map(\.path)
+        guard !ours.isEmpty, await firstCommit(of: now, paths: ours) else { return }
+        GitAutos.shared.begin(now)
+        if !others.isEmpty {
+            DebugBridge.log("git repository other files=\(others)")
+            let alert = NSAlert()
+            alert.messageText = LWS("Other files stay uncommitted")
+            alert.informativeText = LWSf("These files are not Leyline’s, so the first commit left them out: %@. Commit them with the commit sheet in the Git menu, or with another tool.", GitText.list(others))
+            alert.addButton(withTitle: LWS("OK"))
+            _ = await Alerts.run(alert, in: window)
+        }
+        await addServer(to: now)
+    }
+}

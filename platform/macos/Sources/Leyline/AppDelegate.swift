@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard let window = main.window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
-            Task { @MainActor in await self?.open(url) }
+            Task { @MainActor in await self?.open(url, offerGit: true) }
         }
     }
 
@@ -138,17 +138,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     // MARK: New workspace
 
-    /// File › New Workspace…: a folder and a name in a save panel; the core
-    /// makes the folder and its `leyline.yml`, and the workspace opens.
+    /// File › New Workspace…: a git repository on this computer, one from a
+    /// git server, or a `.leyline` file (ADR 0030, section 1;
+    /// WorkspaceFlows.swift). A plain folder is not offered any more.
     @objc func newWorkspace(_ sender: Any?) {
-        Task { await chooseNewWorkspace() }
-    }
-
-    func chooseNewWorkspace() async {
-        guard let url = await NewWorkspace.choose(in: main.window) else { return }
-        let folder = url.lastPathComponent
-        await createWorkspace(in: url.deletingLastPathComponent(), newFolder: folder,
-                              name: NewWorkspace.name(folder, fallback: L("Untitled Workspace")))
+        Task { await chooseNewWorkspaceKind() }
     }
 
     /// Opens the workspaces that were open when the app last quit. A folder
@@ -192,15 +186,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         alert.addButton(withTitle: L("Cancel"))
         alert.window.initialFirstResponder = field
         guard Alerts.index(await Alerts.run(alert, in: main?.window)) == 0 else { return nil }
-        return await createWorkspace(in: url, newFolder: nil, name: NewWorkspace.name(field.stringValue, fallback: folder))
+        return await createWorkspace(in: url, newFolder: nil, name: NewWorkspace.name(field.stringValue, fallback: folder), offerGit: !restored)
     }
 
     @discardableResult
-    func createWorkspace(in parent: URL, newFolder: String?, name: String) async -> LoadedWorkspace? {
+    func createWorkspace(in parent: URL, newFolder: String?, name: String, offerGit: Bool = false) async -> LoadedWorkspace? {
         switch await NewWorkspace.create(in: parent, newFolder: newFolder, name: name) {
         case let .success(folder):
             DebugBridge.log("workspace created path=\(folder.path.debugDescription)")
-            return await open(folder)
+            return await open(folder, offerGit: offerGit)
         case let .failure(failure):
             DebugBridge.log("workspace not created error=\(String(describing: failure.error).debugDescription)")
             await showOpenFailure(L("The workspace was not created"), failure.message)
@@ -219,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc func openRecent(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
-        Task { await open(URL(fileURLWithPath: path)) }
+        Task { await open(URL(fileURLWithPath: path), offerGit: true) }
     }
 
     @objc func clearRecent(_ sender: Any?) { WorkspaceStore.shared.clearRecent() }
@@ -231,15 +225,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     /// Opens a folder and shows it. A folder that cannot be read gets an
     /// alert; problems inside a workspace never stop it from opening.
+    /// `offerGit`: the person opened it (Open Workspace…, Open Recent), so a
+    /// folder workspace without git gets the offer to become a repository
+    /// (ADR 0030, section 4); a restore or a launch argument does not.
     @discardableResult
-    func open(_ url: URL) async -> LoadedWorkspace? {
+    func open(_ url: URL, offerGit: Bool = false) async -> LoadedWorkspace? {
         // A recent item or a launch argument can still name the example
         // inside the bundle: its copy opens instead.
         if ExampleCopy.inBundle(url), WorkspaceStore.exampleURL != nil { return await openExample() }
         switch await WorkspaceStore.shared.open(url) {
         case let .success(workspace):
             main?.didOpen(workspace)
-            DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil)")
+            DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil) git=\(workspace.writing.gitWorkingTree)")
+            if offerGit { await offerGitRepository(workspace) }
             return workspace
         case let .failure(failure) where failure.noWorkspaceFile:
             DebugBridge.log("workspace file missing path=\(failure.url.path.debugDescription)")
@@ -285,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(openExampleWorkspace(_:)) { return WorkspaceStore.exampleURL != nil }
         if item.action == #selector(showFileBackups(_:)) { return main?.currentWorkspace?.isFile ?? false }
+        if let valid = validateWorkspaceCommand(item.action) { return valid }
         return true
     }
 
@@ -351,6 +350,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.add(L("Close Tab"), #selector(MainWindowController.closeTab(_:)), "w")
         file.add(L("Close Window"), #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
         file.add(L("Close Workspace"), #selector(MainWindowController.closeWorkspace(_:)))
+        // ADR 0030: the workspace's own commands, for the one in front.
+        file.add(LWS("Rename Workspace…"), #selector(renameWorkspaceCommand(_:)), target: self)
+        file.add(LWS("Make It a Git Repository…"), #selector(makeGitRepositoryCommand(_:)), target: self)
+        file.add(LWS("Add Remote…"), #selector(addGitServerCommand(_:)), target: self)
+        file.add(LWS("Remove Workspace…"), #selector(removeWorkspaceCommand(_:)), target: self)
         bar.addItem(submenu(file, L("File")))
 
         let edit = NSMenu(title: L("Edit"))

@@ -1300,15 +1300,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// File › Close Workspace, and the same command in a workspace row's
     /// context menu, which names its own workspace.
     func close(workspace w: LoadedWorkspace) {
-        Task {
-            guard await reviewBeforeClosing(in: w.id) else { return }
-            CheckReportWindows.shared.close(w.id)
-            LinksToFixWindows.shared.close(w.id)
-            GitWindows.shared.close(w.id)
-            WorkspaceStore.shared.close(w.id)
-            // If that left nothing on screen, the next workspace shows.
-            if layout.isEmpty, emptyStateWorkspace == nil, let next = currentWorkspace { showStart(of: next) }
-        }
+        Task { await closeNow(workspace: w) }
+    }
+
+    /// Closes a workspace after the review of unsaved text and running
+    /// sessions. `false` when the person kept it open.
+    @discardableResult
+    func closeNow(workspace w: LoadedWorkspace) async -> Bool {
+        guard await reviewBeforeClosing(in: w.id) else { return false }
+        CheckReportWindows.shared.close(w.id)
+        LinksToFixWindows.shared.close(w.id)
+        GitWindows.shared.close(w.id)
+        WorkspaceStore.shared.close(w.id)
+        // If that left nothing on screen, the next workspace shows.
+        if layout.isEmpty, emptyStateWorkspace == nil, let next = currentWorkspace { showStart(of: next) }
+        return true
     }
 
     @objc func openQuickly(_ sender: Any?) { OpenQuickly.shared.toggle() }

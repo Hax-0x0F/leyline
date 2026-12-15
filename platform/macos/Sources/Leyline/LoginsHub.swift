@@ -51,7 +51,7 @@ final class KeychainLocalState: KeychainStore, @unchecked Sendable {
         guard status == errSecSuccess else { throw KeychainError.Failed(message: Self.describe(status)) }
     }
 
-    private static func describe(_ status: OSStatus) -> String {
+    static func describe(_ status: OSStatus) -> String {
         (SecCopyErrorMessageString(status, nil) as String?) ?? "OSStatus \(status)"
     }
 }
@@ -122,6 +122,13 @@ final class MemoryLocalState: KeychainStore, @unchecked Sendable {
     func save(service: String, account: String, label: String, bytes: Data) throws {
         lock.lock()
         items[account] = bytes
+        lock.unlock()
+    }
+
+    /// Removes an item, for Forget on This Computer.
+    func remove(_ account: String) {
+        lock.lock()
+        items[account] = nil
         lock.unlock()
     }
 }

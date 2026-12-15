@@ -25,6 +25,7 @@ enum GitSaveMessage {
             case .location: return LGf("Add location %@", name)
             case .resource: return LGf("Add resource %@", name)
             case .procedure: return LGf("Add procedure %@", name)
+            case .workspace: return WorkspaceCreation.addMessage(name)
             default: return LGf("Add object %@", name)
             }
         case .change:
@@ -34,6 +35,7 @@ enum GitSaveMessage {
             case .location: return LGf("Change location %@", name)
             case .resource: return LGf("Change resource %@", name)
             case .procedure: return LGf("Change procedure %@", name)
+            case .workspace: return WorkspaceCreation.renameMessage(name)
             default: return LGf("Change object %@", name)
             }
         case .delete:

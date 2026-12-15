@@ -205,6 +205,13 @@ Part of [Glossary](../glossary.md).
 - **Is not:** a [resource](data.md#resource), or something Leyline can list the readers of.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 
+### Clone
+
+- **PL:** Klon (in use). The command is *Klonuj*.
+- **Is:** a git workspace made on this computer from a [remote](#remote)'s default branch. Leyline fetches the branch, checks its files from git's objects, and writes them only if every check passes; the remote becomes the workspace's one remote.
+- **Is not:** `git clone`, which Leyline never runs, or a copy of a folder or a `.leyline` file.
+- **ADR:** [0030](../adr/0030-creating-workspaces.md#3-a-clone-is-fetched-checked-then-checked-out)
+
 ### Merge conflict
 
 - **PL:** Konflikt git (decided), chosen on 2026-12-08.

@@ -137,6 +137,14 @@ final class WorkspaceStore {
 
     func clearRecent() { defaults.removeObject(forKey: recentKey) }
 
+    /// Removes one workspace from Open Recent: Forget on This Computer
+    /// (ADR 0030, section 5).
+    func forget(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        let list = (defaults.stringArray(forKey: recentKey) ?? []).filter { $0 != path }
+        defaults.set(list, forKey: recentKey)
+    }
+
     /// The folders that were open when the app last quit.
     var previouslyOpen: [URL] {
         (defaults.stringArray(forKey: openKey) ?? []).map { URL(fileURLWithPath: $0) }

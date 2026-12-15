@@ -19,15 +19,25 @@ enum NewWorkspace {
     static var debugChoice: URL?
     #endif
 
-    /// Asks where the new workspace's folder goes and what it is called.
-    /// The folder's name is the workspace's name.
-    static func choose(in window: NSWindow?) async -> URL? {
+    /// Asks where the new workspace's folder or file goes and what it is
+    /// called. The folder's or file's name is the workspace's name.
+    static func choose(in window: NSWindow?, kind: NewWorkspaceKind = .repository, name: String? = nil) async -> URL? {
         let panel = NSSavePanel()
         panel.title = L("New Workspace")
-        panel.message = L("Leyline makes a folder with this name, with the workspace file leyline.yml in it.")
+        switch kind {
+        case .repository:
+            panel.message = LWS("Leyline makes a folder with this name, with the workspace file leyline.yml in it, and makes it a git repository.")
+            panel.prompt = L("Create")
+        case .clone:
+            panel.message = LWS("Leyline makes a folder with this name and fetches the workspace into it.")
+            panel.prompt = LWS("Clone")
+        case .file:
+            panel.message = LWS("Leyline makes a .leyline file with this name, with the workspace file leyline.yml in it.")
+            panel.prompt = L("Create")
+            panel.allowedContentTypes = [FilePlace.contentType]
+        }
         panel.nameFieldLabel = L("Name:")
-        panel.nameFieldStringValue = L("Untitled Workspace")
-        panel.prompt = L("Create")
+        panel.nameFieldStringValue = name ?? (kind == .file ? LWS("Untitled Workspace.leyline") : L("Untitled Workspace"))
         panel.canCreateDirectories = true
         panel.showsTagField = false
         panel.directoryURL = ExampleCopy.documents
@@ -285,7 +295,7 @@ enum WorkspaceDebug {
                 return true
             }
             DebugBridge.log("open folder asked", request: id)
-            Task { await delegate.open(URL(fileURLWithPath: folder, isDirectory: true)) }
+            Task { await delegate.open(URL(fileURLWithPath: folder, isDirectory: true), offerGit: true) }
         default:
             return false
         }

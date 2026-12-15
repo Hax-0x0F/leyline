@@ -47,8 +47,8 @@ fn open(path: &Path) -> Arc<OpenWorkspace> {
 }
 
 #[test]
-fn notes_are_editable_and_procedures_are_not() {
-    let (_dir, workspace) = example_copy();
+fn notes_and_procedures_that_pass_their_checks_are_editable() {
+    let (dir, workspace) = example_copy();
     let writing = workspace.note_writing();
     assert_eq!(writing.refusal, None);
     assert!(!writing.git_working_tree);
@@ -64,7 +64,17 @@ fn notes_are_editable_and_procedures_are_not() {
     let procedure = tree.shared_procedures.first().unwrap();
     let procedure = workspace.document(procedure.path.clone()).unwrap();
     assert_eq!(procedure.reference.kind, DocumentKind::Procedure);
-    assert!(!procedure.editable);
+    // Issue #98: its front matter is edited in a form, its text as a note's.
+    assert!(procedure.editable);
+    // One that does not pass its checks is shown for reading only.
+    let broken = "spaces/lab/procedures/broken.md";
+    fs::write(
+        dir.path().join(broken),
+        "---\nschema: leyline/v0\nkind: procedure\nid: eeeeeeee-0000-4000-8000-0000000000ff\ntitle: Broken\n---\n\nNo effect or owner.\n",
+    )
+    .unwrap();
+    let reread = open(dir.path());
+    assert!(!reread.document(broken.to_owned()).unwrap().editable);
 }
 
 #[test]

@@ -396,5 +396,23 @@ final class LoginsHub {
 
 /// Runs a worker-only call of `Logins` off the main thread.
 func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-    await Task.detached(priority: .userInitiated) { work() }.value
+    await Task.detached(priority: .userInitiated) { withSignalsUnblocked(work) }.value
+}
+
+/// Runs `work` with no signal blocked on this thread, then puts the mask
+/// back. The threads of Swift concurrency block the asynchronous signals,
+/// and a child process keeps the mask of the thread that starts it (Rust's
+/// `std::process` does not reset it). A `git` that started that way, and
+/// the `ssh` or `upload-pack` it starts, would never see `SIGTERM`: git
+/// waits for them when it stops after an error, and a fetch from an empty
+/// remote then hangs until the time limit (found in GUI loop step 7 of
+/// `ui-workspace.sh`). Wrap every call that can start git, `ssh` or a
+/// helper.
+func withSignalsUnblocked<T>(_ work: () throws -> T) rethrows -> T {
+    var none = sigset_t()
+    var before = sigset_t()
+    sigemptyset(&none)
+    pthread_sigmask(SIG_SETMASK, &none, &before)
+    defer { pthread_sigmask(SIG_SETMASK, &before, nil) }
+    return try work()
 }

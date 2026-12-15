@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// `GitRepo.cancel()` never goes through it.
 extension NoteWrites {
     func git<T: Sendable>(_ work: @Sendable () throws -> T) -> Result<T, GitFailure> {
-        do { return .success(try work()) } catch let failure as GitFailure { return .failure(failure) } catch {
+        do { return .success(try withSignalsUnblocked(work)) } catch let failure as GitFailure { return .failure(failure) } catch {
             return .failure(.Failed(message: String(describing: error)))
         }
     }

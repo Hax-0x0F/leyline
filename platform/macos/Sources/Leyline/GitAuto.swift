@@ -401,7 +401,7 @@ extension GitAutoWork {
                 defer { fetching.repo = nil }
                 let fetched = await Task.detached(priority: .utility) { () -> Result<Void, GitFailure> in
                     do {
-                        try repo.fetchByItself(logins: logins, seconds: GitAutoWorkspace.fetchSeconds)
+                        try withSignalsUnblocked { try repo.fetchByItself(logins: logins, seconds: GitAutoWorkspace.fetchSeconds) }
                         return .success(())
                     } catch let failure as GitFailure {
                         return .failure(failure)

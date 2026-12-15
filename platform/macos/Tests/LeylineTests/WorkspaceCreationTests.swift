@@ -22,6 +22,33 @@ struct WorkspaceCreationTests {
         return json?["strings"] as? [String: [String: Any]] ?? [:]
     }
 
+    /// A child process keeps the signal mask of the thread that starts it,
+    /// and Swift's worker threads block SIGTERM: git's `ssh` and
+    /// `upload-pack` then ignored the SIGTERM that git sends when it stops.
+    @Test func gitCallsRunWithNoSignalBlockedAndTheMaskComesBack() {
+        var term = sigset_t()
+        sigemptyset(&term)
+        sigaddset(&term, SIGTERM)
+        var before = sigset_t()
+        pthread_sigmask(SIG_BLOCK, &term, &before)
+        defer { pthread_sigmask(SIG_SETMASK, &before, nil) }
+        func blocked() -> Bool {
+            var now = sigset_t()
+            pthread_sigmask(SIG_BLOCK, nil, &now)
+            return sigismember(&now, SIGTERM) == 1
+        }
+        #expect(blocked())
+        let inside = withSignalsUnblocked { blocked() }
+        #expect(!inside)
+        #expect(blocked())
+    }
+
+    @Test func aRemoteWithAPasswordIsNamedForTheGitLine() {
+        let text = GitText.failure(.PasswordInUrl)
+        #expect(text.contains("password"))
+        #expect(!GitText.failure(.UnsupportedRemote(url: "ssh://example.com/x")).contains("password"))
+    }
+
     @Test func everyStringOfTheWorkspaceFlowsHasPolishText() throws {
         let strings = try catalogue()
         let sources = URL(fileURLWithPath: #filePath)

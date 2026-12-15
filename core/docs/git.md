@@ -40,6 +40,7 @@ Only `src/git_ops/runner.rs` starts git. Every call gets:
 - **Its log:** `GitWorkspace::calls` gives the arguments of every call, which the two-person test checks.
 - **Bounded output:** at most 64 MiB from standard output, after which the call is stopped, and the first 64 KiB of error output, which the core reads to the end so git never waits.
 - **Its own process group,** so stopping a call reaches git and every program it started, such as `ssh` ([Cancelling and time limits](#cancelling-and-time-limits)).
+- **The signal mask of the calling thread.** Rust's `std::process` passes it on to the child, and the core's lints forbid the `unsafe` call that would clear it. A thread that blocks signals, as the worker threads of Swift concurrency do, makes git and the `ssh` or `upload-pack` it starts deaf to `SIGTERM`. Git sends `SIGTERM` to its children when it stops after an error and then waits for them, so a fetch from an empty remote hung until the time limit (found in the macOS GUI loop `ui-workspace.sh`). A shell clears the mask around every call that can start git; the macOS shell does it in `withSignalsUnblocked`.
 
 ### Cancelling and time limits
 

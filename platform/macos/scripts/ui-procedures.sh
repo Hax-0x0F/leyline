@@ -108,7 +108,7 @@ contains "$new" "effect: change"
 echo "== 3. Edit Details… changes the effect"
 n=$(lines)
 "$ui" procedure-details
-wait_log "$n" "procedure sheet shown path=\"$new\""
+wait_log "$n" "procedure sheet shown path=Optional(\"$new\")"
 "$ui" procedure-set effect destructive
 "$ui" snapshot --window "procedures-3-details-$lang" >/dev/null
 n=$(lines)

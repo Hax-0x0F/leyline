@@ -125,7 +125,10 @@ impl fmt::Display for CloneRefusal {
                 self.other.as_deref().unwrap_or("")
             ),
             CloneProblem::ChangedOnDisk => {
-                write!(f, "{path} on disk differs from the commit after the checkout")
+                write!(
+                    f,
+                    "{path} on disk differs from the commit after the checkout"
+                )
             }
             CloneProblem::TooLarge => write!(f, "{path} is larger than Leyline reads"),
             CloneProblem::TooManyFiles => f.write_str("the tree has more files than Leyline reads"),
@@ -382,10 +385,9 @@ impl NewRepository {
         // A branch tip may be a tag object: the commit it names is what
         // ls-tree and merge read, and what the clone reports.
         let tip = format!("{tracking}^{{commit}}");
-        let commit = String::from_utf8_lossy(&self.ok(Call::new(
-            "rev-parse",
-            ["--verify", "-q", tip.as_str()],
-        ))?)
+        let commit = String::from_utf8_lossy(
+            &self.ok(Call::new("rev-parse", ["--verify", "-q", tip.as_str()]))?,
+        )
         .trim()
         .to_owned();
         if commit.is_empty() || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -915,8 +917,14 @@ mod tests {
                 entry("100644", Some(5), "a/\u{feff}.Git/hooks/x"),
                 CloneProblem::GitName,
             ),
-            (entry("100644", Some(5), ".git. /config"), CloneProblem::GitName),
-            (entry("100644", Some(5), "GIT~1/config"), CloneProblem::GitName),
+            (
+                entry("100644", Some(5), ".git. /config"),
+                CloneProblem::GitName,
+            ),
+            (
+                entry("100644", Some(5), "GIT~1/config"),
+                CloneProblem::GitName,
+            ),
             (
                 entry("100644", Some(5), ".gitmodules\u{200d}"),
                 CloneProblem::SubmoduleFile,
@@ -1092,7 +1100,12 @@ mod tests {
             &["commit", "-q", "--no-verify", "-m", "Seed"],
         ] {
             let status = std::process::Command::new(&git)
-                .args(["-c", "user.name=Setup", "-c", "user.email=setup@example.com"])
+                .args([
+                    "-c",
+                    "user.name=Setup",
+                    "-c",
+                    "user.email=setup@example.com",
+                ])
                 .args(args)
                 .current_dir(made.path())
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")

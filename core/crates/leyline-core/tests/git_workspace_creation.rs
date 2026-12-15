@@ -526,10 +526,19 @@ fn the_host_shown_is_the_host_git_hands_to_ssh() {
     let made = lab.new_repository("Password");
     let url = "ssh://ann:Secret1@example.com/ws.git";
     assert_eq!(
-        made.clone_from(url, &GitLocal::default(), &GitCancel::new(), &Limits::default()),
+        made.clone_from(
+            url,
+            &GitLocal::default(),
+            &GitCancel::new(),
+            &Limits::default()
+        ),
         Err(GitError::PasswordInUrl)
     );
-    assert!(made.calls().iter().all(|call| !call.iter().any(|a| a.contains("Secret1"))));
+    assert!(
+        made.calls()
+            .iter()
+            .all(|call| !call.iter().any(|a| a.contains("Secret1")))
+    );
 }
 
 #[test]
@@ -557,11 +566,18 @@ fn a_clone_is_fetched_checked_and_then_checked_out() {
     // Git's own path protections hold on every call, whatever git's build
     // turns on, and the fetch checks every object it receives.
     for call in made.calls() {
-        for switch in ["core.protectHFS=true", "core.protectNTFS=true", "core.symlinks=false"] {
+        for switch in [
+            "core.protectHFS=true",
+            "core.protectNTFS=true",
+            "core.symlinks=false",
+        ] {
             assert!(call.iter().any(|a| a == switch), "{switch}: {call:?}");
         }
         if call.iter().any(|a| a == "fetch") {
-            assert!(call.iter().any(|a| a == "transfer.fsckObjects=true"), "{call:?}");
+            assert!(
+                call.iter().any(|a| a == "transfer.fsckObjects=true"),
+                "{call:?}"
+            );
         }
     }
     assert!(made.calls().iter().any(|c| c.iter().any(|a| a == "fetch")));
@@ -610,7 +626,10 @@ fn a_branch_tip_that_is_a_tag_object_reports_its_commit() {
     )
     .expect("clone");
     assert_eq!(cloned.head, commit);
-    assert_eq!(setup_git(&lab.git, made.path(), &["rev-parse", "HEAD"]), commit);
+    assert_eq!(
+        setup_git(&lab.git, made.path(), &["rev-parse", "HEAD"]),
+        commit
+    );
 }
 
 #[test]
@@ -743,7 +762,11 @@ fn clones_with_a_link_submodules_or_no_workspace_file_are_refused() {
             fs::write(seed.join("notes.md"), "First.\n").expect("first");
             setup_git(&git, seed, &["update-index", "--add", "--", "notes.md"]);
             fs::write(seed.join("note\u{17f}.md"), "Second.\n").expect("second");
-            setup_git(&git, seed, &["update-index", "--add", "--", "note\u{17f}.md"]);
+            setup_git(
+                &git,
+                seed,
+                &["update-index", "--add", "--", "note\u{17f}.md"],
+            );
         },
         CloneProblem::SameName,
         "note\u{17f}.md",

@@ -11,6 +11,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use leyline_core::StoreKey;
+use leyline_core::model::Id;
 use leyline_ffi::git::GitPaths;
 use leyline_ffi::logins::{HelperPaths, KeychainError, KeychainStore, open_logins};
 use leyline_ffi::saved::SaveActionKind;
@@ -18,8 +20,6 @@ use leyline_ffi::types::FoundKind;
 use leyline_ffi::workspaces::{
     KeychainEraser, NewRepoFailure, forget_local_state, git_init_workspace, git_remote_view,
 };
-use leyline_core::StoreKey;
-use leyline_core::model::Id;
 use leyline_ffi::{default_limits, open_workspace};
 
 #[derive(Default)]
@@ -212,7 +212,12 @@ fn forget_keeps_the_workspace_id_item_of_another_location() {
     let id = StoreKey::for_workspace_id(&Id(WORKSPACE_ID.to_owned())).account;
     // The id item names the first copy.
     keychain
-        .save(String::new(), id.clone(), String::new(), lab.clone().into_bytes())
+        .save(
+            String::new(),
+            id.clone(),
+            String::new(),
+            lab.clone().into_bytes(),
+        )
         .expect("save");
     assert_eq!(keychain.0.lock().expect("lock").len(), 3);
     // Forget on This Computer and Move to Trash both forget this way.

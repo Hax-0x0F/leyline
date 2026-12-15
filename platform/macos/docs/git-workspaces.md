@@ -256,8 +256,15 @@ commit message; `git-merge-side` writes a version's text. Identifiers:
 `scripts/ui-git.sh` is the GUI loop test. It builds the repository in
 `.build/ui/git-test`, with host keys and a key made by `ssh-keygen` for the
 run, a stand-in `ssh` and a git wrapper that reports 2.54.0, and launches
-the app with logins in memory. Its header lists the twenty-two steps; the
-last nine run on a second clone with a fresh local state, first with the
-git that says 2.54.0 and then with one that says 2.57.0, once in Polish.
-It prints `PASS: git workspaces`. A person checks the rest: the open panel of
+the app with logins in memory. Its header lists the steps; the last ones
+(14 to 21, with 19a and 19b) run on a second clone with a fresh local state,
+first with the git that says 2.54.0 and then with one that says 2.57.0.
+`ui-git.sh [en|pl]` runs steps 14 to 20 in that language (steps 1 to 13 are
+English; step 21 is always Polish). `LEYLINE_UI_GIT_APPEARANCE=light|dark`
+(light by default) sets the appearance of steps 14 to 21, which save a
+`snapshot --window` frame of every state of the git line as
+`.build/ui/snapshots/git-line-<state>-<appearance>-window-<id>.png`, and
+which check that no other sidebar row moves when the line changes state. The
+logins live in memory, so a restart forgets the author and the bound key:
+the loop binds them again. It prints `PASS: git workspaces`. A person checks the rest: the open panel of
 Choose Key… and Settings, keyboard use of the sheets, and VoiceOver.

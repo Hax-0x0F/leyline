@@ -41,9 +41,10 @@
 #      chosen, then at an unknown host key, and the line says "Fetch by
 #      hand"; a fetch by hand from the line resumes it; a refused key stops
 #      it again;
-#  16. the first save asks for the author; Cancel keeps the save and the line
-#      says commits need an author; Set Author… gives it and the save is
-#      one commit of its note only, with the one-line message;
+#  16. the first save asks for the author, in a sheet of the main window;
+#      Cancel keeps the save and the line says there is no author yet; a
+#      second save (another note) asks nothing; Set Author… gives it and each
+#      save is one commit of its note only, with the one-line message;
 #  17. deleting an object and Undo are two more commits, each of its files;
 #  18. the line says "N commits not sent"; Send… fetches first and opens the
 #      push sheet; Cancel pushes nothing;
@@ -688,6 +689,20 @@ grep -q "A line saved in the app." "$ws2/$note" || fail "Cancel lost the save"
 post git-auto | grep -qF "queued=1 waitingForAuthor=true" || fail "the save is not waiting"
 layout_check needs-author
 shot git-line-needs-author
+# A second save, of another note, while the first waits: no second question.
+readme="spaces/lab/notes/README.md"
+"$ui" open document "$readme" >/dev/null
+"$ui" edit >/dev/null
+"$ui" editor-append "
+
+A second line saved in the app.
+" >/dev/null
+n=$(lines)
+"$ui" save >/dev/null
+wait_log "$n" "git auto queued"
+sleep 1.5
+if tail -n +"$((n + 1))" "$log" | grep -q "alert shown"; then fail "a second save asked for the author again"; fi
+post git-auto | grep -qF "queued=2 waitingForAuthor=true" || fail "the second save is not waiting: $(post git-auto)"
 # Set Author… on the line.
 n=$(lines)
 post git-line-click setAuthor >/dev/null
@@ -696,13 +711,14 @@ post git-author "Alice" "alice@example.com" >/dev/null
 sleep 0.3
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "git auto commit"
-wait_line "state=notSent:1 action=send"
-[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 1 ] || fail "the save is not one commit"
-[ "$(g "$ws2" show --name-only --format= HEAD)" = "$note" ] || fail "the commit has other files than the note"
+wait_line "state=notSent:2 action=send"
+[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 2 ] || fail "the two saves are not two commits"
+[ "$(g "$ws2" show --name-only --format= HEAD~1)" = "$note" ] || fail "the first commit has other files than the note"
+[ "$(g "$ws2" show --name-only --format= HEAD)" = "$readme" ] || fail "the second commit has other files than its note"
 [ "$(g "$ws2" log -1 --format='%an <%ae>')" = "Alice <alice@example.com>" ] || fail "the commit has another author"
 g "$ws2" log -1 --format=%B | grep -qE "^$(t 'Change note %@' --prefix) .+" || fail "the message is not 'Change note …'"
 [ "$(g "$ws2" log -1 --format=%B | grep -c .)" = 1 ] || fail "the message has more than one line"
-tree_has "$(not_sent 1)"
+tree_has "$(not_sent 2)"
 layout_check not-sent
 shot git-line-not-sent
 
@@ -718,17 +734,17 @@ n=$(lines)
 "$ui" undo >/dev/null
 wait_log "$n" "git auto commit"
 g "$ws2" log -1 --format=%B | grep -qF "$(t 'Restore location %@' --prefix)" || fail "Undo's message is wrong: $(g "$ws2" log -1 --format=%B)"
-[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 3 ] || fail "the three saves are not three commits"
+[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 4 ] || fail "the four saves are not four commits"
 diff "$fixture/$rack" "$ws2/$rack" >/dev/null || fail "the location is not as it was after Undo"
 
 echo "== 18. Send… fetches first, then the push sheet"
-wait_line "state=notSent:3 action=send"
-tree_has "$(not_sent 3)"
+wait_line "state=notSent:4 action=send"
+tree_has "$(not_sent 4)"
 n=$(lines)
 post git-line-click send >/dev/null
 wait_log "$n" "git run fetch"
 wait_log "$n" "git push sheet shown"
-post git-push-state | grep -qF "commits=3" || fail "the push sheet does not list the three commits"
+post git-push-state | grep -qF "commits=4" || fail "the push sheet does not list the four commits"
 before="$(g "$remote" rev-parse main)"
 post git-push-cancel >/dev/null
 wait_log "$n" "git push cancelled"

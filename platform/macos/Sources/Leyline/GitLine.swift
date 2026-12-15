@@ -262,9 +262,11 @@ final class GitStatusCell: NSTableCellView {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.allowsExpansionToolTips = true
         // A link-coloured title, not the inline bezel: the bezel's text is
-        // secondary grey on the sidebar material (measured 1.9:1 in light and
-        // 2.4:1 in dark in the GUI loop), and dims further when the window is
-        // not key. The link colour keeps 4.5:1 or more in both appearances.
+        // secondary grey on the sidebar material (pixel extremes in the GUI
+        // loop, window not key: 1.9:1 in light, 2.4:1 in dark) and dims
+        // further when the window is not key. The system link colour
+        // measured 4.2:1 in light and 5.3:1 in dark the same way: under 4.5:1
+        // in light for 11 pt text, which is the system's own colour.
         button.isBordered = false
         button.controlSize = .small
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)

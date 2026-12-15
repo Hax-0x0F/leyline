@@ -534,6 +534,56 @@ extension NoteEditingTests {
         #expect(GitDebug.lineState(workspace.id).contains("state=waitingForFiles action=pull"))
     }
 
+    @Test func aFetchByItselfThatWaitsNeverHoldsASaveAndAFetchByHandEndsIt() async throws {
+        let (lab, workspace, model) = try await openGit()
+        defer { closeGit(lab, workspace) }
+        _ = await model.setAuthor(name: "Alice", email: "alice@example.com")
+        GitWorkspaceModel.debugKeyFile = lab.key.path
+        Alerts.answer = { alert in alert.messageText == LGf("Trust the host key of %@?", "example.com") ? 1 : 0 }
+        await model.refresh()
+        _ = await model.chooseKey(for: try #require(model.remote?.url))
+        await model.fetch()
+        defer { GitAutos.shared.stop(workspace.id) }
+
+        // The server's host resolves but does not answer.
+        let answering = try String(contentsOf: lab.ssh, encoding: .utf8)
+        let hanging = lab.base.appendingPathComponent("hanging")
+        let silent = answering.replacingOccurrences(
+            of: "exec /bin/sh -c \"$1\"", with: "touch '\(hanging.path)'\nsleep 30\nexit 255")
+        #expect(silent != answering)
+        try silent.write(to: lab.ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lab.ssh.path)
+        let auto = GitAutos.shared.auto(workspace.id)
+        let fetching = Task { await auto.syncOnce() }
+        for _ in 0 ..< 500 where !FileManager.default.fileExists(atPath: hanging.path) {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(FileManager.default.fileExists(atPath: hanging.path))
+
+        // A save is written and committed while the fetch waits.
+        let before = try lab.run(lab.workspace, "rev-parse", "HEAD")
+        let started = Date()
+        let document = try #require(workspace.core.document(path: GitLab.note))
+        guard case let .saved(_, _, read) = await NoteWrites.shared.save(
+            workspace.core, path: GitLab.note, text: document.markdown + "\nWhile the fetch waits.\n", base: document.version, accept: false)
+        else { throw CocoaError(.fileWriteUnknown) }
+        WorkspaceStore.shared.replace(workspace.id, with: read)
+        await auto.settled()
+        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(auto.syncing)
+        #expect(try lab.run(lab.workspace, "rev-list", "--count", "\(before)..HEAD") == "1")
+
+        // A fetch by hand ends the waiting fetch by itself first, then runs.
+        try answering.write(to: lab.ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lab.ssh.path)
+        await model.fetch()
+        await fetching.value
+        #expect(Date().timeIntervalSince(started) < 20)
+        #expect(!auto.syncing)
+        #expect(!auto.paused)
+        #expect(model.notice == LG("Fetched. The list of commits not pulled is up to date."))
+    }
+
     @Test func aBrokenLinkOffersTheRenameGitRecordedMarkedAsFromGit() async throws {
         let (lab, workspace, model) = try await openGit()
         defer { closeGit(lab, workspace) }

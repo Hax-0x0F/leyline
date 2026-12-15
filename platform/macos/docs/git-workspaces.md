@@ -13,6 +13,7 @@ runs git, with its hardening, and decides what is allowed
 ([core: git](../../../core/docs/git.md)). The shell never runs git: it
 asks, shows and calls the core off the main thread, in the queue that
 saves use, so the workspaces that come back replace each other in order.
+The one call outside that queue is the fetch of the fetch by itself.
 
 - **The status line** is the first row under a git workspace's header in
   the sidebar (`GitLine.swift`). It says where the workspace stands and
@@ -40,6 +41,11 @@ saves use, so the workspaces that come back replace each other in order.
   those files, with **Pull…**. When both sides have commits, the line says
   "Server changes waiting" with **Merge…**, which opens the pull; nothing
   is merged before that click. Each git call of it ends after 60 seconds.
+  The fetch runs outside the queue of saves, because it changes no file,
+  the index or the branch, so a server that does not answer never holds a
+  save. Only the check of the files and the fast-forward run in the queue.
+  A fetch, pull or push by hand cancels a fetch by itself that runs and
+  waits for it to end first.
 - **When it stops:** an unknown host key, a key that needs a touch, a
   passphrase or a confirmation, no key chosen yet, or a wait that ran out
   stop it, and it stays stopped, with "Fetch by hand: …" and **Fetch…** in
@@ -153,9 +159,7 @@ saves use, so the workspaces that come back replace each other in order.
 - **A save waits** while a fetch, pull or push runs, because git calls go
   through the queue of saves to keep the workspaces in order. Cancel ends
   the operation. A broken link's menu does not wait: it offers the notes
-  with the same file name then. The same holds for a fetch by itself, which
-  a person cannot cancel: if the server hangs, a save waits up to the 60
-  seconds that each git call of it may take.
+  with the same file name then. A fetch by itself does not hold saves.
 - **An agent that confirms each use of a key** (`ssh-add -c`, some password
   managers) shows its own dialog during a fetch by itself. Leyline cannot
   see that beforehand; the 60-second limit ends the wait, and the fetch by
@@ -206,7 +210,8 @@ fetch, a first push asked twice and a second one not, a pull refused with
 uncommitted changes, a conflict resolved and finished, the rename git
 recorded, and a save that is one commit of its file while a fetch by
 itself fast-forwards, waits for an uncommitted file or leaves a diverged
-branch alone. `Tests/LeylineTests/GitAutoTests.swift` covers the queue of
+branch alone, and a save committed while a fetch by itself waits for a
+server that does not answer, which a fetch by hand then ends. `Tests/LeylineTests/GitAutoTests.swift` covers the queue of
 saves (order, the author asked once, Cancel, a refused commit), the
 pauses of the fetch by itself with stand-ins for git, the order of the
 line's states, the messages and the catalogue. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict

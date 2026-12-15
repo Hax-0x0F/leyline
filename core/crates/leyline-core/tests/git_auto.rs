@@ -736,6 +736,58 @@ fn a_fetch_by_itself_moves_forward_and_leaves_a_diverged_branch_alone() {
 }
 
 #[test]
+fn a_fetch_by_itself_changes_nothing_and_never_holds_a_save() {
+    let world = World::new();
+    let ann = world.person("Ann");
+    let bo = world.person("Bo");
+    let ann_git = ann.git();
+    let bo_git = bo.git();
+    let change = ann.save_note(NOTE, &ann.read(NOTE).replace("ether1", "ether2"));
+    ann.commit(&ann_git, &change, "Change note Router 01");
+    ann.push(&ann_git);
+
+    // The fetch alone changes no file, the index or the branch.
+    let head = bo.run(&world.git, &["rev-parse", "HEAD"]);
+    bo_git
+        .fetch_by_itself(&bo.local, &GitCancel::new())
+        .expect("fetch");
+    assert_eq!(bo.run(&world.git, &["rev-parse", "HEAD"]), head);
+    assert!(!bo.read(NOTE).contains("ether2"));
+    assert_eq!(bo_git.status().expect("status").not_pulled_count, 1);
+    // The fast-forward then needs no remote.
+    world.mode("denied");
+    assert!(matches!(
+        bo_git.fast_forward_if_clean(),
+        Ok(SyncResult::FastForward { .. })
+    ));
+    assert!(bo.read(NOTE).contains("ether2"));
+
+    // A remote that does not answer: a save is committed while the fetch
+    // waits, on the same repository.
+    world.mode("hang");
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        let fetch = scope.spawn(|| {
+            bo_git.fetch_by_itself(&bo.local, &GitCancel::with_limit(Duration::from_secs(8)))
+        });
+        while !world.ssh_log().contains("upload-pack") {
+            assert!(
+                started.elapsed() < Duration::from_secs(8),
+                "ssh never started"
+            );
+            std::thread::yield_now();
+        }
+        let save = bo.save_note(OTHER_NOTE, &(bo.read(OTHER_NOTE) + "\nMeanwhile.\n"));
+        assert!(matches!(
+            bo.commit(&bo_git, &save, "Change note Backup"),
+            SaveCommitted::Commit { .. }
+        ));
+        assert!(!fetch.is_finished(), "the save waited for the fetch");
+        assert!(fetch.join().expect("fetch thread").is_err());
+    });
+}
+
+#[test]
 fn a_fetch_by_itself_stops_instead_of_asking() {
     let world = World::new();
     let ann = world.person("Ann");

@@ -7,10 +7,13 @@
 //! working tree is part of the commit. It needs no remote, so a repository
 //! without an upstream gets its commits too.
 //!
-//! [`GitWorkspace::sync`] fetches the upstream branch and moves forward to it
-//! only when that cannot surprise anyone: the branch has no commit the remote
-//! lacks, and no tracked file has an uncommitted change. A diverged branch
-//! waits for a person's Merge…. It never asks the person anything: `ssh`
+//! [`GitWorkspace::fetch_by_itself`] fetches the upstream branch, and
+//! [`GitWorkspace::fast_forward_if_clean`] moves forward to it only when that
+//! cannot surprise anyone: the branch has no commit the remote lacks, and no
+//! tracked file has an uncommitted change. A diverged branch waits for a
+//! person's Merge…. [`GitWorkspace::sync`] runs both. The fetch may run
+//! next to a save; the fast-forward runs where the shell's writes run. It
+//! never asks the person anything: `ssh`
 //! runs with `BatchMode=yes` and no askpass program, a security key that
 //! needs a touch is not used, and an unknown host key stops it.
 
@@ -173,10 +176,29 @@ impl GitWorkspace {
 
     /// Fetches the upstream branch with the key bound to it, then moves
     /// forward to it when this branch has nothing the remote lacks and no
-    /// tracked file has an uncommitted change. Never merges and never asks
-    /// the person anything: run when the workspace opens, every few minutes
-    /// and before the push sheet (ADR 0029, section 2). `cancel` ends it,
-    /// and its own time limit if it has one.
+    /// tracked file has an uncommitted change: [`GitWorkspace::fetch_by_itself`]
+    /// and then [`GitWorkspace::fast_forward_if_clean`]. A shell that
+    /// writes files runs the two apart, so a slow fetch never holds its
+    /// writes.
+    ///
+    /// # Errors
+    ///
+    /// Those of both steps.
+    pub fn sync(&self, local: &GitLocal, cancel: &GitCancel) -> Result<SyncResult, GitError> {
+        self.fetch_by_itself(local, cancel)?;
+        self.fast_forward_if_clean()
+    }
+
+    /// Fetches the upstream branch with the key bound to it, and changes
+    /// nothing else. Never asks the person anything: run when the
+    /// workspace opens, every few minutes and before the push sheet
+    /// (ADR 0029, section 2). `cancel` ends it, and its own time limit if
+    /// it has one.
+    ///
+    /// The fetch writes only objects and `refs/remotes/...`, under git's
+    /// own locks, and never the index, the branch or a file in the working
+    /// tree (`--no-write-fetch-head`, `gc.auto=0`). So it may run while a
+    /// save is written or committed.
     ///
     /// # Errors
     ///
@@ -187,7 +209,7 @@ impl GitWorkspace {
     /// by hand; [`GitError::KeyRefused`] when the remote did not take the
     /// key without the person; [`GitError::Unreachable`] offline;
     /// [`GitError::Merging`]; and the refusals of every operation.
-    pub fn sync(&self, local: &GitLocal, cancel: &GitCancel) -> Result<SyncResult, GitError> {
+    pub fn fetch_by_itself(&self, local: &GitLocal, cancel: &GitCancel) -> Result<(), GitError> {
         let repo = self.repo()?;
         if repo.version.lacks_security_fix {
             return Err(GitError::AutoPullOff {
@@ -206,8 +228,31 @@ impl GitWorkspace {
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);
         }
+        Ok(())
+    }
+
+    /// Moves forward to the upstream branch as the last fetch left it,
+    /// when this branch has no commit the remote lacks and no tracked file
+    /// has an uncommitted change. Never merges and never reaches the
+    /// remote. A shell runs it where its writes run, one at a time, so no
+    /// save lands between the check of the files and the merge.
+    ///
+    /// # Errors
+    ///
+    /// [`GitError::AutoPullOff`] with a git that lacks the security fix;
+    /// [`GitError::Merging`] during a merge, rebase, cherry-pick or
+    /// revert; and the refusals of every operation.
+    pub fn fast_forward_if_clean(&self) -> Result<SyncResult, GitError> {
         // The fetch may have made the upstream ref for the first time.
         let repo = self.repo()?;
+        if repo.version.lacks_security_fix {
+            return Err(GitError::AutoPullOff {
+                version: repo.version.text,
+            });
+        }
+        if repo.merging || crate::git::state(&self.folder).operation.is_some() {
+            return Err(GitError::Merging);
+        }
         let Some(upstream) = repo.upstream else {
             return Ok(SyncResult::NothingNew);
         };

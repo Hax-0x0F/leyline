@@ -881,24 +881,48 @@ impl GitRepo {
         })
     }
 
-    /// Fetches the upstream branch by itself and moves forward to it when
-    /// that cannot surprise anyone (ADR 0029, section 2): never merges, and
-    /// never asks the person anything. `seconds` limits each git call.
+    /// Fetches the upstream branch by itself (ADR 0029, section 2): never
+    /// asks the person anything, and changes no file, the index or the
+    /// branch, so the shell runs it apart from its writes. `seconds`
+    /// limits each git call. Then the shell calls
+    /// [`GitRepo::fast_forward_if_clean`] where its writes run.
     ///
     /// # Errors
     ///
     /// `AutoPullOff`, `NeedsTouch`, `NotBound`, `HostKey`, `KeyRefused`,
     /// `Unreachable` and others: the status says what to do.
-    pub fn sync(&self, logins: Arc<Logins>, seconds: u32) -> Result<SyncDone, GitFailure> {
+    pub fn fetch_by_itself(&self, logins: Arc<Logins>, seconds: u32) -> Result<(), GitFailure> {
         let cancel =
             core::GitCancel::with_limit(std::time::Duration::from_secs(u64::from(seconds.max(1))));
         *self
             .running
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel.clone());
+        let result = self.inner.fetch_by_itself(&logins.git_local(), &cancel);
+        // A later Cancel must not reach a call that ended.
+        let mut running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if running.as_ref().is_some_and(|r| r.same(&cancel)) {
+            *running = None;
+        }
+        drop(running);
+        result.map_err(|e| self.failure(e))
+    }
+
+    /// Moves forward to the upstream branch as the last fetch left it,
+    /// when that cannot surprise anyone: never merges, never reaches the
+    /// remote, and runs where the shell's writes run, so no save lands
+    /// between the check of the files and the merge.
+    ///
+    /// # Errors
+    ///
+    /// `AutoPullOff`, `Merging` and others.
+    pub fn fast_forward_if_clean(&self) -> Result<SyncDone, GitFailure> {
         let result = self
             .inner
-            .sync(&logins.git_local(), &cancel)
+            .fast_forward_if_clean()
             .map_err(|e| self.failure(e))?;
         let (outcome, moved) = match result {
             core::SyncResult::FastForward { head } => (SyncOutcome::FastForward { head }, true),

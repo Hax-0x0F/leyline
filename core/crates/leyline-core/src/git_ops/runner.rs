@@ -727,6 +727,12 @@ impl GitCancel {
         self.flag.store(true, Ordering::SeqCst);
     }
 
+    /// Whether `other` is this flag or a clone of it.
+    #[must_use]
+    pub fn same(&self, other: &GitCancel) -> bool {
+        Arc::ptr_eq(&self.flag, &other.flag)
+    }
+
     /// Whether [`GitCancel::cancel`] was called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {

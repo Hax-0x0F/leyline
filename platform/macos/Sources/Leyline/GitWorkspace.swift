@@ -302,8 +302,6 @@ final class GitWorkspaceModel {
         guard let logins = await logins() else { return nil }
         if warn, !(await acceptOldGit(repo.version())) { return nil }
         busy = kind
-        running = repo
-        cancelling = false
         notice = nil
         NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID)
         defer {
@@ -312,6 +310,10 @@ final class GitWorkspaceModel {
             cancelling = false
             NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID)
         }
+        // The fetch by itself runs outside the queue: end it first.
+        await GitAutos.shared.existing(workspaceID)?.handTakesOver()
+        running = repo
+        cancelling = false
         DebugBridge.log("git run \(kind)")
         while true {
             let result = await NoteWrites.shared.git { try work(repo, logins) }

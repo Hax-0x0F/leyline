@@ -25,7 +25,7 @@ local.git.record_push(&info.url);               // the caller saves local state
 ```
 
 Each call runs git, so a shell calls it off its main thread, one at a time
-for a workspace. Two things run without a click ([ADR 0029](../../docs/adr/0029-automatic-commit-and-pull.md)):
+for a workspace; `fetch_by_itself` may run next to the others. Two things run without a click ([ADR 0029](../../docs/adr/0029-automatic-commit-and-pull.md)):
 the commit of each save and a fetch with a fast-forward. Push, merge and
 the commit sheet each follow a person's click in the native UI.
 
@@ -137,9 +137,15 @@ and a commit of its own; nothing is amended.
 
 ### A fetch by itself
 
-`sync` fetches the upstream branch with the bound key, as `fetch` does,
-then moves forward only when the branch has no commit the remote lacks and
-no tracked file has a change (`FastForward`). Otherwise it changes nothing:
+`sync` runs two steps, which a shell that writes files runs apart.
+`fetch_by_itself` fetches the upstream branch with the bound key, as
+`fetch` does. It writes only objects and `refs/remotes/...`, never the
+index, the branch or a file, so it may run while a save is written or
+committed. `fast_forward_if_clean` then moves forward only when the branch
+has no commit the remote lacks and no tracked file has a change
+(`FastForward`); it never reaches the remote, and runs where the shell's
+writes run, so no save lands between its check of the files and the merge.
+Otherwise it changes nothing:
 `Diverged` waits for a person's merge, `Waiting` names the changed files.
 It never asks the person anything:
 
@@ -236,7 +242,7 @@ time for a workspace.
 
 - `git_program_version(path)` for the settings: the version line, `lacks_security_fix` for the warning, `too_old`.
 - `OpenWorkspace::open_git(GitPaths)` returns a `GitRepo`, or the reason it cannot (`GitFailure`, with the config key and file, `NotAtTop`, `NoUpstream` and so on).
-- `GitRepo`: `status`, `commit(paths, message, logins)`, `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`, `cancel()` (stops the fetch, pull or push that runs now, from any thread) and `set_timeout_seconds`. A commit, pull, finish or abort returns the workspace read again.
+- `GitRepo`: `status`, `commit(paths, message, logins)`, `commit_save(paths, message, logins)`, `fetch_by_itself(logins, seconds)` and `fast_forward_if_clean()` (ADR 0029), `fetch`, `push_info` (the `PushSheet`), `push(PushApprovalValue, logins)`, `pull`, `conflicts`, `save_resolution(path, working_version, text or none to delete)`, `finish_merge`, `abort_merge`, `note_suggestions(note, missing)`, `cancel()` (stops the fetch, pull or push that runs now, from any thread) and `set_timeout_seconds`. A commit, pull, finish or abort returns the workspace read again.
 - **Host keys:** a call that meets an unknown or changed host key fails with `GitFailure::HostKey` and a `HostKeyPrompt` (host, port, key type, fingerprint, earlier fingerprints, token). After the person confirms an unknown key, `confirm_host_key(token)` keeps it, and the shell runs the call again. Each token works once. A token for a changed key gives `HostKeyChanged`, so no shell has to enforce that rule on its own.
 - **Local state** goes through `Logins`, which holds the workspace's local state: `git_settings`, `set_git_author`, `bind_git_key(url, key_file)` (the path must end in `.pub`, and the file must be a public key), `unbind_git_key`, `set_git_audience`. Each change is saved in the keychain at once. A successful push records itself there.
 
@@ -293,7 +299,7 @@ git on `PATH` and fails, never skips, without it. Both CI jobs run them: the Lin
 
 - **The two-person test** of ADR 0025, section 8, on copies of the synthetic `valid-workspace` fixture, with a bare remote that has `receive.denyNonFastForwards=true`, reached over the SSH transport through a stand-in `ssh` script that checks host keys and runs git's server programs locally. A pushes a line of a note and a field of a resource; B's push of the same line and another field is refused and the remote is unchanged; B pulls with a draft kept, the resource merges and the note conflicts, an ordinary save is refused; the three versions match; B resolves keeping both lines, finishes and pushes; A pulls by fast-forward. Both end on one commit with both lines and fields and all four commits, the remote only moved forward, and no call had an argument of section 7. Every fetch and push named the URL after `--` with one refspec, every `ssh` got `IdentitiesOnly`, `BatchMode` and `StrictHostKeyChecking`, and each person confirmed the host key once.
 - `tests/git_review_poc.rs`, from the review of #56. A second `remote.<name>.url` is refused, as is a remote named `--update-head-ok` or `--upload-pack=…`. So is a `.git` folder with `commondir`, `gitdir`, `alternates` or files of the old remote layout, and a `.git` file. Fetch and push name the URL. A server's "Host key verification failed" with a known key is not shown as a changed key.
-- `tests/git_auto.rs` (ADR 0029): a save is one commit of only its paths, as the author, with one line; other changes and files stay, also a staged one; a folder takes only the tracked files below it; the same text again commits nothing; a message with a body and a save without an author are refused. Undo of a note and of a deletion are new commits on top, whose tree equals the one before; Undo of a space's deletion leaves the untracked files that came back with its folder out. The fast-forward's only merge is `--ff-only`. A fetch by itself moves forward, waits for a changed tracked file, and leaves a diverged branch, its files and `HEAD` alone. It stops instead of asking: a refused key in batch mode, an agent that hangs (the time limit), an unknown host key (nothing kept), a security key and an old git (`ssh` not started). A repository without a remote gets its first commit.
+- `tests/git_auto.rs` (ADR 0029): a save is one commit of only its paths, as the author, with one line; other changes and files stay, also a staged one; a folder takes only the tracked files below it; the same text again commits nothing; a message with a body and a save without an author are refused. Undo of a note and of a deletion are new commits on top, whose tree equals the one before; Undo of a space's deletion leaves the untracked files that came back with its folder out. The fast-forward's only merge is `--ff-only`. A fetch by itself changes no file, the index or the branch, and a save is committed while it waits for a remote that does not answer. It moves forward, waits for a changed tracked file, and leaves a diverged branch, its files and `HEAD` alone. It stops instead of asking: a refused key in batch mode, an agent that hangs (the time limit), an unknown host key (nothing kept), a security key and an old git (`ssh` not started). A repository without a remote gets its first commit.
 - An HTTPS remote, keys outside the allow list, `.gitmodules`, a detached `HEAD`, no upstream and a repository above the workspace are refused.
 - `tests/git_renames.rs`: a note renamed twice in two commits is found at its place now and suggested before a note with the same file name; a deleted note and a path git never had give nothing; a path outside the workspace is refused; every `log` and `diff-tree` call has `--no-ext-diff --no-textconv`.
 - A `pre-commit` hook in the repository and a filter named by `.gitattributes` never run; a commit without an author or of an unchanged path is refused, and only the named path is committed.

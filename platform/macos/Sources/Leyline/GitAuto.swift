@@ -84,8 +84,11 @@ enum GitSyncResult: Equatable {
 struct GitAutoWork {
     /// Commits `paths` with `message`. `true` if a commit was made.
     var commit: @MainActor (_ paths: [String], _ message: String) async -> Result<Bool, GitFailure>
-    /// A fetch by itself.
+    /// A fetch by itself, then a fast-forward if that cannot surprise
+    /// anyone.
     var sync: @MainActor () async -> Result<GitSyncResult, GitFailure>
+    /// Ends the fetch by itself that runs now, if any.
+    var cancelFetch: @MainActor () -> Void = {}
     /// The question for the author. `true` if the person gave one.
     var askAuthor: @MainActor () async -> Bool
     /// Reads the status again, for the sidebar's line.
@@ -272,6 +275,20 @@ final class GitAutoWorkspace {
         await work.refresh()
     }
 
+    /// A person's git operation starts: the fetch by itself that runs now,
+    /// outside the queue of saves, is cancelled, and the operation waits
+    /// for it to end, so two fetches never update the remote's branches at
+    /// once. No other one starts while the operation runs (`mayFetch`).
+    func handTakesOver() async {
+        // The flag of the fetch is made when the call starts on another
+        // thread, so a cancel can come before it: cancel again until the
+        // fetch ended.
+        while syncing {
+            work.cancelFetch()
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// A fetch, pull or push by hand worked: the fetch by itself may run
     /// again.
     func manualSucceeded(fetched: Bool) {
@@ -335,7 +352,10 @@ extension GitAutoWork {
     /// Nothing here goes through `perform`, which asks questions.
     @MainActor
     static func live(_ id: UUID) -> GitAutoWork {
-        GitAutoWork(
+        // The repository the fetch by itself runs on: the model may open
+        // another one meanwhile, after a save read the workspace again.
+        let fetching = FetchingRepo()
+        return GitAutoWork(
             commit: { paths, message in
                 let model = GitModels.shared.model(id)
                 guard let repo = await model.openRepoQuietly(), let logins = await model.quietLogins() else {
@@ -356,8 +376,31 @@ extension GitAutoWork {
                 guard let repo = await model.openRepoQuietly(), let logins = await model.quietLogins() else {
                     return .failure(.Failed(message: "unavailable"))
                 }
+                // A person's operation started while the repository opened.
+                guard model.busy == nil else { return .failure(.Cancelled) }
+                // The fetch changes no file, the index or the branch, so it
+                // runs outside the queue of saves: a slow or silent server
+                // never holds a save (ADR 0029, section 2).
+                fetching.repo = repo
+                defer { fetching.repo = nil }
+                let fetched = await Task.detached(priority: .utility) { () -> Result<Void, GitFailure> in
+                    do {
+                        try repo.fetchByItself(logins: logins, seconds: GitAutoWorkspace.fetchSeconds)
+                        return .success(())
+                    } catch let failure as GitFailure {
+                        return .failure(failure)
+                    } catch {
+                        return .failure(.Failed(message: String(describing: error)))
+                    }
+                }.value
+                if case let .failure(failure) = fetched {
+                    DebugBridge.log("git auto sync failed \(GitWorkspaceModel.code(failure))")
+                    return .failure(failure)
+                }
+                // The check of the files and the merge run in the queue, so
+                // no save lands between them.
                 let result = await NoteWrites.shared.git { () throws -> (SyncOutcome, ReadWorkspace?) in
-                    let done = try repo.sync(logins: logins, seconds: GitAutoWorkspace.fetchSeconds)
+                    let done = try repo.fastForwardIfClean()
                     return (done.outcome, done.workspace.map { ReadWorkspace($0) })
                 }
                 switch result {
@@ -382,6 +425,7 @@ extension GitAutoWork {
                     }
                 }
             },
+            cancelFetch: { fetching.repo?.cancel() },
             askAuthor: {
                 await GitModels.shared.model(id).askForAuthor(in: NSApp.mainWindow ?? NSApp.keyWindow)
             },
@@ -394,4 +438,10 @@ extension GitAutoWork {
             }
         )
     }
+}
+
+/// The repository of the fetch by itself that runs now, for its cancel.
+@MainActor
+private final class FetchingRepo {
+    var repo: GitRepo?
 }

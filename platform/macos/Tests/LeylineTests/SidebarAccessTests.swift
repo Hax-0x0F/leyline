@@ -237,6 +237,11 @@ extension NoteEditingTests {
             let parts = try #require(main.sidebar.debugRowFit(objectID: Self.manyID)).split(separator: "|").map(String.init)
             return (parts[0], Int(parts[1]) ?? 0, Int(parts[2]) ?? 0, parts[3])
         }
+        // The sidebar shows buttons only on rows that are on screen, and a
+        // small screen (a CI runner's) puts this row below the fold of the
+        // window. Selecting the row scrolls it into view, as the bridge's
+        // select does; the pointer is never involved.
+        #expect(main.sidebar.select(objectID: Self.manyID))
         #expect(main.sidebar.debugHover(objectID: Self.manyID))
 
         // Wide enough: a button for each of the five entries, and the whole name.

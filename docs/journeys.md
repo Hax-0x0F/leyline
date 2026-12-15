@@ -1,0 +1,65 @@
+# User journeys
+
+The paths a new person takes through the macOS app, from a fresh profile to the first useful result, then the main error paths. The `apple-ui-check` skill walks them at the end of each interface milestone; a brief for interface work names the journeys it touches.
+
+## How to walk them
+
+- A Debug build, driven through the debug bridge ([debug-driving.md](../platform/macos/docs/debug-driving.md)), with synthetic data in a temporary folder. Never a real workspace.
+- A fresh profile: export the Debug app's defaults domain, delete it before the walk and import it back afterwards. Local state (`--logins-state`) starts empty.
+- The launch guard ([ADR 0027](adr/0027-approvals-in-herdr-gui-loops.md)) refuses a launch without `--open` or `--open-example`. "No workspace" is reached by opening the example and closing it. What a plain restart opens is not walked: only the stored list of open workspaces is read.
+- Each journey runs in Polish with the light appearance and in English with the dark one. A snapshot at every step, named `<journey>-<step>-<lang>`.
+- At each step: does the person know what they see, what to do next, and whether it worked? Findings are graded blocks, confuses or polish.
+
+## Journeys
+
+### 1. First workspace
+
+1. First launch, no workspace: the welcome screen with Open Workspace… and New Workspace….
+2. New Workspace…: a git repository on this computer, in a new folder.
+3. The first save asks for the commit author once; then Add a remote? with Not Now.
+4. The empty workspace shows New Space…. `git log` holds one commit with `leyline.yml` only.
+
+### 2. Describe a site
+
+1. A space and its SSH defaults; two locations.
+2. A device and a service; the service under the device as its parent, once by the form and once by a drag; Undo moves it back.
+3. Access entries on the device: SSH, a web panel, RDP. The resource's page and the space's page show them.
+4. Each save is one commit with a one-line message in the interface language, naming only the saved paths.
+
+### 3. Notes and procedures
+
+1. A note from the space's page with headings, a checklist, a link to the resource and a code block; a box ticked; saved.
+2. A procedure from the resource's page; its text and its details edited.
+3. Rename a resource and move a note: each one commit; links follow.
+
+### 4. Connect
+
+1. A click on a row's access button, a double click (the last-used entry), Connect With from the context menu.
+2. SSH to a test server: the host key question, the login picker, a password, connected.
+
+### 5. Delete and undo
+
+1. Delete a resource that is a parent, a location that resources use, a procedure, a note, then the whole space. Each confirmation says what goes and what changes.
+2. Undo each, Redo one. Undo of a note's deletion does not bring it back; its alert says so.
+
+### 6. A second workspace
+
+1. Clone the first workspace from a remote.
+2. A `.leyline` file workspace with one space, one resource and one note; delete the resource; close and reopen the file.
+3. Rename a workspace. Remove one with Forget on This Computer and one with Move to Trash.
+
+## Error paths
+
+| Path | What the person must see |
+|---|---|
+| SSH to a host that does not exist | Host not found, check the spelling, a VPN may be needed |
+| SSH to a closed port | The device answered and refused; the port may be wrong or the service down |
+| A wrong SSH password | The server refused the password; Leyline stopped after one attempt |
+| A remote URL with a password in it | Refused, with the reason; the password is not shown or logged |
+| A remote in the bracketed short form | Refused, with the forms that work |
+| Opening a copy of a workspace that is already open | Refused; names the folder that is open; Show and Cancel |
+| Remove a git workspace without a remote | Says this folder holds the only copy |
+
+## Loops that cover them
+
+`ui-workspace.sh` (journeys 1 and 6), `ui-objects.sh` and `ui-tree.sh` (2), `ui-notes.sh` and `ui-procedures.sh` (3), `ui-sidebar.sh`, `ui-ssh.sh` and `ui-ssh-login.sh` (4), `ui-delete.sh` (5), `ui-git.sh` (commits), `ui-leyline.sh` (`.leyline` files). The loops check each step on its own; only a walk from a fresh profile shows the way between them.

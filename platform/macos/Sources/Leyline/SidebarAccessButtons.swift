@@ -164,6 +164,11 @@ extension SidebarViewController {
     }
 
     /// Presses a shown button of the row of `objectID`, as a click does.
+    /// Sends the button's action and does not call `performClick`: in the
+    /// test process, where no `NSApplication.run` is going, `performClick`
+    /// leaves something behind that stops the main run loop a moment later.
+    /// The process then ends with exit code 0 in the middle of the serialized
+    /// suite and no summary line (docs/testing.md#a-test-run-that-ends-early).
     @discardableResult
     func debugPressAccess(objectID: String, access: String) -> Bool {
         guard let outline = accessOutline,
@@ -171,7 +176,7 @@ extension SidebarViewController {
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell,
               let buttons = cell.accessory as? SidebarAccessButtons, buttons.isShown,
               let button = buttons.buttons.first(where: { $0.identifier?.rawValue == access }) else { return false }
-        button.performClick(nil)
+        _ = button.sendAction(button.action, to: button.target)
         return true
     }
 

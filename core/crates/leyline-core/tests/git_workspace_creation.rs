@@ -490,13 +490,13 @@ fn the_host_shown_is_the_host_git_hands_to_ssh() {
         // Git reads these another way than a split at the first `:` or
         // the last `@` would: Leyline must refuse them, not show another
         // host.
-        "[git.example.com:x@attacker.example]:team/ws.git",
+        "[git.example.com:x@attacker.example.net]:team/ws.git",
         "[git.example.com:2222]:team/ws.git",
         "git@[2001:db8::1]:ws.git",
-        "ssh://x%40attacker.example@git.example.com/ws.git",
+        "ssh://x%40attacker.example.net@git.example.com/ws.git",
         "ssh://git@git.example.com%2fx/ws.git",
         "ssh://[git@git.example.com:2222]/ws.git",
-        "a@attacker.example@git.example.com:ws.git",
+        "a@attacker.example.net@git.example.com:ws.git",
     ];
     let mut shown = 0;
     for url in urls {

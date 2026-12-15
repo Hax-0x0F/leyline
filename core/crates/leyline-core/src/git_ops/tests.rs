@@ -445,11 +445,11 @@ fn remote_urls() {
     // Git would read each of these another way than the host and port
     // Leyline shows, or hand `ssh` a password or a name it decodes.
     for url in [
-        "[git.example.com:x@attacker.example]:team/ws.git",
+        "[git.example.com:x@attacker.example.net]:team/ws.git",
         "[example.com:2222]:team/ws.git",
         "git@[2001:db8::1]:x",
         "ssh://ann:Secret1@example.com/x.git",
-        "ssh://x%40attacker.example@example.com/x.git",
+        "ssh://x%40attacker.example.net@example.com/x.git",
         "ssh://git@example.com%2fx/y.git",
         "ssh://[git@example.com:2222]/x",
         "ssh://[2001:db8::1]x/y",

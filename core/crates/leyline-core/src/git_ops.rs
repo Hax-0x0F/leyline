@@ -449,6 +449,13 @@ pub enum GitError {
         /// The path.
         path: String,
     },
+    /// A saved file that git does not see: the repository's `.gitignore`
+    /// leaves it out, or its name differs from the one git has only in
+    /// case. The file stays written and is not committed.
+    Unseen {
+        /// The path.
+        path: String,
+    },
     /// A path that git cannot be given: absolute, with `..`, in `.git`.
     BadPath {
         /// The path.
@@ -611,6 +618,10 @@ impl fmt::Display for GitError {
             GitError::BadMessage => f.write_str("the commit message is empty or too long"),
             GitError::NotChanged { path } => write!(f, "{path} has no change to commit"),
             GitError::BadPath { path } => write!(f, "{path} is not a path in the workspace"),
+            GitError::Unseen { path } => write!(
+                f,
+                "git does not see {path}: .gitignore leaves it out, or its name differs only in case"
+            ),
             GitError::NotUtf8Path => f.write_str("a path is not UTF-8"),
             GitError::Uncommitted { paths } => {
                 write!(f, "{} file(s) have uncommitted changes", paths.len())

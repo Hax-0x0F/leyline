@@ -486,6 +486,67 @@ fn each_save_is_one_commit_of_only_the_paths_it_wrote() {
 }
 
 #[test]
+fn a_name_in_another_unicode_form_is_committed_and_an_unseen_file_is_an_error() {
+    let world = World::new();
+    let ann = world.person("Ann");
+    let git = ann.git();
+
+    // "Zażół" with its marks as separate characters (NFD), as another tool
+    // or a sync tool can leave it on disk. Git on macOS lists it in NFC.
+    let nfd = "spaces/lab/notes/Zaz\u{307}o\u{301}\u{142}.md";
+    fs::write(ann.root.join(nfd), "# Za\u{17c}\u{f3}\u{142}\n").expect("note");
+    let change = SavedChange::new(
+        leyline_core::SaveAction::Add,
+        None,
+        vec![],
+        [nfd.to_owned()],
+    );
+    let SaveCommitted::Commit { id, paths } = ann.commit(&git, &change, "Add note Zażół") else {
+        panic!("the note was not committed");
+    };
+    assert_eq!(paths.len(), 1);
+    assert_eq!(files_of(&ann, &world.git, &id).len(), 1);
+    assert_eq!(porcelain(&ann, &world.git), [] as [String; 0]);
+
+    // A file that the repository's .gitignore leaves out is not committed,
+    // and the save says so instead of nothing.
+    fs::write(ann.root.join(".gitignore"), "ignored.md\n").expect("ignore");
+    ann.run(&world.git, &["add", ".gitignore"]);
+    ann.run(&world.git, &["commit", "-q", "-m", "Ignore"]);
+    let ignored = "spaces/lab/notes/ignored.md";
+    fs::write(ann.root.join(ignored), "# Ignored\n").expect("note");
+    let change = SavedChange::new(
+        leyline_core::SaveAction::Add,
+        None,
+        vec![],
+        [ignored.to_owned()],
+    );
+    assert_eq!(
+        git.commit_save(
+            &SaveCommit {
+                paths: &change.paths,
+                message: "Add note Ignored",
+            },
+            &ann.local,
+        ),
+        Err(GitError::Unseen {
+            path: ignored.to_owned()
+        })
+    );
+    // A save of a tracked file's same text is still nothing to commit.
+    let same = SavedChange::new(
+        leyline_core::SaveAction::Change,
+        None,
+        vec![],
+        [NOTE.to_owned()],
+    );
+    assert_eq!(
+        ann.commit(&git, &same, "Change note Router 01"),
+        SaveCommitted::NothingChanged
+    );
+}
+
+#[test]
 fn undo_is_a_new_commit_and_nothing_is_rewritten() {
     let world = World::new();
     let ann = world.person("Ann");

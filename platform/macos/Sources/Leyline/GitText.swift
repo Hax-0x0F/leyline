@@ -46,6 +46,7 @@ enum GitText {
         case .BadMessage: LG("The message is empty or too long.")
         case let .NotChanged(path): path.isEmpty ? LG("There is nothing to push yet.") : LGf("%@ has no change to commit.", D(path))
         case let .BadPath(path): LGf("%@ is not a path in this workspace.", D(path))
+        case let .Unseen(path): LGf("Git does not see %@: the repository’s .gitignore leaves it out, or its name differs from git’s only in upper and lower case. The file is saved; commit it with another tool.", D(path))
         case .NotUtf8Path: LG("A path in this repository is not UTF-8.")
         case let .Uncommitted(paths): LGf("These files have changes that are not committed: %@.", list(paths))
         case .Merging: LG("A merge waits for its conflicts to be resolved.")

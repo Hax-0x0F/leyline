@@ -2245,6 +2245,22 @@
         }
       }
     },
+    "Git does not see %@: the repository’s .gitignore leaves it out, or its name differs from git’s only in upper and lower case. The file is saved; commit it with another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git does not see %@: the repository’s .gitignore leaves it out, or its name differs from git’s only in upper and lower case. The file is saved; commit it with another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git nie widzi pliku %@: .gitignore repozytorium go pomija albo jego nazwa różni się od tej w gicie tylko wielkością liter. Plik jest zapisany; zrób jego commit innym narzędziem."
+          }
+        }
+      }
+    },
     "Git failed: %@": {
       "localizations": {
         "en": {

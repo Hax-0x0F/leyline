@@ -481,6 +481,12 @@ pub enum GitFailure {
         /// The path.
         path: String,
     },
+    /// A saved file that git does not see: `.gitignore` leaves it out, or
+    /// its name differs from git's only in case. It stays written.
+    Unseen {
+        /// The path.
+        path: String,
+    },
     /// A path that is not UTF-8.
     NotUtf8Path,
     /// Commit these files first.
@@ -615,6 +621,7 @@ impl From<GitError> for GitFailure {
             GitError::BadMessage => GitFailure::BadMessage,
             GitError::NotChanged { path } => GitFailure::NotChanged { path },
             GitError::BadPath { path } => GitFailure::BadPath { path },
+            GitError::Unseen { path } => GitFailure::Unseen { path },
             GitError::Uncommitted { paths } => GitFailure::Uncommitted { paths },
             GitError::Merging => GitFailure::Merging,
             GitError::NotMerging => GitFailure::NotMerging,

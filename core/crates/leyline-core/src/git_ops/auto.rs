@@ -21,6 +21,8 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
 
+use unicode_normalization::UnicodeNormalization;
+
 use super::parse;
 use super::runner::{Call, CallStop, GitCancel};
 use super::ssh;
@@ -92,7 +94,8 @@ impl GitWorkspace {
     /// # Errors
     ///
     /// [`GitError::NoAuthor`] until the person gave a name and an address:
-    /// the save stays written and waits. [`GitError::Merging`] during a
+    /// the save stays written and waits. [`GitError::Unseen`] when nothing
+    /// differs but git does not see a file among the paths. [`GitError::Merging`] during a
     /// merge, [`GitError::BadMessage`] for a message that is not one line,
     /// [`GitError::BadPath`], [`GitError::Detached`], and the refusals of
     /// every operation. Nothing is committed then.
@@ -124,11 +127,14 @@ impl GitWorkspace {
             check_path(path)?;
         }
         let status = self.status_entries()?;
-        let named = save.paths;
+        // Git on macOS reports names in NFC (`core.precomposeunicode`),
+        // while a file on disk, and so the save's path, can be NFD. Compare
+        // both in NFC and give git its own form.
+        let named: Vec<String> = save.paths.iter().map(|p| nfc(p)).collect();
         let mut paths = BTreeSet::new();
         for entry in &status.entries {
-            let path = &entry.path;
-            let exact = named.contains(path);
+            let path = nfc(&entry.path);
+            let exact = named.contains(&path);
             // A folder stands only for tracked files below it, removed or
             // changed: an untracked file there was never written by
             // Leyline, such as another tool's file or `.DS_Store` that
@@ -147,6 +153,7 @@ impl GitWorkspace {
             paths.insert(entry.path.clone());
         }
         if paths.is_empty() {
+            self.check_seen(save.paths)?;
             return Ok(SaveCommitted::NothingChanged);
         }
         let paths: Vec<String> = paths.into_iter().collect();
@@ -171,6 +178,38 @@ impl GitWorkspace {
         Ok(SaveCommitted::Commit {
             id: self.head()?.ok_or_else(parse::bad_output)?,
             paths,
+        })
+    }
+
+    /// Nothing among `paths` differs from the last commit: fine if git
+    /// tracks each file that is there, as after a save of the same text.
+    /// A file that git does not see, because the repository's `.gitignore`
+    /// leaves it out or its name differs from git's only in case, would
+    /// stay uncommitted without a word, so it is an error the shell shows.
+    fn check_seen(&self, paths: &[String]) -> Result<(), GitError> {
+        let files: Vec<&String> = paths.iter().filter(|p| self.is_file(p)).collect();
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut args: Vec<OsString> = vec!["-z".into(), "--".into()];
+        args.extend(files.iter().map(OsString::from));
+        let tracked: BTreeSet<String> = parse::paths(&self.ok(Call::new("ls-files", args))?)?
+            .iter()
+            .map(|p| nfc(p))
+            .collect();
+        match files.into_iter().find(|p| !tracked.contains(&nfc(p))) {
+            Some(path) => Err(GitError::Unseen { path: path.clone() }),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether `path` is a regular file in the workspace, not following a
+    /// link.
+    fn is_file(&self, path: &str) -> bool {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        self.folder.folder(dir).is_ok_and(|folder| {
+            rustix::fs::statat(&folder, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+                .is_ok_and(|s| rustix::fs::FileType::from_raw_mode(s.st_mode).is_file())
         })
     }
 
@@ -294,6 +333,11 @@ impl GitWorkspace {
             head: self.head()?.ok_or_else(parse::bad_output)?,
         })
     }
+}
+
+/// `text` in Unicode's composed form (NFC).
+fn nfc(text: &str) -> String {
+    text.nfc().collect()
 }
 
 /// A failed fetch by itself, in the words the status needs: what stopped

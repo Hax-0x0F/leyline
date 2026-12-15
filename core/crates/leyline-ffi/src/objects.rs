@@ -21,8 +21,8 @@ use crate::OpenWorkspace;
 use crate::convert;
 use crate::types::{
     AccessProtocol, ConflictKind, GitOperationKind, KeyReference, LoginMethod, LoginSuggestion,
-    Problem, Relation, ResourceStatus, ResourceType, SecretKind, SecretReference, UnsafeKind,
-    WriteRefusal,
+    Problem, Relation, ResourceStatus, ResourceType, SecretKind, SecretReference, SuspectedSecret,
+    UnsafeKind, WriteRefusal,
 };
 
 /// A space's or a location's fields in a form: both have the same ones. A
@@ -306,6 +306,13 @@ pub enum ObjectWriteError {
         /// Each field, line and what it looks like.
         found: Vec<SuspectedField>,
     },
+    /// The Markdown text of a procedure, after its front matter, looks like
+    /// it holds secrets. Nothing was saved. Save again with
+    /// `accept_suspected_secrets` only after the person chose to.
+    SuspectedSecretsInText {
+        /// Each line of the text, from 1, and what it looks like.
+        found: Vec<SuspectedSecret>,
+    },
     /// The new file is larger than the file size limit.
     TooLarge {
         /// The limit, in bytes.
@@ -393,6 +400,7 @@ impl From<crate::types::NoteWriteError> for ObjectWriteError {
             }
             N::LeftInTrash { current_version } => ObjectWriteError::LeftInTrash { current_version },
             N::NotTrashed { now } => ObjectWriteError::NotTrashed { now },
+            N::SuspectedSecrets { found } => ObjectWriteError::SuspectedSecretsInText { found },
             other => ObjectWriteError::Other {
                 message: other.to_string(),
             },

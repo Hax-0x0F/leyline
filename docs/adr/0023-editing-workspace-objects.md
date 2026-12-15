@@ -23,6 +23,7 @@ edit.
 ### What is written
 
 - `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace, and in a `.leyline` file ([ADR 0015](0015-single-file-workspace.md)). A new space makes its folder.
+- Procedures, added for issue #98: `spaces/<space>/procedures/<name>.md` and the shared `procedures/<name>.md`. A form holds `title`, `effect`, `owner`, and `applies_to.platforms` and `applies_to.resources`; the front matter changes by the minimal edit below, and every other field of it stays. The text after the front matter is edited and replaced as a note's ([ADR 0018](0018-notes.md)). A new procedure starts with the five sections that the check expects, with English headings. A rename or move keeps its id, and is refused if the result would not pass the checks.
 - A form holds the fields a person changes. A space and a location: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags, its links to resources in other spaces and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
 - Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, an access entry's `identity`, and fields that the form does not know.
 - Ids: a new space, location or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
@@ -32,8 +33,8 @@ edit.
 
 Added after the user's decision of 2026-12-14 (issues #92 and #93).
 
-- A location or a resource is deleted with its file, and a space with everything in its folder: resources, locations, networks, routes, notes, procedures and events.
-- References to what goes are cleared, not refused: a resource's `parent` (it moves to the top level), the `location` of a resource or network, links from other spaces, an evidence item's `resource`, items of a procedure's `applies_to.resources`, and a `route` or `any` option that names a route that goes. An event of a resource that goes, an `undo` event of an event that goes, and a jump route through a resource that goes, go too, because they cannot be without it.
+- A location, a resource or a procedure is deleted with its file, and a space with everything in its folder: resources, locations, networks, routes, notes, procedures and events.
+- References to what goes are cleared, not refused: a resource's `parent` (it moves to the top level), the `location` of a resource or network, links from other spaces, an evidence item's `resource`, items of a procedure's `applies_to.resources`, and a `route` or `any` option that names a route that goes. A procedure's `extends` that names a shared procedure that goes is removed too. An event of a resource that goes, an `undo` event of an event that goes, and a jump route through a resource that goes, go too, because they cannot be without it.
 - One confirmation lists everything that changes besides the object, and for a space how many of each kind go. All of it is written as one change, and each changed file is a minimal edit as below.
 - In a folder, the files go to the system Trash, as notes do. In a `.leyline` file they are gone for good, and the confirmation says so. Undo puts the files and the cleared references back while the app runs.
 - Note text is never changed: a link in a note to an object that went is a link to fix.

@@ -144,8 +144,9 @@ pub use workspace::{Body, Content, Document, ObjectFile, ReadOnly, Report, Works
 pub use write::{
     AccessForm, Base, ClearedField, ClearedReference, Conflict, ConflictKind, CreatedWorkspace,
     DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan, LocationForm, NewWorkspaceFolder,
-    NotANote, NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, RemovedBecause,
-    RemovedFile, ResourceForm, Saved, SavedObject, SecretCheck, SpaceForm, SuspectedField,
-    TrashCheck, Unsafe, Version, WriteError, create_workspace,
+    NotANote, NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, PROCEDURE_SECTIONS,
+    ProcedureChange, ProcedureForm, RemovedBecause, RemovedFile, ResourceForm, Saved, SavedObject,
+    SavedProcedure, SecretCheck, SpaceForm, SuspectedField, TrashCheck, Unsafe, Version,
+    WriteError, create_workspace, new_procedure_text,
 };
 pub use yaml_edit::NotEditable;

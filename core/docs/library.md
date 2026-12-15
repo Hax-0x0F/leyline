@@ -53,6 +53,8 @@ The API does not depend on UniFFI, GTK or Qt
 | `Workspace::save_note(&folder, &NoteChange, &Limits)` | writes a note and returns `Saved`: its new `version` and the workspace read again |
 | `Workspace::save_object(&folder, &ObjectChange, &Limits)`, `SpaceForm`, `ResourceForm`, `AccessForm` | writes a space or resource from a form and returns `SavedObject`: its `id`, the access entries' ids, the new `version` and the workspace read again ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)) |
 | `Workspace::suggest_space_path(name, &Limits)`, `suggest_resource_path(space, name, &Limits)` | a free path for a new space or resource |
+| `Workspace::save_procedure(&folder, &ProcedureChange, &Limits)`, `ProcedureForm`, `new_procedure_text(title)` | writes a procedure's front matter from a form, its text after the front matter, or both, and returns `SavedProcedure` ([Writing procedures](writing-objects.md#writing-procedures)) |
+| `Workspace::move_procedure(&folder, from, to, version, &Limits)`, `suggest_procedure_path(space, title, &Limits)` | renames or moves a procedure with its id; a free path for a new one in a space, or among the shared ones |
 | `Workspace::delete_note(&folder, path, version, &Limits)` | deletes a note which is still that version, and returns the workspace read again |
 | `Workspace::suggest_note_path(folder, title, &Limits)` | a free path for a new note in a notes folder, named after its title |
 | `Workspace::is_git_working_tree()` | whether the folder had `.git` at its top level when it was read |

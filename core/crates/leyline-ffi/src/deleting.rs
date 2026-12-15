@@ -31,7 +31,7 @@ pub enum DeletionTarget {
         /// The space folder, as in `spaces/<folder>`.
         folder: String,
     },
-    /// The location or resource in the file `path`.
+    /// The location, resource or procedure in the file `path`.
     Object {
         /// The file.
         path: String,
@@ -70,6 +70,8 @@ pub enum ClearedFieldKind {
     Route,
     /// An option of an `any` route.
     RouteOption,
+    /// A procedure's `extends`, which names a shared procedure that goes.
+    Extends,
 }
 
 /// A file that a deletion removes.
@@ -109,11 +111,11 @@ pub struct ClearedReference {
 /// Everything a deletion changes, for its one confirmation.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct DeletionSummary {
-    /// `Space`, `Location` or `Resource`.
+    /// `Space`, `Location`, `Resource` or `Procedure`.
     pub kind: FoundKind,
     /// The object's file; `spaces/<space>/space.yml` for a space.
     pub path: String,
-    /// The space folder.
+    /// The space folder; empty for a shared procedure.
     pub space: String,
     /// The object's id, as written.
     pub id: Option<String>,
@@ -330,6 +332,7 @@ fn summary(plan: &core::DeletionPlan, gone_for_good: bool) -> DeletionSummary {
                     core::ClearedField::Evidence => ClearedFieldKind::Evidence,
                     core::ClearedField::AppliesTo => ClearedFieldKind::AppliesTo,
                     core::ClearedField::RouteOption => ClearedFieldKind::RouteOption,
+                    core::ClearedField::Extends => ClearedFieldKind::Extends,
                     _ => ClearedFieldKind::Route,
                 },
                 target_id: c.target.to_string(),

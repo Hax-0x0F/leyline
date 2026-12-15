@@ -262,9 +262,11 @@ pub enum NotAnObject {
     /// Empty, too long, or with an empty, `.` or `..` part, or a NUL.
     BadPath,
     /// Not `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml`
-    /// or `spaces/<space>/resources/<name>.yml`.
+    /// or `spaces/<space>/resources/<name>.yml`; for a procedure, not
+    /// `spaces/<space>/procedures/<name>.md` or `procedures/<name>.md`.
     OutsideLayout,
-    /// The form is of another kind than the file.
+    /// The form is of another kind than the file, or a new procedure comes
+    /// without its form.
     WrongKind,
     /// The space folder is not one of the workspace's spaces.
     NoSuchSpace,
@@ -280,7 +282,7 @@ impl fmt::Display for NotAnObject {
         f.write_str(match self {
             NotAnObject::BadPath => "the path is empty, too long or not a plain relative path",
             NotAnObject::OutsideLayout => {
-                "the path is not spaces/<space>/space.yml, spaces/<space>/locations/<name>.yml or spaces/<space>/resources/<name>.yml"
+                "the path is not spaces/<space>/space.yml, spaces/<space>/locations/<name>.yml, spaces/<space>/resources/<name>.yml, or a procedure in spaces/<space>/procedures or procedures"
             }
             NotAnObject::WrongKind => "the form does not match the kind of file",
             NotAnObject::NoSuchSpace => "the workspace has no such space",
@@ -605,7 +607,11 @@ impl Workspace {
     /// The fields of the object at `path`, if a form may change it: the
     /// file was read as that version, passed the checks of a single file,
     /// and is not generated. Gives the fields as read and the object.
-    fn editable(&self, path: &str, base: Version) -> Result<(&Value, &Object), WriteError> {
+    pub(super) fn editable(
+        &self,
+        path: &str,
+        base: Version,
+    ) -> Result<(&Value, &Object), WriteError> {
         let document = self
             .documents()
             .iter()
@@ -641,11 +647,27 @@ impl Workspace {
         text: &str,
         limits: &Limits,
     ) -> Result<(), WriteError> {
+        self.check_text(path, Some(target.space), target.kind, text, None, limits)
+    }
+
+    /// Checks `text` as the file at `path`, of `kind` in the space folder
+    /// `space` (`None` for a shared procedure), as reading does, and the
+    /// workspace with it, without the file at `gone`, which a move leaves.
+    /// Refuses every error in that file.
+    pub(super) fn check_text(
+        &self,
+        path: &str,
+        space: Option<&str>,
+        kind: Kind,
+        text: &str,
+        gone: Option<&str>,
+        limits: &Limits,
+    ) -> Result<(), WriteError> {
         let raw = RawFile {
             path: path.to_owned(),
             place: Place {
-                space: Some(target.space.to_owned()),
-                expected: Expected::Object(target.kind),
+                space: space.map(str::to_owned),
+                expected: Expected::Object(kind),
             },
             bytes: text.as_bytes().to_vec(),
         };
@@ -659,7 +681,7 @@ impl Workspace {
         let mut documents: Vec<Document> = self
             .documents()
             .iter()
-            .filter(|d| d.path != path)
+            .filter(|d| d.path != path && Some(d.path.as_str()) != gone)
             .cloned()
             .collect();
         documents.push(document);
@@ -713,7 +735,7 @@ pub(super) fn new_uuid() -> Result<String, WriteError> {
 }
 
 /// Sets a text field, or leaves it out when it is `None` or empty.
-fn set_text(map: &mut Map<String, Value>, key: &str, value: Option<&str>) {
+pub(super) fn set_text(map: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     match value {
         Some(text) if !text.is_empty() => {
             map.insert(key.to_owned(), Value::String(text.to_owned()));
@@ -724,7 +746,7 @@ fn set_text(map: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     }
 }
 
-fn set_list(map: &mut Map<String, Value>, key: &str, items: &[String]) {
+pub(super) fn set_list(map: &mut Map<String, Value>, key: &str, items: &[String]) {
     if items.is_empty() {
         map.remove(key);
     } else {
@@ -735,7 +757,7 @@ fn set_list(map: &mut Map<String, Value>, key: &str, items: &[String]) {
     }
 }
 
-fn set_value(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
+pub(super) fn set_value(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
     match value {
         Some(value) => {
             map.insert(key.to_owned(), value);
@@ -747,7 +769,7 @@ fn set_value(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
 }
 
 /// The fields every object starts with.
-fn start(raw: Option<&Value>, kind: Kind, id: &Id) -> Map<String, Value> {
+pub(super) fn start(raw: Option<&Value>, kind: Kind, id: &Id) -> Map<String, Value> {
     if let Some(map) = raw.and_then(Value::as_object) {
         map.clone()
     } else {
@@ -867,7 +889,7 @@ fn object_value(
 
 /// Puts back each of `keys` as it was read where the form's value is the
 /// one the form was made with.
-fn keep_unchanged(
+pub(super) fn keep_unchanged(
     new: &mut Map<String, Value>,
     raw: &Map<String, Value>,
     before: &Map<String, Value>,
@@ -1048,7 +1070,7 @@ fn new_access_id(protocol: Protocol, taken: &[String]) -> String {
 /// Every text field of the object that looks like it holds a secret,
 /// also those the form does not show: a secret in the file is a problem
 /// whichever field holds it.
-fn suspected_fields(value: &Value, kind: Kind) -> Vec<SuspectedField> {
+pub(super) fn suspected_fields(value: &Value, kind: Kind) -> Vec<SuspectedField> {
     let mut found = Vec::new();
     walk(value, "", &mut found);
     for field in &mut found {
@@ -1068,6 +1090,7 @@ fn in_form(kind: Kind, pointer: &str) -> bool {
                 && parts.next().is_some_and(|key| ACCESS_KEYS.contains(&key))
         }
         Kind::Resource => RESOURCE_KEYS.contains(&top),
+        Kind::Procedure => super::procedure::in_form(pointer),
         _ => false,
     }
 }
@@ -1128,6 +1151,9 @@ mod tests {
         assert!(in_form(Kind::Space, "/description"));
         assert!(in_form(Kind::Space, "/defaults/ssh/login/slot"));
         assert!(!in_form(Kind::Space, "/facts/x"));
+        assert!(in_form(Kind::Procedure, "/applies_to/platforms/0"));
+        assert!(!in_form(Kind::Procedure, "/sources/0"));
+        assert!(!in_form(Kind::Procedure, "/applies_to/versions"));
     }
 
     #[test]

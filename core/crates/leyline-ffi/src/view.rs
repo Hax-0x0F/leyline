@@ -303,6 +303,13 @@ impl View {
             }
             Content::Unreadable => (String::new(), 1, None),
         };
+        // A procedure is edited only once it passes its checks: its front
+        // matter is changed by a form.
+        let editable = self.notes_editable
+            && match kind {
+                DocumentKind::Note | DocumentKind::FrontPage => true,
+                DocumentKind::Procedure => procedure.is_some(),
+            };
         Some(ReadingDocument {
             reference: Self::document_ref(document),
             markdown,
@@ -314,8 +321,7 @@ impl View {
                 .map(convert::problem)
                 .collect(),
             version: document.version.to_string(),
-            editable: self.notes_editable
-                && matches!(kind, DocumentKind::Note | DocumentKind::FrontPage),
+            editable,
             conflict_copies: self
                 .workspace
                 .conflict_copies(path)

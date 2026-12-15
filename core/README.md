@@ -10,8 +10,10 @@ move with the links to it fixed after a confirmation
 [Links in notes](docs/note-links.md#links-in-notes)), **and spaces,
 locations and resources** with their access entries, as minimal edits of
 their files
-([Writing spaces and resources](docs/writing-objects.md#writing-spaces-and-resources)).
-It deletes a location or resource, or a space with its contents, and clears
+([Writing spaces and resources](docs/writing-objects.md#writing-spaces-and-resources)),
+**and procedures:** their front matter from a form, their text as a note's
+([Writing procedures](docs/writing-objects.md#writing-procedures)).
+It deletes a location, resource or procedure, or a space with its contents, and clears
 the references to it in the same change
 ([Deleting](docs/writing-objects.md#deleting-spaces-locations-and-resources)).
 In a workspace folder it writes each file in place. In a `.leyline` file
@@ -154,7 +156,7 @@ in English.
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
 | [Git](docs/git.md) | commit, pull and push with the person's git: the runner, the checks before each operation, push sheets, conflicts, SSH and what remains |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
-| [Writing and deleting spaces, locations and resources](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, what it refuses, and deletion with cleared references |
+| [Writing and deleting spaces, locations, resources and procedures](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, what it refuses, procedures, and deletion with cleared references |
 | [Saving `.leyline` files](docs/single-file.md) | notes, spaces and resources in a file, the save with a lock, hash check, backup and exchange, comparing three versions, the local store, volumes, crashes and what remains |
 | [Links in notes](docs/note-links.md) | finding, resolving and writing links in notes; proposals that fix them; renaming or moving a note |
 | [Bindings](docs/bindings.md) | what a binding holds and when it stops being valid |

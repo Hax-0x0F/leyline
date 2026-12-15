@@ -29,6 +29,7 @@ use crate::notes::{DraftFolder, NoteDrafts};
 use crate::objects::{
     ObjectWriteError, ResourceForm, SpaceForm, core_location, core_resource, core_space,
 };
+use crate::procedures::{ProcedureForm, core_procedure};
 use crate::types::{
     ConflictKind, DraftFailure, NoteWriteError, Problem, ReadOnlyReason, UnsafeKind,
     WorkspaceLimits, WriteRefusal,
@@ -724,6 +725,36 @@ impl OpenFile {
             base_version,
             accept_suspected_secrets,
         )
+    }
+
+    /// Checks a procedure to save at `path`, as
+    /// [`OpenWorkspace::save_procedure`] does in a folder: its front matter
+    /// from `form`, its text from `text`, or both.
+    ///
+    /// # Errors
+    ///
+    /// See [`ObjectWriteError`]. Nothing is written.
+    pub fn procedure_change(
+        &self,
+        path: String,
+        form: Option<ProcedureForm>,
+        text: Option<String>,
+        base_version: Option<String>,
+        accept_suspected_secrets: bool,
+    ) -> Result<Arc<PendingChange>, ObjectWriteError> {
+        self.writable()
+            .map_err(|refusal| ObjectWriteError::NotWritable { refusal })?;
+        let base = base(base_version).ok_or(ObjectWriteError::BadVersion)?;
+        let form = form.as_ref().map(core_procedure);
+        let change = core::ProcedureChange {
+            path: &path,
+            form: form.as_ref(),
+            text: text.as_deref(),
+            base,
+            secrets: secrets(accept_suspected_secrets),
+        };
+        let inner = self.lock().procedure_change(&change, &self.limits)?;
+        Ok(PendingChange::one(inner))
     }
 
     /// Saves `change` in place: a new archive, a lock, a check that the

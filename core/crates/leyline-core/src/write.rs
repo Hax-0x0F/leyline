@@ -1683,6 +1683,7 @@ mod delete;
 mod moving;
 mod new_workspace;
 mod object;
+mod procedure;
 mod trash;
 pub use delete::{
     ClearedField, ClearedReference, DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan,
@@ -1692,6 +1693,9 @@ pub use new_workspace::{CreatedWorkspace, NewWorkspaceFolder, create_workspace};
 pub use object::{
     AccessForm, LocationForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject,
     SpaceForm, SuspectedField,
+};
+pub use procedure::{
+    PROCEDURE_SECTIONS, ProcedureChange, ProcedureForm, SavedProcedure, new_procedure_text,
 };
 pub use trash::TrashCheck;
 #[cfg(feature = "git")]

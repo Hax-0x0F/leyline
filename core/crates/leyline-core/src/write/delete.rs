@@ -1,5 +1,6 @@
-//! Deleting a space, a location or a resource (ADR 0023; decided by the
-//! user on 2026-12-14 for issues #92 and #93).
+//! Deleting a space, a location, a resource or a procedure (ADR 0023;
+//! decided by the user on 2026-12-14 for issues #92 and #93, and for
+//! procedures in issue #98).
 //!
 //! A deletion clears what refers to the object instead of refusing. The
 //! core plans it first ([`Workspace::plan_deletion`],
@@ -14,6 +15,8 @@
 //! - a link, an item of a procedure's `applies_to.resources` and an option
 //!   of an `any` route are removed from their list, and a list or mapping
 //!   left empty goes with it;
+//! - a procedure's `extends` that names a shared procedure that goes is
+//!   removed;
 //! - an event of a resource that goes, an event that undoes an event that
 //!   goes, and a jump route through a resource that goes, go too, and the
 //!   plan is made again without them.
@@ -67,7 +70,7 @@ pub enum DeleteTarget<'a> {
     /// The space in this space folder (`spaces/<space>`), with everything
     /// in it.
     Space(&'a str),
-    /// The location or resource in this file.
+    /// The location, resource or procedure in this file.
     Object(&'a str),
 }
 
@@ -127,6 +130,9 @@ pub enum ClearedField {
     Route,
     /// An option of an `any` route.
     RouteOption,
+    /// A procedure's `extends`, which names a shared procedure that goes.
+    /// The procedure then stands on its own.
+    Extends,
 }
 
 /// A reference in another file that a deletion clears.
@@ -175,7 +181,8 @@ pub struct DeletionPlan {
     pub kind: Kind,
     /// Its file; `spaces/<space>/space.yml` for a space.
     pub path: String,
-    /// The space folder it is in, or that is deleted.
+    /// The space folder it is in, or that is deleted; empty for a shared
+    /// procedure.
     pub space: String,
     /// Its id, as written.
     pub id: Option<Id>,
@@ -543,7 +550,7 @@ impl Workspace {
                     .ok_or(no_file)?;
                 if !matches!(
                     document.expected,
-                    Expected::Object(Kind::Location | Kind::Resource)
+                    Expected::Object(Kind::Location | Kind::Resource | Kind::Procedure)
                 ) {
                     return Err(WriteError::NotAnObject(NotAnObject::OutsideLayout));
                 }
@@ -557,10 +564,12 @@ impl Workspace {
         if kind == Kind::Resource && file.is_some_and(|f| f.raw.get("source").is_some()) {
             return Err(WriteError::NotEditable(NotEditable::Generated));
         }
-        let space = document
-            .space
-            .clone()
-            .ok_or(WriteError::NotAnObject(NotAnObject::OutsideLayout))?;
+        // A shared procedure belongs to no space.
+        let space = match (&document.space, kind) {
+            (Some(space), _) => space.clone(),
+            (None, Kind::Procedure) => String::new(),
+            (None, _) => return Err(WriteError::NotAnObject(NotAnObject::OutsideLayout)),
+        };
         let id = file.and_then(|f| f.id()).map(|i| Id(i.to_owned()));
         let name = file
             .and_then(|f| f.name())
@@ -796,6 +805,7 @@ fn fix_for(pointer: &str) -> Option<(ClearedField, Removal)> {
             Some((ClearedField::AppliesTo, Removal::Item(keys(2), index(2)?)))
         }
         ["options", _] => Some((ClearedField::RouteOption, Removal::Item(keys(1), index(1)?))),
+        ["extends"] => Some((ClearedField::Extends, Removal::Key(keys(1)))),
         _ => None,
     }
 }

@@ -1,5 +1,6 @@
-//! Notes, spaces, locations and resources in a `.leyline` file (ADR 0015,
-//! ADR 0018, ADR 0023), and deleting spaces, locations and resources.
+//! Notes, spaces, locations, resources and procedures in a `.leyline` file
+//! (ADR 0015, ADR 0018, ADR 0023), and deleting spaces, locations, resources
+//! and procedures.
 //!
 //! A change goes through the same checks as a write in a folder: the place
 //! in the layout, names, the version it was based on, the look for secrets,
@@ -32,7 +33,7 @@ use crate::source::Source;
 use crate::workspace::Workspace;
 use crate::write::{
     Base, Conflict, ConflictKind, DeleteTarget, DeletionPlan, NotWritable, NoteChange,
-    ObjectChange, SecretCheck, Version, WriteError, editable_text, keep_form,
+    ObjectChange, ProcedureChange, SecretCheck, Version, WriteError, editable_text, keep_form,
 };
 
 /// One checked change to a file in a `.leyline` file. Save it with
@@ -214,6 +215,50 @@ impl SingleFile {
             base: change.base,
             id: Some(prepared.id),
             access: prepared.access,
+        })
+    }
+
+    /// Checks a procedure to save in this file, as
+    /// [`Workspace::save_procedure`] does in a folder, and makes its new
+    /// bytes: a minimal edit of the front matter and the new text after it,
+    /// or a new file.
+    ///
+    /// # Errors
+    ///
+    /// As [`Workspace::save_procedure`], without the errors that come from
+    /// a folder on disk. Nothing is written.
+    pub fn procedure_change(
+        &self,
+        change: &ProcedureChange<'_>,
+        limits: &Limits,
+    ) -> Result<FileChange, WriteError> {
+        let workspace = self.workspace(limits);
+        can_write(&workspace).map_err(WriteError::NotWritable)?;
+        let prepared = workspace.prepare_procedure(change, limits)?;
+        let old = self.current(change.path, change.base, limits)?;
+        let text = match (&prepared.new_text, &old) {
+            (Some(text), _) => text.clone(),
+            (None, Some(bytes)) => {
+                if std::str::from_utf8(bytes).is_err() {
+                    return Err(WriteError::NotText);
+                }
+                prepared.edit(&workspace, change.path, &editable_text(bytes), limits)?
+            }
+            (None, None) => {
+                return Err(WriteError::Conflict(Conflict::new(
+                    ConflictKind::Removed,
+                    None,
+                )));
+            }
+        };
+        let bytes = keep_form(old.as_deref(), &text, limits)?;
+        Ok(FileChange {
+            path: change.path.to_owned(),
+            version: Some(Version::of(&bytes)),
+            bytes: Some(bytes),
+            base: change.base,
+            id: Some(prepared.id),
+            access: Vec::new(),
         })
     }
 

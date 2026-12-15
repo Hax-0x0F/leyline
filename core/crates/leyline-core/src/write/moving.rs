@@ -12,8 +12,8 @@ use rustix::fs::{AtFlags, RenameFlags};
 use rustix::io::Errno;
 
 use super::{
-    Conflict, ConflictKind, Current, Folders, Version, WriteError, exists_now, git_check,
-    markers_on_disk, may_replace, read_current, similar_name, unsupported,
+    Conflict, ConflictKind, Current, Folders, Version, WriteError, WritePlace, exists_now,
+    git_check, markers_on_disk, may_replace, read_current, similar_name, unsupported,
 };
 use crate::limits::Limits;
 use crate::reader::join;
@@ -59,23 +59,36 @@ impl Workspace {
         let target = self
             .note_path(to, limits, true)
             .map_err(WriteError::NotANote)?;
-        let from_dir = Folders::open(folder, &source, false)?;
-        let mut to_dir = Folders::open(folder, &target, true)?;
-        let result = move_in(
-            &from_dir,
-            source.name,
-            &to_dir,
-            target.name,
-            base,
-            limits,
-            in_git,
-        );
-        match result {
-            Ok(()) => to_dir.sync_created(),
-            Err(_) => to_dir.remove_created(),
-        }
-        result
+        move_file(folder, &source, &target, base, limits, in_git)
     }
+}
+
+/// Moves the file at `source`, still the version `base`, to `target`,
+/// whose missing folders are made, with the checks of a note's move.
+pub(crate) fn move_file(
+    folder: &FolderSource,
+    source: &WritePlace<'_>,
+    target: &WritePlace<'_>,
+    base: Version,
+    limits: &Limits,
+    in_git: bool,
+) -> Result<(), WriteError> {
+    let from_dir = Folders::open(folder, source, false)?;
+    let mut to_dir = Folders::open(folder, target, true)?;
+    let result = move_in(
+        &from_dir,
+        source.name,
+        &to_dir,
+        target.name,
+        base,
+        limits,
+        in_git,
+    );
+    match result {
+        Ok(()) => to_dir.sync_created(),
+        Err(_) => to_dir.remove_created(),
+    }
+    result
 }
 
 fn move_in(

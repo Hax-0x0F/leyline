@@ -1,4 +1,4 @@
-# Core: writing and deleting spaces, locations and resources
+# Core: writing and deleting spaces, locations, resources and procedures
 
 Part of [Leyline core](../README.md).
 
@@ -107,10 +107,45 @@ rename does not keep are the same as for notes
 write is refused during a merge, rebase, cherry-pick or revert, and when the
 file has conflict markers.
 
+## Writing procedures
+
+A procedure is Markdown with YAML front matter (issue #98). A person changes
+its front matter in a form and its text in the note editor. The write goes
+as a note's does: the same workspaces, version check, conflicts, git checks
+and replace in one step ([Writing notes](writing-notes.md#writing-notes)).
+
+```rust
+let Some(document) = workspace.document("spaces/lab/procedures/backup.md") else { return Ok(()) };
+let Some(Object::Procedure(procedure)) = document.object() else { return Ok(()) };
+let mut form = ProcedureForm::of(procedure);
+form.effect = Effect::Change;
+let saved = workspace.save_procedure(
+    &folder,
+    &ProcedureChange {
+        path: &document.path,
+        form: Some(&form),
+        text: None, // or Some(new text after the front matter)
+        base: Base::Read(document.version),
+        secrets: SecretCheck::Look,
+    },
+    &limits,
+)?;
+```
+
+- **Where:** `spaces/<space>/procedures/<name>.md`, or `procedures/<name>.md` for a shared procedure, by the layout rules of reading (`NotAnObject` otherwise). A space's procedure needs a space that was read; its `procedures` folder, or the top-level one, is made for a new file. A new name follows the rules for a new note's name. `suggest_procedure_path(space, title)` gives a free one, `None` for the shared folder.
+- **The form** (`ProcedureForm`) holds `title`, `effect`, `owner`, and `applies_to.platforms` and `applies_to.resources`. Every other field stays as it is: `extends`, `checked`, `sources`, `tags`, and `versions` and `tags` of `applies_to`. An empty list leaves its field out, and an `applies_to` left empty goes. A field the form did not change is not touched. The front matter changes by the minimal edit above; its text between the `---` lines is the YAML file.
+- **The text** after the front matter, from the line after its closing `---`, is replaced as a whole, as a note's text is. `None` keeps it. A change may hold the form, the text, or both.
+- **A new procedure** needs its form, and gets a new UUID. Without a text it gets `new_procedure_text(title)`: an empty line, the title as a level-1 heading, then the five sections that the check expects as level-2 headings in English (`When to use`, `Steps`, `Expected result`, `Verification`, `Rollback`), so it has no `procedure-missing-section` from the start. A new file's front matter has the fixed order `schema`, `kind`, `id`, `title`, `effect`, `owner`, `applies_to`.
+- **Secrets:** every text field of the front matter, when the form is given, as for objects (`SuspectedSecretFields`); then the text, as a note's (`SuspectedSecrets`, with lines counted in the text after the front matter). `SecretCheck::Accepted` skips both.
+- **The check of the result** is the one for objects: any error in the file refuses the save with `Invalid`, such as a procedure in a space that names a resource of another space. A missing section is a warning and never refuses it.
+- **Renaming or moving** (`move_procedure(from, to, version)`) moves the file with one rename that never replaces a file, as a note's move does, to another name, another space or the shared procedures. The procedure keeps its id, so `extends` still finds it. It must pass the checks at its new place, or the move is refused with `Invalid`: one that names resources of its own space cannot move to another space. A link in a note to its old path is then out of date, and is fixed as other such links are ([Links in notes](note-links.md#links-in-notes)). Only in a folder, as for notes.
+- **In a `.leyline` file** `SingleFile::procedure_change` makes the same change, and the whole file is saved.
+
 ## Deleting spaces, locations and resources
 
-A person deletes a location or a resource, or a space with everything in it
-(issues #92 and #93, decided on 2026-12-14; [ADR 0023](../../docs/adr/0023-editing-workspace-objects.md),
+A person deletes a location, a resource or a procedure, or a space with
+everything in it (issues #92 and #93, decided on 2026-12-14; procedures in
+issue #98; [ADR 0023](../../docs/adr/0023-editing-workspace-objects.md),
 proposed). References to it are cleared, not refused, and the whole change
 is shown in one confirmation and written as one change.
 
@@ -139,6 +174,7 @@ has to go:
 | an event's `resource` | the event goes too (`EventOfResource`) |
 | an `undo` event's `undoes` | the event goes too (`UndoOfEvent`) |
 | a jump route's `jump` | the route goes too (`JumpRoute`), and what names it is cleared |
+| a procedure's `extends` | removed: the procedure stands on its own (`Extends`) |
 
 A jump route may go through a resource in another space (`jump.space`).
 Deleting that space removes the route from its own space too, and clears
@@ -156,8 +192,10 @@ error that the workspace did not have.
 **Refused:** a generated resource (`NotEditable::Generated`); a file that
 names the object and cannot be changed here, such as a generated resource or
 a flow list over several lines (`NotCleared`, with the file and the reason);
-a target that is not a space, location or resource that was read
-(`NotAnObject`); and everything that refuses a write.
+a target that is not a space, location, resource or procedure that was
+read (`NotAnObject`); and everything that refuses a write. Only a shared
+procedure can be named by `extends`, so deleting a space's procedure clears
+nothing; a shared one has an empty `space` in the plan.
 
 A deletion is also refused with `Invalid` when the workspace was not read
 whole, because a file that was not read may name the object. That is when

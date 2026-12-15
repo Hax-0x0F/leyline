@@ -474,8 +474,9 @@ pub struct ReadingDocument {
     /// The version of the file as it was read (`sha256:` and 64 hexadecimal
     /// digits). A save of this note names it ([`crate::OpenWorkspace::save_note`]).
     pub version: String,
-    /// Whether this is a note that can be edited: a note or front page, in a
-    /// workspace where [`crate::OpenWorkspace::note_writing`] has no refusal.
+    /// Whether this can be edited: a note or front page, or a procedure
+    /// that passes its checks, in a workspace where
+    /// [`crate::OpenWorkspace::note_writing`] has no refusal.
     pub editable: bool,
     /// Sync tools' conflict copies of this note, by path, that were found
     /// when the workspace was read. They are not notes of their own; nothing

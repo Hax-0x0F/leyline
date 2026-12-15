@@ -23,8 +23,8 @@ edit.
 ### What is written
 
 - `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace, and in a `.leyline` file ([ADR 0015](0015-single-file-workspace.md)). A new space makes its folder.
-- A form holds the fields a person changes. A space and a location: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
-- Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, `links`, an access entry's `identity`, and fields that the form does not know.
+- A form holds the fields a person changes. A space and a location: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags, its links to resources in other spaces and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
+- Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, an access entry's `identity`, and fields that the form does not know.
 - Ids: a new space, location or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
 - A new file's name comes from the object's name, by the rules for a new note's name, and is unique in its folder.
 
@@ -37,6 +37,9 @@ Added after the user's decision of 2026-12-14 (issues #92 and #93).
 - One confirmation lists everything that changes besides the object, and for a space how many of each kind go. All of it is written as one change, and each changed file is a minimal edit as below.
 - In a folder, the files go to the system Trash, as notes do. In a `.leyline` file they are gone for good, and the confirmation says so. Undo puts the files and the cleared references back while the app runs.
 - Note text is never changed: a link in a note to an object that went is a link to fix.
+- The page tabs of a deleted object close. A live session tab of a deleted resource keeps running until the person closes it, and the confirmation says how many sessions are open (user, 2026-12-14).
+- Local state stays: keychain items and login choices that name a deleted resource are not removed (user, 2026-12-14).
+- Redo asks again when the plan differs from the one the person confirmed.
 
 ### How a file changes
 

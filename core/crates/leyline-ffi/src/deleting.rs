@@ -258,7 +258,8 @@ impl OpenWorkspace {
     /// Puts back every reference that `deletion` cleared, in files that
     /// still have the text the deletion wrote, and returns the workspace
     /// read again. For Undo, and after a move to the Trash failed, once
-    /// the shell put back what it moved. Only in a folder.
+    /// the shell put back what it moved. Only in a folder. The workspace
+    /// carries a `Restore` change for Undo, and none after a failed move.
     ///
     /// # Errors
     ///
@@ -269,18 +270,25 @@ impl OpenWorkspace {
         deletion: Arc<Deletion>,
     ) -> Result<Arc<OpenWorkspace>, ObjectWriteError> {
         let folder = self.writing_folder()?;
-        deletion
+        // Started and not finished: the move to the Trash failed, and the
+        // shell put back what it moved.
+        let move_failed = deletion
             .check
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+            .take()
+            .is_some();
         let workspace =
             self.view
                 .workspace()
                 .restore_references(folder, &deletion.plan, &self.limits)?;
-        // Undo is a new commit of what is back (ADR 0029, section 1); after
-        // a move to the Trash that failed, nothing differs from the last
-        // commit, and nothing is committed.
+        if move_failed {
+            // Nothing was deleted, so there is nothing to commit (ADR 0029,
+            // section 1). The files the plan names may hold another tool's
+            // uncommitted change, which Leyline never commits by itself.
+            return Ok(self.reread(folder, workspace));
+        }
+        // Undo is a new commit of what is back.
         Ok(self.reread_saved(
             folder,
             workspace,

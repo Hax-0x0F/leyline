@@ -68,42 +68,47 @@ impl SavedChange {
         }
     }
 
-    /// The deletion in `plan`, done: every file it removed, every file in
-    /// the space's folder that went with it, and every file whose
-    /// references it cleared.
+    /// The deletion in `plan`, done: every file it removed, the space's
+    /// folder for a space, and every file whose references it cleared.
+    ///
+    /// The folder stands only for the tracked files below it that are gone
+    /// now ([`crate::GitWorkspace::commit_save`] never takes an untracked
+    /// file through a folder), so files that git tracked and Leyline does
+    /// not read, which the person saw in the plan, leave the history too.
     #[must_use]
     pub fn deletion(plan: &DeletionPlan) -> SavedChange {
         SavedChange::new(
             SaveAction::Delete,
             Some(plan.kind),
             vec![plan.name.clone()],
-            deletion_paths(plan),
+            removed_paths(plan).chain(plan.leaves()),
         )
     }
 
-    /// Undo of the deletion in `plan`: the same paths, put back.
+    /// Undo of the deletion in `plan`: the files Leyline read and removed,
+    /// and the files whose references it put back. Never the space's
+    /// folder: files in it that Leyline does not read, such as another
+    /// tool's file or `.DS_Store`, come back from the Trash with it, but
+    /// Leyline never wrote them, so they are not committed by themselves.
     #[must_use]
     pub fn restored(plan: &DeletionPlan) -> SavedChange {
         SavedChange::new(
             SaveAction::Restore,
             Some(plan.kind),
             vec![plan.name.clone()],
-            deletion_paths(plan),
+            removed_paths(plan),
         )
     }
 }
 
-/// Each removed file, the space's folder for a space (every file in it went
-/// with it, also ones Leyline does not read, which the person saw in the
-/// plan), and each file whose references were cleared. A removed file can
-/// be outside the space, such as a jump route in another space.
-fn deletion_paths(plan: &DeletionPlan) -> Vec<String> {
+/// Each removed file Leyline read, which can be outside the space, such as
+/// a jump route in another space, and each file whose references were
+/// cleared.
+fn removed_paths(plan: &DeletionPlan) -> impl Iterator<Item = String> + '_ {
     plan.removed
         .iter()
         .map(|r| r.path.clone())
-        .chain(plan.leaves())
         .chain(plan.changed_files().into_iter().map(str::to_owned))
-        .collect()
 }
 
 #[cfg(test)]

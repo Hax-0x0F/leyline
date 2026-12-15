@@ -344,6 +344,20 @@ fn files_of(person: &Person, git: &Path, commit: &str) -> Vec<String> {
         .collect()
 }
 
+/// The subcommand of a call in the runner's log, after `--git-dir`,
+/// `--work-tree` and the `-c` switches.
+fn subcommand(call: &[String]) -> &str {
+    let mut args = call.iter().skip(2);
+    while let Some(arg) = args.next() {
+        if arg == "-c" {
+            args.next();
+        } else {
+            return arg;
+        }
+    }
+    ""
+}
+
 fn porcelain(person: &Person, git: &Path) -> Vec<String> {
     person
         .run(git, &["status", "--porcelain", "--untracked-files=all"])
@@ -367,6 +381,9 @@ fn each_save_is_one_commit_of_only_the_paths_it_wrote() {
     )
     .expect("other change");
     fs::write(ann.root.join("notes.txt"), "not Leyline's\n").expect("other file");
+    // A change that another tool staged.
+    fs::write(ann.root.join("STAGED.md"), "Staged by another tool.\n").expect("staged change");
+    ann.run(&world.git, &["add", "STAGED.md"]);
 
     let note = ann.read(NOTE).replace("ether1", "ether2");
     let change = ann.save_note(NOTE, &note);
@@ -395,7 +412,34 @@ fn each_save_is_one_commit_of_only_the_paths_it_wrote() {
     let left = porcelain(&ann, &world.git);
     assert!(left.iter().any(|l| l.ends_with(OTHER_NOTE)), "{left:?}");
     assert!(left.iter().any(|l| l.ends_with("notes.txt")), "{left:?}");
+    assert!(
+        left.contains(&"A  STAGED.md".to_owned()),
+        "still staged: {left:?}"
+    );
     assert!(!left.iter().any(|l| l.ends_with(NOTE)), "{left:?}");
+
+    // A folder stands for the tracked files below it that changed, never
+    // for an untracked one: Leyline did not write that.
+    fs::write(
+        ann.root.join("spaces/lab/resources/scratch.txt"),
+        "not Leyline's\n",
+    )
+    .expect("untracked file");
+    fs::write(ann.root.join(RESOURCE), ann.read(RESOURCE) + "# changed\n").expect("change");
+    let folder = SavedChange::new(
+        leyline_core::SaveAction::Delete,
+        None,
+        vec![],
+        ["spaces/lab/resources".to_owned()],
+    );
+    let SaveCommitted::Commit { paths, .. } = ann.commit(&git, &folder, "Change resources") else {
+        panic!("the folder's tracked change was not committed");
+    };
+    assert_eq!(paths, [RESOURCE]);
+    assert!(
+        porcelain(&ann, &world.git).contains(&"?? spaces/lab/resources/scratch.txt".to_owned()),
+        "the untracked file stays out"
+    );
 
     // A save of the same text: nothing to commit.
     let again = ann.save_note(NOTE, &note);
@@ -522,6 +566,78 @@ fn undo_is_a_new_commit_and_nothing_is_rewritten() {
 }
 
 #[test]
+fn undo_of_a_space_deletion_commits_no_file_leyline_did_not_write() {
+    let world = World::new();
+    let ann = world.person("Ann");
+    let git = ann.git();
+    let first = ann.run(&world.git, &["rev-parse", "HEAD"]);
+    // Files in the space's folder that Leyline does not read and git does
+    // not track: they go to the Trash with the folder and come back.
+    let others = ["spaces/lab/scratch.txt", "spaces/lab/.DS_Store"];
+    for other in others {
+        fs::write(ann.root.join(other), "not Leyline's\n").expect("other file");
+    }
+
+    let folder = ann.folder();
+    let workspace = ann.workspace();
+    let limits = Limits::default();
+    let plan = workspace
+        .plan_deletion(&folder, DeleteTarget::Space("lab"), &limits)
+        .expect("plan");
+    let check = workspace
+        .start_deletion(&folder, &plan, &limits)
+        .expect("start");
+    let trash = world.base.join("Trash");
+    fs::create_dir_all(&trash).expect("trash");
+    let mut moved = Vec::new();
+    for (n, item) in check.items.iter().enumerate() {
+        let target = trash.join(format!("{n}"));
+        fs::rename(&item.location, &target).expect("move to the Trash");
+        moved.push((item.location.clone(), target));
+    }
+    workspace
+        .finish_deletion(&folder, check, &limits)
+        .expect("finish");
+    let SaveCommitted::Commit { paths, .. } =
+        ann.commit(&git, &SavedChange::deletion(&plan), "Delete space Lab")
+    else {
+        panic!("the deletion was not committed");
+    };
+    assert!(paths.contains(&"spaces/lab/space.yml".to_owned()));
+    assert_eq!(porcelain(&ann, &world.git), [] as [String; 0]);
+
+    // Undo: the folder comes back with the other files. Its commit takes
+    // the files Leyline read and the references it put back, and leaves
+    // the other files untracked, as they were.
+    for (from, to) in moved.iter().rev() {
+        fs::rename(to, from).expect("put back");
+    }
+    ann.workspace()
+        .restore_references(&folder, &plan, &limits)
+        .expect("restore");
+    let restored = SavedChange::restored(&plan);
+    assert!(!restored.paths.contains(&"spaces/lab".to_owned()));
+    let SaveCommitted::Commit { id: back, paths } =
+        ann.commit(&git, &restored, "Restore space Lab")
+    else {
+        panic!("Undo was not committed");
+    };
+    assert!(
+        paths.iter().all(|p| !others.contains(&p.as_str())),
+        "{paths:?}"
+    );
+    assert_eq!(files_of(&ann, &world.git, &back), paths);
+    let tree = |c: &str| ann.run(&world.git, &["rev-parse", &format!("{c}^{{tree}}")]);
+    assert_eq!(tree(&back), tree(&first));
+    let mut left = porcelain(&ann, &world.git);
+    left.sort();
+    assert_eq!(
+        left,
+        ["?? spaces/lab/.DS_Store", "?? spaces/lab/scratch.txt"]
+    );
+}
+
+#[test]
 fn a_fetch_by_itself_moves_forward_and_leaves_a_diverged_branch_alone() {
     let world = World::new();
     let ann = world.person("Ann");
@@ -540,12 +656,14 @@ fn a_fetch_by_itself_moves_forward_and_leaves_a_diverged_branch_alone() {
     ann.commit(&ann_git, &change, "Change note Router 01");
     ann.push(&ann_git);
     let ann_head = ann.run(&world.git, &["rev-parse", "HEAD"]);
+    let logged = bo_git.calls().len();
     assert_eq!(
         bo_git.sync(&bo.local, &GitCancel::new()),
         Ok(SyncResult::FastForward {
             head: ann_head.clone()
         })
     );
+    let forward_calls = bo_git.calls().split_off(logged);
     assert!(bo.read(NOTE).contains("ether2"));
 
     // Ann pushes again while Bo has an uncommitted change in a tracked
@@ -591,15 +709,30 @@ fn a_fetch_by_itself_moves_forward_and_leaves_a_diverged_branch_alone() {
     // The fetch happened: the remote's commit shows as not pulled.
     assert_eq!(bo_git.status().expect("status").not_pulled_count, 1);
 
-    // No call went past the runner's list (ADR 0025, section 7).
-    for call in bo_git.calls() {
-        assert!(
-            !call
-                .iter()
-                .any(|a| a == "--force" || a == "--hard" || a == "--amend"),
-            "{call:?}"
-        );
+    // The fast-forward by itself ran only these subcommands, and its one
+    // merge was `--ff-only` (ADR 0029, section 2). The runner refuses a
+    // forbidden argument before it logs a call, so the log shows only
+    // which calls ran.
+    let allowed = [
+        "config",
+        "fetch",
+        "merge",
+        "merge-base",
+        "rev-list",
+        "rev-parse",
+        "status",
+        "symbolic-ref",
+    ];
+    let mut merges = 0;
+    for call in &forward_calls {
+        let sub = subcommand(call);
+        assert!(allowed.contains(&sub), "an unexpected call: {call:?}");
+        if sub == "merge" {
+            merges += 1;
+            assert!(call.iter().any(|a| a == "--ff-only"), "{call:?}");
+        }
     }
+    assert_eq!(merges, 1, "{forward_calls:?}");
 }
 
 #[test]

@@ -32,8 +32,9 @@ pub const MAX_SAVE_MESSAGE: usize = 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SaveCommit<'a> {
     /// Every path the save wrote, created or removed, from
-    /// [`crate::SavedChange::paths`]. A folder stands for every changed
-    /// file below it, for a space whose folder went to the Trash.
+    /// [`crate::SavedChange::paths`]. A folder stands for every tracked
+    /// file below it that changed or is gone, for a space whose folder
+    /// went to the Trash; never for an untracked file.
     pub paths: &'a [String],
     /// One line in the interface language, written by Leyline, never by
     /// Claude.
@@ -120,16 +121,21 @@ impl GitWorkspace {
             check_path(path)?;
         }
         let status = self.status_entries()?;
+        let named = save.paths;
         let mut paths = BTreeSet::new();
         for entry in &status.entries {
-            let named = save.paths.iter().any(|p| {
-                entry.path == *p
-                    || entry
-                        .path
-                        .strip_prefix(p.as_str())
+            let path = &entry.path;
+            let exact = named.contains(path);
+            // A folder stands only for tracked files below it, removed or
+            // changed: an untracked file there was never written by
+            // Leyline, such as another tool's file or `.DS_Store` that
+            // came back from the Trash with the folder.
+            let below = entry.tracked
+                && named.iter().any(|p| {
+                    path.strip_prefix(p.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))
-            });
-            if !named {
+                });
+            if !exact && !below {
                 continue;
             }
             if entry.kind == ChangeKind::Unmerged {

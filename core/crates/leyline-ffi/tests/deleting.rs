@@ -174,6 +174,65 @@ fn a_finish_without_a_start_and_a_move_that_did_not_happen_are_errors() {
     workspace.restore_references(deletion).expect("put back");
 }
 
+#[test]
+fn a_failed_move_records_nothing_to_commit_and_undo_names_only_leylines_files() {
+    let (_dir, root, trash, _) = example_copy();
+    // A file Leyline does not read, in the space's folder.
+    fs::write(root.join("spaces/lab/scratch.txt"), "not Leyline's\n").unwrap();
+    let workspace = open_workspace(root.to_str().unwrap().to_owned(), default_limits()).unwrap();
+    let target = || DeletionTarget::Space {
+        folder: "lab".to_owned(),
+    };
+
+    // The move to the Trash fails before anything moved: the shell puts
+    // the references back, and nothing is left to commit (ADR 0029).
+    let deletion = workspace.plan_deletion(target()).expect("plan");
+    workspace
+        .start_deletion(Arc::clone(&deletion))
+        .expect("started");
+    let after = workspace
+        .restore_references(Arc::clone(&deletion))
+        .expect("put back");
+    assert_eq!(after.take_saved_change(), None);
+
+    // A deletion that worked names the folder; its Undo names the files
+    // Leyline read and the references it put back, never the folder or
+    // the file it does not read.
+    let deletion = after.plan_deletion(target()).expect("plan");
+    let places = after
+        .start_deletion(Arc::clone(&deletion))
+        .expect("started");
+    let mut landed = Vec::new();
+    for (n, place) in places.iter().enumerate() {
+        let to = trash.join(n.to_string());
+        fs::rename(place, &to).unwrap();
+        landed.push((PathBuf::from(place), to));
+    }
+    let deleted = after
+        .finish_deletion(Arc::clone(&deletion))
+        .expect("finished");
+    let change = deleted.take_saved_change().expect("a deletion to commit");
+    assert!(
+        change.paths.contains(&"spaces/lab".to_owned()),
+        "{change:?}"
+    );
+    for (from, to) in landed.iter().rev() {
+        fs::rename(to, from).unwrap();
+    }
+    let restored = deleted
+        .restore_references(Arc::clone(&deletion))
+        .expect("restored");
+    let change = restored.take_saved_change().expect("an Undo to commit");
+    assert!(change.paths.contains(&"spaces/lab/space.yml".to_owned()));
+    assert!(
+        change
+            .paths
+            .iter()
+            .all(|p| p != "spaces/lab" && !p.ends_with("scratch.txt")),
+        "{change:?}"
+    );
+}
+
 /// The end record of an empty ZIP archive.
 const EMPTY_ZIP: &[u8] = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 

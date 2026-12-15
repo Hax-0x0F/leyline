@@ -17,19 +17,19 @@
 #   7. a space goes with its folder, and Undo brings the folder back;
 #   8. a resource that has a session tab open is deleted: the alert counts the
 #      session, the tab stays and the app runs on, and closing the tab
-#      afterwards does not crash (the session ends at a closed port of
-#      127.0.0.1, so no server is needed);
+#      afterwards does not crash, nor does Reconnect (the session ends at a
+#      closed port of 127.0.0.1, so no server is needed; ui-delete-session.sh
+#      deletes a resource whose SFTP session is connected);
 #   9. in a .leyline file the alert says the files are gone for good, the
 #      deletion is one save, and Undo brings the space back.
 #
 #   ui-delete.sh [en|pl]   the interface language, en by default
 #
 # What it does not drive: that a *connected* session keeps running after its
-# resource is deleted. Step 8 uses a session that could not connect, so it
-# shows that the tab stays, that the alert counts it and that closing it
-# is safe; a unit test covers the same with a fake
-# (aSessionTabKeepsRunningAndTheAlertCountsIt), and the SSH loop can check
-# a real session.
+# resource is deleted: ui-delete-session.sh does that, with a server. Step 8
+# uses a session that could not connect, so it shows that the tab stays, that
+# the alert counts it and that Reconnect and closing it are safe; a unit test
+# covers the same with a fake (aSessionTabKeepsRunningAndTheAlertCountsIt).
 #
 # Files go to the real Trash of this login session: they are synthetic, and
 # the script lists where they landed. Needs a logged-in session
@@ -287,6 +287,11 @@ missing "$probe"
 "$ui" groups | grep -q "session:probe01" || fail "the session tab went with its resource"
 "$ui" state >/dev/null || fail "the app does not answer after the deletion"
 if "$ui" sidebar-tree | grep -q "probe01"; then fail "the sidebar still has probe01"; fi
+# Reconnect on the tab of a resource that is gone must not crash the app.
+"$ui" ssh-reconnect >/dev/null 2>&1 || true
+sleep 2
+"$ui" state >/dev/null || fail "the app does not answer after Reconnect on a deleted resource"
+"$ui" groups | grep -q "session:probe01" || fail "the session tab went after Reconnect"
 "$ui" close-tab >/dev/null
 i=0
 while "$ui" groups | grep -q "session:probe01"; do

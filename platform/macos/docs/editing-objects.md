@@ -258,12 +258,19 @@ pop-up, deletes a location, a resource and a space from the sidebar's menu
 and the Edit menu, checks the files, Links to Fix and the Trash, and
 undoes and redoes a deletion. It also deletes a resource whose SSH tab is
 open (the session ends at a closed port of 127.0.0.1): the alert counts the
-session, the tab stays, and closing it later does not crash the app. A
-connected session is not driven here. Last, it repeats a space's deletion
+session, the tab stays, and Reconnect and closing it later do not crash the
+app. Last, it repeats a space's deletion
 in a `.leyline` file. The files go to the real Trash of the session; they
 are synthetic. The loops read the alert texts from the string catalogs by
 their English keys (`scripts/xc_text.py`), so the same steps run in both
 languages. It prints `PASS: locations and deletion`.
+
+`scripts/ui-delete-session.sh` (English only, needs Docker as
+`ui-terminal.sh` does) deletes a resource while its SFTP session to a
+disposable server is connected. The alert counts the session, the tab stays,
+the session still runs a command, and Reconnect on the deleted resource and
+closing the tab do not crash the app. It prints `PASS: deleting a resource
+with a connected session`.
 
 ## Limits
 

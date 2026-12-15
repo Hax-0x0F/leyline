@@ -114,19 +114,7 @@ extension SidebarViewController {
     /// As… for SSH, SFTP and RDP entries.
     func connectItems(row: Int) -> [NSMenuItem] {
         guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return [] }
-        let submenu = NSMenu()
-        for entry in entries {
-            let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, false) }
-            submenu.addItem(item)
-            if SessionOpening.opensInTab(entry.protocol) {
-                let alternate = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, true) }
-                alternate.title = LSf("%@ in New Tab", alternate.title)
-                alternate.keyEquivalentModifierMask = .option
-                alternate.isAlternate = true
-                alternate.setAccessibilityIdentifier("access.\(entry.id).newTab")
-                submenu.addItem(alternate)
-            }
-        }
+        let submenu = SessionOpening.connectMenu(entries: entries) { [weak self] access, newTab in self?.onOpenResource?(w, r, access, newTab) }
         let connect = NSMenuItem(title: LO("Connect With"), action: nil, keyEquivalent: "")
         connect.submenu = submenu
         connect.setAccessibilityIdentifier("sidebar.connectWith")
@@ -217,6 +205,63 @@ enum SessionOpening {
         }
     }
 
+    /// The entries as menu items: Connect With's submenu, and the menu of the
+    /// row's one button when the row is too narrow for one button per entry.
+    /// With Option, an entry that opens in a tab opens in a new tab.
+    static func connectMenu(entries: [AccessDetails], open: @escaping (_ access: String, _ newTab: Bool) -> Void) -> NSMenu {
+        let menu = NSMenu()
+        for entry in entries {
+            menu.addItem(menuItem(entry) { open(entry.id, false) })
+            if opensInTab(entry.protocol) {
+                let alternate = menuItem(entry) { open(entry.id, true) }
+                alternate.title = LSf("%@ in New Tab", alternate.title)
+                alternate.keyEquivalentModifierMask = .option
+                alternate.isAlternate = true
+                alternate.setAccessibilityIdentifier("access.\(entry.id).newTab")
+                menu.addItem(alternate)
+            }
+        }
+        return menu
+    }
+
+    /// Hands a link to the system (Screen Sharing). A test replaces it.
+    nonisolated(unsafe) static var openExternal: (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    /// Whether a tab's session is up now: SSH, SFTP or Telnet logged in, a
+    /// page shown, an RDP session connected.
+    static func isConnected(_ controller: NSViewController?) -> Bool {
+        switch controller {
+        case let ssh as SSHTabController: ssh.state == .connected
+        case let web as WebTabController: web.state == .loaded
+        case let rdp as RDPTabController: rdp.state == .connected
+        default: false
+        }
+    }
+
+    /// Keeps an entry as the one opened last, once its tab has connected
+    /// and not before: a refused or unreachable attempt must not become the
+    /// entry that the next double click repeats. The tab's state changes
+    /// report here; the first connected one saves.
+    @MainActor
+    final class RememberOnConnect {
+        private let access: String
+        private let workspace: LoadedWorkspace
+        private let resourceID: String
+        private var done = false
+
+        init(access: String, workspace: LoadedWorkspace, resourceID: String) {
+            self.access = access
+            self.workspace = workspace
+            self.resourceID = resourceID
+        }
+
+        func stateChanged(connected: Bool) {
+            guard connected, !done else { return }
+            done = true
+            SessionOpening.remember(access, workspace: workspace, resourceID: resourceID)
+        }
+    }
+
     static func menuItem(_ entry: AccessDetails, run: @escaping () -> Void) -> NSMenuItem {
         let item = ClosureMenuItem(title: name(entry), run: run)
         item.image = NSImage(systemSymbolName: Format.protocolSymbol(entry.protocol), accessibilityDescription: Format.accessProtocol(entry.protocol))
@@ -227,19 +272,32 @@ enum SessionOpening {
         return item
     }
 
-    /// Log In As… for each SSH, SFTP and RDP entry, after the entries: the
+    /// Log In As… for the SSH, SFTP and RDP entries, after Connect With: the
     /// picker on request, the way to choose an emergency login (ADR 0004).
-    /// One entry gives one item; more give one item each, named.
+    /// One entry gives one item; more give one submenu, as Connect With does
+    /// (HIG, Context menus: a submenu groups related items), with one item
+    /// for each entry.
     static func addLogInAs(to menu: NSMenu, entries: [AccessDetails], run: @escaping (AccessDetails) -> Void) {
         let usable = entries.filter { $0.protocol == .ssh || $0.protocol == .sftp || $0.protocol == .rdp }
         guard !usable.isEmpty else { return }
         menu.addItem(.separator())
-        for entry in usable {
-            let title = usable.count == 1 ? LL("Log In As…") : LLf("Log In As… · %@", name(entry))
-            let item = ClosureMenuItem(title: title) { run(entry) }
+        if usable.count == 1, let entry = usable.first {
+            let item = ClosureMenuItem(title: LL("Log In As…")) { run(entry) }
             item.setAccessibilityIdentifier("access.\(entry.id).logInAs")
             menu.addItem(item)
+            return
         }
+        let submenu = NSMenu()
+        for entry in usable {
+            let item = ClosureMenuItem(title: name(entry)) { run(entry) }
+            item.image = NSImage(systemSymbolName: Format.protocolSymbol(entry.protocol), accessibilityDescription: Format.accessProtocol(entry.protocol))
+            item.setAccessibilityIdentifier("access.\(entry.id).logInAs")
+            submenu.addItem(item)
+        }
+        let parent = NSMenuItem(title: LL("Log In As…"), action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        parent.setAccessibilityIdentifier("sidebar.logInAs")
+        menu.addItem(parent)
     }
 
     /// Whether entries of this protocol open in a tab of Leyline's own, so
@@ -404,8 +462,9 @@ extension MainWindowController {
                                                        mostRecent: layout.mostRecent(among: open.map(\.id))),
            let existing = open.first(where: { $0.id == id }) {
             select(existing)
-            // Going back to a tab is choosing its entry too.
-            if let resourceID = workspace.resourceNode(file)?.id {
+            // Going back to a tab that is connected is choosing its entry
+            // too. One that never connected is remembered when it does.
+            if SessionOpening.isConnected(existing.controller), let resourceID = workspace.resourceNode(file)?.id {
                 SessionOpening.remember(accessID, workspace: workspace, resourceID: resourceID)
             }
             if let session = existing.controller as? SSHTabController, !session.state.isRunning {
@@ -431,9 +490,9 @@ extension MainWindowController {
         case let .refused(reason):
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
-            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
+            let memory = SessionOpening.RememberOnConnect(access: accessID, workspace: workspace, resourceID: target.resourceId)
             let controller = SSHTabController(workspace: workspace, file: file, target: target, resourceName: resourceName, accessName: accessName)
             let space = workspace.spaceName(details.spaceFolder)
             let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
@@ -441,6 +500,7 @@ extension MainWindowController {
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
                 tab.symbol = controller.symbol
+                memory.stateChanged(connected: controller.state == .connected)
                 self.tabChanged()
             }
             addTab(tab)
@@ -456,9 +516,9 @@ extension MainWindowController {
             DebugBridge.log("web refused reason=\(SessionOpening.debugName(reason))")
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
-            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
+            let memory = SessionOpening.RememberOnConnect(access: accessID, workspace: workspace, resourceID: target.resourceId)
             // A tab of this entry where the person already agreed to open
             // it: a new tab beside it does not ask again.
             let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
@@ -470,6 +530,7 @@ extension MainWindowController {
                           subtitle: "\(workspace.name) › \(space) › \(accessName)", symbol: "globe", controller: controller)
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
+                memory.stateChanged(connected: controller.state == .loaded)
                 if tab.symbol != controller.symbol {
                     tab.symbol = controller.symbol
                     self.tabChanged()
@@ -500,7 +561,7 @@ extension MainWindowController {
             rdp = target
         }
         let (host, port, resourceID) = (rdp.host, rdp.port, rdp.resourceId)
-        SessionOpening.remember(accessID, workspace: workspace, resourceID: resourceID)
+        let memory = SessionOpening.RememberOnConnect(access: accessID, workspace: workspace, resourceID: resourceID)
         let accessName = SessionOpening.name(entry)
         let target = RDPConnection.Target(workspaceDataID: workspace.dataID, resourceID: resourceID, accessID: accessID,
                                           host: host, port: port, expected: rdp.expectedKeys,
@@ -517,6 +578,7 @@ extension MainWindowController {
                       symbol: controller.symbol, controller: controller)
         controller.onStateChange = { [weak self, weak tab, weak controller] in
             guard let self, let tab, let controller else { return }
+            memory.stateChanged(connected: controller.state == .connected)
             if tab.symbol != controller.symbol {
                 tab.symbol = controller.symbol
                 self.tabChanged()
@@ -540,7 +602,6 @@ extension MainWindowController {
                 refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.hostInvalid), debug: "host-invalid")
                 return
             }
-            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let workspaceDataID = workspace.dataID
             Task {
                 let alert = NSAlert()
@@ -555,6 +616,9 @@ extension MainWindowController {
                     DebugBridge.log("vnc cancelled")
                     return
                 }
+                // Leyline cannot see whether Screen Sharing connects: the
+                // person's yes, and the link handed over, is the last it knows.
+                SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
                 let record = SessionRecord(start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
                                            accessID: target.accessId, account: "", method: .external, keyFingerprint: nil,
                                            emergency: target.emergency)
@@ -568,7 +632,7 @@ extension MainWindowController {
                 }
                 #endif
                 DebugBridge.log("vnc open url=\(url.absoluteString)")
-                NSWorkspace.shared.open(url)
+                SessionOpening.openExternal(url)
             }
         }
     }

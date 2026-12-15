@@ -225,7 +225,7 @@ $S quit
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
   use the Debug app for a real session. Identifiers: `ssh.terminal`, `ssh.bar`, `ssh.state`, `ssh.target`,
   `ssh.connect`, `ssh.logInAs`, `ssh.disconnect`, `sidebar.connectWith`, `access.<id>`, `access.<id>.logInAs`
-  (a row's context menu) and `sidebar.access.<resource id>.<access id>` (a row's buttons). `ssh-log-in-as
+  (a row's context menu; `sidebar.logInAs` is the submenu of several Log In As… items) and `sidebar.access.<resource id>.<access id>` (a row's buttons; `….connectWith` is the one button of a narrow row, and `ui.sh sidebar-width <points>`, `sidebar-fit <object id>` and `sidebar-compact-menu <object id>` narrow the sidebar and read how a row fits). `ssh-log-in-as
   <file> <access>` opens an entry as its Log In As… in the context menu does, and `ssh-tab-log-in-as` is
   Session › Log In As… on the selected tab.
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its

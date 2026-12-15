@@ -38,6 +38,8 @@ lab_id="eeeeeeee-0000-4000-8000-000000000010"
 router_id="eeeeeeee-0000-4000-8000-000000000020"
 server_id="eeeeeeee-0000-4000-8000-000000000022"
 screens_id="eeeeeeee-0000-4000-8000-0000000000e2"
+many_id="eeeeeeee-0000-4000-8000-0000000000e4"
+flaky_id="eeeeeeee-0000-4000-8000-0000000000e5"
 
 # An interface string in the language of the run, by its English key
 # (scripts/xc_text.py).
@@ -67,13 +69,16 @@ lines() { wc -l <"$log" | tr -d ' '; }
 # The rows that show their buttons, as JSON: {name: [id|label|help, …]}.
 buttons() { "$ui" sidebar-buttons | sed -n 's/^.*sidebar buttons rows=//p' | tail -n 1; }
 
-# The VNC question: checks that it names the port, then presses Cancel.
-cancel_vnc() {
+# The VNC question: checks that it names the port, then presses Open in
+# Screen Sharing. The app runs with --no-external-apps, so only the link is
+# logged. Leyline keeps the entry as the last one after this yes.
+open_vnc() {
   wait_log "$1" "alert shown"
   "$ui" alert >"$test_dir/alert.txt"
   grep -qF "192.0.2.70:$2" "$test_dir/alert.txt" || fail "the question does not name port $2"
   [ -n "${3:-}" ] && "$ui" snapshot "$3" --window | tail -n 1
-  "$ui" alert-press 1 >/dev/null
+  "$ui" alert-press 0 >/dev/null
+  wait_log "$1" "vnc open url=vnc://192.0.2.70:$2"
 }
 
 stop_app() {
@@ -105,6 +110,48 @@ access:
     protocol: vnc
     port: 5902
 EOF
+# Five entries that all open: too many buttons for a narrow sidebar.
+cat >"$ws/spaces/lab/resources/many.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: $many_id
+name: serwer01
+type: device
+address: 192.0.2.72
+access:
+  - id: a
+    protocol: ssh
+  - id: b
+    protocol: sftp
+  - id: c
+    protocol: telnet
+  - id: d
+    protocol: vnc
+    port: 5901
+  - id: e
+    protocol: rdp
+EOF
+# A screen that opens, and an SSH entry on a closed port: a refused attempt
+# must not become the entry that the next double click opens. Two SSH
+# entries too, for the Log In As… submenu.
+cat >"$ws/spaces/lab/resources/flaky.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: $flaky_id
+name: flaky
+type: device
+address: 127.0.0.1
+access:
+  - id: screen
+    protocol: vnc
+    port: 5900
+  - id: closed
+    protocol: ssh
+    port: 1
+  - id: closed2
+    protocol: ssh
+    port: 1
+EOF
 # Enough rows to scroll, each with two entries.
 for n in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29; do
   cat >"$ws/spaces/lab/resources/rack-$n.yml" <<EOF
@@ -122,7 +169,8 @@ access:
     url: https://rack-$n.example.com/
 EOF
 done
-"$ui" launch -AppleLanguages "($lang)" --appearance light --logins-state "$no_logins" --open "$ws" --select "$lab_id"
+"$ui" launch -AppleLanguages "($lang)" --appearance light --logins-state "$no_logins" --ssh-state-dir "$test_dir/ssh-state" \
+  --no-external-apps --open "$ws" --select "$lab_id"
 
 echo "== 1. buttons on hover"
 "$ui" sidebar-hover "$router_id" >/dev/null
@@ -164,27 +212,105 @@ echo "== 4. a double click opens the entry opened last"
 n=$(lines)
 "$ui" sidebar-open "$screens_id" >/dev/null
 wait_log "$n" "open resource access=first last=-"
+open_vnc "$n" 5901
 wait_log "$n" "last access remembered access=first saved=true"
-cancel_vnc "$n" 5901
 "$ui" sidebar-hover "$screens_id" >/dev/null
 "$ui" snapshot "sidebar-$lang-screens-hover" --window | tail -n 1
 n=$(lines)
 "$ui" sidebar-press "$screens_id" second >/dev/null
 wait_log "$n" "sidebar access button access=second"
+open_vnc "$n" 5902
 wait_log "$n" "last access remembered access=second saved=true"
-cancel_vnc "$n" 5902
 n=$(lines)
 "$ui" sidebar-open "$screens_id" >/dev/null
 wait_log "$n" "open resource access=second last=second"
-cancel_vnc "$n" 5902 "sidebar-$lang-double-click-last"
+open_vnc "$n" 5902 "sidebar-$lang-double-click-last"
 n=$(lines)
 "$ui" sidebar-menu-run "$screens_id" first >/dev/null
+open_vnc "$n" 5901
 wait_log "$n" "last access remembered access=first saved=true"
-cancel_vnc "$n" 5901
 n=$(lines)
 "$ui" sidebar-open "$screens_id" >/dev/null
 wait_log "$n" "open resource access=first last=first"
-cancel_vnc "$n" 5901
+open_vnc "$n" 5901
+
+echo "== 4b. Cancel at the VNC question keeps the last entry as it was"
+n=$(lines)
+"$ui" sidebar-press "$screens_id" second >/dev/null
+wait_log "$n" "alert shown"
+"$ui" alert-press 1 >/dev/null
+sleep 1
+tail -n +"$((n + 1))" "$log" | grep -q "last access remembered access=second" && fail "a cancelled VNC question was remembered"
+n=$(lines)
+"$ui" sidebar-open "$screens_id" >/dev/null
+wait_log "$n" "open resource access=first last=first"
+open_vnc "$n" 5901
+
+echo "== 4c. a refused attempt is not the entry opened last"
+# The screen entry is the one opened last; then the SSH entry on a closed port fails.
+"$ui" select "$flaky_id" >/dev/null
+"$ui" sidebar-hover "$flaky_id" >/dev/null
+n=$(lines)
+"$ui" sidebar-press "$flaky_id" screen >/dev/null
+wait_log "$n" "alert shown"
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "last access remembered access=screen saved=true"
+n=$(lines)
+"$ui" sidebar-press "$flaky_id" closed >/dev/null
+wait_log "$n" "ssh tab opened access=closed"
+wait_log "$n" "ssh state unreachable"
+state="$("$ui" ssh-state)"
+echo "$state" | grep -qF "$(T 'The device at %@ answered and refused the connection. The port may be wrong, or the service is down. Leyline did not connect.' '127.0.0.1:1')" ||
+  fail "a closed port is not described as a refusal: $state"
+echo "$state" | grep -qi "check that the device is on\|sprawdź, czy urządzenie" && fail "a refused port is described as an unreachable device: $state"
+"$ui" snapshot "sidebar-$lang-closed-port" --window | tail -n 1
+tail -n +"$((n + 1))" "$log" | grep -q "last access remembered access=closed" && fail "the refused attempt was remembered"
+"$ui" close-tab >/dev/null
+n=$(lines)
+"$ui" sidebar-open "$flaky_id" >/dev/null
+wait_log "$n" "open resource access=screen last=screen"
+wait_log "$n" "alert shown"
+"$ui" alert-press 1 >/dev/null
+
+echo "== 4d. a narrow sidebar keeps the name and shows one button"
+"$ui" sidebar-width 420 >/dev/null
+"$ui" sidebar-hover "$many_id" >/dev/null
+fit="$("$ui" sidebar-fit "$many_id" | sed -n 's/^.*sidebar fit //p' | tail -n 1)"
+echo "$fit" | grep -q '^serwer01|.*|expanded$' || fail "a wide sidebar does not show five buttons: $fit"
+buttons | python3 -I -c '
+import json, sys
+rows = json.loads(sys.stdin.read())
+if len(rows.get("serwer01", [])) != 5:
+    sys.exit("buttons: %r, expected five for serwer01" % (rows,))
+' || fail "a wide row does not show a button for each of the five entries"
+"$ui" sidebar-width 200 >/dev/null
+fit="$("$ui" sidebar-fit "$many_id" | sed -n 's/^.*sidebar fit //p' | tail -n 1)"
+echo "$fit" | grep -q '^serwer01|.*|compact$' || fail "a narrow sidebar does not show one button: $fit"
+shown="$(echo "$fit" | cut -d'|' -f2)"
+needed="$(echo "$fit" | cut -d'|' -f3)"
+[ "$shown" -ge "$needed" ] || fail "the name is cut in a narrow row: $fit"
+buttons | python3 -I -c '
+import json, sys
+rows = json.loads(sys.stdin.read())
+got = rows.get("serwer01")
+if not got or len(got) != 1 or not got[0].startswith("connectWith|" + sys.argv[1] + "|"):
+    sys.exit("buttons: %r, expected one Connect With button for serwer01" % (rows,))
+' "$(T 'Connect With')" || fail "a narrow row does not show the one Connect With button"
+"$ui" ax tree 12 >"$test_dir/ax.txt"
+grep -qF "sidebar.access.$many_id.connectWith" "$test_dir/ax.txt" || fail "the one button is not in the accessibility tree"
+"$ui" sidebar-compact-menu "$many_id" | grep -qF 'items=["access.a", "access.b", "access.c", "access.d", "access.e"]' ||
+  fail "the one button's menu does not list the five entries"
+"$ui" snapshot "sidebar-$lang-narrow" --window | tail -n 1
+n=$(lines)
+"$ui" sidebar-press "$many_id" d >/dev/null
+open_vnc "$n" 5901 >/dev/null 2>&1 || true
+"$ui" sidebar-width 260 >/dev/null
+
+echo "== 4e. Log In As… of several entries is one submenu"
+menu="$("$ui" sidebar-menu "$flaky_id")"
+echo "$menu" | grep -qF "\"$(T 'Log In As…')\"" || fail "flaky's menu has no Log In As…: $menu"
+[ "$(echo "$menu" | grep -oF "$(T 'Log In As…')" | wc -l | tr -d ' ')" = 1 ] ||
+  fail "Log In As… is not one item in the top level of the menu: $menu"
 
 echo "== 5. layout while hovering and scrolling"
 layout="$test_dir/layout.log"

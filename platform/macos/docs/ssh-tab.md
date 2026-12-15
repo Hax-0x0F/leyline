@@ -14,14 +14,20 @@ connector entries are listed but do not open yet.
   a single click or the arrow keys only select. Double-click, Return and
   **Session › Open Access** (⌘↩) open the entry opened last for the
   resource on this computer, and the first time its first entry that opens
-  (issue #99). The last
+  (issue #99). An entry becomes the last one only after it **connected**
+  (SSH, SFTP and Telnet logged in, a web page loaded, RDP connected; a VNC
+  entry once the person agreed to open Screen Sharing, since Leyline cannot
+  see more): a refused or unreachable attempt is not repeated by the next
+  double click. The last
   entry is local state in the core (`last_access`,
   [Local state](../../../core/docs/local-state.md#local-state)), never
-  workspace data. A resource row shows a button for each entry that opens,
-  with the protocol's symbol and a help tag with the host or URL, on hover
+  workspace data. A resource row shows a button for each entry that opens, with the protocol's symbol and a help tag with the host or URL, on hover
   and on the selected row; one click opens that entry, and emergency access
-  is orange. The context menu's **Connect With** lists every entry for the
-  keyboard and VoiceOver. **Connect** next to the entry in the resource's
+  is orange. The resource's name keeps its room first (up to 150 pt): in a
+  row too narrow for the buttons, one button opens the entries as a menu, and
+  in a narrower one there is none (`SidebarCell.fitAccessory`). The context
+  menu's **Connect With** lists every entry for the keyboard and VoiceOver;
+  **Log In As…** is one item for one entry and a submenu for several. **Connect** next to the entry in the resource's
   details and Open Quickly offer each entry directly too. An entry that has tabs goes to the one that was
   active last, in whichever tab group it is.
 - **A second tab:** **Session › Open in New Tab** (⌥⌘↩) opens another tab
@@ -288,7 +294,12 @@ are the safe behaviour of version 1, not its rules. They are marked
   offers no key (it is off, the VPN is down, the scan times out after 10 s),
   the tab says that it cannot be reached and **Reconnect…** works again. A
   host name that does not resolve has its own message, read from
-  `ssh-keyscan`'s errors. After any network failure the bar offers no
+  `ssh-keyscan`'s errors. A **port that refuses** has another: the device
+  answered and refused, so the port may be wrong or the service down.
+  `ssh-keyscan` writes the same line for a refusal as for a server that
+  closes at once, so after a scan without a key the app connects to the
+  port itself (`SSHLocal.refusesConnections`, 3 s) and calls it a refusal
+  only if every address refuses. After any network failure the bar offers no
   **Log In As…**, and Session › Log In As… is dimmed: a login would not help.
 - **A changed address is not a first connection:** the store also notes a
   digest of the access entry alone. When its host or port changed since a key

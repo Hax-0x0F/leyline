@@ -545,22 +545,6 @@
         }
       }
     },
-    "Log In As… · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log In As… · %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz logowanie… · %@"
-          }
-        }
-      }
-    },
     "Log in with:": {
       "localizations": {
         "en": {

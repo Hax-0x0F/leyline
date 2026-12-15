@@ -66,6 +66,8 @@
 #   ui.sh sidebar-layout <kind> <step>   a LAYOUT line of the sidebar's rows for .baseline/layout_diff.py
 #   ui.sh sidebar-scroll <points>      scrolls the sidebar, as the scroll wheel does
 #   ui.sh sidebar-menu <object id> | sidebar-menu-run <object id> <access>   the row's context menu and its Connect With items
+#   ui.sh sidebar-width <points> | sidebar-fit <object id> | sidebar-compact-menu <object id>   the sidebar's width; a row's
+#                                    name, its width and how its buttons fit; the menu of a narrow row's one button
 #   ui.sh undo | redo                  Edit › Undo or Redo in the main window
 #   ui.sh object-validate new-space|new-resource|new-location|edit-space|edit-resource|edit-location|delete   whether the File menu item is enabled, and why not
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
@@ -351,6 +353,9 @@ sidebar-layout) request action=sidebar-layout "value=${1:?start, type or scroll}
 sidebar-scroll) request action=sidebar-scroll "value=${1:?points, down is positive}" ;;
 sidebar-menu) request action=sidebar-menu "id_value=${1:?object id}" ;;
 sidebar-menu-run) request action=sidebar-menu-run "id_value=${1:?object id}" "value=${2:?access id}" ;;
+sidebar-width) request action=sidebar-width "value=${1:?points}" ;;
+sidebar-fit) request action=sidebar-fit "id_value=${1:?object id}" ;;
+sidebar-compact-menu) request action=sidebar-compact-menu "id_value=${1:?object id}" ;;
 undo) request action=undo ;;
 redo) request action=redo ;;
 ssh-state) request action=ssh-state ;;

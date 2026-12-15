@@ -31,6 +31,21 @@ enum SidebarDebug {
             let snapshot = main.sidebar.debugLayoutSnapshot(step: parts.count > 1 ? parts[1] : parts[0], kind: parts[0], field: "pointer")
             let data = (try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])) ?? Data()
             log("LAYOUT \(String(decoding: data, as: UTF8.self))")
+        case "sidebar-width":
+            // The sidebar's width in points, as dragging its divider does
+            // (the window keeps its own limits: 200 to 420).
+            let width = CGFloat(Double(info["value"] ?? "") ?? 0)
+            main.split.splitView.setPosition(width, ofDividerAt: 0)
+            main.window?.layoutIfNeeded()
+            main.window?.displayIfNeeded()
+            log("sidebar width=\(Int(main.sidebar.view.frame.width))")
+        case "sidebar-fit":
+            // `name|name width|width the text needs|fit` of a resource row.
+            guard let fit = main.sidebar.debugRowFit(objectID: object) else { log("error no row with id \(object)"); return true }
+            log("sidebar fit \(fit)")
+        case "sidebar-compact-menu":
+            guard let items = main.sidebar.debugCompactMenu(objectID: object) else { log("sidebar compact menu none"); return true }
+            log("sidebar compact menu items=\(items)")
         case "sidebar-scroll":
             main.sidebar.debugScroll(by: CGFloat(Double(info["value"] ?? "") ?? 0))
             log("sidebar scrolled")

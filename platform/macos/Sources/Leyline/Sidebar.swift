@@ -349,9 +349,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard let node = item as? SidebarNode else { return nil }
         switch node.kind {
         case let .workspace(w):
-            let cell = SidebarCell(symbol: nil, symbolLabel: nil, title: w.name, group: true)
+            let cell = SidebarCell(symbol: nil, symbolLabel: nil,
+                                   title: Self.headerTitle(w, among: WorkspaceStore.shared.workspaces), group: true)
             cell.setProblems(w.report.summary.problems, extra: nil)
-            cell.toolTip = D(w.url.path)
+            cell.toolTip = Self.headerHelp(w)
             return cell
         case let .space(_, s):
             let cell = SidebarCell(symbol: "square.3.layers.3d", symbolLabel: L("Space"), title: D(s.name))
@@ -376,6 +377,21 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.toolTip = [r.name, r.address, r.platform].compactMap { $0.map(D) }.joined(separator: " · ")
             return cell
         }
+    }
+
+    /// A workspace header's title: its name, and the name of its folder or
+    /// file after it when another open workspace has the same name (a clone
+    /// beside its original), so the two can be told apart.
+    static func headerTitle(_ workspace: LoadedWorkspace, among all: [LoadedWorkspace]) -> String {
+        let same = all.filter { $0.name == workspace.name }.count
+        guard same > 1 else { return workspace.name }
+        return Lf("%@ · %@", workspace.name, D(workspace.url.lastPathComponent))
+    }
+
+    /// A workspace header's help tag: the name of its folder or file, then
+    /// where it is (HIG, Offering help: say what the control is).
+    static func headerHelp(_ workspace: LoadedWorkspace) -> String {
+        D(workspace.url.lastPathComponent) + "\n" + D(workspace.url.path)
     }
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
@@ -626,6 +642,38 @@ final class SidebarCell: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// The most of its own width that a name keeps beside the buttons: a
+    /// short name shows whole, a long one keeps this much (HIG, Sidebars).
+    static let nameReserve: CGFloat = 150
+
+    override func layout() {
+        super.layout()
+        fitAccessory()
+    }
+
+    /// Gives the name its room first, then the access buttons what is left:
+    /// a button for each entry, else one that opens them as a menu, else
+    /// nothing. Sets only what changes, so layout settles after one pass.
+    private func fitAccessory() {
+        guard let buttons = accessory as? SidebarAccessButtons, buttons.wantsShown,
+              let text = textField, bounds.width > 0 else { return }
+        var others: CGFloat = 0
+        var visible = 3 // the name, the spacer and the buttons
+        if let icon = imageView { others += icon.fittingSize.width; visible += 1 }
+        if !status.isHidden { others += status.fittingSize.width; visible += 1 }
+        let name = min(ceil(text.attributedStringValue.size().width) + 4, Self.nameReserve)
+        let room = bounds.width - 6 - others - CGFloat(visible - 1) * 5 - name
+        let fit: SidebarAccessButtons.Fit
+        if buttons.entryCount == 0 || room >= buttons.expandedWidth {
+            fit = .expanded
+        } else if room >= SidebarAccessButtons.buttonSize {
+            fit = .compact
+        } else {
+            fit = .none
+        }
+        buttons.fit = fit
+    }
 
     func setProblems(_ counts: ProblemCounts, extra: String?) {
         let symbol: String?

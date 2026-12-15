@@ -14,12 +14,33 @@ import LeylineKit
 /// same entries through the row's Connect With menu (HIG, Context menus).
 /// Entries that do not open here get no button, since a click could only
 /// refuse; the menu lists them.
+///
+/// The resource's name comes first (HIG, Sidebars: a row keeps its title;
+/// Layout: give the content the room it needs). The cell measures what is
+/// left beside the name (`SidebarCell.fitAccessory`): too narrow for a
+/// button for each entry, the row shows one button that opens the entries
+/// as a menu, as Connect With does; narrower still, nothing, and Connect
+/// With and the double click still open them.
 final class SidebarAccessButtons: NSStackView {
+    /// How much of the row's width the buttons take.
+    enum Fit: Equatable { case expanded, compact, none }
+
     /// The resource's id, or its file, for identifiers.
     let resourceKey: String
     private let entries: () -> [AccessDetails]
     private let open: (_ access: String, _ newTab: Bool) -> Void
     private var built = false
+    /// Whether the row asks for the buttons (hover or selection), also when
+    /// it has no room for them.
+    private(set) var wantsShown = false
+    private var compactButton: NSButton?
+    /// What the row has room for; the cell sets it.
+    var fit: Fit = .expanded {
+        didSet {
+            guard fit != oldValue else { return }
+            applyFit()
+        }
+    }
 
     /// `entries` is read the first time the buttons show, so rows that never
     /// show them never resolve their entries.
@@ -43,13 +64,26 @@ final class SidebarAccessButtons: NSStackView {
     var isShown: Bool {
         get { !isHidden }
         set {
+            wantsShown = newValue
             if newValue { build() }
-            isHidden = !newValue || arrangedSubviews.isEmpty
+            applyFit()
         }
     }
 
-    /// The buttons, in the entries' order, once they have shown.
-    var buttons: [NSButton] { arrangedSubviews.compactMap { $0 as? NSButton } }
+    /// The buttons that show, in the entries' order: one for each entry, or
+    /// the one that opens the menu, once they have shown.
+    var buttons: [NSButton] { arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden } }
+
+    /// How many entry buttons there are, to measure the room they need.
+    var entryCount: Int { arrangedSubviews.filter { $0 !== compactButton }.count }
+
+    /// The width of one button for each entry.
+    var expandedWidth: CGFloat {
+        let n = CGFloat(entryCount)
+        return n > 0 ? n * Self.buttonSize + (n - 1) * 2 : 0
+    }
+
+    static let buttonSize: CGFloat = 20
 
     private func build() {
         guard !built else { return }
@@ -57,6 +91,70 @@ final class SidebarAccessButtons: NSStackView {
         for entry in entries() where SessionOpening.opens(entry.protocol) {
             addArrangedSubview(button(entry))
         }
+        // One entry needs no menu: its own button is as narrow.
+        if entryCount > 1 {
+            let more = menuButton()
+            more.isHidden = true
+            compactButton = more
+            addArrangedSubview(more)
+        }
+    }
+
+    private func applyFit() {
+        let compact = fit == .compact && compactButton != nil
+        for view in arrangedSubviews { view.isHidden = compact ? view !== compactButton : view === compactButton }
+        isHidden = !wantsShown || arrangedSubviews.isEmpty || fit == .none
+    }
+
+    /// The one button of a narrow row: it opens the entries as a menu.
+    private func menuButton() -> NSButton {
+        let image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
+        let button = NSButton(image: image ?? NSImage(), target: self, action: #selector(showMenu(_:)))
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleNone
+        button.contentTintColor = .secondaryLabelColor
+        button.refusesFirstResponder = true
+        button.identifier = NSUserInterfaceItemIdentifier("connectWith")
+        button.toolTip = LO("Connect With")
+        button.setAccessibilityLabel(LO("Connect With"))
+        button.setAccessibilityIdentifier("sidebar.access.\(resourceKey).connectWith")
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: Self.buttonSize),
+            button.heightAnchor.constraint(equalToConstant: Self.buttonSize),
+        ])
+        return button
+    }
+
+    /// The entries as a menu, for the one button and for the Debug bridge.
+    var entriesMenu: NSMenu {
+        SessionOpening.connectMenu(entries: entries(), open: open)
+    }
+
+    @objc private func showMenu(_ sender: NSButton) {
+        DebugBridge.log("sidebar access menu")
+        entriesMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+    }
+
+    /// Runs `access` as a press on its button does, or as its menu item
+    /// does when the row shows the one button. For the Debug bridge.
+    /// It sends the button's action and does not call `performClick`: in the
+    /// test process, where no `NSApplication.run` is going, `performClick`
+    /// leaves something behind that stops the main run loop a moment later.
+    /// The process then ends with exit code 0 in the middle of the serialized
+    /// suite and no summary line (docs/testing.md#a-test-run-that-ends-early).
+    @discardableResult
+    func press(access: String) -> Bool {
+        if let button = buttons.first(where: { $0.identifier?.rawValue == access }) {
+            _ = button.sendAction(button.action, to: button.target)
+            return true
+        }
+        guard fit == .compact, let item = entriesMenu.items.first(where: { !$0.isAlternate && $0.accessibilityIdentifier() == "access.\(access)" }) as? ClosureMenuItem
+        else { return false }
+        _ = item.target?.perform(item.action, with: item)
+        return true
     }
 
     private func button(_ entry: AccessDetails) -> NSButton {
@@ -80,8 +178,8 @@ final class SidebarAccessButtons: NSStackView {
         button.setAccessibilityIdentifier("sidebar.access.\(resourceKey).\(entry.id)")
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 20),
-            button.heightAnchor.constraint(equalToConstant: 20),
+            button.widthAnchor.constraint(equalToConstant: Self.buttonSize),
+            button.heightAnchor.constraint(equalToConstant: Self.buttonSize),
         ])
         return button
     }
@@ -163,21 +261,36 @@ extension SidebarViewController {
         return true
     }
 
-    /// Presses a shown button of the row of `objectID`, as a click does.
-    /// Sends the button's action and does not call `performClick`: in the
-    /// test process, where no `NSApplication.run` is going, `performClick`
-    /// leaves something behind that stops the main run loop a moment later.
-    /// The process then ends with exit code 0 in the middle of the serialized
-    /// suite and no summary line (docs/testing.md#a-test-run-that-ends-early).
+    /// Presses a shown button of the row of `objectID`, as a click does
+    /// (`press(access:)` sends the action, see there).
     @discardableResult
     func debugPressAccess(objectID: String, access: String) -> Bool {
         guard let outline = accessOutline,
               let row = (0..<outline.numberOfRows).first(where: { (outline.item(atRow: $0) as? SidebarNode)?.objectID == objectID }),
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell,
-              let buttons = cell.accessory as? SidebarAccessButtons, buttons.isShown,
-              let button = buttons.buttons.first(where: { $0.identifier?.rawValue == access }) else { return false }
-        _ = button.sendAction(button.action, to: button.target)
-        return true
+              let buttons = cell.accessory as? SidebarAccessButtons, buttons.isShown else { return false }
+        return buttons.press(access: access)
+    }
+
+    /// The items of the menu that a narrow row's one button opens, by
+    /// identifier, or `nil` when the row shows a button for each entry.
+    func debugCompactMenu(objectID: String) -> [String]? {
+        guard let outline = accessOutline,
+              let row = (0..<outline.numberOfRows).first(where: { (outline.item(atRow: $0) as? SidebarNode)?.objectID == objectID }),
+              let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell,
+              let buttons = cell.accessory as? SidebarAccessButtons, buttons.isShown, buttons.fit == .compact else { return nil }
+        return buttons.entriesMenu.items.filter { !$0.isAlternate }.map { $0.accessibilityIdentifier() }
+    }
+
+    /// The row's name as shown, with its width, and how its buttons fit, for
+    /// the Debug bridge and tests: `name|nameWidth|fit`.
+    func debugRowFit(objectID: String) -> String? {
+        guard let outline = accessOutline,
+              let row = (0..<outline.numberOfRows).first(where: { (outline.item(atRow: $0) as? SidebarNode)?.objectID == objectID }),
+              let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell,
+              let name = cell.textField else { return nil }
+        let fit = (cell.accessory as? SidebarAccessButtons).map { "\($0.isShown ? "\($0.fit)" : "hidden")" } ?? "-"
+        return "\(name.stringValue)|\(Int(name.frame.width))|\(Int(name.attributedStringValue.size().width.rounded(.up)))|\(fit)"
     }
 
     /// One snapshot of the sidebar for `.baseline/layout_diff.py`: each

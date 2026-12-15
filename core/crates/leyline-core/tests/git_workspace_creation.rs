@@ -535,7 +535,13 @@ fn the_host_shown_is_the_host_git_hands_to_ssh() {
 #[test]
 fn a_clone_is_fetched_checked_and_then_checked_out() {
     let lab = Lab::new();
-    let url = lab.remote("team", "trunk", |seed| copy_tree(&fixture(), seed));
+    let url = lab.remote("team", "trunk", |seed| {
+        copy_tree(&fixture(), seed);
+        // Larger than the limit of a single file, but not a file the
+        // layout reads: it counts only towards the total.
+        fs::create_dir_all(seed.join("docs")).expect("docs");
+        fs::write(seed.join("docs/manual.pdf"), vec![b'%'; 2 * 1024 * 1024]).expect("pdf");
+    });
     let local = lab.local(&url);
     let made = lab.new_repository("Team");
     assert_eq!(names(made.path()), [".git"]);
@@ -546,6 +552,7 @@ fn a_clone_is_fetched_checked_and_then_checked_out() {
     .expect("clone");
     assert_eq!(cloned.branch, "trunk");
     assert!(made.path().join("spaces/lab/notes/router01.md").is_file());
+    assert!(made.path().join("docs/manual.pdf").is_file());
     assert_no_forbidden(&made.calls());
     // Git's own path protections hold on every call, whatever git's build
     // turns on, and the fetch checks every object it receives.

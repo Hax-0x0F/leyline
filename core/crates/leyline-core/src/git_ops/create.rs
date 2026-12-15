@@ -84,7 +84,8 @@ pub enum CloneProblem {
     /// from the commit: two names the disk took for one file, in a way
     /// the name check does not know.
     ChangedOnDisk,
-    /// A file larger than [`Limits::max_file_size`].
+    /// A file of the workspace layout larger than
+    /// [`Limits::max_file_size`].
     TooLarge,
     /// More files than [`Limits::max_entries`].
     TooManyFiles,
@@ -708,8 +709,12 @@ pub(crate) fn tree_entries(bytes: &[u8]) -> Result<Vec<TreeEntry>, GitError> {
 
 /// Checks the tree a clone would check out, as a `.leyline` file's
 /// entries are checked (ADR 0030, section 3): no link, submodule or
-/// `.gitmodules`, no part named `.git`, safe and distinct names, and the
-/// size limits. Gives the object of `leyline.yml` at the top.
+/// `.gitmodules`, no part named `.git`, safe and distinct names for every
+/// file, and the size limits. The limit of a single file applies to the
+/// files the workspace layout reads, which are the only ones Leyline
+/// loads; every file counts towards the total size and the number of
+/// files, so a team's 2 MiB PDF clones. Gives the object of `leyline.yml`
+/// at the top.
 ///
 /// # Errors
 ///
@@ -780,7 +785,7 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
             }
         }
         let size = entry.size.unwrap_or(u64::MAX);
-        if size > limits.max_file_size {
+        if size > limits.max_file_size && crate::layout::is_workspace_file(path) {
             return Err(refuse(CloneProblem::TooLarge, path));
         }
         total = total.saturating_add(size);
@@ -993,13 +998,22 @@ mod tests {
         let too_large = check_tree(
             &[
                 entry("100644", Some(60), "leyline.yml"),
-                entry("100644", Some(101), "big.bin"),
+                entry("100644", Some(101), "spaces/lab/space.yml"),
             ],
             &limits,
         )
         .expect_err("refused");
         assert_eq!(too_large.problem, CloneProblem::TooLarge);
-        assert_eq!(too_large.path, "big.bin");
+        assert_eq!(too_large.path, "spaces/lab/space.yml");
+        // A file the layout does not read counts only towards the total.
+        check_tree(
+            &[
+                entry("100644", Some(10), "leyline.yml"),
+                entry("100644", Some(120), "docs/manual.pdf"),
+            ],
+            &limits,
+        )
+        .expect("a large file outside the layout passes");
         let in_all = check_tree(
             &[
                 entry("100644", Some(60), "leyline.yml"),

@@ -29,7 +29,7 @@ Each numbered decision can be accepted or rejected on its own. Facts about git, 
 
 **What changes in the core.** The core starts `git`, and reads the repository's own config through it ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off)). Only one module in the core runs git, with a fixed argument list built by the core. Shells never run git themselves. The `leyline` command, which Claude can run through Bash, gets no command that commits, pulls or pushes.
 
-**Which git.** The person chooses the executable once, as local state. Shared data never names it. Leyline shows its path and version, and runs `git --version` before work. An update of git needs no new approval, because security fixes must not wait; the version check runs each time.
+**Which git.** Git runs only with the executable chosen in Settings, which is local state. Shared data never names it. When none is chosen and the person makes or clones a git workspace, or makes a folder a git repository, Leyline takes the first git that Settings offers under "Found on this Mac" (`/opt/homebrew/bin/git`, `/usr/local/bin/git`, `/usr/bin/git`, in this order), checks it as Settings does, and keeps it as the choice. If it cannot run, nothing is kept and the step stops with a way to Settings. The person can change the choice in Settings at any time. Changed by the user on 2026-12-15: before, the person chose the executable in Settings before any git ran. Leyline shows its path and version, and runs `git --version` before work. An update of git needs no new approval, because security fixes must not wait; the version check runs each time.
 
 **A git without the latest security fix.** GHSA-vp2w-7xxj-jvxr (CVE-2026-111760, "Cloning malicious repositories can lead to arbitrary code execution", published 2026-11-10) is fixed in 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1. On 2026-12-08 the git in Apple's Command Line Tools on a development Mac reported `2.54.0 (Apple Git-157)`, and Leyline cannot tell whether Apple backported the fix. Decided by the user on 2026-12-08: Leyline warns and does not refuse. Before each operation with such a git, the warning says that a hostile server can run code on this computer during a pull or checkout, and how to install a fixed git. The person can go on.
 
@@ -147,7 +147,7 @@ Outside: switching or creating branches, adding or editing remotes, tags, stash,
 
 ### 10. Rename suggestions (issue #54)
 
-With the system git, the core reads a rename with `git log --follow -M --name-status -z --no-ext-diff --no-textconv` on the one file, under the same hardening as every other call. That program is the git the person chose, so no program runs that the person did not choose. A test on 2026-12-08 with git 2.56.1 showed the rename as `R100` with the old and new paths. Without a chosen git, Leyline offers only the note with the same file name, as ADR 0018 already says.
+With the system git, the core reads a rename with `git log --follow -M --name-status -z --no-ext-diff --no-textconv` on the one file, under the same hardening as every other call. That program is the chosen git ([section 1](#1-the-system-git-program-does-every-git-operation), "Which git"), so no other program runs. A test on 2026-12-08 with git 2.56.1 showed the rename as `R100` with the old and new paths. Without a chosen git, Leyline offers only the note with the same file name, as ADR 0018 already says.
 
 ## Consequences
 

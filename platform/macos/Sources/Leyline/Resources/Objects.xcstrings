@@ -1196,7 +1196,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usunięcie „%@”"
+            "value": "usunięcie „%@”"
           }
         }
       }
@@ -2621,6 +2621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nieużywane: Leyline otwiera adres URL."
+          }
+        }
+      }
+    },
+    "Notes with a link to it, which will need fixing: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes with a link to it, which will need fixing: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notatki z odnośnikiem do niego, które trzeba będzie poprawić: %@"
           }
         }
       }

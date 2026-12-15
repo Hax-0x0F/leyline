@@ -212,7 +212,12 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
   For any object it counts the resources that move to the top level, the
   references that are cleared (a location, links, evidence, the resources a
   procedure applies to, routes), the events and jump routes that go with a
-  resource, and the other files that change. For a location, or when a
+  resource, and the other files that change. Each changed file is counted
+  once: the files of the objects named in "Objects that change" are not
+  counted again as other files. Notes that link to what goes are named, up
+  to five and a count of the rest, because the deletion does not change
+  text and their links will need fixing; they are found by the ids that
+  object links carry. For a location, or when a
   route or a default loses its route, one more line says that resources
   which inherit defaults from it use their own settings or the space's
   afterwards. The core's plan does not count those resources, so the line

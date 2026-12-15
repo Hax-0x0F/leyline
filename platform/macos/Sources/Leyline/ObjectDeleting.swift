@@ -80,6 +80,22 @@ extension NoteWrites {
         }
     }
 
+    /// The titles of the notes that stay and link to something that goes,
+    /// found by the ids that object links carry. Nothing is read from disk.
+    func notesLinking(_ core: OpenWorkspace, _ summary: DeletionSummary) -> [String] {
+        let going = Set(summary.removed.map(\.path))
+        var ids = Set(summary.removed.compactMap(\.id))
+        if let id = summary.id { ids.insert(id) }
+        var seen = Set<String>()
+        var titles: [String] = []
+        for id in ids.sorted() {
+            for note in NoteMention.naming(id: id, in: core) where !going.contains(note.path) && seen.insert(note.path).inserted {
+                titles.append(note.title)
+            }
+        }
+        return titles
+    }
+
     /// Runs a planned deletion. In a folder: the core checks the files and
     /// clears the references, this moves each place to the Trash, and the
     /// core checks what is left. A place that cannot be moved puts back
@@ -202,7 +218,7 @@ enum DeletionText {
     /// What the plan changes besides the object, one line each. `sessions`
     /// is how many session tabs of the removed resources are open.
     /// `spaceName` gives the name of a space by its folder.
-    static func lines(_ s: DeletionSummary, sessions: Int, spaceName: (String) -> String = { $0 }) -> [String] {
+    static func lines(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [], spaceName: (String) -> String = { $0 }) -> [String] {
         var lines: [String] = []
         if s.kind == .space {
             // A jump route of another space goes with the space it goes
@@ -252,6 +268,9 @@ enum DeletionText {
         if locations > 0 { lines.append(LOf("Resources and networks that lose their location: %lld", locations)) }
         let links = cleared(.link)
         if links > 0 { lines.append(LOf("Links to it that are removed: %lld", links)) }
+        // Links in notes are text: the deletion does not change them, so
+        // they break, and the person fixes them (the links to fix list).
+        if !linkedNotes.isEmpty { lines.append(LOf("Notes with a link to it, which will need fixing: %@", named(linkedNotes))) }
         let evidence = cleared(.evidence)
         if evidence > 0 { lines.append(LOf("Evidence items that lose their resource: %lld", evidence)) }
         let applies = cleared(.appliesTo)
@@ -267,12 +286,17 @@ enum DeletionText {
             lines.append(LO("Resources that inherit defaults from this location or route use their own settings or the space’s after it."))
         }
         // For one object the names are few and say what the person is about to change.
+        var namedFiles = Set<String>()
         if s.kind != .space {
             var seen = Set<String>()
             let names = s.cleared.map { $0.name ?? $0.path }.filter { seen.insert($0).inserted }
             if !names.isEmpty { lines.append(LOf("Objects that change: %@", named(names))) }
+            namedFiles = Set(s.cleared.map(\.path))
         }
-        if !s.changedFiles.isEmpty { lines.append(LOf("Other files that change: %lld", s.changedFiles.count)) }
+        // Each file that changes is counted once: a file of an object named
+        // above is not "other" (walk of v0.5.0, row 7).
+        let other = s.changedFiles.filter { !namedFiles.contains($0) }.count
+        if other > 0 { lines.append(LOf("Other files that change: %lld", other)) }
         if sessions > 0 {
             lines.append(LOf("Open sessions: %lld. They keep running until you close them.", sessions))
         }
@@ -298,9 +322,9 @@ enum DeletionText {
     }
 
     /// The alert's text under its title.
-    static func info(_ s: DeletionSummary, sessions: Int, spaceName: (String) -> String = { $0 }) -> String {
+    static func info(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [], spaceName: (String) -> String = { $0 }) -> String {
         var parts: [String] = []
-        let lines = lines(s, sessions: sessions, spaceName: spaceName)
+        let lines = lines(s, sessions: sessions, linkedNotes: linkedNotes, spaceName: spaceName)
         if !lines.isEmpty {
             parts.append((s.kind == .space ? LO("It goes with everything in it:") : LO("This changes with it:")) + "\n" + lines.joined(separator: "\n"))
         }
@@ -462,7 +486,8 @@ extension MainWindowController {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = DeletionText.title(summary)
-        alert.informativeText = DeletionText.info(summary, sessions: openSessions(of: summary, in: workspace),
+        let linked = await NoteWrites.shared.notesLinking(workspace.core, summary)
+        alert.informativeText = DeletionText.info(summary, sessions: openSessions(of: summary, in: workspace), linkedNotes: linked,
                                                        spaceName: { workspace.spaceName($0) })
         // Cancel is the cancel button and Escape chooses it; Delete is
         // destructive and never the default (HIG, Alerts).

@@ -87,6 +87,10 @@ extension NoteEditingTests {
 
         #expect(said.titles == [LOf("Delete the resource “%@”?", "nas01")])
         #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == true)
+        // The notes whose links break are named, and their text is not changed.
+        let linking = NoteMention.naming(id: "eeeeeeee-0000-4000-8000-000000000024", in: workspace.core).map(\.title)
+        #expect(linking.count == 2)
+        #expect(said.infos.first?.contains(LOf("Notes with a link to it, which will need fixing: %@", DeletionText.named(linking))) == true)
         #expect(read(dir, Self.nasFile) == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).count == 1)
         // The tab of the deleted resource closed, and the sidebar lost its row.
@@ -108,6 +112,28 @@ extension NoteEditingTests {
         #expect(await main.deleteUndoTarget.running?.value == true)
         #expect(read(dir, Self.nasFile) == nil)
         #expect(said.titles.count == 1)
+    }
+
+    /// A file that the plan changes is counted once: the objects named in
+    /// "Objects that change" are not "other files" again (walk of v0.5.0).
+    @Test func aChangedFileIsCountedOnceInTheConfirmation() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture()
+        defer { finish(dir, workspace, main) }
+        guard case let .planned(deletion) = await NoteWrites.shared.plan(workspace.core, target: .object(path: Self.rackFile)) else {
+            Issue.record("the plan failed")
+            return
+        }
+        let summary = deletion.summary()
+        #expect(!summary.changedFiles.isEmpty)
+        // Every changed file here is one of the cleared references' files.
+        #expect(Set(summary.changedFiles).isSubset(of: Set(summary.cleared.map(\.path))))
+        let lines = DeletionText.lines(summary, sessions: 0)
+        #expect(lines.contains { $0.hasPrefix(LOf("Objects that change: %@", "")) })
+        #expect(!lines.contains { $0.hasPrefix(LOf("Other files that change: %lld", 0).dropLast()) })
+        // A file that no object of the list stands for is still counted.
+        var other = summary
+        other.changedFiles.append("spaces/lab/notes/README.md")
+        #expect(DeletionText.lines(other, sessions: 0).contains(LOf("Other files that change: %lld", 1)))
     }
 
     @Test func aLocationIsDeletedAndTheReferencesToItAreClearedAndPutBack() async throws {

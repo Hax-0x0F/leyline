@@ -865,6 +865,22 @@
         }
       }
     },
+    "The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres URL zawiera hasło po nazwie użytkownika. SSH nigdy nie bierze hasła z adresu URL: usuń je i wpisz adres ponownie."
+          }
+        }
+      }
+    },
     "The copy on the remote stays.": {
       "localizations": {
         "en": {

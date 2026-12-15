@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::parse::{self, RemoteUrl};
+use super::parse::{self, RemoteUrl, ssh_password};
 use super::runner::{NEVER_SUBCOMMANDS, refused_argument};
 use super::{ChangeKind, GitError, GitSettings, check_path, ssh, strip_credentials};
 
@@ -443,19 +443,29 @@ fn remote_urls() {
         assert!(!parsed.shown(url).contains("git@"));
     }
     // Git would read each of these another way than the host and port
-    // Leyline shows.
+    // Leyline shows, or hand `ssh` a password or a name it decodes.
     for url in [
         "[git.example.com:x@attacker.example]:team/ws.git",
         "[example.com:2222]:team/ws.git",
         "git@[2001:db8::1]:x",
+        "ssh://ann:Secret1@example.com/x.git",
+        "ssh://x%40attacker.example@example.com/x.git",
         "ssh://git@example.com%2fx/y.git",
         "ssh://[git@example.com:2222]/x",
         "ssh://[2001:db8::1]x/y",
         "ssh://example.com:x:22/y",
+        "a@b@example.com:x",
+        "@example.com:x",
+        "-x@example.com:y",
+        "ann;id@example.com:x",
     ] {
         assert_eq!(RemoteUrl::parse(url), RemoteUrl::Other, "{url}");
     }
-
+    assert!(ssh_password("ssh://ann:Secret1@example.com/x.git"));
+    assert!(ssh_password("git+ssh://ann:@example.com/x.git"));
+    assert!(!ssh_password("ssh://ann@example.com:22/x.git"));
+    assert!(!ssh_password("ssh://[2001:db8::1]:22/x"));
+    assert!(!ssh_password("ann:x@example.com:y"));
     assert_eq!(
         RemoteUrl::parse("https://example.com/x.git"),
         RemoteUrl::Https

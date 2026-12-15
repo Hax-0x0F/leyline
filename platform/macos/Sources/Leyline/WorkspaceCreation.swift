@@ -332,6 +332,7 @@ enum WorkspaceCreation {
         case .NoDefaultBranch: LWS("The remote did not name a default branch that Leyline can use.")
         case let .RemoteExists(key): LWSf("This repository has a remote already (%@). Leyline adds one and never changes it.", D(key))
         case let .Refused(problem, path, other): refusal(problem, path: path, other: other)
+        case .PasswordInUrl: LWS("The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again.")
         }
     }
 

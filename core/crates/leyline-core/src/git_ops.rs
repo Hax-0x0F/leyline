@@ -583,6 +583,9 @@ pub enum GitError {
     /// The tree that a clone would check out failed a check; nothing was
     /// written to the working tree.
     CloneRefused(CloneRefusal),
+    /// An SSH URL with a password after the user name. SSH never takes a
+    /// password from a URL; the error does not carry the URL.
+    PasswordInUrl,
 }
 
 impl fmt::Display for GitError {
@@ -702,6 +705,9 @@ impl GitError {
                 write!(f, "{key} is set already, and Leyline does not change it")
             }
             GitError::CloneRefused(refusal) => write!(f, "the clone was refused: {refusal}"),
+            GitError::PasswordInUrl => {
+                f.write_str("the URL holds a password, which SSH never takes from a URL")
+            }
             _ => Ok(()),
         }
     }

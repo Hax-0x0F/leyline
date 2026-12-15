@@ -129,6 +129,9 @@ fn a_remote_is_shown_without_its_user_name_and_only_ssh_passes() {
             "{refused}"
         );
     }
+    let password = git_remote_view("ssh://ann:Secret1@example.com/lab.git".to_owned());
+    assert_eq!(password, Err(NewRepoFailure::PasswordInUrl));
+    assert!(!format!("{password:?}").contains("Secret1"));
 }
 
 #[test]

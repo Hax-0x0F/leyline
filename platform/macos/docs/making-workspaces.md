@@ -21,8 +21,9 @@ text in `Resources/Workspaces.xcstrings`.
   makes the folder and `leyline.yml`, runs `git init` with the branch `main`,
   and the workspace opens. Its file is the first commit, as a save's: the
   author is asked the first time. Then an alert asks for a remote's address,
-  with **Not Now**. An address the core cannot use (HTTPS for now) is
-  explained and asked again. The next alert shows the address without any
+  with **Not Now**. An address the core cannot use (HTTPS for now, one with a
+  password, or one git would read another way) is explained and asked
+  again. The next alert shows the address without any
   user name or token and the host in large type; Cancel is the default, as
   for a host key (HIG, *Alerts*). After **Use This Remote**, the core writes
   the remote and the upstream, the key is chosen, and the push sheet opens.

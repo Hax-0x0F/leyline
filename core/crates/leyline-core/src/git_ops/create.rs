@@ -148,7 +148,9 @@ pub struct RemoteView {
 /// # Errors
 ///
 /// [`GitError::HttpsNotYet`] and [`GitError::UnsupportedRemote`]: only SSH
-/// remotes are reached in this version.
+/// remotes are reached in this version, and only those that git reads as
+/// Leyline does. [`GitError::PasswordInUrl`] for a password after the user
+/// name.
 pub fn remote_view(url: &str) -> Result<RemoteView, GitError> {
     check_url(url)?;
     let parsed = remote_url(url)?;
@@ -162,13 +164,16 @@ pub fn remote_view(url: &str) -> Result<RemoteView, GitError> {
     })
 }
 
-/// A URL that may be written to `.git/config` and passed to git: no
-/// control character, and not an option.
+/// A URL that may be written to `.git/config`, to local state and passed
+/// to git: no control character, not an option, and no password.
 fn check_url(url: &str) -> Result<(), GitError> {
     if url.is_empty() || url.starts_with('-') || url.chars().any(char::is_control) {
         return Err(GitError::UnsupportedRemote {
             url: url.chars().filter(|c| !c.is_control()).collect(),
         });
+    }
+    if parse::ssh_password(url) {
+        return Err(GitError::PasswordInUrl);
     }
     Ok(())
 }

@@ -416,6 +416,24 @@ pub(crate) enum RemoteUrl {
 /// The schemes of an SSH URL that git takes.
 const SSH_SCHEMES: [&str; 3] = ["ssh://", "git+ssh://", "ssh+git://"];
 
+/// An SSH URL with a password after the user name, such as
+/// `ssh://ann:secret@host/path`. SSH never takes a password from a URL:
+/// git would hand `ann:secret` to `ssh` as the user name, and an error
+/// would show it.
+pub(crate) fn ssh_password(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    SSH_SCHEMES
+        .iter()
+        .find(|scheme| lower.starts_with(**scheme))
+        .is_some_and(|scheme| {
+            let rest = &url[scheme.len()..];
+            let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
+            authority
+                .rsplit_once('@')
+                .is_some_and(|(user, _)| user.contains(':'))
+        })
+}
+
 impl RemoteUrl {
     /// Reads `url` as git does, as far as the host and port that `ssh`
     /// gets. A URL that git could read another way than Leyline is
@@ -452,7 +470,7 @@ impl RemoteUrl {
                     Some((u, h)) => (Some(u), h),
                     None => (None, login),
                 };
-                if path.is_empty() || !good_host(host, false) {
+                if path.is_empty() || !good_host(host, false) || !user.is_none_or(good_user) {
                     return RemoteUrl::Other;
                 }
                 RemoteUrl::Ssh {
@@ -510,14 +528,27 @@ fn good_host(host: &str, bracketed: bool) -> bool {
         })
 }
 
+/// A user name that `ssh` gets as it is written: letters, digits, `.`, `_`
+/// and `-`. No `:` (a password), `@`, `[`, `%` (which git decodes), or
+/// anything a `%r` in a person's own `ProxyCommand` would give the shell.
+fn good_user(user: &str) -> bool {
+    !user.is_empty()
+        && !user.starts_with('-')
+        && user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
 fn ssh_url(rest: &str) -> Option<RemoteUrl> {
     let slash = rest.find('/')?;
     let (authority, path) = (&rest[..slash], &rest[slash..]);
     let (user, hostport) = match authority.rsplit_once('@') {
-        // A password after `:` is dropped with the user name.
-        Some((u, h)) => (Some(u.split(':').next().unwrap_or(u)), h),
+        Some((u, h)) => (Some(u), h),
         None => (None, authority),
     };
+    if !user.is_none_or(good_user) {
+        return None;
+    }
     let (host, port, bracketed) = if let Some(inner) = hostport.strip_prefix('[') {
         let (host, after) = inner.split_once(']')?;
         let port = match after.strip_prefix(':') {
@@ -538,7 +569,7 @@ fn ssh_url(rest: &str) -> Option<RemoteUrl> {
         return None;
     }
     Some(RemoteUrl::Ssh {
-        user: user.filter(|u| !u.is_empty()).map(str::to_owned),
+        user: user.map(str::to_owned),
         host: host.to_owned(),
         port,
         path: path.to_owned(),

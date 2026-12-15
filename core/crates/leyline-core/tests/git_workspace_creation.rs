@@ -492,8 +492,10 @@ fn the_host_shown_is_the_host_git_hands_to_ssh() {
         "[git.example.com:x@attacker.example]:team/ws.git",
         "[git.example.com:2222]:team/ws.git",
         "git@[2001:db8::1]:ws.git",
+        "ssh://x%40attacker.example@git.example.com/ws.git",
         "ssh://git@git.example.com%2fx/ws.git",
         "ssh://[git@git.example.com:2222]/ws.git",
+        "a@attacker.example@git.example.com:ws.git",
     ];
     let mut shown = 0;
     for url in urls {
@@ -515,6 +517,18 @@ fn the_host_shown_is_the_host_git_hands_to_ssh() {
     for refused in &urls[6..] {
         assert!(remote_view(refused).is_err(), "{refused}");
     }
+    // A password is refused before git or local state gets it.
+    assert_eq!(
+        remote_view("ssh://ann:Secret1@git.example.com/ws.git"),
+        Err(GitError::PasswordInUrl)
+    );
+    let made = lab.new_repository("Password");
+    let url = "ssh://ann:Secret1@example.com/ws.git";
+    assert_eq!(
+        made.clone_from(url, &GitLocal::default(), &GitCancel::new(), &Limits::default()),
+        Err(GitError::PasswordInUrl)
+    );
+    assert!(made.calls().iter().all(|call| !call.iter().any(|a| a.contains("Secret1"))));
 }
 
 #[test]

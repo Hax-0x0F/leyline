@@ -86,6 +86,8 @@ pub enum NewRepoFailure {
         /// For two similar names, the other one.
         other: Option<String>,
     },
+    /// The SSH URL holds a password, which SSH never takes from a URL.
+    PasswordInUrl,
 }
 
 impl std::fmt::Display for NewRepoFailure {
@@ -100,6 +102,7 @@ impl std::fmt::Display for NewRepoFailure {
             NewRepoFailure::Refused { problem, path, .. } => {
                 write!(f, "the clone was refused: {problem:?} at {path}")
             }
+            NewRepoFailure::PasswordInUrl => f.write_str("the URL holds a password"),
         }
     }
 }
@@ -133,6 +136,7 @@ impl From<GitError> for NewRepoFailure {
             GitError::EmptyRemote => NewRepoFailure::EmptyRemote,
             GitError::NoDefaultBranch => NewRepoFailure::NoDefaultBranch,
             GitError::RemoteExists { key } => NewRepoFailure::RemoteExists { key },
+            GitError::PasswordInUrl => NewRepoFailure::PasswordInUrl,
             GitError::CloneRefused(refusal) => NewRepoFailure::Refused {
                 problem: problem(refusal.problem),
                 path: refusal.path,
@@ -167,8 +171,9 @@ pub struct RemoteShown {
 ///
 /// # Errors
 ///
-/// `Git` with `HttpsNotYet` or `UnsupportedRemote`: only SSH remotes are
-/// reached in this version.
+/// `Git` with `HttpsNotYet` or `UnsupportedRemote`: only SSH remotes that
+/// git reads as Leyline does are reached in this version. `PasswordInUrl`
+/// for a password after the user name.
 #[uniffi::export]
 #[allow(clippy::needless_pass_by_value)]
 pub fn git_remote_view(url: String) -> Result<RemoteShown, NewRepoFailure> {

@@ -254,6 +254,9 @@ final class GitStatusCell: NSTableCellView {
         self.workspaceID = workspaceID
         super.init(frame: .zero)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        // Supporting text (HIG, Color): the line must read quieter than the
+        // rows it sits above. The step keeps the link colour.
+        label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

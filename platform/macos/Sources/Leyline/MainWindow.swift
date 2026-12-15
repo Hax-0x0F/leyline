@@ -626,6 +626,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 Task { await self.createProcedure(space: space, resourceFile: file, in: w) }
             },
+            newNote: workspace.writing.refusal != nil ? nil : { [weak self] space, file in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.createNote(space: space, resourceFile: file, in: w) }
+            },
+            newResource: workspace.writing.refusal != nil ? nil : { [weak self] space in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.createResource(space: space, in: w) }
+            },
+            addAccess: workspace.writing.refusal != nil ? nil : { [weak self] file, proto in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.addAccessEntry(file: file, proto: proto, in: w) }
+            },
             editProcedureDetails: { [weak self] path in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 Task { await self.editProcedureDetails(path, in: w) }
@@ -648,7 +660,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         switch content {
         case let .overview(_, space, locationFile):
             guard let overview = core.overview(space: space, locationFile: locationFile, eventLimit: Self.eventLimit) else { return nil }
-            let view = OverviewView(overview: overview, actions: actions) {
+            let defaults: [ProtocolDefault]
+            if let locationFile {
+                defaults = (try? core.editLocation(file: locationFile).form.defaults) ?? []
+            } else {
+                defaults = (try? core.editSpace(space: space).form.defaults) ?? []
+            }
+            let routeName = ObjectTabController.routeNames(core, space: space)
+            let view = OverviewView(overview: overview, actions: actions, defaults: DefaultsRow.rows(defaults, routeName: routeName)) {
                 core.overview(space: space, locationFile: locationFile, eventLimit: 10_000)?.events ?? []
             }
             let title = D(overview.location?.name ?? overview.name)
@@ -667,7 +686,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let node = workspace.resourceNode(file)
             let children = node.flatMap { n in workspace.space(details.spaceFolder).map { ResourceTree.children(of: n, in: $0) } } ?? []
             let view = ResourceView(details: details, spaceName: spaceName, actions: actions, children: children,
-                                    canHaveChildren: node?.id != nil)
+                                    canHaveChildren: node?.id != nil, notes: NoteMention.naming(id: node?.id, in: core))
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
                                                  reading: Self.tabHost(view))
             return Tab(content: content, title: D(details.name), subtitle: "\(workspace.name) › \(spaceName)",
@@ -1143,12 +1162,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     /// Asks for a space and a title, saves the note at once (ADR 0018), and
     /// opens it for editing.
-    func createNote(title presetTitle: String? = nil) async {
-        guard let workspace = currentWorkspace, workspace.writing.refusal == nil, !workspace.tree.spaces.isEmpty else { return }
+    /// `space` presets the space (a space's page or row); `resourceFile`
+    /// is a resource's page, whose note starts with a link to it, so that
+    /// its page lists the note.
+    func createNote(title presetTitle: String? = nil, space presetSpace: String? = nil, resourceFile: String? = nil, in given: LoadedWorkspace? = nil) async {
+        guard let workspace = given ?? currentWorkspace, workspace.writing.refusal == nil, !workspace.tree.spaces.isEmpty else { return }
         let spaces = workspace.tree.spaces
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
         for space in spaces { popup.addItem(withTitle: D(space.name)) }
-        if let current = currentSpace(workspace), let index = spaces.firstIndex(where: { $0.folder == current }) {
+        let preset = resourceFile.flatMap { workspace.core.resource(file: $0)?.spaceFolder } ?? presetSpace
+        if let current = preset ?? currentSpace(workspace), let index = spaces.firstIndex(where: { $0.folder == current }) {
             popup.selectItem(at: index)
         }
         popup.setAccessibilityIdentifier("newNote.space")
@@ -1179,9 +1202,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             await failCreate(.Other(message: LN("No name for the note was found.")))
             return
         }
+        var text = "# \(title)\n\n"
+        // From a resource's page: the note names it from its first line.
+        if let resourceFile, let node = workspace.resourceNode(resourceFile), let id = node.id,
+           let link = LinkInsertion.markdown(.resource(id: id, name: node.name), from: path, selection: "", destination: { id, access in
+               workspace.core.linkToObject(from: path, id: id, access: access)
+           }) {
+            text += link + "\n\n"
+        }
         var accept = false
         while true {
-            switch await NoteWrites.shared.save(workspace.core, path: path, text: "# \(title)\n\n", base: nil, accept: accept) {
+            switch await NoteWrites.shared.save(workspace.core, path: path, text: text, base: nil, accept: accept) {
             case let .fileFailed(failure):
                 // A new note holds only its title: reapplying opens the
                 // file again and creates it there.

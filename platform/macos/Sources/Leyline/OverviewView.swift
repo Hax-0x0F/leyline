@@ -8,6 +8,8 @@ import SwiftUI
 struct OverviewView: View {
     let overview: SpaceOverview
     let actions: ViewActions
+    /// What the space (or the location) sets for access entries, by protocol.
+    var defaults: [DefaultsRow] = []
     /// Asks for more events than the first few.
     let loadAllEvents: () -> [EventSummary]
     @State private var allEvents: [EventSummary]?
@@ -70,6 +72,11 @@ struct OverviewView: View {
                                 }
                             }
                         }
+                        if let add = actions.newNote {
+                            Button(LN("New Note…")) { add(overview.folder, nil) }
+                                .buttonStyle(.link)
+                                .accessibilityIdentifier("overview.newNote")
+                        }
                     }
                     DetailSection(title: L("Procedures")) {
                         if overview.procedures.isEmpty {
@@ -93,16 +100,17 @@ struct OverviewView: View {
                         }
                     }
                 }
-                DetailSection(title: L("Recent events")) {
-                    let events = allEvents ?? overview.events
-                    if events.isEmpty {
-                        EmptyNote(text: L("No events"))
-                    } else {
+                if !defaults.isEmpty { defaultsSection }
+                // Nothing to show until something happened here (issue #88).
+                let events = allEvents ?? overview.events
+                if !events.isEmpty {
+                    DetailSection(title: L("Recent events")) {
                         ForEach(Array(events.enumerated()), id: \.offset) { _, e in EventRow(event: e, actions: actions) }
                         if overview.moreEvents, allEvents == nil {
                             Button(L("Show All Events")) { allEvents = loadAllEvents() }.buttonStyle(.link)
                         }
                     }
+                    .accessibilityIdentifier("overview.events")
                 }
             }
             .padding(.horizontal, 32)
@@ -126,7 +134,32 @@ struct OverviewView: View {
                 if let d = overview.description { Text(SafeText.line(d)).foregroundStyle(.secondary) }
             }
             Text(summary).font(.callout).foregroundStyle(.secondary)
+            if let add = actions.newResource {
+                Button(LO("New Resource…")) { add(overview.folder) }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("overview.newResource")
+            }
         }
+    }
+
+    /// What this space (or location) sets for its access entries: the
+    /// values they inherit, which a resource's page names by level.
+    private var defaultsSection: some View {
+        DetailSection(title: overview.location == nil ? LO("Defaults of this space") : LO("Defaults of this location")) {
+            ForEach(defaults) { row in
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(Format.accessProtocol(row.protocol), systemImage: Format.protocolSymbol(row.protocol))
+                        .font(.body.weight(.semibold))
+                    FieldGrid {
+                        ForEach(row.values, id: \.label) { v in FieldRow(label: v.label, value: v.value) }
+                    }
+                    .padding(.leading, 22)
+                }
+            }
+            Text(L("Access entries without their own value use these."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("overview.defaults")
     }
 
     private var summary: String {
@@ -142,5 +175,24 @@ struct OverviewView: View {
             Button(L("Show Check Report")) { actions.showReport() }.buttonStyle(.link)
         }
         .accessibilityIdentifier("overview.warnings")
+    }
+}
+
+/// One protocol's defaults of a space or location, in words. A login holds
+/// references only, so it is safe to show.
+struct DefaultsRow: Identifiable {
+    var id: String { Format.accessProtocol(`protocol`) }
+    let `protocol`: AccessProtocol
+    let values: [(label: String, value: String)]
+
+    /// The rows for `defaults`; `routeName` finds a route by its id.
+    static func rows(_ defaults: [ProtocolDefault], routeName: (String) -> String?) -> [DefaultsRow] {
+        defaults.compactMap { d in
+            var values: [(label: String, value: String)] = []
+            if let port = d.port { values.append((L("Port"), String(port))) }
+            if let route = d.route { values.append((L("Route"), routeName(route).map(D) ?? D(route))) }
+            if let login = d.login { values.append((L("Login"), Format.login(login).joined(separator: "\n"))) }
+            return values.isEmpty ? nil : DefaultsRow(protocol: d.protocol, values: values)
+        }
     }
 }

@@ -31,6 +31,14 @@ struct ViewActions {
     /// space folder and the resource's file. `nil` where nothing can be
     /// written (issue #98).
     var newProcedure: ((_ space: String?, _ resourceFile: String?) -> Void)?
+    /// New Note on a space's page, or on a resource's page: the space
+    /// folder and the resource's file. `nil` where nothing can be written.
+    var newNote: ((_ space: String?, _ resourceFile: String?) -> Void)?
+    /// New Resource on a space's or a location's page: the space folder.
+    var newResource: ((_ space: String) -> Void)?
+    /// Add Access Entry on a resource's page: opens its form with a new
+    /// entry of that protocol. `nil` where nothing can be written.
+    var addAccess: ((_ file: String, _ proto: AccessProtocol) -> Void)?
     /// A procedure's front matter in a sheet.
     var editProcedureDetails: (_ path: String) -> Void = { _ in }
     /// Renames or moves a procedure.

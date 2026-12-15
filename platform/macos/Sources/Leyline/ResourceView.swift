@@ -14,6 +14,8 @@ struct ResourceView: View {
     var children: [ResourceNode] = []
     /// Whether it has an id, which a child's `parent` names.
     var canHaveChildren = false
+    /// The notes that link to this resource (ADR 0018).
+    var notes: [NoteMention] = []
     /// What a link from a note found here, and the access entry it names.
     var notice: LinkNoticeModel?
     var linkedAccess: String?
@@ -45,6 +47,20 @@ struct ResourceView: View {
                         EmptyNote(text: L("No events"))
                     } else {
                         ShortList(items: details.events, limit: 5) { e in EventRow(event: e, showResource: false, actions: actions) }
+                    }
+                }
+                DetailSection(title: L("Notes")) {
+                    if notes.isEmpty {
+                        EmptyNote(text: L("No note names this resource."))
+                    } else {
+                        ShortList(items: notes, limit: 6) { note in
+                            OpenLink(title: D(note.title), symbol: "doc.text", identifier: "resource.note.\(note.path)") { actions.openDocument(note.path) }
+                        }
+                    }
+                    if let add = actions.newNote {
+                        Button(LN("New Note…")) { add(details.spaceFolder, details.file) }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("resource.newNote")
                     }
                 }
                 DetailSection(title: L("Procedures")) {
@@ -162,6 +178,17 @@ struct ResourceView: View {
                 }
                 if access.isEmpty {
                     EmptyNote(text: L("No access entries"))
+                    if let add = actions.addAccess {
+                        // Adds the entry in the form, which opens at once;
+                        // nothing is written before Save.
+                        Menu(LO("Add Access Entry")) {
+                            ForEach(AccessProtocol.allForms, id: \.self) { p in
+                                Button(Format.accessProtocol(p)) { add(details.file, p) }
+                            }
+                        }
+                        .fixedSize()
+                        .accessibilityIdentifier("resource.addAccess")
+                    }
                 }
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
                     AccessEntryView(entry: entry, linked: entry.id == linkedAccess, labelWidth: accessLabelWidth, names: { level in
@@ -173,8 +200,10 @@ struct ResourceView: View {
                     }, connect: { newTab in actions.openAccess(details.file, entry.id, newTab) })
                     .id("access.\(entry.id)")
                 }
-                Text(L("Values are suggestions from the workspace."))
-                    .font(.caption).foregroundStyle(.secondary)
+                if !access.isEmpty {
+                    Text(L("Values are suggestions from the workspace."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .onPreferenceChange(AccessLabelWidth.self) { accessLabelWidth = $0 }
@@ -472,6 +501,23 @@ struct SourceButton: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 360, alignment: .leading)
                 .padding(12)
+        }
+    }
+}
+
+/// A note that names a resource, by its link: its path and title.
+struct NoteMention: Hashable {
+    let path: String
+    let title: String
+
+    /// The notes of the workspace whose text holds the resource's id, which
+    /// is what an object link carries. Memory only.
+    static func naming(id: String?, in core: OpenWorkspace) -> [NoteMention] {
+        guard let id, UUID(uuidString: id) != nil else { return [] }
+        var seen = Set<String>()
+        return core.search(query: id, limit: 200).hits.compactMap { hit in
+            guard hit.kind == .note, seen.insert(hit.file).inserted else { return nil }
+            return NoteMention(path: hit.file, title: hit.name ?? hit.file)
         }
     }
 }

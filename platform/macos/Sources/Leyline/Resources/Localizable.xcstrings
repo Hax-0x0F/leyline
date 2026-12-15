@@ -5044,6 +5044,38 @@
           }
         }
       }
+    },
+    "No note names this resource.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No note links to this resource."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna notatka nie odwołuje się do tego zasobu."
+          }
+        }
+      }
+    },
+    "Access entries without their own value use these.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entries without a value of their own use these."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy bez własnej wartości używają tych."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

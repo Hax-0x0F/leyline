@@ -402,7 +402,7 @@ final class ObjectTabController: NSViewController {
 
     /// Finds a route's name by its id, in memory, once for each id. The
     /// core lists no routes, but its search finds one by its id.
-    private static func routeNames(_ core: OpenWorkspace, space: String) -> (String) -> String? {
+    static func routeNames(_ core: OpenWorkspace, space: String) -> (String) -> String? {
         var found: [String: String?] = [:]
         return { id in
             if let known = found[id] { return known }

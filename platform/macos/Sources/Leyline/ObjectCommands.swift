@@ -163,6 +163,9 @@ extension MainWindowController {
             items.append(item(LO("New Location…"), "sidebar.newLocation") { [weak self] in
                 Task { await self?.createLocation(space: space.folder, in: w) }
             })
+            items.append(item(LN("New Note…"), "sidebar.newNote") { [weak self] in
+                Task { await self?.createNote(space: space.folder, in: w) }
+            })
             items.append(item(LP("New Procedure…"), "sidebar.newProcedure") { [weak self] in
                 Task { await self?.createProcedure(space: space.folder, resourceFile: nil, in: w) }
             })
@@ -223,6 +226,16 @@ extension MainWindowController {
         let item = ClosureMenuItem(title: title, run: run)
         item.setAccessibilityIdentifier(id)
         return item
+    }
+
+    /// Opens a resource's form with a new access entry of `proto`, ready to
+    /// fill in. Nothing is written until Save.
+    func addAccessEntry(file: String, proto: AccessProtocol, in workspace: LoadedWorkspace) async {
+        let content = TabContent.resource(workspace: workspace.id, file: file)
+        guard show(content), let object = tabs.first(where: { $0.content == content })?.controller as? ObjectTabController,
+              await object.beginEditing(), let model = object.model else { return }
+        model.access.append(AccessRow(new: proto))
+        DebugBridge.log("object access added from page index=\(model.access.count - 1)")
     }
 
     /// Opens the object's tab and its form.
@@ -294,7 +307,7 @@ extension MainWindowController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 58)
         let alert = NSAlert()
         alert.messageText = LO("New Location")
-        alert.informativeText = LO("The location’s form opens next. Its file is made when you save it.")
+        alert.informativeText = LOf("The location will be created in the workspace “%@”. Its form opens next, and its file is made when you save it.", workspace.name)
         alert.accessoryView = grid
         alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))
@@ -368,7 +381,7 @@ extension MainWindowController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 86)
         let alert = NSAlert()
         alert.messageText = LO("New Resource")
-        alert.informativeText = LO("The resource’s form opens next. Its file is made when you save it.")
+        alert.informativeText = LOf("The resource will be created in the workspace “%@”. Its form opens next, and its file is made when you save it.", workspace.name)
         alert.accessoryView = grid
         alert.addButton(withTitle: LO("Continue"))
         alert.addButton(withTitle: LO("Cancel"))

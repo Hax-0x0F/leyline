@@ -630,6 +630,30 @@ fn a_file_added_to_a_space_just_before_the_move_is_left_in_the_trash_and_said() 
 }
 
 #[test]
+fn a_file_deleted_outright_instead_of_trashed_is_not_said_to_be_in_the_trash() {
+    let (_dir, root, _) = setup();
+    let (folder, workspace) = open(&root);
+    let plan = workspace
+        .plan_deletion(
+            &folder,
+            DeleteTarget::Object("spaces/lab/locations/rack.yml"),
+            &limits(),
+        )
+        .expect("plan");
+    let check = workspace
+        .start_deletion(&folder, &plan, &limits())
+        .expect("start");
+    fs::remove_file(&check.items[0].location).expect("deleted outright");
+    let error = workspace
+        .finish_deletion(&folder, check, &limits())
+        .expect_err("gone");
+    assert!(
+        matches!(&error, WriteError::Io(e) if e.to_string().contains("deleted outright")),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_missing_reference_from_before_is_left_alone() {
     let (_dir, root, trash) = setup();
     let stale = "spaces/lab/resources/stale.yml";

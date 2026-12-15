@@ -157,19 +157,27 @@ error that the workspace did not have.
 names the object and cannot be changed here, such as a generated resource or
 a flow list over several lines (`NotCleared`, with the file and the reason);
 a target that is not a space, location or resource that was read
-(`NotAnObject`); a workspace not read whole, so that a file that names the
-object could be missed (`Invalid`, with the problems of each such file):
-the walk stopped at a limit (`too-many-files`, `workspace-too-large`), or an
-object file that does not go was skipped, such as a link, or could not be
-parsed; and everything that refuses a write. A file outside the layout, a
-conflict copy and anything in `notes` do not count: a deletion never
-changes them. A `.leyline` file with any such file already opens read-only.
+(`NotAnObject`); and everything that refuses a write.
+
+A deletion is also refused with `Invalid` when the workspace was not read
+whole, because a file that was not read may name the object. That is when
+the walk stopped at a limit (`too-many-files`, `workspace-too-large`), or
+when an object file that does not go was skipped, such as a link, or could
+not be parsed. The problems of those files come with the error. A file
+outside the layout, a conflict copy and anything in `notes` do not count,
+since a deletion never changes them. A `.leyline` file with any such file
+already opens read-only.
 
 ### In a folder
 
 1. `start_deletion(folder, plan)` checks every file that goes and every file that changes against the version planned (a `Conflict` otherwise), holds each item that goes open, and then writes the cleared references. If one write fails, those written before it are put back. Its `DeletionCheck` lists the items (`items`), each with where it is on this computer now (`location`): for a space, its whole folder, then each file that goes from another space; otherwise each file that goes. `DeletionPlan::leaves` gives the same list from the plan. A space's folder must hold exactly the files that go and its `other_files`, or it is a `Conflict`: a file added since the plan would go to the Trash unlisted. What the walk skips silently (`.DS_Store`, a `._name` next to `name`) and empty folders do not count. A folder in `other_files` counts as one entry; what is in it is not bound to the plan.
 2. The shell moves each item to the system Trash, as for a note ([Moving a note to the Trash](writing-notes.md#moving-a-note-to-the-trash)).
-3. `finish_deletion(folder, check)` looks at the items it held open, never at the Trash: each must have left the workspace and still hold the versions checked, and a space's folder the same entries. An item still at its path is an `Io` error; one renamed inside the workspace is `NotTrashed`; one that changed in between is `LeftInTrash`: it stays there, and the person is told.
+3. `finish_deletion(folder, check)` looks at the items it held open, never at the Trash: each must have left the workspace and still hold the versions checked, and a space's folder the same entries. An item still at its path is an `Io` error, and so is one deleted outright instead of kept in the Trash; one renamed inside the workspace is `NotTrashed`; one that changed in between is `LeftInTrash`: it stays there, and the person is told.
+
+The references are written before anything moves, so a quit or a crash
+between `start_deletion` and the moves leaves them cleared and the objects in
+place, with no record to undo it. Moving first would be worse: a crash
+would then leave references to objects that are gone.
 
 If a move fails, the shell puts back what it moved and calls
 `restore_references(folder, plan)`, which writes the old text of each changed

@@ -396,7 +396,8 @@ impl Workspace {
     ///
     /// # Errors
     ///
-    /// - `Io` if an item is still at its path: it was not moved.
+    /// - `Io` if an item is still at its path: it was not moved; or if it
+    ///   was deleted outright instead of being kept in the Trash.
     /// - `NotTrashed` if an item is in the workspace under another name.
     /// - `LeftInTrash` if what was moved is not what was checked, or
     ///   changed in between. It stays in the Trash.
@@ -1225,7 +1226,12 @@ impl DeletionItem {
             ))));
         }
         if stat.st_nlink == 0 {
-            return Err(WriteError::LeftInTrash { current: None });
+            // Gone for good, not kept in the Trash: another program deleted
+            // it, or the Trash was emptied, before this check.
+            return Err(WriteError::Io(std::io::Error::other(format!(
+                "{} was deleted outright, not kept in the Trash",
+                self.path
+            ))));
         }
         let now = match &self.held {
             Held::File(file) => in_workspace(folder, file)?,

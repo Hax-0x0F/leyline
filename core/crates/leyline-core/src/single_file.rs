@@ -715,11 +715,11 @@ impl SingleFile {
                 Err(errno) if unsupported(errno) => {}
                 Err(errno) => return Err(errno.into()),
             }
+            let file = Flocked::new(File::from(fd));
             match rustix::fs::statat(&self.dir, name, AtFlags::SYMLINK_NOFOLLOW) {
                 Ok(now) if now.st_dev == stat.st_dev && now.st_ino == stat.st_ino => {
-                    let file = File::from(fd);
                     let mut bytes = Vec::new();
-                    (&file)
+                    (&file.0)
                         .take(limits.max_archive_size.saturating_add(1))
                         .read_to_end(&mut bytes)?;
                     let bytes = (bytes.len() as u64 <= limits.max_archive_size).then_some(bytes);
@@ -928,7 +928,7 @@ impl SingleFile {
 impl SingleFile {
     /// Opens a leftover and locks it, with its version. `None` if a save
     /// that is still running holds it, or it is gone.
-    fn unused(&self, name: &str, limits: &Limits) -> Option<(OwnedFd, Option<Version>)> {
+    fn unused(&self, name: &str, limits: &Limits) -> Option<(Flocked, Option<Version>)> {
         let fd = rustix::fs::openat(
             &self.dir,
             name,
@@ -941,12 +941,13 @@ impl SingleFile {
             Err(errno) if unsupported(errno) => {}
             Err(_) => return None,
         }
-        let copy = fd.try_clone().ok()?;
-        let version = match read_regular(copy, limits.max_archive_size) {
+        let file = Flocked::new(File::from(fd));
+        let copy = file.0.try_clone().ok()?;
+        let version = match read_regular(copy.into(), limits.max_archive_size) {
             Ok(Some(bytes)) => Some(Version::of(&bytes)),
             _ => None,
         };
-        Some((fd, version))
+        Some((file, version))
     }
 }
 
@@ -976,7 +977,7 @@ fn is_temp_of(name: &str, prefix: &str) -> bool {
 }
 
 enum Locked {
-    File(File, Option<Vec<u8>>),
+    File(Flocked, Option<Vec<u8>>),
     Missing,
 }
 
@@ -1047,6 +1048,35 @@ fn may_replace(dir: &OwnedFd, name: &str, stat: &rustix::fs::Stat) -> Result<(),
     }
 }
 
+/// An open file that holds an advisory lock (`flock`), unlocked before it
+/// is closed. The lock is held by the open file, which a process that the
+/// app starts, such as `git`, shares for a moment, close-on-exec or not.
+/// Closing alone would leave the file locked until that program starts, and
+/// a save or a clean-up meanwhile would take it for a running save.
+/// docs/findings/single-file.md#a-started-program-keeps-a-closed-files-lock-for-a-moment
+struct Flocked(File);
+
+impl Flocked {
+    fn new(file: File) -> Flocked {
+        #[cfg(test)]
+        tests::COPIES.with_borrow_mut(|copies| {
+            if let Some(copies) = copies {
+                // As a process started at this moment: the same open file.
+                copies.push(file.try_clone().expect("copy"));
+            }
+        });
+        Flocked(file)
+    }
+}
+
+impl Drop for Flocked {
+    fn drop(&mut self) {
+        // Fails harmlessly where the lock was not taken: a file system
+        // without locks.
+        let _ = rustix::fs::flock(&self.0, FlockOperation::Unlock);
+    }
+}
+
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// A private temporary file next to the `.leyline` file, named
@@ -1055,7 +1085,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 struct Temp<'a> {
     dir: &'a OwnedFd,
     name: String,
-    file: Option<File>,
+    file: Option<Flocked>,
     armed: bool,
 }
 
@@ -1090,7 +1120,7 @@ impl<'a> Temp<'a> {
                     return Ok(Temp {
                         dir,
                         name,
-                        file: Some(File::from(fd)),
+                        file: Some(Flocked::new(File::from(fd))),
                         armed: true,
                     });
                 }
@@ -1108,7 +1138,7 @@ impl<'a> Temp<'a> {
 
     /// Writes, syncs and reads back the bytes.
     fn write(&mut self, bytes: &[u8]) -> Result<(), SaveError> {
-        let file = self.file.as_mut().ok_or(SaveError::ReadBack)?;
+        let file = &mut self.file.as_mut().ok_or(SaveError::ReadBack)?.0;
         #[cfg(test)]
         if let Some(errno) = tests::FAIL_WRITE.with(std::cell::Cell::take) {
             return Err(errno.into());

@@ -139,7 +139,11 @@ not its own. It removes only
 those whose bytes are the file on disk, a backup or the base, each read under
 a lock just before it is removed. It lists the others, which hold a version
 that is nowhere else, for a person. A temporary file that a running save holds
-locked is left out. A stop at any step leaves the file as the old or the new
+locked is left out. Every lock is given up with `LOCK_UN` before its file
+is closed, because a program that Leyline starts holds a copy of each open
+file for a moment and would keep the lock
+([finding](../../docs/findings/single-file.md#a-started-program-keeps-a-closed-files-lock-for-a-moment)).
+A stop at any step leaves the file as the old or the new
 version, and the next save works (`src/single_file/tests.rs`).
 
 ### What remains

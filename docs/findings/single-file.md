@@ -65,6 +65,29 @@ may not reach another computer.
 - Evidence: `save-on-shared-folders.sh run` twice at once on one folder: before the fix, a `leftover … removed=false` line for the other process's file; after it, none, and 39 `saved` lines gave 39 lines in the note (no save lost). `cleaning_up_never_touches_a_save_that_is_running` covers it.
 - Confidence: confirmed (2026-12-08)
 
+## A started program keeps a closed file's lock for a moment
+
+A `flock` lock is held by the open file, which a process that Leyline
+starts, such as `git` from `git_ops` or a test's child process, shares until
+the new program starts. That holds even for a descriptor marked
+close-on-exec. So when Leyline closed a locked file in that moment, the lock
+stayed. Cleaning up then skipped the leftover as one that a running save
+holds, and a save started right after another could get `Locked`. Both leave
+the files as they are, so nothing was lost. Each lock is now given up with
+`LOCK_UN` before its file is closed, which frees it for every process that
+shares the open file.
+
+It showed up as one failure of
+`a_save_stopped_at_any_step_loses_nothing_and_is_recovered` at `BackedUp`
+in a full check on 2026-12-15: the leftover was on disk, but
+`clean_leftovers` listed none. The tests of one test binary run as threads of
+one process, and the `git_ops` tests start `git` at any time. The app has the
+same fault, since `d6a5e48` (2026-12-08): the core runs in the app's process,
+which starts `git`.
+
+- Evidence: macOS 27.2, APFS, Rust 1.100.1. Saves stopped at `BackedUp`, each followed by `clean_leftovers`, while 4 threads ran `/usr/bin/true` in a loop. Before the fix, 89 of 300, 87 of 200 and 35 of 300 leftovers were missed in three runs; in the run that logged it, each of the 87 was `flock` failing with `EWOULDBLOCK`. Without the threads, 0 of 300. After the fix, 0 of 300 with them. `a_lock_given_up_is_free_while_a_started_process_holds_a_copy` keeps a copy of each locked file, as a started process does: without the fix it fails with the leftover missing, and with that check removed with `Locked` on the next save. Linux was not measured; `flock` there belongs to the open file in the same way.
+- Confidence: confirmed (2026-12-15)
+
 ## Comparing by field and section misses changes that only the bytes show
 
 A YAML comment, a change of formatting, or blank lines at the end of a note

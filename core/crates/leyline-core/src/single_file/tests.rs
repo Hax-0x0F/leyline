@@ -2,7 +2,7 @@
 //! (prototype 12, item 2). The integration tests in `tests/single_file.rs`
 //! cover the public rules and the comparison.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,18 @@ thread_local! {
     pub(super) static FAIL_COPY: Cell<Option<Errno>> = const { Cell::new(None) };
     /// Makes the next write of a temporary file fail with this error.
     pub(super) static FAIL_WRITE: Cell<Option<Errno>> = const { Cell::new(None) };
+    /// When set, collects a copy of every file that a save or a clean-up
+    /// locks, as a process started at that moment holds one.
+    pub(super) static COPIES: RefCell<Option<Vec<fs::File>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` while every file it locks gets a copy, as a process that another
+/// thread starts holds one, and returns the copies, still open.
+fn with_copies<T>(f: impl FnOnce() -> T) -> (T, Vec<fs::File>) {
+    COPIES.set(Some(Vec::new()));
+    let out = f();
+    let copies = COPIES.take().unwrap_or_default();
+    (out, copies)
 }
 
 const A: &str = "spaces/lab/notes/a.md";
@@ -357,6 +369,60 @@ fn a_save_stopped_at_any_step_loses_nothing_and_is_recovered() {
         file.save(&[edit(&file, B, "# B\n\nnext\n")], &s.store, &s.limits)
             .expect("saves after the stop");
     }
+}
+
+/// A process that another thread starts holds a copy of every open file for
+/// a moment, close-on-exec or not. A lock that the save gave up must not
+/// stay with that copy: the next save would see the file as locked, and
+/// cleaning up would skip the leftover as one that a save still writes.
+/// docs/findings/single-file.md#a-started-program-keeps-a-closed-files-lock-for-a-moment
+#[test]
+fn a_lock_given_up_is_free_while_a_started_process_holds_a_copy() {
+    // A save stopped after the backup: the original and the temporary file
+    // were both locked.
+    let s = setup();
+    let mut file = s.open();
+    let change = edit(&file, A, "# A\n\nnew\n");
+    let (result, copies) = with_copies(|| {
+        file.save_with(&[change], &s.store, &s.limits, &mut |step| {
+            if step == Step::BackedUp {
+                Flow::Crash
+            } else {
+                Flow::Continue
+            }
+        })
+    });
+    assert!(matches!(result, Err(SaveError::Io(_))));
+    assert_eq!(copies.len(), 2, "the temporary file and the original");
+    drop(file);
+    let file = s.open();
+    let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+    assert_eq!(left.len(), 1, "the leftover is listed");
+    assert!(!left[0].removed);
+    let mut file = s.open();
+    file.save(&[edit(&file, B, "# B\n\nnext\n")], &s.store, &s.limits)
+        .expect("the original is not locked");
+    drop(copies);
+
+    // A save that finished: the new file at the path was the temporary file.
+    let (saved, copies) =
+        with_copies(|| file.save(&[edit(&file, A, "# A\n\nthird\n")], &s.store, &s.limits));
+    saved.expect("saves");
+    assert_eq!(copies.len(), 2);
+    file.save(&[edit(&file, B, "# B\n\nfourth\n")], &s.store, &s.limits)
+        .expect("the new file is not locked");
+    assert_eq!(s.note(A), "# A\n\nthird\n");
+    assert_eq!(s.note(B), "# B\n\nfourth\n");
+
+    // Cleaning up gives up its lock too: a leftover it keeps is free.
+    let ((), copies) = with_copies(|| {
+        let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+        assert_eq!(left.len(), 1);
+    });
+    assert_eq!(copies.len(), 1);
+    let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+    assert_eq!(left.len(), 1, "still listed");
+    drop(copies);
 }
 
 #[test]

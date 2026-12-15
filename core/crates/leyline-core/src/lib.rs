@@ -72,11 +72,12 @@ pub use emergency::{EmergencyMemory, EmergencyUse, Observed, OpenError, Opened, 
 pub use git::{GitOperation, conflict_markers};
 #[cfg(feature = "git")]
 pub use git_ops::{
-    ChangeKind, ConflictFile, ConflictSide, DEFAULT_GIT_TIMEOUT, GIT_MINIMUM, GitCancel, GitChange,
-    GitCommitInfo, GitCommitRequest, GitError, GitSettings, GitStatus, GitVersion, GitWorkspace,
-    HostKeyQuestion, MAX_COMMIT_MESSAGE, MAX_GIT_COMMITS, MAX_SAVE_MESSAGE, MergeProblem,
-    PullResult, PushApproval, PushInfo, Resolution, SaveCommit, SaveCommitted, SyncResult,
-    git_public_key_fingerprint,
+    ChangeKind, CloneProblem, CloneRefusal, Cloned, ConflictFile, ConflictSide,
+    DEFAULT_GIT_TIMEOUT, GIT_MINIMUM, GitCancel, GitChange, GitCommitInfo, GitCommitRequest,
+    GitError, GitSettings, GitStatus, GitVersion, GitWorkspace, HostKeyQuestion,
+    MAX_COMMIT_MESSAGE, MAX_GIT_COMMITS, MAX_SAVE_MESSAGE, MergeProblem, NEW_BRANCH, NewRepository,
+    PullResult, PushApproval, PushInfo, REMOTE, RemoteView, Resolution, SaveCommit, SaveCommitted,
+    SyncResult, git_public_key_fingerprint, remote_view,
 };
 pub use layout::Expected;
 pub use limits::Limits;

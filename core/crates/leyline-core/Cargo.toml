@@ -70,6 +70,10 @@ name = "git_renames"
 required-features = ["git"]
 
 [[test]]
+name = "git_workspace_creation"
+required-features = ["git"]
+
+[[test]]
 name = "logins"
 required-features = ["vault"]
 

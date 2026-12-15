@@ -1694,6 +1694,8 @@ pub use delete::{
     ClearedField, ClearedReference, DeleteTarget, DeletionCheck, DeletionItem, DeletionPlan,
     RemovedBecause, RemovedFile,
 };
+#[cfg(feature = "git")]
+pub(crate) use new_workspace::check as check_workspace_text;
 pub use new_workspace::{CreatedWorkspace, NewWorkspaceFolder, create_workspace};
 pub use object::{
     AccessForm, LocationForm, NotAnObject, ObjectChange, ObjectForm, ResourceForm, SavedObject,

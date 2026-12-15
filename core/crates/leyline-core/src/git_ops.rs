@@ -17,6 +17,7 @@
 //! The behaviour and its limits are in `core/docs/git.md`.
 
 mod auto;
+mod create;
 mod merge;
 mod parse;
 mod rename;
@@ -30,6 +31,9 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{AtFlags, FileType};
 
 pub use auto::{MAX_SAVE_MESSAGE, SaveCommit, SaveCommitted, SyncResult};
+pub use create::{
+    CloneProblem, CloneRefusal, Cloned, NEW_BRANCH, NewRepository, REMOTE, RemoteView, remote_view,
+};
 pub use parse::GIT_MINIMUM;
 pub use runner::{DEFAULT_GIT_TIMEOUT, GitCancel};
 
@@ -558,6 +562,27 @@ pub enum GitError {
         /// The words of `ssh`.
         message: String,
     },
+    /// The folder has a git repository already (ADR 0030).
+    AlreadyRepository,
+    /// The folder for a clone is not empty, or a file or folder has its
+    /// name already.
+    NotEmpty {
+        /// The name that is there.
+        name: String,
+    },
+    /// The remote has no branch to clone.
+    EmptyRemote,
+    /// The remote did not name its default branch, or named one that
+    /// Leyline does not pass to git.
+    NoDefaultBranch,
+    /// A remote or upstream is set already, and Leyline never changes one.
+    RemoteExists {
+        /// The key in `.git/config`.
+        key: String,
+    },
+    /// The tree that a clone would check out failed a check; nothing was
+    /// written to the working tree.
+    CloneRefused(CloneRefusal),
 }
 
 impl fmt::Display for GitError {
@@ -655,12 +680,7 @@ impl fmt::Display for GitError {
                 write!(f, "git took longer than {seconds} seconds and was stopped")
             }
             GitError::Failed { message } => write!(f, "git failed: {message}"),
-            GitError::HostKeyUnreadable
-            | GitError::HostKeyChanged { .. }
-            | GitError::AutoPullOff { .. }
-            | GitError::NeedsTouch
-            | GitError::KeyRefused { .. }
-            | GitError::Unreachable { .. } => self.fmt_remote(f),
+            _ => self.fmt_remote(f),
         }
     }
 }
@@ -668,6 +688,24 @@ impl fmt::Display for GitError {
 impl std::error::Error for GitError {}
 
 impl GitError {
+    /// The words of errors from making a repository and a clone
+    /// (ADR 0030).
+    fn fmt_new(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GitError::AlreadyRepository => f.write_str("the folder is a git repository already"),
+            GitError::NotEmpty { name } => write!(f, "the folder is not empty: {name}"),
+            GitError::EmptyRemote => f.write_str("the remote has no branch to clone"),
+            GitError::NoDefaultBranch => {
+                f.write_str("the remote did not name a default branch that Leyline uses")
+            }
+            GitError::RemoteExists { key } => {
+                write!(f, "{key} is set already, and Leyline does not change it")
+            }
+            GitError::CloneRefused(refusal) => write!(f, "the clone was refused: {refusal}"),
+            _ => Ok(()),
+        }
+    }
+
     /// The words of errors from reaching the remote, also by itself
     /// (ADR 0029).
     fn fmt_remote(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -692,7 +730,7 @@ impl GitError {
             GitError::Unreachable { message } => {
                 write!(f, "the remote could not be reached: {message}")
             }
-            _ => Ok(()),
+            _ => self.fmt_new(f),
         }
     }
 }
@@ -1083,39 +1121,19 @@ impl GitWorkspace {
 
     /// The SSH command for the remote at `url`, from the key bound to it.
     fn ssh_for(&self, url: &str, local: &GitLocal) -> Result<(RemoteUrl, String), GitError> {
-        let parsed = remote_url(url)?;
-        let key = local.key_file(url).ok_or_else(|| GitError::NotBound {
-            url: parsed.shown(url),
-        })?;
-        ssh::public_key_fingerprint(Path::new(key))?;
-        let command = ssh::command(&self.settings, Path::new(key))?;
-        Ok((parsed, command))
+        ssh_for(&self.settings, url, local)
     }
 
     /// Runs a call that reaches the remote; a refused host key becomes the
     /// question for the person.
     fn network(
         &self,
-        mut call: Call<'_>,
+        call: Call<'_>,
         parsed: &RemoteUrl,
         command: String,
         cancel: &GitCancel,
     ) -> Result<runner::Output, GitError> {
-        call.ssh = Some(command);
-        call.stop = CallStop::Cancel(cancel.clone());
-        let output = self.runner.run(call)?;
-        if !output.ok() && ssh::host_key_refused(&output.stderr) {
-            let stop = runner::Stop::Cancel(cancel.limit(self.runner.timeout()), cancel.clone());
-            let question = ssh::probe(&self.settings, parsed, &stop)?;
-            // The words can come from the server after login. A key that
-            // Leyline already knows is not a host key problem: report the
-            // failure as git gave it.
-            if question.previous.contains(&question.fingerprint) {
-                return Ok(output);
-            }
-            return Err(GitError::HostKey(Box::new(question)));
-        }
-        Ok(output)
+        network(&self.runner, &self.settings, call, parsed, command, cancel)
     }
 
     /// Fetches the upstream remote's branches, with the key bound to it.
@@ -1163,10 +1181,14 @@ impl GitWorkspace {
         );
         let output = self.network(call, &parsed, command, cancel)?;
         if output.ok() {
-            Ok(())
-        } else {
-            Err(output.failed())
+            return Ok(());
         }
+        // A new repository's branch is on the remote only after its first
+        // push (ADR 0030, section 2): until then there is nothing to fetch.
+        if repo.upstream.is_none() && output.stderr.contains("couldn't find remote ref") {
+            return Ok(());
+        }
+        Err(output.failed())
     }
 
     /// Keeps a host key that the person confirmed, in Leyline's known hosts
@@ -1326,6 +1348,49 @@ impl GitWorkspace {
 /// [`GitError::NotAPublicKey`].
 pub fn git_public_key_fingerprint(path: &Path) -> Result<String, GitError> {
     ssh::public_key_fingerprint(path)
+}
+
+/// The SSH command for the remote at `url`, from the key bound to it in
+/// `local`.
+fn ssh_for(
+    settings: &GitSettings,
+    url: &str,
+    local: &GitLocal,
+) -> Result<(RemoteUrl, String), GitError> {
+    let parsed = remote_url(url)?;
+    let key = local.key_file(url).ok_or_else(|| GitError::NotBound {
+        url: parsed.shown(url),
+    })?;
+    ssh::public_key_fingerprint(Path::new(key))?;
+    let command = ssh::command(settings, Path::new(key))?;
+    Ok((parsed, command))
+}
+
+/// Runs a call that reaches the remote; a refused host key becomes the
+/// question for the person.
+fn network(
+    runner: &Runner,
+    settings: &GitSettings,
+    mut call: Call<'_>,
+    parsed: &RemoteUrl,
+    command: String,
+    cancel: &GitCancel,
+) -> Result<runner::Output, GitError> {
+    call.ssh = Some(command);
+    call.stop = CallStop::Cancel(cancel.clone());
+    let output = runner.run(call)?;
+    if !output.ok() && ssh::host_key_refused(&output.stderr) {
+        let stop = runner::Stop::Cancel(cancel.limit(runner.timeout()), cancel.clone());
+        let question = ssh::probe(settings, parsed, &stop)?;
+        // The words can come from the server after login. A key that
+        // Leyline already knows is not a host key problem: report the
+        // failure as git gave it.
+        if question.previous.contains(&question.fingerprint) {
+            return Ok(output);
+        }
+        return Err(GitError::HostKey(Box::new(question)));
+    }
+    Ok(output)
 }
 
 fn author(local: &GitLocal) -> Result<GitAuthor, GitError> {

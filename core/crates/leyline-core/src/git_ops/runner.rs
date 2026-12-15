@@ -35,8 +35,11 @@ const SUBCOMMANDS: &[&str] = &[
     "diff",
     "diff-tree",
     "fetch",
+    "init",
     "log",
     "ls-files",
+    "ls-remote",
+    "ls-tree",
     "merge",
     "merge-base",
     "push",
@@ -166,7 +169,12 @@ const OPTIONS: &[(&str, &[&str])] = &[
             super::parse::COMMIT_FORMAT,
         ],
     ),
+    // A new repository: no template, so no sample hooks or other files
+    // from the git installation, and the branch named here (ADR 0030).
+    ("init", &["-q", "--template=", "--initial-branch=main"]),
     ("ls-files", &["-u", "-z"]),
+    ("ls-remote", &["--symref"]),
+    ("ls-tree", &["-r", "-z", "-l", "--full-tree"]),
     (
         "merge",
         &[
@@ -260,8 +268,9 @@ pub(crate) fn refused_argument(sub: &str, args: &[OsString]) -> Option<String> {
             continue;
         }
         positional += 1;
-        // The first positional of `fetch` and `push` is the repository;
-        // the others are refspecs.
+        // The first positional of `fetch`, `push` and `ls-remote` is the
+        // repository; the others are refspecs or patterns.
+        let remote_call = matches!(sub, "fetch" | "push" | "ls-remote");
         let refspec = matches!(sub, "fetch" | "push") && positional > 1;
         // A `+` refspec forces; an empty source deletes.
         if sub == "push" && refspec && (arg.starts_with('+') || arg.starts_with(':')) {
@@ -275,7 +284,7 @@ pub(crate) fn refused_argument(sub: &str, args: &[OsString]) -> Option<String> {
         {
             return Some(arg.to_owned());
         }
-        if matches!(sub, "fetch" | "push") && !refspec && arg.starts_with('-') {
+        if remote_call && positional == 1 && arg.starts_with('-') {
             return Some(arg.to_owned());
         }
     }

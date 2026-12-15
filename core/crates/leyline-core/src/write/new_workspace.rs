@@ -137,7 +137,7 @@ fn workspace_text(id: &Id, name: &str) -> String {
 }
 
 /// Reads the new text as reading would, and refuses any error in it.
-fn check(text: &str, limits: &Limits) -> Result<(), WriteError> {
+pub(crate) fn check(text: &str, limits: &Limits) -> Result<(), WriteError> {
     let raw = RawFile {
         path: FILE.to_owned(),
         place: Place {

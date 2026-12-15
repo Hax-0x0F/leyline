@@ -796,7 +796,7 @@ fn decode_name(entry: &Central<'_>) -> Result<String, Refusal> {
 
 /// Checks that a name is a safe relative path, and says whether it names a
 /// folder (a trailing `/`). Returns the path without that `/`.
-fn check_name(name: &str, limits: &Limits) -> Result<(String, bool), Refusal> {
+pub(crate) fn check_name(name: &str, limits: &Limits) -> Result<(String, bool), Refusal> {
     let unsafe_path = |message: &str| refuse(Code::ArchiveUnsafePath, Some(name), message);
     if name.len() > limits.max_path_length {
         return Err(refuse(

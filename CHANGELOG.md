@@ -3,6 +3,35 @@
 Notable changes per release, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 `scripts/release.sh` drafts each section from the commits and a person edits it.
 
+## [0.5.0] - 2026-12-15
+
+Daily use.
+
+### Added
+
+- Create, edit and delete every object in the app: spaces, locations, resources, access entries, notes and procedures. A deletion says what goes with it and what else changes, and Undo brings it back.
+- Resources form a tree under their parents. Move a resource by drag or in its form. A parent loop is refused.
+- Connect from the sidebar: a button on the resource's row, a double click for the access entry used last, or Connect With in the context menu.
+- Procedures can be created, edited, moved and deleted in the app.
+- The note editor styles Markdown as you type.
+- A space's view has New Note, New Resource and the space's defaults.
+- A new workspace can be a folder, a git repository made on this computer, a clone of a remote repository or a single `.leyline` file. A workspace can be renamed, and removed with Forget on This Computer or Move to Trash.
+- In a git workspace every save is a commit and Leyline fetches by itself. A line in the sidebar shows the state and the next step.
+
+### Changed
+
+- Local state now records the access entry used last (`last_access`). Versions before 0.5.0 cannot read local state that 0.5.0 wrote.
+
+### Fixed
+
+- An SSH login says why it cannot work. A closed port is told apart from a host that does not answer.
+- The first git workspace uses the git found on this Mac without asking for a program first.
+- Opening a second copy of an open workspace is refused, and the alert names the folder of the open one.
+- A remote address with a password in it, or one whose host git would read another way, is refused. A clone is checked before it opens: git's path protections, its objects, and names that APFS would fold together.
+- A `.leyline` save gives up its locks before it closes its files. A save right after another no longer fails as locked now and then, and cleaning up lists a leftover file that it cannot open instead of skipping it.
+- Undo and Redo of deletions: Redo asks again when the deletion would now take more, and Undo stays available when a deletion fails halfway.
+- Layout and wording of the object views, the access grids, the deletion texts and the git texts.
+
 ## [0.4.0] - 2026-12-10
 
 First run and editing.

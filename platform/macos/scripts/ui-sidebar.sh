@@ -259,7 +259,7 @@ wait_log "$n" "last access remembered access=screen saved=true"
 n=$(lines)
 "$ui" sidebar-press "$flaky_id" closed >/dev/null
 wait_log "$n" "ssh tab opened access=closed"
-wait_log "$n" "ssh state unreachable"
+wait_log "$n" "ssh state state=stopped"
 state="$("$ui" ssh-state)"
 echo "$state" | grep -qF "$(T 'The device at %@ answered and refused the connection. The port may be wrong, or the service is down. Leyline did not connect.' '127.0.0.1:1')" ||
   fail "a closed port is not described as a refusal: $state"

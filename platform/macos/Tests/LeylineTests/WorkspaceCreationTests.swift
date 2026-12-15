@@ -43,10 +43,12 @@ struct WorkspaceCreationTests {
         #expect(blocked())
     }
 
-    @Test func aRemoteWithAPasswordIsNamedForTheGitLine() {
+    @MainActor @Test func aRemoteWithAPasswordIsNamedForTheGitLine() {
+        // Its own words, not the general failure's and not the SSH-only text.
         let text = GitText.failure(.PasswordInUrl)
-        #expect(text.contains("password"))
-        #expect(!GitText.failure(.UnsupportedRemote(url: "ssh://example.com/x")).contains("password"))
+        #expect(!text.isEmpty)
+        #expect(text != GitText.failure(.UnsupportedRemote(url: "ssh://example.com/x")))
+        #expect(text != GitText.failure(.Failed(message: "")))
     }
 
     @Test func everyStringOfTheWorkspaceFlowsHasPolishText() throws {

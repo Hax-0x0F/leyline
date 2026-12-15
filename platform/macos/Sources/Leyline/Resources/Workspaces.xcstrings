@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%lld commits were not pushed to the remote; they are only in this folder.": {
+    "Commits not pushed to the remote: %lld. They are only in this folder.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld commits were not pushed to the remote; they are only in this folder."
+            "value": "Commits not pushed to the remote: %lld. They are only in this folder."
           }
         },
         "pl": {
@@ -801,18 +801,18 @@
         }
       }
     },
-    "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later with File › Add Remote….": {
+    "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…).": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later with File › Add Remote…."
+            "value": "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Osoby, które mogą czytać remote, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany przez push. Możesz to pominąć i dodać później przez Plik › Dodaj remote…."
+            "value": "Osoby, które mogą czytać remote, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany przez push. Możesz to pominąć i dodać później z menu Plik (Dodaj remote…)."
           }
         }
       }

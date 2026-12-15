@@ -95,7 +95,7 @@ extension AppDelegate {
         let window = main.window
         guard let picked = await WorkspaceCreation.askURL(
             title: LWSf("Add a remote for “%@”?", workspace.name),
-            text: LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later with File › Add Remote…."),
+            text: LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."),
             skip: LWS("Not Now"), in: window)
         else {
             DebugBridge.log("remote skipped")

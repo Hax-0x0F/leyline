@@ -144,7 +144,7 @@ extension AppDelegate {
             : LWSf("Move to Trash also moves the folder “%@”, with every file in it, to the Trash.", D(workspace.url.path)))
         if git {
             lines.append(LWS("The copy on the remote stays."))
-            if notSent > 0 { lines.append(LWSf("%lld commits were not pushed to the remote; they are only in this folder.", Int64(notSent))) }
+            if notSent > 0 { lines.append(LWSf("Commits not pushed to the remote: %lld. They are only in this folder.", Int64(notSent))) }
         }
         return lines.joined(separator: "\n\n")
     }

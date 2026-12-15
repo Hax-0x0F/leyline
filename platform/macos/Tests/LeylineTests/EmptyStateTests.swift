@@ -107,7 +107,8 @@ extension NoteEditingTests {
         case .menuBar:
             main.closeWorkspace(nil)
         case .sidebar:
-            let close = try #require(main.objectMenuItems(for: .workspace(example.1)).last)
+            // By its identifier: Remove Workspace… follows it in the menu.
+            let close = try #require(main.objectMenuItems(for: .workspace(example.1)).first { $0.accessibilityIdentifier() == "sidebar.closeWorkspace" })
             #expect(NSApplication.shared.sendAction(try #require(close.action), to: close.target, from: close))
         }
         try await waitUntilClosed(example.1)

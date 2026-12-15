@@ -60,8 +60,11 @@ text in `Resources/Workspaces.xcstrings`.
   the default and Move to Trash is marked destructive (HIG, *Alerts*).
 - **File › Add Remote…** runs the remote step for a git workspace. One that
   has a remote already is refused with the key that holds it.
-- The sidebar's row menu does not have Rename and Remove yet; it waits for
-  the views cleanup (#88).
+- **The workspace row's context menu** has Rename Workspace…, Close Workspace
+  and, after a separator, Remove Workspace…, for the row's own workspace
+  (`sidebar.renameWorkspace`, `sidebar.closeWorkspace` and
+  `sidebar.removeWorkspace`). Rename is left out for a folder that cannot be
+  written, as New Space… is (HIG, *Context menus*).
 
 The workspace without spaces that a new one shows, and the example's copy,
 are in [editing objects](editing-objects.md#a-workspace-without-spaces).

@@ -151,8 +151,22 @@ extension MainWindowController {
                 items.append(item(LO("New Space…"), "sidebar.newSpace") { [weak self] in Task { await self?.createSpace(in: w) } })
                 items.append(.separator())
             }
+            // Rename and Remove are the File menu's commands for this row's
+            // workspace (ADR 0030, section 5). Rename is hidden where the
+            // workspace cannot be written; Close and Remove always work.
+            if w.writing.refusal == nil || w.isFile {
+                items.append(item(LWS("Rename Workspace…"), "sidebar.renameWorkspace") {
+                    guard let app = NSApp.delegate as? AppDelegate else { return }
+                    Task { await app.renameWorkspace(w) }
+                })
+            }
             // Also for a workspace that cannot be written.
             items.append(item(L("Close Workspace"), "sidebar.closeWorkspace") { [weak self] in self?.close(workspace: w) })
+            items.append(.separator())
+            items.append(item(LWS("Remove Workspace…"), "sidebar.removeWorkspace") {
+                guard let app = NSApp.delegate as? AppDelegate else { return }
+                Task { await app.removeWorkspace(w) }
+            })
         case let .space(w, space):
             guard objectRefusal(w) == nil else { return [] }
             items.append(item(LO("Edit Space"), "sidebar.editSpace") { [weak self] in

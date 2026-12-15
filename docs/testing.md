@@ -25,6 +25,22 @@ prove anything about another.**
 - Record the versions of the host, hypervisor, image and guest, and their architecture. Results from emulation do not replace tests on the native architecture.
 - Check the current licence and limits of each image before use, including CHR and Windows. Do not commit images, licence keys or snapshots.
 
+## A test run that ends early
+
+A test run can end with exit code 0 and no summary, and the tests after that
+point never start. On 2026-12-15 `swift test` in `platform/macos` did this
+for the app's tests: the main run loop of the test process stopped after
+`SidebarAccessTests.aDoubleClickOpensTheEntryOpenedLastAndTheFirstAtFirst`,
+because the test pressed a sidebar button with `NSButton.performClick`
+(the code now sends the button's action instead). The tests that follow it in
+the serialized suite did not run, and the check stayed green.
+[`scripts/check_test_run.py`](../scripts/check_test_run.py) now runs
+`swift test` and the cargo tests of `platform/macos/scripts/check-macos.sh`.
+It fails the run when a "Test run started." has no "Test run with N tests"
+line, when the tests that ran are not the tests `swift test list` names, or
+when a cargo test binary prints no `test result:`. The cargo tests in
+`scripts/check.sh` are not wrapped in it yet.
+
 ## RouterOS CHR
 
 Run CHR as a virtual machine, not in a container. Use one router for reads and

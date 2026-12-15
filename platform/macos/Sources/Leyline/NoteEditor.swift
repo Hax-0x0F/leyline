@@ -318,6 +318,25 @@ final class NoteTextView: ReadingTextView {
     /// Forgets what can be undone, when the editing ends.
     func forgetUndo() { ownUndoManager.removeAllActions() }
 
+    // A text view does not answer Edit › Undo and Redo itself: the window
+    // does, with its own manager, which is not this view's. The editor
+    // answers them while it has the focus, with its own stack.
+    @objc func undo(_ sender: Any?) { ownUndoManager.undo() }
+    @objc func redo(_ sender: Any?) { ownUndoManager.redo() }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            (item as? NSMenuItem)?.title = ownUndoManager.undoMenuItemTitle
+            return ownUndoManager.canUndo
+        case #selector(redo(_:)):
+            (item as? NSMenuItem)?.title = ownUndoManager.redoMenuItemTitle
+            return ownUndoManager.canRedo
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
+    }
+
     /// Styles the text from now on, and reads what is in it now. The text's
     /// characters are never changed by it.
     @MainActor
@@ -1061,6 +1080,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         // v0.5.0, row 7; HIG, Alerts, release 2026-09-27).
         let move = alert.addButton(withTitle: LN("Move to Trash"))
         move.hasDestructiveAction = true
+        // Never the default (HIG, Alerts): Return does not move the note.
+        move.keyEquivalent = ""
         let cancel = alert.addButton(withTitle: LN("Cancel"))
         cancel.keyEquivalent = "\u{1b}"
         guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }

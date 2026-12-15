@@ -27,8 +27,26 @@ extension NoteEditingTests {
         try await redoOfASpaceDeletion(waiting: false)
     }
 
-    private func redoOfASpaceDeletion(waiting: Bool) async throws {
+    /// The walk's space was made in the session, with a Polish name, and no
+    /// author meant it was never committed: its folder is untracked.
+    @Test func redoOfAnUncommittedSpaceWithAPolishNameWorks() async throws {
+        try await redoOfASpaceDeletion(waiting: false, folder: "biuro-krakow") { workspace in
+            let folder = workspace.appendingPathComponent("spaces/biuro-krakow")
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent("notes"), withIntermediateDirectories: true)
+            try """
+            schema: leyline/v0
+            kind: space
+            id: eeeeeeee-0000-4000-8000-0000000000f1
+            name: Biuro Kraków
+
+            """.write(to: folder.appendingPathComponent("space.yml"), atomically: true, encoding: .utf8)
+            try "# Plan biura\n".write(to: folder.appendingPathComponent("notes/plan.md"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func redoOfASpaceDeletion(waiting: Bool, folder: String = "lab", prepare: (URL) throws -> Void = { _ in }) async throws {
         let lab = try GitLab()
+        try prepare(lab.workspace)
         GitPlace.testGit = lab.wrapper.path
         GitPlace.testSSH = lab.ssh.path
         GitPlace.testStateFolder = lab.base.appendingPathComponent("state")
@@ -67,8 +85,8 @@ extension NoteEditingTests {
             }
             return alert.buttons.firstIndex { $0.title == LO("Delete") } ?? 0
         }
-        let gone = lab.workspace.appendingPathComponent("spaces/lab")
-        await main.delete(.space(folder: "lab"), in: workspace)
+        let gone = lab.workspace.appendingPathComponent("spaces/\(folder)")
+        await main.delete(.space(folder: folder), in: workspace)
         #expect(!FileManager.default.fileExists(atPath: gone.path))
         if waiting { await GitAutos.shared.existing(workspace.id)?.settled() }
         // The scenario is the one of the walk: the save asked for the author

@@ -121,8 +121,12 @@ reading tab. The core does the writing and decides what is allowed
   the tab and moving the note to the Trash drop it. On the window's stack
   they outlived the editor, and Undo of a delete or a move, run after a
   note was edited, sent a message to a text view that was gone (the crash
-  of the v0.5.0 walk). Edit › Undo undoes typing while the editor has the
-  focus, and the window's moves and deletions otherwise.
+  of the v0.5.0 walk). A text view does not answer Edit › Undo and Redo
+  itself, the window does, with its own stack, so the editor answers
+  `undo:` and `redo:` while it has the focus. Edit › Undo then undoes typing,
+  and the window's moves and deletions otherwise. After a note goes to the
+  Trash, ⌘Z runs the window's previous action, named in the menu, if there
+  is one; it never puts the note back.
 - **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
   first, then moves the note to the macOS Trash, from where the Finder can
   put it back. The alert says that Undo does not bring it back, and its

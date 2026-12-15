@@ -1198,6 +1198,20 @@ extension NoteEditingTests {
         #expect(editor.undoManager !== windowUndo)
         #expect(editor.undoManager?.canUndo == true)
         #expect(!windowUndo.canUndo)
+        // Edit › Undo is a menu item with no target: the focused editor
+        // answers it (a text view does not, the window does, and the window
+        // has another stack), and undoes the typing there, not the window's.
+        let item = NSMenuItem(title: "Undo", action: #selector(NoteTextView.undo(_:)), keyEquivalent: "z")
+        #expect(editor.responds(to: #selector(NoteTextView.undo(_:))))
+        #expect(editor.validateUserInterfaceItem(item))
+        #expect(editor.tryToPerform(#selector(NoteTextView.undo(_:)), with: nil))
+        #expect(!editor.string.hasSuffix("typed"))
+        #expect(!windowUndo.canUndo)
+        let redo = NSMenuItem(title: "Redo", action: #selector(NoteTextView.redo(_:)), keyEquivalent: "Z")
+        #expect(editor.validateUserInterfaceItem(redo))
+        #expect(editor.tryToPerform(#selector(NoteTextView.redo(_:)), with: nil))
+        #expect(editor.string.hasSuffix("typed"))
+        #expect(!editor.validateUserInterfaceItem(redo))
         // The editor closes: whatever it left is gone, and the window's
         // stack is as it was.
         Alerts.answer = { alert in alert.buttons.firstIndex { $0.title == LN("Discard Changes") } ?? 0 }

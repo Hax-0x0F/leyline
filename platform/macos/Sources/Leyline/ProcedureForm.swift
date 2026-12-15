@@ -212,7 +212,7 @@ struct ProcedureFormView: View {
             }
             .padding(12)
         }
-        .frame(minWidth: 460, minHeight: 420)
+        .frame(minWidth: 460, minHeight: 300)
     }
 
     private func member(_ item: String, of key: ReferenceWritableKeyPath<ProcedureFormModel, Set<String>>) -> Binding<Bool> {
@@ -258,7 +258,10 @@ final class ProcedureSheet {
         })
         host.sizingOptions = []
         window.contentViewController = host
-        window.setContentSize(NSSize(width: 500, height: 560))
+        // HIG, Sheets: a size that keeps the window's context. A sheet taller
+        // than its window hangs below it, so the form scrolls instead.
+        let height = parent.map { max(300, min(560, $0.contentLayoutRect.height - 40)) } ?? 560
+        window.setContentSize(NSSize(width: 500, height: height))
         Self.current = self
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             self.done = done

@@ -2,6 +2,10 @@
 //! that changes nothing keeps the generation, so an attempt chosen before
 //! it goes on; a change to anything that decides what is sent, or where,
 //! starts a new generation, and the attempt sends nothing.
+//!
+//! Permits and tickets need feature `vault`, as in `tests/logins.rs`.
+
+#![cfg(feature = "vault")]
 
 mod support;
 

@@ -179,14 +179,15 @@ $S quit
   names. Identifiers: `welcome.new`, `welcome.open`, `welcome.example`,
   `workspace.newSpace` and `newWorkspace.name`; the kind sheet's
   `newWorkspace.kind.repository`, `.clone`, `.file`, `newWorkspace.continue`
-  and `newWorkspace.cancel`; `remote.url`, `remote.host`, `clone.cancel` and
-  `renameWorkspace.name`. The action `workspace-command` with `value=rename`,
+  and `newWorkspace.cancel`; `remote.url`, `remote.host`, `clone.cancel`,
+  `renameWorkspace.name`, and the workspace row's `sidebar.renameWorkspace` and
+  `sidebar.removeWorkspace` (`ui.sh object-menu-run <workspace id> <title>`). The action `workspace-command` with `value=rename`,
   `remove`, `make-git` or `add-remote` runs that File command for the
   workspace in front, if it is enabled. `git-key-next` stands in for the key
   panel of a clone too. [Next step loop](editing-objects.md#a-workspace-without-spaces),
   [making workspaces](making-workspaces.md).
 - **The workspace loop test,** `scripts/ui-workspace.sh [en|pl]`, works in
-  `.build/ui/workspace-test`. It opens the example twice and checks that the
+  `$TMPDIR/leyline-ui-workspace-<language>`, outside the repository (a folder inside one is not offered Make It a Git Repository). It opens the example twice and checks that the
   second open finds the same copy, that a folder of the copy's name that is
   not the copy is left alone, and that the example in the app bundle is
   unchanged. It makes a workspace with New Workspace… and adds a space and a

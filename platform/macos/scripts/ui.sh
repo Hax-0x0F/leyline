@@ -12,7 +12,8 @@
 #   ui.sh appearance light|dark|light-contrast|dark-contrast|system
 #   ui.sh state | reading | close-tab | quit
 #   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
-#   ui.sh new-workspace              File › New Workspace…: opens its panel
+#   ui.sh new-workspace              File › New Workspace…: opens its kind sheet (ax press
+#                                    newWorkspace.kind.* and newWorkspace.continue), then its panel
 #   ui.sh new-workspace-choose <folder> <name> | new-workspace-cancel   answer that panel
 #                                    (folder: under .build/ui or $TMPDIR/leyline-ui-<name> only)
 #   ui.sh open-example               File › Open Example Workspace: the example's copy

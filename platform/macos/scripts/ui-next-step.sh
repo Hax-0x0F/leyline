@@ -2,7 +2,9 @@
 # Drives the Debug app through the next step after creating or closing a
 # workspace (issue #86), in .build/ui/next-step-test:
 #
-#   1. a workspace made while the example has tabs open is shown with New
+#   1. a workspace made while the example has tabs open (a .leyline file,
+#      chosen on the kind sheet of ADR 0030; a repository would ask for an
+#      author and a remote first) is shown with New
 #      Space… and selected, and the example's tab stays open;
 #   2. File › New Space… asks with that workspace's name in the sheet;
 #   3. a tab shows the example again, and the new workspace's row leads back;
@@ -45,7 +47,12 @@ wait_log() {
 
 lines() { wc -l <"$log" | tr -d ' '; }
 
-object_id() { sed -n 's/^id: //p' "$1/leyline.yml"; }
+# The id of a folder workspace or of a .leyline file.
+object_id() {
+  if [ -f "$1" ]; then unzip -p "$1" leyline.yml | sed -n 's/^id: //p'; else sed -n 's/^id: //p' "$1/leyline.yml"; fi
+}
+
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
 
 # The empty state of the new workspace, with its button, and no tab selected.
 expect_next_step() {
@@ -89,14 +96,17 @@ sleep 1
 echo "== 1. a new workspace is shown while the example has a tab open"
 n=$(lines)
 "$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.kind.file >/dev/null
+"$ui" ax press newWorkspace.continue >/dev/null
 wait_log "$n" "new workspace panel shown"
-"$ui" new-workspace-choose "$test_dir/created" "Home network" >/dev/null
+"$ui" new-workspace-choose "$test_dir/created" "Home network.leyline" >/dev/null
 wait_log "$n" 'workspace has no spaces name="Home network"'
 wait_log "$n" 'workspace opened name="Home network"'
 expect_next_step "new workspace"
 "$ui" groups | grep -q "overview:" || fail "the example's tab was closed"
 shot new-workspace
-new_id="$(object_id "$test_dir/created/Home network")"
+new_id="$(object_id "$test_dir/created/Home network.leyline")"
 example_id="$(object_id "$example")"
 
 echo "== 2. File › New Space… names the workspace on screen"
@@ -120,7 +130,7 @@ echo "== 4. Close Workspace in the example's sidebar menu"
 "$ui" group-select 1 1 >/dev/null
 sleep 0.5
 n=$(lines)
-"$ui" object-menu-run "$example_id" 2 >/dev/null
+"$ui" object-menu-run "$example_id" "$(T 'Close Workspace')" >/dev/null
 wait_log "$n" "object menu ran"
 expect_next_step "closed from the sidebar"
 shot closed-sidebar
@@ -148,7 +158,7 @@ sleep 0.5
 wait_log "$n" "object editing cancelled"
 expect_next_step "discarded form"
 shot discarded-form
-[ ! -e "$test_dir/created/Home network/spaces" ] || fail "the discarded space left files"
+unzip -l "$test_dir/created/Home network.leyline" | grep -q "spaces/" && fail "the discarded space left files"
 
 "$ui" quit >/dev/null 2>&1 || stop_app
 echo "PASS: ui-next-step ($lang)"

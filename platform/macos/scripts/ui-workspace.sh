@@ -1,6 +1,6 @@
 #!/bin/sh
 # Drives the Debug app through making workspaces (issue #70) and the
-# example's copy (issue #72), in .build/ui/workspace-test, and checks the
+# example's copy (issue #72), in $TMPDIR/leyline-ui-workspace-<language>, and checks the
 # files on disk:
 #
 #   1. the first Open Example copies the example to “Leyline Example” in the
@@ -21,15 +21,19 @@
 #   7. Add Remote… on it: the address, its confirmation with the host, the
 #      key, the host key, and the first push through the push sheet reach a
 #      local bare remote;
+#   7b. when git lists none of Leyline's files (a .gitignore ignores them),
+#      Make It a Git Repository says so and commits nothing;
+#   8a. an address that is refused (the bracketed scp form, a password in
+#      the URL) says why, with no password in the text, and asks again;
 #   8. New Workspace… from a remote clones a bare remote whose default
 #      branch is trunk, with the upstream set, and binds the key;
 #   9. a clone of a remote with a symbolic link is refused, names the path,
 #      and the folder goes to the Trash;
 #  10. a .leyline file is made and opens;
-#  11. Rename Workspace… changes the name in a git workspace, committed as
-#      a save, and in a .leyline file;
-#  12. Remove Workspace…: Forget on This Computer keeps the file, and Move
-#      to Trash moves a folder to the Trash;
+#  11. Rename Workspace… changes the name in a .leyline file and, from the
+#      sidebar row's context menu, in a git workspace, committed as a save;
+#  12. Remove Workspace…: Move to Trash moves a folder to the Trash, and
+#      Forget on This Computer (from the row's context menu) keeps it;
 #  13. the second Open Example opens the same copy; a folder of that name
 #      that is not the copy is left alone.
 #
@@ -44,9 +48,14 @@
 # It never opens a real workspace and never writes in the person's Documents.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
+lang="${1:-en}"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
-test_dir="$here/.build/ui/workspace-test"
+# Outside the repository: a folder inside it would be "inside another git
+# repository", and Make It a Git Repository is not offered there. The launch
+# guard accepts $TMPDIR/leyline-ui-<name>.
+tmp_base="${TMPDIR:-/tmp}"
+test_dir="${tmp_base%/}/leyline-ui-workspace-$lang"
 docs="$test_dir/documents"
 app="$here/.build/Leyline Debug.app"
 # The example inside the app, only read: its digest before and after the run
@@ -54,7 +63,6 @@ app="$here/.build/Leyline Debug.app"
 # "$ui" launch.
 example="$app/Contents/Resources/Example Workspace"
 no_logins="$test_dir/no-logins-state.json"
-lang="${1:-en}"
 tool="$here/.build/ui/uitool"
 channel="$(printf '%s' "$here" | shasum -a 256 | cut -c1-12)"
 
@@ -90,6 +98,9 @@ wait_alerts() {
   done
   fail "fewer than $2 alerts after line $1"
 }
+
+# An interface string of the app in the run's language.
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
 
 # Posts one action to this checkout's Debug app and prints its answer.
 post() {
@@ -133,7 +144,13 @@ seed_remote() {
     tgit push -q "$test_dir/$name.git" "$branch")
   printf 'ssh://example.com%s\n' "$test_dir/$name.git"
 }
-fill_fixture() { cp -R "$here/fixtures/example-workspace/." .; }
+# The example's files with an id of their own: a clone of the example's own
+# id would meet the open example copy, which has that id (a second copy of
+# one workspace on this computer is a case of its own).
+fill_fixture() {
+  cp -R "$here/fixtures/example-workspace/." .
+  sed -i '' 's/^id: .*/id: aaaaaaaa-0000-4000-8000-0000000000c5/' leyline.yml
+}
 fill_link() {
   printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c1\nname: Linked\n' >leyline.yml
   mkdir docs && ln -s ../../outside docs/link
@@ -162,12 +179,14 @@ sleep 1
 stop_app
 rm -rf "$test_dir"
 mkdir -p "$docs" "$test_dir/empty" "$test_dir/with-files/scripts" "$test_dir/cancelled" "$test_dir/created" \
-  "$test_dir/plain" "$test_dir/trash-me" "$test_dir/clones" "$test_dir/state"
+  "$test_dir/plain" "$test_dir/ignored" "$test_dir/trash-me" "$test_dir/clones" "$test_dir/state"
 printf '# Notes\n' >"$test_dir/with-files/README.md"
 printf '#!/bin/sh\n' >"$test_dir/with-files/scripts/run.sh"
 printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c2\nname: Plain\n' >"$test_dir/plain/leyline.yml"
 printf '# Not Leyline'"'"'s\n' >"$test_dir/plain/README.md"
 printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c3\nname: Trash me\n' >"$test_dir/trash-me/leyline.yml"
+printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c4\nname: Ignored\n' >"$test_dir/ignored/leyline.yml"
+printf '*.yml\n' >"$test_dir/ignored/.gitignore"
 [ -d "$example" ] || "$here/run.sh" --debug --build-only
 bundle_before="$(digest "$example")"
 
@@ -399,6 +418,54 @@ wait_log "$n" "git pushed"
 [ "$(tgit --git-dir="$test_dir/plain.git" rev-parse main)" = "$(tgit -C "$test_dir/plain" rev-parse HEAD)" ] ||
   fail "the remote did not get the first commit"
 
+echo "== 7b. Make It a Git Repository when git lists no Leyline file"
+n=$(lines)
+"$ui" open-folder "$test_dir/ignored" >/dev/null
+wait_log "$n" 'workspace opened name="Ignored" .* git=false'
+wait_alerts "$n" 1
+"$ui" alert-press 0
+wait_log "$n" "git init done path=\"$test_dir/ignored\""
+wait_log "$n" 'git repository nothing to commit others=\["\.gitignore"\]'
+wait_alerts "$n" 2
+"$ui" alert | grep -qF '.gitignore' || fail "the alert does not name the .gitignore file"
+"$ui" alert | grep -qF "$(T 'No Leyline file was committed')" || fail "the alert has not its title"
+"$ui" snapshot "workspace-$lang-nothing-to-commit" --window | tail -n 2 || true
+"$ui" alert-press 0
+[ -d "$test_dir/ignored/.git" ] || fail "git init did not run"
+tgit -C "$test_dir/ignored" rev-parse -q --verify HEAD >/dev/null && fail "something was committed"
+if tail -n +"$((n + 1))" "$log" | grep -q "workspace first commit"; then fail "a first commit was made"; fi
+
+echo "== 8a. an address that is refused says why"
+n=$(lines)
+"$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.kind.clone >/dev/null
+"$ui" ax press newWorkspace.continue >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-field "git@[2001:db8::1]:ws.git"
+"$ui" alert-press 0
+wait_alerts "$n" 2
+shown="$("$ui" alert)"
+printf '%s\n' "$shown" | grep -qF "$(T 'Leyline cannot use this address')" || fail "the refused address has no title"
+printf '%s\n' "$shown" | grep -qF "2001:db8" || fail "the refusal does not name the address"
+"$ui" snapshot "workspace-$lang-address-refused" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_alerts "$n" 3
+"$ui" alert-field "ssh://ann:Secret1@example.com/ws.git"
+"$ui" alert-press 0
+wait_alerts "$n" 4
+shown="$("$ui" alert)"
+printf '%s\n' "$shown" | grep -qF "$(T 'Leyline cannot use this address')" || fail "the password refusal has no title"
+printf '%s\n' "$shown" | grep -qE 'password|hasł' || fail "the refusal does not say that the URL holds a password"
+printf '%s\n' "$shown" | grep -qF 'Secret1' && fail "the refusal shows the password"
+tail -n +"$((n + 1))" "$log" | grep -qF 'Secret1' && fail "the bridge's log holds the password"
+"$ui" snapshot "workspace-$lang-password-refused" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_alerts "$n" 5
+"$ui" alert-press 1
+sleep 1
+"$ui" alert | grep -q "alert none" || fail "the address question stayed open after Cancel"
+
 echo "== 8. a clone from a remote"
 post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
@@ -416,7 +483,8 @@ wait_alerts "$n" 2
 "$ui" alert-press 1
 wait_log "$n" "new workspace panel shown"
 "$ui" new-workspace-choose "$test_dir/clones" "Team" >/dev/null
-wait_log "$n" "clone started path=\"$test_dir/clones/Team\""
+# The app logs the clone's folder with symbolic links resolved (/private/var).
+wait_log "$n" 'clone started path=".*/clones/Team"'
 wait_log "$n" "clone done branch=trunk"
 wait_log "$n" "clone key bound=true"
 wait_log "$n" 'workspace opened .* file=false writable=true git=true'
@@ -471,8 +539,13 @@ unzip -p "$test_dir/created/Lab.leyline" leyline.yml | grep -qx "name: Lab renam
 n=$(lines)
 "$ui" open-folder "$test_dir/clones/Team" >/dev/null
 wait_log "$n" "workspace opened"
+team_id="$(sed -n 's/^id: //p' "$test_dir/clones/Team/leyline.yml")"
+menu="$("$ui" object-menu "$team_id")"
+for item in 'Rename Workspace…' 'Close Workspace' 'Remove Workspace…'; do
+  printf '%s\n' "$menu" | grep -qF "\"$(T "$item")\"" || fail "the workspace row's menu has no $item"
+done
 n=$(lines)
-post workspace-command rename >/dev/null
+"$ui" object-menu-run "$team_id" "$(T 'Rename Workspace…')" >/dev/null
 wait_alerts "$n" 1
 "$ui" alert-field "Team renamed"
 "$ui" alert-press 0
@@ -502,11 +575,13 @@ n=$(lines)
 "$ui" open-folder "$test_dir/clones/Team" >/dev/null
 wait_log "$n" "workspace opened"
 n=$(lines)
-post workspace-command remove >/dev/null
+"$ui" object-menu-run "$team_id" "$(T 'Remove Workspace…')" >/dev/null
 wait_alerts "$n" 1
+"$ui" snapshot "workspace-$lang-remove-git" --window | tail -n 2 || true
 "$ui" alert-press 1
 wait_log "$n" "workspace forgotten"
 [ -d "$test_dir/clones/Team" ] || fail "Forget removed the folder"
+"$ui" state | grep -qF '"Team renamed"' && fail "the forgotten workspace is still open"
 
 echo "== 13. the second Open Example opens the same copy"
 n=$(lines)

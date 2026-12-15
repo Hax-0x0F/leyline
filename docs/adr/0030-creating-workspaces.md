@@ -45,7 +45,7 @@ Leyline does not run `git clone`. It makes the same result in steps, so nothing 
    - no entry with mode `120000` (a symbolic link) or `160000` (a submodule), and no `.gitmodules`;
    - a `leyline.yml` with `kind: workspace` at the top;
    - every object file passes the checks of a single file, with the usual size limits. Files outside the layout are warnings, as in any folder workspace.
-4. Only then `git checkout`, with `core.symlinks=false`, and the upstream set to `origin/<branch>`.
+4. Only then `git merge --ff-only` moves the unborn branch to the checked commit and checks its tree out, with `core.symlinks=false`. A tracked file that then differs from the commit refuses the clone. Otherwise the upstream is set to `origin/<branch>`. Leyline does not run `checkout` ([ADR 0025](0025-git-workspaces-in-the-app.md#7-what-leyline-never-does)).
 
 A refusal names what was found and where, for example "`docs/link` is a symbolic link". The folder that Leyline made goes to the Trash. A fresh repository has no config from the server, so the config checks of [ADR 0025](0025-git-workspaces-in-the-app.md#2-what-repository-content-can-reach-and-how-it-is-turned-off) pass by construction; they still run before every later operation.
 

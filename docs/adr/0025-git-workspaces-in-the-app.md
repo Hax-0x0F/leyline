@@ -127,6 +127,8 @@ A push is never automatic, never part of a commit, never in a plan or a delegati
 
 Force push in any form (`--force`, `--force-with-lease`, a `+` refspec), `push --delete` or `--mirror`, `reset --hard`, `checkout -- <path>` or `restore` over changes, `clean`, `stash`, a rebase, discarding or rewriting local commits, resolving a conflict by itself (`-X ours`, `-X theirs`, `-s ours`), and choosing a side without the person. After a rejected push, the only offer is a pull.
 
+`checkout` is not run in any form. A clone ([ADR 0030](0030-creating-workspaces.md#3-a-clone-is-fetched-checked-then-checked-out)) writes its files with `merge --ff-only` of the unborn branch instead, a call that the pull already makes.
+
 ### 8. The two-person conflict test
 
 An integration test of the crate that runs git, for example `tests/git_two_people.rs`, with synthetic data from `schema/*/examples/` or a `fixtures` directory, created in a temporary folder when the test runs:
@@ -143,7 +145,9 @@ An integration test of the crate that runs git, for example `tests/git_two_peopl
 
 Inside: the current branch and its upstream remote, commit, pull, push, conflict resolution, and a list of the commits that are not pulled or not pushed, with author, date and message.
 
-Outside: switching or creating branches, adding or editing remotes, tags, stash, rebase, cherry-pick, blame, a history browser, merge requests and code review, and cloning from the app. A workspace whose branch has no upstream, or is detached, gets no git operations, and the person uses another tool. The line is the [scope test](../../AGENTS.md#scope-test): Leyline shows what it needs to get a workspace's changes to others and theirs back. Anything that helps work on history itself is a git client and fails question 2.
+Outside: switching or creating branches, editing remotes, tags, stash, rebase, cherry-pick, blame, a history browser, merge requests and code review. A detached workspace gets no git operations, and the person uses another tool. The line is the [scope test](../../AGENTS.md#scope-test): Leyline shows what it needs to get a workspace's changes to others and theirs back. Anything that helps work on history itself is a git client and fails question 2.
+
+Changed since: [ADR 0030](0030-creating-workspaces.md) adds a new repository, a clone, and the one remote set when a workspace is made. Under [ADR 0029](0029-automatic-commit-and-pull.md#1-each-save-is-a-commit), a branch without an upstream still gets its saves committed; pull and push wait until it has one.
 
 ### 10. Rename suggestions (issue #54)
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Amends: [0003](0003-workspace-data.md), [0025](0025-git-workspaces-in-the-app.md) sections 4 and 6
+- Amends: [0003](0003-workspace-data.md), [0025](0025-git-workspaces-in-the-app.md) sections 4, 6 and 9
 
 ## Context
 
@@ -21,6 +21,7 @@ In a git workspace, every write that Leyline makes and that succeeds is committe
 - **Author.** As in [ADR 0025](0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves): the name and email for the workspace are local state, asked for at the first save. Until the person gives them, saves work and commits wait; the status says so.
 - **Checks.** Only content that passed the checks of the write is committed: the check for secrets on notes and text fields, and the workspace checks. This is best effort, as before: a secret that the check missed is now in a local commit as well as in the file. The push sheet still lists every commit before anything leaves.
 - **Undo** writes the previous content and commits that. Leyline never amends, resets or rewrites a commit ([ADR 0025](0025-git-workspaces-in-the-app.md#7-what-leyline-never-does)).
+- **Without an upstream.** A commit needs a branch, not an upstream, so a repository without a remote, such as a new one, gets its commits. Fetch, pull and push wait until the branch has an upstream. This changes [ADR 0025 section 9](0025-git-workspaces-in-the-app.md#9-scope), which gave such a workspace no git operations.
 - **During a merge** writes are refused, as today, so nothing is committed by itself.
 - **Files that are not Leyline's** are never committed by themselves. The commit sheet stays in the Git menu for them, with the person's own message.
 

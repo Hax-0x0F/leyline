@@ -105,17 +105,41 @@ extension AppDelegate {
 
     enum RemoveChoice: Equatable { case forget, trash }
 
+    /// What Leyline knows about the workspace's remote when it asks to
+    /// remove it. Only a remote that was seen allows saying that its copy
+    /// stays: a status that could not be read is never taken for one.
+    enum RemoteState: Equatable { case set, none, unknown }
+
+    /// The remote, from what the git model read: a status exists only for a
+    /// branch with an upstream (the remote, by the glossary), and the core
+    /// refuses a repository without one with `NoUpstream`.
+    static func remoteState(_ model: GitWorkspaceModel?) -> RemoteState {
+        guard let model else { return .unknown }
+        if case .refused(.NoUpstream) = model.availability { return .none }
+        if model.availability == .ready, model.status != nil { return .set }
+        return .unknown
+    }
+
     /// File › Remove Workspace…: one alert that names what goes, with
     /// Forget on This Computer and Move to Trash. Cancel is the default.
     func removeWorkspace(_ workspace: LoadedWorkspace) async {
         let window = main.window
         let git = GitWorkspaceModel.isGitWorkspace(workspace)
-        let notSent = git ? GitModels.shared.existing(workspace.id)?.status?.notPushedCount ?? 0 : 0
+        var remote = RemoteState.unknown
+        var notSent = 0
+        if git {
+            // Local reads only: the remote is never reached. The model may
+            // not have read the repository yet (nothing selected, no line).
+            let model = GitModels.shared.model(workspace.id)
+            await model.refresh(quiet: true)
+            remote = Self.remoteState(model)
+            notSent = Int(model.status?.notPushedCount ?? 0)
+        }
         let drafts = workspace.drafts?.list().count ?? 0
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = LWSf("Remove “%@”?", workspace.name)
-        alert.informativeText = Self.removalText(workspace, git: git, notSent: Int(notSent), drafts: drafts)
+        alert.informativeText = Self.removalText(workspace, git: git, remote: remote, notSent: notSent, drafts: drafts)
         alert.addButton(withTitle: LWS("Cancel")).keyEquivalent = "\r"
         alert.addButton(withTitle: LWS("Forget on This Computer")).keyEquivalent = ""
         let trash = alert.addButton(withTitle: LWS("Move to Trash"))
@@ -133,20 +157,44 @@ extension AppDelegate {
     }
 
     /// What goes, in words: local state, drafts and the recent entry for
-    /// both; the folder or file for Move to Trash; and for git, that the
-    /// server's copy stays and what was not sent.
-    static func removalText(_ workspace: LoadedWorkspace, git: Bool, notSent: Int, drafts: Int) -> String {
+    /// both; the folder or file for Move to Trash; and for git, whether the
+    /// remote keeps a copy (only if one was seen) or this is the only one,
+    /// and what was not sent.
+    static func removalText(_ workspace: LoadedWorkspace, git: Bool, remote: RemoteState, notSent: Int, drafts: Int) -> String {
         var lines: [String] = []
         lines.append(LWS("Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the git author and key, and its place in Open Recent."))
         if drafts > 0 { lines.append(LWSf("Its %lld unsaved drafts are removed too.", Int64(drafts))) }
+        let shown = D(shortPath(workspace.url.path))
         lines.append(workspace.isFile
-            ? LWSf("Move to Trash also moves the file “%@” to the Trash.", D(workspace.url.path))
-            : LWSf("Move to Trash also moves the folder “%@”, with every file in it, to the Trash.", D(workspace.url.path)))
+            ? LWSf("Move to Trash also moves the file “%@” to the Trash.", shown)
+            : LWSf("Move to Trash also moves the folder “%@”, with every file in it, to the Trash.", shown))
         if git {
-            lines.append(LWS("The copy on the remote stays."))
+            switch remote {
+            case .set: lines.append(LWS("The copy on the remote stays."))
+            case .none: lines.append(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it."))
+            case .unknown: lines.append(LWS("Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it."))
+            }
             if notSent > 0 { lines.append(LWSf("Commits not pushed to the remote: %lld. They are only in this folder.", Int64(notSent))) }
         }
         return lines.joined(separator: "\n\n")
+    }
+
+    /// A long path for the alert: the home folder as `~`, and when it is
+    /// still longer than `limit`, the first folder, an ellipsis and the last
+    /// two names. The folder's own name is never cut.
+    nonisolated static func shortPath(_ path: String, limit: Int = 44, home: String = NSHomeDirectory()) -> String {
+        var text = path
+        if !home.isEmpty, home != "/", text == home || text.hasPrefix(home + "/") { text = "~" + text.dropFirst(home.count) }
+        guard text.count > limit else { return text }
+        let parts = text.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.count > 3 else { return text }
+        let lead = text.hasPrefix("/") ? "/" : ""
+        for kept in [2, 1] {
+            let tail = parts.suffix(kept).joined(separator: "/")
+            let short = lead + parts[0] + "/…/" + tail
+            if short.count <= limit || kept == 1 { return short }
+        }
+        return text
     }
 
     /// Closes the workspace, removes its drafts, local state and recent
@@ -193,7 +241,7 @@ extension AppDelegate {
 
     @objc func addGitServerCommand(_ sender: Any?) {
         guard let w = main.currentWorkspace else { return }
-        Task { await addServer(to: w) }
+        Task { await addServer(to: w, fromMenu: true) }
     }
 
     /// Whether a workspace command of this file can run now.

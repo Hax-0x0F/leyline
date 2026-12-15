@@ -91,12 +91,19 @@ extension AppDelegate {
     /// Git › Add Remote…, and the step after a new repository: the
     /// address, its confirmation with the host in large type, the remote
     /// and upstream written by the core, the key, then the push sheet.
-    func addServer(to workspace: LoadedWorkspace) async {
+    ///
+    /// `fromMenu`: the person chose File › Add Remote…, so the question
+    /// goes straight to the address, with no word about skipping it or
+    /// about finding the command later; after a new repository it is
+    /// an offer that can wait.
+    func addServer(to workspace: LoadedWorkspace, fromMenu: Bool = false) async {
         let window = main.window
         guard let picked = await WorkspaceCreation.askURL(
             title: LWSf("Add a remote for “%@”?", workspace.name),
-            text: LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."),
-            skip: LWS("Not Now"), in: window)
+            text: fromMenu
+                ? LWS("People who can read the remote get the workspace from it, and you push your changes there.")
+                : LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."),
+            skip: fromMenu ? LWS("Cancel") : LWS("Not Now"), in: window)
         else {
             DebugBridge.log("remote skipped")
             return

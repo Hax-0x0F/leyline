@@ -32,7 +32,9 @@
 #  10. a .leyline file is made and opens;
 #  11. Rename Workspace… changes the name in a .leyline file and, from the
 #      sidebar row's context menu, in a git workspace, committed as a save;
-#  12. Remove Workspace…: Move to Trash moves a folder to the Trash, and
+#  12. Remove Workspace…: a git workspace without a remote says that its
+#      folder holds the only copy, one with a remote that the remote keeps
+#      its copy; Move to Trash moves a folder to the Trash, and
 #      Forget on This Computer (from the row's context menu) keeps it;
 #  13. the second Open Example opens the same copy; a folder of that name
 #      that is not the copy is left alone.
@@ -394,6 +396,14 @@ post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
 post workspace-command add-remote | grep -q "enabled=true" || fail "Add Remote… is dimmed"
 wait_alerts "$n" 1
+# The person chose this menu item: no word about skipping it or about
+# finding it later in the File menu.
+"$ui" alert >"$test_dir/add-remote-alert.txt"
+grep -qF "$(T 'People who can read the remote get the workspace from it, and you push your changes there.')" "$test_dir/add-remote-alert.txt" ||
+  fail "Add Remote… does not ask for the address: $(cat "$test_dir/add-remote-alert.txt")"
+grep -qF "$(T 'People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…).')" "$test_dir/add-remote-alert.txt" &&
+  fail "Add Remote… from the menu tells the person that they can skip it and find it in the File menu"
+grep -qiF "$(T 'Not Now')" "$test_dir/add-remote-alert.txt" && fail "Add Remote… from the menu offers Not Now"
 "$ui" alert-field "$plain_url"
 "$ui" alert-press 0
 wait_log "$n" "remote url shown host=example.com"
@@ -556,6 +566,23 @@ post git-author "Bo" "bo@example.com" >/dev/null
 wait_log "$n" 'git auto commit [0-9a-f]* paths=\["leyline.yml"\]'
 [ -d "$test_dir/clones/Team" ] || fail "the folder was renamed"
 
+echo "== 12a. Remove Workspace… of a git workspace without a remote"
+# Move to Trash would take the only copy: the alert says so and never
+# promises a copy on a remote (the walk's B2).
+n=$(lines)
+"$ui" open-folder "$test_dir/created/Home lab" >/dev/null
+wait_log "$n" 'workspace opened name="Home lab"'
+n=$(lines)
+post workspace-command remove >/dev/null
+wait_alerts "$n" 1
+"$ui" alert >"$test_dir/remove-alert.txt"
+grep -qF "$(T 'This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.')" "$test_dir/remove-alert.txt" ||
+  fail "the alert does not say that the folder holds the only copy: $(cat "$test_dir/remove-alert.txt")"
+grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" && fail "the alert promises a copy on a remote that is not there"
+"$ui" snapshot "workspace-$lang-remove-no-remote" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_log "$n" "workspace remove cancelled"
+
 echo "== 12. Remove Workspace…"
 n=$(lines)
 "$ui" open-folder "$test_dir/trash-me" >/dev/null
@@ -577,6 +604,8 @@ wait_log "$n" "workspace opened"
 n=$(lines)
 "$ui" object-menu-run "$team_id" "$(T 'Remove Workspace…')" >/dev/null
 wait_alerts "$n" 1
+"$ui" alert >"$test_dir/remove-alert.txt"
+grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" || fail "a workspace with a remote does not say that the remote keeps its copy"
 "$ui" snapshot "workspace-$lang-remove-git" --window | tail -n 2 || true
 "$ui" alert-press 1
 wait_log "$n" "workspace forgotten"

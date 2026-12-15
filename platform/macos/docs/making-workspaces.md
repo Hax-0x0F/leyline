@@ -15,7 +15,11 @@ text in `Resources/Workspaces.xcstrings`.
   remote, and a single `.leyline` file. No plain folder is offered. The git
   choices first need the git program from Settings › Git; without it an
   alert offers Open Settings (HIG, *Sheets*: a sheet asks for what the task
-  needs, with Cancel next to Continue).
+  needs, with Cancel next to Continue). **Open Settings** shows the Git pane
+  and waits: when the person closes Settings with a git program chosen, the
+  step goes on from where it was left (`GitSettingsWait`). Leyline chooses
+  no program for them, and the pane's warning about a git without the
+  security fix stays on screen until they close it.
 - **A git repository on this computer:** a save panel names the new folder,
   which is also the workspace's name, and refuses a taken name. The core
   makes the folder and `leyline.yml`, runs `git init` with the branch `main`,
@@ -55,11 +59,24 @@ text in `Resources/Workspaces.xcstrings`.
 - **File › Remove Workspace…** shows one alert that names what goes:
   Forget on This Computer closes the workspace and removes its local state
   in the Keychain, its drafts and its Open Recent entry; Move to Trash also
-  moves the folder or file to the Trash. For a git workspace it says that
-  the remote keeps its copy, and how many commits were not pushed. Cancel is
-  the default and Move to Trash is marked destructive (HIG, *Alerts*).
-- **File › Add Remote…** runs the remote step for a git workspace. One that
-  has a remote already is refused with the key that holds it.
+  moves the folder or file to the Trash. The path is shortened in the
+  middle when it is long (`~`, the first folder, an ellipsis and the last two
+  names); the folder's own name stays. For a git workspace it says that the
+  remote keeps its copy only when the git model saw a remote (an upstream);
+  with none it says that the folder holds the only copy, and when Leyline
+  could not tell, it says so and names both cases. It also gives how many
+  commits were not pushed. Cancel is the default and Move to Trash is
+  marked destructive (HIG, *Alerts*).
+- **File › Add Remote…** runs the remote step for a git workspace. It goes
+  straight to the address, with Cancel, and without the sentence about
+  skipping that the offer after a new repository carries. An empty address
+  asks again and says why. One that has a remote already is refused with the
+  key that holds it.
+- **Two open workspaces with one name** (a clone beside its original share
+  the `leyline.yml` id) show the name of their folder after the name in the
+  sidebar, and every workspace header's help tag gives the folder's name and
+  its path. Every row command acts on the row's own workspace; local state
+  is kept by location, so removing one copy leaves the other's.
 - **The workspace row's context menu** has Rename Workspace…, Close Workspace
   and, after a separator, Remove Workspace…, for the row's own workspace
   (`sidebar.renameWorkspace`, `sidebar.closeWorkspace` and

@@ -134,7 +134,7 @@ struct WorkspaceCreationTests {
         #expect(FileManager.default.fileExists(atPath: folder.path), "the folder keeps its name")
     }
 
-    @MainActor @Test func theRemovalAlertNamesWhatGoesAndThatTheRemoteKeepsItsCopy() async throws {
+    @MainActor @Test func theRemovalAlertSaysTheRemoteKeepsACopyOnlyWhenARemoteIsSet() async throws {
         let dir = try temporary()
         defer { try? FileManager.default.removeItem(at: dir) }
         guard case let .success(folder) = await NewWorkspace.create(in: dir, newFolder: "Lab", name: "Lab"),
@@ -144,12 +144,41 @@ struct WorkspaceCreationTests {
             return
         }
         defer { WorkspaceStore.shared.close(workspace.id) }
-        let git = AppDelegate.removalText(workspace, git: true, notSent: 2, drafts: 1)
-        #expect(git.contains(folder.path))
-        #expect(git.contains(LWS("The copy on the remote stays.")))
-        #expect(git.contains("2"))
-        let plain = AppDelegate.removalText(workspace, git: false, notSent: 0, drafts: 0)
-        #expect(!plain.contains(LWS("The copy on the remote stays.")))
+        let stays = LWS("The copy on the remote stays.")
+        let set = AppDelegate.removalText(workspace, git: true, remote: .set, notSent: 2, drafts: 1)
+        #expect(set.contains(stays))
+        #expect(set.contains("2"))
+        #expect(set.contains("Lab"))
+        let none = AppDelegate.removalText(workspace, git: true, remote: .none, notSent: 0, drafts: 0)
+        #expect(!none.contains(stays), "a workspace without a remote has no copy there")
+        #expect(none.contains(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.")))
+        let unknown = AppDelegate.removalText(workspace, git: true, remote: .unknown, notSent: 0, drafts: 0)
+        #expect(!unknown.contains(stays), "a remote that was not seen is never promised")
+        #expect(unknown.contains(LWS("Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it.")))
+        let plain = AppDelegate.removalText(workspace, git: false, remote: .unknown, notSent: 0, drafts: 0)
+        #expect(!plain.contains(stays))
+        #expect(!plain.contains(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.")))
+    }
+
+    @MainActor @Test func aRepositoryWithoutAnUpstreamHasNoRemoteAndAnUnreadOneIsUnknown() {
+        #expect(AppDelegate.remoteState(nil) == .unknown)
+    }
+
+    @Test func aLongPathKeepsTheFoldersNameAndLosesItsMiddle() {
+        let home = "/h/example"
+        #expect(AppDelegate.shortPath("/h/example/Documents/Lab", home: home) == "~/Documents/Lab")
+        let long = "/private/var/folders/zz/abcdefghijklmnopqrstuvwxyz0123456789/T/leyline-test-6F2A/Lab"
+        let short = AppDelegate.shortPath(long, limit: 44, home: home)
+        #expect(short.hasSuffix("/Lab"))
+        #expect(short.contains("…"))
+        #expect(short.count < long.count)
+        #expect(short.hasPrefix("/private/"))
+        // A short path, or one under 4 parts, is never changed.
+        #expect(AppDelegate.shortPath("/a/b/Lab", limit: 3, home: home) == "/a/b/Lab")
+        #expect(AppDelegate.shortPath("/opt/Lab", home: home) == "/opt/Lab")
+        // Even when two names do not fit, the folder's name stays.
+        let wide = "/a/" + String(repeating: "x", count: 60) + "/" + String(repeating: "y", count: 60) + "/Lab"
+        #expect(AppDelegate.shortPath(wide, limit: 44, home: home) == "/a/…/Lab")
     }
 
     @MainActor @Test func forgetRemovesTheItemOfThisLocationOnly() throws {

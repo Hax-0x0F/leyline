@@ -227,7 +227,11 @@ enum WorkspaceCreation {
     nonisolated static func renameMessage(_ name: String) -> String { LWSf("Rename workspace to %@", D(name)) }
 
     /// The git program, or a word that it is missing, with a way to
-    /// Settings (git runs only with the program the person chose).
+    /// Settings (git runs only with the program the person chose). Open
+    /// Settings shows the Git pane and waits there: when the person closes
+    /// the window with a program chosen, the step goes on from where it was
+    /// left. Leyline chooses nothing for the person, and the pane's warning
+    /// about a git without the security fix stays on screen until they close it.
     static func gitPaths(in window: NSWindow?) async -> GitPaths? {
         if let paths = GitPlace.paths() { return paths }
         let alert = NSAlert()
@@ -235,10 +239,8 @@ enum WorkspaceCreation {
         alert.informativeText = LWS("A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git.")
         alert.addButton(withTitle: LWS("Open Settings"))
         alert.addButton(withTitle: LWS("Cancel")).keyEquivalent = "\u{1b}"
-        if Alerts.index(await Alerts.run(alert, in: window)) == 0 {
-            NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil)
-        }
-        return nil
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
+        return await GitSettingsWait.choose()
     }
 
     static func tell(_ title: String, _ text: String, in window: NSWindow?) async {
@@ -256,6 +258,7 @@ enum WorkspaceCreation {
     /// person stops. `purpose` is the alert's title.
     static func askURL(title: String, text: String, skip: String, in window: NSWindow?) async -> (url: String, view: RemoteShown)? {
         var typed = ""
+        var asked = text
         while true {
             let field = NSTextField(string: typed)
             field.placeholderString = "git@example.com:team/workspace.git"
@@ -265,14 +268,19 @@ enum WorkspaceCreation {
             field.setFrameSize(NSSize(width: 320, height: 22))
             let alert = NSAlert()
             alert.messageText = title
-            alert.informativeText = text
+            alert.informativeText = asked
             alert.accessoryView = field
             alert.addButton(withTitle: LWS("Continue"))
             alert.addButton(withTitle: skip).keyEquivalent = "\u{1b}"
             alert.window.initialFirstResponder = field
             guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
             typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !typed.isEmpty else { continue }
+            // An empty field asks again, and says why, instead of repeating
+            // the same words as if nothing had happened.
+            guard !typed.isEmpty else {
+                asked = text + "\n\n" + LWS("Type the remote’s address first.")
+                continue
+            }
             let url = typed
             let view = await offMain { () -> Result<RemoteShown, NewRepoFailure> in
                 do { return .success(try gitRemoteView(url: url)) } catch let f as NewRepoFailure { return .failure(f) } catch {
@@ -356,5 +364,54 @@ enum WorkspaceCreation {
         case .noWorkspaceFile: return LWS("The repository has no leyline.yml at its top, so it is not a Leyline workspace.")
         case .notAWorkspace: return LWSf("“%@” is not a workspace file that passes its checks.", p)
         }
+    }
+}
+
+/// The wait of a step that needs the git program: Settings opens on the Git
+/// pane, and the step goes on when the person closes the window. One wait
+/// at a time: a second request ends the first, which then stops.
+@MainActor
+final class GitSettingsWait {
+    private static var current: GitSettingsWait?
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var token: NSObjectProtocol?
+    private var superseded = false
+
+    /// The paths of the program that the person chose, or `nil` when they
+    /// closed Settings without one, or asked for the step again.
+    static func choose() async -> GitPaths? {
+        let wait = GitSettingsWait()
+        current?.superseded = true
+        current?.finish()
+        current = wait
+        defer { if current === wait { current = nil } }
+        let controller = SettingsWindowController.shared
+        let app = NSApp.delegate as? AppDelegate
+        controller.show(current: app?.main?.currentWorkspace, pane: .git)
+        guard let settings = controller.window else { return nil }
+        DebugBridge.log("git program asked in settings")
+        await wait.waitForClose(of: settings)
+        guard !wait.superseded else { return nil }
+        let paths = GitPlace.paths()
+        DebugBridge.log("git program settings closed chosen=\(paths != nil)")
+        if paths != nil, let window = app?.main?.window { window.makeKeyAndOrderFront(nil) }
+        return paths
+    }
+
+    private func waitForClose(of window: NSWindow) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            self.continuation = continuation
+            token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.finish() }
+            }
+        }
+    }
+
+    private func finish() {
+        if let token { NotificationCenter.default.removeObserver(token) }
+        token = nil
+        let waiting = continuation
+        continuation = nil
+        waiting?.resume()
     }
 }

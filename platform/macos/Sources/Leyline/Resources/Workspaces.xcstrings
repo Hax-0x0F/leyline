@@ -1472,6 +1472,70 @@
           }
         }
       }
+    },
+    "This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace has no remote, so this folder holds the only copy. Move to Trash removes it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy nie ma remote, więc ten folder zawiera jedyną kopię. Przenieś do Kosza ją usuwa."
+          }
+        }
+      }
+    },
+    "Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie ustalił, czy ten obszar roboczy ma remote. Jeśli go nie ma, ten folder zawiera jedyną kopię, a Przenieś do Kosza ją usuwa."
+          }
+        }
+      }
+    },
+    "People who can read the remote get the workspace from it, and you push your changes there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People who can read the remote get the workspace from it, and you push your changes there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osoby, które mogą czytać remote, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany przez push."
+          }
+        }
+      }
+    },
+    "Type the remote’s address first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the remote’s address first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw wpisz adres remote."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

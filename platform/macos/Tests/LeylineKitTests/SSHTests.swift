@@ -314,11 +314,15 @@ private func input(_ method: SSHLoginMethod = .password) -> SSHCommandInput {
         #expect(log.records[0].result == "ended")
     }
 
-    @Test func accessChoice() {
-        #expect(AccessChoice.choose(entries: [], lastUsed: nil) == .none)
-        #expect(AccessChoice.choose(entries: ["ssh"], lastUsed: "web") == .only("ssh"))
-        #expect(AccessChoice.choose(entries: ["web", "ssh"], lastUsed: "ssh") == .menu(entries: ["web", "ssh"], preselected: "ssh"))
-        #expect(AccessChoice.choose(entries: ["web", "ssh"], lastUsed: "gone") == .menu(entries: ["web", "ssh"], preselected: "web"))
+    @Test func aDoubleClickOpensTheLastEntryElseTheFirstThatOpens() {
+        #expect(AccessChoice.choose(entries: [], opening: [], lastUsed: nil) == nil)
+        #expect(AccessChoice.choose(entries: ["ssh"], opening: ["ssh"], lastUsed: "web") == "ssh")
+        #expect(AccessChoice.choose(entries: ["web", "ssh"], opening: ["web", "ssh"], lastUsed: "ssh") == "ssh")
+        // An entry that is gone, and the first time: the first entry that opens.
+        #expect(AccessChoice.choose(entries: ["winbox", "web", "ssh"], opening: ["web", "ssh"], lastUsed: "gone") == "web")
+        #expect(AccessChoice.choose(entries: ["winbox", "web"], opening: ["web"], lastUsed: nil) == "web")
+        // Nothing opens: the first, so opening it says why.
+        #expect(AccessChoice.choose(entries: ["winbox", "api"], opening: [], lastUsed: nil) == "winbox")
     }
 }
 

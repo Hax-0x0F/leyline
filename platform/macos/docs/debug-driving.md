@@ -193,9 +193,11 @@ $S quit
 - **The routes loop test,** `scripts/ui-routes.sh [pl|en]`, as `ui-slots.sh` (issue #78): fw01's external route
   is refused with what to change; nas01 (the lab's `direct` route) and the bastion (its own), pointed at the server in
   the app, connect in one attempt. It prints `PASS: the example's direct route on first run (<language>)`.
-- **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as
-  Return does, `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session ›
-  Open in New Tab for the selected session or resource,
+- **Connecting from the sidebar** (issue #99): `ui.sh sidebar-hover`, `sidebar-buttons`, `sidebar-press`,
+  `sidebar-menu(-run)`, `sidebar-layout`, `sidebar-scroll` (see `ui.sh`); loop test `scripts/ui-sidebar.sh`.
+- **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as Return and a double click do,
+  `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session › Open in New Tab for the selected
+  session or resource,
   `ssh-login [user] [method]` fills in the manual login form (only shown
   when logins cannot be opened), `logins-picker <row> [user] [password]`
   chooses in the picker (`typed-here`, `key:<fp>`,
@@ -204,12 +206,11 @@ $S quit
   `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
   `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
-  use the Debug app for a real session. Identifiers: `ssh.terminal`,
-  `ssh.bar`, `ssh.state`, `ssh.target`, `ssh.connect`, `ssh.logInAs`,
-  `ssh.disconnect`, and `access.<id>` and `access.<id>.logInAs` in the
-  access menu. `ssh-log-in-as <file> <access>` opens an entry as its Log In
-  As… in the context menu does, and `ssh-tab-log-in-as` is Session › Log In
-  As… on the selected tab.
+  use the Debug app for a real session. Identifiers: `ssh.terminal`, `ssh.bar`, `ssh.state`, `ssh.target`,
+  `ssh.connect`, `ssh.logInAs`, `ssh.disconnect`, `sidebar.connectWith`, `access.<id>`, `access.<id>.logInAs`
+  (a row's context menu) and `sidebar.access.<resource id>.<access id>` (a row's buttons). `ssh-log-in-as
+  <file> <access>` opens an entry as its Log In As… in the context menu does, and `ssh-tab-log-in-as` is
+  Session › Log In As… on the selected tab.
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
   state and mapping, the minutes and the `bw` check), `settings-map-kdbx
   <vault> <path> [key file]` (the sheet's Save, without the open panel),

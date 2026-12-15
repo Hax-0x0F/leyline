@@ -108,6 +108,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.doubleAction = #selector(openClickedRow)
         outline.onReturn = { [weak self] option in self?.openSelectedRow(newTab: option) }
         outline.menuForRow = { [weak self] row in self?.rowMenu(row: row) }
+        outline.onHoverChange = { [weak self] in self?.updateAccessButtons() }
         // Dragging a resource onto another row sets its parent or location
         // (HIG, Drag and drop: the context menu offers the same moves).
         outline.registerForDraggedTypes([Self.resourceType])
@@ -257,16 +258,16 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     func focusTree() { view.window?.makeFirstResponder(outline) }
 
-    /// A row's context menu: a resource's access entries first, then New and
+    /// A row's context menu: a resource's Connect With first, then New and
     /// Edit for spaces and resources (ADR 0023).
     private func rowMenu(row: Int) -> NSMenu? {
-        let access = accessMenu(row: row)
-        guard let node = outline.item(atRow: row) as? SidebarNode,
-              let items = objectItems?(node.kind), !items.isEmpty else { return access }
-        let menu = access ?? NSMenu()
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
-        for item in items { menu.addItem(item) }
-        return menu
+        let menu = NSMenu()
+        for item in connectItems(row: row) { menu.addItem(item) }
+        if let node = outline.item(atRow: row) as? SidebarNode, let items = objectItems?(node.kind), !items.isEmpty {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            for item in items { menu.addItem(item) }
+        }
+        return menu.items.isEmpty ? nil : menu
     }
     func focusFilter() { view.window?.makeFirstResponder(filterField) }
 
@@ -344,11 +345,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let cell = SidebarCell(symbol: "building.2", symbolLabel: L("Location"), title: D(l.name))
             cell.setProblems(l.problems, extra: nil)
             return cell
-        case let .resource(_, r):
+        case let .resource(w, r):
             let cell = SidebarCell(
                 symbol: Format.resourceSymbol(category: r.category, type: r.resourceType),
                 symbolLabel: r.resourceType.map(Format.resourceType) ?? L("Resource"),
-                title: D(r.name)
+                title: D(r.name),
+                accessory: accessButtons(w, r)
             )
             cell.setProblems(r.problems, extra: r.status == .discovered ? L("Discovered, not confirmed by a person") : nil)
             cell.toolTip = [r.name, r.address, r.platform].compactMap { $0.map(D) }.joined(separator: " · ")
@@ -361,6 +363,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
+        updateAccessButtons()
         guard !reloading, let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return }
         if case let .workspace(w) = node.kind {
             onSelectWorkspace?(w)
@@ -541,8 +544,11 @@ final class SidebarCell: NSTableCellView {
     private var statusText: String?
     /// The workspace's name, on its header row.
     private var header: String?
+    /// Controls at the trailing edge, after the status: a resource's access
+    /// buttons (SidebarAccessButtons.swift).
+    private(set) var accessory: NSView?
 
-    init(symbol: String?, symbolLabel: String?, title: String, group: Bool = false) {
+    init(symbol: String?, symbolLabel: String?, title: String, group: Bool = false, accessory: NSView? = nil) {
         super.init(frame: .zero)
         let text = NSTextField(labelWithString: title)
         // A long name loses its middle, not its end, which often tells
@@ -581,6 +587,10 @@ final class SidebarCell: NSTableCellView {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         views += [text, spacer, status]
+        if let accessory {
+            self.accessory = accessory
+            views.append(accessory)
+        }
         let stack = NSStackView(views: views)
         stack.orientation = .horizontal
         stack.spacing = 5

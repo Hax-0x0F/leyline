@@ -243,21 +243,15 @@ public final class MemorySessionLog: SessionLog, @unchecked Sendable {
     }
 }
 
-/// Which access entry opening a resource uses (ADR 0020): the only one, or
-/// a menu with the one opened last on this computer preselected.
-public enum AccessChoice: Equatable, Sendable {
-    case none
-    case only(String)
-    case menu(entries: [String], preselected: String)
-
-    /// `entries` in file order; `lastUsed` from local state.
-    public static func choose(entries: [String], lastUsed: String?) -> AccessChoice {
-        switch entries.count {
-        case 0: return .none
-        case 1: return .only(entries[0])
-        default:
-            let pre = lastUsed.flatMap { last in entries.contains(last) ? last : nil } ?? entries[0]
-            return .menu(entries: entries, preselected: pre)
-        }
+/// Which access entry a double click or Return on a resource opens (ADR
+/// 0020, issue #99): the one opened last on this computer if the resource
+/// still has it, else its first entry that opens in this version, else its
+/// first. `nil` for a resource without entries.
+public enum AccessChoice {
+    /// `entries` in file order; `opening` those that open in this version;
+    /// `lastUsed` from local state.
+    public static func choose(entries: [String], opening: Set<String>, lastUsed: String?) -> String? {
+        if let lastUsed, entries.contains(lastUsed) { return lastUsed }
+        return entries.first(where: opening.contains) ?? entries.first
     }
 }

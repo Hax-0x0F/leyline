@@ -57,6 +57,12 @@
 #   ui.sh object-add-link | object-remove-link <n>   a link to another space in the open form
 #   ui.sh sidebar-tree                 the sidebar's rows, indented by level, with > or v when they can open
 #   ui.sh sidebar-drop <file> <object id>   drops a resource's row on a row, as a drag that ends there
+#   ui.sh sidebar-hover <object id|none>   shows a resource row's access buttons as the pointer over it would
+#   ui.sh sidebar-buttons              each row that shows its access buttons: identifier|label|help tag
+#   ui.sh sidebar-press <object id> <access>   clicks a shown access button
+#   ui.sh sidebar-layout <kind> <step>   a LAYOUT line of the sidebar's rows for .baseline/layout_diff.py
+#   ui.sh sidebar-scroll <points>      scrolls the sidebar, as the scroll wheel does
+#   ui.sh sidebar-menu <object id> | sidebar-menu-run <object id> <access>   the row's context menu and its Connect With items
 #   ui.sh undo | redo                  Edit › Undo or Redo in the main window
 #   ui.sh object-validate new-space|new-resource|new-location|edit-space|edit-resource|edit-location|delete   whether the File menu item is enabled, and why not
 #   ui.sh ssh-state | ssh-screen | ssh-disconnect | ssh-reconnect | sessions
@@ -325,6 +331,13 @@ object-add-link) request action=object-add-link ;;
 object-remove-link) request action=object-remove-link "value=${1:?index, from 0}" ;;
 sidebar-tree) request action=sidebar-tree ;;
 sidebar-drop) request action=sidebar-drop "value=${1:?resource file}" "id_value=${2:?target object id}" ;;
+sidebar-hover) request action=sidebar-hover "id_value=${1:?object id or none}" ;;
+sidebar-buttons) request action=sidebar-buttons ;;
+sidebar-press) request action=sidebar-press "id_value=${1:?object id}" "value=${2:?access id}" ;;
+sidebar-layout) request action=sidebar-layout "value=${1:?start, type or scroll} ${2:?step}" ;;
+sidebar-scroll) request action=sidebar-scroll "value=${1:?points, down is positive}" ;;
+sidebar-menu) request action=sidebar-menu "id_value=${1:?object id}" ;;
+sidebar-menu-run) request action=sidebar-menu-run "id_value=${1:?object id}" "value=${2:?access id}" ;;
 undo) request action=undo ;;
 redo) request action=redo ;;
 ssh-state) request action=ssh-state ;;

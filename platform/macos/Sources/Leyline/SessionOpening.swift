@@ -2,18 +2,73 @@ import AppKit
 import LeylineFFI
 import LeylineKit
 
-// Opening a resource (ADR 0020): a single click only selects it and shows
-// its details. Double-click or Return opens its only access entry, or a
-// menu of its entries with the one opened last on this computer preselected.
-// The context menu always lists each entry. SSH, SFTP, Telnet and web
-// entries open in a tab, and VNC entries in Screen Sharing, in this version.
+// Opening a resource (ADR 0020, issue #99): a single click only selects it
+// and shows its details. Double-click or Return opens the access entry
+// opened last for it on this computer (local state), and the first time its
+// first entry. A button for each entry at the row's trailing edge, on hover
+// and on the selected row, opens that entry, and the context menu's Connect
+// With lists every entry for the keyboard and VoiceOver. SSH, SFTP, Telnet,
+// RDP and web entries open in a tab, and VNC entries in Screen Sharing, in
+// this version.
 
-/// The sidebar's outline, which also opens a row with Return and gives each
-/// row its own context menu.
+/// The sidebar's outline, which also opens a row with Return, gives each
+/// row its own context menu and knows the row under the pointer.
 final class SidebarOutlineView: NSOutlineView {
     /// Return, with whether Option was down (Open in New Tab).
     var onReturn: ((Bool) -> Void)?
     var menuForRow: ((Int) -> NSMenu?)?
+    /// The row under the pointer while this window is key, or -1.
+    var hoveredRow = -1 {
+        didSet { if hoveredRow != oldValue { onHoverChange?() } }
+    }
+    var onHoverChange: (() -> Void)?
+    private var hoverArea: NSTrackingArea?
+    /// Set by the Debug bridge, which never moves the pointer: the hovered
+    /// row stays until the bridge clears it.
+    var hoverPinned = false
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+        updateHover()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        hoverPinned = false
+        hoveredRow = row(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoveredRow = -1
+    }
+
+    /// Scrolling moves rows under a pointer that stands still.
+    override func scrollWheel(with event: NSEvent) {
+        super.scrollWheel(with: event)
+        updateHover()
+    }
+
+    override func reloadData() {
+        super.reloadData()
+        updateHover()
+    }
+
+    /// The row under the pointer, from where it is now.
+    func updateHover() {
+        if hoverPinned { return }
+        guard let window, window.isKeyWindow else {
+            hoveredRow = -1
+            return
+        }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        hoveredRow = visibleRect.contains(point) ? row(at: point) : -1
+    }
 
     override func keyDown(with event: NSEvent) {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -41,7 +96,7 @@ extension SidebarViewController {
         return (w, r)
     }
 
-    /// Double-click opens; with Option, in a new tab.
+    /// Double-click opens the entry opened last; with Option, in a new tab.
     @objc func openClickedRow() {
         guard let outline = outlineView, let (w, r) = resourceRow(outline.clickedRow) else { return }
         onOpenResource?(w, r, nil, NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
@@ -52,33 +107,35 @@ extension SidebarViewController {
         onOpenResource?(w, r, nil, newTab)
     }
 
-    /// The selected row's view and frame, to show the access menu there.
-    func selectedRowAnchor() -> (NSView, NSRect)? {
-        guard let outline = outlineView, outline.selectedRow >= 0 else { return nil }
-        return (outline, outline.rect(ofRow: outline.selectedRow))
-    }
-
-    /// The resource row's context menu: one item per access entry. With
-    /// Option, an entry that opens in a tab opens in a new tab (Session ›
-    /// Open in New Tab is the visible way). Then Log In As… for SSH and SFTP
-    /// entries.
-    func accessMenu(row: Int) -> NSMenu? {
-        guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return nil }
-        let menu = NSMenu()
+    /// The resource row's context menu items: Connect With, a submenu with
+    /// one item per access entry (HIG, Context menus: a submenu groups
+    /// related items). With Option, an entry that opens in a tab opens in a
+    /// new tab (Session › Open in New Tab is the visible way). Then Log In
+    /// As… for SSH, SFTP and RDP entries.
+    func connectItems(row: Int) -> [NSMenuItem] {
+        guard let (w, r) = resourceRow(row), let entries = SessionOpening.entries(w, r.file), !entries.isEmpty else { return [] }
+        let submenu = NSMenu()
         for entry in entries {
             let item = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, false) }
-            menu.addItem(item)
+            submenu.addItem(item)
             if SessionOpening.opensInTab(entry.protocol) {
                 let alternate = SessionOpening.menuItem(entry) { [weak self] in self?.onOpenResource?(w, r, entry.id, true) }
                 alternate.title = LSf("%@ in New Tab", alternate.title)
                 alternate.keyEquivalentModifierMask = .option
                 alternate.isAlternate = true
                 alternate.setAccessibilityIdentifier("access.\(entry.id).newTab")
-                menu.addItem(alternate)
+                submenu.addItem(alternate)
             }
         }
+        let connect = NSMenuItem(title: LO("Connect With"), action: nil, keyEquivalent: "")
+        connect.submenu = submenu
+        connect.setAccessibilityIdentifier("sidebar.connectWith")
+        let menu = NSMenu()
+        menu.addItem(connect)
         SessionOpening.addLogInAs(to: menu, entries: entries) { [weak self] entry in self?.onLogInAs?(w, r, entry.id) }
-        return menu
+        let items = menu.items
+        menu.removeAllItems()
+        return items
     }
 }
 
@@ -123,6 +180,41 @@ enum SessionOpening {
         let proto = Format.accessProtocol(entry.protocol)
         if entry.id.lowercased() == FieldPointer.name(of: entry.protocol) { return proto }
         return "\(proto) (\(D(entry.id)))"
+    }
+
+    /// Where an entry connects, for its help tag: a web entry's URL, else
+    /// its host, with the port when a level sets one.
+    static func place(_ entry: AccessDetails) -> String? {
+        if entry.protocol == .web { return entry.url.map(D) }
+        guard case let .set(host, _) = entry.host else { return nil }
+        if case let .set(port, _) = entry.port { return "\(D(host)):\(port)" }
+        return D(host)
+    }
+
+    /// The entry that a double click or Return opens: the one opened last
+    /// for the resource on this computer, else its first that opens. Read
+    /// from local state off the main thread; without logins (no workspace
+    /// id, a locked or declined keychain) the first.
+    static func entryToOpen(_ workspace: LoadedWorkspace, resourceID: String?, entries: [AccessDetails]) async -> String? {
+        var last: String?
+        if let resourceID, case let .success(logins) = await LoginsHub.shared.logins(for: workspace) {
+            last = await offMain { logins.lastAccess(resource: resourceID) }
+        }
+        let chosen = AccessChoice.choose(entries: entries.map(\.id), opening: Set(entries.filter { opens($0.protocol) }.map(\.id)),
+                                         lastUsed: last)
+        DebugBridge.log("open resource access=\(chosen ?? "-") last=\(last ?? "-")")
+        return chosen
+    }
+
+    /// Keeps `access` as the entry opened last for the resource, in local
+    /// state (ADR 0020: never workspace data). A failed save is logged and
+    /// changes nothing else: the next double click opens the entry before.
+    static func remember(_ access: String, workspace: LoadedWorkspace, resourceID: String) {
+        Task {
+            guard case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else { return }
+            let saved = await offMain { (try? logins.setLastAccess(resource: resourceID, access: access)) != nil }
+            DebugBridge.log("last access remembered access=\(access) saved=\(saved)")
+        }
     }
 
     static func menuItem(_ entry: AccessDetails, run: @escaping () -> Void) -> NSMenuItem {
@@ -265,7 +357,8 @@ extension MainWindowController {
     /// The RDP session of the selected tab, if it is one.
     var selectedRDP: RDPTabController? { selected?.controller as? RDPTabController }
 
-    /// Opens a resource: the entry named, the only one, or a menu.
+    /// Opens a resource: the entry named, or the one opened last on this
+    /// computer, else its first (issue #99: no menu in between).
     func openResource(_ workspace: LoadedWorkspace, _ node: ResourceNode, access: String?, newTab: Bool = false) {
         guard let entries = SessionOpening.entries(workspace, node.file) else {
             refuse(name: D(node.name), text: SessionOpening.refusalText(SshRefusal.noResource), debug: "no-resource")
@@ -275,31 +368,13 @@ extension MainWindowController {
             openAccess(workspace, file: node.file, accessID: access, newTab: newTab)
             return
         }
-        let resourceKey = node.id ?? node.file
-        let last = SSHLocal.lastUsedAccess(workspace: workspace.url.path, resource: resourceKey)
-        switch AccessChoice.choose(entries: entries.map(\.id), lastUsed: last) {
-        case .none:
+        guard !entries.isEmpty else {
             refuse(name: D(node.name), text: LS("This resource has no access entries."), debug: "no-access")
-        case let .only(id):
+            return
+        }
+        Task {
+            guard let id = await SessionOpening.entryToOpen(workspace, resourceID: node.id, entries: entries) else { return }
             openAccess(workspace, file: node.file, accessID: id, newTab: newTab)
-        case let .menu(ids, preselected):
-            let menu = NSMenu()
-            var chosen: NSMenuItem?
-            for entry in entries where ids.contains(entry.id) {
-                let item = SessionOpening.menuItem(entry) { [weak self] in
-                    self?.openAccess(workspace, file: node.file, accessID: entry.id, newTab: newTab)
-                }
-                menu.addItem(item)
-                if entry.id == preselected { chosen = item }
-            }
-            DebugBridge.log("access menu entries=\(ids) preselected=\(preselected)")
-            // At the sidebar's selected row, with the last used entry under
-            // the pointer, so Return opens it and the arrows choose another.
-            if let (view, rect) = sidebar.selectedRowAnchor() {
-                menu.popUp(positioning: chosen, at: NSPoint(x: rect.minX + 24, y: rect.maxY), in: view)
-            } else if let window, let content = window.contentView {
-                menu.popUp(positioning: chosen, at: content.convert(window.mouseLocationOutsideOfEventStream, from: nil), in: content)
-            }
         }
     }
 
@@ -329,6 +404,10 @@ extension MainWindowController {
                                                        mostRecent: layout.mostRecent(among: open.map(\.id))),
            let existing = open.first(where: { $0.id == id }) {
             select(existing)
+            // Going back to a tab is choosing its entry too.
+            if let resourceID = workspace.resourceNode(file)?.id {
+                SessionOpening.remember(accessID, workspace: workspace, resourceID: resourceID)
+            }
             if let session = existing.controller as? SSHTabController, !session.state.isRunning {
                 // A person who asks for Log In As… gets the picker, also
                 // after a network failure, once the host answers.
@@ -352,7 +431,7 @@ extension MainWindowController {
         case let .refused(reason):
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
-            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
             let controller = SSHTabController(workspace: workspace, file: file, target: target, resourceName: resourceName, accessName: accessName)
@@ -377,7 +456,7 @@ extension MainWindowController {
             DebugBridge.log("web refused reason=\(SessionOpening.debugName(reason))")
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
-            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
             // A tab of this entry where the person already agreed to open
@@ -421,7 +500,7 @@ extension MainWindowController {
             rdp = target
         }
         let (host, port, resourceID) = (rdp.host, rdp.port, rdp.resourceId)
-        SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: resourceID)
+        SessionOpening.remember(accessID, workspace: workspace, resourceID: resourceID)
         let accessName = SessionOpening.name(entry)
         let target = RDPConnection.Target(workspaceDataID: workspace.dataID, resourceID: resourceID, accessID: accessID,
                                           host: host, port: port, expected: rdp.expectedKeys,
@@ -461,7 +540,7 @@ extension MainWindowController {
                 refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.hostInvalid), debug: "host-invalid")
                 return
             }
-            SSHLocal.setLastUsedAccess(accessID, workspace: workspace.url.path, resource: target.resourceId)
+            SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
             let workspaceDataID = workspace.dataID
             Task {
                 let alert = NSAlert()

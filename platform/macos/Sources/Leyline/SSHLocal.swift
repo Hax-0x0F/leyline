@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import Foundation
 import LeylineKit
 
@@ -40,21 +39,6 @@ enum SSHLocal {
         return args[i + 1]
     }
     #endif
-
-    // MARK: Last access entry opened, per resource (ADR 0020)
-
-    private static func lastUsedKey(workspace: String, resource: String) -> String {
-        let digest = SHA256.hash(data: Data("\(workspace)\u{0}\(resource)".utf8))
-        return "LeylineLastAccess." + digest.prefix(12).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func lastUsedAccess(workspace: String, resource: String) -> String? {
-        LocalDefaults.store.string(forKey: lastUsedKey(workspace: workspace, resource: resource))
-    }
-
-    static func setLastUsedAccess(_ access: String, workspace: String, resource: String) {
-        LocalDefaults.store.set(access, forKey: lastUsedKey(workspace: workspace, resource: resource))
-    }
 
     // MARK: Programs, off the main thread
 

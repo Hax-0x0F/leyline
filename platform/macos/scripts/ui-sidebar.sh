@@ -1,0 +1,216 @@
+#!/bin/sh
+# Drives the Debug app through connecting from the sidebar (issue #99), on
+# a copy of the example workspace in .build/ui/sidebar-test-<lang>, with a
+# resource of two VNC entries (which ask before anything opens, so nothing
+# connects) and enough resources to scroll:
+#
+#   1. hovering router01 shows a button for each entry that opens (SSH,
+#      WebFig), each with a label and a help tag; nothing else shows them;
+#   2. the selected row shows its buttons too;
+#   3. the context menu's Connect With lists all four entries;
+#   4. a double click opens the first entry the first time, a button opens
+#      the second, the next double click opens the second, and Connect With
+#      opens the first again: each is the last entry kept in local state;
+#   5. hovering rows and scrolling move no row (.baseline/layout_diff.py).
+#
+#   ui-sidebar.sh [en|pl]   the interface language, en by default
+#
+# The pointer is not moved: `sidebar-hover` shows the buttons as the pointer
+# over a row would, and `sidebar-open` takes the path of a double click and
+# Return. The menu itself is not opened on screen. Needs a logged-in session
+# (scripts/check-ui-env.sh) and the Debug app (run.sh --debug --build-only).
+# It never opens a real workspace. Run it under the shared lock:
+# lockf -t 3600 /tmp/leyline-gui.lock platform/macos/scripts/ui-sidebar.sh
+set -eu
+lang="${1:-en}"
+case "$lang" in en | pl) ;; *) echo "usage: ui-sidebar.sh [en|pl]" >&2; exit 2 ;; esac
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+root="$(cd "$here/../.." && pwd -P)"
+ui="$here/scripts/ui.sh"
+log="$here/.build/ui/bridge.log"
+test_dir="$here/.build/ui/sidebar-test-$lang"
+ws="$test_dir/workspace"
+fixture="$here/fixtures/example-workspace"
+# A path to no file: logins use an empty store in memory, never the
+# person's keychain (DebugBridge, --logins-state).
+no_logins="$test_dir/no-logins-state.json"
+lab_id="eeeeeeee-0000-4000-8000-000000000010"
+router_id="eeeeeeee-0000-4000-8000-000000000020"
+server_id="eeeeeeee-0000-4000-8000-000000000022"
+screens_id="eeeeeeee-0000-4000-8000-0000000000e2"
+
+# An interface string in the language of the run, by its English key
+# (scripts/xc_text.py).
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+# Waits until the app's log has a line that matches, after the line count
+# given, for up to 10 s.
+wait_log() {
+  from="$1"
+  pattern="$2"
+  i=0
+  while [ $i -lt 100 ]; do
+    if tail -n +"$((from + 1))" "$log" | grep -q -- "$pattern"; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "no log line matching '$pattern'"
+}
+
+lines() { wc -l <"$log" | tr -d ' '; }
+
+# The rows that show their buttons, as JSON: {name: [id|label|help, …]}.
+buttons() { "$ui" sidebar-buttons | sed -n 's/^.*sidebar buttons rows=//p' | tail -n 1; }
+
+# The VNC question: checks that it names the port, then presses Cancel.
+cancel_vnc() {
+  wait_log "$1" "alert shown"
+  "$ui" alert >"$test_dir/alert.txt"
+  grep -qF "192.0.2.70:$2" "$test_dir/alert.txt" || fail "the question does not name port $2"
+  [ -n "${3:-}" ] && "$ui" snapshot "$3" --window | tail -n 1
+  "$ui" alert-press 1 >/dev/null
+}
+
+stop_app() {
+  tool="$here/.build/ui/uitool"
+  if [ -x "$tool" ] && pid="$("$tool" pid "$here/.build/Leyline Debug.app")"; then
+    kill "-${1:-TERM}" "$pid"
+    sleep 1
+  fi
+}
+
+"$ui" quit >/dev/null 2>&1 || true
+sleep 1
+stop_app
+rm -rf "$test_dir"
+mkdir -p "$ws"
+cp -R "$fixture/." "$ws/"
+cat >"$ws/spaces/lab/resources/screens.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: $screens_id
+name: screens
+type: device
+address: 192.0.2.70
+access:
+  - id: first
+    protocol: vnc
+    port: 5901
+  - id: second
+    protocol: vnc
+    port: 5902
+EOF
+# Enough rows to scroll, each with two entries.
+for n in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29; do
+  cat >"$ws/spaces/lab/resources/rack-$n.yml" <<EOF
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-0000000001$n
+name: rack-$n
+type: device
+address: 192.0.2.1$n
+access:
+  - id: ssh
+    protocol: ssh
+  - id: web
+    protocol: web
+    url: https://rack-$n.example.com/
+EOF
+done
+"$ui" launch -AppleLanguages "($lang)" --appearance light --logins-state "$no_logins" --open "$ws" --select "$lab_id"
+
+echo "== 1. buttons on hover"
+"$ui" sidebar-hover "$router_id" >/dev/null
+connect_ssh="$(T 'Connect %@' SSH)"
+buttons | python3 -I -c '
+import json, sys
+rows = json.loads(sys.stdin.read())
+want = [
+    "ssh|" + sys.argv[1] + "|SSH · 192.0.2.1:22",
+    "panel|" + sys.argv[2] + "|WebFig · https://router01.lab.example.com/",
+]
+if list(rows) != ["router01"] or rows["router01"] != want:
+    sys.exit("buttons: %r, expected router01: %r" % (rows, want))
+' "$connect_ssh" "$(T 'Connect %@' WebFig)" || fail "router01's buttons are not SSH and WebFig with their labels and help tags"
+# VoiceOver reads each by its label.
+"$ui" ax tree 12 >"$test_dir/ax.txt"
+grep -F "sidebar.access.$router_id.ssh" "$test_dir/ax.txt" | grep -qF "$connect_ssh" ||
+  fail "the SSH button has no label in the accessibility tree"
+"$ui" snapshot "sidebar-$lang-hover" --window | tail -n 1
+"$ui" sidebar-hover none >/dev/null
+[ "$(buttons)" = "{}" ] || fail "a row shows buttons without hover or selection"
+
+echo "== 2. buttons on the selected row"
+"$ui" select "$server_id" >/dev/null
+buttons | grep -q '"server01"' || fail "the selected row shows no buttons"
+"$ui" snapshot "sidebar-$lang-selected" --window | tail -n 1
+"$ui" sidebar-hover "$router_id" >/dev/null
+"$ui" appearance dark >/dev/null
+"$ui" snapshot "sidebar-$lang-dark" --window | tail -n 1
+"$ui" appearance light >/dev/null
+"$ui" sidebar-hover none >/dev/null
+
+echo "== 3. Connect With"
+menu="$("$ui" sidebar-menu "$router_id")"
+echo "$menu" | grep -qF "\"$(T 'Connect With')\"" || fail "router01's menu has no Connect With"
+echo "$menu" | grep -q 'connectWith=\["SSH", "WinBox", "WebFig", "RouterOS API"\]' || fail "Connect With does not list every entry: $menu"
+
+echo "== 4. a double click opens the entry opened last"
+n=$(lines)
+"$ui" sidebar-open "$screens_id" >/dev/null
+wait_log "$n" "open resource access=first last=-"
+wait_log "$n" "last access remembered access=first saved=true"
+cancel_vnc "$n" 5901
+"$ui" sidebar-hover "$screens_id" >/dev/null
+"$ui" snapshot "sidebar-$lang-screens-hover" --window | tail -n 1
+n=$(lines)
+"$ui" sidebar-press "$screens_id" second >/dev/null
+wait_log "$n" "sidebar access button access=second"
+wait_log "$n" "last access remembered access=second saved=true"
+cancel_vnc "$n" 5902
+n=$(lines)
+"$ui" sidebar-open "$screens_id" >/dev/null
+wait_log "$n" "open resource access=second last=second"
+cancel_vnc "$n" 5902 "sidebar-$lang-double-click-last"
+n=$(lines)
+"$ui" sidebar-menu-run "$screens_id" first >/dev/null
+wait_log "$n" "last access remembered access=first saved=true"
+cancel_vnc "$n" 5901
+n=$(lines)
+"$ui" sidebar-open "$screens_id" >/dev/null
+wait_log "$n" "open resource access=first last=first"
+cancel_vnc "$n" 5901
+
+echo "== 5. layout while hovering and scrolling"
+layout="$test_dir/layout.log"
+# From the top, hovering rows on screen: a pointer never scrolls the list.
+"$ui" sidebar-scroll -100000 >/dev/null
+n=$(lines)
+"$ui" sidebar-hover none >/dev/null
+"$ui" sidebar-layout start "no hover" >/dev/null
+for id in eeeeeeee-0000-4000-8000-000000000110 eeeeeeee-0000-4000-8000-000000000111 eeeeeeee-0000-4000-8000-000000000113 "$router_id"; do
+  "$ui" sidebar-hover "$id" >/dev/null
+  "$ui" sidebar-layout type "hover $id" >/dev/null
+done
+"$ui" sidebar-hover none >/dev/null
+"$ui" sidebar-layout type "no hover again" >/dev/null
+"$ui" sidebar-hover eeeeeeee-0000-4000-8000-000000000112 >/dev/null
+for step in 1 2 3 4; do
+  "$ui" sidebar-scroll 60 >/dev/null
+  "$ui" sidebar-layout scroll "down $step" >/dev/null
+done
+for step in 1 2; do
+  "$ui" sidebar-scroll -90 >/dev/null
+  "$ui" sidebar-layout scroll "up $step" >/dev/null
+done
+tail -n +"$((n + 1))" "$log" | grep "LAYOUT " >"$layout"
+python3 -I "$root/.baseline/layout_diff.py" "$layout" || fail "the sidebar's layout moved (see $layout)"
+"$ui" snapshot "sidebar-$lang-scrolled" --window | tail -n 1
+
+"$ui" quit >/dev/null 2>&1 || stop_app
+echo "PASS: connecting from the sidebar ($lang)"

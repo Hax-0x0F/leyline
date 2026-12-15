@@ -547,6 +547,17 @@ fn a_clone_is_fetched_checked_and_then_checked_out() {
     assert_eq!(cloned.branch, "trunk");
     assert!(made.path().join("spaces/lab/notes/router01.md").is_file());
     assert_no_forbidden(&made.calls());
+    // Git's own path protections hold on every call, whatever git's build
+    // turns on, and the fetch checks every object it receives.
+    for call in made.calls() {
+        for switch in ["core.protectHFS=true", "core.protectNTFS=true", "core.symlinks=false"] {
+            assert!(call.iter().any(|a| a == switch), "{switch}: {call:?}");
+        }
+        if call.iter().any(|a| a == "fetch") {
+            assert!(call.iter().any(|a| a == "transfer.fsckObjects=true"), "{call:?}");
+        }
+    }
+    assert!(made.calls().iter().any(|c| c.iter().any(|a| a == "fetch")));
 
     // The clone is a workspace with its upstream: nothing to pull or push.
     let (read, folder) = workspace(made.path());

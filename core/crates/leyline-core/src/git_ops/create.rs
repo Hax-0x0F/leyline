@@ -352,26 +352,23 @@ impl NewRepository {
         }
         let tracking = tracking_ref(REMOTE, &branch);
         let refspec = format!("+refs/heads/{branch}:{tracking}");
-        let fetched = network(
-            &self.runner,
-            &self.settings,
-            Call::new(
-                "fetch",
-                [
-                    "--no-tags",
-                    "--no-recurse-submodules",
-                    "--no-write-fetch-head",
-                    "--quiet",
-                    "--refmap=",
-                    "--",
-                    url,
-                    refspec.as_str(),
-                ],
-            ),
-            &parsed,
-            command,
-            cancel,
-        )?;
+        let mut call = Call::new(
+            "fetch",
+            [
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--no-write-fetch-head",
+                "--quiet",
+                "--refmap=",
+                "--",
+                url,
+                refspec.as_str(),
+            ],
+        );
+        // Git checks every object it receives: malformed modes, duplicate
+        // tree entries and the like fail the fetch.
+        call.config = vec!["transfer.fsckObjects=true".to_owned()];
+        let fetched = network(&self.runner, &self.settings, call, &parsed, command, cancel)?;
         if !fetched.ok() {
             if fetched.stderr.contains("couldn't find remote ref") {
                 return Err(GitError::EmptyRemote);
@@ -738,12 +735,12 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
             "160000" => return Err(refuse(CloneProblem::Submodule, path)),
             _ => return Err(refuse(CloneProblem::NotAFile, path)),
         }
-        if path.eq_ignore_ascii_case(".gitmodules") {
+        if matches!(protected_form(path).as_str(), ".gitmodules" | "gitmod~1") {
             return Err(refuse(CloneProblem::SubmoduleFile, path));
         }
         if path
             .split('/')
-            .any(|p| fold_key(p) == ".git")
+            .any(|p| matches!(protected_form(p).as_str(), ".git" | "git~1"))
         {
             return Err(refuse(CloneProblem::GitName, path));
         }
@@ -818,6 +815,26 @@ fn fold_key(name: &str) -> String {
     key.nfc().collect()
 }
 
+/// A name as git's path protections compare it with `.git` and
+/// `.gitmodules`: without the code points that HFS+ ignores, without what
+/// NTFS drops (trailing dots and spaces, a `:` stream), and folded. Git
+/// itself refuses such a path (`core.protectHFS` and `core.protectNTFS`
+/// in the runner's switches); this check names it before anything is
+/// written.
+fn protected_form(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}'
+            )
+        })
+        .collect();
+    let kept = kept.split(':').next().unwrap_or_default();
+    fold_key(kept.trim_end_matches(['.', ' ']))
+}
+
 /// The first name in the folder other than `.git`, if any.
 fn first_other_entry(folder: &FolderSource) -> Option<String> {
     let fd = openat(
@@ -881,6 +898,20 @@ mod tests {
             (
                 entry("100644", Some(5), "a/.GIT/config"),
                 CloneProblem::GitName,
+            ),
+            (
+                entry("100644", Some(5), ".git\u{200c}/config"),
+                CloneProblem::GitName,
+            ),
+            (
+                entry("100644", Some(5), "a/\u{feff}.Git/hooks/x"),
+                CloneProblem::GitName,
+            ),
+            (entry("100644", Some(5), ".git. /config"), CloneProblem::GitName),
+            (entry("100644", Some(5), "GIT~1/config"), CloneProblem::GitName),
+            (
+                entry("100644", Some(5), ".gitmodules\u{200d}"),
+                CloneProblem::SubmoduleFile,
             ),
             (entry("100644", Some(5), "a\\b"), CloneProblem::UnsafeName),
             (entry("040000", None, "folder"), CloneProblem::NotAFile),

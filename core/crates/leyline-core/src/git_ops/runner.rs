@@ -426,6 +426,11 @@ const SWITCHES: &[&str] = &[
     "core.attributesFile=/dev/null",
     "core.askPass=",
     "core.symlinks=false",
+    // Git refuses to write a path that HFS+ or NTFS would read as `.git`
+    // or `.gitmodules`. Apple's git turns `protectHFS` on by default, a
+    // git built elsewhere may not: the switches pin both.
+    "core.protectHFS=true",
+    "core.protectNTFS=true",
     "core.pager=cat",
     "ssh.variant=ssh",
     "submodule.recurse=false",

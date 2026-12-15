@@ -194,6 +194,7 @@ enum DeletionText {
         switch summary.kind {
         case .space: LOf("Delete the space “%@”?", D(summary.name))
         case .location: LOf("Delete the location “%@”?", D(summary.name))
+        case .procedure: LPf("Delete the procedure “%@”?", D(summary.name))
         default: LOf("Delete the resource “%@”?", D(summary.name))
         }
     }
@@ -255,6 +256,8 @@ enum DeletionText {
         if evidence > 0 { lines.append(LOf("Evidence items that lose their resource: %lld", evidence)) }
         let applies = cleared(.appliesTo)
         if applies > 0 { lines.append(LOf("Procedures that no longer apply to it: %lld", applies)) }
+        let extends = cleared(.extends)
+        if extends > 0 { lines.append(LPf("Procedures that no longer extend it: %lld", extends)) }
         let routes = cleared(.route, .routeOption)
         if routes > 0 { lines.append(LOf("Routes and defaults that lose a route: %lld", routes)) }
         // The core's plan does not say which resources inherit a route, login or
@@ -630,7 +633,8 @@ extension MainWindowController {
         switch target {
         case let .space(folder): workspace.spaceName(folder)
         case let .object(path):
-            workspace.resourceNode(path).map { D($0.name) } ?? workspace.locationNode(path).map { D($0.location.name) } ?? D(path)
+            workspace.resourceNode(path).map { D($0.name) } ?? workspace.locationNode(path).map { D($0.location.name) }
+                ?? workspace.core.document(path: path).map { D($0.reference.title) } ?? D(path)
         }
     }
 
@@ -646,6 +650,7 @@ extension MainWindowController {
         case .space: .overview(workspace: id, space: summary.space, locationFile: nil)
         case .location: .overview(workspace: id, space: summary.space, locationFile: summary.path)
         case .resource: .resource(workspace: id, file: summary.path)
+        case .procedure: .document(workspace: id, path: summary.path)
         default: nil
         }
     }

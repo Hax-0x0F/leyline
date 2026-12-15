@@ -306,7 +306,7 @@ enum ObjectText {
             return notEditableOnSave(reason: reason, field: field, path: path, access: [])
         // Only a deletion's move to the Trash gives these; its flow says
         // what happened in its own words.
-        case .Invalid, .Conflict, .SuspectedSecrets, .LeftInTrash, .NotTrashed: return ""
+        case .Invalid, .Conflict, .SuspectedSecrets, .SuspectedSecretsInText, .LeftInTrash, .NotTrashed: return ""
         }
     }
 

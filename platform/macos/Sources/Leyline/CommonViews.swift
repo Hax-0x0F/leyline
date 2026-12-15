@@ -27,6 +27,16 @@ struct ViewActions {
     /// New Resource Under on a resource's page: the resource's file. `nil`
     /// where resources cannot be added.
     var newResourceUnder: ((_ file: String) -> Void)?
+    /// New Procedure on a space's page, or for a resource on its page: the
+    /// space folder and the resource's file. `nil` where nothing can be
+    /// written (issue #98).
+    var newProcedure: ((_ space: String?, _ resourceFile: String?) -> Void)?
+    /// A procedure's front matter in a sheet.
+    var editProcedureDetails: (_ path: String) -> Void = { _ in }
+    /// Renames or moves a procedure.
+    var moveProcedure: (_ path: String) -> Void = { _ in }
+    /// Deletes a procedure, with one confirmation.
+    var deleteProcedure: (_ path: String) -> Void = { _ in }
 }
 
 /// Where a link was clicked, so a menu can open there.

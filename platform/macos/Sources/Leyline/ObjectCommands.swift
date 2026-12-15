@@ -163,6 +163,9 @@ extension MainWindowController {
             items.append(item(LO("New Location…"), "sidebar.newLocation") { [weak self] in
                 Task { await self?.createLocation(space: space.folder, in: w) }
             })
+            items.append(item(LP("New Procedure…"), "sidebar.newProcedure") { [weak self] in
+                Task { await self?.createProcedure(space: space.folder, resourceFile: nil, in: w) }
+            })
             items.append(.separator())
             items.append(item(LO("Delete Space…"), "sidebar.deleteSpace") { [weak self] in
                 Task { await self?.delete(.space(folder: space.folder), in: w) }

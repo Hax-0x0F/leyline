@@ -1,0 +1,998 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ (not in the form: fix it in another editor)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (not in the form: fix it in another editor)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (poza formularzem: popraw w innym edytorze)"
+          }
+        }
+      }
+    },
+    "A file with this name, or one that differs only in case or accents, is already there, or the procedure changed since you opened it. Nothing was moved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name, or one that differs only in case or accents, is already there, or the procedure changed since you opened it. Nothing was moved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest tam już plik o tej nazwie albo o nazwie różniącej się tylko wielkością liter lub akcentami, albo procedura zmieniła się od jej otwarcia. Niczego nie przeniesiono."
+          }
+        }
+      }
+    },
+    "A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura przestrzeni może wskazywać tylko zasoby tej przestrzeni. Dotyczy też każdego zasobu z platform wybranych wyżej."
+          }
+        }
+      }
+    },
+    "A shared procedure can name resources of any space.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared procedure can name resources of any space."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura wspólna może wskazywać zasoby dowolnej przestrzeni."
+          }
+        }
+      }
+    },
+    "Another person or program changed this procedure after you opened the form. Nothing was saved. Leyline read it again: open the details again to see it as it is now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another person or program changed this procedure after you opened the form. Nothing was saved. Leyline read it again: open the details again to see it as it is now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inna osoba lub program zmieniły tę procedurę po otwarciu formularza. Niczego nie zapisano. Leyline wczytał ją ponownie: otwórz szczegóły jeszcze raz, aby zobaczyć jej obecny stan."
+          }
+        }
+      }
+    },
+    "Applies to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dotyczy"
+          }
+        }
+      }
+    },
+    "Applies to platforms": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to platforms"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dotyczy platform"
+          }
+        }
+      }
+    },
+    "Applies to resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dotyczy zasobów"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuluj"
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz"
+          }
+        }
+      }
+    },
+    "Delete Procedure…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Procedure…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń procedurę…"
+          }
+        }
+      }
+    },
+    "Delete the procedure “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the procedure “%@”?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć procedurę „%@”?"
+          }
+        }
+      }
+    },
+    "Delete this procedure from the file for good. A .leyline file has no Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this procedure from the file for good. A .leyline file has no Trash."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń tę procedurę z pliku na stałe. Plik .leyline nie ma Kosza."
+          }
+        }
+      }
+    },
+    "Details of “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details of “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły procedury „%@”"
+          }
+        }
+      }
+    },
+    "Edit Details…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Details…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj szczegóły…"
+          }
+        }
+      }
+    },
+    "Edit Procedure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Procedure"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj procedurę"
+          }
+        }
+      }
+    },
+    "Edit Procedure Details…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Procedure Details…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj szczegóły procedury…"
+          }
+        }
+      }
+    },
+    "Edit the text of this procedure as Markdown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the text of this procedure as Markdown"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj tekst tej procedury jako Markdown"
+          }
+        }
+      }
+    },
+    "Edit the title, effect, owner and what the procedure applies to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the title, effect, owner and what the procedure applies to"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj tytuł, skutek, właściciela i to, czego procedura dotyczy"
+          }
+        }
+      }
+    },
+    "Effect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skutek"
+          }
+        }
+      }
+    },
+    "Fields of this procedure look like they hold a secret, so no copy was saved. Fix them in Edit Details… first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fields of this procedure look like they hold a secret, so no copy was saved. Fix them in Edit Details… first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola tej procedury wyglądają, jakby zawierały sekret, więc nie zapisano kopii. Najpierw popraw je w oknie Edytuj szczegóły…."
+          }
+        }
+      }
+    },
+    "Keep Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Editing"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj dalej"
+          }
+        }
+      }
+    },
+    "Leyline saves procedures only in a space’s procedures folder or in the shared procedures folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline saves procedures only in a space’s procedures folder or in the shared procedures folder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zapisuje procedury tylko w folderze procedur przestrzeni lub we wspólnym folderze procedur."
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś"
+          }
+        }
+      }
+    },
+    "Move this procedure to the Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move this procedure to the Trash"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś tę procedurę do Kosza"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa"
+          }
+        }
+      }
+    },
+    "Name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa:"
+          }
+        }
+      }
+    },
+    "New Procedure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Procedure"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa procedura"
+          }
+        }
+      }
+    },
+    "New Procedure for “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Procedure for “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa procedura dla „%@”"
+          }
+        }
+      }
+    },
+    "New Procedure for “%@”…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Procedure for “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa procedura dla „%@”…"
+          }
+        }
+      }
+    },
+    "New Procedure…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Procedure…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa procedura…"
+          }
+        }
+      }
+    },
+    "No free name for its file was found. Choose another title.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No free name for its file was found. Choose another title."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono wolnej nazwy dla pliku. Wybierz inny tytuł."
+          }
+        }
+      }
+    },
+    "No resource in this workspace has a platform.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No resource in this workspace has a platform."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden zasób w tym obszarze roboczym nie ma platformy."
+          }
+        }
+      }
+    },
+    "Nothing was moved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was moved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niczego nie przeniesiono."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Właściciel"
+          }
+        }
+      }
+    },
+    "Procedures are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedures are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedury nie służą do sekretów: każdy, kto ma dostęp do obszaru roboczego, może je czytać, a zapisany sekret może zostać w kopiach i historii. Usuń go i odwołaj się do elementu sejfu albo zapisz mimo to, jeśli to fałszywy alarm."
+          }
+        }
+      }
+    },
+    "Procedures that no longer extend it: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedures that no longer extend it: %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedury, które przestają ją rozszerzać: %lld"
+          }
+        }
+      }
+    },
+    "Rename or move “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or move “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę lub przenieś „%@”"
+          }
+        }
+      }
+    },
+    "Rename this procedure, or move it to another space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename this procedure, or move it to another space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę tej procedury albo przenieś ją do innej przestrzeni"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz"
+          }
+        }
+      }
+    },
+    "Save Anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz mimo to"
+          }
+        }
+      }
+    },
+    "Section headings start with English words, such as “## Steps”, because the check looks for them. You can add your own words after them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section headings start with English words, such as “## Steps”, because the check looks for them. You can add your own words after them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nagłówki sekcji zaczynają się od angielskich słów, np. „## Steps”, bo tych słów szuka sprawdzanie. Po nich możesz dopisać własne."
+          }
+        }
+      }
+    },
+    "Shared by every space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared by every space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wspólna dla wszystkich przestrzeni"
+          }
+        }
+      }
+    },
+    "Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń"
+          }
+        }
+      }
+    },
+    "Space:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń:"
+          }
+        }
+      }
+    },
+    "The effect only describes the procedure. It never grants access, and Leyline does not run it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The effect only describes the procedure. It never grants access, and Leyline does not run it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skutek tylko opisuje procedurę. Nigdy nie daje dostępu, a Leyline jej nie wykonuje."
+          }
+        }
+      }
+    },
+    "The file was read again. Your values are still in the form: check them, then save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was read again. Your values are still in the form: check them, then save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik został wczytany ponownie. Twoje wartości nadal są w formularzu: sprawdź je i zapisz."
+          }
+        }
+      }
+    },
+    "The name has characters that a file name cannot have, such as a leading dot, : or a control character.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name has characters that a file name cannot have, such as a leading dot, : or a control character."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa zawiera znaki, których nazwa pliku nie może mieć, np. kropkę na początku, : lub znak sterujący."
+          }
+        }
+      }
+    },
+    "The procedure keeps its id. Links in notes to its old file are listed among the links to fix.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The procedure keeps its id. Links in notes to its old file are listed among the links to fix."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura zachowuje swój identyfikator. Linki w notatkach do jej starego pliku pojawią się na liście linków do poprawienia."
+          }
+        }
+      }
+    },
+    "The space is not in the workspace any more.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The space is not in the workspace any more."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej przestrzeni nie ma już w obszarze roboczym."
+          }
+        }
+      }
+    },
+    "This procedure cannot be edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This procedure cannot be edited"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tej procedury nie można edytować"
+          }
+        }
+      }
+    },
+    "This procedure does not pass its checks, so Leyline does not edit it. Fix the problems below in another editor first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This procedure does not pass its checks, so Leyline does not edit it. Fix the problems below in another editor first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta procedura nie przechodzi sprawdzania, więc Leyline jej nie edytuje. Najpierw popraw poniższe problemy w innym edytorze."
+          }
+        }
+      }
+    },
+    "This procedure may contain a secret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This procedure may contain a secret"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta procedura może zawierać sekret"
+          }
+        }
+      }
+    },
+    "This space has no resource with an id yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This space has no resource with an id yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta przestrzeń nie ma jeszcze zasobu z identyfikatorem."
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tytuł"
+          }
+        }
+      }
+    },
+    "What the procedure does": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the procedure does"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co robi procedura"
+          }
+        }
+      }
+    },
+    "Who looks after it, such as a team": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who looks after it, such as a team"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kto się nią opiekuje, np. zespół"
+          }
+        }
+      }
+    },
+    "Your changes are still in the form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes are still in the form."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje zmiany nadal są w formularzu."
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "i jeszcze %lld"
+          }
+        }
+      }
+    },
+    "“%@” cannot be moved there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be moved there"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można tam przenieść „%@”"
+          }
+        }
+      }
+    },
+    "“%@” was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano: „%@”"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

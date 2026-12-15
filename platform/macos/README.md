@@ -143,7 +143,7 @@ the window quits the app. See also
 ## What does not work yet
 
 RDP sessions in a tab (the helper and its Swift client exist, [RDP](docs/rdp.md)), WinBox and
-connector sessions, routes, editing other objects and procedures, filling web logins over plain
+connector sessions, routes, editing other objects, filling web logins over plain
 HTTP, Claude, git operations and `.leyline` workspaces, the right panel, favourites, tab groups
 above and below each other, and the reading layout. Their menu items are not shown.
 Reference-style links and links in procedures are not clickable, and Insert Link has no shortcut
@@ -175,7 +175,7 @@ Tests/LeylineRDPTests/ the RDP session against a stand-in helper (Tests/LeylineR
 Tests/LeylineTests/    tests of the app's own logic: reading text, values
 fixtures/              the synthetic example workspace
 scripts/               signing.sh (signing settings), check-macos.sh, build-core.sh, build-vt.sh (with minisign_verify.py),
-                       build-freerdp.sh, ui.sh, uitool.swift, ui-notes.sh, ui-ssh.sh, ui-web.sh,
+                       build-freerdp.sh, ui.sh, uitool.swift, ui-notes.sh, ui-procedures.sh, ui-ssh.sh, ui-web.sh,
                        web_lab.py, ui-terminal.sh, telnet_lab.py and logins-e2e.sh
 DEPENDENCIES.md        versions and licences of the terminal library, FreeRDP and OpenSSL
 ```
@@ -188,7 +188,7 @@ automation below. On Linux it skips this step.
 
 | Page | Covers |
 |---|---|
-| [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts |
+| [Editing notes](docs/editing-notes.md) | the note editor, saving, drafts, the Trash and conflicts; [procedures](docs/editing-procedures.md) |
 | [Editing spaces, locations and resources](docs/editing-objects.md) | the forms for spaces, locations, resources and access entries, deleting them with Undo, refusals, secrets and conflicts; making a workspace and the example's copy |
 | [Editing `.leyline` files](docs/editing-leyline-files.md) | opening a `.leyline` file, saving in it, Save a Copy, conflicts and deleting notes |
 | [Git workspaces](docs/git-workspaces.md) | choosing git, the git window, commit, push, pull, merge conflicts and the rename git recorded |

@@ -148,6 +148,9 @@ $S quit
   `object.access.add`, `object.defaults.add`, `object.login.<pointer>.*`,
   `newObject.space`, `newObject.name` and `sidebar.newSpace`,
   `sidebar.newResource`, `sidebar.editSpace`, `sidebar.editResource`.
+- **Procedures** are driven with the `procedure-*` commands, and
+  `scripts/ui-procedures.sh [en|pl]` is their loop test
+  ([editing procedures](editing-procedures.md#driving-procedures-debug-builds-only)).
 - **The spaces and resources loop test,** `scripts/ui-objects.sh [en|pl]`,
   copies the example workspace to `.build/ui/objects-test-<language>`, adds a
   synthetic generated resource and one that does not pass its checks,

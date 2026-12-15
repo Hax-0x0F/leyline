@@ -50,6 +50,8 @@
 #   ui.sh settings-slot-entry <slot> <user> <vault> <id> <field> [resource file]  the same, with a vault entry
 #   ui.sh settings-slot-remove <slot> [resource file]
 #   ui.sh settings-slot-edit <slot> | settings-slot-escape  open a slot's sheet; send Escape to the open sheet
+#   ui.sh procedure-new | procedure-new-for <resource file> | procedure-details | procedure-move | procedure-delete | procedure-state
+#   ui.sh procedure-form | procedure-set title|owner|effect|space|platform|resource <value> | procedure-save | procedure-cancel   the procedure sheet
 #   ui.sh object-new-space | object-new-resource | object-new-location | object-delete | object-new-location-in-form | object-edit | object-state | object-save | object-cancel
 #   ui.sh object-set <pointer> <value>   set a field of the open form, e.g. /address or /access/0/port
 #   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
@@ -314,6 +316,16 @@ settings-slot-escape) request action=settings-slot-escape ;;
 object-new-space) request action=object-new-space ;;
 object-new-resource) request action=object-new-resource ;;
 object-new-location) request action=object-new-location ;;
+procedure-new) request action=procedure-new ;;
+procedure-new-for) request action=procedure-new-for "value=${1:?resource file}" ;;
+procedure-details) request action=procedure-details ;;
+procedure-move) request action=procedure-move ;;
+procedure-delete) request action=procedure-delete ;;
+procedure-state) request action=procedure-state ;;
+procedure-form) request action=procedure-form ;;
+procedure-set) request action=procedure-set "field=${1:?title, owner, effect, space, platform or resource}" "value=${2?value}" ;;
+procedure-save) request action=procedure-save ;;
+procedure-cancel) request action=procedure-cancel ;;
 object-delete) request action=object-delete ;;
 object-new-location-in-form) request action=object-new-location-in-form ;;
 object-edit) request action=object-edit ;;
@@ -383,5 +395,5 @@ ax)
   *) echo "usage: $0 ax tree [depth] | ax press <identifier>" >&2; exit 2 ;;
   esac
   ;;
-*) sed -n '2,64p' "$0"; exit 2 ;;
+*) sed -n '2,66p' "$0"; exit 2 ;;
 esac

@@ -55,6 +55,11 @@ struct ResourceView: View {
                             OpenLink(title: D(p.title), symbol: "list.number", identifier: "resource.procedure.\(p.path)") { actions.openDocument(p.path) }
                         }
                     }
+                    if let add = actions.newProcedure {
+                        Button(LPf("New Procedure for “%@”…", D(details.name))) { add(details.spaceFolder, details.file) }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("resource.newProcedure")
+                    }
                 }
                 Text(Lf("File: %@", D(details.file))).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }

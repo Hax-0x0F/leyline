@@ -621,6 +621,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             newResourceUnder: objectRefusal(workspace) != nil ? nil : { [weak self] file in
                 guard let self, let w = WorkspaceStore.shared.workspace(id), let node = w.resourceNode(file), let parent = node.id else { return }
                 Task { await self.createResource(space: w.core.resource(file: file)?.spaceFolder, parent: parent, in: w) }
+            },
+            newProcedure: workspace.writing.refusal != nil ? nil : { [weak self] space, file in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.createProcedure(space: space, resourceFile: file, in: w) }
+            },
+            editProcedureDetails: { [weak self] path in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.editProcedureDetails(path, in: w) }
+            },
+            moveProcedure: { [weak self] path in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.moveProcedure(path, in: w) }
+            },
+            deleteProcedure: { [weak self] path in
+                guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
+                Task { await self.deleteProcedure(path, in: w) }
             }
         )
     }
@@ -1283,12 +1299,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(newNote(_:)):
             return currentWorkspace.map { $0.writing.refusal == nil && !$0.tree.spaces.isEmpty } ?? false
         case #selector(editNote(_:)):
+            // The same command edits a procedure's text (issue #98).
+            item.title = selectedDocument?.isProcedure == true ? LP("Edit Procedure") : LN("Edit Note")
             return selectedDocument.map { $0.document.editable && !$0.editing } ?? false
+        case #selector(newProcedure(_:)):
+            return currentWorkspace.map { $0.writing.refusal == nil } ?? false
+        case #selector(editProcedureDetails(_:)):
+            return selectedDocument?.canEditDetails ?? false
         case #selector(moveNoteToTrash(_:)):
             // A `.leyline` file has no Trash: the same command deletes the
             // note for good, after a confirmation that says so (ADR 0015).
             let inFile = selectedDocument.flatMap { WorkspaceStore.shared.workspace($0.workspaceID) }?.isFile ?? false
-            item.title = inFile ? LF("Delete Note…") : LN("Move to Trash")
+            let procedure = selectedDocument?.isProcedure == true
+            item.title = inFile ? (procedure ? LP("Delete Procedure…") : LF("Delete Note…")) : LN("Move to Trash")
             return selectedDocument?.canMoveToTrash ?? false
         case #selector(insertLink(_:)):
             return selectedDocument?.canInsertLink ?? false

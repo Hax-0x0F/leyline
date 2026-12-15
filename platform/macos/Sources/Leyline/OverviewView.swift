@@ -86,6 +86,11 @@ struct OverviewView: View {
                                 }
                             }
                         }
+                        if let add = actions.newProcedure {
+                            Button(LP("New Procedure…")) { add(overview.folder, nil) }
+                                .buttonStyle(.link)
+                                .accessibilityIdentifier("overview.newProcedure")
+                        }
                     }
                 }
                 DetailSection(title: L("Recent events")) {

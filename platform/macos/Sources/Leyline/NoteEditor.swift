@@ -434,6 +434,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
     private let trashButton = NSButton(title: "", target: nil, action: nil)
     private let moveButton = NSButton(title: "", target: nil, action: nil)
+    /// A procedure's front matter, in a sheet (issue #98).
+    private let detailsButton = NSButton(title: "", target: nil, action: nil)
     /// Warnings at the note: conflict copies, a git operation in progress.
     private let warningRow = NSStackView()
     private let warningLabel = NSTextField(wrappingLabelWithString: "")
@@ -470,6 +472,17 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// Whether this is a note that could be edited, if the workspace allows it.
     private var isNote: Bool { document.reference.kind == .note || document.reference.kind == .frontPage }
+
+    /// Whether this is a procedure. Its text after the front matter is
+    /// edited here as a note's; its front matter in a sheet (issue #98).
+    var isProcedure: Bool { document.reference.kind == .procedure }
+
+    /// A note, or a procedure that passes its checks: the core marks which
+    /// can be edited in `document.editable`.
+    private var isEditableKind: Bool { isNote || isProcedure }
+
+    /// Whether the procedure's front matter can be edited now.
+    var canEditDetails: Bool { isProcedure && document.editable && !editing && !saving }
 
     /// The reading view, while not editing.
     var readingController: ReadingViewController? { reading }
@@ -518,8 +531,16 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         moveButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.addArrangedSubview(placeLabel)
         bar.addArrangedSubview(NSView())
+        detailsButton.title = LP("Edit Details…")
+        ContentBar.styleButton(detailsButton)
+        detailsButton.target = self
+        detailsButton.action = #selector(editDetails(_:))
+        detailsButton.toolTip = LP("Edit the title, effect, owner and what the procedure applies to")
+        detailsButton.setAccessibilityIdentifier("procedure.details")
+        detailsButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.addArrangedSubview(moveButton)
         bar.addArrangedSubview(trashButton)
+        bar.addArrangedSubview(detailsButton)
         bar.addArrangedSubview(editButton)
         bar.addArrangedSubview(cancelButton)
         bar.addArrangedSubview(saveButton)
@@ -636,8 +657,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private func updateBar() {
         guard isViewLoaded else { return }
         let workspace = workspace
-        let editable = isNote && document.editable
+        let editable = isEditableKind && document.editable
         editButton.isHidden = editing || !editable
+        detailsButton.isHidden = editing || !editable || !isProcedure
+        detailsButton.isEnabled = !saving
         trashButton.isHidden = editing || !editable
         trashButton.isEnabled = !saving
         moveButton.isHidden = editing || !editable
@@ -645,20 +668,24 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         // In a `.leyline` file a note is deleted for good, and is not
         // renamed or moved yet: the bar says so (ADR 0015).
         if workspace?.isFile == true {
-            trashButton.toolTip = LF("Delete this note from the file for good. A .leyline file has no Trash.")
-            trashButton.setAccessibilityLabel(LF("Delete Note…"))
+            trashButton.toolTip = isProcedure
+                ? LP("Delete this procedure from the file for good. A .leyline file has no Trash.")
+                : LF("Delete this note from the file for good. A .leyline file has no Trash.")
+            trashButton.setAccessibilityLabel(isProcedure ? LP("Delete Procedure…") : LF("Delete Note…"))
             moveButton.toolTip = NoteText.refusal(.archive)
             moveButton.setAccessibilityHelp(NoteText.refusal(.archive))
         } else {
-            trashButton.toolTip = LN("Move this note to the Trash")
+            trashButton.toolTip = isProcedure ? LP("Move this procedure to the Trash") : LN("Move this note to the Trash")
             trashButton.setAccessibilityLabel(LN("Move to Trash"))
-            moveButton.toolTip = LN("Rename or move this note, and fix the links to it")
+            moveButton.toolTip = isProcedure ? LP("Rename this procedure, or move it to another space") : LN("Rename or move this note, and fix the links to it")
             moveButton.setAccessibilityHelp(nil)
         }
+        editButton.toolTip = isProcedure ? LP("Edit the text of this procedure as Markdown") : LN("Edit this note as Markdown text")
         var warnings: [String] = []
         if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
         if editing, reapplied { warnings.append(LF("Leyline opened the file again as it is on disk. Your text is still here: check it and save.")) }
         if editing, reapplied, let reappliedSections { warnings.append(reappliedSections) }
+        if editing, isProcedure { warnings.append(ProcedureText.headingsHint) }
         if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
         if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
         if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
@@ -672,12 +699,12 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         saveButton.keyEquivalentModifierMask = [.command]
         saveButton.isEnabled = !saving
         cancelButton.isEnabled = !saving
-        if !isNote {
-            placeLabel.stringValue = LN("Leyline does not edit procedures yet: this one is shown for reading.")
-        } else if let workspace, document.editable || editing {
+        if let workspace, isEditableKind, document.editable || editing {
             placeLabel.stringValue = NoteText.place(path: path, in: workspace)
         } else if let refusal = workspace?.writing.refusal {
             placeLabel.stringValue = NoteText.refusal(refusal)
+        } else if isProcedure {
+            placeLabel.stringValue = ProcedureText.notChecked
         } else {
             placeLabel.stringValue = LN("This note cannot be edited.")
         }
@@ -711,10 +738,18 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     @objc func showLinksToFix(_ sender: Any?) { actions.showLinksToFix() }
 
     /// Moves the note: a command of the bar's menu and the File menu.
-    @objc func moveNote(_ sender: Any?) { actions.moveNote(path) }
+    @objc func moveNote(_ sender: Any?) {
+        if isProcedure { actions.moveProcedure(path) } else { actions.moveNote(path) }
+    }
+
+    /// A procedure's front matter, in a sheet.
+    @objc func editDetails(_ sender: Any?) {
+        guard canEditDetails else { return }
+        actions.editProcedureDetails(path)
+    }
 
     /// Whether the note can be renamed or moved now.
-    var canMove: Bool { isNote && document.editable && !editing && !saving && !(workspace?.isFile ?? false) }
+    var canMove: Bool { isEditableKind && document.editable && !editing && !saving && !(workspace?.isFile ?? false) }
 
     /// What a link from another note found here, above the text.
     func setNotice(_ model: LinkNoticeModel?) {
@@ -784,7 +819,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     @objc func editNote(_ sender: Any?) { beginEditing() }
 
-    func beginEditing(cursorAtEnd: Bool = false) {
+    func beginEditing(cursorAtEnd: Bool = false, cursorAfterFirstSection: Bool = false) {
         guard !editing, document.editable, isViewLoaded else { return }
         editing = true
         base = document.version
@@ -833,6 +868,15 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         fill(scroll)
         updateBar()
         if cursorAtEnd { text.setSelectedRange(NSRange(location: (original as NSString).length, length: 0)) }
+        // A new procedure: after its first section's heading, where its text
+        // starts.
+        if cursorAfterFirstSection {
+            let heading = (original as NSString).range(of: "## ")
+            if heading.location != NSNotFound {
+                let line = (original as NSString).lineRange(for: heading)
+                text.setSelectedRange(NSRange(location: NSMaxRange(line), length: 0))
+            }
+        }
         view.window?.makeFirstResponder(text)
         onStateChange?()
         DebugBridge.log("note editing path=\(path.debugDescription)")
@@ -950,7 +994,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// Whether the note can be moved to the Trash now: an editable note that
     /// is not being edited or saved.
-    var canMoveToTrash: Bool { isNote && document.editable && !editing && !saving }
+    var canMoveToTrash: Bool { isEditableKind && document.editable && !editing && !saving }
 
     /// Asks, then moves the note to the Trash (ADR 0018). The core checks the
     /// version before and after the move, so a note that changed in the
@@ -958,6 +1002,12 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     @discardableResult
     func trash() async -> Bool {
         guard canMoveToTrash, let workspace else { return false }
+        // A procedure is deleted as an object: one confirmation that lists
+        // what names it, the Trash or for good in a file, and Undo.
+        if isProcedure {
+            actions.deleteProcedure(path)
+            return true
+        }
         // The version the person sees when they confirm. If the workspace is
         // read again while the alert is open, a newer version is not moved.
         let version = document.version
@@ -1082,6 +1132,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     private func write(_ core: OpenWorkspace, path: String, text: String, base: String?, accept: Bool) async -> NoteSaveResult {
         if let writer { return await writer(core, path, text, base, accept) }
+        if isProcedure { return await NoteWrites.shared.saveProcedureText(core, path: path, text: text, base: base, accept: accept) }
         return await NoteWrites.shared.save(core, path: path, text: text, base: base, accept: accept)
     }
 
@@ -1292,9 +1343,10 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private func confirmSecrets(_ found: [SuspectedSecret]) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = LN("This note may contain a secret")
+        alert.messageText = isProcedure ? ProcedureText.secretTitle : LN("This note may contain a secret")
         alert.informativeText = NoteText.secrets(found) + "\n\n"
-            + LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm.")
+            + (isProcedure ? ProcedureText.secretInfo
+                : LN("Notes are not for secrets: everyone with access to the workspace can read them, and a saved secret can stay in copies and history. Remove it and refer to a vault item instead, or save anyway if this is a false alarm."))
         alert.addButton(withTitle: LN("Keep Editing"))
         let anyway = alert.addButton(withTitle: LN("Save Anyway"))
         anyway.hasDestructiveAction = true
@@ -1358,6 +1410,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// Saves the person's text as a new note next to this one, and shows the
     /// note on disk here.
     private func saveCopy(text: String, accepted: Bool) async -> Bool {
+        if isProcedure { return await saveProcedureCopy(text: text, accepted: accepted) }
         guard let workspace,
               let copy = workspace.core.suggestNotePath(folder: NoteText.folder(of: path), title: NoteText.copyTitle(document.reference.title))
         else {
@@ -1386,6 +1439,44 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
                 return false
             case let .fileFailed(failure):
                 // The copy of the note is a change of the file too.
+                return await fileFailed(failure) == .saved
+            }
+        }
+    }
+
+    /// Saves the person's text as a new procedure next to this one, with a
+    /// copy of its front matter and a new id, and shows the procedure on
+    /// disk here.
+    private func saveProcedureCopy(text: String, accepted: Bool) async -> Bool {
+        guard let workspace, let info = document.procedure else { return false }
+        let title = ProcedureText.copyTitle(document.reference.title)
+        guard let copy = workspace.core.suggestProcedurePath(space: document.reference.space, title: title) else {
+            await fail(.Other(message: LN("No name for a copy was found.")))
+            return false
+        }
+        let form = ProcedureForm(title: title, effect: info.effect, owner: info.owner, platforms: info.platforms, resources: info.resources.map(\.id))
+        var accept = accepted
+        while true {
+            switch await NoteWrites.shared.saveProcedure(workspace.core, path: copy, form: form, text: text, base: nil, accept: accept) {
+            case let .saved(path, _, _, read):
+                WorkspaceStore.shared.replace(workspaceID, with: read)
+                editing = false
+                endEditing()
+                actions.openDocument(path)
+                DebugBridge.log("procedure copy saved path=\(path.debugDescription)")
+                return true
+            case let .failed(.SuspectedSecretsInText(found)):
+                guard await confirmSecrets(found) else { return false }
+                accept = true
+            case .failed(.SuspectedSecrets):
+                // The fields are a copy of the procedure's; a secret in them
+                // is not copied without the person fixing it first.
+                await fail(.Other(message: LP("Fields of this procedure look like they hold a secret, so no copy was saved. Fix them in Edit Details… first.")))
+                return false
+            case let .failed(error):
+                await fail(.Other(message: ProcedureText.reason(error)))
+                return false
+            case let .fileFailed(failure):
                 return await fileFailed(failure) == .saved
             }
         }

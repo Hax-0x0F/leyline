@@ -34,6 +34,14 @@ The one call outside that queue is the fetch of the fetch by itself.
   for another reason drops the queue: the files stay written, and the line
   says "Saved, not committed" with **Details…**. The Commit… command of the
   Git menu still commits files by hand.
+- **Saved files not committed:** the queue lives only while the app runs.
+  Whatever no commit took, such as a save whose commit failed before a
+  later one worked, or saves that waited for the author when the app quit,
+  stays visible: when no commit is queued and the status lists changes in
+  Leyline's files, the line says "2 saved files not committed" with
+  **Commit…**, which opens the commit sheet. It comes after the server's
+  commits and before "commits not sent". Files that are not Leyline's do
+  not count.
 - **The fetch by itself** runs when the workspace opens and every 5
   minutes while it is open. It is not a setting. It never shows a dialog and
   never merges. It moves the branch forward only when no tracked file has
@@ -212,7 +220,8 @@ recorded, and a save that is one commit of its file while a fetch by
 itself fast-forwards, waits for an uncommitted file or leaves a diverged
 branch alone, and a save committed while a fetch by itself waits for a
 server that does not answer, which a fetch by hand then ends. `Tests/LeylineTests/GitAutoTests.swift` covers the queue of
-saves (order, the author asked once, Cancel, a refused commit), the
+saves (order, the author asked once, Cancel, a refused commit whose file
+the line still shows), the
 pauses of the fetch by itself with stand-ins for git, the order of the
 line's states, the messages and the catalogue. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
 markers, shown URLs, the first line and the mark for git's rename.

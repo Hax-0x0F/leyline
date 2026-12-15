@@ -275,6 +275,13 @@ final class GitAutoWorkspace {
         await work.refresh()
     }
 
+    /// A commit by hand worked: it took the files of a commit that failed
+    /// by itself, or the line lists what is still not committed.
+    func manualCommitted() {
+        commitStop = nil
+        changed()
+    }
+
     /// A person's git operation starts: the fetch by itself that runs now,
     /// outside the queue of saves, is cancelled, and the operation waits
     /// for it to end, so two fetches never update the remote's branches at

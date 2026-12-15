@@ -138,6 +138,18 @@ final class FakeGitWork {
         await auto.settled()
         #expect(auto.commitStop == nil)
         #expect(fake.commits.map(\.message) == ["First", "Second"])
+        // The first save's file is still not committed: the status has it,
+        // so the line never says "Up to date" while it waits.
+        let left = GitLineFacts(availability: .ready, status: GitLineTests.status(changes: ["a.md"]), commitStop: auto.commitStop)
+        #expect(left.state == .uncommitted(1))
+        #expect(GitLine.of(left).action == .commit)
+        // A commit by hand clears the reason.
+        fake.commitResults = [.failure(.BadMessage)]
+        auto.saved(paths: ["c.md"], message: "Third")
+        await auto.settled()
+        #expect(auto.commitStop != nil)
+        auto.manualCommitted()
+        #expect(auto.commitStop == nil)
     }
 }
 
@@ -220,9 +232,14 @@ final class FakeGitWork {
 }
 
 @MainActor @Suite struct GitLineTests {
-    static func status(pulled: UInt32 = 0, pushed: UInt32 = 0, merging: Bool = false) -> GitStatusInfo {
-        GitStatusInfo(branch: "main", remote: "origin", remoteBranch: "main", head: "abc", changes: [], notPulled: [],
-                      notPulledCount: pulled, notPushed: [], notPushedCount: pushed, merging: merging)
+    /// A status with Leyline's files in `changes` and other files in
+    /// `others`, all changed.
+    static func status(pulled: UInt32 = 0, pushed: UInt32 = 0, merging: Bool = false,
+                       changes: [String] = [], others: [String] = []) -> GitStatusInfo {
+        let changed = changes.map { GitChangeInfo(path: $0, kind: .modified, leyline: true, tracked: true) }
+            + others.map { GitChangeInfo(path: $0, kind: .added, leyline: false, tracked: false) }
+        return GitStatusInfo(branch: "main", remote: "origin", remoteBranch: "main", head: "abc", changes: changed, notPulled: [],
+                             notPulledCount: pulled, notPushed: [], notPushedCount: pushed, merging: merging)
     }
 
     private func facts(_ status: GitStatusInfo? = GitLineTests.status(), _ edit: (inout GitLineFacts) -> Void = { _ in }) -> GitLineFacts {
@@ -242,6 +259,15 @@ final class FakeGitWork {
         #expect(facts(Self.status(pulled: 1, pushed: 1, merging: true)) { $0.commitStop = .BadMessage }.state == .merging)
         #expect(facts { $0.queued = 1; $0.waitingForAuthor = true; $0.commitStop = .BadMessage }.state == .needsAuthor)
         #expect(facts { $0.commitStop = .BadMessage }.state == .notCommitted(.BadMessage))
+        #expect(facts(Self.status(changes: ["a.md"])) { $0.commitStop = .BadMessage }.state == .notCommitted(.BadMessage))
+        // Saved files that no commit took, read from the status: after the
+        // server's commits, before the unsent ones, and not while their
+        // commits are queued. Other files do not count.
+        #expect(facts(Self.status(pulled: 2, pushed: 1, changes: ["a.md"])).state == .diverged)
+        #expect(facts(Self.status(pulled: 2, changes: ["a.md"])) { $0.waitingPaths = ["a.md"] }.state == .waitingForFiles)
+        #expect(facts(Self.status(pushed: 1, changes: ["a.md", "b.md"])) { $0.pausedBy = .NeedsTouch }.state == .uncommitted(2))
+        #expect(facts(Self.status(pushed: 1, changes: ["a.md"])) { $0.queued = 1 }.state == .notSent(1))
+        #expect(facts(Self.status(others: ["notes.txt"])).state == .synced(nil))
         #expect(facts(Self.status(pulled: 2, pushed: 1)).state == .diverged)
         #expect(facts(Self.status(pulled: 2)) { $0.waitingPaths = ["a.md"] }.state == .waitingForFiles)
         #expect(facts(Self.status(pulled: 2)) { $0.lacksFix = true }.state == .oldGit)
@@ -282,6 +308,7 @@ final class FakeGitWork {
         #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.lacksFix = true }).action == .pull)
         #expect(GitLine.of(facts { $0.lacksFix = true }).action == .pull)
         #expect(GitLine.of(facts(Self.status(pushed: 1))).action == .send)
+        #expect(GitLine.of(facts(Self.status(changes: ["a.md"]))).action == .commit)
         #expect(GitLine.of(facts()).action == nil)
         #expect(GitLine.of(facts { $0.busy = .fetch }).action == nil)
     }
@@ -357,7 +384,7 @@ final class FakeGitWork {
                 #expect(strings["\(verb) \(kind) %@"] != nil, "\(verb) \(kind)")
             }
         }
-        for key in ["Move note %@", "Rename note %@", "Fix links in note %@", "Fix links in %lld notes"] {
+        for key in ["Move note %@", "Rename note %@", "Fix links in note %@", "Fix links in %lld notes", "%lld saved files not committed"] {
             #expect(strings[key] != nil, Comment(rawValue: key))
         }
     }

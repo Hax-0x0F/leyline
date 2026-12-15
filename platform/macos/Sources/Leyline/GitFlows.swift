@@ -55,6 +55,7 @@ extension GitWorkspaceModel {
         case let .success((commit, read)):
             replace(with: read)
             setNotice(LGf("Committed %@. It stays on this computer until you push it.", String(commit.prefix(10))))
+            GitAutos.shared.existing(workspaceID)?.manualCommitted()
             DebugBridge.log("git committed \(commit) paths=\(paths)")
             await refresh()
         case let .failure(failure):

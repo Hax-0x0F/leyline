@@ -28,6 +28,10 @@ enum GitLineState: Equatable {
     case oldGit
     /// A fetch stopped on something only the person can answer.
     case stopped(GitFailure)
+    /// Leyline's files with changes that no commit took, such as saves
+    /// whose commit failed or waited when the app quit. Read from the
+    /// status, so they never vanish from the line.
+    case uncommitted(Int)
     case notSent(Int)
     case fetching
     case offline(Date?)
@@ -44,6 +48,7 @@ enum GitLineState: Equatable {
         case .merging: "merging"
         case .needsAuthor: "needsAuthor"
         case .notCommitted: "notCommitted"
+        case let .uncommitted(count): "uncommitted:\(count)"
         case .diverged: "diverged"
         case .waitingForFiles: "waitingForFiles"
         case .serverChanges: "serverChanges"
@@ -111,6 +116,13 @@ struct GitLineFacts: Equatable {
             if let pausedBy { return .stopped(pausedBy) }
             return .serverChanges
         }
+        // Saved files that no commit took come before commits not sent,
+        // which would leave without them. While commits are queued, their
+        // files are uncommitted for a moment: only what is left counts.
+        if queued == 0 {
+            let leyline = status.changes.filter(\.leyline)
+            if !leyline.isEmpty { return .uncommitted(leyline.count) }
+        }
         // Commits not sent come before a stop: Send… fetches first and
         // says what the stop is. The stop stays in the line's details.
         if pushed { return .notSent(Int(status.notPushedCount)) }
@@ -124,13 +136,14 @@ struct GitLineFacts: Equatable {
 
 /// The next step that the line offers.
 enum GitLineAction: Equatable {
-    case resolve, setAuthor, details, merge, pull, fetch, send
+    case resolve, setAuthor, details, commit, merge, pull, fetch, send
 
     var title: String {
         switch self {
         case .resolve: LG("Resolve…")
         case .setAuthor: LG("Set Author…")
         case .details: LG("Details…")
+        case .commit: LG("Commit…")
         case .merge: LG("Merge…")
         case .pull: LG("Pull…")
         case .fetch: LG("Fetch…")
@@ -167,6 +180,10 @@ struct GitLine: Equatable {
                            detail: LG("Your saves are written. They are committed once you give a name and an e-mail address."))
         case let .notCommitted(failure):
             return GitLine(text: LG("Saved, not committed"), action: .details, detail: GitText.failure(failure))
+        case let .uncommitted(count):
+            let paths = facts.status?.changes.filter(\.leyline).map(\.path) ?? []
+            return GitLine(text: LGf("%lld saved files not committed", Int64(count)), action: .commit,
+                           detail: LGf("No commit took these files yet: %@. Commit… commits them with your message.", GitText.list(paths)))
         case .diverged:
             return GitLine(text: LG("Server changes waiting"), action: .merge,
                            detail: LG("The server and this computer both have new commits. Merge… brings them together."))
@@ -318,6 +335,7 @@ enum GitLineActions {
                     if let failure = GitAutos.shared.existing(id)?.commitStop {
                         await model.tell(LG("Saved, not committed"), GitText.failure(failure) + "\n\n" + LG("The files are saved. Commit… in the Git menu commits them by hand."))
                     }
+                case .commit: await model.commit()
                 case .merge, .pull: await model.pull()
                 case .fetch: await model.fetch()
                 case .send: await model.push()

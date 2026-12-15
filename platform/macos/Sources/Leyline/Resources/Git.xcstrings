@@ -573,6 +573,58 @@
         }
       }
     },
+    "%lld saved files not committed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved file not committed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved files not committed"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zapisany plik bez commita"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zapisane pliki bez commita"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zapisanych plików bez commita"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zapisane pliki bez commita"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A commit stays on this computer until you push it. Leyline commits only the files you check.": {
       "localizations": {
         "en": {
@@ -2929,6 +2981,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Żadna gałąź nie jest wybrana (checkout), więc Leyline nie wykonuje tu operacji git. Wybierz gałąź innym narzędziem."
+          }
+        }
+      }
+    },
+    "No commit took these files yet: %@. Commit… commits them with your message.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No commit took these files yet: %@. Commit… commits them with your message."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden commit nie objął jeszcze tych plików: %@. Commit… zatwierdza je z Twoją wiadomością."
           }
         }
       }

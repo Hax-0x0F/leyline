@@ -346,6 +346,22 @@ impl GitClone {
 #[allow(clippy::needless_pass_by_value)]
 #[uniffi::export]
 impl GitRepo {
+    /// The changed and untracked files, also without a remote or a
+    /// commit, each marked as Leyline's or not.
+    ///
+    /// # Errors
+    ///
+    /// The refusals of every operation that needs no remote.
+    pub fn changes(&self) -> Result<Vec<crate::git::GitChangeInfo>, GitFailure> {
+        Ok(self
+            .inner
+            .changes()
+            .map_err(GitFailure::from)?
+            .into_iter()
+            .map(crate::git::change)
+            .collect())
+    }
+
     /// Sets the workspace's one remote at `url`, which the person
     /// confirmed, and the branch's upstream (ADR 0030, section 2). Local:
     /// nothing reaches the remote. The first push goes through the push

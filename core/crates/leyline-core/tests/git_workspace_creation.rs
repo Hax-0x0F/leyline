@@ -384,6 +384,15 @@ fn a_folder_workspace_made_a_repository_commits_only_leyline_files() {
     let local = lab.local("ssh://example.com/old.git");
     let status_before = git.status();
     assert!(matches!(status_before, Err(GitError::NoUpstream { .. })));
+    // Without a remote or a commit, the changes are still listed.
+    let changes = git.changes().expect("changes");
+    let others: Vec<&str> = changes
+        .iter()
+        .filter(|c| !c.leyline)
+        .map(|c| c.path.as_str())
+        .collect();
+    assert_eq!(others, ["README.txt"]);
+    assert!(changes.iter().any(|c| c.leyline && c.path == "leyline.yml"));
     // The commit sheet's list, from git's status: Leyline's own files and
     // the others.
     let ours: Vec<String> = leyline_files(&root);

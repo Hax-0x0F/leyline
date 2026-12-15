@@ -673,7 +673,7 @@ fn kind(kind: core::ChangeKind) -> GitChangeKind {
     }
 }
 
-fn change(c: core::GitChange) -> GitChangeInfo {
+pub(crate) fn change(c: core::GitChange) -> GitChangeInfo {
     GitChangeInfo {
         path: c.path,
         kind: kind(c.kind),

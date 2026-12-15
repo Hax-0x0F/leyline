@@ -443,6 +443,26 @@ impl NewRepository {
 }
 
 impl GitWorkspace {
+    /// The changed and untracked files, read only from the repository,
+    /// also without a remote or a commit: the first commit of a folder
+    /// that became a repository takes Leyline's own files among them, and
+    /// lists the others (ADR 0030, section 4).
+    ///
+    /// # Errors
+    ///
+    /// The refusals of every operation that needs no remote.
+    pub fn changes(&self) -> Result<Vec<super::GitChange>, GitError> {
+        self.local_repo()?;
+        let mut changes: Vec<super::GitChange> = self
+            .status_entries()?
+            .entries
+            .into_iter()
+            .map(GitWorkspace::change)
+            .collect();
+        changes.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(changes)
+    }
+
     /// Sets the workspace's one remote, `origin`, at `url`, and the
     /// current branch's upstream to the same branch there (ADR 0030,
     /// section 2). The first push then goes through the push sheet. A

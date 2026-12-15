@@ -370,8 +370,19 @@ extension AppDelegate {
         DebugBridge.log("git init done path=\(path.debugDescription)")
         guard await WorkspaceStore.shared.reload(workspace.id), let now = WorkspaceStore.shared.workspace(workspace.id) else { return }
         let model = GitModels.shared.model(now.id)
-        await model.refresh()
-        let changes = model.status?.changes ?? []
+        // The status of a repository without a remote is refused; its
+        // changes are read on their own.
+        guard let repo = await model.openRepoQuietly() else {
+            await WorkspaceCreation.tell(LWS("The first commit was not made"), model.refusal ?? "", in: window)
+            return
+        }
+        let read = await NoteWrites.shared.git { try repo.changes() }
+        guard case let .success(changes) = read else {
+            if case let .failure(failure) = read {
+                await WorkspaceCreation.tell(LWS("The first commit was not made"), GitText.failure(failure), in: window)
+            }
+            return
+        }
         let ours = changes.filter { $0.leyline }.map(\.path)
         let others = changes.filter { !$0.leyline }.map(\.path)
         guard !ours.isEmpty, await firstCommit(of: now, paths: ours) else { return }

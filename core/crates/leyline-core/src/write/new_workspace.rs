@@ -272,7 +272,7 @@ pub fn create_file_workspace(
     let fd = match rustix::fs::openat(
         folder.root(),
         file_name,
-        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(0o666),
     ) {
         Ok(fd) => fd,

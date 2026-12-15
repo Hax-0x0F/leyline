@@ -2865,6 +2865,22 @@
         }
       }
     },
+    "Undo does not bring it back. You can put it back from the Trash in the Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo does not bring it back. You can put it back from the Trash in the Finder."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cofnięcie jej nie przywróci. Możesz ją odłożyć z Kosza w Finderze."
+          }
+        }
+      }
+    },
     "Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.": {
       "localizations": {
         "en": {
@@ -2925,22 +2941,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ostrzeżenie"
-          }
-        }
-      }
-    },
-    "You can put it back from the Trash in the Finder.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can put it back from the Trash in the Finder."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Możesz ją odłożyć z Kosza w Finderze."
           }
         }
       }

@@ -305,6 +305,19 @@ final class NoteTextView: ReadingTextView {
     var onCommandClick: ((_ index: Int, _ point: NSPoint) -> Bool)?
     private(set) var styler: NoteStyler?
 
+    /// The editor's own undo stack, as long as the view lives: typing,
+    /// ticks and inserted links are undone here while the editor is the
+    /// first responder. `NSUndoManager` does not keep its targets alive, so
+    /// on the window's stack these actions outlived the editor, and Undo of
+    /// a delete or a move, run after the note was edited, sent a message to
+    /// a text view that was gone (B1 of the v0.5.0 walk). Each editing
+    /// session makes a new view, so a session never inherits another's.
+    private let ownUndoManager = UndoManager()
+    override var undoManager: UndoManager? { ownUndoManager }
+
+    /// Forgets what can be undone, when the editing ends.
+    func forgetUndo() { ownUndoManager.removeAllActions() }
+
     /// Styles the text from now on, and reads what is in it now. The text's
     /// characters are never changed by it.
     @MainActor
@@ -666,6 +679,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         links = isNote ? (workspace?.core.noteLinks(note: path) ?? []) : []
         let controller = ReadingViewController(document: document, actions: actions, links: links)
         reading = controller
+        editor?.forgetUndo()
         editor = nil
         editorScroll = nil
         fill(controller.view)
@@ -1038,13 +1052,15 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         if workspace.isFile { return await removeFromFile(workspace, version: version) }
         let alert = NSAlert()
         alert.messageText = LNf("Move “%@” to the Trash?", noteTitle)
-        alert.informativeText = LN("You can put it back from the Trash in the Finder.") + " "
+        alert.informativeText = LN("Undo does not bring it back. You can put it back from the Trash in the Finder.") + " "
             + (workspace.writing.gitWorkingTree
                 ? LN("Others see that it was deleted after a commit and push.")
                 : LN("Anyone with access to this folder may see that it was deleted at once."))
-        // A deliberately chosen action, and one that the Trash can undo: not
-        // styled as destructive (HIG, Alerts, release 2026-09-27).
-        alert.addButton(withTitle: LN("Move to Trash"))
+        // Styled as destructive, as every other delete is, because Undo does
+        // not put a note back: only the Trash in the Finder does (the walk of
+        // v0.5.0, row 7; HIG, Alerts, release 2026-09-27).
+        let move = alert.addButton(withTitle: LN("Move to Trash"))
+        move.hasDestructiveAction = true
         let cancel = alert.addButton(withTitle: LN("Cancel"))
         cancel.keyEquivalent = "\u{1b}"
         guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return false }

@@ -115,9 +115,18 @@ reading tab. The core does the writing and decides what is allowed
   under its bar. Drafts of a workspace whose folder was moved or renamed
   are not found ([core: Drafts](../../../core/docs/writing-notes.md#drafts)). A Debug
   build takes `--drafts <folder>` instead.
+- **Undo while editing** is the editor's own: typing, a tick and an inserted
+  link are undone on a stack that belongs to the editor view, never on the
+  window's. Each editing session has a new one, and Save, Cancel, closing
+  the tab and moving the note to the Trash drop it. On the window's stack
+  they outlived the editor, and Undo of a delete or a move, run after a
+  note was edited, sent a message to a text view that was gone (the crash
+  of the v0.5.0 walk). Edit › Undo undoes typing while the editor has the
+  focus, and the window's moves and deletions otherwise.
 - **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
   first, then moves the note to the macOS Trash, from where the Finder can
-  put it back. It works while the note is not being edited, so ⌘⌫ never
+  put it back. The alert says that Undo does not bring it back, and its
+  button is styled as destructive, as every delete is. It works while the note is not being edited, so ⌘⌫ never
   leaves the editor. The core checks the note before the move and the same
   file after it ([core: Moving a note to the Trash](../../../core/docs/writing-notes.md#moving-a-note-to-the-trash)):
   a note which changed since it was read, or while the confirmation was

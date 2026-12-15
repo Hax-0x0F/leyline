@@ -1178,6 +1178,51 @@ extension NoteEditingTests {
         _ = before
     }
 
+    /// B1 of the v0.5.0 walk: typing stayed on the window's undo stack after
+    /// the editor closed, and Undo then sent a message to a freed text view.
+    /// The editor has its own undo manager; nothing it does reaches the
+    /// window's. A test cannot call Undo on the old stack: it would crash.
+    @Test func typingInTheEditorNeverGoesOnTheWindowsUndoStack() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        let window = NSWindow(contentViewController: tab)
+        defer { window.close() }
+        let windowUndo = try #require(window.undoManager)
+        windowUndo.removeAllActions()
+        window.makeFirstResponder(tab.editor)
+        let editor = try #require(tab.editor)
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        editor.insertText("typed", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(editor.string.hasSuffix("typed"))
+        // Typing still has Undo, on the editor's own stack.
+        #expect(editor.undoManager !== windowUndo)
+        #expect(editor.undoManager?.canUndo == true)
+        #expect(!windowUndo.canUndo)
+        // The editor closes: whatever it left is gone, and the window's
+        // stack is as it was.
+        Alerts.answer = { alert in alert.buttons.firstIndex { $0.title == LN("Discard Changes") } ?? 0 }
+        tab.cancelEditing(nil)
+        for _ in 0 ..< 50 where tab.editing { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!tab.editing)
+        #expect(!windowUndo.canUndo)
+        #expect(tab.editor == nil)
+    }
+
+    /// The tab of a note closes while it is edited (or after it went to the
+    /// Trash): Undo of the window has nothing of the editor to run.
+    @Test func closingTheTabOfAnEditedNoteLeavesNothingToUndo() async throws {
+        let (dir, workspace, tab) = try await open()
+        defer { close(dir, workspace) }
+        let window = NSWindow(contentViewController: tab)
+        defer { window.close() }
+        let windowUndo = try #require(window.undoManager)
+        windowUndo.removeAllActions()
+        window.makeFirstResponder(tab.editor)
+        tab.debugSetText("\nMore.\n", append: true)
+        window.contentViewController = nil
+        #expect(!windowUndo.canUndo)
+    }
+
     @Test func aMovedNoteKeepsItsTabAndFixesTheLinksToIt() async throws {
         let (dir, workspace, _) = try await open()
         defer { close(dir, workspace) }

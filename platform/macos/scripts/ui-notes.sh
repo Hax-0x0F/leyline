@@ -8,7 +8,9 @@
 #   3. text that looks like a secret waits for a choice, and is not saved;
 #   4. a new note is saved at once and opens for editing;
 #   5. closing a tab with unsaved changes asks, and Don't Save drops them;
-#   6. Move to Trash asks, then moves the note to the system Trash;
+#   6. Move to Trash asks, then moves the note to the system Trash; Undo
+#      after a note that was edited and saved goes to the Trash does not
+#      crash, and has nothing to run (6b);
 #   7. a note that changed on disk since it was read is not moved;
 #   8. unsaved text is kept as a draft outside the workspace, survives the
 #      app being killed, opens again in the editor, and is saved only by
@@ -151,6 +153,16 @@ lacks "spaces/lab/notes/UI test note.md" "Unsaved line."
 echo "== 6. move a note to the Trash"
 new="spaces/lab/notes/UI test note.md"
 "$ui" open document "$new"
+# What crashed the v0.5.0 walk: a note edited and saved in this session, then
+# moved to the Trash, left its typing on the window's undo stack. Typing
+# goes on the editor's own stack now, so Undo after the move has nothing to
+# run (step 6b).
+"$ui" edit
+"$ui" editor-append "Typed before the trash."
+n=$(lines)
+"$ui" save
+wait_log "$n" "note saved path=\"$new\""
+contains "$new" "Typed before the trash."
 n=$(lines)
 "$ui" trash
 wait_log "$n" "alert shown title=.Move .UI test note. to the Trash?"
@@ -173,6 +185,13 @@ else
 fi
 sleep 0.5
 "$ui" state | grep -q "UI test note" && fail "the tab of the trashed note is still open"
+
+echo "== 6b. Undo after the note went to the Trash does not crash the app"
+n=$(lines)
+"$ui" undo
+wait_log "$n" "undo ran="
+tail -n +"$((n + 1))" "$log" | grep -q "undo ran=false" || fail "Undo ran something after a note was moved to the Trash"
+"$ui" state >/dev/null || fail "the app is gone after Undo"
 
 echo "== 7. a note changed on disk is not moved to the Trash"
 "$ui" open document "$note"

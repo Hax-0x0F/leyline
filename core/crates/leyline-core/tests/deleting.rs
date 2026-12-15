@@ -112,6 +112,28 @@ fn files() -> Vec<(&'static str, String)> {
     ]
 }
 
+const LAB: &str = "aaaaaaaa-0000-4000-8000-000000000002";
+const VIA_LAB: &str = "aaaaaaaa-0000-4000-8000-000000000041";
+
+/// A jump route in the office space through the lab's host, and an office
+/// resource reached through it.
+fn cross_space_route() -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "spaces/office/routes/via-lab.yml",
+            format!(
+                "schema: leyline/v0\nkind: route\nid: {VIA_LAB}\nname: Through the lab host\ntype: jump\njump:\n  space: {LAB}\n  resource: {HOST}\n  access: ssh\n"
+            ),
+        ),
+        (
+            "spaces/office/resources/db.yml",
+            format!(
+                "schema: leyline/v0\nkind: resource\nid: aaaaaaaa-0000-4000-8000-000000000071\nname: db\ntype: device\naddress: 192.0.2.70\naccess:\n  - id: ssh\n    protocol: ssh\n    route: {VIA_LAB}\n"
+            ),
+        ),
+    ]
+}
+
 fn put(root: &Path, path: &str, bytes: &[u8]) {
     let full = root.join(path);
     fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
@@ -381,6 +403,57 @@ fn a_space_goes_with_its_contents_and_links_from_other_spaces_are_cleared() {
 }
 
 #[test]
+fn a_jump_route_in_another_space_goes_with_the_space_it_goes_through() {
+    let (_dir, root, trash) = setup();
+    for (path, text) in cross_space_route() {
+        put(&root, path, text.as_bytes());
+    }
+    let (folder, workspace) = open(&root);
+    assert_eq!(errors(&workspace), Vec::<String>::new());
+    let plan = workspace
+        .plan_deletion(&folder, DeleteTarget::Space("lab"), &limits())
+        .expect("plan");
+    let route = "spaces/office/routes/via-lab.yml";
+    assert!(
+        plan.removed
+            .iter()
+            .any(|r| r.path == route && r.because == RemovedBecause::JumpRoute)
+    );
+    assert!(
+        plan.cleared
+            .iter()
+            .any(|c| c.path == "spaces/office/resources/db.yml" && c.field == ClearedField::Route)
+    );
+    assert_eq!(
+        plan.leaves(),
+        vec!["spaces/lab".to_owned(), route.to_owned()]
+    );
+    let check = workspace
+        .start_deletion(&folder, &plan, &limits())
+        .expect("start");
+    let landed = shell_moves(&check, &trash);
+    assert_eq!(landed.len(), 2);
+    let after = workspace
+        .finish_deletion(&folder, check, &limits())
+        .expect("finish");
+    assert_eq!(errors(&after), Vec::<String>::new());
+    assert!(!root.join("spaces/lab").exists());
+    assert!(!root.join(route).exists());
+    assert!(!read(&root, "spaces/office/resources/db.yml").contains("route"));
+    // Undo puts all of it back.
+    for (from, to) in landed {
+        fs::rename(to, from).expect("put back");
+    }
+    let restored = after
+        .restore_references(&folder, &plan, &limits())
+        .expect("restored");
+    for (path, text) in files().into_iter().chain(cross_space_route()) {
+        assert_eq!(read(&root, path), text, "{path}");
+    }
+    assert_eq!(errors(&restored), Vec::<String>::new());
+}
+
+#[test]
 fn undo_puts_the_files_and_the_references_back() {
     let (_dir, root, trash) = setup();
     let before: Vec<(&str, String)> = files();
@@ -597,10 +670,14 @@ struct FileSetup {
 }
 
 fn file_setup() -> FileSetup {
+    file_setup_with(&files())
+}
+
+fn file_setup_with(files: &[(&str, String)]) -> FileSetup {
     let dir = tempfile::tempdir().expect("temp dir");
     fs::create_dir(dir.path().join("files")).expect("mkdir");
     let path = dir.path().join("files/work.leyline");
-    let items: Vec<Item> = files()
+    let items: Vec<Item> = files
         .iter()
         .map(|(path, text)| Item::file(path, text.as_bytes()))
         .collect();
@@ -713,4 +790,39 @@ fn a_file_changed_since_the_plan_refuses_the_deletion() {
         .deletion_change(&plan, &limits())
         .expect_err("conflict");
     assert!(matches!(error, WriteError::Conflict(_)), "{error:?}");
+}
+
+#[test]
+fn a_jump_route_in_another_space_goes_from_a_file_with_the_space() {
+    let all: Vec<(&str, String)> = files().into_iter().chain(cross_space_route()).collect();
+    let setup = file_setup_with(&all);
+    let mut file = open_file(&setup);
+    let plan = file
+        .plan_deletion(DeleteTarget::Space("lab"), &limits())
+        .expect("plan");
+    let route = "spaces/office/routes/via-lab.yml";
+    assert!(
+        plan.removed
+            .iter()
+            .any(|r| r.path == route && r.because == RemovedBecause::JumpRoute)
+    );
+    let changes = file.deletion_change(&plan, &limits()).expect("change");
+    save_all(&mut file, &changes, &setup);
+    assert_eq!(errors(&file.workspace(&limits())), Vec::<String>::new());
+    assert!(text_in(&file, route).is_none());
+    assert!(text_in(&file, "spaces/lab/space.yml").is_none());
+    assert!(
+        !text_in(&file, "spaces/office/resources/db.yml")
+            .expect("db")
+            .contains("route")
+    );
+    let undo = file.restore_change(&plan, &limits()).expect("undo");
+    save_all(&mut file, &undo, &setup);
+    for (path, text) in &all {
+        assert_eq!(
+            text_in(&file, path).as_deref(),
+            Some(text.as_str()),
+            "{path}"
+        );
+    }
 }

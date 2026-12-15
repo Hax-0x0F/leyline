@@ -26,7 +26,8 @@
 //!
 //! In a folder, the changed files are written first
 //! ([`Workspace::start_deletion`]), then the shell moves the files that go,
-//! or the space's whole folder, to the system Trash, and
+//! or the space's whole folder and the files that go from other spaces, to
+//! the system Trash, and
 //! [`Workspace::finish_deletion`] checks that the same files left the
 //! workspace unchanged. A Trash that fails, and Undo, put the changed files
 //! back ([`Workspace::restore_references`]) after the shell put the moved
@@ -200,14 +201,30 @@ impl DeletionPlan {
         self.edits.iter().map(|e| e.path.as_str()).collect()
     }
 
-    /// What leaves a folder workspace: the space's folder, or each file.
+    /// What leaves a folder workspace: for a space its folder, then each
+    /// file that goes from outside it, such as a jump route in another
+    /// space through one of its resources; otherwise each file.
     #[must_use]
     pub fn leaves(&self) -> Vec<String> {
-        if self.kind == Kind::Space {
-            vec![format!("spaces/{}", self.space)]
-        } else {
-            self.removed.iter().map(|r| r.path.clone()).collect()
-        }
+        let folder = (self.kind == Kind::Space).then(|| format!("spaces/{}", self.space));
+        folder
+            .into_iter()
+            .chain(self.removed_outside().map(|r| r.path.clone()))
+            .collect()
+    }
+
+    /// For a space, its folder with the trailing slash.
+    pub(crate) fn space_prefix(&self) -> Option<String> {
+        (self.kind == Kind::Space).then(|| format!("spaces/{}/", self.space))
+    }
+
+    /// The files that go one by one: every file outside a deleted space's
+    /// folder, or every file when no space is deleted.
+    fn removed_outside(&self) -> impl Iterator<Item = &RemovedFile> {
+        let prefix = self.space_prefix();
+        self.removed
+            .iter()
+            .filter(move |r| prefix.as_ref().is_none_or(|p| !r.path.starts_with(p)))
     }
 }
 
@@ -311,14 +328,19 @@ impl Workspace {
     ) -> Result<DeletionCheck, WriteError> {
         self.writable(folder).map_err(WriteError::NotWritable)?;
         let in_git = git_check(folder)?;
-        let items = if plan.kind == Kind::Space {
-            vec![hold_folder(folder, plan, limits, in_git)?]
-        } else {
-            plan.removed
-                .iter()
-                .map(|r| hold_file(folder, &r.path, r.version, limits, in_git))
-                .collect::<Result<Vec<_>, _>>()?
-        };
+        let mut items = Vec::new();
+        if plan.kind == Kind::Space {
+            items.push(hold_folder(folder, plan, limits, in_git)?);
+        }
+        for removed in plan.removed_outside() {
+            items.push(hold_file(
+                folder,
+                &removed.path,
+                removed.version,
+                limits,
+                in_git,
+            )?);
+        }
         // Every file to change must be as read before any is written.
         for edit in &plan.edits {
             let place = place_of(&edit.path);
@@ -983,7 +1005,7 @@ fn check_file(
     may_replace(dir, name, *mode, *locked)
 }
 
-/// Checks every file read in a space's folder before the folder goes, and
+/// Checks every file read in a space's folder that goes with it, and
 /// holds the folder open.
 fn hold_folder(
     folder: &FolderSource,
@@ -1002,14 +1024,11 @@ fn hold_folder(
     let held = open_dir(&dir, name).map_err(|errno| dir_error(&dir, name, errno))?;
     let prefix = format!("spaces/{name}/");
     let mut versions = Vec::new();
+    // A file that goes from another space is held on its own.
     for removed in &plan.removed {
-        let rel = removed
-            .path
-            .strip_prefix(&prefix)
-            .ok_or(WriteError::Conflict(Conflict::new(
-                ConflictKind::Changed,
-                None,
-            )))?;
+        let Some(rel) = removed.path.strip_prefix(&prefix) else {
+            continue;
+        };
         let (inner, file) = open_below(&held, rel)?;
         check_file(&inner, file, removed.version, limits, in_git)?;
         versions.push((rel.to_owned(), removed.version));

@@ -21,9 +21,11 @@
 //! - **Names** that differ only in case or Unicode form are compared with
 //!   the paths in the archive, not with a folder on disk.
 
+use std::collections::BTreeSet;
+
 use super::{FileEdit, SingleFile};
 use crate::limits::Limits;
-use crate::model::{Id, Kind};
+use crate::model::Id;
 use crate::reader::collision_key;
 use crate::secrets::suspected_secrets;
 use crate::source::Source;
@@ -231,18 +233,20 @@ impl SingleFile {
         let workspace = self.workspace(limits);
         can_write(&workspace).map_err(WriteError::NotWritable)?;
         let mut plan = workspace.plan(&self.source, target, limits)?;
-        let paths: Vec<String> = if plan.kind == Kind::Space {
+        // Every file that goes, also one outside a deleted space's folder,
+        // such as a jump route in another space through one of its
+        // resources, whose references the plan clears.
+        let mut paths: BTreeSet<String> = plan.removed.iter().map(|r| r.path.clone()).collect();
+        if let Some(prefix) = plan.space_prefix() {
             // Every file in the space's folder goes, also one that is not
             // read, which the archive would otherwise keep.
-            let prefix = format!("spaces/{}/", plan.space);
-            self.source
-                .file_paths()
-                .into_iter()
-                .filter(|p| p.starts_with(&prefix))
-                .collect()
-        } else {
-            plan.removed.iter().map(|r| r.path.clone()).collect()
-        };
+            paths.extend(
+                self.source
+                    .file_paths()
+                    .into_iter()
+                    .filter(|p| p.starts_with(&prefix)),
+            );
+        }
         for path in paths {
             let bytes = self
                 .source

@@ -140,6 +140,10 @@ has to go:
 | an `undo` event's `undoes` | the event goes too (`UndoOfEvent`) |
 | a jump route's `jump` | the route goes too (`JumpRoute`), and what names it is cleared |
 
+A jump route may go through a resource in another space (`jump.space`).
+Deleting that space removes the route from its own space too, and clears
+what names the route there.
+
 A missing reference that the workspace had before is left alone. Note text
 is never changed: a link in a note to an object that went is a link to fix
 ([Links in notes](note-links.md#links-in-notes)).
@@ -157,7 +161,7 @@ a target that is not a space, location or resource that was read
 
 ### In a folder
 
-1. `start_deletion(folder, plan)` checks every file that goes and every file that changes against the version planned (a `Conflict` otherwise), holds each item that goes open, and then writes the cleared references. If one write fails, those written before it are put back. Its `DeletionCheck` lists the items (`items`): each file that goes, or the space's whole folder, with where it is on this computer now (`location`).
+1. `start_deletion(folder, plan)` checks every file that goes and every file that changes against the version planned (a `Conflict` otherwise), holds each item that goes open, and then writes the cleared references. If one write fails, those written before it are put back. Its `DeletionCheck` lists the items (`items`), each with where it is on this computer now (`location`): for a space, its whole folder, then each file that goes from another space; otherwise each file that goes. `DeletionPlan::leaves` gives the same list from the plan.
 2. The shell moves each item to the system Trash, as for a note ([Moving a note to the Trash](writing-notes.md#moving-a-note-to-the-trash)).
 3. `finish_deletion(folder, check)` looks at the items it held open, never at the Trash: each must have left the workspace and still hold the versions checked. An item still at its path is an `Io` error; one renamed inside the workspace is `NotTrashed`; one that changed in between is `LeftInTrash`: it stays there, and the person is told.
 
@@ -173,4 +177,4 @@ shell moved the items back from the Trash; a file changed since is a
 saved together in one save. A file has no Trash, so the files that go are
 gone for good; the plan keeps their bytes, and `restore_change(plan)` puts
 them back for Undo while the app runs. For a space, every file of its folder
-in the archive goes.
+in the archive goes, with the files that go from other spaces.

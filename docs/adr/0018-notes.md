@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-02
-- Updated: 2026-12-04 (links)
+- Updated: 2026-12-04 (links), 2026-12-15 (the editor: [ADR 0032](0032-note-editor-in-place.md))
 
 ## Context
 
@@ -14,7 +14,7 @@ fields Leyline is missing.
 
 ### A simple notepad
 
-- Notes are the plain Markdown files that a workspace already has ([data model](../data-model.md)). The editor has search, checklists as text, and links to resources and other notes. A note can be opened from a resource, location or space.
+- Notes are the plain Markdown files that a workspace already has ([data model](../data-model.md)). The editor has search, checklists as text, and links to resources and other notes. A note can be opened from a resource, location or space. How a note is shown and edited is in [ADR 0032](0032-note-editor-in-place.md).
 - **A new note is saved in the workspace straight away.** In a git workspace, others get it after a commit and push. In a shared folder, they may see it at once. The editor always shows where the note is saved and who may get it. There are no private notes.
 - It works without Claude. It is not a wiki or a task list: it has no page database, comments, assigned work or reminders, and does not synchronise with other note applications.
 - **Notes are not for secrets.** Before each save, Leyline looks for secrets and shows anything suspicious. The user can remove it, link a vault item instead, or save the note anyway if it is a false alarm. Nothing is saved until they choose, and saving without changes is never the default. **This is best effort.** A secret that was saved can stay in the git history, backups and copies, so it must be changed.

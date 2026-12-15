@@ -8,6 +8,10 @@ A note (and a space's front page) can be edited as plain Markdown text in its
 reading tab. The core does the writing and decides what is allowed
 ([core: Writing notes](../../../core/docs/writing-notes.md#writing-notes)).
 
+This page describes what is built. [ADR 0032](../../../docs/adr/0032-note-editor-in-place.md)
+(2026-12-15) changes it: a note will open straight in the editor, with the
+markers hidden away from the cursor and a table drawn as a grid.
+
 - **Where it is saved:** a bar above the note says where the file is, in one
   line (`File: spaces/lab/notes/backups.md`). Who gets it is the line's help tag,
   and while the note is edited the bar says it in a second line: in a git

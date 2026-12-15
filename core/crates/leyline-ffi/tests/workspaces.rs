@@ -1,7 +1,8 @@
 //! Making, renaming and forgetting workspaces through the FFI (ADR 0030):
 //! `git init` of a workspace folder, the remote shown before it is
 //! confirmed, a rename that the shell commits as a save, and Forget on
-//! This Computer, which removes only this location's local state. On a
+//! This Computer, which removes only this location's local state and
+//! keeps the workspace-id item when it names another copy. On a
 //! workspace written when the test runs. Fails, never skips, without git on
 //! `PATH`.
 
@@ -17,6 +18,8 @@ use leyline_ffi::types::FoundKind;
 use leyline_ffi::workspaces::{
     KeychainEraser, NewRepoFailure, forget_local_state, git_init_workspace, git_remote_view,
 };
+use leyline_core::StoreKey;
+use leyline_core::model::Id;
 use leyline_ffi::{default_limits, open_workspace};
 
 #[derive(Default)]
@@ -56,6 +59,7 @@ fn system_git() -> PathBuf {
 
 const WORKSPACE: &str =
     "schema: leyline/v0\nkind: workspace\nid: bbbbbbbb-0000-4000-8000-0000000000b1\nname: Lab\n";
+const WORKSPACE_ID: &str = "bbbbbbbb-0000-4000-8000-0000000000b1";
 
 fn helper_paths(base: &std::path::Path) -> HelperPaths {
     HelperPaths {
@@ -175,4 +179,59 @@ fn forget_removes_only_this_locations_local_state() {
     let left: Vec<String> = keychain.0.lock().expect("lock").keys().cloned().collect();
     assert_eq!(left, ["another-location"]);
     assert!(root.join("leyline.yml").is_file(), "no file is touched");
+}
+
+#[test]
+fn forget_keeps_the_workspace_id_item_of_another_location() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let base = fs::canonicalize(dir.path()).expect("canonical");
+    let keychain = Arc::new(Memory::default());
+    // Two copies of one workspace, with one id, each with local state.
+    let mut locations = Vec::new();
+    for name in ["Lab", "Copy"] {
+        let root = base.join(name);
+        fs::create_dir(&root).expect("mkdir");
+        fs::write(root.join("leyline.yml"), WORKSPACE).expect("write");
+        let location = root.display().to_string();
+        let workspace = open_workspace(location.clone(), default_limits()).expect("open");
+        let logins = open_logins(
+            Arc::clone(&workspace),
+            location.clone(),
+            keychain.clone(),
+            helper_paths(&base),
+            15,
+        )
+        .expect("logins");
+        logins
+            .set_git_author("Ann".to_owned(), "ann@example.com".to_owned())
+            .expect("author");
+        locations.push(location);
+    }
+    let lab = StoreKey::for_location(&locations[0]).account;
+    let copy = StoreKey::for_location(&locations[1]).account;
+    let id = StoreKey::for_workspace_id(&Id(WORKSPACE_ID.to_owned())).account;
+    // The id item names the first copy.
+    keychain
+        .save(String::new(), id.clone(), String::new(), lab.clone().into_bytes())
+        .expect("save");
+    assert_eq!(keychain.0.lock().expect("lock").len(), 3);
+    // Forget on This Computer and Move to Trash both forget this way.
+    forget_local_state(
+        locations[1].clone(),
+        Some(WORKSPACE_ID.to_owned()),
+        keychain.clone(),
+        keychain.clone(),
+    )
+    .expect("forget");
+    let left = keychain.0.lock().expect("lock").clone();
+    assert!(!left.contains_key(&copy), "this location's state goes");
+    assert!(left.contains_key(&lab), "the other location's state stays");
+    assert_eq!(
+        left.get(&id).map(Vec::as_slice),
+        Some(lab.as_bytes()),
+        "the id item names the other location and stays"
+    );
+    for location in &locations {
+        assert!(PathBuf::from(location).join("leyline.yml").is_file());
+    }
 }

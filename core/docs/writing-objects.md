@@ -157,7 +157,13 @@ error that the workspace did not have.
 names the object and cannot be changed here, such as a generated resource or
 a flow list over several lines (`NotCleared`, with the file and the reason);
 a target that is not a space, location or resource that was read
-(`NotAnObject`); and everything that refuses a write.
+(`NotAnObject`); a workspace not read whole, so that a file that names the
+object could be missed (`Invalid`, with the problems of each such file):
+the walk stopped at a limit (`too-many-files`, `workspace-too-large`), or an
+object file that does not go was skipped, such as a link, or could not be
+parsed; and everything that refuses a write. A file outside the layout, a
+conflict copy and anything in `notes` do not count: a deletion never
+changes them. A `.leyline` file with any such file already opens read-only.
 
 ### In a folder
 

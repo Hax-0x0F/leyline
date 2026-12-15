@@ -58,7 +58,7 @@ use crate::model::{Id, Kind, Object};
 use crate::reader::RawFile;
 use crate::resolve::Index;
 use crate::source::{FolderSource, Source};
-use crate::workspace::{Document, Workspace};
+use crate::workspace::{Content, Document, Workspace};
 use crate::yaml_edit::{self, NotEditable};
 
 /// What to delete.
@@ -297,7 +297,9 @@ impl Workspace {
     /// - `NotEditable` with `Generated` for a generated resource: its
     ///   inventory owns it.
     /// - `NotCleared` if a file that names the object cannot be changed
-    ///   here; `Invalid` if the result would have new errors.
+    ///   here; `Invalid` if the result would have new errors, or with the
+    ///   problems of each file not read if the workspace was not read
+    ///   whole, as `Workspace::refuse_unread` says.
     /// - `Conflict` if a file to change is no longer the version read.
     pub fn plan_deletion(
         &self,
@@ -462,6 +464,10 @@ impl Workspace {
             .filter_map(|p| Some((p.file.clone()?, p.pointer.clone()?)))
             .collect();
         let (rest, fixes) = spread(documents, &mut removed, &missing_before);
+        let prefix = (kind == Kind::Space).then(|| format!("spaces/{space}/"));
+        self.refuse_unread(&|path| {
+            removed.contains_key(path) || prefix.as_ref().is_some_and(|p| path.starts_with(p))
+        })?;
         let mut cleared = Vec::new();
         let mut edits = Vec::new();
         let mut after: Vec<Document> = Vec::with_capacity(rest.len());
@@ -565,6 +571,51 @@ impl Workspace {
             id,
             name,
         })
+    }
+
+    /// Refuses a deletion when the workspace was not read whole, so that a
+    /// file that names what goes could be missed and keep a reference to
+    /// it: the walk stopped at a limit, or an object file that does not go
+    /// was skipped or could not be parsed. Files the layout never reads as
+    /// objects do not count: a file outside the layout, a conflict copy, and
+    /// anything in a space's `notes`, whose text a deletion never changes.
+    fn refuse_unread(&self, goes: &dyn Fn(&str) -> bool) -> Result<(), WriteError> {
+        let unparsed: BTreeSet<&str> = self
+            .documents()
+            .iter()
+            .filter(|d| {
+                matches!(d.content, Content::Unreadable)
+                    && matches!(d.expected, Expected::Object(_))
+            })
+            .map(|d| d.path.as_str())
+            .collect();
+        let found: Vec<Diagnostic> = self
+            .problems()
+            .iter()
+            .filter(|p| {
+                if matches!(p.code, Code::TooManyFiles | Code::WorkspaceTooLarge) {
+                    return true;
+                }
+                let Some(file) = p.file.as_deref() else {
+                    return false;
+                };
+                if goes(file) || in_notes(file) {
+                    return false;
+                }
+                let skipped = p.code.skips_file()
+                    && !matches!(
+                        p.code,
+                        Code::UnknownFile | Code::ConflictCopy | Code::TooDeep
+                    );
+                skipped || (unparsed.contains(file) && p.severity() == Severity::Error)
+            })
+            .cloned()
+            .collect();
+        if found.is_empty() {
+            Ok(())
+        } else {
+            Err(WriteError::Invalid(found))
+        }
     }
 
     /// Files and folders in a space folder that the walk reported and did
@@ -706,6 +757,12 @@ fn order_removed(
             .cmp(&(b.because != RemovedBecause::Target, &b.path))
     });
     out
+}
+
+/// Whether `path` is in a space's `notes` folder.
+fn in_notes(path: &str) -> bool {
+    let mut parts = path.split('/');
+    parts.next() == Some("spaces") && parts.nth(1) == Some("notes")
 }
 
 /// The last part of a path, without `.yml`.

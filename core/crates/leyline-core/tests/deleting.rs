@@ -656,6 +656,101 @@ fn a_missing_reference_from_before_is_left_alone() {
 }
 
 #[test]
+fn a_workspace_whose_reading_stopped_refuses_a_deletion() {
+    let (_dir, root, _) = setup();
+    let folder = FolderSource::open(&root).expect("open");
+    let mut stopped = 0;
+    for max_entries in 1..40 {
+        let small = Limits {
+            max_entries,
+            ..Limits::default()
+        };
+        let workspace = Workspace::read(&folder, &small);
+        let codes: Vec<Code> = workspace.check().problems.iter().map(|p| p.code).collect();
+        if !codes.contains(&Code::TooManyFiles) {
+            continue;
+        }
+        let result = workspace.plan_deletion(
+            &folder,
+            DeleteTarget::Object("spaces/lab/resources/host.yml"),
+            &small,
+        );
+        let Err(WriteError::Invalid(problems)) = &result else {
+            // The walk stopped before it read the target.
+            assert!(
+                matches!(result, Err(WriteError::NotAnObject(_))),
+                "{max_entries}: {:?}",
+                result.map(|p| p.cleared)
+            );
+            continue;
+        };
+        assert!(
+            problems.iter().any(|p| p.code == Code::TooManyFiles),
+            "{problems:?}"
+        );
+        stopped += 1;
+    }
+    assert!(stopped > 0, "no limit read the target and then stopped");
+}
+
+#[test]
+fn an_object_file_that_was_not_read_refuses_a_deletion_unless_it_goes() {
+    let (_dir, root, _) = setup();
+    // It may name the host; nobody can tell.
+    let broken = "spaces/office/resources/broken.yml";
+    put(
+        &root,
+        broken,
+        format!("parent: {HOST}\nname: [\n").as_bytes(),
+    );
+    // Neither of these can hold a reference that a deletion clears.
+    put(&root, "spaces/office/README.txt", b"another tool's file\n");
+    put(&root, "spaces/office/notes/bad.md", &[0xff, 0xfe, b'\n']);
+    let (folder, workspace) = open(&root);
+    let result = workspace.plan_deletion(
+        &folder,
+        DeleteTarget::Object("spaces/lab/resources/host.yml"),
+        &limits(),
+    );
+    let Err(WriteError::Invalid(problems)) = &result else {
+        panic!("{:?}", result.map(|p| p.cleared));
+    };
+    assert_eq!(
+        problems.first().and_then(|p| p.file.as_deref()),
+        Some(broken)
+    );
+    assert!(
+        problems.iter().all(|p| p.file.as_deref() == Some(broken)),
+        "{problems:?}"
+    );
+    // A link in an object folder is not read either.
+    fs::remove_file(root.join(broken)).expect("remove");
+    let linked = root.join("spaces/office/resources/linked.yml");
+    std::os::unix::fs::symlink(root.join("spaces/office/resources/app.yml"), &linked)
+        .expect("link");
+    let (folder, workspace) = open(&root);
+    let result = workspace.plan_deletion(
+        &folder,
+        DeleteTarget::Object("spaces/lab/resources/host.yml"),
+        &limits(),
+    );
+    assert!(
+        matches!(&result, Err(WriteError::Invalid(p)) if p.iter().all(|p| p.code == Code::LinkNotFollowed)),
+        "{:?}",
+        result.map(|p| p.cleared)
+    );
+    // The office space goes with what was not read in it.
+    let (_dir, root, trash) = setup();
+    put(
+        &root,
+        broken,
+        format!("parent: {HOST}\nname: [\n").as_bytes(),
+    );
+    let (plan, _, _) = delete(&root, &trash, DeleteTarget::Space("office"));
+    assert!(plan.removed.iter().any(|r| r.path == broken));
+}
+
+#[test]
 fn a_generated_resource_is_not_deleted_or_changed() {
     let (_dir, root, _) = setup();
     let generated = "spaces/lab/resources/gen.yml";
@@ -920,6 +1015,23 @@ fn a_file_in_the_space_that_the_plan_did_not_see_refuses_the_deletion_from_a_fil
         .expect_err("conflict");
     assert!(
         matches!(&error, WriteError::Conflict(c) if c.kind == ConflictKind::Changed),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_file_whose_reading_stopped_refuses_a_deletion() {
+    let setup = file_setup();
+    let file = open_file(&setup);
+    let small = Limits {
+        max_entries: 10,
+        ..Limits::default()
+    };
+    let error = file
+        .plan_deletion(DeleteTarget::Space("office"), &small)
+        .expect_err("not read whole");
+    assert!(
+        matches!(error, WriteError::NotWritable(_) | WriteError::Invalid(_)),
         "{error:?}"
     );
 }

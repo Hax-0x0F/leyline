@@ -90,7 +90,46 @@ enum SSHLocal {
         guard let args = try? SSHCommand.keyscanArguments(host: host, port: port, types: ["ed25519", "ecdsa", "rsa"]),
               let out = await run(SSHCommand.keyscan, args, environment: ["PATH": "/usr/bin:/bin"], keepingErrors: true)
         else { return ([], .noAnswer) }
-        return (SSHPublicKey.parseKeyscan(out.stdout), HostKeyScanFailure.read(errors: out.stderr))
+        let keys = SSHPublicKey.parseKeyscan(out.stdout)
+        var failure = HostKeyScanFailure.read(errors: out.stderr)
+        // No key, and no word about the name: say whether the port refuses.
+        if keys.isEmpty, failure == .noAnswer, await refusesConnections(host: host, port: port ?? 22) { failure = .refused }
+        return (keys, failure)
+    }
+
+    /// Whether every address of `host` refuses a TCP connection on `port`:
+    /// the device is on and answers, but nothing listens there. A timeout,
+    /// an unreachable network or one address that connects is not a refusal.
+    /// Connects and closes at once, sends nothing, and gives up after
+    /// `timeout` seconds.
+    static func refusesConnections(host: String, port: UInt16, timeout: Int32 = 3) async -> Bool {
+        await Task.detached {
+            var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0,
+                                 ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+            var found: UnsafeMutablePointer<addrinfo>?
+            guard getaddrinfo(host, String(port), &hints, &found) == 0, let first = found else { return false }
+            defer { freeaddrinfo(found) }
+            var refused = 0
+            var cursor: UnsafeMutablePointer<addrinfo>? = first
+            while let info = cursor {
+                cursor = info.pointee.ai_next
+                let fd = socket(info.pointee.ai_family, info.pointee.ai_socktype, info.pointee.ai_protocol)
+                guard fd >= 0 else { return false }
+                defer { close(fd) }
+                _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+                if connect(fd, info.pointee.ai_addr, info.pointee.ai_addrlen) == 0 { return false }
+                guard errno == EINPROGRESS || errno == ECONNREFUSED else { return false }
+                if errno == ECONNREFUSED { refused += 1; continue }
+                var poll = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                guard Darwin.poll(&poll, 1, timeout * 1000) == 1 else { return false }
+                var error: Int32 = 0
+                var length = socklen_t(MemoryLayout<Int32>.size)
+                getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length)
+                guard error == ECONNREFUSED else { return false }
+                refused += 1
+            }
+            return refused > 0
+        }.value
     }
 
     /// A new private folder for one connection, mode 0700, with no `%`,

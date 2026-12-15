@@ -153,8 +153,14 @@ public enum HostKeyDecision: Equatable, Sendable {
 public enum HostKeyScanFailure: Equatable, Sendable {
     /// The host name has no address.
     case unresolvedName
-    /// Anything else: down, refused, a timeout, no VPN, or no key of a type
-    /// that Leyline confirms.
+    /// The device answered the connection and refused it: nothing listens on
+    /// this port. `ssh-keyscan` writes the same line for this as for a server
+    /// that closes at once (`write (127.0.0.1): Broken pipe`, OpenSSH 10.5p1
+    /// on macOS 27.2, 2026-12-15), so the app finds it out by connecting to
+    /// the port itself after the scan found no key (`SSHLocal.scanHostKeys`).
+    case refused
+    /// Anything else: down, a timeout, no VPN, or no key of a type that
+    /// Leyline confirms.
     case noAnswer
 
     /// A name that does not resolve gives a line `getaddrinfo <host>:

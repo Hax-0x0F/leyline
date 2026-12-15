@@ -2032,6 +2032,38 @@
           }
         }
       }
+    },
+    "The device at %@ answered and refused the connection. The port may be wrong, or the service is down. Leyline did not connect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device at %@ answered and refused the connection. The port may be wrong, or the service is down. Leyline did not connect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urządzenie pod adresem %@ odpowiedziało i odmówiło połączenia. Port może być błędny albo usługa nie działa. Leyline się nie połączył."
+          }
+        }
+      }
+    },
+    "The device answered and refused the connection. The port may be wrong, or the service is down.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device answered and refused the connection. The port may be wrong, or the service is down."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urządzenie odpowiedziało i odmówiło połączenia. Port może być błędny albo usługa nie działa."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

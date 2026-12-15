@@ -17,6 +17,8 @@ public enum SSHOutcome: Equatable, Sendable {
     /// The reason of `unreachable` for a name that does not resolve, from
     /// OpenSSH and from Leyline's Telnet client.
     public static let unresolvedName = "Could not resolve hostname"
+    /// The reason of `unreachable` when the device answered and refused.
+    public static let refusedConnection = "Connection refused"
     /// Neither of the above is known, for example the person ended it
     /// before the login, or the connection dropped. `code` is OpenSSH's exit
     /// code, if it exited.
@@ -35,7 +37,7 @@ public enum SSHOutcome: Equatable, Sendable {
         if lines.contains(where: { $0.contains("Permission denied") || $0.contains("Too many authentication failures") }) {
             return .rejected
         }
-        let unreachable = ["Connection refused", "Connection timed out", "Operation timed out", "No route to host",
+        let unreachable = [refusedConnection, "Connection timed out", "Operation timed out", "No route to host",
                            unresolvedName, "Network is unreachable", "Host is down"]
         if let line = lines.first(where: { line in unreachable.contains { line.contains($0) } }),
            let reason = unreachable.first(where: { line.contains($0) }) {

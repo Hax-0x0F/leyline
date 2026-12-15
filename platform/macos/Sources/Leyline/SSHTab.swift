@@ -323,6 +323,7 @@ final class SSHTabController: NSViewController {
         case .authenticated: (LS("Disconnected"), "circle", .secondaryLabelColor)
         case .rejected: (LS("The server rejected the login. Leyline stopped after one attempt and will not try again by itself."), failedSymbol, .systemRed)
         case .hostKeyRefused: (LS("OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent."), "xmark.octagon.fill", .systemRed)
+        case .unreachable(SSHOutcome.refusedConnection): (LS("The device answered and refused the connection. The port may be wrong, or the service is down."), failedSymbol, .systemRed)
         case let .unreachable(reason): (LSf("The connection could not be made (%@).", reason), failedSymbol, .systemRed)
         case let .other(code): (code.map { LSf("The connection ended (OpenSSH exit code %d).", $0) } ?? LS("The connection ended."), "circle", .secondaryLabelColor)
         }
@@ -356,6 +357,12 @@ final class SSHTabController: NSViewController {
     /// problem.
     static func unresolvedText(_ host: String) -> String {
         LSf("The host name “%@” was not found. Check how it is spelled in the access entry. A name from a private network may need its VPN.", D(host))
+    }
+
+    /// A port that refuses: the device is on and answers, so it is neither
+    /// off nor out of reach; the port or the service is the question.
+    static func refusedText(_ target: String) -> String {
+        LSf("The device at %@ answered and refused the connection. The port may be wrong, or the service is down. Leyline did not connect.", target)
     }
 
     // MARK: Connecting
@@ -631,10 +638,13 @@ final class SSHTabController: NSViewController {
         case .unreachable:
             // No answer is not a changed key: Reconnect works once the
             // device answers again.
-            state = .unreachable(scanFailure == .unresolvedName
-                ? Self.unresolvedText(target.host)
-                : LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
-                      targetText))
+            switch scanFailure {
+            case .unresolvedName: state = .unreachable(Self.unresolvedText(target.host))
+            case .refused: state = .unreachable(Self.refusedText(targetText))
+            case .noAnswer:
+                state = .unreachable(LSf("%@ cannot be reached: Leyline could not read its host key, so it did not connect. Check that the device is on and that the network or VPN to it works, then reconnect.",
+                                         targetText))
+            }
             return nil
         }
     }

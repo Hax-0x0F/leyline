@@ -274,7 +274,9 @@ final class LoginsHub {
     /// The workspace was read again after a write in the app, a pull or a
     /// conflict: its logins use the new load, so an entry added or changed
     /// in the app is known when it connects (ADR 0004: the emergency marks
-    /// of each load are remembered first). Vaults stay unlocked. If the core
+    /// of each load are remembered first). Vaults stay unlocked, and when no
+    /// value a login reads changed, so do the attempts already chosen: an
+    /// RDP reconnection or a deferred Fill Here still goes (#79). If the core
     /// refuses, for example because the workspace id changed, the logins
     /// are opened again for the new load.
     func reload(_ workspace: LoadedWorkspace) {

@@ -2782,8 +2782,12 @@ impl Logins {
     /// the app was unknown here until the workspace was opened again.
     /// Unlocked vaults stay unlocked, and stored choices, bindings and
     /// stops are kept: a binding names its target, so a changed entry asks
-    /// again. An attempt chosen before is from an earlier generation, and
-    /// sends nothing, whether its password comes from a vault or was typed
+    /// again. When every value the choice of logins reads is the same in
+    /// both loads, and so are the remembered emergency marks, the
+    /// generation stays, and an attempt chosen before goes on: an RDP
+    /// reconnection, or a web fill a person deferred. Otherwise the load is
+    /// a new generation, and an attempt chosen before sends nothing,
+    /// whether its password comes from a vault or was typed
     /// (`HandFailure::Stale`). Worker-only.
     ///
     /// # Errors
@@ -2794,23 +2798,19 @@ impl Logins {
     pub fn reload(&self, workspace: Arc<OpenWorkspace>) -> Result<(), LoginsError> {
         let mut guard = self.lock();
         let state = &mut *guard;
-        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
-        let mut local = state.opened.local.clone();
-        let (observed, version) = EmergencyMemory::observe(
-            workspace.view.workspace(),
-            generation,
-            &mut local,
+        let before = Arc::clone(&state.workspace);
+        LoginChooser::reload_workspace(
             &mut state.store,
-            state.opened.version,
+            &mut state.opened,
+            before.view.workspace(),
+            workspace.view.workspace(),
+            || GENERATION.fetch_add(1, Ordering::Relaxed),
         )
         .map_err(|e| LoginsError::LocalState {
             message: e.to_string(),
         })?;
-        state.opened.local = local;
-        state.opened.version = version;
-        state.opened.observed = observed;
         state.workspace = workspace;
-        state.generation = generation;
+        state.generation = state.opened.observed.generation();
         Ok(())
     }
 

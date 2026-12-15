@@ -71,13 +71,14 @@ person asked and it is not emergency access.
 **Permits** (feature `vault`). `issue(attempt)` turns a ready
 attempt into a single-use `leyline_sealed::Permit` for its target: the
 binding's digest and the generation of the load it was chosen in (`Binding::target_id`), so a
-`sudo` use and a login never share a target, and a reload makes older permits
-useless. `read(vault, local, permit, ticket, generation)` is the only way the
+`sudo` use and a login never share a target, and a reload that starts a new
+generation makes older permits useless (see *A reload that changes nothing*
+below). `read(vault, local, permit, ticket, generation)` is the only way the
 core reads a vault value: it refuses and withdraws a permit of another
 ticket, an older generation, or a binding no longer confirmed, then calls
 `Vault::read`, which consumes the permit and returns a `Delivery` for that
 target. A typed password is kept as `Sealed` for its connection and account
-only, and `typed_delivery` seals it under its permit once and takes it out. Like `read`, it and `typed_copy` send nothing for a ticket issued before a reload of the workspace (another generation): the permit is withdrawn with `Stale`, and the password stays for its connection. `read_again` reads a ticket's vault value again under a new permit, with every check of `read`, for an RDP session's reconnection; the earlier receipt is settled only when the vault gives the value, so the result is recorded once. **An RDP session keeps its typed password** (decided by the user on 2026-12-09, as the Windows client does): `typed_copy` seals a copy under the first permit and keeps the password for that connection and account. `typed_again` seals another copy for each reconnection under a new permit. It applies the checks of `read_again` that fit a typed password: this ticket's delivered receipt and the same generation. Each copy is `leyline_sealed::Delivery::seal_copy`, so it exists only inside its delivery. The FFI keeps it only for an attempt whose session matched the confirmed TLS key (rule 8c): another key clears it, and so does the end of the attempt. `disconnect`,
+only, and `typed_delivery` seals it under its permit once and takes it out. Like `read`, it and `typed_copy` send nothing for a ticket of another generation: the permit is withdrawn with `Stale`, and the password stays for its connection. `read_again` reads a ticket's vault value again under a new permit, with every check of `read`, for an RDP session's reconnection; the earlier receipt is settled only when the vault gives the value, so the result is recorded once. **An RDP session keeps its typed password** (decided by the user on 2026-12-09, as the Windows client does): `typed_copy` seals a copy under the first permit and keeps the password for that connection and account. `typed_again` seals another copy for each reconnection under a new permit. It applies the checks of `read_again` that fit a typed password: this ticket's delivered receipt and the same generation. Each copy is `leyline_sealed::Delivery::seal_copy`, so it exists only inside its delivery. The FFI keeps it only for an attempt whose session matched the confirmed TLS key (rule 8c): another key clears it, and so does the end of the attempt. `disconnect`,
 `lock_all` and `expire` clear typed passwords: `expire` after the automatic
 lock time, the same 1 to 240 minute setting as the vaults (`set_typed_idle`),
 counted from the password's last use, which is each time the chooser finds
@@ -132,11 +133,37 @@ Tests (`tests/vault_helpers.rs`, with a thread as the helper): unlock sends the 
 `open_for_logins(store, &workspace, &place, generation)` loads the person's
 local state, adds every access entry marked `emergency` and the accounts its
 login uses, **saves it**, and only then returns the `Observed` that
-`LoginChooser::next` needs. A shell calls it after each load and each pull,
-with a generation that a reload increases; no other code makes an
-`Observed`, so no login is chosen from a workspace whose marks were not
-remembered. A state that cannot be read or saved gives an `OpenError`, and
-nothing is chosen.
+`LoginChooser::next` needs. A shell calls it when it opens a workspace, and
+`LoginChooser::reload_workspace` after each reload, which observes the new
+load the same way. No other code makes an `Observed`, so no login is chosen
+from a workspace whose marks were not remembered. A state that cannot be
+read or saved gives an `OpenError`, and nothing is chosen.
+
+**A reload that changes nothing** (issue #79). Every write in the app and
+every pull reads the workspace again. `reload_workspace(store, opened,
+before, after, next_generation)` keeps the generation only when both loads
+give the choice of logins the same values, and a new one otherwise. It
+compares:
+
+- every resource that resolves, with its id, name, file, space and location,
+  and each access entry's protocol, emergency mark, host, port, route,
+  suggested login, URL, connector and expected host key or TLS key, after
+  inheritance;
+- every route and network object and `leyline.yml`, as parsed, and any
+  object file whose kind cannot be read;
+- the emergency marks of local state after the new load was observed, so a
+  mark that only the new load adds, or an account that a slot mapped since
+  then gives, is a change.
+
+Where a value is written (file, JSON Pointer, line) is left out, so a fact
+or a note added elsewhere keeps the generation. Procedures, events and notes
+are left out: no login reads them. When the generation stays, an attempt
+chosen before goes on: an RDP reconnection, or a web fill a person deferred.
+It was chosen from values the new load would give it too. Any difference,
+also on another resource, starts a new generation, and the attempt sends
+nothing (`Stale`). Local state that changes without a reload, such as a
+binding or a slot, is checked at each read as before. Tests:
+`tests/logins_reload.rs`.
 
 - **Accounts** are recognised on their resource by user name and the vault item, key, certificate or ticket, and for a personal login also by its slot (decided on 2026-12-02: either keeps the limits). A shared login without a user name is recognised by its item. A typed password has no reference, so the same account typed by hand is not recognised (ADR 0004 names this limit).
 - **Shared data cannot remove a mark.** If the mark goes, the entry is renamed or removed, or its login moves to another entry, `EmergencyMemory::pending_removals` lists the remembered entry and every limit stays. `confirm_removed` is called after a person confirms: the mark goes, and each account on that resource that no entry still marks waits until a person chooses it again (`PickerReason::ChooseAgain`). A resource that cannot be read is not listed, so its limits stay.

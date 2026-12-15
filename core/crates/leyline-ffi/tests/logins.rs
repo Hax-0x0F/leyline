@@ -2121,21 +2121,24 @@ fn desk_check(port: u16) -> TargetCheck {
     }
 }
 
-#[test]
-fn an_attempt_chosen_before_a_reload_sends_nothing() {
-    // Logins::reload: an attempt of an earlier generation sends nothing,
-    // whether its password comes from a vault or was typed, for SSH, web
-    // and RDP alike. Nothing about the entries changed.
-    let copy = Copy::new();
-    let helper = tempfile::tempdir().expect("tempdir");
-    let logins = copy.logins(helper.path());
+/// Ready attempts on `logins`, one of each kind: SSH from the vault and
+/// typed, web typed (a Fill Here the person deferred), RDP typed and from
+/// the vault.
+struct ChosenAttempts {
+    ssh_vault: u64,
+    ssh_typed: u64,
+    web_typed: u64,
+    rdp_typed: u64,
+    rdp_vault: u64,
+}
 
+fn choose_each_kind(logins: &Logins) -> ChosenAttempts {
     // SSH, the slot's password from the vault, and a typed one.
-    host_key(&logins, 1, "192.0.2.16");
-    let ssh_vault = ready_after(&logins, &|| {
+    host_key(logins, 1, "192.0.2.16");
+    let ssh_vault = ready_after(logins, &|| {
         logins.connect(PW.to_owned(), "ssh".to_owned(), 1, target("192.0.2.16"))
     });
-    host_key(&logins, 2, "192.0.2.16");
+    host_key(logins, 2, "192.0.2.16");
     let ssh_typed = ready(logins.manual_login(
         PW.to_owned(),
         "ssh".to_owned(),
@@ -2164,10 +2167,45 @@ fn an_attempt_chosen_before_a_reload_sends_nothing() {
         TYPED.to_vec(),
     ));
     logins.tls_identity_confirmed(5, DESK_HOST.to_owned(), 3389, DESK_KEY.to_owned());
-    let rdp_vault = ready_after(&logins, &|| {
+    let rdp_vault = ready_after(logins, &|| {
         logins.connect(DESK.to_owned(), "desktop".to_owned(), 5, desk_check(3389))
     });
+    ChosenAttempts {
+        ssh_vault,
+        ssh_typed,
+        web_typed,
+        rdp_typed,
+        rdp_vault,
+    }
+}
 
+/// Writes in the app that change nothing a login reads: a note, and a fact
+/// in srv-pw's file, which moves the lines of its entry.
+fn unrelated_writes(copy: &Copy) {
+    let notes = copy.root.join("spaces/lab/notes");
+    std::fs::create_dir_all(&notes).expect("mkdir");
+    std::fs::write(notes.join("maintenance.md"), "# Maintenance\n\nCleaned.\n").expect("write");
+    copy.edit(PW, "access:\n", "facts:\n  rack-unit: 4\naccess:\n");
+}
+
+#[test]
+fn an_attempt_chosen_before_a_reload_that_changes_a_value_sends_nothing() {
+    // Logins::reload: an attempt of an earlier generation sends nothing,
+    // whether its password comes from a vault or was typed, for SSH, web
+    // and RDP alike. The change is on another resource: any change to a
+    // value that the choice of logins reads starts a new generation.
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    let ChosenAttempts {
+        ssh_vault,
+        ssh_typed,
+        web_typed,
+        rdp_typed,
+        rdp_vault,
+    } = choose_each_kind(&logins);
+
+    copy.edit(EMERG, "address: 192.0.2.21", "address: 192.0.2.22");
     logins.reload(copy.open()).expect("reload");
 
     assert_eq!(logins.hand_password(ssh_vault), Err(HandFailure::Stale));
@@ -2192,11 +2230,40 @@ fn an_attempt_chosen_before_a_reload_sends_nothing() {
     assert!(rdp_hand(&logins, again).is_ok_and(|got| !got.is_empty()));
 }
 
-/// A reconnection after a reload gets nothing, and says why: `Stale`, as
-/// a first delivery does, not `Unavailable` (the password is still kept
-/// for its connection).
 #[test]
-fn a_reconnection_after_a_reload_is_stale() {
+fn an_attempt_chosen_before_an_unchanged_reload_goes_on() {
+    // Issue #79: a write in the app reads the workspace again. When no
+    // value a login reads changed, the generation stays and each attempt
+    // chosen before sends its password, once.
+    let copy = Copy::new();
+    let helper = tempfile::tempdir().expect("tempdir");
+    let logins = copy.logins(helper.path());
+    let ChosenAttempts {
+        ssh_vault,
+        ssh_typed,
+        web_typed,
+        rdp_typed,
+        rdp_vault,
+    } = choose_each_kind(&logins);
+
+    unrelated_writes(&copy);
+    logins.reload(copy.open()).expect("reload");
+
+    assert!(logins.hand_password(ssh_vault).is_ok());
+    assert!(logins.hand_password(ssh_typed).is_ok());
+    let page = Arc::new(Page::default());
+    assert_eq!(logins.fill_web(web_typed, page.clone()), Ok(()));
+    assert_eq!(*page.0.lock().expect("lock"), vec![TYPED.to_vec()]);
+    assert_eq!(rdp_hand(&logins, rdp_typed), Ok(TYPED.to_vec()));
+    assert!(rdp_hand(&logins, rdp_vault).is_ok_and(|got| !got.is_empty()));
+}
+
+/// A reconnection after a reload that changed nothing goes on; after one
+/// that changed a value it gets nothing, and says why: `Stale`, as a first
+/// delivery does, not `Unavailable` (the password is still kept for its
+/// connection).
+#[test]
+fn a_reconnection_goes_on_after_an_unchanged_reload_only() {
     let copy = Copy::new();
     let helper = tempfile::tempdir().expect("tempdir");
     let logins = copy.logins(helper.path());
@@ -2210,8 +2277,14 @@ fn a_reconnection_after_a_reload_is_stale() {
         TYPED.to_vec(),
     ));
     assert_eq!(rdp_hand_in(&logins, typed, 0), Ok(TYPED.to_vec()));
+    // Unchanged (issue #79): the reconnection gets the password again.
+    unrelated_writes(&copy);
     logins.reload(copy.open()).expect("reload");
-    assert_eq!(rdp_hand_in(&logins, typed, 1), Err(HandFailure::Stale));
+    assert_eq!(rdp_hand_in(&logins, typed, 1), Ok(TYPED.to_vec()));
+    // A value changed: the next reconnection gets nothing.
+    copy.edit(EMERG, "address: 192.0.2.21", "address: 192.0.2.22");
+    logins.reload(copy.open()).expect("reload");
+    assert_eq!(rdp_hand_in(&logins, typed, 2), Err(HandFailure::Stale));
 }
 
 #[test]

@@ -1714,5 +1714,7 @@ impl AttemptTicket {
     }
 }
 
+mod reload;
+
 #[cfg(test)]
 mod tests;

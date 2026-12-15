@@ -228,17 +228,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// `offerGit`: the person opened it (Open Workspace…, Open Recent), so a
     /// folder workspace without git gets the offer to become a repository
     /// (ADR 0030, section 4); a restore or a launch argument does not.
-    ///
-    /// `refusingSecondCopy`: a workspace with the id of one that is open now
-    /// from another place is not opened beside it (`showAlreadyOpen`). Open
-    /// the Copy of a `.leyline` file asks for it off: the person chose that
-    /// copy to be opened.
+    /// A workspace with the id of one that is open now from another place is
+    /// not opened beside it (`showAlreadyOpen`).
     @discardableResult
-    func open(_ url: URL, offerGit: Bool = false, refusingSecondCopy: Bool = true) async -> LoadedWorkspace? {
+    func open(_ url: URL, offerGit: Bool = false) async -> LoadedWorkspace? {
         // A recent item or a launch argument can still name the example
         // inside the bundle: its copy opens instead.
         if ExampleCopy.inBundle(url), WorkspaceStore.exampleURL != nil { return await openExample() }
-        switch await WorkspaceStore.shared.open(url, refusingSecondCopy: refusingSecondCopy) {
+        switch await WorkspaceStore.shared.open(url, refusingSecondCopy: true) {
         case let .success(workspace):
             main?.didOpen(workspace)
             DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil) git=\(workspace.writing.gitWorkingTree)")

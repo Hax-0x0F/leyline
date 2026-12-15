@@ -94,9 +94,10 @@ text in `Resources/Workspaces.xcstrings`.
   nothing (HIG, *Alerts*: the title says what happened, the buttons name
   their actions). Nothing is deleted or moved: a clone that was just made
   stays on disk. Opening the same place twice is not a second copy; it
-  selects the open one as before. So does Open the Copy, after a copy of a
-  `.leyline` file was saved: the person chose that copy to be opened (an open
-  question for the user: refuse it too). The store's default is to allow a second
+  selects the open one as before. There is no exception: a copy of a
+  `.leyline` file saved by Save a Copy has the file's id too, so its alert
+  only says where the copy is (the user's decision of 2026-12-15, Open the
+  Copy was removed). The store's default is to allow a second
   copy, only because many tests open copies of one fixture.
 - **The workspace row's context menu** has Rename Workspace…, Close Workspace
   and, after a separator, Remove Workspace…, for the row's own workspace

@@ -180,8 +180,8 @@ wait_log "$n" 'alert shown title="“lab.leyline” changed on disk"'
 n=$(lines)
 "$ui" alert-press 1
 wait_log "$n" "file copy saved"
-wait_log "$n" 'alert shown title="A copy was saved"'
-"$ui" alert-press 1
+wait_log "$n" 'alert shown title="A copy was saved" buttons=\["OK"\]'
+"$ui" alert-press 0
 [ "$(shasum "$file")" = "$before" ] || fail "the file changed when a copy was saved"
 entry "$copy" "$note" | grep -q "In the copy." || fail "the copy does not hold the change"
 
@@ -295,9 +295,9 @@ n=$(lines)
 wait_log "$n" 'alert shown title="“lab.leyline” cannot be replaced on this volume" buttons=\["Save a Copy…", "Keep Editing"\]'
 n=$(lines)
 "$ui" alert-press 0
-wait_log "$n" 'alert shown title="A copy was saved"'
+wait_log "$n" 'alert shown title="A copy was saved" buttons=\["OK"\]'
 "$ui" alert | grep -q "it too can only be saved as a copy" || fail "the alert does not say that the copy is on the same volume"
-"$ui" alert-press 1
+"$ui" alert-press 0
 [ "$(shasum "$mounted/work/lab.leyline")" = "$before" ] || fail "the file on exFAT was replaced"
 entry "$copy" "$note" | grep -q "On exFAT." || fail "the copy on exFAT does not hold the change"
 

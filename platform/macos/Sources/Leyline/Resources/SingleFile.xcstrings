@@ -385,18 +385,18 @@
         }
       }
     },
-    "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it.": {
+    "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere, close this one and open the copy to change it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it."
+            "value": "It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere, close this one and open the copy to change it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jest w folderze backupów Leyline na tym komputerze, gdzie starsze backupy są usuwane, gdy powstają nowe. Zapisz go jako kopię w innym miejscu (Save a Copy) i otwórz kopię, aby ją zmienić."
+            "value": "Jest w folderze backupów Leyline na tym komputerze, gdzie starsze backupy są usuwane, gdy powstają nowe. Zapisz go jako kopię w innym miejscu (Save a Copy), zamknij ten plik i otwórz kopię, aby ją zmienić."
           }
         }
       }
@@ -717,22 +717,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Na tym woluminie można zapisać tylko kopię (Save a Copy)."
-          }
-        }
-      }
-    },
-    "Open the Copy": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open the Copy"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz kopię"
           }
         }
       }
@@ -1089,18 +1073,18 @@
         }
       }
     },
-    "The file is copied to “%@”. Open the copy to change it.": {
+    "The file is copied to “%@”. The file you opened did not change.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file is copied to “%@”. Open the copy to change it."
+            "value": "The file is copied to “%@”. The file you opened did not change."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plik skopiowano do „%@”. Otwórz kopię, aby ją zmienić."
+            "value": "Plik skopiowano do „%@”. Otwarty plik się nie zmienił."
           }
         }
       }

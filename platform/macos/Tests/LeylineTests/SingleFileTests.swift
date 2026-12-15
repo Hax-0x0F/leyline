@@ -287,11 +287,19 @@ extension NoteEditingTests {
         #expect(try Data(contentsOf: copy) == Data("synthetic".utf8))
         try FileManager.default.removeItem(at: copy)
         FileSaveFlow.nextCopy = copy
+        var saved: NSAlert?
         Alerts.answer = { alert in
             if alert.messageText == LFf("“%@” changed on disk", "lab.leyline") { return 1 } // Save a Copy…
-            return 1 // OK, not Open the Copy
+            saved = alert
+            return 0 // OK
         }
         #expect(await tab.save() == .saved)
+        // The alert says where the copy is and has only OK: the copy has the
+        // id of the file that is open, so Leyline does not offer to open it
+        // beside it (a second copy is refused, issue #90).
+        #expect(saved?.messageText == LF("A copy was saved"))
+        #expect(saved?.buttons.map(\.title) == [LF("OK")])
+        #expect(saved?.informativeText.contains("lab copy.leyline") == true)
         #expect(!tab.editing)
         #expect(Self.entry(copy, Self.fileNote) == "# Backups\n\nIn the copy.\n")
         #expect(try Data(contentsOf: url) == onDisk)

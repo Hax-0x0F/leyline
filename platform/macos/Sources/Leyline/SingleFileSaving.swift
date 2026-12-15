@@ -454,19 +454,14 @@ enum FileSaveFlow {
             let alert = NSAlert()
             alert.messageText = LF("A copy was saved")
             var info = whole
-                ? LFf("The file is copied to “%@”. Open the copy to change it.", D(target.lastPathComponent))
+                ? LFf("The file is copied to “%@”. The file you opened did not change.", D(target.lastPathComponent))
                 : LFf("Your change is in “%@”. The file you opened did not change.", D(target.lastPathComponent))
             if workspace.copyOnly, target.deletingLastPathComponent().path == original.deletingLastPathComponent().path {
                 info += " " + LF("The copy is on the same volume, so it too can only be saved as a copy.")
             }
             alert.informativeText = info
-            alert.addButton(withTitle: LF("Open the Copy"))
             alert.addButton(withTitle: LF("OK"))
-            if Alerts.index(await Alerts.run(alert, in: window)) == 0, let delegate = NSApp.delegate as? AppDelegate {
-                // The copy has the id of the file that is open: the person asked
-                // for it, so it is not refused as a second copy.
-                await delegate.open(target, refusingSecondCopy: false)
-            }
+            _ = await Alerts.run(alert, in: window)
             return true
         }
     }

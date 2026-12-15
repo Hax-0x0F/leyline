@@ -169,7 +169,7 @@ enum FileText {
             parts.append(LF("Part of it was refused when it was checked."))
         }
         if reasons.contains(.inStore) {
-            parts.append(LF("It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere and open the copy to change it."))
+            parts.append(LF("It is in Leyline’s folder of backups on this computer, where older backups are removed as new ones are made. Save a copy elsewhere, close this one and open the copy to change it."))
         }
         return parts.joined(separator: " ")
     }

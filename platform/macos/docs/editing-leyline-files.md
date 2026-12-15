@@ -54,8 +54,11 @@ shell asks and reports.
   A file over the size limit after the change is refused with its size:
   Leyline stores the files in it without compression. A save
   panel opens next to the file. The copy never replaces a file that is
-  there: Leyline asks for another name. After the copy, **Open the Copy**
-  opens it as a workspace of its own. The opened file does not change.
+  there: Leyline asks for another name. After the copy, an alert says where
+  it is, with **OK**; the opened file does not change. The copy has the
+  workspace's id, so it cannot be opened while the file is open (a second
+  copy of an open workspace is refused,
+  [making workspaces](making-workspaces.md)): close the file first.
 - **Conflicts:** when the file changed on disk since it was opened, nothing
   is overwritten. The alert lists what differs, by object and field and by
   note section, and which side changed each one, in words. It offers

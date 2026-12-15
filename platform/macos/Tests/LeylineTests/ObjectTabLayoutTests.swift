@@ -23,10 +23,12 @@ extension NoteEditingTests {
         // The content takes everything under the bar and its line.
         #expect(content.frame.height >= root.bounds.height - Self.tallestBar - 5,
                 "\(what): the content is \(content.frame.height) of \(root.bounds.height) pt")
-        // The whole text shows: it wraps by words and the bar holds it.
-        #expect(label.lineBreakMode == .byWordWrapping, "\(what)")
+        // A sentence wraps by words and the bar holds it; the one-line
+        // `File: path` is cut in the middle instead (its help has the rest).
+        let oneLine = label.maximumNumberOfLines == 1
+        #expect(label.lineBreakMode == (oneLine ? .byTruncatingMiddle : .byWordWrapping), "\(what)")
         let needed = try #require(label.cell).cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10000))
-        #expect(label.frame.height >= needed.height - 1, "\(what): the text needs \(needed.height) pt and has \(label.frame.height)")
+        #expect(oneLine || label.frame.height >= needed.height - 1, "\(what): the text needs \(needed.height) pt and has \(label.frame.height)")
         #expect(bar.bounds.contains(label.frame), "\(what): the text leaves the bar")
         let child = try #require(content.subviews.first)
         #expect(child.frame.height == content.bounds.height, "\(what): the view is \(child.frame.height) of \(content.bounds.height) pt")

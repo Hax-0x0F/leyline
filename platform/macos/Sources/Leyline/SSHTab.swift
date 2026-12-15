@@ -162,6 +162,7 @@ final class SSHTabController: NSViewController {
 
         actionButton.bezelStyle = .push
         actionButton.controlSize = .small
+        ContentBar.makePrimary(actionButton)
         actionButton.target = self
         actionButton.action = #selector(connectAgain(_:))
         actionButton.setAccessibilityIdentifier("ssh.connect")

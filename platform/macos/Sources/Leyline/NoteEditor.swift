@@ -40,18 +40,18 @@ enum NoteText {
         workspace.isFile ? FileText.audience : audience(workspace.writing)
     }
 
-    /// The line above a note: where it is saved, and who gets it.
+    /// The line above a note: where it is saved. Who gets it is its help.
     @MainActor
-    static func place(path: String, in workspace: LoadedWorkspace) -> String {
+    static func place(path: String, in workspace: LoadedWorkspace) -> PlaceLine {
         if workspace.isFile {
             return FileText.place(path: path, in: workspace)
         }
-        return place(path: path, workspace: workspace.name, writing: workspace.writing)
+        return place(path: path, writing: workspace.writing)
     }
 
     /// The line above a note in a folder.
-    static func place(path: String, workspace: String, writing: NoteWriting) -> String {
-        LNf("Saved in %@, %@. %@", workspace, SafeText.line(path), audience(writing))
+    static func place(path: String, writing: NoteWriting) -> PlaceLine {
+        PlaceLine(line: Lf("File: %@", SafeText.line(path)), notice: nil, help: audience(writing))
     }
 
     /// Why notes cannot be edited in this workspace.
@@ -438,6 +438,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private let detailsButton = NSButton(title: "", target: nil, action: nil)
     /// Warnings at the note: conflict copies, a git operation in progress.
     private let warningRow = NSStackView()
+    /// A hint that is not a warning: the section headings of a procedure.
+    private let hintRow = NSStackView()
+    private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let warningLabel = NSTextField(wrappingLabelWithString: "")
     /// Links of the note that need a fix, with the actions.
     private let linkRow = NSStackView()
@@ -495,8 +498,6 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         bar.edgeInsets = ContentBar.insets
         bar.translatesAutoresizingMaskIntoConstraints = false
         ContentBar.stylePlace(placeLabel)
-        placeLabel.maximumNumberOfLines = 2
-        placeLabel.lineBreakMode = .byTruncatingMiddle
         placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         placeLabel.setAccessibilityIdentifier("note.place")
         for (button, title, id, action) in [
@@ -555,10 +556,29 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         warningRow.orientation = .horizontal
         warningRow.alignment = .firstBaseline
         warningRow.spacing = 6
-        warningRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        warningRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
         warningRow.addArrangedSubview(warningIcon)
         warningRow.addArrangedSubview(warningLabel)
         warningRow.isHidden = true
+        // The hint is information, not a warning: the info symbol, in the
+        // secondary colour, not a yellow triangle (HIG, Color: do not use a
+        // colour that means something else).
+        let hintIcon = NSImageView(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil) ?? NSImage())
+        hintIcon.contentTintColor = .secondaryLabelColor
+        hintIcon.setContentHuggingPriority(.required, for: .horizontal)
+        hintIcon.setAccessibilityElement(false)
+        hintLabel.font = .preferredFont(forTextStyle: .subheadline)
+        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.isSelectable = true
+        hintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        hintLabel.setAccessibilityIdentifier("note.hint")
+        hintRow.orientation = .horizontal
+        hintRow.alignment = .firstBaseline
+        hintRow.spacing = 6
+        hintRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
+        hintRow.addArrangedSubview(hintIcon)
+        hintRow.addArrangedSubview(hintLabel)
+        hintRow.isHidden = true
         linkLabel.font = .preferredFont(forTextStyle: .subheadline)
         linkLabel.isSelectable = true
         linkLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -582,13 +602,13 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         linkRow.orientation = .horizontal
         linkRow.alignment = .firstBaseline
         linkRow.spacing = 6
-        linkRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        linkRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
         for v in [linkIcon, linkLabel, fixPathsButton, linksListButton] as [NSView] { linkRow.addArrangedSubview(v) }
         linkRow.isHidden = true
         noticeRow.orientation = .horizontal
-        noticeRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 6, right: 16)
+        noticeRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
         noticeRow.isHidden = true
-        let top = NSStackView(views: [bar, warningRow, linkRow, noticeRow])
+        let top = NSStackView(views: [bar, warningRow, hintRow, linkRow, noticeRow])
         top.orientation = .vertical
         top.alignment = .leading
         top.spacing = 0
@@ -596,6 +616,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         top.translatesAutoresizingMaskIntoConstraints = false
         bar.translatesAutoresizingMaskIntoConstraints = false
         warningRow.translatesAutoresizingMaskIntoConstraints = false
+        hintRow.translatesAutoresizingMaskIntoConstraints = false
         linkRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.translatesAutoresizingMaskIntoConstraints = false
         let line = NSBox()
@@ -612,6 +633,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             bar.widthAnchor.constraint(equalTo: top.widthAnchor),
             bar.heightAnchor.constraint(greaterThanOrEqualToConstant: ContentBar.minimumHeight),
             warningRow.widthAnchor.constraint(equalTo: top.widthAnchor),
+            hintRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             linkRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             noticeRow.widthAnchor.constraint(equalTo: top.widthAnchor),
             line.topAnchor.constraint(equalTo: top.bottomAnchor),
@@ -685,13 +707,14 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         if editing, let recoveredAt { warnings.append(NoteText.recovered(recoveredAt, withoutBase: base == nil)) }
         if editing, reapplied { warnings.append(LF("Leyline opened the file again as it is on disk. Your text is still here: check it and save.")) }
         if editing, reapplied, let reappliedSections { warnings.append(reappliedSections) }
-        if editing, isProcedure { warnings.append(ProcedureText.headingsHint) }
         if editing, workspace?.drafts == nil { warnings.append(LN("Unsaved text of this note is not kept as a draft on this computer, so it cannot be recovered after a crash. Save it when you can.")) }
         if isNote, !document.conflictCopies.isEmpty { warnings.append(NoteText.conflictCopies(document.conflictCopies)) }
         if isNote, let operation = workspace?.writing.gitOperation { warnings.append(NoteText.gitOperation(operation)) }
         warningLabel.stringValue = warnings.joined(separator: "\n")
         warningLabel.setAccessibilityLabel(LN("Warning") + ": " + warningLabel.stringValue)
         warningRow.isHidden = warnings.isEmpty
+        hintLabel.stringValue = ProcedureText.headingsHint
+        hintRow.isHidden = !(editing && isProcedure)
         updateLinkRow()
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
@@ -700,13 +723,13 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         saveButton.isEnabled = !saving
         cancelButton.isEnabled = !saving
         if let workspace, isEditableKind, document.editable || editing {
-            placeLabel.stringValue = NoteText.place(path: path, in: workspace)
+            ContentBar.show(NoteText.place(path: path, in: workspace), editing: editing, in: placeLabel)
         } else if let refusal = workspace?.writing.refusal {
-            placeLabel.stringValue = NoteText.refusal(refusal)
+            ContentBar.show(notice: NoteText.refusal(refusal), in: placeLabel)
         } else if isProcedure {
-            placeLabel.stringValue = ProcedureText.notChecked
+            ContentBar.show(notice: ProcedureText.notChecked, in: placeLabel)
         } else {
-            placeLabel.stringValue = LN("This note cannot be edited.")
+            ContentBar.show(notice: LN("This note cannot be edited."), in: placeLabel)
         }
     }
 
@@ -853,7 +876,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         text.minSize = NSSize(width: 0, height: 0)
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = true
-        text.textContainerInset = NSSize(width: 32, height: 24)
+        text.textContainer?.lineFragmentPadding = 0
+        text.textContainerInset = NSSize(width: ViewLayout.margin, height: ViewLayout.pageInset)
         text.enableMarkdownStyling()
         text.string = original
         text.delegate = self
@@ -1523,6 +1547,9 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// The warning above the note, as shown.
     var debugWarning: String { warningRow.isHidden ? "" : warningLabel.stringValue }
+
+    /// The hint above a procedure's text while it is edited, as shown.
+    var debugHint: String { hintRow.isHidden ? "" : hintLabel.stringValue }
 
     var debugState: String {
         "path=\(path.debugDescription) editable=\(document.editable) editing=\(editing) dirty=\(isDirty) recovered=\(recoveredAt != nil) reapplied=\(reapplied) copies=\(document.conflictCopies.count) version=\(document.version)"

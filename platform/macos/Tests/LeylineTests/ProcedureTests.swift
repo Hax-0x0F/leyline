@@ -78,7 +78,9 @@ extension NoteEditingTests {
         #expect(tab.editing)
         // The editor holds the text after the front matter.
         #expect(tab.editor?.string == document.markdown)
-        #expect(tab.debugWarning.contains(ProcedureText.headingsHint))
+        // A hint, not a warning: it has its own row with the info symbol.
+        #expect(tab.debugHint == ProcedureText.headingsHint)
+        #expect(!tab.debugWarning.contains(ProcedureText.headingsHint))
         tab.debugSetText("Checked by a test.\n", append: true)
         #expect(await tab.save() == .saved)
         #expect(!tab.editing)

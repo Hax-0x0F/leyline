@@ -86,7 +86,10 @@ $S quit
   `palette.results`, `report.list`, `overview`, `resource.details`,
   `resource.access.<id>`, `reading.document`, `note.place`, `note.edit`,
   `note.save`, `note.cancel`, `note.editor`, `note.trash`, `note.warning`, `newNote.space`, `newNote.title`,
-  `welcome.open` and `welcome.example`.
+  `welcome.open` and `welcome.example`. Pages: `overview.newNote`, `overview.newResource`,
+  `overview.defaults`, `overview.events` (only while there are events), `resource.newNote`,
+  `resource.note.<path>`, `resource.addAccess`, `object.copyIdentifier`, `note.hint` and
+  `sidebar.newNote`.
 - **`ax press` and -25205:** AXPress on the Settings bw folder confirmation
   (`settings.bw.folders.confirm`) answered -25205
   (`kAXErrorCannotComplete`), yet the removal ran (`settings bw folders

@@ -23,7 +23,7 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: ViewLayout.sectionSpacing) {
                 if let notice, dismissedNotice != notice.id {
                     LinkNoticeBar(notice: notice) { dismissedNotice = notice.id }
                 }
@@ -113,9 +113,9 @@ struct OverviewView: View {
                     .accessibilityIdentifier("overview.events")
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 900, alignment: .leading)
+            .padding(.horizontal, ViewLayout.margin)
+            .padding(.vertical, ViewLayout.pageInset)
+            .frame(maxWidth: ViewLayout.pageWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("overview")

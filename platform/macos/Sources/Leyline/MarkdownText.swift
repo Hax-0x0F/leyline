@@ -204,9 +204,8 @@ enum MarkdownText {
         let out = NSMutableAttributedString()
         let small = NSFont.preferredFont(forTextStyle: .caption1)
         let mono = NSFont.monospacedSystemFont(ofSize: small.pointSize, weight: .regular)
-        let p = paragraph(indent: 0, after: 2)
-        out.append(plain(Format.documentKind(document.reference.kind) + "\n", font: small, color: .secondaryLabelColor, paragraph: p))
-        out.append(plain(SafeText.line(document.reference.path) + "\n", font: mono, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, after: 10)))
+        // No kind and no path here: the tab says what it is, and the bar
+        // above says where the file is, once.
         if let info = document.procedure {
             let row = paragraph(indent: 0, after: 3)
             func field(_ label: String, _ value: String) {

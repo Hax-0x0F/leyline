@@ -89,10 +89,12 @@ final class Tab {
 /// Buttons: Save, the preferred action, is the most prominent).
 @MainActor
 enum ContentBar {
-    static let insets = NSEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
-    /// Two lines of the place text with the insets: the bar is never lower,
+    /// The bar's text and buttons start at the page's margin, so the line
+    /// above a page lines up with the title below it (HIG, Layout).
+    static let insets = NSEdgeInsets(top: 6, left: ViewLayout.margin, bottom: 6, right: ViewLayout.margin)
+    /// One line of the place text with the insets: the bar is never lower,
     /// so a short text does not make it jump.
-    static let minimumHeight: CGFloat = 42
+    static let minimumHeight: CGFloat = 40
 
     static func stylePlace(_ label: NSTextField) {
         label.font = .preferredFont(forTextStyle: .subheadline)
@@ -100,12 +102,46 @@ enum ContentBar {
         label.isSelectable = true
     }
 
+    /// Shows where something is saved: one line that is cut in the middle
+    /// when it does not fit, with who gets a change as its help. With a
+    /// notice, a second line that wraps. While editing, the line says who
+    /// gets a change too, as ADR 0018 requires of the editor.
+    static func show(_ place: PlaceLine, editing: Bool = false, in label: NSTextField) {
+        var place = place
+        if editing { place.notice = [place.notice, place.help].compactMap { $0 }.joined(separator: " ") }
+        show(text: place.text, wraps: place.notice != nil, help: place.help, in: label)
+    }
+
+    /// Shows a sentence that a person should read: why nothing can be
+    /// edited, or that nothing is saved yet. It wraps as far as it needs.
+    static func show(notice: String, help: String? = nil, in label: NSTextField) {
+        show(text: notice, wraps: true, help: help, in: label)
+    }
+
+    private static func show(text: String, wraps: Bool, help: String?, in label: NSTextField) {
+        label.maximumNumberOfLines = wraps ? 0 : 1
+        label.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingMiddle
+        label.stringValue = text
+        label.toolTip = help
+        label.setAccessibilityLabel(text)
+        label.setAccessibilityHelp(help)
+    }
+
     /// A regular push button; `primary` for Save, in the accent colour.
     static func styleButton(_ button: NSButton, primary: Bool = false) {
         button.bezelStyle = .push
         button.controlSize = .regular
-        if primary { button.bezelColor = .controlAccentColor }
+        if primary { makePrimary(button) }
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+
+    /// The prominent style for the most likely action, in the accent colour
+    /// (HIG, Buttons: one prominent button for the action a person most
+    /// likely takes). Plain `bezelColor` is ignored by the glass bezel of
+    /// macOS 26, so the button looked weaker than Edit.
+    static func makePrimary(_ button: NSButton) {
+        button.bezelColor = .controlAccentColor
+        if #available(macOS 26.0, *) { button.tintProminence = .primary }
     }
 }
 

@@ -929,6 +929,38 @@
         }
       }
     },
+    "Copy Identifier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Identifier"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuj identyfikator"
+          }
+        }
+      }
+    },
+    "Copy the id that links and other files use to name this object": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the id that links and other files use to name this object"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuje identyfikator, którym linki i inne pliki wskazują ten obiekt"
+          }
+        }
+      }
+    },
     "Defaults for %@": {
       "localizations": {
         "en": {
@@ -2561,18 +2593,18 @@
         }
       }
     },
-    "Not saved yet. It is saved in %@ when you save it. %@": {
+    "Not saved yet. It will be written to the workspace “%@” when you save it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not saved yet. It is saved in %@ when you save it. %@"
+            "value": "Not saved yet. It will be written to the workspace “%@” when you save it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeszcze nie zapisano. Zapis nastąpi w %@ po kliknięciu Zapisz. %@"
+            "value": "Jeszcze nie zapisano. Zapis nastąpi w obszarze roboczym „%@”."
           }
         }
       }
@@ -3293,22 +3325,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapisz mimo to"
-          }
-        }
-      }
-    },
-    "Saved in %@, %@. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved in %@, %@. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Miejsce zapisu: %@, %@. %@"
           }
         }
       }

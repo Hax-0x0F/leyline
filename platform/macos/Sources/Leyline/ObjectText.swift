@@ -14,6 +14,21 @@ func LOf(_ key: String, _ args: CVarArg...) -> String {
     String(format: LO(key), locale: L10n.locale, arguments: args)
 }
 
+/// The bar above a note, space, location or resource says where it is
+/// saved in one short line (HIG, Toolbars: short, scannable text). What the
+/// person may want to know next is the help text, on hover and for
+/// VoiceOver; only what needs attention now is a second line.
+struct PlaceLine: Equatable {
+    /// "File: spaces/lab/space.yml".
+    let line: String
+    /// Something to read now, such as a file where only a copy can be saved.
+    var notice: String?
+    /// Who gets a saved change.
+    let help: String
+
+    var text: String { notice.map { line + "\n" + $0 } ?? line }
+}
+
 /// What the shell says about editing a space or resource, and why a save
 /// did not happen. The core decides (ADR 0023); this only puts it in words.
 enum ObjectText {
@@ -33,11 +48,13 @@ enum ObjectText {
         }
     }
 
-    /// The line above a space or resource: where it is saved, and who gets it.
+    /// The line above a space, location or resource: where it is saved, in
+    /// one short line. Who gets a change is its help text.
     @MainActor
-    static func place(path: String, in workspace: LoadedWorkspace, resource: Bool, location: Bool = false) -> String {
+    static func place(path: String, in workspace: LoadedWorkspace, resource: Bool, location: Bool = false) -> PlaceLine {
         if workspace.isFile { return FileText.place(path: path, in: workspace) }
-        return LOf("Saved in %@, %@. %@", workspace.name, SafeText.line(path), audience(workspace.writing, resource: resource, location: location))
+        return PlaceLine(line: Lf("File: %@", SafeText.line(path)), notice: nil,
+                         help: audience(workspace.writing, resource: resource, location: location))
     }
 
     /// Who gets a saved space or resource: in a `.leyline` file, anyone who

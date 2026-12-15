@@ -376,7 +376,8 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         case .preparing, .loading, .loaded:
             hidePanel()
         case let .stopped(reason, hard):
-            showPanel(symbol: hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill", tint: hard ? .systemRed : .systemOrange,
+            // The SSH tab's symbol and colour for a connection that failed.
+            showPanel(symbol: hard ? "xmark.octagon.fill" : SSHTabController.failedSymbol, tint: .systemRed,
                       title: hard ? LW("Leyline stopped") : LW("The page is not shown"), text: reason,
                       button: hard ? nil : LW("Try Again"))
         }
@@ -406,6 +407,12 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         panelButton.title = button ?? ""
         panelButton.isHidden = button == nil
         panelButton.keyEquivalent = state == .waitingForConsent ? "" : "\r"
+        // Prominent for the likely action; not for Open Anyway, which a
+        // person takes against the warning about plain HTTP (HIG, Buttons:
+        // not the prominent style for a risky action).
+        if #available(macOS 26.0, *) {
+            panelButton.tintProminence = state == .waitingForConsent && target.scheme == .http ? .automatic : .primary
+        }
         panel.setAccessibilityLabel(title)
         panel.isHidden = false
         webView?.isHidden = true

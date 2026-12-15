@@ -154,9 +154,6 @@ final class ObjectTabController: NSViewController {
         buttons.setHuggingPriority(.required, for: .horizontal)
         placeLabel.translatesAutoresizingMaskIntoConstraints = false
         ContentBar.stylePlace(placeLabel)
-        // It wraps as far as it needs to: the bar grows, and nothing is cut.
-        placeLabel.maximumNumberOfLines = 0
-        placeLabel.lineBreakMode = .byWordWrapping
         placeLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         placeLabel.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -240,23 +237,34 @@ final class ObjectTabController: NSViewController {
         let workspace = workspace
         let refusal = workspace?.writing.refusal
         editButton.isHidden = editing || refusal != nil
-        // A space adds locations; any saved object can be deleted.
+        // A space adds locations; any saved object can be deleted. Copying
+        // the identifier writes nothing, so it stays in a read-only workspace.
         let isSpace = !isResource && !isLocation
-        moreButton.isHidden = editing || refusal != nil || isNew
+        let canWrite = refusal == nil
         moreButton.removeAllItems()
         moreButton.addItem(withTitle: LO("More"))
-        if isSpace {
+        if isSpace, canWrite {
             let item = NSMenuItem(title: LO("New Location…"), action: #selector(newLocationPressed(_:)), keyEquivalent: "")
             item.target = self
             item.toolTip = LO("Add a location to this space")
             item.setAccessibilityIdentifier("object.newLocation")
             moreButton.menu?.addItem(item)
         }
-        let delete = NSMenuItem(title: LO("Delete…"), action: #selector(deletePressed(_:)), keyEquivalent: "")
-        delete.target = self
-        delete.toolTip = isResource ? LO("Delete this resource") : isLocation ? LO("Delete this location") : LO("Delete this space and everything in it")
-        delete.setAccessibilityIdentifier("object.delete")
-        moreButton.menu?.addItem(delete)
+        if objectIdentifier != nil {
+            let copy = NSMenuItem(title: LO("Copy Identifier"), action: #selector(copyIdentifier(_:)), keyEquivalent: "")
+            copy.target = self
+            copy.toolTip = LO("Copy the id that links and other files use to name this object")
+            copy.setAccessibilityIdentifier("object.copyIdentifier")
+            moreButton.menu?.addItem(copy)
+        }
+        if canWrite {
+            let delete = NSMenuItem(title: LO("Delete…"), action: #selector(deletePressed(_:)), keyEquivalent: "")
+            delete.target = self
+            delete.toolTip = isResource ? LO("Delete this resource") : isLocation ? LO("Delete this location") : LO("Delete this space and everything in it")
+            delete.setAccessibilityIdentifier("object.delete")
+            moreButton.menu?.addItem(delete)
+        }
+        moreButton.isHidden = editing || isNew || moreButton.numberOfItems < 2
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
         saveButton.isEnabled = !saving
@@ -265,20 +273,22 @@ final class ObjectTabController: NSViewController {
         // never saves by itself.
         saveButton.keyEquivalent = editing ? "s" : ""
         saveButton.keyEquivalentModifierMask = [.command]
-        var text: String
         if let refusal {
-            text = ObjectText.refusal(refusal)
+            ContentBar.show(notice: ObjectText.refusal(refusal), in: placeLabel)
         } else if let workspace, isNew {
-            text = LOf("Not saved yet. It is saved in %@ when you save it. %@", workspace.name,
-                       ObjectText.audience(workspace, resource: isResource, location: isLocation))
+            // A form is an editor: it says who gets the object (ADR 0018).
+            let audience = ObjectText.audience(workspace, resource: isResource, location: isLocation)
+            ContentBar.show(notice: LOf("Not saved yet. It will be written to the workspace “%@” when you save it.", workspace.name) + " " + audience,
+                            help: audience, in: placeLabel)
         } else if let workspace {
-            text = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
-            if let operation = workspace.writing.gitOperation { text += " " + ObjectText.gitOperation(operation) }
+            var place = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
+            if let operation = workspace.writing.gitOperation {
+                place.notice = [place.notice, ObjectText.gitOperation(operation)].compactMap { $0 }.joined(separator: " ")
+            }
+            ContentBar.show(place, editing: editing, in: placeLabel)
         } else {
-            text = ""
+            ContentBar.show(notice: "", in: placeLabel)
         }
-        placeLabel.stringValue = text
-        placeLabel.setAccessibilityLabel(text)
     }
 
     /// The person's last change to the form: the tab's edited mark follows it.
@@ -300,6 +310,23 @@ final class ObjectTabController: NSViewController {
     @objc func editObject(_ sender: Any?) { Task { await beginEditing() } }
     @objc private func newLocationPressed(_ sender: Any?) { onNewLocation?() }
     @objc private func deletePressed(_ sender: Any?) { onDelete?() }
+
+    /// The object's id, which a link or another file uses to name it.
+    var objectIdentifier: String? {
+        guard let workspace else { return nil }
+        switch object {
+        case let .resource(file): return workspace.resourceNode(file)?.id
+        case let .space(folder): return workspace.space(folder)?.id
+        case let .location(file): return workspace.locationNode(file)?.location.id
+        }
+    }
+
+    @objc private func copyIdentifier(_ sender: Any?) {
+        guard let id = objectIdentifier else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(id, forType: .string)
+        DebugBridge.log("object identifier copied path=\(path.debugDescription)")
+    }
 
     /// Reads the form from the core and shows it. A workspace that cannot be
     /// written, a generated resource and a file that does not pass its checks

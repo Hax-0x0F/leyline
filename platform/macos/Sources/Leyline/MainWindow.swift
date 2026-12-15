@@ -685,11 +685,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let spaceName = workspace.spaceName(details.spaceFolder)
             let node = workspace.resourceNode(file)
             let children = node.flatMap { n in workspace.space(details.spaceFolder).map { ResourceTree.children(of: n, in: $0) } } ?? []
-            let view = ResourceView(details: details, spaceName: spaceName, actions: actions, children: children,
+            let view = ResourceView(details: details, actions: actions, children: children,
                                     canHaveChildren: node?.id != nil, notes: NoteMention.naming(id: node?.id, in: core))
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
                                                  reading: Self.tabHost(view))
-            return Tab(content: content, title: D(details.name), subtitle: "\(workspace.name) › \(spaceName)",
+            // The window's subtitle is the one place that says where it is:
+            // workspace, space and location.
+            var place = "\(workspace.name) › \(spaceName)"
+            if case let .resolved(_, location, _, _) = details.inheritance, let location { place += " › " + D(location.name ?? location.id) }
+            return Tab(content: content, title: D(details.name), subtitle: place,
                        symbol: Format.resourceSymbol(category: node?.category, type: node?.resourceType),
                        controller: controller)
         case let .document(_, path):

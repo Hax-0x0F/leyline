@@ -181,9 +181,11 @@ import Testing
         let git = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: true, gitRepositoryAbove: false, gitOperation: nil))
         let folder = NoteText.audience(NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
         #expect(git != folder)
-        let place = NoteText.place(path: "spaces/lab/notes/a.md", workspace: "Lab", writing: NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
-        #expect(place.contains("spaces/lab/notes/a.md"))
-        #expect(place.contains(folder))
+        let place = NoteText.place(path: "spaces/lab/notes/a.md", writing: NoteWriting(refusal: nil, gitWorkingTree: false, gitRepositoryAbove: false, gitOperation: nil))
+        // One short line with the path; who gets the note is its help.
+        #expect(place.line.contains("spaces/lab/notes/a.md"))
+        #expect(!place.line.contains("\n"))
+        #expect(place.help == folder)
     }
 
     /// With the repository above the workspace, git may ignore the folder:

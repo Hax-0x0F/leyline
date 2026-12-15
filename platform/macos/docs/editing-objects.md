@@ -13,9 +13,12 @@ Entering and leaving the form works as for notes
 ([Editing notes](editing-notes.md#editing-notes)).
 
 - **Where it is saved:** a resource's tab, and a space's or location's overview, have a bar
-  that says where the file is saved and who gets it, as a note's bar does.
-  The bar is only as high as its text, which wraps in a narrow tab.
-  In a `.leyline` file the bar names the file, and saving works as in
+  that says where the file is, in one line (`File: spaces/lab/space.yml`), as a note's bar does.
+  The line is cut in the middle when the tab is too narrow for it. Who gets a
+  change is the line's help tag; while a form is open, the bar says it in a
+  second line (ADR 0018). The workspace's name is in the window's subtitle, not
+  in the bar. A new object says that it is not saved yet and in which workspace.
+  In a `.leyline` file the line names the file too, and saving works as in
   [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
   cannot be written, such as one with a newer schema, the bar says why and
   has no **Edit**. The menu items
@@ -196,7 +199,8 @@ run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
 It is in the sidebar's context menu (**Delete Space…**, **Delete Location…**,
 **Delete Resource…**), in the Edit menu (its title follows the tab), and under
 **More** in the bar of the object's page, a pull-down that keeps the bar
-narrow. It has no shortcut, because ⌘⌫ is Move to Trash for a note.
+narrow. **Copy Identifier** is in the same pull-down: the page shows no
+identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a note.
 
 - **One confirmation** (HIG, *Alerts*). The core plans the deletion first.
   The alert then lists what changes besides the object, one label and count

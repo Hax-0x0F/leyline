@@ -38,14 +38,15 @@ enum NoteLinkOpen {
 
 // MARK: - Reading tab (AppKit)
 
-/// A text view that keeps the reading column about 70 characters wide and
-/// centred, whatever the window's width.
+/// A text view whose reading column starts at the page's left margin, as
+/// the pages of resources and spaces do, and is about 70 characters wide at
+/// most, whatever the window's width (HIG, Layout: align related elements).
 class ReadingTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let side = max(32, (newSize.width - MarkdownText.readingWidth) / 2)
-        if abs(textContainerInset.width - side) > 0.5 {
-            textContainerInset = NSSize(width: side, height: 24)
+        let width = max(200, min(MarkdownText.readingWidth, newSize.width - 2 * ViewLayout.margin))
+        if let container = textContainer, abs(container.size.width - width) > 0.5 {
+            container.size = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         }
     }
 }
@@ -92,8 +93,11 @@ final class ReadingViewController: NSViewController, NSTextViewDelegate {
         textView.autoresizingMask = [.width]
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainerInset = NSSize(width: 32, height: 24)
+        // The width follows `ReadingTextView.setFrameSize`; with no padding
+        // in the lines the text starts exactly at the margin.
+        textView.textContainer?.widthTracksTextView = false
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainerInset = NSSize(width: ViewLayout.margin, height: ViewLayout.pageInset)
         textView.delegate = self
         textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         textView.setAccessibilityIdentifier("reading.document")

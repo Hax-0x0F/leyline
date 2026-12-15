@@ -2161,22 +2161,6 @@
         }
       }
     },
-    "Saved in %@, %@. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved in %@, %@. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Miejsce zapisu: %@, %@. %@"
-          }
-        }
-      }
-    },
     "Several objects in the workspace have the id in this link.": {
       "localizations": {
         "en": {

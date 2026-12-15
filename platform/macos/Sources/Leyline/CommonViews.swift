@@ -3,6 +3,26 @@ import LeylineFFI
 import LeylineKit
 import SwiftUI
 
+/// The measures that the pages, the bar above them and the forms share, so
+/// related elements line up from one view to the next (HIG, Layout).
+enum ViewLayout {
+    /// The left and right margin of a page, of the bar above it, and of a
+    /// note's text.
+    static let margin: CGFloat = 32
+    /// The space above and below a page.
+    static let pageInset: CGFloat = 24
+    /// The space between a page's sections.
+    static let sectionSpacing: CGFloat = 24
+    /// The least width of a label in a list of values, so that the values
+    /// of all lists start at one place.
+    static let labelWidth: CGFloat = 150
+    /// The least width of a value next to such a label, so a button at the
+    /// end of the row stands at the same place in every list.
+    static let valueWidth: CGFloat = 260
+    /// A page's widest content; text lines stay readable.
+    static let pageWidth: CGFloat = 900
+}
+
 /// What a detail view can ask the window to open, within one workspace.
 struct ViewActions {
     var openDocument: (String) -> Void = { _ in }
@@ -129,6 +149,7 @@ struct FieldRow: View {
         GridRow {
             Text(label)
                 .foregroundStyle(.secondary)
+                .frame(minWidth: ViewLayout.labelWidth, alignment: .trailing)
                 .gridColumnAlignment(.trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text(value).textSelection(.enabled)

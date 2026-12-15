@@ -849,22 +849,6 @@
         }
       }
     },
-    "Saved in the file %@, %@. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved in the file %@, %@. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapisywane w pliku %@, %@. %@"
-          }
-        }
-      }
-    },
     "Saving a .leyline file in a synced folder is not tested. A sync tool can put an older version back or make its own copy, so a conflict is possible, and a change can be lost.": {
       "localizations": {
         "en": {

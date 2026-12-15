@@ -225,13 +225,14 @@ enum FileText {
         }
     }
 
-    /// The line above a note, space or resource in a file: the file, the
-    /// path in it, who gets a change, and whether only a copy can be saved.
+    /// The line above a note, space or resource in a file: the file and the
+    /// path in it. Who gets a change is its help; a file where only a copy
+    /// can be saved says so as a second line.
     @MainActor
-    static func place(path: String, in workspace: LoadedWorkspace) -> String {
-        let line = LFf("Saved in the file %@, %@. %@", D(workspace.url.lastPathComponent), SafeText.line(path), audience)
-        if let block = workspace.volume?.blocked { return line + " " + blocked(block) }
-        return workspace.copyOnly ? line + " " + copyOnly : line
+    static func place(path: String, in workspace: LoadedWorkspace) -> PlaceLine {
+        let notice: String? = if let block = workspace.volume?.blocked { blocked(block) } else if workspace.copyOnly { copyOnly } else { nil }
+        return PlaceLine(line: Lf("File: %@", D(workspace.url.lastPathComponent) + " › " + SafeText.line(path)),
+                         notice: notice, help: audience)
     }
 }
 

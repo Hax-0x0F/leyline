@@ -68,8 +68,8 @@ extension NoteEditingTests {
         #expect(workspace.leftovers.isEmpty)
         // The bar names the file and who gets a change.
         let place = NoteText.place(path: Self.fileNote, in: workspace)
-        #expect(place.contains("lab.leyline"))
-        #expect(place.contains(FileText.audience))
+        #expect(place.line.contains("lab.leyline"))
+        #expect(place.help == FileText.audience)
         // A folder is still a folder.
         #expect(!FilePlace.isFile(root.appendingPathComponent("source")))
         #expect(FilePlace.isFile(url))
@@ -203,7 +203,7 @@ extension NoteEditingTests {
         guard case let .success(workspace) = await WorkspaceStore.shared.open(url) else { throw CocoaError(.fileReadUnknown) }
         defer { Self.closeFile(root, workspace) }
         #expect(workspace.volume?.blocked == .unsafe(kind: .readOnlyFile))
-        #expect(FileText.place(path: Self.fileNote, in: workspace).hasSuffix(LF("The file is read-only, so only a copy can be saved.")))
+        #expect(FileText.place(path: Self.fileNote, in: workspace).notice == LF("The file is read-only, so only a copy can be saved."))
     }
 
     @Test func aNoteIsSavedInTheFile() async throws {

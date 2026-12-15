@@ -98,6 +98,8 @@ final class RDPTabController: NSViewController, RDPPrompts {
             button.controlSize = .small
             if button !== clipboardSwitch && button !== folderSwitch { button.bezelStyle = .push }
         }
+        // Connect is the action a person most likely takes (HIG, Buttons).
+        ContentBar.makePrimary(actionButton)
         sharingLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         sharingLabel.textColor = .secondaryLabelColor
         sharingLabel.isSelectable = true
@@ -110,7 +112,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
         sharingStrip.orientation = .vertical
         sharingStrip.alignment = .leading
         sharingStrip.spacing = 4
-        sharingStrip.edgeInsets = NSEdgeInsets(top: 0, left: ConnectionBar.insets.left, bottom: 6, right: ConnectionBar.insets.right)
+        sharingStrip.edgeInsets = NSEdgeInsets(top: 6, left: ConnectionBar.insets.left, bottom: 6, right: ConnectionBar.insets.right)
         sharingStrip.setViews([sharingLabel, controls], in: .top)
         sharingStrip.translatesAutoresizingMaskIntoConstraints = false
         sharingLabel.widthAnchor.constraint(equalTo: sharingStrip.widthAnchor,
@@ -125,24 +127,33 @@ final class RDPTabController: NSViewController, RDPPrompts {
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
+        // The sharing line is under the desktop, not between the bar and
+        // it: the bar above is then as high as the SSH tab's (issue #89).
+        let sharingLine = NSBox()
+        sharingLine.boxType = .separator
+        sharingLine.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(bar)
-        root.addSubview(sharingStrip)
         root.addSubview(line)
         root.addSubview(desktopView)
+        root.addSubview(sharingLine)
+        root.addSubview(sharingStrip)
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            sharingStrip.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            sharingStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sharingStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            line.topAnchor.constraint(equalTo: sharingStrip.bottomAnchor),
+            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             desktopView.topAnchor.constraint(equalTo: line.bottomAnchor),
             desktopView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             desktopView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            desktopView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            desktopView.bottomAnchor.constraint(equalTo: sharingLine.topAnchor),
+            sharingLine.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sharingLine.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sharingLine.bottomAnchor.constraint(equalTo: sharingStrip.topAnchor),
+            sharingStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sharingStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sharingStrip.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             desktopView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
         ])
         view = root
@@ -252,8 +263,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
         case let .reconnecting(attempt, of): (LRf("Reconnecting (attempt %lld of %lld)…", Int64(attempt), Int64(of)), "arrow.clockwise",
                                               .systemOrange)
         case let .ended(outcome): describe(outcome)
-        case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
-                                          hard ? .systemRed : .systemOrange)
+        case let .stopped(reason, hard): (reason, hard ? "xmark.octagon.fill" : SSHTabController.failedSymbol, .systemRed)
         }
     }
 
@@ -262,11 +272,13 @@ final class RDPTabController: NSViewController, RDPPrompts {
         case .disconnected: (LS("Disconnected"), "circle", .secondaryLabelColor)
         case .endedByServer: (LR("The server ended the session"), "circle", .secondaryLabelColor)
         case let .loginRefused(reason): (loginRefusedText(reason), "xmark.circle.fill", .systemRed)
+        // A connection that failed shows what the SSH tab shows: a red
+        // xmark.circle.fill (issue #89; HIG, Color: one meaning for a colour).
         case .unreachable: (LR("The connection could not be made. Check that the computer is on and that the network or VPN to it works, then reconnect."),
-                            "exclamationmark.triangle.fill", .systemOrange)
-        case .lost: (LR("The connection was lost, and Leyline did not reconnect."), "exclamationmark.triangle.fill", .systemOrange)
-        case .helperFailed: (LR("The RDP session stopped unexpectedly"), "exclamationmark.triangle.fill", .systemOrange)
-        case let .noPassword(text): (text, "exclamationmark.triangle.fill", .systemOrange)
+                            SSHTabController.failedSymbol, .systemRed)
+        case .lost: (LR("The connection was lost, and Leyline did not reconnect."), SSHTabController.failedSymbol, .systemRed)
+        case .helperFailed: (LR("The RDP session stopped unexpectedly"), SSHTabController.failedSymbol, .systemRed)
+        case let .noPassword(text): (text, SSHTabController.failedSymbol, .systemRed)
         // One short line, as for a changed identity; the sheet has the rest.
         case let .elsewhere(address): (LRf("Stopped: the server tried to move the session to %@", address),
                                        "xmark.octagon.fill", .systemRed)

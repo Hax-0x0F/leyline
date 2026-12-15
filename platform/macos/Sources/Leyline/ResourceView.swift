@@ -8,7 +8,6 @@ import SwiftUI
 /// presses Connect next to an access entry (ADR 0020).
 struct ResourceView: View {
     let details: ResourceDetails
-    let spaceName: String
     let actions: ViewActions
     /// The resources whose parent this one is, by name (issue #97).
     var children: [ResourceNode] = []
@@ -27,7 +26,7 @@ struct ResourceView: View {
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: ViewLayout.sectionSpacing) {
                 if let notice, dismissedNotice != notice.id {
                     LinkNoticeBar(notice: notice) { dismissedNotice = notice.id }
                 }
@@ -77,11 +76,10 @@ struct ResourceView: View {
                             .accessibilityIdentifier("resource.newProcedure")
                     }
                 }
-                Text(Lf("File: %@", D(details.file))).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 900, alignment: .leading)
+            .padding(.horizontal, ViewLayout.margin)
+            .padding(.vertical, ViewLayout.pageInset)
+            .frame(maxWidth: ViewLayout.pageWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("resource.details")
@@ -128,7 +126,6 @@ struct ResourceView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(D(details.name)).font(.largeTitle).accessibilityAddTraits(.isHeader).textSelection(.enabled)
-            Text(subtitle).foregroundStyle(.secondary)
             if let fields = details.fields {
                 if fields.status != .active {
                     Label(Format.status(fields.status), systemImage: fields.status == .discovered ? "questionmark.circle" : "info.circle")
@@ -142,15 +139,6 @@ struct ResourceView: View {
                     .foregroundStyle(.red)
             }
         }
-    }
-
-    private var subtitle: String {
-        var parts = [spaceName]
-        if case let .resolved(_, location, _, _) = details.inheritance, let location { parts.append(D(location.name ?? location.id)) }
-        if let f = details.fields {
-            parts.append(Format.resourceType(f.resourceType))
-        }
-        return parts.joined(separator: " › ")
     }
 
     // MARK: Access entries
@@ -190,8 +178,12 @@ struct ResourceView: View {
                         .accessibilityIdentifier("resource.addAccess")
                     }
                 }
+                // The entry a link names, else the first that opens, has the
+                // prominent Connect: one likely action (HIG, Buttons).
+                let primary = access.first { $0.id == linkedAccess && SessionOpening.opens($0.protocol) }?.id
+                    ?? access.first { SessionOpening.opens($0.protocol) }?.id
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
-                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, labelWidth: accessLabelWidth, names: { level in
+                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary, labelWidth: accessLabelWidth, names: { level in
                         switch level {
                         case .location: location.flatMap { $0.name.map(D) }
                         case .space: space.name.map(D)
@@ -223,6 +215,7 @@ struct ResourceView: View {
     private func fieldSections(_ f: ResourceFields) -> some View {
         DetailSection(title: L("Resource")) {
             FieldGrid {
+                FieldRow(label: LO("Type"), value: Format.resourceType(f.resourceType))
                 if let category = f.category { FieldRow(label: L("Category"), value: D(category)) }
                 if let platform = f.platform { FieldRow(label: L("Platform"), value: D(platform)) }
                 if let version = f.version { FieldRow(label: L("Version"), value: D(version)) }
@@ -232,7 +225,6 @@ struct ResourceView: View {
                 if !f.macs.isEmpty { FieldRow(label: L("MAC addresses"), value: f.macs.map(D).joined(separator: ", ")) }
                 if let verified = f.verified { FieldRow(label: L("Confirmed"), value: Format.date(verified)) }
                 if !f.tags.isEmpty { FieldRow(label: L("Tags"), value: f.tags.map(D).joined(separator: ", ")) }
-                FieldRow(label: L("Id"), value: D(f.id))
             }
             if let parent = f.parent {
                 HStack {
@@ -296,6 +288,8 @@ struct AccessEntryView: View {
     /// A link in a note names this entry: it is selected, and says so in
     /// words, not only by its background.
     var linked = false
+    /// Its Connect is the prominent button of the page.
+    var prominent = false
     /// The width of the label column, shared by all entries of the
     /// resource (HIG, Layout: align labels and values so a person can scan
     /// them; the columns no longer jump between SSH and Web entries).
@@ -321,6 +315,7 @@ struct AccessEntryView: View {
                     Button(L("Connect")) {
                         connect(NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
                     }
+                    .buttonStyle(ProminentWhen(prominent))
                     .controlSize(.small)
                     .padding(.leading, 6)
                     .accessibilityLabel(Lf("Connect %@", SessionOpening.name(entry)))
@@ -374,14 +369,10 @@ struct AccessEntryView: View {
         .accessibilityIdentifier("resource.access.\(entry.id)")
     }
 
-    /// The protocol, then the entry's id unless it only repeats the
-    /// protocol ("SSH", not "SSH · ssh"), then its label.
-    private var title: String {
-        var text = Format.accessProtocol(entry.protocol)
-        if entry.id.lowercased() != FieldPointer.name(of: entry.protocol) { text += " · \(D(entry.id))" }
-        if let label = entry.label { text += " — \(SafeText.line(label))" }
-        return text
-    }
+    /// One name per entry, as the sidebar, the menus and the tab give it:
+    /// its label, or its protocol and id; the symbol before it shows the
+    /// protocol (issue #89).
+    private var title: String { SessionOpening.name(entry) }
 
     /// A value, and what is shown on demand: where it comes from, or why it
     /// is not set. A warning is always shown as text, next to the value.
@@ -391,6 +382,9 @@ struct AccessEntryView: View {
         var warning: String?
     }
 
+    /// A row of three columns: the label, the value, and at the same place
+    /// in every row the button that says where the value comes from, if
+    /// that adds something (HIG, Layout: a fixed place for a repeated control).
     private func row(_ label: String, _ shown: Shown, id: String) -> some View {
         GridRow {
             Text(label)
@@ -399,21 +393,20 @@ struct AccessEntryView: View {
                 .background(GeometryReader { proxy in
                     Color.clear.preference(key: AccessLabelWidth.self, value: proxy.size.width)
                 })
-                .frame(minWidth: labelWidth, alignment: .trailing)
+                .frame(minWidth: max(labelWidth, ViewLayout.labelWidth), alignment: .trailing)
                 .gridColumnAlignment(.trailing)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(shown.value).textSelection(.enabled)
-                    if let about = shown.about {
-                        SourceButton(label: label, text: about)
-                            .accessibilityIdentifier("resource.access.\(entry.id).\(id).source")
-                    }
-                }
+                Text(shown.value).textSelection(.enabled)
                 if let warning = shown.warning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            .frame(minWidth: ViewLayout.valueWidth, alignment: .leading)
+            if let about = shown.about {
+                SourceButton(label: label, text: about)
+                    .accessibilityIdentifier("resource.access.\(entry.id).\(id).source")
             }
         }
         .accessibilityElement(children: .contain)
@@ -421,13 +414,17 @@ struct AccessEntryView: View {
 
     private func from(_ source: ValueSource) -> String { Format.source(source, names: names) }
 
+    /// Where a value comes from, only when that is not the entry itself: a
+    /// value written on the entry needs no explanation (issue #88).
+    private func inherited(_ source: ValueSource) -> String? { source.level == .access ? nil : from(source) }
+
     private func unknown(_ level: Level) -> Shown {
         Shown(value: L("Unknown"), warning: Lf("Unknown: %@ cannot be read", Format.level(level)))
     }
 
     private var host: Shown {
         switch entry.host {
-        case let .set(value, source): Shown(value: D(value), about: from(source))
+        case let .set(value, source): Shown(value: D(value), about: inherited(source))
         case .notSet: Shown(value: L("Not set"), about: L("Neither the entry nor the resource has an address."))
         case let .unknown(level): unknown(level)
         }
@@ -435,13 +432,13 @@ struct AccessEntryView: View {
 
     private var port: Shown {
         switch entry.port {
-        case let .set(value, source): Shown(value: String(value), about: from(source))
+        case let .set(value, source): Shown(value: String(value), about: inherited(source))
         case .notSet:
+            // The value says it: nothing more to look up.
             if let standard = InheritedValues.standardPort(entry.protocol) {
-                Shown(value: Lf("%@, the %@ default", String(standard), Format.accessProtocol(entry.protocol)),
-                      about: L("No level sets a port, so the protocol’s default is used."))
+                Shown(value: Lf("%@, the %@ default", String(standard), Format.accessProtocol(entry.protocol)))
             } else {
-                Shown(value: L("The program’s default"), about: L("The program's own default is used."))
+                Shown(value: L("The program’s default"))
             }
         case let .unknown(level): unknown(level)
         }
@@ -454,7 +451,7 @@ struct AccessEntryView: View {
         case let .set(value, source):
             return Shown(
                 value: D(value.name ?? value.id),
-                about: Format.source(source, names: names),
+                about: source.level == .access ? nil : Format.source(source, names: names),
                 warning: value.problem.map { Lf("does not resolve: %@", Format.unresolved($0)) }
             )
         case .notSet: return Shown(value: L("No route"), about: L("No level sets a route, so Leyline connects directly."))
@@ -466,8 +463,8 @@ struct AccessEntryView: View {
 
     private var login: Shown {
         switch entry.login {
-        case let .set(value, source): Shown(value: Format.login(value).joined(separator: "\n"), about: from(source))
-        case .notSet: Shown(value: L("Chosen when you connect"), about: L("Local settings or the picker decide."))
+        case let .set(value, source): Shown(value: Format.login(value).joined(separator: "\n"), about: inherited(source))
+        case .notSet: Shown(value: L("Chosen when you connect"))
         case let .unknown(level): unknown(level)
         }
     }
@@ -518,6 +515,21 @@ struct NoteMention: Hashable {
         return core.search(query: id, limit: 200).hits.compactMap { hit in
             guard hit.kind == .note, seen.insert(hit.file).inserted else { return nil }
             return NoteMention(path: hit.file, title: hit.name ?? hit.file)
+        }
+    }
+}
+
+/// The prominent button style for one button, the plain bordered one for the
+/// others.
+struct ProminentWhen: PrimitiveButtonStyle {
+    let prominent: Bool
+    init(_ prominent: Bool) { self.prominent = prominent }
+
+    func makeBody(configuration: Configuration) -> some View {
+        if prominent {
+            Button(configuration).buttonStyle(.borderedProminent)
+        } else {
+            Button(configuration).buttonStyle(.bordered)
         }
     }
 }

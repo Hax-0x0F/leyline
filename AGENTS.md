@@ -32,7 +32,7 @@ Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, 
 
 - Write for any user: no organisation's names, tools or processes. Examples: `example.com`, documentation IP ranges, made-up UUIDs.
 - Never read vaults, keychains, `~/.ssh` or real workspaces. No live devices without the responsible person's consent.
-- Royal TSX: behaviour only (UI, docs, scripting dictionary, synthetic exports); never decompile it or use its name or assets.
+- Other connection managers: behaviour only (UI, docs, scripting dictionary, synthetic exports); never decompile one or use its name or assets.
 - No shared-data field holds a command, executable path, secret value or access-widening policy. Exception: an encrypted `.leyline` file's recipients ([ADR 0024](docs/adr/0024-encrypted-leyline-files.md)).
 - A schema change needs a valid example, an invalid one per new rule, and an update to `docs/data-model.md`.
 

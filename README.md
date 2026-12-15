@@ -60,5 +60,3 @@ the quarantine ([why](platform/macos/docs/signing.md#builds-for-other-people)).
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The details are in
 [ADR 0014](docs/adr/0014-licence.md).
-
-Not affiliated with Royal Apps. "Royal TSX" is named only for comparison.

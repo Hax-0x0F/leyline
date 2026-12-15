@@ -255,6 +255,8 @@ time for a workspace.
 `tests/git.rs` in `leyline-ffi` binds a key, refuses a file that is not a
 public key, commits, shows the push sheet, answers a host key prompt once,
 pushes, finds the push recorded in the keychain, and pulls with nothing new.
+It also saves and renames a procedure and commits each change the FFI
+kept: one commit of its file, then one of the old and the new file.
 
 ### Rename suggestions
 

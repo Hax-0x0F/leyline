@@ -343,7 +343,7 @@ final class FakeGitWork {
 
     @Test func everyActionAndKindHasItsOwnOneLineMessageWithTheName() {
         var seen: Set<String> = []
-        let kinds: [FoundKind] = [.note, .space, .location, .resource, .event]
+        let kinds: [FoundKind] = [.note, .space, .location, .resource, .procedure, .event]
         for action in [SaveActionKind.add, .change, .delete, .restore] {
             for kind in kinds {
                 let line = GitSaveMessage.line(change(action, kind, ["Backups"]))
@@ -352,11 +352,14 @@ final class FakeGitWork {
                 seen.insert(line)
             }
         }
-        // Four actions, five object words (an event has the generic one).
-        #expect(seen.count == 4 * 5)
+        // Four actions, six object words (an event has the generic one).
+        #expect(seen.count == 4 * 6)
         for action in [SaveActionKind.move, .rename, .fixLinks] {
             #expect(GitSaveMessage.line(change(action, .note, ["Backups"])).contains("Backups"))
         }
+        // A procedure that moves or is renamed says so.
+        #expect(GitSaveMessage.line(change(.move, .procedure, ["Reboot"])) == LGf("Move procedure %@", "Reboot"))
+        #expect(GitSaveMessage.line(change(.rename, .procedure, ["Reboot"])) == LGf("Rename procedure %@", "Reboot"))
     }
 
     @Test func fixedLinksInSeveralNotesAreCounted() {
@@ -380,11 +383,12 @@ final class FakeGitWork {
             .deletingLastPathComponent().appendingPathComponent("Sources/Leyline/Resources/Git.xcstrings")
         let strings = (try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])?["strings"] as? [String: Any] ?? [:]
         for verb in ["Add", "Change", "Delete", "Restore"] {
-            for kind in ["note", "space", "location", "resource", "object"] {
+            for kind in ["note", "space", "location", "resource", "procedure", "object"] {
                 #expect(strings["\(verb) \(kind) %@"] != nil, "\(verb) \(kind)")
             }
         }
-        for key in ["Move note %@", "Rename note %@", "Fix links in note %@", "Fix links in %lld notes", "%lld saved files not committed"] {
+        for key in ["Move note %@", "Rename note %@", "Move procedure %@", "Rename procedure %@", "Fix links in note %@",
+                    "Fix links in %lld notes", "%lld saved files not committed"] {
             #expect(strings[key] != nil, Comment(rawValue: key))
         }
     }

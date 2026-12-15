@@ -817,6 +817,22 @@
         }
       }
     },
+    "Add procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj procedurę %@"
+          }
+        }
+      }
+    },
     "Add resource %@": {
       "localizations": {
         "en": {
@@ -1117,6 +1133,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień obiekt %@"
+          }
+        }
+      }
+    },
+    "Change procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień procedurę %@"
           }
         }
       }
@@ -1645,6 +1677,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usuń obiekt %@"
+          }
+        }
+      }
+    },
+    "Delete procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń procedurę %@"
           }
         }
       }
@@ -2953,6 +3001,22 @@
         }
       }
     },
+    "Move procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś procedurę %@"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "en": {
@@ -3889,6 +3953,22 @@
         }
       }
     },
+    "Rename procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę procedury %@"
+          }
+        }
+      }
+    },
     "Resolution": {
       "localizations": {
         "en": {
@@ -4029,6 +4109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przywróć obiekt %@"
+          }
+        }
+      }
+    },
+    "Restore procedure %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore procedure %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć procedurę %@"
           }
         }
       }

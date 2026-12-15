@@ -190,15 +190,28 @@ impl OpenWorkspace {
                 SecretCheck::Look
             },
         };
+        let action = if base == Base::New {
+            core::SaveAction::Add
+        } else {
+            core::SaveAction::Change
+        };
         let saved = self
             .view
             .workspace()
             .save_procedure(folder, &change, &self.limits)?;
+        let read = self.reread(folder, saved.workspace);
+        // In a git workspace the save is one commit of its file (ADR 0029).
+        read.keep_change(core::SavedChange::new(
+            action,
+            Some(model::Kind::Procedure),
+            vec![read.name_of(&saved.path)],
+            [saved.path.clone()],
+        ));
         Ok(SavedProcedure {
             path: saved.path,
             version: saved.version.to_string(),
             id: saved.id.to_string(),
-            workspace: self.reread(folder, saved.workspace),
+            workspace: read,
         })
     }
 
@@ -220,11 +233,23 @@ impl OpenWorkspace {
     ) -> Result<Arc<OpenWorkspace>, ObjectWriteError> {
         let folder = self.writing_folder()?;
         let base = Version::parse(&base_version).ok_or(ObjectWriteError::BadVersion)?;
+        let name = self.name_of(&from);
         let workspace =
             self.view
                 .workspace()
                 .move_procedure(folder, &from, &to, base, &self.limits)?;
-        Ok(self.reread(folder, workspace))
+        let folder_of = |p: &str| p.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+        let action = if folder_of(&from) == folder_of(&to) {
+            core::SaveAction::Rename
+        } else {
+            core::SaveAction::Move
+        };
+        // One commit of the file that left and the file that came.
+        Ok(self.reread_saved(
+            folder,
+            workspace,
+            core::SavedChange::new(action, Some(model::Kind::Procedure), vec![name], [from, to]),
+        ))
     }
 
     /// A free path for a new procedure called `title`, in the space folder

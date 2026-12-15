@@ -24,6 +24,7 @@ enum GitSaveMessage {
             case .space: return LGf("Add space %@", name)
             case .location: return LGf("Add location %@", name)
             case .resource: return LGf("Add resource %@", name)
+            case .procedure: return LGf("Add procedure %@", name)
             default: return LGf("Add object %@", name)
             }
         case .change:
@@ -32,6 +33,7 @@ enum GitSaveMessage {
             case .space: return LGf("Change space %@", name)
             case .location: return LGf("Change location %@", name)
             case .resource: return LGf("Change resource %@", name)
+            case .procedure: return LGf("Change procedure %@", name)
             default: return LGf("Change object %@", name)
             }
         case .delete:
@@ -40,6 +42,7 @@ enum GitSaveMessage {
             case .space: return LGf("Delete space %@", name)
             case .location: return LGf("Delete location %@", name)
             case .resource: return LGf("Delete resource %@", name)
+            case .procedure: return LGf("Delete procedure %@", name)
             default: return LGf("Delete object %@", name)
             }
         case .restore:
@@ -48,10 +51,11 @@ enum GitSaveMessage {
             case .space: return LGf("Restore space %@", name)
             case .location: return LGf("Restore location %@", name)
             case .resource: return LGf("Restore resource %@", name)
+            case .procedure: return LGf("Restore procedure %@", name)
             default: return LGf("Restore object %@", name)
             }
-        case .move: return LGf("Move note %@", name)
-        case .rename: return LGf("Rename note %@", name)
+        case .move: return change.kind == .procedure ? LGf("Move procedure %@", name) : LGf("Move note %@", name)
+        case .rename: return change.kind == .procedure ? LGf("Rename procedure %@", name) : LGf("Rename note %@", name)
         case .fixLinks:
             return change.names.count > 1 ? LGf("Fix links in %lld notes", Int64(change.names.count)) : LGf("Fix links in note %@", name)
         }

@@ -21,7 +21,8 @@ The one call outside that queue is the fetch of the fetch by itself.
   toolbar; every command stays in the Git menu.
 - **Commits by themselves** (`GitAuto.swift`): every write that succeeds is
   one commit with a one-line message in the interface language, such as
-  "Change note Backups" or "Restore location Rack". It names only the files
+  "Change note Backups", "Rename procedure Reboot" or "Restore location
+  Rack". It names only the files
   that write changed. `WorkspaceStore.replace` is the one place that takes
   what a write changed from the core and queues the commit, so no editor,
   form or deletion calls git. Undo of a deletion is a new commit. A save

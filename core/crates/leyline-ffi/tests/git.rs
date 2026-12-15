@@ -13,6 +13,9 @@ use std::sync::{Arc, Mutex};
 
 use leyline_ffi::git::{GitFailure, GitPaths, PullOutcome, PushApprovalValue, git_program_version};
 use leyline_ffi::logins::{HelperPaths, KeychainError, KeychainStore, open_logins};
+use leyline_ffi::procedures::ProcedureForm;
+use leyline_ffi::saved::SaveActionKind;
+use leyline_ffi::types::{Effect, FoundKind};
 use leyline_ffi::{default_limits, open_workspace};
 
 const NOTE: &str = "spaces/lab/notes/router01.md";
@@ -287,4 +290,115 @@ fn settings_commit_and_push_through_the_ffi() {
     assert_eq!(pulled.outcome, PullOutcome::NothingNew);
     assert!(pulled.workspace.has_document(NOTE.to_owned()));
     assert!(matches!(repo.conflicts(), Err(GitFailure::NotMerging)));
+}
+
+/// The files of `commit`, as git lists them.
+fn files_of(git: &Path, root: &Path, commit: &str) -> Vec<String> {
+    setup_git(
+        git,
+        root,
+        &["show", "--no-renames", "--name-only", "--format=", commit],
+    )
+    .lines()
+    .map(str::to_owned)
+    .collect()
+}
+
+#[test]
+fn a_procedure_save_and_rename_are_each_one_commit_of_their_files() {
+    let git = system_git();
+    let base = tempfile::tempdir().expect("temp dir");
+    let base = fs::canonicalize(base.path()).expect("canonical");
+    let root = base.join("ws");
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../leyline-core/tests/fixtures/valid-workspace"),
+        &root,
+    );
+    setup_git(&git, &root, &["init", "-q", "-b", "main"]);
+    setup_git(&git, &root, &["add", "--all"]);
+    setup_git(&git, &root, &["commit", "-q", "-m", "Seed"]);
+    // A file Leyline does not write, beside the procedure.
+    fs::write(root.join("notes.txt"), "not Leyline's\n").expect("other file");
+
+    let workspace = open_workspace(root.display().to_string(), default_limits()).expect("open");
+    let logins = open_logins(
+        Arc::clone(&workspace),
+        root.display().to_string(),
+        Arc::new(Memory::default()),
+        HelperPaths {
+            vault_helper: "/synthetic/no-such-helper".to_owned(),
+            bw_program: None,
+            bw_data: base.join("bw").display().to_string(),
+        },
+        15,
+    )
+    .expect("logins");
+    logins
+        .set_git_author("Ann".to_owned(), "ann@example.com".to_owned())
+        .expect("author");
+    let paths = GitPaths {
+        git: git.display().to_string(),
+        ssh: "/usr/bin/ssh".to_owned(),
+        known_hosts: base.join("state/known_hosts").display().to_string(),
+    };
+    let repo = Arc::clone(&workspace).open_git(paths).expect("open git");
+
+    // A new procedure: its file, as an Add of a procedure, with its title.
+    let path = "spaces/lab/procedures/Reboot the lab.md".to_owned();
+    let saved = workspace
+        .save_procedure(
+            path.clone(),
+            Some(ProcedureForm {
+                title: "Reboot the lab".to_owned(),
+                effect: Effect::Change,
+                owner: "Lab".to_owned(),
+                platforms: Vec::new(),
+                resources: Vec::new(),
+            }),
+            None,
+            None,
+            false,
+        )
+        .expect("save");
+    let change = saved.workspace.take_saved_change().expect("a change");
+    assert_eq!(change.action, SaveActionKind::Add);
+    assert_eq!(change.kind, FoundKind::Procedure);
+    assert_eq!(change.names, ["Reboot the lab"]);
+    assert_eq!(change.paths, std::slice::from_ref(&path));
+    let done = repo
+        .commit_save(
+            change.paths,
+            "Add procedure Reboot the lab".to_owned(),
+            Arc::clone(&logins),
+        )
+        .expect("commit")
+        .expect("a commit");
+    assert_eq!(
+        files_of(&git, &root, &done.commit),
+        std::slice::from_ref(&path)
+    );
+
+    // A rename: the file that left and the one that came, one commit.
+    let to = "spaces/lab/procedures/Restart the lab.md".to_owned();
+    let version = saved.version.clone();
+    let moved = saved
+        .workspace
+        .move_procedure(path.clone(), to.clone(), version)
+        .expect("rename");
+    let change = moved.take_saved_change().expect("a change");
+    assert_eq!(change.action, SaveActionKind::Rename);
+    assert_eq!(change.kind, FoundKind::Procedure);
+    let done = repo
+        .commit_save(
+            change.paths,
+            "Rename procedure Reboot the lab".to_owned(),
+            Arc::clone(&logins),
+        )
+        .expect("commit")
+        .expect("a commit");
+    let mut files = files_of(&git, &root, &done.commit);
+    files.sort();
+    assert_eq!(files, [path, to]);
+    assert!(setup_git(&git, &root, &["status", "--porcelain"]).contains("?? notes.txt"));
 }

@@ -258,7 +258,11 @@ final class GitStatusCell: NSTableCellView {
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.allowsExpansionToolTips = true
-        button.bezelStyle = .inline
+        // A link-coloured title, not the inline bezel: the bezel's text is
+        // secondary grey on the sidebar material (measured 1.9:1 in light and
+        // 2.4:1 in dark in the GUI loop), and dims further when the window is
+        // not key. The link colour keeps 4.5:1 or more in both appearances.
+        button.isBordered = false
         button.controlSize = .small
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         button.target = self
@@ -309,7 +313,11 @@ final class GitStatusCell: NSTableCellView {
         line = GitLine.of(.live(workspaceID))
         label.stringValue = line.text
         button.isHidden = line.action == nil
-        button.title = line.action?.title ?? ""
+        let title = line.action?.title ?? ""
+        button.attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.linkColor,
+        ])
         button.setAccessibilityLabel(line.action?.title)
         let tip = [line.text, line.detail].compactMap { $0 }.joined(separator: "\n")
         toolTip = tip

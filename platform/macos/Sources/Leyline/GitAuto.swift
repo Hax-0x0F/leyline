@@ -168,6 +168,9 @@ final class GitAutoWorkspace {
             guard let self else { return }
             repeat {
                 await commitQueued()
+                // At once: the line must not keep the old state while the
+                // status is read again (seen in a snapshot taken between).
+                changed()
                 await work.refresh()
                 changed()
             } while !queue.isEmpty && !waitingForAuthor

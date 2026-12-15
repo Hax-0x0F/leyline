@@ -65,6 +65,9 @@
 # (run.sh --debug --build-only), git and ssh-keygen. It never opens a real
 # workspace, ~/.ssh or a keychain: logins use a store in memory.
 set -eu
+# Steps 14 to 20 run in this language (the first 13 steps are English).
+lang="${1:-en}"
+case "$lang" in en | pl) ;; *) echo "usage: ui-git.sh [en|pl]" >&2; exit 2 ;; esac
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 ui="$here/scripts/ui.sh"
 out="$here/.build/ui"
@@ -559,8 +562,33 @@ for e in snap["elements"]:
     cp "$out/rows-now" "$out/rows-first"
   fi
 }
+text="$here/scripts/xc_text.py"
+t() { python3 -I "$text" "$lang" "$@"; }
+# The plural texts of the line, by hand: the helper reads single strings.
+not_sent() {
+  if [ "$lang" = pl ]; then
+    case "$1" in 1) echo "1 commit niewysłany" ;; 2 | 3 | 4) echo "$1 commity niewysłane" ;; *) echo "$1 commitów niewysłanych" ;; esac
+  else
+    if [ "$1" = 1 ]; then echo "1 commit not sent"; else echo "$1 commits not sent"; fi
+  fi
+}
+files_not_committed() {
+  if [ "$lang" = pl ]; then
+    case "$1" in 1) echo "1 plik bez commita" ;; 2 | 3 | 4) echo "$1 pliki bez commita" ;; *) echo "$1 plików bez commita" ;; esac
+  else
+    if [ "$1" = 1 ]; then echo "1 file not committed"; else echo "$1 files not committed"; fi
+  fi
+}
 line_has() { post git-line | grep -qF -- "$1" || fail "the git line lacks '$1': $(post git-line)"; }
-tree_has() { "$ui" sidebar-tree | grep -qF -- "$1" || fail "the sidebar lacks '$1'"; }
+tree_has() {
+  i=0
+  while [ $i -lt 50 ]; do
+    if "$ui" sidebar-tree | grep -qF -- "$1"; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "the sidebar lacks '$1': $("$ui" sidebar-tree)"
+}
 wait_line() {
   i=0
   while [ $i -lt 200 ]; do
@@ -575,12 +603,13 @@ wait_line() {
 
 rm -f "$out/rows-first"
 echo "== 14. a git that lacks the fix: nothing is fetched by itself"
-launch2 "$test_dir/git" en
+launch2 "$test_dir/git" "$lang"
 wait_line "state=oldGit action=pull"
-tree_has "Update git to pull by itself"
+tree_has "$(t 'Update git to pull by itself')"
 post git-sync >/dev/null
 if tail -n 40 "$log" | grep -q "git auto sync"; then fail "a fetch by itself ran with a git that lacks the fix"; fi
-"$ui" ax tree 60 | grep -qF "install a current git" || fail "the line's explanation is not in the tree: $("$ui" ax tree 60 | grep -i 'git\|sidebar' | cut -c1-300)"
+detail="$(t 'Automatic pull is off because this git lacks a security fix; install a current git.')"
+"$ui" ax tree 60 | grep -qF "${detail%.}" || fail "the line's explanation is not in the tree: $("$ui" ax tree 60 | grep -i 'git\|sidebar' | cut -c1-300)"
 layout_check old-git
 shot git-line-old-git
 "$ui" quit >/dev/null 2>&1 || stop_app
@@ -589,9 +618,9 @@ sleep 1
 echo "== 15. the fetch by itself stops where only a person can answer"
 # The logins of a loop live in memory, so nothing survives a restart: the
 # stops are reached in one run, each from a state that a fetch by hand ended.
-launch2 "$test_dir/git-fixed" en
+launch2 "$test_dir/git-fixed" "$lang"
 wait_line "state=stopped action=fetch"
-tree_has "No key chosen"
+tree_has "$(t 'No key chosen')"
 post git-auto | grep -qF "paused=true" || fail "the fetch by itself is not paused"
 layout_check no-key
 shot git-line-no-key
@@ -603,13 +632,13 @@ if tail -n +"$((n + 1))" "$log" | grep -q "git auto sync"; then fail "a paused f
 n=$(lines)
 post git-key-next "$test_dir/lab.pub" >/dev/null
 "$ui" ax press sidebar.gitline.action >/dev/null
-answer "$n" "Choose the key for $url" 0
-wait_log "$n" 'alert shown title="Trust the host key of example.com?"'
+answer "$n" "$(t 'Choose the key for %@' "$url")" 0
+wait_log "$n" "alert shown title=\"$(t 'Trust the host key of %@?' example.com)\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git fetched"
 wait_line "state=synced"
 post git-auto | grep -qF "paused=false" || fail "the pause did not end after a fetch by hand"
-tree_has "Up to date, fetched"
+tree_has "$(t 'Up to date, fetched %@' --prefix)"
 layout_check synced
 shot git-line-synced
 # A host key that is not known any more stops it, and says so.
@@ -617,20 +646,20 @@ rm -f "$state2/known_hosts"
 n=$(lines)
 post git-sync >/dev/null
 wait_line "state=stopped action=fetch"
-tree_has "Host key unknown"
+tree_has "$(t 'Host key unknown')"
 post git-auto | grep -qF "paused=true" || fail "the fetch by itself is not paused at an unknown host key"
 layout_check host-key
 shot git-line-host-key
 n=$(lines)
 post git-line-click fetch >/dev/null
-wait_log "$n" 'alert shown title="Trust the host key of example.com?"'
+wait_log "$n" "alert shown title=\"$(t 'Trust the host key of %@?' example.com)\""
 "$ui" alert-press 1 >/dev/null
 wait_line "state=synced"
 # A key the remote refuses stops it again, and says so.
 touch "$test_dir/denied"
 post git-sync >/dev/null
 wait_line "state=stopped action=fetch"
-tree_has "Key not accepted"
+tree_has "$(t 'Key not accepted')"
 layout_check key-refused
 shot git-line-key-refused
 rm -f "$test_dir/denied"
@@ -646,14 +675,14 @@ A line saved in the app.
 " >/dev/null
 n=$(lines)
 "$ui" save >/dev/null
-wait_log "$n" 'alert shown title="Who is the author of commits?"'
+wait_log "$n" "alert shown title=\"$(t 'Who is the author of commits?')\""
 sleep 0.3
 # A save's question is a sheet of the main window, not an alert of the app.
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window: $("$ui" alert)"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git auto queued"
 wait_line "state=needsAuthor action=setAuthor"
-tree_has "No author yet"
+tree_has "$(t 'No author yet')"
 [ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 0 ] || fail "a commit was made without an author"
 grep -q "A line saved in the app." "$ws2/$note" || fail "Cancel lost the save"
 post git-auto | grep -qF "queued=1 waitingForAuthor=true" || fail "the save is not waiting"
@@ -662,7 +691,7 @@ shot git-line-needs-author
 # Set Author… on the line.
 n=$(lines)
 post git-line-click setAuthor >/dev/null
-wait_log "$n" 'alert shown title="Who is the author of commits?"'
+wait_log "$n" "alert shown title=\"$(t 'Who is the author of commits?')\""
 post git-author "Alice" "alice@example.com" >/dev/null
 sleep 0.3
 "$ui" alert-press 0 >/dev/null
@@ -671,30 +700,30 @@ wait_line "state=notSent:1 action=send"
 [ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 1 ] || fail "the save is not one commit"
 [ "$(g "$ws2" show --name-only --format= HEAD)" = "$note" ] || fail "the commit has other files than the note"
 [ "$(g "$ws2" log -1 --format='%an <%ae>')" = "Alice <alice@example.com>" ] || fail "the commit has another author"
-g "$ws2" log -1 --format=%B | grep -qE '^Change note .+' || fail "the message is not 'Change note …'"
+g "$ws2" log -1 --format=%B | grep -qE "^$(t 'Change note %@' --prefix) .+" || fail "the message is not 'Change note …'"
 [ "$(g "$ws2" log -1 --format=%B | grep -c .)" = 1 ] || fail "the message has more than one line"
-tree_has "1 commit not sent"
+tree_has "$(not_sent 1)"
 layout_check not-sent
 shot git-line-not-sent
 
 echo "== 17. a deletion and its Undo are commits"
 n=$(lines)
-"$ui" object-menu-run "$rack_id" "Delete Location…" >/dev/null
-wait_log "$n" 'alert shown title="Delete the location “Rack”?"'
+"$ui" object-menu-run "$rack_id" "$(t 'Delete Location…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(t 'Delete the location “%@”?' Rack)\""
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git auto commit"
-g "$ws2" log -1 --format=%B | grep -qF "Delete location" || fail "the deletion's message is wrong: $(g "$ws2" log -1 --format=%B)"
+g "$ws2" log -1 --format=%B | grep -qF "$(t 'Delete location %@' --prefix)" || fail "the deletion's message is wrong: $(g "$ws2" log -1 --format=%B)"
 g "$ws2" show --name-only --format= HEAD | grep -qxF "$rack" || fail "the deletion's commit lacks the location's file"
 n=$(lines)
 "$ui" undo >/dev/null
 wait_log "$n" "git auto commit"
-g "$ws2" log -1 --format=%B | grep -qF "Restore location" || fail "Undo's message is wrong: $(g "$ws2" log -1 --format=%B)"
+g "$ws2" log -1 --format=%B | grep -qF "$(t 'Restore location %@' --prefix)" || fail "Undo's message is wrong: $(g "$ws2" log -1 --format=%B)"
 [ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 3 ] || fail "the three saves are not three commits"
 diff "$fixture/$rack" "$ws2/$rack" >/dev/null || fail "the location is not as it was after Undo"
 
 echo "== 18. Send… fetches first, then the push sheet"
 wait_line "state=notSent:3 action=send"
-tree_has "3 commits not sent"
+tree_has "$(not_sent 3)"
 n=$(lines)
 post git-line-click send >/dev/null
 wait_log "$n" "git run fetch"
@@ -708,7 +737,7 @@ n=$(lines)
 post git-line-click send >/dev/null
 wait_log "$n" "git push sheet shown"
 post git-push-confirm >/dev/null
-answer "$n" "Push to example.com for the first time?" 1
+answer "$n" "$(t 'Push to %@ for the first time?' example.com)" 1
 wait_log "$n" "git pushed"
 wait_line "state=synced"
 
@@ -739,7 +768,7 @@ n=$(lines)
 "$ui" procedure-save >/dev/null
 wait_log "$n" "procedure created path="
 wait_log "$n" "git auto commit"
-g "$ws2" log -1 --format=%B | grep -qxF "Add procedure Loop procedure" || fail "the procedure's message is wrong: $(g "$ws2" log -1 --format=%B)"
+g "$ws2" log -1 --format=%B | grep -qxF "$(t 'Add procedure %@' 'Loop procedure')" || fail "the procedure's message is wrong: $(g "$ws2" log -1 --format=%B)"
 [ "$(g "$ws2" show --name-only --format= HEAD)" = "$procedure" ] || fail "the procedure's commit has other files: $(g "$ws2" show --name-only --format= HEAD)"
 [ "$(g "$ws2" rev-list --count HEAD)" = "$((count_before + 1))" ] || fail "the procedure's save is not one commit"
 "$ui" cancel-edit >/dev/null 2>&1 || true
@@ -755,16 +784,16 @@ n=$(lines)
 "$ui" save >/dev/null
 wait_log "$n" "git auto commit failed"
 wait_line "state=notCommitted action=details"
-tree_has "Saved, not committed"
+tree_has "$(t 'Saved, not committed')"
 layout_check not-committed
 shot git-line-not-committed
 rm -f "$ws2/.git/index.lock"
 head_before="$(g "$ws2" rev-parse HEAD)"
 "$ui" quit >/dev/null 2>&1 || stop_app
 sleep 1
-launch2 "$test_dir/git-fixed" en
+launch2 "$test_dir/git-fixed" "$lang"
 wait_line "state=uncommitted:1 action=commit"
-tree_has "1 file not committed"
+tree_has "$(files_not_committed 1)"
 [ "$(g "$ws2" rev-parse HEAD)" = "$head_before" ] || fail "a commit was made by itself for a file that no save queued"
 layout_check uncommitted
 shot git-line-uncommitted
@@ -787,7 +816,7 @@ n=$(lines)
 post git-window >/dev/null
 post git-key-next "$test_dir/lab.pub" >/dev/null
 post git-fetch >/dev/null
-answer "$n" "Choose the key for $url" 0
+answer "$n" "$(t 'Choose the key for %@' "$url")" 0
 wait_log "$n" "git fetched"
 "$ui" open document "$note" >/dev/null
 "$ui" edit >/dev/null
@@ -805,7 +834,7 @@ n=$(lines)
 post git-sync >/dev/null
 wait_log "$n" "git auto sync diverged"
 wait_line "state=diverged action=merge"
-tree_has "Server changes waiting"
+tree_has "$(t 'Server changes waiting')"
 layout_check diverged
 shot git-line-diverged
 [ "$(g "$ws2" rev-list --merges --count HEAD)" = "$(g "$ws2" rev-list --merges --count origin/main)" ] || fail "something was merged before the click"
@@ -817,7 +846,7 @@ wait_log "$n" "git pulled"
 wait_log "$n" "git merge files="
 state_has "merging=true"
 fire git-merge-abort
-wait_log "$n" 'alert shown title="Abort the merge?"'
+wait_log "$n" "alert shown title=\"$(t 'Abort the merge?')\""
 sleep 0.3
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git merge aborted"
@@ -841,6 +870,7 @@ sleep 0.3
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window"
 "$ui" alert-press 1 >/dev/null
 wait_line "state=needsAuthor action=setAuthor"
+tree_has "$(python3 -I "$text" pl 'No author yet')"
 layout_check needs-author-pl
 shot git-line-needs-author-pl
 n=$(lines)

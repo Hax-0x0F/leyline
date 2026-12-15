@@ -73,12 +73,13 @@ buttons() { "$ui" sidebar-buttons | sed -n 's/^.*sidebar buttons rows=//p' | tai
 # Screen Sharing. The app runs with --no-external-apps, so only the link is
 # logged. Leyline keeps the entry as the last one after this yes.
 open_vnc() {
+  host="${4:-192.0.2.70}"
   wait_log "$1" "alert shown"
   "$ui" alert >"$test_dir/alert.txt"
-  grep -qF "192.0.2.70:$2" "$test_dir/alert.txt" || fail "the question does not name port $2"
+  grep -qF "$host:$2" "$test_dir/alert.txt" || fail "the question does not name $host:$2"
   [ -n "${3:-}" ] && "$ui" snapshot "$3" --window | tail -n 1
   "$ui" alert-press 0 >/dev/null
-  wait_log "$1" "vnc open url=vnc://192.0.2.70:$2"
+  wait_log "$1" "vnc open url=vnc://$host:$2"
 }
 
 stop_app() {
@@ -273,7 +274,9 @@ wait_log "$n" "alert shown"
 "$ui" alert-press 1 >/dev/null
 
 echo "== 4d. a narrow sidebar keeps the name and shows one button"
+restore_width="$("$ui" sidebar-width current | sed -n 's/^.*sidebar width=//p' | tail -n 1)"
 "$ui" sidebar-width 420 >/dev/null
+"$ui" select "$many_id" >/dev/null
 "$ui" sidebar-hover "$many_id" >/dev/null
 fit="$("$ui" sidebar-fit "$many_id" | sed -n 's/^.*sidebar fit //p' | tail -n 1)"
 echo "$fit" | grep -q '^serwer01|.*|expanded$' || fail "a wide sidebar does not show five buttons: $fit"
@@ -303,8 +306,8 @@ grep -qF "sidebar.access.$many_id.connectWith" "$test_dir/ax.txt" || fail "the o
 "$ui" snapshot "sidebar-$lang-narrow" --window | tail -n 1
 n=$(lines)
 "$ui" sidebar-press "$many_id" d >/dev/null
-open_vnc "$n" 5901 >/dev/null 2>&1 || true
-"$ui" sidebar-width 260 >/dev/null
+open_vnc "$n" 5901 "" 192.0.2.72
+"$ui" sidebar-width "${restore_width:-260}" >/dev/null
 
 echo "== 4e. Log In As… of several entries is one submenu"
 menu="$("$ui" sidebar-menu "$flaky_id")"

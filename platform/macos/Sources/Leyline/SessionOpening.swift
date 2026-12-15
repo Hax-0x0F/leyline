@@ -238,16 +238,17 @@ enum SessionOpening {
         }
     }
 
-    /// Keeps an entry as the one opened last, once its tab has connected
-    /// and not before: a refused or unreachable attempt must not become the
-    /// entry that the next double click repeats. The tab's state changes
-    /// report here; the first connected one saves.
+    /// Keeps an entry as the one opened last, when its tab connects and not
+    /// before: a refused or unreachable attempt must not become the entry
+    /// that the next double click repeats. The tab's state changes report
+    /// here, and each change into connected saves, so a tab that connects
+    /// again after another entry was used is the last one again.
     @MainActor
     final class RememberOnConnect {
         private let access: String
         private let workspace: LoadedWorkspace
         private let resourceID: String
-        private var done = false
+        private var wasConnected = false
 
         init(access: String, workspace: LoadedWorkspace, resourceID: String) {
             self.access = access
@@ -256,8 +257,8 @@ enum SessionOpening {
         }
 
         func stateChanged(connected: Bool) {
-            guard connected, !done else { return }
-            done = true
+            defer { wasConnected = connected }
+            guard connected, !wasConnected else { return }
             SessionOpening.remember(access, workspace: workspace, resourceID: resourceID)
         }
     }

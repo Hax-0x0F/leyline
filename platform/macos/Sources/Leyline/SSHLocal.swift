@@ -93,7 +93,8 @@ enum SSHLocal {
         let keys = SSHPublicKey.parseKeyscan(out.stdout)
         var failure = HostKeyScanFailure.read(errors: out.stderr)
         // No key, and no word about the name: say whether the port refuses.
-        if keys.isEmpty, failure == .noAnswer, await refusesConnections(host: host, port: port ?? 22) { failure = .refused }
+        // A timeout writes nothing, and is not probed again (another 3 s).
+        if keys.isEmpty, failure == .noAnswer, !out.stderr.isEmpty, await refusesConnections(host: host, port: port ?? 22) { failure = .refused }
         return (keys, failure)
     }
 

@@ -34,10 +34,12 @@ enum SidebarDebug {
         case "sidebar-width":
             // The sidebar's width in points, as dragging its divider does
             // (the window keeps its own limits: 200 to 420).
-            let width = CGFloat(Double(info["value"] ?? "") ?? 0)
-            main.split.splitView.setPosition(width, ofDividerAt: 0)
-            main.window?.layoutIfNeeded()
-            main.window?.displayIfNeeded()
+            // `current` only reads it.
+            if info["value"] != "current" {
+                main.split.splitView.setPosition(CGFloat(Double(info["value"] ?? "") ?? 0), ofDividerAt: 0)
+                main.window?.layoutIfNeeded()
+                main.window?.displayIfNeeded()
+            }
             log("sidebar width=\(Int(main.sidebar.view.frame.width))")
         case "sidebar-fit":
             // `name|name width|width the text needs|fit` of a resource row.

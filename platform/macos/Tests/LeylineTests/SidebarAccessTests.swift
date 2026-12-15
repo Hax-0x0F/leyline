@@ -210,6 +210,17 @@ extension NoteEditingTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(logins.lastAccess(resource: Self.screensID) == "second")
+        // Another entry connects, then this tab connects again: it is the last again.
+        SessionOpening.remember("first", workspace: workspace, resourceID: Self.screensID)
+        for _ in 0..<300 where logins.lastAccess(resource: Self.screensID) != "first" { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(logins.lastAccess(resource: Self.screensID) == "first")
+        memory.stateChanged(connected: true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(logins.lastAccess(resource: Self.screensID) == "first", "still connected: no change of state")
+        memory.stateChanged(connected: false)
+        memory.stateChanged(connected: true)
+        for _ in 0..<300 where logins.lastAccess(resource: Self.screensID) != "second" { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(logins.lastAccess(resource: Self.screensID) == "second")
     }
 
     @Test func aNarrowRowKeepsItsNameAndShowsOneButtonThatOpensTheEntries() async throws {

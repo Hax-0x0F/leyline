@@ -66,7 +66,7 @@
 #   ui.sh sidebar-layout <kind> <step>   a LAYOUT line of the sidebar's rows for .baseline/layout_diff.py
 #   ui.sh sidebar-scroll <points>      scrolls the sidebar, as the scroll wheel does
 #   ui.sh sidebar-menu <object id> | sidebar-menu-run <object id> <access>   the row's context menu and its Connect With items
-#   ui.sh sidebar-width <points> | sidebar-fit <object id> | sidebar-compact-menu <object id>   the sidebar's width; a row's
+#   ui.sh sidebar-width <points or current> | sidebar-fit <object id> | sidebar-compact-menu <object id>   the sidebar's width; a row's
 #                                    name, its width and how its buttons fit; the menu of a narrow row's one button
 #   ui.sh undo | redo                  Edit › Undo or Redo in the main window
 #   ui.sh object-validate new-space|new-resource|new-location|edit-space|edit-resource|edit-location|delete   whether the File menu item is enabled, and why not

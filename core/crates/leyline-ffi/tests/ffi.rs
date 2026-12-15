@@ -109,7 +109,7 @@ fn the_example_passes_with_no_problem() {
             warnings: 0
         }
     );
-    assert!(report.problems.is_empty());
+    assert_eq!(report.problems, Vec::new());
     assert_eq!(report.summary.notes, 6);
 }
 
@@ -281,7 +281,7 @@ fn the_overview_shows_the_spaces_warnings() {
     assert_eq!(overview.problems.len(), 1);
     assert_eq!(overview.problems[0].code, "procedure-missing-section");
     let clean = example().overview("office".into(), None, 5).unwrap();
-    assert!(clean.problems.is_empty());
+    assert_eq!(clean.problems, Vec::new());
 }
 
 #[test]
@@ -499,7 +499,7 @@ fn documents_are_markdown_with_their_fields() {
     let rotated = workspace
         .document("spaces/office/procedures/rotate-backup-disk.md".into())
         .unwrap();
-    assert!(rotated.problems.is_empty());
+    assert_eq!(rotated.problems, Vec::new());
 
     assert!(workspace.document("leyline.yml".into()).is_none());
     assert!(workspace.document("spaces/lab/space.yml".into()).is_none());

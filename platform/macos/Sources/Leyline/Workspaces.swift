@@ -107,6 +107,9 @@ struct OpenFailure: Error {
     /// The folder has no `leyline.yml`: the person may make it a workspace
     /// (issue #70) instead of only reading why it did not open.
     var noWorkspaceFile = false
+    /// The workspace has the id of one that is open now from another place
+    /// (`WorkspaceStore.open(_:refusingSecondCopy:)`): Show selects that one.
+    var openElsewhere: UUID?
 }
 
 /// The open workspaces, and the local list of recent ones. Recent and open
@@ -165,7 +168,15 @@ final class WorkspaceStore {
     /// A workspace with problems still opens; only a folder or file that
     /// cannot be read, or a file that the core refuses as a whole (such as
     /// one encrypted with age), fails.
-    func open(_ url: URL) async -> Result<LoadedWorkspace, OpenFailure> {
+    ///
+    /// `refusingSecondCopy`: a workspace whose id is the id of one that is
+    /// open now from another place does not open beside it. The failure
+    /// names that one in `openElsewhere`; nothing is moved or deleted. The
+    /// same place twice is not a second copy: it returns the open one. The
+    /// callers that a person's choice leads to (Open Workspace, Open Recent,
+    /// a clone, a restore) ask for it. It is off by default only because
+    /// many tests open copies of one fixture, which share its id.
+    func open(_ url: URL, refusingSecondCopy: Bool = false) async -> Result<LoadedWorkspace, OpenFailure> {
         if let existing = workspace(at: url) { return .success(existing) }
         // The example inside the app bundle is never opened, so nothing is
         // ever written there (issue #72): Open Example opens its copy.
@@ -182,6 +193,9 @@ final class WorkspaceStore {
             }
             // Another open of the same folder may have finished meanwhile.
             if let existing = workspace(at: url) { return .success(existing) }
+            if refusingSecondCopy, let id = read.tree.workspace.id, let other = workspaces.first(where: { $0.tree.workspace.id == id }) {
+                return .failure(OpenFailure(url: url, message: Self.alreadyOpenText(url: url, open: other), openElsewhere: other.id))
+            }
             let workspace = LoadedWorkspace(url: url.standardizedFileURL, read: read, file: file)
             workspaces.append(workspace)
             // The core remembers its emergency marks before any login.
@@ -193,6 +207,13 @@ final class WorkspaceStore {
         case let .failure(failure):
             return .failure(failure)
         }
+    }
+
+    /// What a refused second copy says: that the workspace is open, from
+    /// where, and that the copy that was asked for stays where it is.
+    static func alreadyOpenText(url: URL, open: LoadedWorkspace) -> String {
+        LWSf("This workspace is already open from “%1$@”. Leyline opens a workspace once, so it did not open the copy at “%2$@”. Nothing was deleted or moved: that copy stays where it is.",
+             D(open.url.path), D(url.standardizedFileURL.path))
     }
 
     /// Called after a workspace was read again, with its id.

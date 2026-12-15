@@ -307,6 +307,27 @@ extension AppDelegate {
         return clean.isEmpty || clean.hasPrefix(".") ? L("Untitled Workspace") : clean
     }
 
+    // MARK: A second copy of an open workspace
+
+    /// A second copy of an open workspace is refused: the alert says which
+    /// one is open and from where, and Show selects it. Nothing is deleted
+    /// or moved, so a clone that was just made stays on disk, and the text
+    /// says where (HIG, Alerts: a title that says what happened, buttons
+    /// that name their actions, the default one is the safe action).
+    static func showAlreadyOpen(_ failure: OpenFailure, in window: NSWindow?, show: @MainActor (LoadedWorkspace) -> Void) async {
+        guard let id = failure.openElsewhere, let open = WorkspaceStore.shared.workspace(id) else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = LWSf("“%@” is already open", open.name)
+        alert.informativeText = failure.message
+        alert.addButton(withTitle: LWS("Show"))
+        alert.addButton(withTitle: LWS("Cancel")).keyEquivalent = "\u{1b}"
+        guard Alerts.index(await Alerts.run(alert, in: window)) == 0,
+              let still = WorkspaceStore.shared.workspace(id) else { return }
+        DebugBridge.log("workspace already open shown name=\(still.name.debugDescription)")
+        show(still)
+    }
+
     // MARK: A .leyline file
 
     /// A single `.leyline` file (ADR 0015): a name and a place, then the

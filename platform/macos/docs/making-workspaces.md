@@ -13,13 +13,20 @@ text in `Resources/Workspaces.xcstrings`.
   workspace, opens a sheet with three choices, each with one sentence on who
   it suits: a git repository on this computer, a git repository from a
   remote, and a single `.leyline` file. No plain folder is offered. The git
-  choices first need the git program from Settings › Git; without it an
-  alert offers Open Settings (HIG, *Sheets*: a sheet asks for what the task
-  needs, with Cancel next to Continue). **Open Settings** shows the Git pane
-  and waits: when the person closes Settings with a git program chosen, the
-  step goes on from where it was left (`GitSettingsWait`). Leyline chooses
-  no program for them, and the pane's warning about a git without the
-  security fix stays on screen until they close it.
+  choices first need the git program. When none was chosen in Settings ›
+  Git, the first one that Settings lists under "Found on this Mac" is used
+  and kept as the choice, as if the person had clicked Use there
+  (`WorkspaceCreation.gitPaths`; the user's decision of 2026-12-15, issue
+  #90): a first workspace on a fresh profile stops for nothing. This is the
+  same for a clone and for Make It a Git Repository. The warning about a git
+  without the security fix (Apple's 2.54.0) stays in Settings and in the
+  sidebar's git line, and a clone keeps its own warning before it fetches;
+  New Workspace adds none. When this Mac offers no git, or the one offered
+  cannot run (no developer tools yet, or older than 2.45.0; it is then not
+  kept as the choice), an alert offers Open Settings (HIG, *Alerts*, *Sheets*: say what is needed, with Cancel
+  next to the action). **Open Settings** shows the Git pane and waits: when
+  the person closes Settings with a git program chosen, the step goes on from
+  where it was left (`GitSettingsWait`).
 - **A git repository on this computer:** a save panel names the new folder,
   which is also the workspace's name, and refuses a taken name. The core
   makes the folder and `leyline.yml`, runs `git init` with the branch `main`,
@@ -72,11 +79,25 @@ text in `Resources/Workspaces.xcstrings`.
   skipping that the offer after a new repository carries. An empty address
   asks again and says why. One that has a remote already is refused with the
   key that holds it.
-- **Two open workspaces with one name** (a clone beside its original share
-  the `leyline.yml` id) show the name of their folder after the name in the
+- **Two open workspaces with one name** (two different workspaces, two
+  `leyline.yml` ids) show the name of their folder after the name in the
   sidebar, and every workspace header's help tag gives the folder's name and
   its path. Every row command acts on the row's own workspace; local state
-  is kept by location, so removing one copy leaves the other's.
+  is kept by location, so removing one workspace leaves the other's.
+- **A second copy of an open workspace is refused** (issue #90, the user's
+  decision of 2026-12-15). A folder, an Open Recent entry or a finished
+  clone whose `leyline.yml` has the id of a workspace that is open now from
+  another place does not open beside it (`WorkspaceStore.open(_:refusingSecondCopy:)`,
+  asked for by `AppDelegate.open` and the restore at launch). An alert says
+  that the workspace is already open, from which folder, and where the copy
+  that was asked for stays; **Show** selects the open one, **Cancel** does
+  nothing (HIG, *Alerts*: the title says what happened, the buttons name
+  their actions). Nothing is deleted or moved: a clone that was just made
+  stays on disk. Opening the same place twice is not a second copy; it
+  selects the open one as before. So does Open the Copy, after a copy of a
+  `.leyline` file was saved: the person chose that copy to be opened (an open
+  question for the user: refuse it too). The store's default is to allow a second
+  copy, only because many tests open copies of one fixture.
 - **The workspace row's context menu** has Rename Workspace…, Close Workspace
   and, after a separator, Remove Workspace…, for the row's own workspace
   (`sidebar.renameWorkspace`, `sidebar.closeWorkspace` and
@@ -91,7 +112,10 @@ are in [editing objects](editing-objects.md#a-workspace-without-spaces).
 `WorkspaceCreationTests.swift` checks that every string of these flows has
 Polish text, the words of each refusal of a clone, the folder name from an
 address, a new `.leyline` file, a rename committed as a save, the removal
-alert, and Forget's removal of one keychain item. The core's tests cover git
+alert, and Forget's removal of one keychain item. `GitFirstRunTests.swift`
+covers the git program of a fresh profile (used without asking, never
+replacing a chosen one, the stop when none can run), and
+`SecondCopyTests.swift` the refusal of a second copy. The core's tests cover git
 init, the remote, the clone and its refusals
 ([core: git](../../../core/docs/git.md#making-a-repository-and-cloning)).
 `scripts/ui-workspace.sh` drives the flows; its cases for ADR 0030 are listed

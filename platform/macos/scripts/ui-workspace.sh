@@ -36,6 +36,10 @@
 #      folder holds the only copy, one with a remote that the remote keeps
 #      its copy; Move to Trash moves a folder to the Trash, and
 #      Forget on This Computer (from the row's context menu) keeps it;
+#  12b. a second copy of an open workspace (the same id in another folder)
+#      is refused: the alert names the folder it is open from and the one
+#      that stays where it is; Cancel leaves everything, Show selects the
+#      open one; the copy is never opened beside it;
 #  13. the second Open Example opens the same copy; a folder of that name
 #      that is not the copy is left alone.
 #
@@ -147,8 +151,8 @@ seed_remote() {
   printf 'ssh://example.com%s\n' "$test_dir/$name.git"
 }
 # The example's files with an id of their own: a clone of the example's own
-# id would meet the open example copy, which has that id (a second copy of
-# one workspace on this computer is a case of its own).
+# id would meet the open example copy, which has that id and would be
+# refused as a second copy (step 12b).
 fill_fixture() {
   cp -R "$here/fixtures/example-workspace/." .
   sed -i '' 's/^id: .*/id: aaaaaaaa-0000-4000-8000-0000000000c5/' leyline.yml
@@ -611,6 +615,35 @@ grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" || 
 wait_log "$n" "workspace forgotten"
 [ -d "$test_dir/clones/Team" ] || fail "Forget removed the folder"
 "$ui" state | grep -qF '"Team renamed"' && fail "the forgotten workspace is still open"
+
+echo "== 12b. a second copy of an open workspace is refused"
+# Not run yet: the screen was locked when this step was written (the walk's
+# decision of 2026-12-15, issue #90).
+n=$(lines)
+"$ui" open-folder "$test_dir/created/Home lab" >/dev/null
+wait_log "$n" 'workspace opened name="Home lab"'
+rm -rf "$test_dir/Home lab clone"
+cp -R "$test_dir/created/Home lab" "$test_dir/Home lab clone"
+n=$(lines)
+"$ui" open-folder "$test_dir/Home lab clone" >/dev/null
+wait_alerts "$n" 1
+wait_log "$n" "workspace already open path="
+"$ui" alert >"$test_dir/open-twice-alert.txt"
+grep -qF "$(T '“%@” is already open' 'Home lab')" "$test_dir/open-twice-alert.txt" || fail "the alert does not say that the workspace is open: $(cat "$test_dir/open-twice-alert.txt")"
+grep -qF "$test_dir/created/Home lab" "$test_dir/open-twice-alert.txt" || fail "the alert does not name the folder it is open from"
+grep -qF "$test_dir/Home lab clone" "$test_dir/open-twice-alert.txt" || fail "the alert does not name the copy that stays"
+"$ui" snapshot "workspace-$lang-open-twice" --window | tail -n 2 || true
+# Cancel (the last button) changes nothing.
+"$ui" alert-press 1 >/dev/null
+[ -f "$test_dir/Home lab clone/leyline.yml" ] || fail "the refused copy lost its leyline.yml"
+[ "$("$ui" state | grep -cF '"Home lab"')" -le 1 ] || fail "the copy opened beside the first"
+# Show selects the open one.
+n=$(lines)
+"$ui" open-folder "$test_dir/Home lab clone" >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" 'workspace already open shown name="Home lab"'
+[ -d "$test_dir/Home lab clone" ] || fail "Show removed the copy"
 
 echo "== 13. the second Open Example opens the same copy"
 n=$(lines)

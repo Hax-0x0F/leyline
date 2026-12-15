@@ -65,6 +65,9 @@ enum GitPlace {
     nonisolated(unsafe) static var testGit: String?
     nonisolated(unsafe) static var testSSH: String?
     nonisolated(unsafe) static var testStateFolder: URL?
+    /// What this Mac offers in place of the real search, so a test does not
+    /// depend on the git that is installed here.
+    nonisolated(unsafe) static var testSuggestions: [String]?
     #endif
 
     static var knownHosts: URL { stateFolder.appendingPathComponent("known_hosts") }
@@ -81,7 +84,10 @@ enum GitPlace {
     /// Places where git is often installed, that exist on this Mac, to
     /// offer in Settings. Nothing is run to find them.
     static var suggestions: [String] {
-        ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
+        #if DEBUG
+        if let testSuggestions { return testSuggestions }
+        #endif
+        return ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
             .filter { FileManager.default.isExecutableFile(atPath: $0) }
     }
 

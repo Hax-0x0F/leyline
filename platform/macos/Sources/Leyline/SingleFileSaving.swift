@@ -463,7 +463,9 @@ enum FileSaveFlow {
             alert.addButton(withTitle: LF("Open the Copy"))
             alert.addButton(withTitle: LF("OK"))
             if Alerts.index(await Alerts.run(alert, in: window)) == 0, let delegate = NSApp.delegate as? AppDelegate {
-                await delegate.open(target)
+                // The copy has the id of the file that is open: the person asked
+                // for it, so it is not refused as a second copy.
+                await delegate.open(target, refusingSecondCopy: false)
             }
             return true
         }

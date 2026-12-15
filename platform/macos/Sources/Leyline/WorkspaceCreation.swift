@@ -227,13 +227,30 @@ enum WorkspaceCreation {
     nonisolated static func renameMessage(_ name: String) -> String { LWSf("Rename workspace to %@", D(name)) }
 
     /// The git program, or a word that it is missing, with a way to
-    /// Settings (git runs only with the program the person chose). Open
-    /// Settings shows the Git pane and waits there: when the person closes
-    /// the window with a program chosen, the step goes on from where it was
-    /// left. Leyline chooses nothing for the person, and the pane's warning
-    /// about a git without the security fix stays on screen until they close it.
+    /// Settings (git runs only with the program the person chose).
+    ///
+    /// When none was chosen yet, the first one that Settings offers under
+    /// "Found on this Mac" is used and remembered as the choice, as if the
+    /// person had clicked Use there (the user's decision of 2026-12-15, issue
+    /// #90): a first workspace on a fresh profile asks nothing. The warning
+    /// about a git without the security fix stays in Settings and the
+    /// sidebar's git line; this step adds no alert for it. A clone still has
+    /// its own warning before it fetches (`acceptOldGit`).
+    ///
+    /// When this Mac offers no git, or the one offered cannot run (the
+    /// developer tools are not installed, or it is too old), Open Settings
+    /// shows the Git pane and waits there: when the person closes the window
+    /// with a program chosen, the step goes on from where it was left.
     static func gitPaths(in window: NSWindow?) async -> GitPaths? {
         if let paths = GitPlace.paths() { return paths }
+        if let first = GitPlace.suggestions.first {
+            await GitProgramModel.shared.choose(first)
+            DebugBridge.log("git program chosen without asking path=\(first.debugDescription) usable=\(GitProgramModel.shared.problem == nil)")
+            if GitProgramModel.shared.problem == nil, let paths = GitPlace.paths() { return paths }
+            // It cannot run: it is not kept as the choice, so closing Settings
+            // without another one stops the step and the next one asks again.
+            await GitProgramModel.shared.choose(nil)
+        }
         let alert = NSAlert()
         alert.messageText = LWS("Choose the git program first")
         alert.informativeText = LWS("A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git.")

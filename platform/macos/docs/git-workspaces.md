@@ -176,7 +176,10 @@ The one call outside that queue is the fetch of the fetch by itself.
   calls never ask for a password (`BatchMode`, no askpass program).
 - **Apple's git** says 2.54.0 and cannot be told from a git without the
   fix, so with it nothing is fetched by itself. The line says why. Install
-  a current git and choose it in Settings › Git.
+  a current git and choose it in Settings › Git. On a fresh profile New
+  Workspace uses the first git that Settings offers, Apple's included,
+  without asking ([making workspaces](making-workspaces.md)); the warning
+  stays here, in Settings and in the sidebar's git line.
 - **The line is one row high.** A long text is cut at the end and shown in
   full in the tooltip and to VoiceOver.
 - **Secrets:** a commit by itself makes a secret that the check missed part

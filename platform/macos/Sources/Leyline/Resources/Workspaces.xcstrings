@@ -913,6 +913,22 @@
         }
       }
     },
+    "Show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż"
+          }
+        }
+      }
+    },
     "The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again.": {
       "localizations": {
         "en": {
@@ -1249,6 +1265,22 @@
         }
       }
     },
+    "This workspace is already open from “%1$@”. Leyline opens a workspace once, so it did not open the copy at “%2$@”. Nothing was deleted or moved: that copy stays where it is.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace is already open from “%1$@”. Leyline opens a workspace once, so it did not open the copy at “%2$@”. Nothing was deleted or moved: that copy stays where it is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy jest już otwarty z „%1$@”. Leyline otwiera obszar roboczy tylko raz, więc nie otworzył kopii w „%2$@”. Nic nie zostało usunięte ani przeniesione: ta kopia zostaje tam, gdzie jest."
+          }
+        }
+      }
+    },
     "Type the remote’s address, as the team gave it to you. This version reaches SSH remotes only.": {
       "localizations": {
         "en": {
@@ -1405,6 +1437,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@” jest dowiązaniem symbolicznym. Leyline nie zapisuje dowiązań z remote; zastąp je plikiem w repozytorium."
+          }
+        }
+      }
+    },
+    "“%@” is already open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” jest już otwarty"
           }
         }
       }

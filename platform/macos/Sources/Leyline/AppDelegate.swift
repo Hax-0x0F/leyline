@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// cannot be read are left out, as before.
     func restore(_ urls: [URL]) async {
         for url in urls {
-            guard case let .failure(failure) = await WorkspaceStore.shared.open(url), failure.noWorkspaceFile else { continue }
+            guard case let .failure(failure) = await WorkspaceStore.shared.open(url, refusingSecondCopy: true), failure.noWorkspaceFile else { continue }
             DebugBridge.log("restored folder has no workspace file path=\(url.path.debugDescription)")
             _ = await offerWorkspace(at: url, restored: true)
         }
@@ -228,12 +228,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// `offerGit`: the person opened it (Open Workspace…, Open Recent), so a
     /// folder workspace without git gets the offer to become a repository
     /// (ADR 0030, section 4); a restore or a launch argument does not.
+    ///
+    /// `refusingSecondCopy`: a workspace with the id of one that is open now
+    /// from another place is not opened beside it (`showAlreadyOpen`). Open
+    /// the Copy of a `.leyline` file asks for it off: the person chose that
+    /// copy to be opened.
     @discardableResult
-    func open(_ url: URL, offerGit: Bool = false) async -> LoadedWorkspace? {
+    func open(_ url: URL, offerGit: Bool = false, refusingSecondCopy: Bool = true) async -> LoadedWorkspace? {
         // A recent item or a launch argument can still name the example
         // inside the bundle: its copy opens instead.
         if ExampleCopy.inBundle(url), WorkspaceStore.exampleURL != nil { return await openExample() }
-        switch await WorkspaceStore.shared.open(url) {
+        switch await WorkspaceStore.shared.open(url, refusingSecondCopy: refusingSecondCopy) {
         case let .success(workspace):
             main?.didOpen(workspace)
             DebugBridge.log("workspace opened name=\(workspace.name.debugDescription) problems=\(Format.counts(workspace.report.summary.problems).debugDescription) file=\(workspace.isFile) writable=\(workspace.writing.refusal == nil) git=\(workspace.writing.gitWorkingTree)")
@@ -242,6 +247,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case let .failure(failure) where failure.noWorkspaceFile:
             DebugBridge.log("workspace file missing path=\(failure.url.path.debugDescription)")
             return await offerWorkspace(at: url)
+        case let .failure(failure) where failure.openElsewhere != nil:
+            DebugBridge.log("workspace already open path=\(failure.url.path.debugDescription)")
+            await Self.showAlreadyOpen(failure, in: main?.window) { [weak self] open in self?.main?.didOpen(open) }
+            return nil
         case let .failure(failure):
             DebugBridge.log("workspace failed path=\(failure.url.path.debugDescription)")
             let alert = NSAlert()

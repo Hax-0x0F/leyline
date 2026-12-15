@@ -315,7 +315,7 @@ final class FakeGitWork {
 
     @Test func theOldGitLineSaysWhatToDoWithoutACommand() {
         let line = GitLine.of(facts { $0.lacksFix = true })
-        #expect(line.text.contains(LG("Automatic pull is off: update git")))
+        #expect(line.text.contains(LG("Update git to pull by itself")))
         #expect(line.detail?.contains("install a current git") == true || L10n.language != "en")
         #expect(!(line.detail ?? "").contains("brew"))
     }
@@ -388,7 +388,7 @@ final class FakeGitWork {
             }
         }
         for key in ["Move note %@", "Rename note %@", "Move procedure %@", "Rename procedure %@", "Fix links in note %@",
-                    "Fix links in %lld notes", "%lld saved files not committed"] {
+                    "Fix links in %lld notes", "%lld files not committed"] {
             #expect(strings[key] != nil, Comment(rawValue: key))
         }
     }

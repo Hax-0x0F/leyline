@@ -161,7 +161,11 @@ struct GitLine: Equatable {
 
     /// The whole line for VoiceOver: text, details and the step.
     var spoken: String {
-        [text, detail, action?.title].compactMap { $0 }.joined(separator: ". ")
+        [text, detail, action?.title].compactMap { part -> String? in
+            guard var part else { return nil }
+            while part.hasSuffix(".") { part.removeLast() }
+            return part
+        }.joined(separator: ". ")
     }
 
     @MainActor
@@ -169,30 +173,30 @@ struct GitLine: Equatable {
         let state = facts.state
         switch state {
         case .reading: return GitLine(text: LG("Reading the repository…"))
-        case .noProgram: return GitLine(text: LG("Choose the git program in Settings › Git first."))
+        case .noProgram: return GitLine(text: LG("Choose git in Settings › Git"))
         case let .refused(failure): return GitLine(text: LG("Leyline runs no git operations here"), detail: GitText.failure(failure))
         case .noServer:
             return GitLine(text: LG("No server yet"), detail: LG("Saves are committed on this computer. This repository has no server yet to fetch from or send to."))
         case let .busy(busy): return GitLine(text: busy.words)
         case .merging: return GitLine(text: LG("Merge conflicts"), action: .resolve)
         case .needsAuthor:
-            return GitLine(text: LG("Commits need an author"), action: .setAuthor,
+            return GitLine(text: LG("No author yet"), action: .setAuthor,
                            detail: LG("Your saves are written. They are committed once you give a name and an e-mail address."))
         case let .notCommitted(failure):
             return GitLine(text: LG("Saved, not committed"), action: .details, detail: GitText.failure(failure))
         case let .uncommitted(count):
             let paths = facts.status?.changes.filter(\.leyline).map(\.path) ?? []
-            return GitLine(text: LGf("%lld saved files not committed", Int64(count)), action: .commit,
+            return GitLine(text: LGf("%lld files not committed", Int64(count)), action: .commit,
                            detail: LGf("No commit took these files yet: %@. Commit… commits them with your message.", GitText.list(paths)))
         case .diverged:
             return GitLine(text: LG("Server changes waiting"), action: .merge,
                            detail: LG("The server and this computer both have new commits. Merge… brings them together."))
         case .waitingForFiles:
-            return GitLine(text: LG("Uncommitted files block a pull"), action: .pull,
+            return GitLine(text: LG("Uncommitted files block pull"), action: .pull,
                            detail: LGf("New commits on the server wait for files with changes that are not committed: %@.", GitText.list(facts.waitingPaths)))
         case .serverChanges: return GitLine(text: LG("Server changes waiting"), action: .pull)
         case .oldGit:
-            return GitLine(text: LG("Automatic pull is off: update git"), action: .pull,
+            return GitLine(text: LG("Update git to pull by itself"), action: .pull,
                            detail: LG("Automatic pull is off because this git lacks a security fix; install a current git."))
         case let .stopped(failure):
             return GitLine(text: stopText(failure), action: .fetch, detail: GitText.failure(failure))
@@ -213,11 +217,11 @@ struct GitLine: Equatable {
     /// whole sentence.
     static func stopText(_ failure: GitFailure) -> String {
         switch failure {
-        case .NeedsTouch: LG("Fetch by hand: key needs a touch")
-        case .KeyRefused: LG("Fetch by hand: key not accepted")
-        case .HostKey: LG("Fetch by hand: host key unknown")
-        case .TimedOut: LG("Fetch by hand: no answer")
-        case .NotBound: LG("Fetch by hand: no key chosen")
+        case .NeedsTouch: LG("Key needs a touch")
+        case .KeyRefused: LG("Key not accepted")
+        case .HostKey: LG("Host key unknown")
+        case .TimedOut: LG("Server not answering")
+        case .NotBound: LG("No key chosen")
         default: LG("Fetch by hand")
         }
     }
@@ -277,8 +281,16 @@ final class GitStatusCell: NSTableCellView {
         ])
         setAccessibilityIdentifier("sidebar.gitline")
         setAccessibilityRole(.group)
-        observer = NotificationCenter.default.addObserver(forName: .gitStatusChanged, object: workspaceID, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update() }
+        // No `object:` filter: a Swift UUID reaches the center as a new
+        // NSUUID each time, and the center compares objects by identity, so
+        // a filter would never match (seen in the GUI loop: the row stayed
+        // at "Reading the repository…").
+        observer = NotificationCenter.default.addObserver(forName: .gitStatusChanged, object: nil, queue: .main) { [weak self] note in
+            let id = note.object as? UUID
+            MainActor.assumeIsolated {
+                guard let self, id == self.workspaceID else { return }
+                self.update()
+            }
         }
         update()
     }

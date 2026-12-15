@@ -39,7 +39,7 @@ The one call outside that queue is the fetch of the fetch by itself.
   Whatever no commit took, such as a save whose commit failed before a
   later one worked, or saves that waited for the author when the app quit,
   stays visible: when no commit is queued and the status lists changes in
-  Leyline's files, the line says "2 saved files not committed" with
+  Leyline's files, the line says "2 files not committed" with
   **Commit…**, which opens the commit sheet. It comes after the server's
   commits and before "commits not sent". Files that are not Leyline's do
   not count.
@@ -57,12 +57,12 @@ The one call outside that queue is the fetch of the fetch by itself.
   waits for it to end first.
 - **When it stops:** an unknown host key, a key that needs a touch, a
   passphrase or a confirmation, no key chosen yet, or a wait that ran out
-  stop it, and it stays stopped, with "Fetch by hand: …" and **Fetch…** in
-  the line, until a fetch, pull or push by hand succeeds. An unreachable
+  stop it, and it stays stopped, with the reason ("Host key unknown", "No key
+  chosen", …) and **Fetch…** in the line, until a fetch, pull or push by hand succeeds. An unreachable
   server is not a stop: the line says "Offline" and it tries again at the
   next time. With a git that lacks the security fix it does not run at all;
-  the line says "Automatic pull is off: update git", and the tooltip and
-  VoiceOver say the whole sentence. Pull by hand still works, with the
+  the line says "Update git to pull by itself", and the tooltip and
+  VoiceOver say that automatic pull is off and why. Pull by hand still works, with the
   warning.
 - **Send…** fetches first. If the server has commits that this computer
   lacks, it offers **Merge…** instead of a push that the server would

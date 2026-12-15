@@ -438,7 +438,12 @@ extension GitAutoWork {
             },
             cancelFetch: { fetching.repo?.cancel() },
             askAuthor: {
-                await GitModels.shared.model(id).askForAuthor(in: NSApp.mainWindow ?? NSApp.keyWindow)
+                // A sheet of the main window, never an alert of the whole app
+                // (`runModal` blocks the app's other work, and the Debug
+                // bridge): `NSApp.mainWindow` is nil while the app is not
+                // active, which a save can outlive.
+                let main = NSApp.windows.first { $0.identifier?.rawValue == "main.window" }
+                return await GitModels.shared.model(id).askForAuthor(in: NSApp.mainWindow ?? main ?? NSApp.keyWindow)
             },
             refresh: { await GitModels.shared.model(id).refresh(quiet: true) },
             mayFetch: {

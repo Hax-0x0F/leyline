@@ -573,7 +573,7 @@
         }
       }
     },
-    "%lld saved files not committed": {
+    "%lld files not committed": {
       "localizations": {
         "en": {
           "variations": {
@@ -581,13 +581,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld saved file not committed"
+                  "value": "%lld file not committed"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld saved files not committed"
+                  "value": "%lld files not committed"
                 }
               }
             }
@@ -599,25 +599,25 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld zapisany plik bez commita"
+                  "value": "%lld plik bez commita"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld zapisane pliki bez commita"
+                  "value": "%lld pliki bez commita"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld zapisanych plików bez commita"
+                  "value": "%lld plików bez commita"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld zapisane pliki bez commita"
+                  "value": "%lld pliku bez commita"
                 }
               }
             }
@@ -945,18 +945,18 @@
         }
       }
     },
-    "Automatic pull is off: update git": {
+    "Update git to pull by itself": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic pull is off: update git"
+            "value": "Update git to pull by itself"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatyczny pull wyłączony: zaktualizuj git"
+            "value": "Zaktualizuj git: pull ręczny"
           }
         }
       }
@@ -1345,6 +1345,22 @@
         }
       }
     },
+    "Choose git in Settings › Git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose git in Settings › Git"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz git: Ustawienia › Git"
+          }
+        }
+      }
+    },
     "Choose the git program.": {
       "localizations": {
         "en": {
@@ -1505,18 +1521,18 @@
         }
       }
     },
-    "Commits need an author": {
+    "No author yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commits need an author"
+            "value": "No author yet"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commity potrzebują autora"
+            "value": "Brak autora"
           }
         }
       }
@@ -1937,82 +1953,82 @@
         }
       }
     },
-    "Fetch by hand: host key unknown": {
+    "Host key unknown": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand: host key unknown"
+            "value": "Host key unknown"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie: nieznany klucz hosta"
+            "value": "Nieznany klucz hosta"
           }
         }
       }
     },
-    "Fetch by hand: key needs a touch": {
+    "Key needs a touch": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand: key needs a touch"
+            "value": "Key needs a touch"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie: klucz wymaga dotknięcia"
+            "value": "Klucz wymaga dotknięcia"
           }
         }
       }
     },
-    "Fetch by hand: key not accepted": {
+    "Key not accepted": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand: key not accepted"
+            "value": "Key not accepted"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie: klucz nie przyjęty"
+            "value": "Klucz nie przyjęty"
           }
         }
       }
     },
-    "Fetch by hand: no answer": {
+    "Server not answering": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand: no answer"
+            "value": "Server not answering"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie: brak odpowiedzi"
+            "value": "Serwer nie odpowiada"
           }
         }
       }
     },
-    "Fetch by hand: no key chosen": {
+    "No key chosen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand: no key chosen"
+            "value": "No key chosen"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie: nie wybrano klucza"
+            "value": "Nie wybrano klucza"
           }
         }
       }
@@ -5297,12 +5313,12 @@
         }
       }
     },
-    "Uncommitted files block a pull": {
+    "Uncommitted files block pull": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uncommitted files block a pull"
+            "value": "Uncommitted files block pull"
           }
         },
         "pl": {

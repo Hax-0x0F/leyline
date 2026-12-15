@@ -22,6 +22,8 @@ struct ResourceView: View {
     /// The widest label of all access entries: every entry's labels take
     /// this width, so the values line up from one entry to the next.
     @State private var accessLabelWidth: CGFloat = 0
+    /// The page's width, so the access entries' value column fits a narrow tab.
+    @State private var pageWidth: CGFloat = ViewLayout.pageWidth
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -83,6 +85,7 @@ struct ResourceView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("resource.details")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear { scroll(to: linkedAccess, proxy) }
         .onChange(of: linkedAccess) { _, access in scroll(to: access, proxy) }
         }
@@ -183,7 +186,7 @@ struct ResourceView: View {
                 let primary = access.first { $0.id == linkedAccess && SessionOpening.opens($0.protocol) }?.id
                     ?? access.first { SessionOpening.opens($0.protocol) }?.id
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
-                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary, labelWidth: accessLabelWidth, names: { level in
+                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary, labelWidth: accessLabelWidth, valueWidth: ViewLayout.valueWidth(page: pageWidth, label: accessLabelWidth), names: { level in
                         switch level {
                         case .location: location.flatMap { $0.name.map(D) }
                         case .space: space.name.map(D)
@@ -294,6 +297,8 @@ struct AccessEntryView: View {
     /// resource (HIG, Layout: align labels and values so a person can scan
     /// them; the columns no longer jump between SSH and Web entries).
     var labelWidth: CGFloat = 0
+    /// The width of the value column (`ViewLayout.valueWidth(page:label:)`).
+    var valueWidth: CGFloat = ViewLayout.valueWidth
     let names: (Level) -> String?
     /// Opens this entry; with `newTab`, in another tab.
     var connect: (_ newTab: Bool) -> Void = { _ in }
@@ -402,7 +407,7 @@ struct AccessEntryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(width: ViewLayout.valueWidth, alignment: .leading)
+            .frame(width: valueWidth, alignment: .leading)
             if let about = shown.about {
                 SourceButton(label: label, text: about)
                     .accessibilityIdentifier("resource.access.\(entry.id).\(id).source")

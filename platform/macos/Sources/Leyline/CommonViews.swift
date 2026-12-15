@@ -21,6 +21,19 @@ enum ViewLayout {
     /// stands at the same place in every list on a page, whatever the
     /// values or the language.
     static let valueWidth: CGFloat = 440
+    /// The least width of a value column, in a narrow tab, before text wraps
+    /// further instead of the page growing wider than its tab.
+    static let leastValueWidth: CGFloat = 160
+
+    /// `valueWidth`, or less when the page is narrower than the label, the
+    /// value and the button at the end of the row need (the column spacing
+    /// is 12 pt twice, the button about 20 pt). Every list on a page gets
+    /// the same width for the same page width, so the button still stands
+    /// at one place.
+    static func valueWidth(page: CGFloat, label: CGFloat) -> CGFloat {
+        let room = min(page, pageWidth) - 2 * margin - max(label, labelWidth) - 2 * 12 - 20
+        return min(valueWidth, max(leastValueWidth, room))
+    }
     /// A page's widest content; text lines stay readable.
     static let pageWidth: CGFloat = 900
 }

@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Test the IPv4 rule of check_repo.py."""
+"""Test the IPv4 and MAC rules of check_repo.py."""
 
 import sys
 import unittest
@@ -52,6 +52,31 @@ class IPv4Test(unittest.TestCase):
 
     def test_documentation_addresses_are_allowed(self):
         self.assertEqual(line_problems("address=192.0.2.1 198.51.100.1 203.0.113.1"), [])
+
+
+MAC_PROBLEM = "MAC address outside the documentation range"
+# Built from parts, so that the repo check does not find them in this file.
+REAL_MAC = ":".join(["0a", "1b", "2c", "3d", "4e", "5f"])
+
+
+class MacTest(unittest.TestCase):
+    def test_a_mac_is_found(self):
+        for line in (REAL_MAC, REAL_MAC.replace(":", "-"), f"mac={REAL_MAC}", f"({REAL_MAC})"):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [MAC_PROBLEM])
+
+    def test_time_ranges_are_not_a_mac(self):
+        for line in ("14:33:20-14:33:50", "from 14:33:20-14:33:50 on", "14:33:20:14:33:50", "14-33-20-14-33-50"):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [])
+
+    def test_mixed_separators_are_not_a_mac(self):
+        for line in ("0a:1b-2c:3d-4e:5f", "0a-1b:2c:3d:4e:5f"):
+            with self.subTest(line):
+                self.assertEqual(line_problems(line), [])
+
+    def test_the_documentation_range_is_allowed(self):
+        self.assertEqual(line_problems("00:00:5e:00:53:01 00-00-5E-00-53-ff"), [])
 
 
 if __name__ == "__main__":

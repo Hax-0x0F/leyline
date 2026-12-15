@@ -27,7 +27,10 @@ IPV4 = re.compile(r"(?<![\w.])(?<!==)\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
 # An exact Alpine pin (name=1.2.3.4-r0). It needs both the package name and the
 # revision, so an address after "=" or before "-r0" alone is still found.
 ALPINE_PIN = re.compile(r"(?<![\w.+-])[a-z0-9][a-z0-9._+-]*=\d{1,3}(?:\.\d{1,3}){3}-r\d+(?![\w.-])")
-MAC = re.compile(r"(?<![\w:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![\w:-])")
+# One separator throughout, as a MAC is written: a time range such as two times joined by "-" mixes
+# separators. Six groups that are all clock fields (decimal, below 60) are a time range too. Same
+# behaviour as the baseline's MAC rule in .baseline/check_repo.py.
+MAC = re.compile(r"(?<![\w:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])")
 WORDING = re.compile(
     r"\b(?:our (?:company|customers?|clients?|employer|office)|the owner(?:'s)?"
     r"|work use|(?:used|use) at work|internal use only)\b",
@@ -76,6 +79,9 @@ def line_problems(line: str) -> list[str]:
         if not any(address in net for net in ALLOWED_NETWORKS):
             found.append("IPv4 address outside the documentation ranges")
     for match in MAC.finditer(line):
+        groups = re.split("[:-]", match[0])
+        if all(g.isdigit() and int(g) < 60 for g in groups):
+            continue
         if not re.sub("[:-]", "", match[0]).lower().startswith(EXAMPLE_MAC):
             found.append("MAC address outside the documentation range")
     if WORDING.search(line):

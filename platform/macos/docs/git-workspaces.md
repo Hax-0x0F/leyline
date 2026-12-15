@@ -4,13 +4,55 @@ Part of [Leyline for macOS](../README.md).
 
 ## Git workspaces
 
-A person commits, pulls and pushes a workspace whose folder has `.git` at
-its top, with the `git` program they chose
-([ADR 0025](../../../docs/adr/0025-git-workspaces-in-the-app.md)). The core
+Leyline commits each save of a workspace whose folder has `.git` at its
+top, fetches by itself, and leaves the push to a person, with the `git`
+program they chose
+([ADR 0025](../../../docs/adr/0025-git-workspaces-in-the-app.md),
+[ADR 0029](../../../docs/adr/0029-automatic-commit-and-pull.md)). The core
 runs git, with its hardening, and decides what is allowed
 ([core: git](../../../core/docs/git.md)). The shell never runs git: it
 asks, shows and calls the core off the main thread, in the queue that
 saves use, so the workspaces that come back replace each other in order.
+
+- **The status line** is the first row under a git workspace's header in
+  the sidebar (`GitLine.swift`). It says where the workspace stands and
+  offers the next step in a small button. There is no Git button in the
+  toolbar; every command stays in the Git menu.
+- **Commits by themselves** (`GitAuto.swift`): every write that succeeds is
+  one commit with a one-line message in the interface language, such as
+  "Change note Backups" or "Restore location Rack". It names only the files
+  that write changed. `WorkspaceStore.replace` is the one place that takes
+  what a write changed from the core and queues the commit, so no editor,
+  form or deletion calls git. Undo of a deletion is a new commit. A save
+  that the core refused is not committed.
+- **The author:** the first save without an author asks once, in the
+  window of the save, with the same alert as the commit sheet. Cancel keeps
+  the save on disk and leaves the commit waiting; later saves wait without
+  asking again, and the line offers **Set Author…**. An author given in any
+  place commits what waited, in the order of the saves. A commit that fails
+  for another reason drops the queue: the files stay written, and the line
+  says "Saved, not committed" with **Details…**. The Commit… command of the
+  Git menu still commits files by hand.
+- **The fetch by itself** runs when the workspace opens and every 5
+  minutes while it is open. It is not a setting. It never shows a dialog and
+  never merges. It moves the branch forward only when no tracked file has
+  an uncommitted change; otherwise the line says that new commits wait for
+  those files, with **Pull…**. When both sides have commits, the line says
+  "Server changes waiting" with **Merge…**, which opens the pull; nothing
+  is merged before that click. Each git call of it ends after 60 seconds.
+- **When it stops:** an unknown host key, a key that needs a touch, a
+  passphrase or a confirmation, no key chosen yet, or a wait that ran out
+  stop it, and it stays stopped, with "Fetch by hand: …" and **Fetch…** in
+  the line, until a fetch, pull or push by hand succeeds. An unreachable
+  server is not a stop: the line says "Offline" and it tries again at the
+  next time. With a git that lacks the security fix it does not run at all;
+  the line says "Automatic pull is off: update git", and the tooltip and
+  VoiceOver say the whole sentence. Pull by hand still works, with the
+  warning.
+- **Send…** fetches first. If the server has commits that this computer
+  lacks, it offers **Merge…** instead of a push that the server would
+  refuse; otherwise it opens the push sheet as before. A push is never
+  automatic.
 
 - **Choosing git:** Settings › Git shows the chosen program's path and what
   `git --version` said, and offers the places where git is often installed
@@ -23,9 +65,7 @@ saves use, so the workspaces that come back replace each other in order.
   one way to install one. Before each commit, fetch, pull, push, finish or
   abort an alert says it again. **Continue Anyway** goes on; Cancel answers
   Escape, and no button is the default.
-- **The git window** (Git › Show Git Window, or the Git item in the
-  toolbar, which shows the last status that window read and is not there for
-  a workspace without git) shows the program,
+- **The git window** (Git › Show Git Window) shows the program,
   the remote with its URL without credentials, the bound key's fingerprint
   and file, the person's description of who reads the remote, the author,
   the branch and its upstream, the changed files (files that are not
@@ -33,13 +73,14 @@ saves use, so the workspaces that come back replace each other in order.
   latter as of the last fetch. **Fetch**, **Pull**, **Commit…** and
   **Push…** are at its foot and in the Git menu. Every command opens the
   window, so its questions have one place.
-- **What runs by itself:** nothing while the git window is closed. While
-  it is open, the status, which is local and changes nothing, is read when
-  it opens, after each save and after each operation. Nothing reaches the
-  remote without a click.
+- **What runs by itself:** the commit of each save and the fetch by itself,
+  above. The status, which is local and changes nothing, is read when the
+  workspace opens, after each commit and fetch by itself, every 5 minutes,
+  and after each operation by hand. Only the fetch by itself reaches the
+  remote without a click, and never a push.
 - **No git operations:** the window and the alert of any command name the
   reason: a `.leyline` file, a repository above the workspace, submodules,
-  no branch or no upstream, another user's repository, a `.git` folder
+  no branch, another user's repository, a `.git` folder
   that keeps its data in another folder, or a key of `.git/config` that is
   outside the allow list, given twice, or has a value Leyline does not pass
   to git, named with the file. Leyline never edits that file.
@@ -54,7 +95,11 @@ saves use, so the workspaces that come back replace each other in order.
   alert with the new and the earlier fingerprints, the explanation that
   another server may answer and nothing was sent, and only OK. The new key
   is never kept (decided on 2026-12-08).
-- **Commit…** lists every change. Leyline's files are checked; other files
+- **A branch without an upstream** is not refused: saves are committed
+  (a new repository needs its first commit, issue #96), and the line says
+  "No server yet", with no Send… button. Nothing is fetched or sent.
+- **Commit…** lists every change; it is for files that are not Leyline's
+  and for changes made outside the app. Leyline's files are checked; other files
   are unchecked and marked as not checked for secrets, and checking one
   shows a warning. The message starts with a line that names the changed
   objects, which the person can change. The first commit asks for the
@@ -108,7 +153,22 @@ saves use, so the workspaces that come back replace each other in order.
 - **A save waits** while a fetch, pull or push runs, because git calls go
   through the queue of saves to keep the workspaces in order. Cancel ends
   the operation. A broken link's menu does not wait: it offers the notes
-  with the same file name then.
+  with the same file name then. The same holds for a fetch by itself, which
+  a person cannot cancel: if the server hangs, a save waits up to the 60
+  seconds that each git call of it may take.
+- **An agent that confirms each use of a key** (`ssh-add -c`, some password
+  managers) shows its own dialog during a fetch by itself. Leyline cannot
+  see that beforehand; the 60-second limit ends the wait, and the fetch by
+  itself then stays stopped until a fetch by hand succeeds. Leyline's own
+  calls never ask for a password (`BatchMode`, no askpass program).
+- **Apple's git** says 2.54.0 and cannot be told from a git without the
+  fix, so with it nothing is fetched by itself. The line says why. Install
+  a current git and choose it in Settings › Git.
+- **The line is one row high.** A long text is cut at the end and shown in
+  full in the tooltip and to VoiceOver.
+- **Secrets:** a commit by itself makes a secret that the check missed part
+  of a local commit as well as of the file; the push sheet still lists
+  every commit before anything leaves (ADR 0029, section 1).
 
 ### Guidelines applied
 
@@ -122,6 +182,11 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
   Continue Anyway are never the default; Abort Merge has the destructive
   style. An unknown host key and the second push confirmation make Cancel
   the default; a changed host key offers only OK.
+- *Sidebars:* the git line is a row of the sidebar, under its workspace's
+  header, away from the bottom; it is not selectable and has no tab. It
+  never moves a row below it: it is one row high for every state.
+- *Toolbars:* the Git item is gone; its commands are in the Git menu, and
+  the line has the one next step.
 - *Progress indicators:* fetch, pull and push show what they do, and
   Cancel stops them when that is harmless; a merge that started is not
   stopped.
@@ -138,8 +203,13 @@ transport through a stand-in `ssh` script, as in the core's two-person
 test. It covers the status, the allow list, a commit of only the checked
 file with the author asked once, the key and host key asked at the first
 fetch, a first push asked twice and a second one not, a pull refused with
-uncommitted changes, a conflict resolved and finished, and the rename git
-recorded. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
+uncommitted changes, a conflict resolved and finished, the rename git
+recorded, and a save that is one commit of its file while a fetch by
+itself fast-forwards, waits for an uncommitted file or leaves a diverged
+branch alone. `Tests/LeylineTests/GitAutoTests.swift` covers the queue of
+saves (order, the author asked once, Cancel, a refused commit), the
+pauses of the fetch by itself with stand-ins for git, the order of the
+line's states, the messages and the catalogue. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
 markers, shown URLs, the first line and the mark for git's rename.
 
 Debug launch flags: `--git-program`, `--git-ssh-program` and
@@ -153,10 +223,14 @@ Debug launch flags: `--git-program`, `--git-ssh-program` and
 `git-key-remove`, `git-audience <text>`, `git-author <name> <email>`,
 `git-merge-open`, `git-merge-state`, `git-merge-side base|ours|theirs`,
 `git-merge-select <path>`, `git-merge-choose <n> ours|theirs|both`,
-`git-merge-save`, `git-merge-delete`, `git-merge-finish`, `git-merge-abort`
-and `git-renames <link>`. The log names paths, counts and hosts, never a
+`git-merge-save`, `git-merge-delete`, `git-merge-finish`, `git-merge-abort`,
+`git-renames <link>`, `git-line` (the line's state, action and counts as
+codes, never its text, which is in the row's accessibility label),
+`git-line-click [action]` (the line's button, as a click), `git-sync` (a
+fetch by itself now; it obeys a pause) and `git-auto` (the queue and the
+pause). The log names paths, counts and hosts, never a
 commit message; `git-merge-side` writes a version's text. Identifiers:
-`toolbar.git`, `git.window`, `git.program`, `git.securityWarning`,
+`sidebar.gitline`, `sidebar.gitline.action`, `git.window`, `git.program`, `git.securityWarning`,
 `git.refusal`, `git.remote.url`, `git.remote.refusal`, `git.key.choose`,
 `git.key.remove`, `git.audience.field`, `git.author.change`, `git.branch`,
 `git.merging`, `git.merge.open`, `git.changes`, `git.notPushed`,
@@ -167,6 +241,8 @@ commit message; `git-merge-side` writes a version's text. Identifiers:
 `scripts/ui-git.sh` is the GUI loop test. It builds the repository in
 `.build/ui/git-test`, with host keys and a key made by `ssh-keygen` for the
 run, a stand-in `ssh` and a git wrapper that reports 2.54.0, and launches
-the app with logins in memory. Its header lists the fourteen steps. It
-prints `PASS: git workspaces`. A person checks the rest: the open panel of
+the app with logins in memory. Its header lists the twenty-two steps; the
+last nine run on a second clone with a fresh local state, first with the
+git that says 2.54.0 and then with one that says 2.57.0, once in Polish.
+It prints `PASS: git workspaces`. A person checks the rest: the open panel of
 Choose Key… and Settings, keyboard use of the sheets, and VoiceOver.

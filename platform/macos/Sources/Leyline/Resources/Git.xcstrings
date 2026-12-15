@@ -313,6 +313,58 @@
         }
       }
     },
+    "%lld commits not sent": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit not sent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commits not sent"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit niewysłany"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commity niewysłane"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commitów niewysłanych"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commity niewysłane"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld conflicts remain": {
       "localizations": {
         "en": {
@@ -665,6 +717,86 @@
         }
       }
     },
+    "Add location %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add location %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj lokalizację %@"
+          }
+        }
+      }
+    },
+    "Add note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj notatkę %@"
+          }
+        }
+      }
+    },
+    "Add object %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add object %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj obiekt %@"
+          }
+        }
+      }
+    },
+    "Add resource %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add resource %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj zasób %@"
+          }
+        }
+      }
+    },
+    "Add space %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add space %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj przestrzeń %@"
+          }
+        }
+      }
+    },
     "And %lld more.": {
       "localizations": {
         "en": {
@@ -725,6 +857,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autor: %@ <%@>"
+          }
+        }
+      }
+    },
+    "Automatic pull is off because this git lacks a security fix; install a current git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic pull is off because this git lacks a security fix; install a current git."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatyczny pull jest wyłączony, bo ten git nie ma poprawki bezpieczeństwa; zainstaluj aktualnego gita."
+          }
+        }
+      }
+    },
+    "Automatic pull is off: update git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic pull is off: update git"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatyczny pull wyłączony: zaktualizuj git"
           }
         }
       }
@@ -853,6 +1017,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień klucz…"
+          }
+        }
+      }
+    },
+    "Change location %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change location %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień lokalizację %@"
+          }
+        }
+      }
+    },
+    "Change note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień notatkę %@"
+          }
+        }
+      }
+    },
+    "Change object %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change object %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień obiekt %@"
+          }
+        }
+      }
+    },
+    "Change resource %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change resource %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień zasób %@"
+          }
+        }
+      }
+    },
+    "Change space %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change space %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień przestrzeń %@"
           }
         }
       }
@@ -1177,6 +1421,22 @@
         }
       }
     },
+    "Commits need an author": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits need an author"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commity potrzebują autora"
+          }
+        }
+      }
+    },
     "Commits need an author: your name and e-mail address on this computer.": {
       "localizations": {
         "en": {
@@ -1289,6 +1549,86 @@
         }
       }
     },
+    "Delete location %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete location %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń lokalizację %@"
+          }
+        }
+      }
+    },
+    "Delete note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń notatkę %@"
+          }
+        }
+      }
+    },
+    "Delete object %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete object %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń obiekt %@"
+          }
+        }
+      }
+    },
+    "Delete resource %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete resource %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń zasób %@"
+          }
+        }
+      }
+    },
+    "Delete space %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete space %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń przestrzeń %@"
+          }
+        }
+      }
+    },
     "Describe who reads this remote": {
       "localizations": {
         "en": {
@@ -1317,6 +1657,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opisz…"
+          }
+        }
+      }
+    },
+    "Details…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły…"
           }
         }
       }
@@ -1465,6 +1821,102 @@
         }
       }
     },
+    "Fetch by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie"
+          }
+        }
+      }
+    },
+    "Fetch by hand: host key unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand: host key unknown"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie: nieznany klucz hosta"
+          }
+        }
+      }
+    },
+    "Fetch by hand: key needs a touch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand: key needs a touch"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie: klucz wymaga dotknięcia"
+          }
+        }
+      }
+    },
+    "Fetch by hand: key not accepted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand: key not accepted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie: klucz nie przyjęty"
+          }
+        }
+      }
+    },
+    "Fetch by hand: no answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand: no answer"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie: brak odpowiedzi"
+          }
+        }
+      }
+    },
+    "Fetch by hand: no key chosen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch by hand: no key chosen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ręcznie: nie wybrano klucza"
+          }
+        }
+      }
+    },
     "Fetched. The list of commits not pulled is up to date.": {
       "localizations": {
         "en": {
@@ -1493,6 +1945,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetch z remote…"
+          }
+        }
+      }
+    },
+    "Fetch…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch…"
           }
         }
       }
@@ -1573,6 +2041,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zakończ tworzy commit merge. Przerwij wraca do stanu sprzed pull."
+          }
+        }
+      }
+    },
+    "Fix links in %lld notes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fix links in %lld note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fix links in %lld notes"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Popraw odnośniki w %lld notatce"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Popraw odnośniki w %lld notatkach"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Popraw odnośniki w %lld notatkach"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Popraw odnośniki w %lld notatkach"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Fix links in note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix links in note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popraw odnośniki w notatce %@"
           }
         }
       }
@@ -2301,6 +2837,22 @@
         }
       }
     },
+    "Merge…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge…"
+          }
+        }
+      }
+    },
     "Message": {
       "localizations": {
         "en": {
@@ -2317,6 +2869,22 @@
         }
       }
     },
+    "Move note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś notatkę %@"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "en": {
@@ -2329,6 +2897,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Imię i nazwisko"
+          }
+        }
+      }
+    },
+    "New commits on the server wait for files with changes that are not committed: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New commits on the server wait for files with changes that are not committed: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowe commity na serwerze czekają na pliki ze zmianami bez commita: %@."
           }
         }
       }
@@ -2457,6 +3041,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Żaden merge nie trwa."
+          }
+        }
+      }
+    },
+    "No server yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No server yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeszcze bez serwera"
           }
         }
       }
@@ -2737,6 +3337,38 @@
         }
       }
     },
+    "Offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "Offline, fetched %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, fetched %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, fetch %@"
+          }
+        }
+      }
+    },
     "Open Settings…": {
       "localizations": {
         "en": {
@@ -2877,6 +3509,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull z remote…"
+          }
+        }
+      }
+    },
+    "Pull…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull…"
           }
         }
       }
@@ -3141,6 +3789,22 @@
         }
       }
     },
+    "Rename note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę notatki %@"
+          }
+        }
+      }
+    },
     "Resolution": {
       "localizations": {
         "en": {
@@ -3221,6 +3885,102 @@
         }
       }
     },
+    "Resolve…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozwiąż…"
+          }
+        }
+      }
+    },
+    "Restore location %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore location %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć lokalizację %@"
+          }
+        }
+      }
+    },
+    "Restore note %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore note %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć notatkę %@"
+          }
+        }
+      }
+    },
+    "Restore object %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore object %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć obiekt %@"
+          }
+        }
+      }
+    },
+    "Restore resource %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore resource %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć zasób %@"
+          }
+        }
+      }
+    },
+    "Restore space %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore space %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć przestrzeń %@"
+          }
+        }
+      }
+    },
     "SSH remotes": {
       "localizations": {
         "en": {
@@ -3269,6 +4029,86 @@
         }
       }
     },
+    "Saved, not committed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved, not committed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisane, bez commita"
+          }
+        }
+      }
+    },
+    "Saves are committed on this computer. This repository has no server yet to fetch from or send to.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves are committed on this computer. This repository has no server yet to fetch from or send to."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisy są commitowane na tym komputerze. To repozytorium nie ma jeszcze serwera, więc nie ma skąd robić fetch ani dokąd wysyłać."
+          }
+        }
+      }
+    },
+    "Send…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyślij…"
+          }
+        }
+      }
+    },
+    "Server changes waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server changes waiting"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany z serwera czekają"
+          }
+        }
+      }
+    },
+    "Set Author…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Author…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustaw autora…"
+          }
+        }
+      }
+    },
     "Show Git Window": {
       "localizations": {
         "en": {
@@ -3301,18 +4141,18 @@
         }
       }
     },
-    "The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool.": {
+    "The branch %@ has no server branch to follow yet, so there is nothing to fetch or send. Saves are still committed here.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool."
+            "value": "The branch %@ has no server branch to follow yet, so there is nothing to fetch or send. Saves are still committed here."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gałąź %@ nie ma remote upstream, więc Leyline nie wykonuje tu operacji git. Ustaw go innym narzędziem."
+            "value": "Gałąź %@ nie ma jeszcze gałęzi na serwerze, więc Leyline nie robi tu fetch ani nie wysyła zmian. Zapisy są nadal commitowane tutaj."
           }
         }
       }
@@ -3393,6 +4233,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetch się nie zakończył"
+          }
+        }
+      }
+    },
+    "The files are saved. Commit… in the Git menu commits them by hand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files are saved. Commit… in the Git menu commits them by hand."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki są zapisane. Commit… w menu Git zatwierdza je ręcznie."
           }
         }
       }
@@ -3797,6 +4653,70 @@
         }
       }
     },
+    "The server and this computer both have new commits. Merge… brings them together.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server and this computer both have new commits. Merge… brings them together."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer i ten komputer mają nowe commity. Merge… łączy je razem."
+          }
+        }
+      }
+    },
+    "The server could not be reached. Leyline tries again in a few minutes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not be reached. Leyline tries again in a few minutes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się połączyć z serwerem. Leyline spróbuje ponownie za kilka minut."
+          }
+        }
+      }
+    },
+    "The server has changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server has changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer ma zmiany"
+          }
+        }
+      }
+    },
+    "The server has commits that this computer does not have. Bring them in first, then send yours.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server has commits that this computer does not have. Bring them in first, then send yours."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer ma commity, których ten komputer nie ma. Najpierw wykonaj merge, potem wyślij swoje."
+          }
+        }
+      }
+    },
     "The value of “%@” in %@ is not one Leyline passes to git: a remote or branch name with other characters, or a fetch refspec other than the standard one. Leyline runs no git operations here. Change it with another tool; Leyline never edits this file.": {
       "localizations": {
         "en": {
@@ -4197,6 +5117,22 @@
         }
       }
     },
+    "Uncommitted files block a pull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncommitted files block a pull"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki bez commita blokują pull"
+          }
+        }
+      }
+    },
     "Unmerged files": {
       "localizations": {
         "en": {
@@ -4225,6 +5161,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualne"
+          }
+        }
+      }
+    },
+    "Up to date, fetched %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to date, fetched %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualne, fetch %@"
           }
         }
       }
@@ -4441,6 +5393,22 @@
         }
       }
     },
+    "Your saves are written. They are committed once you give a name and an e-mail address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saves are written. They are committed once you give a name and an e-mail address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisy są zapisane na dysku. Trafią do commitów, gdy podasz imię i adres e-mail."
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "en": {
@@ -4505,6 +5473,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "zmieniony"
+          }
+        }
+      }
+    },
+    "just now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "just now"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przed chwilą"
           }
         }
       }

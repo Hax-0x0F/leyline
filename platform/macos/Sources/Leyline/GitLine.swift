@@ -1,0 +1,328 @@
+import AppKit
+import LeylineFFI
+import LeylineKit
+
+// The status line of a git workspace in the sidebar (ADR 0029, section 4):
+// one row under the workspace's header that says where the workspace stands
+// and offers the one next step. HIG, Sidebars: it is a row, not a toolbar
+// item, and the Git menu keeps every command.
+
+/// What the line is about, in the order that wins when several are true.
+enum GitLineState: Equatable {
+    case reading
+    case noProgram
+    case refused(GitFailure)
+    /// The branch has no upstream: saves are committed, nothing is fetched
+    /// or sent.
+    case noServer
+    case busy(GitBusy)
+    case merging
+    case needsAuthor
+    case notCommitted(GitFailure)
+    /// Both sides have commits: Merge… opens the pull.
+    case diverged
+    /// New commits wait for files with uncommitted changes.
+    case waitingForFiles
+    case serverChanges
+    /// A git without the security fix: nothing is fetched by itself.
+    case oldGit
+    /// A fetch stopped on something only the person can answer.
+    case stopped(GitFailure)
+    case notSent(Int)
+    case fetching
+    case offline(Date?)
+    case synced(Date?)
+
+    /// A code for the Debug bridge, without any text.
+    var code: String {
+        switch self {
+        case .reading: "reading"
+        case .noProgram: "noProgram"
+        case .refused: "refused"
+        case .noServer: "noServer"
+        case let .busy(busy): "busy:\(busy)"
+        case .merging: "merging"
+        case .needsAuthor: "needsAuthor"
+        case .notCommitted: "notCommitted"
+        case .diverged: "diverged"
+        case .waitingForFiles: "waitingForFiles"
+        case .serverChanges: "serverChanges"
+        case .oldGit: "oldGit"
+        case .stopped: "stopped"
+        case let .notSent(count): "notSent:\(count)"
+        case .fetching: "fetching"
+        case .offline: "offline"
+        case .synced: "synced"
+        }
+    }
+}
+
+/// What the line reads, as plain values, so the order of its states can be
+/// tested without git.
+struct GitLineFacts: Equatable {
+    var availability: GitWorkspaceModel.Availability = .unknown
+    var busy: GitBusy?
+    var status: GitStatusInfo?
+    var lacksFix = false
+    var queued = 0
+    var waitingForAuthor = false
+    var commitStop: GitFailure?
+    /// The stop that paused the fetch by itself, if one did.
+    var pausedBy: GitFailure?
+    var syncing = false
+    var offline = false
+    var lastFetch: Date?
+    var waitingPaths: [String] = []
+
+    @MainActor
+    static func live(_ id: UUID) -> GitLineFacts {
+        let model = GitModels.shared.model(id)
+        let auto = GitAutos.shared.existing(id)
+        return GitLineFacts(
+            availability: model.availability, busy: model.busy, status: model.status,
+            lacksFix: model.version?.lacksSecurityFix ?? false,
+            queued: auto?.queue.count ?? 0, waitingForAuthor: auto?.waitingForAuthor ?? false,
+            commitStop: auto?.commitStop,
+            pausedBy: auto?.paused == true ? auto?.lastStop : nil,
+            syncing: auto?.syncing ?? false, offline: auto?.offline ?? false,
+            lastFetch: auto?.lastFetch, waitingPaths: auto?.waitingPaths ?? [])
+    }
+
+    var state: GitLineState {
+        switch availability {
+        case .unknown, .plainFolder, .file, .above: return .reading
+        case .noProgram: return .noProgram
+        case let .refused(failure):
+            if case .NoUpstream = failure { return .noServer }
+            return .refused(failure)
+        case .ready: break
+        }
+        if let busy { return .busy(busy) }
+        guard let status else { return .reading }
+        if status.merging { return .merging }
+        if waitingForAuthor && queued > 0 { return .needsAuthor }
+        if let commitStop { return .notCommitted(commitStop) }
+        let pulled = status.notPulledCount > 0
+        let pushed = status.notPushedCount > 0
+        if pulled && pushed { return .diverged }
+        if pulled {
+            if !waitingPaths.isEmpty { return .waitingForFiles }
+            if lacksFix { return .oldGit }
+            if let pausedBy { return .stopped(pausedBy) }
+            return .serverChanges
+        }
+        // Commits not sent come before a stop: Send… fetches first and
+        // says what the stop is. The stop stays in the line's details.
+        if pushed { return .notSent(Int(status.notPushedCount)) }
+        if let pausedBy { return .stopped(pausedBy) }
+        if lacksFix { return .oldGit }
+        if offline { return .offline(lastFetch) }
+        if syncing { return .fetching }
+        return .synced(lastFetch)
+    }
+}
+
+/// The next step that the line offers.
+enum GitLineAction: Equatable {
+    case resolve, setAuthor, details, merge, pull, fetch, send
+
+    var title: String {
+        switch self {
+        case .resolve: LG("Resolve…")
+        case .setAuthor: LG("Set Author…")
+        case .details: LG("Details…")
+        case .merge: LG("Merge…")
+        case .pull: LG("Pull…")
+        case .fetch: LG("Fetch…")
+        case .send: LG("Send…")
+        }
+    }
+}
+
+/// The line as shown: a short text, the step it offers, and the whole
+/// explanation for the tooltip and VoiceOver.
+struct GitLine: Equatable {
+    var text: String
+    var action: GitLineAction?
+    var detail: String?
+
+    /// The whole line for VoiceOver: text, details and the step.
+    var spoken: String {
+        [text, detail, action?.title].compactMap { $0 }.joined(separator: ". ")
+    }
+
+    @MainActor
+    static func of(_ facts: GitLineFacts, now: Date = Date()) -> GitLine {
+        let state = facts.state
+        switch state {
+        case .reading: return GitLine(text: LG("Reading the repository…"))
+        case .noProgram: return GitLine(text: LG("Choose the git program in Settings › Git first."))
+        case let .refused(failure): return GitLine(text: LG("Leyline runs no git operations here"), detail: GitText.failure(failure))
+        case .noServer:
+            return GitLine(text: LG("No server yet"), detail: LG("Saves are committed on this computer. This repository has no server yet to fetch from or send to."))
+        case let .busy(busy): return GitLine(text: busy.words)
+        case .merging: return GitLine(text: LG("Merge conflicts"), action: .resolve)
+        case .needsAuthor:
+            return GitLine(text: LG("Commits need an author"), action: .setAuthor,
+                           detail: LG("Your saves are written. They are committed once you give a name and an e-mail address."))
+        case let .notCommitted(failure):
+            return GitLine(text: LG("Saved, not committed"), action: .details, detail: GitText.failure(failure))
+        case .diverged:
+            return GitLine(text: LG("Server changes waiting"), action: .merge,
+                           detail: LG("The server and this computer both have new commits. Merge… brings them together."))
+        case .waitingForFiles:
+            return GitLine(text: LG("Uncommitted files block a pull"), action: .pull,
+                           detail: LGf("New commits on the server wait for files with changes that are not committed: %@.", GitText.list(facts.waitingPaths)))
+        case .serverChanges: return GitLine(text: LG("Server changes waiting"), action: .pull)
+        case .oldGit:
+            return GitLine(text: LG("Automatic pull is off: update git"), action: .pull,
+                           detail: LG("Automatic pull is off because this git lacks a security fix; install a current git."))
+        case let .stopped(failure):
+            return GitLine(text: stopText(failure), action: .fetch, detail: GitText.failure(failure))
+        case let .notSent(count):
+            var detail: String?
+            if let stopped = facts.pausedBy { detail = GitText.failure(stopped) } else if facts.lacksFix { detail = LG("Automatic pull is off because this git lacks a security fix; install a current git.") }
+            return GitLine(text: LGf("%lld commits not sent", Int64(count)), action: .send, detail: detail)
+        case .fetching: return GitLine(text: LG("Fetching from the remote…"))
+        case let .offline(date):
+            return GitLine(text: date.map { LGf("Offline, fetched %@", ago($0, now: now)) } ?? LG("Offline"),
+                           detail: LG("The server could not be reached. Leyline tries again in a few minutes."))
+        case let .synced(date):
+            return GitLine(text: date.map { LGf("Up to date, fetched %@", ago($0, now: now)) } ?? LG("Up to date"))
+        }
+    }
+
+    /// Why a fetch needs a person, in a few words; the details have the
+    /// whole sentence.
+    static func stopText(_ failure: GitFailure) -> String {
+        switch failure {
+        case .NeedsTouch: LG("Fetch by hand: key needs a touch")
+        case .KeyRefused: LG("Fetch by hand: key not accepted")
+        case .HostKey: LG("Fetch by hand: host key unknown")
+        case .TimedOut: LG("Fetch by hand: no answer")
+        case .NotBound: LG("Fetch by hand: no key chosen")
+        default: LG("Fetch by hand")
+        }
+    }
+
+    /// "2 min ago", or "just now" within the minute.
+    static func ago(_ date: Date, now: Date) -> String {
+        if now.timeIntervalSince(date) < 60 { return LG("just now") }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = L10n.locale
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+}
+
+/// The git line's row: a short text and, when there is a next step, a small
+/// button. The text never wraps (the sidebar's rows have one height); the
+/// tooltip and VoiceOver have the whole explanation.
+@MainActor
+final class GitStatusCell: NSTableCellView {
+    let workspaceID: UUID
+    private let label = NSTextField(labelWithString: "")
+    private let button = NSButton(title: "", target: nil, action: nil)
+    private var line = GitLine(text: "")
+    private var observer: NSObjectProtocol?
+    private var timer: Timer?
+    /// The click on the button: opens the sheet or window of the step.
+    var onAction: ((GitLineAction) -> Void)?
+
+    init(workspaceID: UUID) {
+        self.workspaceID = workspaceID
+        super.init(frame: .zero)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.lineBreakMode = .byTruncatingTail
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.allowsExpansionToolTips = true
+        button.bezelStyle = .inline
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        button.target = self
+        button.action = #selector(pressed)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.setAccessibilityIdentifier("sidebar.gitline.action")
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        let stack = NSStackView(views: [label, spacer, button])
+        stack.orientation = .horizontal
+        stack.spacing = 5
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        setAccessibilityIdentifier("sidebar.gitline")
+        setAccessibilityRole(.group)
+        observer = NotificationCenter.default.addObserver(forName: .gitStatusChanged, object: workspaceID, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
+        update()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    isolated deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        timer?.invalidate()
+    }
+
+    /// The line as it is now.
+    var current: GitLine { line }
+
+    func update() {
+        line = GitLine.of(.live(workspaceID))
+        label.stringValue = line.text
+        button.isHidden = line.action == nil
+        button.title = line.action?.title ?? ""
+        button.setAccessibilityLabel(line.action?.title)
+        let tip = [line.text, line.detail].compactMap { $0 }.joined(separator: "\n")
+        toolTip = tip
+        setAccessibilityLabel(line.spoken)
+    }
+
+    /// "fetched 2 min ago" ages while nothing else changes: redraw once a
+    /// minute while the row is on screen.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate()
+        timer = nil
+        guard window != nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
+    }
+
+    @objc private func pressed() {
+        if let action = line.action { onAction?(action) }
+    }
+}
+
+/// What each step of the line does, for a click and for the Debug bridge.
+@MainActor
+enum GitLineActions {
+    static func perform(_ action: GitLineAction, in id: UUID, host: NSWindow?) {
+        let model = GitModels.shared.model(id)
+        Task {
+            await model.run(from: host) { model in
+                switch action {
+                case .resolve: await GitMergeWindows.shared.show(model)
+                case .setAuthor: _ = await model.askForAuthor(in: host)
+                case .details:
+                    if let failure = GitAutos.shared.existing(id)?.commitStop {
+                        await model.tell(LG("Saved, not committed"), GitText.failure(failure) + "\n\n" + LG("The files are saved. Commit… in the Git menu commits them by hand."))
+                    }
+                case .merge, .pull: await model.pull()
+                case .fetch: await model.fetch()
+                case .send: await model.push()
+                }
+            }
+        }
+    }
+}

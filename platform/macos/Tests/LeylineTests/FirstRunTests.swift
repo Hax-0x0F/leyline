@@ -24,9 +24,10 @@ extension NoteEditingTests {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    /// An item whose view alone is hidden still draws an empty round button
-    /// (issue #59).
-    @Test func aWorkspaceWithoutGitHasNoGitToolbarItem() async throws {
+    /// ADR 0029: no Git button in the toolbar; each git workspace's status
+    /// is a line in the sidebar. (A hidden item's empty round button was
+    /// issue #59.)
+    @Test func theToolbarHasNoGitItem() async throws {
         _ = NSApplication.shared
         let main = MainWindowController()
         main.window?.setFrameAutosaveName("")
@@ -36,9 +37,10 @@ extension NoteEditingTests {
             main.close()
         }
         main.window?.layoutIfNeeded()
-        let item = try #require(main.gitItem)
+        let identifiers = main.window?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? []
+        #expect(!identifiers.isEmpty)
+        #expect(!identifiers.contains("git"))
         #expect(main.currentGitWorkspace == nil)
-        #expect(item.isHidden)
     }
 
     /// The workspace row's menu closes that workspace, also when another one

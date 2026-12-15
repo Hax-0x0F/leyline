@@ -35,7 +35,7 @@ extension GitWorkspaceModel {
         await GitSheet.run({ close in
             model.close = close
             return CommitSheetView(model: model)
-        }, title: LG("Commit"), identifier: "git.commit", size: NSSize(width: 580, height: 560), on: window)
+        }, title: LG("Commit"), identifier: "git.commit", size: NSSize(width: 580, height: 560), on: sheetWindow)
         GitOpenSheets.commit = nil
         guard model.committed else {
             DebugBridge.log("git commit cancelled")
@@ -74,6 +74,7 @@ extension GitWorkspaceModel {
         switch result {
         case .success:
             setNotice(LG("Fetched. The list of commits not pulled is up to date."))
+            GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
             DebugBridge.log("git fetched")
         case let .failure(failure):
             await tell(LG("The fetch did not finish"), GitText.failure(failure))
@@ -95,6 +96,7 @@ extension GitWorkspaceModel {
         switch result {
         case let .success((outcome, read)):
             replace(with: read)
+            GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
             switch outcome {
             case .nothingNew: setNotice(LG("Nothing new on the remote."))
             case let .fastForward(head): setNotice(LGf("Pulled: moved forward to %@.", String(head.prefix(10))))
@@ -136,11 +138,29 @@ extension GitWorkspaceModel {
 
     // MARK: Push
 
-    /// The push sheet, a second confirmation for a remote URL never pushed
-    /// to from this workspace, then the push of exactly what the sheet
-    /// showed. Never automatic.
+    /// A fetch, then the push sheet, a second confirmation for a remote URL
+    /// never pushed to from this workspace, then the push of exactly what
+    /// the sheet showed. Never automatic. The fetch comes first (ADR 0029,
+    /// section 2): if the server has commits that this computer lacks, the
+    /// offer is a merge, not a push that the server would refuse.
     func push() async {
-        var warn = true
+        switch await perform(.fetch, warn: true, { repo, logins in try repo.fetch(logins: logins) }) {
+        case .success:
+            GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
+        case let .failure(failure):
+            await tell(LG("The fetch did not finish"), GitText.failure(failure))
+            await refresh()
+            return
+        case nil:
+            await refresh()
+            return
+        }
+        await refresh()
+        if let status, status.notPulledCount > 0 {
+            await offerMergeFirst()
+            return
+        }
+        var warn = false
         while true {
             let info = await perform(.reading, warn: warn) { repo, logins in try repo.pushInfo(logins: logins) }
             warn = false
@@ -162,7 +182,7 @@ extension GitWorkspaceModel {
             await GitSheet.run({ close in
                 model.close = close
                 return PushSheetView(model: model)
-            }, title: LG("Push"), identifier: "git.push", size: NSSize(width: 600, height: 620), on: window)
+            }, title: LG("Push"), identifier: "git.push", size: NSSize(width: 600, height: 620), on: sheetWindow)
             GitOpenSheets.push = nil
             guard model.approved else {
                 DebugBridge.log("git push cancelled")
@@ -181,6 +201,7 @@ extension GitWorkspaceModel {
             let result = await perform(.push, warn: false) { repo, logins in try repo.push(approval: approval, logins: logins) }
             switch result {
             case .success:
+                GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: false)
                 setNotice(LGf("Pushed %lld commits to %@.", Int64(sheet.commitCount), model.hostLine))
                 DebugBridge.log("git pushed \(sheet.head) host=\(sheet.host)")
                 await refresh()
@@ -213,6 +234,16 @@ extension GitWorkspaceModel {
         alert.addButton(withTitle: LG("Cancel"))
         alert.addButton(withTitle: LGf("Push to %@", host)).keyEquivalent = ""
         return Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 1
+    }
+
+    /// The server has commits that this computer lacks: they come first.
+    private func offerMergeFirst() async {
+        let alert = NSAlert()
+        alert.messageText = LG("The server has changes")
+        alert.informativeText = LG("The server has commits that this computer does not have. Bring them in first, then send yours.")
+        alert.addButton(withTitle: LG("Merge…"))
+        alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
+        if Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 { await pull() }
     }
 
     /// After a rejected push, the only offer is a pull (ADR 0025, section 7).

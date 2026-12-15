@@ -145,6 +145,7 @@ extension MainWindowController {
     func objectMenuItems(for kind: SidebarNode.Kind) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
         switch kind {
+        case .git: return []
         case let .workspace(w):
             if objectRefusal(w) == nil {
                 items.append(item(LO("New Space…"), "sidebar.newSpace") { [weak self] in Task { await self?.createSpace(in: w) } })

@@ -34,7 +34,7 @@ enum GitText {
         case let .ConfigRepeated(key, file): LGf("The key “%@” is given more than once in %@. Git would use a value that Leyline does not show, so Leyline runs no git operations here. Keep one line with another tool; Leyline never edits this file.", D(key), D(file))
         case let .ConfigValue(key, file): LGf("The value of “%@” in %@ is not one Leyline passes to git: a remote or branch name with other characters, or a fetch refspec other than the standard one. Leyline runs no git operations here. Change it with another tool; Leyline never edits this file.", D(key), D(file))
         case .Detached: LG("No branch is checked out, so Leyline runs no git operations here. Check out a branch with another tool.")
-        case let .NoUpstream(branch): LGf("The branch %@ has no upstream remote, so Leyline runs no git operations here. Set one with another tool.", D(branch))
+        case let .NoUpstream(branch): LGf("The branch %@ has no server branch to follow yet, so there is nothing to fetch or send. Saves are still committed here.", D(branch))
         case let .HttpsNotYet(url): LGf("Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool.", D(GitRules.shownURL(url)))
         case let .UnsupportedRemote(url): LGf("Leyline reaches only SSH remotes. This one is %@.", D(GitRules.shownURL(url)))
         case let .NotBound(url): LGf("No key is bound to %@ on this computer. Choose its public key file first.", D(GitRules.shownURL(url)))
@@ -114,15 +114,5 @@ enum GitText {
         let parser = ISO8601DateFormatter()
         guard let date = parser.date(from: iso) else { return D(iso) }
         return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(L10n.locale))
-    }
-
-    /// The short summary in the main window's toolbar.
-    static func summary(_ status: GitStatusInfo) -> String {
-        if status.merging { return LG("Merge conflicts") }
-        var parts: [String] = []
-        if !status.changes.isEmpty { parts.append(changes(status.changes.count)) }
-        if status.notPushedCount > 0 { parts.append(LGf("%lld not pushed", Int64(status.notPushedCount))) }
-        if status.notPulledCount > 0 { parts.append(LGf("%lld not pulled", Int64(status.notPulledCount))) }
-        return parts.isEmpty ? LG("Up to date") : parts.joined(separator: " · ")
     }
 }

@@ -1,0 +1,364 @@
+import Foundation
+import LeylineFFI
+import LeylineKit
+import Testing
+@testable import Leyline
+
+/// Commits by themselves and the fetch by itself (ADR 0029): the queue of
+/// saves, the author question, the pauses, and the sidebar line's states,
+/// with stand-ins for git. The end-to-end test on a real repository is in
+/// GitTests.swift.
+@MainActor
+final class FakeGitWork {
+    var commits: [(paths: [String], message: String)] = []
+    var commitResults: [Result<Bool, GitFailure>] = []
+    var syncResults: [Result<GitSyncResult, GitFailure>] = []
+    var syncCalls = 0
+    var refreshes = 0
+    var authorQuestions = 0
+    var authorAnswer = true
+    var mayFetch = true
+    /// What the stand-in does when the question is answered: the author is
+    /// there from now on.
+    var authorGiven = false
+    weak var auto: GitAutoWorkspace?
+
+    var work: GitAutoWork {
+        GitAutoWork(
+            commit: { [self] paths, message in
+                if !authorGiven, commitResults.isEmpty || authorRequired { return .failure(.NoAuthor) }
+                commits.append((paths, message))
+                return commitResults.isEmpty ? .success(true) : commitResults.removeFirst()
+            },
+            sync: { [self] in
+                syncCalls += 1
+                return syncResults.isEmpty ? .success(.nothingNew) : syncResults.removeFirst()
+            },
+            askAuthor: { [self] in
+                authorQuestions += 1
+                if authorAnswer { authorGiven = true }
+                return authorAnswer
+            },
+            refresh: { [self] in refreshes += 1 },
+            mayFetch: { [self] in mayFetch })
+    }
+
+    /// Whether commits need an author the stand-in does not have yet.
+    var authorRequired = false
+
+    func make() -> GitAutoWorkspace {
+        let made = GitAutoWorkspace(id: UUID(), work: work, changed: {})
+        auto = made
+        return made
+    }
+}
+
+@MainActor @Suite struct GitAutoQueueTests {
+    @Test func eachSaveIsOneCommitInTheOrderOfTheSaves() async {
+        let fake = FakeGitWork()
+        fake.authorGiven = true
+        let auto = fake.make()
+        auto.saved(paths: ["a.md"], message: "Change note A")
+        auto.saved(paths: ["b.md", "c.md"], message: "Add resource B")
+        auto.saved(paths: ["d.md"], message: "Delete note D")
+        await auto.settled()
+        #expect(fake.commits.map(\.message) == ["Change note A", "Add resource B", "Delete note D"])
+        #expect(fake.commits.map(\.paths) == [["a.md"], ["b.md", "c.md"], ["d.md"]])
+        #expect(auto.queue.isEmpty)
+        #expect(fake.refreshes >= 1)
+    }
+
+    @Test func aSaveWithoutPathsIsNotCommitted() async {
+        let fake = FakeGitWork()
+        fake.authorGiven = true
+        let auto = fake.make()
+        auto.saved(paths: [], message: "Nothing")
+        await auto.settled()
+        #expect(fake.commits.isEmpty)
+    }
+
+    @Test func theFirstSaveWithoutAnAuthorAsksOnceAndTheQueueIsCommittedAfterwards() async {
+        let fake = FakeGitWork()
+        fake.authorRequired = true
+        let auto = fake.make()
+        auto.saved(paths: ["a.md"], message: "First")
+        auto.saved(paths: ["b.md"], message: "Second")
+        await auto.settled()
+        #expect(fake.authorQuestions == 1)
+        #expect(fake.commits.map(\.message) == ["First", "Second"])
+        #expect(!auto.waitingForAuthor)
+    }
+
+    @Test func cancellingTheAuthorQuestionKeepsTheSavesAndAsksNoSecondTime() async {
+        let fake = FakeGitWork()
+        fake.authorRequired = true
+        fake.authorAnswer = false
+        let auto = fake.make()
+        auto.saved(paths: ["a.md"], message: "First")
+        await auto.settled()
+        #expect(fake.authorQuestions == 1)
+        #expect(auto.waitingForAuthor)
+        #expect(auto.queue.count == 1)
+        // A later save waits quietly: the question is not asked again.
+        auto.saved(paths: ["b.md"], message: "Second")
+        await auto.settled()
+        #expect(fake.authorQuestions == 1)
+        #expect(auto.queue.map(\.message) == ["First", "Second"])
+        #expect(fake.commits.isEmpty)
+        // The line says commits wait, and offers Set Author….
+        var facts = GitLineFacts(availability: .ready, status: GitLineTests.status(), queued: auto.queue.count,
+                                 waitingForAuthor: auto.waitingForAuthor)
+        #expect(facts.state == .needsAuthor)
+        #expect(GitLine.of(facts).action == .setAuthor)
+        // The author given anywhere (the Git window, the commit sheet, the
+        // line's own button) commits both, in order.
+        fake.authorGiven = true
+        auto.authorSet()
+        await auto.settled()
+        #expect(fake.commits.map(\.message) == ["First", "Second"])
+        #expect(!auto.waitingForAuthor && auto.queue.isEmpty)
+        facts.queued = 0
+        facts.waitingForAuthor = false
+        #expect(facts.state != .needsAuthor)
+    }
+
+    @Test func aRefusedCommitDropsTheQueueKeepsTheReasonAndTheNextSaveClearsIt() async {
+        let fake = FakeGitWork()
+        fake.authorGiven = true
+        fake.commitResults = [.failure(.BadMessage)]
+        let auto = fake.make()
+        auto.saved(paths: ["a.md"], message: "First")
+        await auto.settled()
+        #expect(auto.queue.isEmpty)
+        #expect(auto.commitStop != nil)
+        let facts = GitLineFacts(availability: .ready, status: GitLineTests.status(), commitStop: auto.commitStop)
+        #expect(facts.state == .notCommitted(.BadMessage))
+        #expect(GitLine.of(facts).action == .details)
+        auto.saved(paths: ["b.md"], message: "Second")
+        await auto.settled()
+        #expect(auto.commitStop == nil)
+        #expect(fake.commits.map(\.message) == ["First", "Second"])
+    }
+}
+
+@MainActor @Suite struct GitAutoFetchTests {
+    private static let prompt = HostKeyPrompt(token: 1, host: "example.com", port: 22, keyType: "ssh-ed25519",
+                                              fingerprint: "SHA256:abc", previous: [])
+
+    @Test func aFetchThatNeedsThePersonPausesTheFetchByItselfUntilAFetchByHandWorks() async {
+        let stops: [GitFailure] = [
+            .HostKey(prompt: Self.prompt), .KeyRefused(message: "denied"), .NeedsTouch,
+            .TimedOut(seconds: 60), .NotBound(url: "ssh://example.com/x.git"),
+        ]
+        for stop in stops {
+            let fake = FakeGitWork()
+            fake.syncResults = [.failure(stop)]
+            let auto = fake.make()
+            await auto.syncOnce()
+            #expect(auto.paused, "\(stop)")
+            #expect(auto.lastStop == stop)
+            #expect(fake.syncCalls == 1)
+            // Paused: the timer and the Debug bridge's git-sync run nothing.
+            await auto.syncOnce()
+            await auto.syncOnce()
+            #expect(fake.syncCalls == 1, "\(stop)")
+            let facts = GitLineFacts(availability: .ready, status: GitLineTests.status(), pausedBy: auto.lastStop)
+            #expect(facts.state == .stopped(stop))
+            #expect(GitLine.of(facts).action == .fetch)
+            // A fetch by hand worked.
+            auto.manualSucceeded(fetched: true)
+            #expect(!auto.paused && auto.lastStop == nil)
+            await auto.syncOnce()
+            #expect(fake.syncCalls == 2, "\(stop)")
+        }
+    }
+
+    @Test func anUnreachableRemoteIsOfflineAndTriedAgain() async {
+        let fake = FakeGitWork()
+        fake.syncResults = [.failure(.Unreachable(message: "no route")), .success(.nothingNew)]
+        let auto = fake.make()
+        await auto.syncOnce()
+        #expect(!auto.paused && auto.offline)
+        #expect(GitLineFacts(availability: .ready, status: GitLineTests.status(), offline: true).state == .offline(nil))
+        await auto.syncOnce()
+        #expect(fake.syncCalls == 2)
+        #expect(!auto.offline && auto.lastFetch != nil)
+    }
+
+    @Test func aCancelledFetchAndAMergeAreNotStops() async {
+        let fake = FakeGitWork()
+        fake.syncResults = [.failure(.Cancelled), .failure(.Merging)]
+        let auto = fake.make()
+        await auto.syncOnce()
+        await auto.syncOnce()
+        #expect(!auto.paused && !auto.offline && auto.lastStop == nil)
+    }
+
+    @Test func nothingIsFetchedWhileSomethingRunsByHand() async {
+        let fake = FakeGitWork()
+        fake.mayFetch = false
+        let auto = fake.make()
+        await auto.syncOnce()
+        #expect(fake.syncCalls == 0)
+    }
+
+    @Test func aFetchRecordsFilesThatNewCommitsWaitFor() async {
+        let fake = FakeGitWork()
+        fake.syncResults = [.success(.waiting(["spaces/lab/notes/a.md"])), .success(.fastForward)]
+        let auto = fake.make()
+        await auto.syncOnce()
+        #expect(auto.waitingPaths == ["spaces/lab/notes/a.md"])
+        await auto.syncOnce()
+        #expect(auto.waitingPaths.isEmpty)
+    }
+
+    @Test func theIntervalIsFiveMinutes() {
+        // ADR 0029, section 2: not a setting.
+        #expect(GitAutoWorkspace.fetchInterval == .seconds(300))
+        #expect(GitAutoWorkspace.fetchSeconds == 60)
+    }
+}
+
+@MainActor @Suite struct GitLineTests {
+    static func status(pulled: UInt32 = 0, pushed: UInt32 = 0, merging: Bool = false) -> GitStatusInfo {
+        GitStatusInfo(branch: "main", remote: "origin", remoteBranch: "main", head: "abc", changes: [], notPulled: [],
+                      notPulledCount: pulled, notPushed: [], notPushedCount: pushed, merging: merging)
+    }
+
+    private func facts(_ status: GitStatusInfo? = GitLineTests.status(), _ edit: (inout GitLineFacts) -> Void = { _ in }) -> GitLineFacts {
+        var facts = GitLineFacts(availability: .ready, status: status)
+        edit(&facts)
+        return facts
+    }
+
+    @Test func theStatesComeInTheOrderThatTheADRNeeds() {
+        #expect(GitLineFacts().state == .reading)
+        #expect(GitLineFacts(availability: .ready).state == .reading)
+        #expect(GitLineFacts(availability: .noProgram).state == .noProgram)
+        #expect(GitLineFacts(availability: .refused(.NotAtTop)).state == .refused(.NotAtTop))
+        // Running by hand shows what runs.
+        #expect(facts { $0.busy = .push }.state == .busy(.push))
+        // A merge is first among the repository's own states.
+        #expect(facts(Self.status(pulled: 1, pushed: 1, merging: true)) { $0.commitStop = .BadMessage }.state == .merging)
+        #expect(facts { $0.queued = 1; $0.waitingForAuthor = true; $0.commitStop = .BadMessage }.state == .needsAuthor)
+        #expect(facts { $0.commitStop = .BadMessage }.state == .notCommitted(.BadMessage))
+        #expect(facts(Self.status(pulled: 2, pushed: 1)).state == .diverged)
+        #expect(facts(Self.status(pulled: 2)) { $0.waitingPaths = ["a.md"] }.state == .waitingForFiles)
+        #expect(facts(Self.status(pulled: 2)) { $0.lacksFix = true }.state == .oldGit)
+        #expect(facts(Self.status(pulled: 2)) { $0.pausedBy = .NeedsTouch }.state == .stopped(.NeedsTouch))
+        #expect(facts(Self.status(pulled: 2)).state == .serverChanges)
+        #expect(facts(Self.status(pushed: 3)).state == .notSent(3))
+        #expect(facts { $0.pausedBy = .NeedsTouch }.state == .stopped(.NeedsTouch))
+        #expect(facts { $0.lacksFix = true }.state == .oldGit)
+        #expect(facts { $0.offline = true }.state == .offline(nil))
+        #expect(facts { $0.syncing = true }.state == .fetching)
+        #expect(facts().state == .synced(nil))
+    }
+
+    @Test func aBranchWithoutAnUpstreamHasNoServerAndNoSendButton() {
+        let state = GitLineFacts(availability: .refused(.NoUpstream(branch: "main"))).state
+        #expect(state == .noServer)
+        let line = GitLine.of(GitLineFacts(availability: .refused(.NoUpstream(branch: "main"))))
+        #expect(line.action == nil)
+        #expect(line.text == LG("No server yet"))
+        // Saves are still committed: the text of the refusal no longer says
+        // that no git operation runs.
+        #expect(!GitText.failure(.NoUpstream(branch: "main")).contains("runs no git operations"))
+    }
+
+    @Test func unsentCommitsComeBeforeAStopAndKeepItInTheDetails() {
+        let line = GitLine.of(facts(Self.status(pushed: 2)) { $0.pausedBy = .NeedsTouch })
+        #expect(line.action == .send)
+        #expect(line.detail == GitText.failure(.NeedsTouch))
+        let old = GitLine.of(facts(Self.status(pushed: 2)) { $0.lacksFix = true })
+        #expect(old.action == .send)
+        #expect(old.detail == LG("Automatic pull is off because this git lacks a security fix; install a current git."))
+    }
+
+    @Test func eachStateOffersTheStepThatFitsIt() {
+        #expect(GitLine.of(facts(Self.status(merging: true))).action == .resolve)
+        #expect(GitLine.of(facts(Self.status(pulled: 1, pushed: 1))).action == .merge)
+        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.waitingPaths = ["a.md"] }).action == .pull)
+        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.lacksFix = true }).action == .pull)
+        #expect(GitLine.of(facts { $0.lacksFix = true }).action == .pull)
+        #expect(GitLine.of(facts(Self.status(pushed: 1))).action == .send)
+        #expect(GitLine.of(facts()).action == nil)
+        #expect(GitLine.of(facts { $0.busy = .fetch }).action == nil)
+    }
+
+    @Test func theOldGitLineSaysWhatToDoWithoutACommand() {
+        let line = GitLine.of(facts { $0.lacksFix = true })
+        #expect(line.text.contains(LG("Automatic pull is off: update git")))
+        #expect(line.detail?.contains("install a current git") == true || L10n.language != "en")
+        #expect(!(line.detail ?? "").contains("brew"))
+    }
+
+    @Test func theLineAgesInWords() {
+        let now = Date()
+        #expect(GitLine.ago(now.addingTimeInterval(-20), now: now) == LG("just now"))
+        let later = GitLine.ago(now.addingTimeInterval(-130), now: now)
+        #expect(!later.isEmpty && later != LG("just now"))
+        let line = GitLine.of(facts { $0.lastFetch = now.addingTimeInterval(-130) }, now: now)
+        #expect(line.text == LGf("Up to date, fetched %@", later))
+        #expect(line.spoken == line.text)
+    }
+
+    @Test func theSpokenLineHasTheWholeExplanationAndTheStep() {
+        let line = GitLine.of(facts(Self.status(pushed: 1)) { $0.pausedBy = .NeedsTouch })
+        #expect(line.spoken.contains(line.text) && line.spoken.contains(GitText.failure(.NeedsTouch)) && line.spoken.contains(LG("Send…")))
+    }
+}
+
+@MainActor @Suite struct GitSaveMessageTests {
+    private func change(_ action: SaveActionKind, _ kind: FoundKind, _ names: [String], _ paths: [String] = ["x.md"]) -> SavedChangeInfo {
+        SavedChangeInfo(action: action, kind: kind, names: names, paths: paths)
+    }
+
+    @Test func everyActionAndKindHasItsOwnOneLineMessageWithTheName() {
+        var seen: Set<String> = []
+        let kinds: [FoundKind] = [.note, .space, .location, .resource, .event]
+        for action in [SaveActionKind.add, .change, .delete, .restore] {
+            for kind in kinds {
+                let line = GitSaveMessage.line(change(action, kind, ["Backups"]))
+                #expect(line.contains("Backups"), "\(action) \(kind)")
+                #expect(!line.contains("\n") && !line.contains("%@"))
+                seen.insert(line)
+            }
+        }
+        // Four actions, five object words (an event has the generic one).
+        #expect(seen.count == 4 * 5)
+        for action in [SaveActionKind.move, .rename, .fixLinks] {
+            #expect(GitSaveMessage.line(change(action, .note, ["Backups"])).contains("Backups"))
+        }
+    }
+
+    @Test func fixedLinksInSeveralNotesAreCounted() {
+        let line = GitSaveMessage.line(change(.fixLinks, .note, ["A", "B", "C"], ["a.md", "b.md", "c.md"]))
+        #expect(line.contains("3"))
+        #expect(!line.contains("A"))
+    }
+
+    @Test func aNameFromTheWorkspaceIsOneSafeLineAndNeverTooLong() {
+        let evil = "Back\nups\u{202E}" + String(repeating: "x", count: 5000)
+        let line = GitSaveMessage.line(change(.change, .resource, [evil]))
+        #expect(!line.contains("\n") && !line.contains("\u{202E}"))
+        #expect(line.utf8.count < 1024)
+        // Without a name the file's name stands in.
+        let fallback = GitSaveMessage.line(change(.add, .note, [], ["spaces/lab/notes/backups.md"]))
+        #expect(fallback.contains("backups.md"))
+    }
+
+    @Test func theCatalogueHasEveryMessageInPolish() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/Leyline/Resources/Git.xcstrings")
+        let strings = (try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])?["strings"] as? [String: Any] ?? [:]
+        for verb in ["Add", "Change", "Delete", "Restore"] {
+            for kind in ["note", "space", "location", "resource", "object"] {
+                #expect(strings["\(verb) \(kind) %@"] != nil, "\(verb) \(kind)")
+            }
+        }
+        for key in ["Move note %@", "Rename note %@", "Fix links in note %@", "Fix links in %lld notes"] {
+            #expect(strings[key] != nil, Comment(rawValue: key))
+        }
+    }
+}

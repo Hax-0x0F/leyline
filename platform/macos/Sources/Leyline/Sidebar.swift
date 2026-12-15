@@ -9,6 +9,8 @@ final class SidebarNode: NSObject {
         case space(LoadedWorkspace, SpaceNode)
         case location(LoadedWorkspace, space: String, LocationNode)
         case resource(LoadedWorkspace, ResourceNode)
+        /// A git workspace's status line (ADR 0029): not selectable, no tab.
+        case git(LoadedWorkspace)
     }
 
     let kind: Kind
@@ -33,6 +35,7 @@ final class SidebarNode: NSObject {
         case let .space(w, s): .overview(workspace: w.id, space: s.folder, locationFile: nil)
         case let .location(w, space, l): .overview(workspace: w.id, space: space, locationFile: l.file)
         case let .resource(w, r): .resource(workspace: w.id, file: r.file)
+        case .git: nil
         }
     }
 
@@ -43,6 +46,7 @@ final class SidebarNode: NSObject {
         case .space(_, let s): s.id
         case .location(_, _, let l): l.id
         case .resource(_, let r): r.id
+        case .git: nil
         }
     }
 }
@@ -144,7 +148,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let base = workspace.url.path
             let root = SidebarNode(.workspace(workspace), key: base)
             let tree = TreeFilter.apply(filter, to: workspace.tree)
-            root.children = tree.spaces.map { space in
+            // The git line comes first under the header, and no filter hides it.
+            let line = GitWorkspaceModel.isGitWorkspace(workspace) ? [SidebarNode(.git(workspace), key: "\(base)#git")] : []
+            root.children = line + tree.spaces.map { space in
                 // A resource is nested under its parent among the rows that
                 // the filter keeps (issue #97).
                 func resources(_ list: [ResourceBranch]) -> [SidebarNode] {
@@ -170,6 +176,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func reload() {
         let selectedKey = (outline.item(atRow: outline.selectedRow) as? SidebarNode)?.key
         roots = buildTree()
+        // A git workspace's line has appeared: read its status and start its
+        // fetch by itself (ADR 0029). Does nothing a second time.
+        for workspace in WorkspaceStore.shared.workspaces { GitAutos.shared.begin(workspace) }
         // Nothing to filter with no workspace open (HIG, Search fields: a
         // control that cannot act is dimmed).
         filterField.isEnabled = !WorkspaceStore.shared.workspaces.isEmpty
@@ -261,6 +270,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// A row's context menu: a resource's Connect With first, then New and
     /// Edit for spaces and resources (ADR 0023).
     private func rowMenu(row: Int) -> NSMenu? {
+        // The git status line has no menu.
+        if let node = outline.item(atRow: row) as? SidebarNode, case .git = node.kind { return nil }
         let menu = NSMenu()
         for item in connectItems(row: row) { menu.addItem(item) }
         if let node = outline.item(atRow: row) as? SidebarNode, let items = objectItems?(node.kind), !items.isEmpty {
@@ -275,7 +286,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var selectedWorkspace: LoadedWorkspace? {
         guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return nil }
         switch node.kind {
-        case let .workspace(w), let .space(w, _), let .location(w, _, _), let .resource(w, _): return w
+        case let .workspace(w), let .space(w, _), let .location(w, _, _), let .resource(w, _), let .git(w): return w
         }
     }
 
@@ -292,7 +303,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         if sel == #selector(NSResponder.moveDown(_:)) {
             focusTree()
-            if outline.selectedRow < 0, let first = (0..<outline.numberOfRows).first(where: { !((outline.item(atRow: $0) as? SidebarNode)?.isGroup ?? true) }) {
+            if outline.selectedRow < 0, let first = (0..<outline.numberOfRows).first(where: { row in
+                guard let node = outline.item(atRow: row) as? SidebarNode, !node.isGroup else { return false }
+                if case .git = node.kind { return false }
+                return true
+            }) {
                 outline.selectRowIndexes([first], byExtendingSelection: false)
             }
             return true
@@ -325,6 +340,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// A workspace's header is selectable only when it has no spaces: it is
     /// then the only row that leads to the workspace.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
+        if case .git? = (item as? SidebarNode)?.kind { return false }
         guard case let .workspace(w)? = (item as? SidebarNode)?.kind else { return true }
         return w.tree.spaces.isEmpty
     }
@@ -344,6 +360,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         case let .location(_, _, l):
             let cell = SidebarCell(symbol: "building.2", symbolLabel: L("Location"), title: D(l.name))
             cell.setProblems(l.problems, extra: nil)
+            return cell
+        case let .git(w):
+            let cell = GitStatusCell(workspaceID: w.id)
+            cell.onAction = { [weak self] action in GitLineActions.perform(action, in: w.id, host: self?.view.window) }
             return cell
         case let .resource(w, r):
             let cell = SidebarCell(
@@ -411,14 +431,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard case let .resource(w, resource) = node.kind, let folder = node.space else { return .nothing }
         let targetWorkspace: LoadedWorkspace
         switch target.kind {
-        case .workspace: return .nothing
+        case .workspace, .git: return .nothing
         case let .space(tw, _), let .location(tw, _, _), let .resource(tw, _): targetWorkspace = tw
         }
         // A parent stays in its space; links cover other spaces (data model).
         guard targetWorkspace.id == w.id, target.space == folder else { return .refused(resource, .otherSpace) }
         guard let space = w.space(folder) else { return .nothing }
         switch target.kind {
-        case .workspace:
+        case .workspace, .git:
             return .nothing
         case .space:
             return resource.parent == nil ? .nothing : .move(w, resource, .topLevel)
@@ -500,6 +520,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             case let .space(_, s): s.name
             case let .location(_, _, l): l.name
             case let .resource(_, r): r.name
+            case let .git(w): "[git] " + GitLine.of(.live(w.id)).text
             }
             let mark = outline.isExpandable(node) ? (outline.isItemExpanded(node) ? "v " : "> ") : ""
             let selected = row == outline.selectedRow ? " *" : ""

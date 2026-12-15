@@ -32,6 +32,26 @@ enum GitDebug {
                 await model.refresh()
                 log("git refreshed \(model.debugStatus)")
             }
+        case "git-line":
+            // The sidebar's line as a code, never its text; the text is in
+            // the row's accessibility label.
+            log(lineState(workspace.id))
+        case "git-auto":
+            log("git auto \(GitAutos.shared.existing(workspace.id)?.debugState ?? "none")")
+        case "git-sync":
+            // The fetch by itself, now. It obeys the pause as the timer does.
+            let auto = GitAutos.shared.auto(workspace.id)
+            Task {
+                await auto.syncOnce()
+                log("git sync done \(auto.debugState) \(lineState(workspace.id))")
+            }
+        case "git-line-click":
+            // The button of the line, with the same code as a click.
+            let line = GitLine.of(.live(workspace.id))
+            guard let action = line.action else { log("error the line has no button \(lineState(workspace.id))"); return true }
+            if !value.isEmpty, value != "\(action)" { log("error the line offers \(action), not \(value)"); return true }
+            GitLineActions.perform(action, in: workspace.id, host: main.window)
+            log("git line click \(action)")
         case "git-fetch": Task { await model.fetch() }; log("git fetch asked")
         case "git-pull": Task { await model.pull() }; log("git pull asked")
         case "git-commit": Task { await model.commit() }; log("git commit asked")
@@ -163,6 +183,15 @@ enum GitDebug {
             log("error unknown action \(action)")
         }
         return true
+    }
+
+    /// The line's state and counts, for the log.
+    static func lineState(_ id: UUID) -> String {
+        let facts = GitLineFacts.live(id)
+        let line = GitLine.of(facts)
+        return "git line state=\(facts.state.code) action=\(line.action.map { "\($0)" } ?? "-") "
+            + "notPushed=\(facts.status?.notPushedCount ?? 0) notPulled=\(facts.status?.notPulledCount ?? 0) "
+            + "queued=\(facts.queued) lacksFix=\(facts.lacksFix)"
     }
 
     static func code(_ availability: GitWorkspaceModel.Availability) -> String {

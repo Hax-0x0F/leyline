@@ -166,9 +166,9 @@ Part of [Glossary](../glossary.md).
 ### Commit
 
 - **PL:** Commit (decided), chosen on 2026-12-08.
-- **Is:** a git commit of chosen files in a git workspace, made by a person's click with their own name and email from local state. It stays on this computer until a push.
-- **Is not:** a [change set](claude.md#change-set), a save, or anything Claude or a delegation can do.
-- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
+- **Is:** a git commit in a git workspace with the person's own name and email from local state. Leyline makes one for each save, with a one-line message and only the files that save wrote; other files are committed by a person's click on Commit…. It stays on this computer until a push.
+- **Is not:** a [change set](claude.md#change-set), a push, or anything Claude or a delegation can do.
+- **ADR:** [0029](../adr/0029-automatic-commit-and-pull.md#1-each-save-is-a-commit), [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
 
 ### Pull
 
@@ -180,16 +180,16 @@ Part of [Glossary](../glossary.md).
 ### Push
 
 - **PL:** Push (decided), chosen on 2026-12-08.
-- **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave.
+- **Is:** sending a git workspace's commits to its remote, after a person sees the remote's host and the commits that will leave. The button in the sidebar's status line says Send….
 - **Is not:** a force push, [publishing](outside-leyline.md#publishing) to a task tracker, or anything a plan, a delegation or Claude can do.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)
 
 ### Fetch
 
 - **PL:** undecided. Candidate: *Pobierz*. Until it is decided, the PL interface uses the EN term.
-- **Is:** reading which commits wait on a git workspace's remote, on a person's click. Nothing in the workspace changes; the list of commits not pulled is up to date afterwards.
-- **Is not:** a [pull](#pull), which also merges them, or anything that runs by itself.
-- **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
+- **Is:** reading which commits wait on a git workspace's remote, on a person's click, and by itself when the workspace opens and every 5 minutes. By itself, Leyline also moves the branch forward when that cannot surprise anyone; it never merges. The list of commits not pulled is up to date afterwards.
+- **Is not:** a [pull](#pull), which also merges them, or something that shows a dialog when it runs by itself.
+- **ADR:** [0029](../adr/0029-automatic-commit-and-pull.md#2-pull-runs-by-itself-when-it-cannot-surprise-anyone), [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
 ### Merge
 

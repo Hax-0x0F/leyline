@@ -51,8 +51,10 @@ struct GitRemoteFacts: Equatable {
 }
 
 /// The git state of one open workspace, and every operation on it
-/// (ADR 0025). Nothing here runs by itself: fetch, pull, push, commit and
-/// the merge's steps each follow a person's click. Reading the status is
+/// (ADR 0025). Fetch, pull, push, a commit by hand and the merge's steps
+/// each follow a person's click. Two things run by themselves, in
+/// `GitAuto` (ADR 0029): the commit of each save and a fetch that moves
+/// forward only when that cannot surprise anyone. Reading the status is
 /// local and changes nothing.
 @MainActor
 @Observable
@@ -98,7 +100,11 @@ final class GitWorkspaceModel {
     /// The window that the running operation's alerts attach to, when it
     /// is not the git window (the merge window).
     private var alertHost: NSWindow?
-    var sheetWindow: NSWindow? { alertHost ?? window }
+    /// The main window, while an action from the sidebar's git line runs:
+    /// its sheets and alerts belong there, not to a git window that may be
+    /// closed or behind it.
+    private var actionHost: NSWindow?
+    var sheetWindow: NSWindow? { alertHost ?? actionHost ?? window }
     private var observers: [NSObjectProtocol] = []
 
     init(workspaceID: UUID) {
@@ -177,19 +183,27 @@ final class GitWorkspaceModel {
     /// a broken link's suggestions.
     func openRepoQuietly() async -> GitRepo? { await openRepo() }
 
-    private func logins() async -> Logins? {
+    /// The workspace's logins. `quiet`: for what runs by itself, which never
+    /// shows an alert (`LoginsHub` keeps a failure for automatic callers, so
+    /// no Keychain prompt comes back by itself).
+    private func logins(quiet: Bool = false) async -> Logins? {
         guard let workspace else { return nil }
         switch await LoginsHub.shared.logins(for: workspace) {
         case let .success(logins): return logins
         case let .failure(error):
-            await tell(LG("Git settings of this workspace cannot be read"), String(describing: error))
+            if !quiet { await tell(LG("Git settings of this workspace cannot be read"), String(describing: error)) }
             return nil
         }
     }
 
+    /// The logins for a commit or fetch by itself: `nil`, with no alert,
+    /// when they cannot be read.
+    func quietLogins() async -> Logins? { await logins(quiet: true) }
+
     /// Reads the status, the remote's facts and local state again. Local:
-    /// it never reaches the remote.
-    func refresh() async {
+    /// it never reaches the remote. `quiet`: no alert, for what runs by
+    /// itself.
+    func refresh(quiet: Bool = false) async {
         guard busy == nil, !reading else { return }
         defer { NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID) }
         guard let repo = await openRepo() else {
@@ -197,7 +211,7 @@ final class GitWorkspaceModel {
             remote = nil
             return
         }
-        guard let logins = await logins() else { return }
+        guard let logins = await logins(quiet: quiet) else { return }
         reading = true
         defer { reading = false }
         let read = await NoteWrites.shared.git { () -> (GitStatusInfo, Result<PushSheet, GitFailure>, GitLocalInfo) in
@@ -291,10 +305,12 @@ final class GitWorkspaceModel {
         running = repo
         cancelling = false
         notice = nil
+        NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID)
         defer {
             busy = nil
             running = nil
             cancelling = false
+            NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID)
         }
         DebugBridge.log("git run \(kind)")
         while true {
@@ -479,6 +495,9 @@ final class GitWorkspaceModel {
         }
         DebugBridge.log("git author set")
         local = await offMain { who.gitSettings() }
+        // Commits of saves that waited for the author go on (ADR 0029).
+        GitAutos.shared.existing(workspaceID)?.authorSet()
+        NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID)
         return true
     }
 
@@ -507,6 +526,25 @@ final class GitWorkspaceModel {
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         alert.window.initialFirstResponder = name
         return (alert, name, email)
+    }
+
+    /// Asks for the author on behalf of a save that waits for one: the
+    /// alert belongs to `host`, the window the save was made in. `false`
+    /// when the person cancelled or the logins cannot be read.
+    func askForAuthor(in host: NSWindow?) async -> Bool {
+        guard let logins = await logins(quiet: true) else { return false }
+        let previous = alertHost
+        alertHost = host
+        defer { alertHost = previous }
+        return await askAuthor(logins: logins)
+    }
+
+    /// Runs `operation` for a click on the sidebar's git line: its sheets
+    /// and alerts attach to `host`, the main window.
+    func run(from host: NSWindow?, _ operation: @MainActor (GitWorkspaceModel) async -> Void) async {
+        actionHost = host
+        defer { actionHost = nil }
+        await operation(self)
     }
 
     /// Asks for the author the first time an operation needs one.

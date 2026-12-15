@@ -6,7 +6,6 @@ import SwiftUI
 extension NSToolbarItem.Identifier {
     static let openQuickly = Self("openQuickly")
     static let checkReport = Self("checkReport")
-    static let git = Self("git")
 }
 
 /// The main window, which says when the keyboard focus moves, so the tab
@@ -81,10 +80,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var emptyStateWorkspace: UUID?
     private var sidebarItem: NSSplitViewItem!
     private let checkButton = NSButton(title: "", target: nil, action: nil)
-    /// The git status of the current workspace (MainWindowGit.swift).
-    let gitButton = NSButton(title: "", target: nil, action: nil)
-    /// The toolbar item that holds it.
-    weak var gitItem: NSToolbarItem?
     private var mouseMonitor: Any?
     private var rendering = false
 
@@ -828,7 +823,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if reveal || ended { revealShown() }
         updateTitle()
         updateCheckButton()
-        updateGitButton()
     }
 
     /// Tabs whose titles are the same, such as the resource router01 and
@@ -1407,7 +1401,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .git, .checkReport, .openQuickly]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .checkReport, .openQuickly]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -1437,8 +1431,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             item.paletteLabel = L("Check Report")
             updateCheckButton()
             return item
-        case .git:
-            return gitToolbarItem(item)
         default:
             return nil
         }

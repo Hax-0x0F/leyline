@@ -198,6 +198,9 @@ final class WorkspaceStore {
         LoginsHub.shared.reload(workspace)
         onReplace?(id)
         NotificationCenter.default.post(name: .workspaceReplaced, object: id)
+        // Every write ends here, so this is the one place where a save in a
+        // git workspace becomes a commit (ADR 0029, section 1).
+        if let change = read.core.takeSavedChange() { GitAutos.shared.saved(change, in: id) }
     }
 
     /// Reads a workspace again from its folder, off the main thread, for
@@ -230,6 +233,7 @@ final class WorkspaceStore {
 
     func close(_ id: UUID) {
         if let workspace = workspace(id) { LoginsHub.shared.close(workspace) }
+        GitAutos.shared.stop(id)
         workspaces.removeAll { $0.id == id }
         saveOpen()
         onChange?()

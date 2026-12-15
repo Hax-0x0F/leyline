@@ -450,6 +450,90 @@ extension NoteEditingTests {
         #expect(try String(contentsOf: knownHosts, encoding: .utf8) == kept)
     }
 
+    /// ADR 0029 on a real repository: a save is one commit of its own file
+    /// only, in the interface language, and the fetch by itself moves
+    /// forward, waits, or leaves a diverged branch to a person.
+    @Test func aSaveIsOneCommitOfItsFileAndTheFetchByItselfNeverMerges() async throws {
+        let (lab, workspace, model) = try await openGit()
+        defer { closeGit(lab, workspace) }
+        _ = await model.setAuthor(name: "Alice", email: "alice@example.com")
+        GitWorkspaceModel.debugKeyFile = lab.key.path
+        Alerts.answer = { alert in alert.messageText == LGf("Trust the host key of %@?", "example.com") ? 1 : 0 }
+        await model.refresh()
+        _ = await model.chooseKey(for: try #require(model.remote?.url))
+        await model.fetch()
+        defer { GitAutos.shared.stop(workspace.id) }
+
+        // A save of one note, with another file changed beside it.
+        try lab.write("notes.txt", "not Leyline's\n")
+        let before = try lab.run(lab.workspace, "rev-parse", "HEAD")
+        let document = try #require(workspace.core.document(path: GitLab.note))
+        guard case let .saved(_, _, read) = await NoteWrites.shared.save(
+            workspace.core, path: GitLab.note, text: document.markdown + "\nA line from a save.\n", base: document.version, accept: false)
+        else { throw CocoaError(.fileWriteUnknown) }
+        WorkspaceStore.shared.replace(workspace.id, with: read)
+        let auto = GitAutos.shared.auto(workspace.id)
+        await auto.settled()
+        #expect(try lab.run(lab.workspace, "rev-list", "--count", "\(before)..HEAD") == "1")
+        #expect(try lab.run(lab.workspace, "show", "--name-only", "--format=", "HEAD") == GitLab.note)
+        let message = try lab.run(lab.workspace, "log", "-1", "--format=%B")
+        #expect(message == LGf("Change note %@", D(document.reference.title)))
+        #expect(try lab.run(lab.workspace, "log", "-1", "--format=%an <%ae>") == "Alice <alice@example.com>")
+        #expect(try lab.run(lab.workspace, "status", "--porcelain").contains("?? notes.txt"))
+        #expect(model.status?.notPushedCount == 1)
+        #expect(GitDebug.lineState(workspace.id).contains("state=notSent:1 action=send"))
+
+        // Another person's commit is fast-forwarded: the workspace shows it.
+        func sync() async {
+            while auto.syncing { try? await Task.sleep(for: .milliseconds(20)) }
+            await auto.syncOnce()
+        }
+        try lab.run(lab.other, "pull", "-q", "--ff-only", "origin", "main")
+        let other = "spaces/lab/notes/router01.md"
+        try lab.write(other, lab.text(other, in: lab.other) + "\nTheirs.\n", in: lab.other)
+        try lab.run(lab.other, "commit", "-q", "-am", "Theirs")
+        try lab.run(lab.other, "push", "-q", "origin", "main")
+        // Diverged: this computer has a commit the server lacks.
+        await sync()
+        #expect(!auto.paused)
+        let heads = try lab.run(lab.workspace, "rev-list", "--count", "HEAD")
+        #expect(try lab.run(lab.workspace, "rev-parse", "HEAD") != lab.run(lab.workspace, "rev-parse", "origin/main"))
+        #expect(try lab.run(lab.workspace, "rev-list", "--merges", "--count", "HEAD") == "0")
+        #expect(try lab.run(lab.workspace, "rev-list", "--count", "HEAD") == heads)
+        #expect(GitDebug.lineState(workspace.id).contains("state=diverged action=merge"))
+        #expect(lab.text(other) == lab.text(other, in: lab.other).replacingOccurrences(of: "\nTheirs.\n", with: ""))
+
+        // Merge by hand, push, and the next commit of the other person is
+        // fast-forwarded by itself.
+        _ = try lab.run(lab.workspace, "-c", "user.name=Alice", "-c", "user.email=alice@example.com", "merge", "-q", "--no-edit", "origin/main")
+        // To the bare repository's path: the workspace's `origin` is an
+        // ssh:// URL that only the stand-in ssh answers.
+        try lab.run(lab.workspace, "push", "-q", lab.remote.path, "main:main")
+        try lab.run(lab.other, "pull", "-q", "--ff-only", "origin", "main")
+        try lab.write(other, lab.text(other, in: lab.other) + "\nMore.\n", in: lab.other)
+        try lab.run(lab.other, "commit", "-q", "-am", "More")
+        try lab.run(lab.other, "push", "-q", "origin", "main")
+        await sync()
+        #expect(try lab.run(lab.workspace, "rev-parse", "HEAD") == lab.run(lab.remote, "rev-parse", "main"))
+        #expect(lab.text(other).hasSuffix("More.\n"))
+        #expect(workspace.core.document(path: other)?.markdown.hasSuffix("More.\n") == true)
+        #expect(auto.lastFetch != nil)
+
+        // A tracked file with an uncommitted change: the commits wait.
+        try lab.run(lab.other, "pull", "-q", "--ff-only", "origin", "main")
+        try lab.write(other, lab.text(other, in: lab.other) + "\nAgain.\n", in: lab.other)
+        try lab.run(lab.other, "commit", "-q", "-am", "Again")
+        try lab.run(lab.other, "push", "-q", "origin", "main")
+        let mine = lab.text(other) + "\nUncommitted.\n"
+        try lab.write(other, mine)
+        let waitingHead = try lab.run(lab.workspace, "rev-parse", "HEAD")
+        await sync()
+        #expect(try lab.run(lab.workspace, "rev-parse", "HEAD") == waitingHead)
+        #expect(lab.text(other) == mine)
+        #expect(auto.waitingPaths == [other])
+        #expect(GitDebug.lineState(workspace.id).contains("state=waitingForFiles action=pull"))
+    }
+
     @Test func aBrokenLinkOffersTheRenameGitRecordedMarkedAsFromGit() async throws {
         let (lab, workspace, model) = try await openGit()
         defer { closeGit(lab, workspace) }

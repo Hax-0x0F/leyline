@@ -33,7 +33,24 @@
 #      the key and the file named; an HTTPS remote gets the "not yet"
 #      reason;
 #  13. Settings › Git shows the path, the version and the warning;
-#  14. the bridge's log has no commit message.
+#  14. (ADR 0029, a second run with a fresh local state) with the git that
+#      says 2.54.0 nothing is fetched by itself, and the sidebar's line says
+#      so with Pull…;
+#  15. with a git that says 2.57.0 the fetch by itself stops with no key
+#      chosen, then at an unknown host key, and the line says "Fetch by
+#      hand"; a fetch by hand from the line resumes it; a refused key stops
+#      it again;
+#  16. the first save asks for the author; Cancel keeps the save and the line
+#      says commits need an author; Set Author… gives it and the save is
+#      one commit of its note only, with the one-line message;
+#  17. deleting an object and Undo are two more commits, each of its files;
+#  18. the line says "N commits not sent"; Send… fetches first and opens the
+#      push sheet; Cancel pushes nothing;
+#  19. another person's commit is fast-forwarded by itself;
+#  20. a diverged branch shows Merge…, which opens the pull and its
+#      conflicts, and nothing was merged before the click;
+#  21. the same in Polish: the line and the message of a save;
+#  22. the bridge's log has no commit message.
 #
 # Needs a logged-in session (scripts/check-ui-env.sh), the Debug app
 # (run.sh --debug --build-only), git and ssh-keygen. It never opens a real
@@ -54,6 +71,8 @@ fixture="$here/fixtures/example-workspace"
 no_logins="$test_dir/no-logins-state.json"
 note="spaces/lab/notes/backups.md"
 message_marker="Loop message 7f3c"
+rack="spaces/lab/locations/rack.yml"
+rack_id="eeeeeeee-0000-4000-8000-000000000011"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -164,7 +183,8 @@ fp2="$(ssh-keygen -lf "$test_dir/host2.pub" | cut -d' ' -f2)"
 
 # The stand-in ssh: answers the core's probe with the host key in the file
 # hostkey, refuses a key it does not find in Leyline's known hosts file,
-# hangs while the file slow exists, and otherwise runs git's server program.
+# refuses the key while the file denied exists, hangs while the file slow
+# exists, and otherwise runs git's server program.
 exec_path="$("$git" --exec-path)"
 cat >"$test_dir/fake-ssh" <<EOF
 #!/bin/sh
@@ -189,6 +209,10 @@ if [ "\$probe" = 1 ]; then
 fi
 if ! grep -qxF "\$key" "\$known" 2>/dev/null; then
   echo 'Host key verification failed.' >&2
+  exit 255
+fi
+if [ -f '$test_dir/denied' ]; then
+  echo 'lab@example.com: Permission denied (publickey).' >&2
   exit 255
 fi
 while [ -f '$test_dir/slow' ]; do sleep 1; done
@@ -451,7 +475,218 @@ sleep 1
 "$ui" snapshot git-settings >/dev/null
 "$ui" settings-close >/dev/null
 
-echo "== 14. the log"
+# ---- ADR 0029: commits by themselves and the fetch by itself -----------
+# A second run on a clone of the remote, with a fresh local state: no author,
+# no key bound and no known host yet.
+"$ui" quit >/dev/null 2>&1 || stop_app
+sleep 1
+ws2="$test_dir/workspace2"
+state2="$test_dir/state2"
+mkdir -p "$state2"
+g "$test_dir" clone -q "$remote" "$ws2"
+g "$ws2" remote set-url origin "$url"
+cat >"$test_dir/git-fixed" <<EOF
+#!/bin/sh
+if [ "\$1" = --version ]; then echo 'git version 2.57.0'; exit 0; fi
+exec '$git' "\$@"
+EOF
+chmod 755 "$test_dir/git-fixed"
+rm -f "$test_dir/slow" "$test_dir/denied"
+host_line host1 >"$test_dir/hostkey"
+launch2() {
+  "$ui" launch -AppleLanguages "($2)" --logins-state "$no_logins" --git-program "$1" \
+    --git-ssh-program "$test_dir/fake-ssh" --git-state-dir "$state2" --open "$ws2"
+}
+line_has() { post git-line | grep -qF -- "$1" || fail "the git line lacks '$1': $(post git-line)"; }
+tree_has() { "$ui" sidebar-tree | grep -qF -- "$1" || fail "the sidebar lacks '$1'"; }
+wait_line() {
+  i=0
+  while [ $i -lt 200 ]; do
+    if post git-line | grep -qF -- "$1"; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "the git line never had '$1': $(post git-line)"
+}
+# The second window of the loop is the main window: sheets and alerts of the
+# line's buttons belong to it.
+
+echo "== 14. a git that lacks the fix: nothing is fetched by itself"
+launch2 "$test_dir/git" en
+wait_line "state=oldGit action=pull"
+tree_has "Automatic pull is off: update git"
+post git-sync >/dev/null
+if tail -n 40 "$log" | grep -q "git auto sync"; then fail "a fetch by itself ran with a git that lacks the fix"; fi
+"$ui" ax tree 60 | grep -qF "install a current git" || fail "the line's explanation is not in the tree"
+"$ui" snapshot git-line-old-git >/dev/null
+"$ui" quit >/dev/null 2>&1 || stop_app
+sleep 1
+
+echo "== 15. the fetch by itself stops where only a person can answer"
+launch2 "$test_dir/git-fixed" en
+wait_line "state=stopped action=fetch"
+tree_has "Fetch by hand: no key chosen"
+"$ui" snapshot git-line-no-key >/dev/null
+post git-key-bind "$test_dir/lab.pub" >/dev/null
+# A new start of the app: the fetch by itself begins again, and the host key
+# is not known yet.
+"$ui" quit >/dev/null 2>&1 || stop_app
+sleep 1
+launch2 "$test_dir/git-fixed" en
+wait_line "state=stopped action=fetch"
+tree_has "Fetch by hand: host key unknown"
+post git-auto | grep -qF "paused=true" || fail "the fetch by itself is not paused"
+# Paused: git-sync runs nothing.
+n=$(lines)
+post git-sync >/dev/null
+if tail -n +"$((n + 1))" "$log" | grep -q "git auto sync"; then fail "a paused fetch by itself ran"; fi
+# Fetch… in the line: the host key question, then the pause ends.
+n=$(lines)
+"$ui" ax press sidebar.gitline.action >/dev/null
+wait_log "$n" 'alert shown title="Trust the host key of example.com?"'
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "git fetched"
+wait_line "state=synced"
+post git-auto | grep -qF "paused=false" || fail "the pause did not end after a fetch by hand"
+tree_has "Up to date, fetched"
+# A key the remote refuses stops it again, and says so.
+touch "$test_dir/denied"
+post git-sync >/dev/null
+wait_line "state=stopped action=fetch"
+tree_has "Fetch by hand: key not accepted"
+rm -f "$test_dir/denied"
+post git-line-click fetch >/dev/null
+wait_line "state=synced"
+
+echo "== 16. the first save asks for the author"
+"$ui" open document "$note" >/dev/null
+"$ui" edit >/dev/null
+"$ui" editor-append "
+
+A line saved in the app.
+" >/dev/null
+n=$(lines)
+"$ui" save >/dev/null
+wait_log "$n" 'alert shown title="Who is the author of commits?"'
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "git auto queued"
+wait_line "state=needsAuthor action=setAuthor"
+tree_has "Commits need an author"
+[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 0 ] || fail "a commit was made without an author"
+grep -q "A line saved in the app." "$ws2/$note" || fail "Cancel lost the save"
+post git-auto | grep -qF "queued=1 waitingForAuthor=true" || fail "the save is not waiting"
+"$ui" snapshot git-line-needs-author >/dev/null
+# Set Author… on the line.
+n=$(lines)
+post git-line-click setAuthor >/dev/null
+wait_log "$n" 'alert shown title="Who is the author of commits?"'
+post git-author "Alice" "alice@example.com" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "git auto commit"
+wait_line "state=notSent:1 action=send"
+[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 1 ] || fail "the save is not one commit"
+[ "$(g "$ws2" show --name-only --format= HEAD)" = "$note" ] || fail "the commit has other files than the note"
+[ "$(g "$ws2" log -1 --format='%an <%ae>')" = "Alice <alice@example.com>" ] || fail "the commit has another author"
+g "$ws2" log -1 --format=%B | grep -qE '^Change note .+' || fail "the message is not 'Change note …'"
+[ "$(g "$ws2" log -1 --format=%B | grep -c .)" = 1 ] || fail "the message has more than one line"
+tree_has "1 commit not sent"
+"$ui" snapshot git-line-not-sent >/dev/null
+
+echo "== 17. a deletion and its Undo are commits"
+n=$(lines)
+"$ui" object-menu-run "$rack_id" "Delete Location…" >/dev/null
+wait_log "$n" 'alert shown title="Delete the location “Rack”?"'
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "git auto commit"
+g "$ws2" log -1 --format=%B | grep -qF "Delete location" || fail "the deletion's message is wrong: $(g "$ws2" log -1 --format=%B)"
+g "$ws2" show --name-only --format= HEAD | grep -qxF "$rack" || fail "the deletion's commit lacks the location's file"
+n=$(lines)
+"$ui" undo >/dev/null
+wait_log "$n" "git auto commit"
+g "$ws2" log -1 --format=%B | grep -qF "Restore location" || fail "Undo's message is wrong: $(g "$ws2" log -1 --format=%B)"
+[ "$(g "$ws2" rev-list --count origin/main..HEAD)" = 3 ] || fail "the three saves are not three commits"
+diff "$fixture/$rack" "$ws2/$rack" >/dev/null || fail "the location is not as it was after Undo"
+
+echo "== 18. Send… fetches first, then the push sheet"
+wait_line "state=notSent:3 action=send"
+tree_has "3 commits not sent"
+n=$(lines)
+post git-line-click send >/dev/null
+wait_log "$n" "git run fetch"
+wait_log "$n" "git push sheet shown"
+post git-push-state | grep -qF "commits=3" || fail "the push sheet does not list the three commits"
+before="$(g "$remote" rev-parse main)"
+post git-push-cancel >/dev/null
+wait_log "$n" "git push cancelled"
+[ "$(g "$remote" rev-parse main)" = "$before" ] || fail "Cancel pushed"
+n=$(lines)
+post git-line-click send >/dev/null
+wait_log "$n" "git push sheet shown"
+post git-push-confirm >/dev/null
+answer "$n" "Push to example.com for the first time?" 1
+wait_log "$n" "git pushed"
+wait_line "state=synced"
+
+echo "== 19. another person's commit is fast-forwarded by itself"
+g "$other" pull -q --no-rebase origin main
+printf '\nFrom the other person.\n' >>"$other/spaces/lab/notes/README.md"
+g "$other" commit -q -am "Their note"
+g "$other" push -q origin HEAD:main
+n=$(lines)
+post git-sync >/dev/null
+wait_log "$n" "git auto sync fastForward"
+[ "$(g "$ws2" rev-parse HEAD)" = "$(g "$remote" rev-parse main)" ] || fail "the branch did not move forward"
+grep -q "From the other person." "$ws2/spaces/lab/notes/README.md" || fail "the file did not arrive"
+wait_line "state=synced"
+
+echo "== 20. a diverged branch waits for Merge…"
+"$ui" open document "$note" >/dev/null
+"$ui" edit >/dev/null
+"$ui" editor-append "
+Ours, saved again.
+" >/dev/null
+n=$(lines)
+"$ui" save >/dev/null
+wait_log "$n" "git auto commit"
+g "$other" pull -q --no-rebase origin main
+printf '\nTheirs, on the same note.\n' >>"$other/$note"
+g "$other" commit -q -am "Theirs again"
+g "$other" push -q origin HEAD:main
+n=$(lines)
+post git-sync >/dev/null
+wait_log "$n" "git auto sync diverged"
+wait_line "state=diverged action=merge"
+tree_has "Server changes waiting"
+[ "$(g "$ws2" rev-list --merges --count HEAD)" = "$(g "$ws2" rev-list --merges --count origin/main)" ] || fail "something was merged before the click"
+n=$(lines)
+post git-line-click merge >/dev/null
+wait_log "$n" "git pulled"
+state_has "merging=true"
+post git-merge-abort >/dev/null
+wait_log "$n" 'alert shown title="Abort the merge?"'
+sleep 0.3
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "git merge aborted"
+
+echo "== 21. the same in Polish"
+"$ui" quit >/dev/null 2>&1 || stop_app
+sleep 1
+launch2 "$test_dir/git-fixed" pl
+wait_line "state="
+"$ui" open document "$note" >/dev/null
+"$ui" edit >/dev/null
+"$ui" editor-append "
+Zapis po polsku.
+" >/dev/null
+n=$(lines)
+"$ui" save >/dev/null
+wait_log "$n" "git auto commit"
+g "$ws2" log -1 --format=%B | grep -qE '^Zmień notatkę .+' || fail "the message is not in Polish: $(g "$ws2" log -1 --format=%B)"
+"$ui" sidebar-tree | grep -qE "commit(y|ów)? niewysłan|czekają" || fail "the line is not in Polish: $("$ui" sidebar-tree)"
+"$ui" snapshot git-line-pl >/dev/null
+
+echo "== 22. the log"
 if grep -qF "$message_marker" "$log"; then fail "the bridge's log has a commit message"; fi
+if grep -qF "Zapis po polsku" "$log" || grep -qF "A line saved in the app" "$log"; then fail "the bridge's log has a note's text"; fi
 
 echo "PASS: git workspaces"

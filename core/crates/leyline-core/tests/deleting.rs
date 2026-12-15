@@ -366,6 +366,14 @@ fn deleting_a_location_clears_it_from_resources_and_networks() {
 fn a_space_goes_with_its_contents_and_links_from_other_spaces_are_cleared() {
     let (_dir, root, trash) = setup();
     put(&root, "spaces/lab/README.txt", b"another tool's file\n");
+    put(
+        &root,
+        "spaces/lab/backups/old.tar",
+        b"another tool's folder\n",
+    );
+    // What the walk skips silently is no change of the folder.
+    put(&root, "spaces/lab/.DS_Store", b"Finder\n");
+    put(&root, "spaces/lab/resources/._host.yml", b"metadata\n");
     let (plan, landed, after) = delete(&root, &trash, DeleteTarget::Space("lab"));
     assert_eq!(plan.kind, Kind::Space);
     assert_eq!(plan.name, "Lab");
@@ -378,7 +386,13 @@ fn a_space_goes_with_its_contents_and_links_from_other_spaces_are_cleared() {
     assert_eq!(count(Some(Kind::Procedure)), 1);
     assert_eq!(count(None), 1);
     assert_eq!(plan.removed.iter().map(|r| r.access).sum::<usize>(), 3);
-    assert_eq!(plan.other_files, vec!["spaces/lab/README.txt".to_owned()]);
+    assert_eq!(
+        plan.other_files,
+        vec![
+            "spaces/lab/README.txt".to_owned(),
+            "spaces/lab/backups".to_owned()
+        ]
+    );
     assert_eq!(plan.leaves(), vec!["spaces/lab".to_owned()]);
     assert_eq!(
         cleared(&plan),
@@ -397,6 +411,7 @@ fn a_space_goes_with_its_contents_and_links_from_other_spaces_are_cleared() {
     // The whole folder went, with the file Leyline does not read.
     assert_eq!(landed.len(), 1);
     assert!(landed[0].1.join("README.txt").exists());
+    assert!(landed[0].1.join("backups/old.tar").exists());
     assert!(!root.join("spaces/lab").exists());
     assert_eq!(errors(&after), Vec::<String>::new());
     assert!(!read(&root, "spaces/office/resources/app.yml").contains("links"));
@@ -550,6 +565,68 @@ fn a_file_changed_just_before_the_move_is_left_in_the_trash_and_said() {
         .expect_err("changed");
     assert!(matches!(error, WriteError::LeftInTrash { .. }), "{error:?}");
     assert!(landed[0].1.join("notes/README.md").exists());
+}
+
+#[test]
+fn a_file_added_to_a_space_after_the_plan_is_a_conflict_and_nothing_changes() {
+    for added in [
+        "spaces/lab/resources/new.yml",
+        "spaces/lab/notes/deeper/new.md",
+        "spaces/lab/backups/new.tar",
+    ] {
+        let (_dir, root, _) = setup();
+        put(
+            &root,
+            "spaces/lab/backups/old.tar",
+            b"another tool's folder\n",
+        );
+        let (folder, workspace) = open(&root);
+        let plan = workspace
+            .plan_deletion(&folder, DeleteTarget::Space("lab"), &limits())
+            .expect("plan");
+        put(&root, added, b"schema: leyline/v0\n");
+        let result = workspace.start_deletion(&folder, &plan, &limits());
+        if added.starts_with("spaces/lab/backups/") {
+            // A folder that Leyline does not read is bound to the plan only
+            // by being there: what is in it goes with it.
+            assert!(result.is_ok(), "{added}: {:?}", result.err());
+            continue;
+        }
+        let error = result.expect_err("conflict");
+        assert!(
+            matches!(&error, WriteError::Conflict(c) if c.kind == ConflictKind::Changed),
+            "{added}: {error:?}"
+        );
+        for (path, text) in files() {
+            assert_eq!(read(&root, path), text, "{path}");
+        }
+    }
+}
+
+#[test]
+fn a_file_added_to_a_space_just_before_the_move_is_left_in_the_trash_and_said() {
+    let (_dir, root, trash) = setup();
+    let (folder, workspace) = open(&root);
+    let plan = workspace
+        .plan_deletion(&folder, DeleteTarget::Space("lab"), &limits())
+        .expect("plan");
+    let check = workspace
+        .start_deletion(&folder, &plan, &limits())
+        .expect("start");
+    put(
+        &root,
+        "spaces/lab/resources/new.yml",
+        b"schema: leyline/v0\n",
+    );
+    let landed = shell_moves(&check, &trash);
+    let error = workspace
+        .finish_deletion(&folder, check, &limits())
+        .expect_err("added");
+    assert!(
+        matches!(error, WriteError::LeftInTrash { current: None }),
+        "{error:?}"
+    );
+    assert!(landed[0].1.join("resources/new.yml").exists());
 }
 
 #[test]
@@ -825,4 +902,24 @@ fn a_jump_route_in_another_space_goes_from_a_file_with_the_space() {
             "{path}"
         );
     }
+}
+
+#[test]
+fn a_file_in_the_space_that_the_plan_did_not_see_refuses_the_deletion_from_a_file() {
+    let setup = file_setup();
+    let file = open_file(&setup);
+    let plan = file
+        .plan_deletion(DeleteTarget::Space("lab"), &limits())
+        .expect("plan");
+    // The archive on disk was read again and holds one more file there.
+    let mut more = files();
+    more.push(("spaces/lab/notes/later.md", "# Written later\n".to_owned()));
+    let later = file_setup_with(&more);
+    let error = open_file(&later)
+        .deletion_change(&plan, &limits())
+        .expect_err("conflict");
+    assert!(
+        matches!(&error, WriteError::Conflict(c) if c.kind == ConflictKind::Changed),
+        "{error:?}"
+    );
 }

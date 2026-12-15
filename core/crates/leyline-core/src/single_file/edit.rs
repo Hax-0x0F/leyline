@@ -270,6 +270,29 @@ impl SingleFile {
         limits: &Limits,
     ) -> Result<Vec<FileChange>, WriteError> {
         can_write(&self.workspace(limits)).map_err(WriteError::NotWritable)?;
+        if let Some(prefix) = plan.space_prefix() {
+            // The space's folder must hold what was planned: a file added
+            // since would stay in a folder without its space.yml.
+            let now: BTreeSet<String> = self
+                .source
+                .file_paths()
+                .into_iter()
+                .filter(|p| p.starts_with(&prefix))
+                .collect();
+            let planned: BTreeSet<String> = plan
+                .kept
+                .iter()
+                .map(|(path, _)| path)
+                .filter(|p| p.starts_with(&prefix))
+                .cloned()
+                .collect();
+            if now != planned {
+                return Err(WriteError::Conflict(Conflict::new(
+                    ConflictKind::Changed,
+                    None,
+                )));
+            }
+        }
         let mut changes = Vec::new();
         for (path, bytes) in &plan.kept {
             let base = Version::of(bytes);

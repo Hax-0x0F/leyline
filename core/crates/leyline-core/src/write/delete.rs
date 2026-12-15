@@ -243,6 +243,9 @@ pub struct DeletionItem {
     /// The version of each file read in it: its path below the item, or ""
     /// for a file.
     versions: Vec<(String, Version)>,
+    /// For a folder: every entry found in it when it was held, as
+    /// [`entries_below`] lists them.
+    entries: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -564,13 +567,15 @@ impl Workspace {
         })
     }
 
-    /// Files in a space folder that the workspace reports but did not read.
+    /// Files and folders in a space folder that the walk reported and did
+    /// not read or open.
     fn files_not_read(&self, space: &str) -> Vec<String> {
         let prefix = format!("spaces/{space}/");
         let read: BTreeSet<&str> = self.documents().iter().map(|d| d.path.as_str()).collect();
         let found: BTreeSet<String> = self
             .problems()
             .iter()
+            .filter(|p| p.code.skips_file())
             .filter_map(|p| p.file.clone())
             .filter(|f| f.starts_with(&prefix) && !read.contains(f.as_str()))
             .collect();
@@ -970,6 +975,7 @@ fn hold_file(
         dir,
         name: place.name.to_owned(),
         versions: vec![(String::new(), base)],
+        entries: BTreeSet::new(),
     })
 }
 
@@ -1033,6 +1039,26 @@ fn hold_folder(
         check_file(&inner, file, removed.version, limits, in_git)?;
         versions.push((rel.to_owned(), removed.version));
     }
+    // The whole folder goes, so it must hold exactly what the plan lists:
+    // a file added since would go to the Trash unlisted, with references
+    // to it in other spaces left missing.
+    let not_read: BTreeSet<String> = plan
+        .other_files
+        .iter()
+        .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
+        .collect();
+    let planned: BTreeSet<String> = versions
+        .iter()
+        .map(|(rel, _)| rel.clone())
+        .chain(not_read.iter().cloned())
+        .collect();
+    let entries = entries_below(&held, &not_read, limits.max_entries)?;
+    if entries.as_ref() != Some(&planned) {
+        return Err(WriteError::Conflict(Conflict::new(
+            ConflictKind::Changed,
+            None,
+        )));
+    }
     let mut location = open_path(&dir)?;
     location.push(name);
     Ok(DeletionItem {
@@ -1042,7 +1068,72 @@ fn hold_folder(
         dir,
         name: name.to_owned(),
         versions,
+        entries: planned,
     })
+}
+
+/// Every entry below the folder `top` that the walk of a workspace would
+/// find, by its path below `top`: each file, link and special file, and
+/// each folder in `closed`, which is not opened because the walk did not
+/// read it either. Left out, as the walk leaves them out silently:
+/// `.DS_Store`, a `._name` next to `name`, and folders that hold nothing.
+/// `None` if there are more than `limit` entries.
+fn entries_below(
+    top: &OwnedFd,
+    closed: &BTreeSet<String>,
+    limit: usize,
+) -> Result<Option<BTreeSet<String>>, WriteError> {
+    let mut found = BTreeSet::new();
+    let mut seen = 0usize;
+    let mut folders = vec![(rustix::io::dup(top)?, String::new())];
+    while let Some((dir, rel)) = folders.pop() {
+        let mut names: Vec<std::ffi::CString> = Vec::new();
+        for entry in rustix::fs::Dir::read_from(&dir)? {
+            let entry = entry?;
+            let raw = entry.file_name();
+            if !matches!(raw.to_bytes(), b"." | b"..") {
+                names.push(raw.to_owned());
+            }
+        }
+        let lossy: BTreeSet<String> = names
+            .iter()
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
+        for raw in &names {
+            seen += 1;
+            if seen > limit {
+                return Ok(None);
+            }
+            let name = raw.to_string_lossy();
+            // As the walk in a folder, which reports a name that is not
+            // UTF-8 with this lossy form.
+            if name == ".DS_Store"
+                || name
+                    .strip_prefix("._")
+                    .is_some_and(|base| !base.is_empty() && lossy.contains(base))
+            {
+                continue;
+            }
+            let path = if rel.is_empty() {
+                name.clone().into_owned()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let is_folder = rustix::fs::statat(&dir, raw.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)
+                .is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::Directory);
+            match raw.to_str() {
+                Ok(utf8) if is_folder && !closed.contains(&path) => {
+                    let inner =
+                        open_dir(&dir, utf8).map_err(|errno| dir_error(&dir, utf8, errno))?;
+                    folders.push((inner, path));
+                }
+                _ => {
+                    found.insert(path);
+                }
+            }
+        }
+    }
+    Ok(Some(found))
 }
 
 /// The folder of the file at `rel` below `top`, opened without following
@@ -1105,6 +1196,17 @@ impl DeletionItem {
                             current: current.version(),
                         });
                     }
+                }
+                // Something added after it was held went with it.
+                let closed: BTreeSet<String> = self
+                    .entries
+                    .iter()
+                    .filter(|e| !self.versions.iter().any(|(rel, _)| rel == *e))
+                    .cloned()
+                    .collect();
+                if entries_below(&fd, &closed, limits.max_entries)?.as_ref() != Some(&self.entries)
+                {
+                    return Err(WriteError::LeftInTrash { current: None });
                 }
             }
         }

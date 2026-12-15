@@ -10,7 +10,7 @@ use leyline_ffi::types::{
     AccessProtocol, DocumentKind, Effect, EventType, FactValue, FoundKind, Inheritance,
     InheritanceUnavailable, Level, LoginMethod, LoginSuggestion, OpenError, OpenTarget,
     ProblemCounts, Relation, ResolvedHost, ResolvedLogin, ResolvedPort, ResolvedRoute,
-    ResourceDetails, ResourceStatus, ResourceType, Severity, Unresolved,
+    ResourceDetails, ResourceStatus, ResourceType, Unresolved,
 };
 use leyline_ffi::{OpenWorkspace, default_limits, open_workspace};
 
@@ -96,7 +96,9 @@ fn info_names_the_workspace() {
 // --- The bundled example --------------------------------------------------
 
 #[test]
-fn the_example_passes_with_one_warning() {
+fn the_example_passes_with_no_problem() {
+    // A new person's first sight is a clean check: every procedure of the
+    // example has its sections, the rollback included.
     let report = example().report();
     assert!(report.summary.passed);
     assert!(!report.summary.read_only);
@@ -104,17 +106,10 @@ fn the_example_passes_with_one_warning() {
         report.summary.problems,
         ProblemCounts {
             errors: 0,
-            warnings: 1
+            warnings: 0
         }
     );
-    let warning = &report.problems[0];
-    assert_eq!(warning.code, "procedure-missing-section");
-    assert_eq!(warning.severity, Severity::Warning);
-    assert_eq!(
-        warning.file.as_deref(),
-        Some("spaces/office/procedures/rotate-backup-disk.md")
-    );
-    assert!(warning.line.is_some());
+    assert!(report.problems.is_empty());
     assert_eq!(report.summary.notes, 6);
 }
 
@@ -152,7 +147,7 @@ fn the_tree_groups_resources_by_location() {
     assert_eq!(lab.resources[0].status, Some(ResourceStatus::Discovered));
 
     let office = &tree.spaces[0];
-    assert_eq!(office.problems.warnings, 1);
+    assert_eq!(office.problems.warnings, 0);
     let shared: Vec<&str> = tree
         .shared_procedures
         .iter()
@@ -259,9 +254,34 @@ fn an_overview_of_nothing_is_none() {
 
 #[test]
 fn the_overview_shows_the_spaces_warnings() {
-    let overview = example().overview("office".into(), None, 5).unwrap();
+    // The example is clean, so a copy loses the rollback section of one
+    // procedure to give the space a warning.
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    copy(&example_path(), dir.path());
+    let file = dir
+        .path()
+        .join("spaces/office/procedures/rotate-backup-disk.md");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let (kept, _) = text.split_once("## Rollback").unwrap();
+    std::fs::write(&file, kept).unwrap();
+
+    let overview = open(dir.path()).overview("office".into(), None, 5).unwrap();
     assert_eq!(overview.problems.len(), 1);
     assert_eq!(overview.problems[0].code, "procedure-missing-section");
+    let clean = example().overview("office".into(), None, 5).unwrap();
+    assert!(clean.problems.is_empty());
 }
 
 #[test]
@@ -476,10 +496,10 @@ fn documents_are_markdown_with_their_fields() {
     assert_eq!(info.versions.as_deref(), Some("7.x"));
     assert_eq!(info.checked.unwrap().environment, "Example lab");
 
-    let warned = workspace
+    let rotated = workspace
         .document("spaces/office/procedures/rotate-backup-disk.md".into())
         .unwrap();
-    assert_eq!(warned.problems.len(), 1);
+    assert!(rotated.problems.is_empty());
 
     assert!(workspace.document("leyline.yml".into()).is_none());
     assert!(workspace.document("spaces/lab/space.yml".into()).is_none());

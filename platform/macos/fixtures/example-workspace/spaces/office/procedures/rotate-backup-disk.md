@@ -11,7 +11,7 @@ applies_to:
 
 # Rotate the backup disk
 
-This draft has no rollback section yet, so the check shows a warning.
+Swaps the backup disk on web01 for the other one.
 
 ## When to use it
 
@@ -29,3 +29,7 @@ The new disk is mounted, and the next backup runs.
 ## Verification
 
 Read the mount points on web01.
+
+## Rollback
+
+Plug the first disk in again, mount it on web01, and let the next backup run on it.

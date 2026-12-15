@@ -379,9 +379,12 @@ impl NewRepository {
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);
         }
+        // A branch tip may be a tag object: the commit it names is what
+        // ls-tree and merge read, and what the clone reports.
+        let tip = format!("{tracking}^{{commit}}");
         let commit = String::from_utf8_lossy(&self.ok(Call::new(
             "rev-parse",
-            ["--verify", "-q", tracking.as_str()],
+            ["--verify", "-q", tip.as_str()],
         ))?)
         .trim()
         .to_owned();

@@ -587,6 +587,33 @@ fn a_clone_is_fetched_checked_and_then_checked_out() {
 }
 
 #[test]
+fn a_branch_tip_that_is_a_tag_object_reports_its_commit() {
+    let lab = Lab::new();
+    let url = lab.remote("tagged", "main", |seed| {
+        fs::write(seed.join("leyline.yml"), WORKSPACE_FILE).expect("file");
+    });
+    let remote = lab.base.join("tagged.git");
+    let commit = setup_git(&lab.git, &remote, &["rev-parse", "main"]);
+    setup_git(&lab.git, &remote, &["tag", "-a", "v1", "-m", "One", "main"]);
+    let tag = setup_git(&lab.git, &remote, &["rev-parse", "v1"]);
+    assert_ne!(tag, commit);
+    // Git refuses to point a branch at a tag object, so the test writes
+    // the loose ref itself, as another tool or server could.
+    let branch = remote.join("refs/heads/main");
+    assert!(branch.is_file(), "the remote keeps loose refs");
+    fs::write(&branch, format!("{tag}\n")).expect("ref");
+    let local = lab.local(&url);
+    let made = lab.new_repository("Tagged");
+    let cloned = with_host_key(
+        |q| made.confirm_host_key(q).expect("confirm"),
+        || made.clone_from(&url, &local, &GitCancel::new(), &Limits::default()),
+    )
+    .expect("clone");
+    assert_eq!(cloned.head, commit);
+    assert_eq!(setup_git(&lab.git, made.path(), &["rev-parse", "HEAD"]), commit);
+}
+
+#[test]
 fn a_clone_of_an_empty_remote_or_into_a_taken_name_is_refused() {
     let lab = Lab::new();
     setup_git(

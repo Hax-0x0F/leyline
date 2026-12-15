@@ -172,6 +172,7 @@ struct ProcedureFormView: View {
                     }
                     ForEach(model.allPlatforms, id: \.self) { p in
                         Toggle(D(p), isOn: member(p, of: \.platforms))
+                            .toggleStyle(.checkbox)
                             .accessibilityIdentifier("procedure.platform.\(p)")
                     }
                 }
@@ -183,6 +184,7 @@ struct ProcedureFormView: View {
                     ForEach(choices) { r in
                         Toggle(model.isShared && !r.spaceName.isEmpty ? "\(r.name) · \(r.spaceName)" : r.name,
                                isOn: member(r.id, of: \.resources))
+                            .toggleStyle(.checkbox)
                             .accessibilityIdentifier("procedure.resource.\(r.id)")
                     }
                 } header: {

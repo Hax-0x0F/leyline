@@ -199,6 +199,11 @@ extension NoteEditingTests {
         let (main, workspace, dir) = try await accessWindow()
         defer { closing(main, workspace, dir) }
         let logins = try #require(try? await LoginsHub.shared.logins(for: workspace).get())
+        // The copy has the example's id, and so the local state of the
+        // test before it: start from the first entry as the last one.
+        SessionOpening.remember("first", workspace: workspace, resourceID: Self.screensID)
+        for _ in 0..<300 where logins.lastAccess(resource: Self.screensID) != "first" { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(logins.lastAccess(resource: Self.screensID) == "first")
         let memory = SessionOpening.RememberOnConnect(access: "second", workspace: workspace, resourceID: Self.screensID)
         // A refused or unreachable attempt reports states that are not connected.
         memory.stateChanged(connected: false)

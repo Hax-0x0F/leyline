@@ -327,20 +327,9 @@ example workspace. `ObjectInheritedTextTests.swift` and
 
 ## Making a workspace
 
-Issue #70. The core writes the workspace file `leyline.yml` and never
-replaces one ([data model](../../../docs/data-model.md#rules)).
-
-- **File › New Workspace…**, or **New Workspace…** on the window with no
-  workspace, opens a save panel in Documents. The name is the new folder's
-  name and the workspace's name. The panel refuses a name that is taken in
-  the chosen folder. The core makes the folder and its `leyline.yml`, and the
-  workspace opens with no spaces
-  ([what it shows](#a-workspace-without-spaces)).
-- Opening a folder without `leyline.yml`, with Open Workspace…, Open Recent or
-  a drop on the window, asks whether to make it a workspace. The name field
-  starts with the folder's name. **Create Workspace** adds only
-  `leyline.yml`, and Cancel writes nothing. A folder restored at launch that
-  has lost its `leyline.yml` does not open and does not ask.
+New Workspace, a clone, Make It a Git Repository, Rename and Remove are in
+[making workspaces](making-workspaces.md). What a new workspace without spaces
+shows, and the example's copy, follow.
 
 ### A workspace without spaces
 

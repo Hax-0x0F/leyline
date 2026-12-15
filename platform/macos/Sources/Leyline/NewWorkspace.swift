@@ -285,6 +285,22 @@ enum WorkspaceDebug {
             NewWorkspace.debugChoice = nil
             if let parent = panel.sheetParent { parent.endSheet(panel, returnCode: .cancel) } else { NSApp.stopModal(withCode: .cancel) }
             DebugBridge.log("new workspace panel cancelled", request: id)
+        case "workspace-command":
+            // File › Rename Workspace…, Make It a Git Repository…, Add
+            // Remote… and Remove Workspace…, for the workspace in front.
+            let selectors: [String: Selector] = [
+                "rename": #selector(AppDelegate.renameWorkspaceCommand(_:)),
+                "remove": #selector(AppDelegate.removeWorkspaceCommand(_:)),
+                "make-git": #selector(AppDelegate.makeGitRepositoryCommand(_:)),
+                "add-remote": #selector(AppDelegate.addGitServerCommand(_:)),
+            ]
+            guard let selector = selectors[info["value"] ?? ""], let delegate = NSApp.delegate as? AppDelegate else {
+                DebugBridge.log("error value is rename, remove, make-git or add-remote", request: id)
+                return true
+            }
+            let enabled = delegate.validateWorkspaceCommand(selector) ?? false
+            if enabled { NSApp.sendAction(selector, to: delegate, from: nil) }
+            DebugBridge.log("workspace command \(info["value"] ?? "") enabled=\(enabled)", request: id)
         case "open-example":
             NSApp.sendAction(#selector(AppDelegate.openExampleWorkspace(_:)), to: nil, from: nil)
             DebugBridge.log("open example asked", request: id)

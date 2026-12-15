@@ -164,6 +164,7 @@ extension AppDelegate {
             DebugBridge.log("clone not confirmed")
             return
         }
+        guard await acceptOldGit(paths, in: window) else { return }
         guard let keyFile = await choosePublicKey(host: picked.view.host, in: window) else { return }
         guard let target = await NewWorkspace.choose(in: window, kind: .clone, name: Self.suggestedName(picked.view.shown)) else { return }
         let parent = target.deletingLastPathComponent().path
@@ -220,6 +221,21 @@ extension AppDelegate {
                 return
             }
         }
+    }
+
+    /// The warning before a clone with a git that lacks the security fix
+    /// (ADR 0025, section 1): a clone checks out what a server sent. The
+    /// person can go on; no button is the default.
+    private func acceptOldGit(_ paths: GitPaths, in window: NSWindow?) async -> Bool {
+        let git = paths.git
+        guard let info = await offMain({ try? gitProgramVersion(git: git) }), info.lacksSecurityFix else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = LG("This git lacks a security fix")
+        alert.informativeText = GitText.securityWarning(info) + "\n\n" + GitText.securityFixText
+        alert.addButton(withTitle: LWS("Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: LG("Continue Anyway")).keyEquivalent = ""
+        return Alerts.index(await Alerts.run(alert, in: window)) == 1
     }
 
     /// Moves the clone's folder to the Trash and says why.

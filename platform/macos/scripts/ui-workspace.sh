@@ -7,13 +7,36 @@
 #      test's Documents and opens the copy; the example in the app bundle
 #      does not change in the whole run;
 #   2. with no workspace open, the window offers New Workspace…;
-#   3. New Workspace… makes a folder with leyline.yml (a new id, the name),
-#      opens it, and a space and a resource can be added to it;
+#   3. New Workspace… shows the three kinds (ADR 0030); a git repository on
+#      this computer makes a folder with leyline.yml (a new id, the name),
+#      runs git init, commits the file as the first commit after the
+#      author is given, skips the remote with Not Now, and a space and a
+#      resource can be added, each committed;
 #   4. a name that is taken is refused before the panel closes;
 #   5. a folder without leyline.yml, opened, offers to become a workspace;
-#      Create adds only leyline.yml, and Cancel writes nothing;
-#   6. the second Open Example opens the same copy; a folder of that name
+#      Create adds only leyline.yml, Not Now leaves it without git, and
+#      Cancel writes nothing;
+#   6. a folder workspace without git, opened, becomes a repository: the
+#      first commit takes only leyline.yml, and the README stays untracked;
+#   7. Add Remote… on it: the address, its confirmation with the host, the
+#      key, the host key, and the first push through the push sheet reach a
+#      local bare remote;
+#   8. New Workspace… from a remote clones a bare remote whose default
+#      branch is trunk, with the upstream set, and binds the key;
+#   9. a clone of a remote with a symbolic link is refused, names the path,
+#      and the folder goes to the Trash;
+#  10. a .leyline file is made and opens;
+#  11. Rename Workspace… changes the name in a git workspace, committed as
+#      a save, and in a .leyline file;
+#  12. Remove Workspace…: Forget on This Computer keeps the file, and Move
+#      to Trash moves a folder to the Trash;
+#  13. the second Open Example opens the same copy; a folder of that name
 #      that is not the copy is left alone.
+#
+# The remotes are ssh://example.com URLs that a stand-in ssh script answers
+# by running git's own server programs on local bare repositories, as in
+# the core's tests; the chosen git is a wrapper that says 2.57.0, so no
+# old-git warning stops the run.
 #
 #   ui-workspace.sh [en|pl]   the interface language, en by default
 #
@@ -32,6 +55,8 @@ app="$here/.build/Leyline Debug.app"
 example="$app/Contents/Resources/Example Workspace"
 no_logins="$test_dir/no-logins-state.json"
 lang="${1:-en}"
+tool="$here/.build/ui/uitool"
+channel="$(printf '%s' "$here" | shasum -a 256 | cut -c1-12)"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -51,6 +76,68 @@ wait_log() {
 }
 
 lines() { wc -l <"$log" | tr -d ' '; }
+
+# Waits until at least $2 alerts were shown after line $1.
+wait_alerts() {
+  i=0
+  while [ $i -lt 100 ]; do
+    if [ "$(tail -n +"$(($1 + 1))" "$log" | grep -c "alert shown title=")" -ge "$2" ]; then
+      sleep 0.3
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "fewer than $2 alerts after line $1"
+}
+
+# Posts one action to this checkout's Debug app and prints its answer.
+post() {
+  action="$1"
+  shift
+  if [ $# -ge 1 ]; then set -- "value=$1" ${2+"value2=$2"}; fi
+  id="ws-$(date +%s)-$$-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+  start=$(lines)
+  "$tool" post "$app" "$channel" "id=$id" "action=$action" "$@"
+  i=0
+  while [ $i -lt 200 ]; do
+    reply="$(tail -n +"$((start + 1))" "$log" | grep -- "req=$id " | sed 's/^[^ ]* req=[^ ]* //' || true)"
+    if [ -n "$reply" ]; then
+      printf '%s\n' "$reply"
+      case "$reply" in error*) fail "$action: $reply" ;; esac
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "$action: no answer"
+}
+
+# Files below a folder, without git's own folder.
+count_files() { find "$1" -path "$1/.git" -prune -o -print | wc -l | tr -d ' '; }
+
+# Runs the system git for the test's own setup and checks.
+tgit() { env -i PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+  GIT_AUTHOR_NAME=Setup GIT_AUTHOR_EMAIL=setup@example.com GIT_COMMITTER_NAME=Setup \
+  GIT_COMMITTER_EMAIL=setup@example.com "$real_git" "$@"; }
+
+# A bare remote with one commit of what `fill` put in a seed folder, on
+# branch $2. Prints its ssh:// URL.
+seed_remote() {
+  name="$1"
+  branch="$2"
+  fill="$3"
+  tgit init -q --bare -b "$branch" "$test_dir/$name.git"
+  mkdir -p "$test_dir/$name-seed"
+  (cd "$test_dir/$name-seed" && tgit init -q -b "$branch" && $fill && tgit add --all && tgit commit -q -m Seed &&
+    tgit push -q "$test_dir/$name.git" "$branch")
+  printf 'ssh://example.com%s\n' "$test_dir/$name.git"
+}
+fill_fixture() { cp -R "$here/fixtures/example-workspace/." .; }
+fill_link() {
+  printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c1\nname: Linked\n' >leyline.yml
+  mkdir docs && ln -s ../../outside docs/link
+}
 
 # A digest of every file name and its bytes below a folder.
 digest() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16); }
@@ -74,13 +161,67 @@ stop_app() {
 sleep 1
 stop_app
 rm -rf "$test_dir"
-mkdir -p "$docs" "$test_dir/empty" "$test_dir/with-files/scripts" "$test_dir/cancelled" "$test_dir/created"
+mkdir -p "$docs" "$test_dir/empty" "$test_dir/with-files/scripts" "$test_dir/cancelled" "$test_dir/created" \
+  "$test_dir/plain" "$test_dir/trash-me" "$test_dir/clones" "$test_dir/state"
 printf '# Notes\n' >"$test_dir/with-files/README.md"
 printf '#!/bin/sh\n' >"$test_dir/with-files/scripts/run.sh"
+printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c2\nname: Plain\n' >"$test_dir/plain/leyline.yml"
+printf '# Not Leyline'"'"'s\n' >"$test_dir/plain/README.md"
+printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c3\nname: Trash me\n' >"$test_dir/trash-me/leyline.yml"
 [ -d "$example" ] || "$here/run.sh" --debug --build-only
 bundle_before="$(digest "$example")"
 
-"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open-example --example-folder "$docs"
+# The remotes, the stand-in ssh with a host key, the person's key and the
+# chosen git (ADR 0030; as in ui-git.sh).
+real_git="$(command -v git)" || fail "git is not installed"
+command -v ssh-keygen >/dev/null || fail "ssh-keygen is not installed"
+ssh-keygen -q -t ed25519 -N '' -C '' -f "$test_dir/host" >/dev/null
+ssh-keygen -q -t ed25519 -N '' -C 'lab@example.com' -f "$test_dir/lab" >/dev/null
+printf 'example.com %s\n' "$(cut -d' ' -f1-2 "$test_dir/host.pub")" >"$test_dir/hostkey"
+plain_url="$(printf 'ssh://example.com%s' "$test_dir/plain.git")"
+tgit init -q --bare -b main "$test_dir/plain.git"
+team_url="$(seed_remote team trunk fill_fixture)"
+linked_url="$(seed_remote linked main fill_link)"
+exec_path="$(tgit --exec-path)"
+cat >"$test_dir/fake-ssh" <<EOF
+#!/bin/sh
+known=''
+probe=0
+while [ \$# -gt 1 ]; do
+  case "\$1" in
+    -o)
+      shift
+      case "\$1" in
+        UserKnownHostsFile\\ *) known=\${1#UserKnownHostsFile }; known=\${known#\\"}; known=\${known%\\"} ;;
+        StrictHostKeyChecking=accept-new) probe=1 ;;
+      esac ;;
+  esac
+  shift
+done
+key="\$(cat '$test_dir/hostkey')"
+if [ "\$probe" = 1 ]; then
+  printf '%s\n' "\$key" >> "\$known"
+  echo 'example.com: Permission denied (publickey).' >&2
+  exit 255
+fi
+if ! grep -qxF "\$key" "\$known" 2>/dev/null; then
+  echo 'Host key verification failed.' >&2
+  exit 255
+fi
+PATH='$exec_path':/usr/bin:/bin
+export PATH
+exec /bin/sh -c "\$1"
+EOF
+chmod 755 "$test_dir/fake-ssh"
+cat >"$test_dir/git" <<EOF
+#!/bin/sh
+if [ "\$1" = --version ]; then echo 'git version 2.57.0'; exit 0; fi
+exec '$real_git' "\$@"
+EOF
+chmod 755 "$test_dir/git"
+
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open-example --example-folder "$docs" \
+  --git-program "$test_dir/git" --git-ssh-program "$test_dir/fake-ssh" --git-state-dir "$test_dir/state"
 
 echo "== 1. the first Open Example makes the copy"
 wait_log 0 "example copied path=\"$docs/Leyline Example\""
@@ -95,16 +236,37 @@ sleep 1
 "$ui" ax tree 30 | grep -q "welcome.new" || fail "the welcome view has no New Workspace… button"
 "$ui" snapshot "workspace-$lang-welcome" | tail -n 2
 
-echo "== 3. New Workspace… makes a folder and opens it"
+echo "== 3. New Workspace… makes a git repository and opens it"
 n=$(lines)
 "$ui" ax press welcome.new >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" snapshot "workspace-$lang-kind-sheet" --window | tail -n 2 || true
+"$ui" ax tree 40 | grep -q "newWorkspace.kind.clone" || fail "the sheet has no clone choice"
+"$ui" ax tree 40 | grep -q "newWorkspace.kind.file" || fail "the sheet has no .leyline file choice"
+"$ui" ax press newWorkspace.continue >/dev/null
+wait_log "$n" "new workspace kind chosen kind=repository"
 wait_log "$n" "new workspace panel shown"
 "$ui" snapshot "workspace-$lang-new-panel" --window | tail -n 2 || true
 "$ui" new-workspace-choose "$test_dir/created" "Home lab" >/dev/null
 wait_log "$n" "workspace created path=\"$test_dir/created/Home lab\""
-wait_log "$n" 'workspace opened name="Home lab" problems="[^"]*" file=false writable=true'
+wait_log "$n" "git init done"
+wait_log "$n" 'workspace opened name="Home lab" problems="[^"]*" file=false writable=true git=true'
 is_new_workspace_file "$test_dir/created/Home lab/leyline.yml" "Home lab"
-[ "$(find "$test_dir/created/Home lab" | wc -l | tr -d ' ')" = 2 ] || fail "New Workspace… wrote more than leyline.yml"
+[ "$(count_files "$test_dir/created/Home lab")" = 2 ] || fail "New Workspace… wrote more than leyline.yml"
+[ ! -e "$test_dir/created/Home lab/.git/hooks" ] || fail "git init copied a template"
+# The author, asked once, then the first commit.
+wait_alerts "$n" 1
+"$ui" snapshot "workspace-$lang-author" --window | tail -n 2 || true
+post git-author "Ann" "ann@example.com" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "workspace first commit [0-9a-f]"
+# The remote: Not Now.
+wait_alerts "$n" 2
+"$ui" snapshot "workspace-$lang-remote-ask" --window | tail -n 2 || true
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "remote skipped"
+[ "$(tgit -C "$test_dir/created/Home lab" ls-files)" = leyline.yml ] || fail "the first commit is not only leyline.yml"
+[ "$(tgit -C "$test_dir/created/Home lab" rev-parse --abbrev-ref HEAD)" = main ] || fail "the branch is not main"
 
 # The new workspace shows New Space… and no check report window.
 "$ui" ax tree 30 | grep -q "workspace.newSpace" || fail "the empty workspace offers no New Space…"
@@ -128,11 +290,15 @@ wait_log "$n" 'object editing path="spaces/lab/resources/router01.yml" new=true'
 wait_log "$n" 'object created path="spaces/lab/resources/router01.yml"'
 grep -q "address: 192.0.2.1" "$test_dir/created/Home lab/spaces/lab/resources/router01.yml" ||
   fail "the resource was not written"
+wait_log "$n" "git auto commit [0-9a-f]* paths=\[\"spaces/lab/resources/router01.yml\"\]"
+[ "$(tgit -C "$test_dir/created/Home lab" rev-list --count HEAD)" = 3 ] || fail "the space and resource were not committed"
 "$ui" snapshot "workspace-$lang-new-with-resource" | tail -n 2
 
 echo "== 4. a taken name is refused in the panel"
 n=$(lines)
 "$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.continue >/dev/null
 wait_log "$n" "new workspace panel shown"
 before="$(digest "$test_dir/created")"
 "$ui" new-workspace-choose "$test_dir/created" "Home lab" >/dev/null
@@ -153,6 +319,11 @@ wait_log "$n" "alert shown title="
 "$ui" alert-press 0
 wait_log "$n" "workspace created path=\"$test_dir/empty\""
 wait_log "$n" 'workspace opened name="empty"'
+# Then the offer to make it a git repository: Not Now.
+wait_alerts "$n" 2
+"$ui" alert-press 1
+wait_log "$n" "git repository not now"
+[ ! -e "$test_dir/empty/.git" ] || fail "Not Now made a repository"
 is_new_workspace_file "$test_dir/empty/leyline.yml" "empty"
 
 n=$(lines)
@@ -162,6 +333,9 @@ wait_log "$n" "alert shown title="
 "$ui" alert-field "Docs"
 "$ui" alert-press 0
 wait_log "$n" 'workspace opened name="Docs"'
+wait_alerts "$n" 2
+"$ui" alert-press 1
+wait_log "$n" "git repository not now"
 is_new_workspace_file "$test_dir/with-files/leyline.yml" "Docs"
 mv "$test_dir/with-files/leyline.yml" "$test_dir/with-files.leyline.yml"
 [ "$(digest "$test_dir/with-files")" = "$other_before" ] || fail "other files in the folder changed"
@@ -174,7 +348,167 @@ wait_log "$n" "alert shown title="
 sleep 1
 [ -z "$(ls -A "$test_dir/cancelled")" ] || fail "Cancel wrote in the folder"
 
-echo "== 6. the second Open Example opens the same copy"
+echo "== 6. a folder workspace without git becomes a repository"
+n=$(lines)
+"$ui" open-folder "$test_dir/plain" >/dev/null
+wait_log "$n" 'workspace opened name="Plain" .* git=false'
+wait_alerts "$n" 1
+"$ui" snapshot "workspace-$lang-make-git" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_log "$n" "git init done path=\"$test_dir/plain\""
+wait_alerts "$n" 2
+post git-author "Ann" "ann@example.com" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" 'workspace first commit [0-9a-f]* paths=\["leyline.yml"\]'
+wait_log "$n" 'git repository other files=\["README.md"\]'
+wait_alerts "$n" 3
+"$ui" snapshot "workspace-$lang-other-files" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_alerts "$n" 4
+"$ui" alert-press 1
+wait_log "$n" "remote skipped"
+[ "$(tgit -C "$test_dir/plain" ls-files)" = leyline.yml ] || fail "the first commit took more than Leyline's files"
+tgit -C "$test_dir/plain" status --porcelain | grep -qx '?? README.md' || fail "the README is not left untracked"
+
+echo "== 7. Add Remote… and the first push"
+post git-key-next "$test_dir/lab.pub" >/dev/null
+n=$(lines)
+post workspace-command add-remote | grep -q "enabled=true" || fail "Add Remote… is dimmed"
+wait_alerts "$n" 1
+"$ui" alert-field "$plain_url"
+"$ui" alert-press 0
+wait_log "$n" "remote url shown host=example.com"
+wait_alerts "$n" 2
+"$ui" snapshot "workspace-$lang-remote-confirm" --window | tail -n 2 || true
+"$ui" ax tree 40 | grep -q "remote.host" || fail "the host is not shown"
+"$ui" alert-press 1
+wait_log "$n" "remote set host=example.com"
+[ "$(tgit -C "$test_dir/plain" config --local remote.origin.url)" = "$plain_url" ] || fail "remote.origin.url was not written"
+[ "$(tgit -C "$test_dir/plain" config --local branch.main.merge)" = refs/heads/main ] || fail "the upstream was not written"
+# The key's question, then the host key at the fetch before the sheet.
+wait_alerts "$n" 3
+"$ui" alert-press 0
+wait_log "$n" "git key bound"
+wait_alerts "$n" 4
+"$ui" alert-press 1
+wait_log "$n" "git push sheet shown"
+post git-push-confirm >/dev/null
+wait_alerts "$n" 5
+"$ui" alert-press 1
+wait_log "$n" "git pushed"
+[ "$(tgit --git-dir="$test_dir/plain.git" rev-parse main)" = "$(tgit -C "$test_dir/plain" rev-parse HEAD)" ] ||
+  fail "the remote did not get the first commit"
+
+echo "== 8. a clone from a remote"
+post git-key-next "$test_dir/lab.pub" >/dev/null
+n=$(lines)
+"$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.kind.clone >/dev/null
+wait_log "$n" "new workspace kind picked kind=clone"
+"$ui" ax press newWorkspace.continue >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-field "$team_url"
+"$ui" alert-press 0
+wait_log "$n" "remote url shown host=example.com"
+wait_alerts "$n" 2
+"$ui" snapshot "workspace-$lang-clone-confirm" --window | tail -n 2 || true
+"$ui" alert-press 1
+wait_log "$n" "new workspace panel shown"
+"$ui" new-workspace-choose "$test_dir/clones" "Team" >/dev/null
+wait_log "$n" "clone started path=\"$test_dir/clones/Team\""
+wait_log "$n" "clone done branch=trunk"
+wait_log "$n" "clone key bound=true"
+wait_log "$n" 'workspace opened .* file=false writable=true git=true'
+[ -f "$test_dir/clones/Team/spaces/lab/space.yml" ] || fail "the clone has no files"
+[ "$(tgit -C "$test_dir/clones/Team" config --local remote.origin.url)" = "$team_url" ] || fail "the clone has no remote"
+[ "$(tgit -C "$test_dir/clones/Team" config --local branch.trunk.merge)" = refs/heads/trunk ] || fail "the clone has no upstream"
+[ -z "$(tgit -C "$test_dir/clones/Team" status --porcelain)" ] || fail "the clone has changes"
+"$ui" snapshot "workspace-$lang-cloned" | tail -n 2
+
+echo "== 9. a clone with a symbolic link is refused"
+post git-key-next "$test_dir/lab.pub" >/dev/null
+n=$(lines)
+"$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.kind.clone >/dev/null
+"$ui" ax press newWorkspace.continue >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-field "$linked_url"
+"$ui" alert-press 0
+wait_alerts "$n" 2
+"$ui" alert-press 1
+wait_log "$n" "new workspace panel shown"
+"$ui" new-workspace-choose "$test_dir/clones" "Linked" >/dev/null
+wait_log "$n" 'clone refused problem=symbolicLink path="docs/link"'
+wait_log "$n" "clone discarded trashed=true"
+wait_alerts "$n" 3
+"$ui" snapshot "workspace-$lang-clone-refused" --window | tail -n 2 || true
+"$ui" alert-press 0
+[ ! -e "$test_dir/clones/Linked" ] || fail "the refused clone's folder is still there"
+
+echo "== 10. a .leyline file"
+n=$(lines)
+"$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace kind sheet shown"
+"$ui" ax press newWorkspace.kind.file >/dev/null
+"$ui" ax press newWorkspace.continue >/dev/null
+wait_log "$n" "new workspace kind chosen kind=file"
+wait_log "$n" "new workspace panel shown"
+"$ui" new-workspace-choose "$test_dir/created" "Lab.leyline" >/dev/null
+wait_log "$n" "workspace file created path=\"$test_dir/created/Lab.leyline\""
+wait_log "$n" 'workspace opened name="Lab" problems="[^"]*" file=true writable=true'
+
+echo "== 11. Rename Workspace…"
+n=$(lines)
+post workspace-command rename | grep -q "enabled=true" || fail "Rename Workspace… is dimmed for the file"
+wait_alerts "$n" 1
+"$ui" alert-field "Lab renamed"
+"$ui" alert-press 0
+wait_log "$n" 'workspace renamed name="Lab renamed"'
+unzip -p "$test_dir/created/Lab.leyline" leyline.yml | grep -qx "name: Lab renamed" || fail "the file was not renamed"
+"$ui" close-workspace >/dev/null
+n=$(lines)
+"$ui" open-folder "$test_dir/clones/Team" >/dev/null
+wait_log "$n" "workspace opened"
+n=$(lines)
+post workspace-command rename >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-field "Team renamed"
+"$ui" alert-press 0
+wait_log "$n" 'workspace renamed name="Team renamed"'
+wait_alerts "$n" 2
+post git-author "Bo" "bo@example.com" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" 'git auto commit [0-9a-f]* paths=\["leyline.yml"\]'
+[ -d "$test_dir/clones/Team" ] || fail "the folder was renamed"
+
+echo "== 12. Remove Workspace…"
+n=$(lines)
+"$ui" open-folder "$test_dir/trash-me" >/dev/null
+wait_log "$n" 'workspace opened name="Trash me"'
+wait_alerts "$n" 1
+"$ui" alert-press 1
+wait_log "$n" "git repository not now"
+n=$(lines)
+post workspace-command remove >/dev/null
+wait_alerts "$n" 1
+"$ui" snapshot "workspace-$lang-remove" --window | tail -n 2 || true
+"$ui" alert-press 2
+wait_log "$n" "workspace forgotten"
+wait_log "$n" 'workspace trashed=true'
+[ ! -e "$test_dir/trash-me" ] || fail "Move to Trash left the folder"
+n=$(lines)
+"$ui" open-folder "$test_dir/clones/Team" >/dev/null
+wait_log "$n" "workspace opened"
+n=$(lines)
+post workspace-command remove >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-press 1
+wait_log "$n" "workspace forgotten"
+[ -d "$test_dir/clones/Team" ] || fail "Forget removed the folder"
+
+echo "== 13. the second Open Example opens the same copy"
 n=$(lines)
 "$ui" open-example >/dev/null
 wait_log "$n" "example copy found path=\"$docs/Leyline Example\""

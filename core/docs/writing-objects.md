@@ -107,6 +107,16 @@ rename does not keep are the same as for notes
 write is refused during a merge, rebase, cherry-pick or revert, and when the
 file has conflict markers.
 
+## Making, renaming and creating a workspace file
+
+[ADR 0030](../../docs/adr/0030-creating-workspaces.md) sections 1 and 5, in `src/write/new_workspace.rs`.
+
+- **`create_workspace`** writes `leyline.yml` with `kind: workspace`, a new id and the name, in a folder or a new folder inside it. A file that is there is never overwritten. A git workspace then gets `git init` and its first commit ([git](git.md#making-a-repository-and-cloning)).
+- **`create_file_workspace`** writes a new `.leyline` file: an archive with that one entry. The archive is read back with every check of a `.leyline` file before it is written, and it is written only if no file has the name (`O_EXCL`). A name must end in `.leyline` and be one a new file may have. Encryption waits for ADR 0024.
+- **`Workspace::rename_workspace`** and **`SingleFile::workspace_rename_change`** change `name` in `leyline.yml` as a minimal edit, checked as reading does, against the version that was read. Comments and the order of other keys stay. The folder or file keeps its name on disk. In a git workspace the shell commits the rename as a save.
+
+Tests: `tests/new_workspace.rs` (a rename keeps the rest of the file, an old version is a conflict, an empty name is refused; a new `.leyline` file holds only its workspace file, opens writable, and is never overwritten; bad names) and `tests/single_file_writing.rs` (a rename in a file).
+
 ## Writing procedures
 
 A procedure is Markdown with YAML front matter (issue #98). A person changes

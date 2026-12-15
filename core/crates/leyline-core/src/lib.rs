@@ -149,6 +149,6 @@ pub use write::{
     NotANote, NotAnObject, NotWritable, NoteChange, ObjectChange, ObjectForm, PROCEDURE_SECTIONS,
     ProcedureChange, ProcedureForm, RemovedBecause, RemovedFile, ResourceForm, SaveAction, Saved,
     SavedChange, SavedObject, SavedProcedure, SecretCheck, SpaceForm, SuspectedField, TrashCheck,
-    Unsafe, Version, WriteError, create_workspace, new_procedure_text,
+    Unsafe, Version, WriteError, create_file_workspace, create_workspace, new_procedure_text,
 };
 pub use yaml_edit::NotEditable;

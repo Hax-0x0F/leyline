@@ -57,7 +57,7 @@ mod compare;
 mod edit;
 mod store;
 mod volume;
-mod zip;
+pub(crate) mod zip;
 
 pub use compare::{ChangedBy, ChoiceNeeded, Comparison, DiffPlace, Difference, compare_versions};
 pub use edit::FileChange;

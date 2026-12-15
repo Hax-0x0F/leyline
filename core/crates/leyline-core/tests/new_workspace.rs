@@ -259,3 +259,41 @@ fn a_rename_changes_only_the_name_and_keeps_the_rest_of_the_file() {
         now
     );
 }
+
+#[test]
+fn a_new_leyline_file_holds_only_its_workspace_file_and_is_never_overwritten() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folder = FolderSource::open(dir.path()).expect("open");
+    let created =
+        leyline_core::create_file_workspace(&folder, "Lab.leyline", "Lab", &Limits::default())
+            .expect("created");
+    let file = leyline_core::SingleFile::open(&dir.path().join("Lab.leyline"), &Limits::default())
+        .expect("opens");
+    assert_eq!(file.source().file_paths(), ["leyline.yml"]);
+    let workspace = file.workspace(&Limits::default());
+    let read = workspace.document("leyline.yml").expect("file");
+    assert_eq!(read.version, created.version);
+    assert_eq!(read.object_file().and_then(|f| f.name()), Some("Lab"));
+    assert!(file.can_write(&Limits::default()).is_ok());
+
+    let before = fs::read(dir.path().join("Lab.leyline")).expect("read");
+    let again =
+        leyline_core::create_file_workspace(&folder, "Lab.leyline", "Other", &Limits::default());
+    assert!(
+        matches!(&again, Err(WriteError::Conflict(c)) if c.kind == ConflictKind::Exists),
+        "{again:?}"
+    );
+    assert_eq!(
+        fs::read(dir.path().join("Lab.leyline")).expect("read"),
+        before
+    );
+    for bad in ["Lab", ".leyline", "a/b.leyline", "../x.leyline"] {
+        assert!(
+            matches!(
+                leyline_core::create_file_workspace(&folder, bad, "X", &Limits::default()),
+                Err(WriteError::NotAnObject(NotAnObject::BadName))
+            ),
+            "{bad}"
+        );
+    }
+}

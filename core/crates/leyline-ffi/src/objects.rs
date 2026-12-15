@@ -1064,3 +1064,32 @@ pub fn create_workspace(
         path,
     })
 }
+
+/// Makes a `.leyline` file called `file_name` in the folder at `path`,
+/// with a new `leyline.yml` named `name` (ADR 0030, section 1). A file of
+/// that name is never overwritten. Open it with [`crate::single_file::open_file`].
+///
+/// # Errors
+///
+/// `Conflict` with `Exists` if the name is taken; `NotAnObject` with
+/// `BadName` for a name that a new `.leyline` file may not have;
+/// `Invalid` for a name the workspace file cannot hold; `Other`.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn create_file_workspace(
+    path: String,
+    file_name: String,
+    name: String,
+    limits: crate::types::WorkspaceLimits,
+) -> Result<CreatedWorkspace, ObjectWriteError> {
+    let limits: core::Limits = (&limits).into();
+    let parent = std::path::Path::new(&path);
+    let folder = core::FolderSource::open(parent).map_err(|error| ObjectWriteError::Other {
+        message: error.to_string(),
+    })?;
+    let created = core::create_file_workspace(&folder, &file_name, &name, &limits)?;
+    Ok(CreatedWorkspace {
+        id: created.id.to_string(),
+        path: parent.join(&file_name).to_string_lossy().into_owned(),
+    })
+}

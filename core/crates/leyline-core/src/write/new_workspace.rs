@@ -232,6 +232,70 @@ impl SingleFile {
     }
 }
 
+/// Makes a `.leyline` file called `file_name` in `folder` (ADR 0015, ADR
+/// 0030, section 1): an archive with one entry, a new `leyline.yml` with a
+/// new id and `name`. The file is written only if no file has that name,
+/// and read back with the checks of any `.leyline` file.
+///
+/// # Errors
+///
+/// `Conflict` with `Exists` if the name is taken; `NotAnObject` with
+/// `BadName` for a name that is not a new file's ending in `.leyline`;
+/// `Invalid` for a name that the workspace file cannot hold; `Io`.
+pub fn create_file_workspace(
+    folder: &FolderSource,
+    file_name: &str,
+    name: &str,
+    limits: &Limits,
+) -> Result<CreatedWorkspace, WriteError> {
+    use std::io::Write;
+
+    use rustix::fs::{Mode, OFlags};
+
+    let good = file_name.len() > ".leyline".len()
+        && file_name.ends_with(".leyline")
+        && !file_name.contains('/')
+        && check_part(file_name).is_ok()
+        && good_new_name(file_name);
+    if !good {
+        return Err(WriteError::NotAnObject(NotAnObject::BadName));
+    }
+    let id = Id(new_uuid()?);
+    let text = workspace_text(&id, name);
+    check(&text, limits)?;
+    let files = std::collections::BTreeMap::from([(FILE.to_owned(), text.clone().into_bytes())]);
+    let bytes = crate::single_file::zip::write(&files)
+        .map_err(|_| WriteError::NotAnObject(NotAnObject::BadPath))?;
+    // The archive is read back as any `.leyline` file before it is written.
+    crate::archive::ArchiveSource::from_bytes(bytes.clone(), limits)
+        .map_err(|e| WriteError::Io(std::io::Error::other(e.to_string())))?;
+    let fd = match rustix::fs::openat(
+        folder.root(),
+        file_name,
+        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o666),
+    ) {
+        Ok(fd) => fd,
+        Err(rustix::io::Errno::EXIST) => {
+            return Err(WriteError::Conflict(Conflict::new(
+                ConflictKind::Exists,
+                None,
+            )));
+        }
+        Err(errno) => return Err(WriteError::Io(errno.into())),
+    };
+    let mut file = std::fs::File::from(fd);
+    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
+    if let Err(error) = written {
+        let _ = rustix::fs::unlinkat(folder.root(), file_name, rustix::fs::AtFlags::empty());
+        return Err(WriteError::Io(error));
+    }
+    Ok(CreatedWorkspace {
+        id,
+        version: Version::of(text.as_bytes()),
+    })
+}
+
 /// The text of a new `leyline.yml`, in the fixed order of a new file.
 fn workspace_text(id: &Id, name: &str) -> String {
     let mut map = Map::new();

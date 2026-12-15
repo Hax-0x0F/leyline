@@ -413,10 +413,17 @@ pub(crate) enum RemoteUrl {
     Other,
 }
 
+/// The schemes of an SSH URL that git takes.
+const SSH_SCHEMES: [&str; 3] = ["ssh://", "git+ssh://", "ssh+git://"];
+
 impl RemoteUrl {
+    /// Reads `url` as git does, as far as the host and port that `ssh`
+    /// gets. A URL that git could read another way than Leyline is
+    /// [`RemoteUrl::Other`]: the host that the person confirms must be
+    /// the one git connects to (ADR 0025, section 2).
     pub(crate) fn parse(url: &str) -> RemoteUrl {
         let lower = url.to_ascii_lowercase();
-        for scheme in ["ssh://", "git+ssh://", "ssh+git://"] {
+        for scheme in SSH_SCHEMES {
             if lower.starts_with(scheme) {
                 return ssh_url(&url[scheme.len()..]).unwrap_or(RemoteUrl::Other);
             }
@@ -434,16 +441,22 @@ impl RemoteUrl {
         match url.find(':') {
             Some(colon) if !url[..colon].contains('/') && colon > 0 => {
                 let (login, path) = (&url[..colon], &url[colon + 1..]);
+                // Git reads brackets in this form its own way: in
+                // `[a:b@c]:path` it connects to `c`, and in `[host:2222]:path`
+                // it uses port 2222. Leyline refuses them here; an IPv6
+                // address fits `ssh://[address]:port/path`.
+                if login.contains(['[', ']']) {
+                    return RemoteUrl::Other;
+                }
                 let (user, host) = match login.rsplit_once('@') {
-                    Some((u, h)) => (Some(u.to_owned()), h),
+                    Some((u, h)) => (Some(u), h),
                     None => (None, login),
                 };
-                let host = host.trim_start_matches('[').trim_end_matches(']');
-                if host.is_empty() || path.is_empty() || !good_host(host) {
+                if path.is_empty() || !good_host(host, false) {
                     return RemoteUrl::Other;
                 }
                 RemoteUrl::Ssh {
-                    user,
+                    user: user.map(str::to_owned),
                     host: host.to_owned(),
                     port: None,
                     path: path.to_owned(),
@@ -486,11 +499,15 @@ fn bracket(host: &str) -> String {
     }
 }
 
-fn good_host(host: &str) -> bool {
-    !host.starts_with('-')
-        && host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'))
+/// A host name or address that git passes to `ssh` as it is written. A
+/// `:` only inside brackets, for an IPv6 address; never `%`, which git
+/// decodes in an `ssh://` URL.
+fn good_host(host: &str, bracketed: bool) -> bool {
+    !host.is_empty()
+        && !host.starts_with('-')
+        && host.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') || (bracketed && c == ':')
+        })
 }
 
 fn ssh_url(rest: &str) -> Option<RemoteUrl> {
@@ -498,28 +515,30 @@ fn ssh_url(rest: &str) -> Option<RemoteUrl> {
     let (authority, path) = (&rest[..slash], &rest[slash..]);
     let (user, hostport) = match authority.rsplit_once('@') {
         // A password after `:` is dropped with the user name.
-        Some((u, h)) => (Some(u.split(':').next().unwrap_or(u).to_owned()), h),
+        Some((u, h)) => (Some(u.split(':').next().unwrap_or(u)), h),
         None => (None, authority),
     };
-    let (host, port) = if let Some(inner) = hostport.strip_prefix('[') {
+    let (host, port, bracketed) = if let Some(inner) = hostport.strip_prefix('[') {
         let (host, after) = inner.split_once(']')?;
         let port = match after.strip_prefix(':') {
             Some(p) if !p.is_empty() => Some(p.parse::<u16>().ok()?),
-            _ => None,
+            Some(_) => None,
+            None if after.is_empty() => None,
+            None => return None,
         };
-        (host, port)
+        (host, port, true)
     } else {
         match hostport.rsplit_once(':') {
-            Some((h, p)) if !p.is_empty() => (h, Some(p.parse::<u16>().ok()?)),
-            Some((h, _)) => (h, None),
-            None => (hostport, None),
+            Some((h, p)) if !p.is_empty() => (h, Some(p.parse::<u16>().ok()?), false),
+            Some((h, _)) => (h, None, false),
+            None => (hostport, None, false),
         }
     };
-    if host.is_empty() || !good_host(host) || path.len() <= 1 {
+    if !good_host(host, bracketed) || path.len() <= 1 {
         return None;
     }
     Some(RemoteUrl::Ssh {
-        user: user.filter(|u| !u.is_empty()),
+        user: user.filter(|u| !u.is_empty()).map(str::to_owned),
         host: host.to_owned(),
         port,
         path: path.to_owned(),

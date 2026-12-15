@@ -419,7 +419,7 @@ fn remote_urls() {
             None,
         ),
         (
-            "ssh://user:secret@example.com:2222/x.git",
+            "ssh://user@example.com:2222/x.git",
             "ssh://example.com:2222/x.git",
             "example.com",
             Some(2222),
@@ -439,9 +439,23 @@ fn remote_urls() {
         assert_eq!(host, want_host, "{url}");
         assert_eq!(*port, want_port, "{url}");
         assert_eq!(parsed.shown(url), shown, "{url}");
-        assert!(!parsed.shown(url).contains("secret"));
+        assert!(!parsed.shown(url).contains("user@"));
         assert!(!parsed.shown(url).contains("git@"));
     }
+    // Git would read each of these another way than the host and port
+    // Leyline shows.
+    for url in [
+        "[git.example.com:x@attacker.example]:team/ws.git",
+        "[example.com:2222]:team/ws.git",
+        "git@[2001:db8::1]:x",
+        "ssh://git@example.com%2fx/y.git",
+        "ssh://[git@example.com:2222]/x",
+        "ssh://[2001:db8::1]x/y",
+        "ssh://example.com:x:22/y",
+    ] {
+        assert_eq!(RemoteUrl::parse(url), RemoteUrl::Other, "{url}");
+    }
+
     assert_eq!(
         RemoteUrl::parse("https://example.com/x.git"),
         RemoteUrl::Https

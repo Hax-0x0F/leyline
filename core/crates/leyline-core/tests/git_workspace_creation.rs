@@ -440,6 +440,83 @@ fn leyline_files(root: &Path) -> Vec<String> {
     found
 }
 
+/// The `user@host` and the `-p` port that git hands to `ssh` for `url`,
+/// read by a stand-in `ssh` that only writes its arguments down.
+fn ssh_target(lab: &Lab, url: &str) -> (String, Option<u16>) {
+    let out = lab.base.join("ssh-arguments");
+    let _ = fs::remove_file(&out);
+    let script = lab.base.join("print-ssh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{}'\nexit 1\n",
+            out.display()
+        ),
+    )
+    .expect("script");
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let _ = Command::new(&lab.git)
+        .args(["-c", "ssh.variant=ssh", "ls-remote", "--", url])
+        .current_dir(&lab.base)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_SSH_COMMAND", &script)
+        .output()
+        .expect("run git");
+    let text = fs::read_to_string(&out).expect("git ran ssh");
+    let arguments: Vec<&str> = text.lines().collect();
+    // The last argument is the command; the one before it is the target.
+    let target = arguments[arguments.len() - 2].to_owned();
+    let port = arguments
+        .iter()
+        .position(|a| *a == "-p")
+        .map(|i| arguments[i + 1].parse().expect("port"));
+    (target, port)
+}
+
+#[test]
+fn the_host_shown_is_the_host_git_hands_to_ssh() {
+    let lab = Lab::new();
+    let urls = [
+        "git@example.com:team/ws.git",
+        "example.com:team/ws.git",
+        "ssh://git@example.com/team/ws.git",
+        "ssh://example.com:2222/team/ws.git",
+        "git+ssh://git@[2001:db8::1]:2222/ws.git",
+        "ssh://[2001:db8::1]/ws.git",
+        // Git reads these another way than a split at the first `:` or
+        // the last `@` would: Leyline must refuse them, not show another
+        // host.
+        "[git.example.com:x@attacker.example]:team/ws.git",
+        "[git.example.com:2222]:team/ws.git",
+        "git@[2001:db8::1]:ws.git",
+        "ssh://git@git.example.com%2fx/ws.git",
+        "ssh://[git@git.example.com:2222]/ws.git",
+    ];
+    let mut shown = 0;
+    for url in urls {
+        let (target, port) = ssh_target(&lab, url);
+        let host = target.rsplit_once('@').map_or(target.as_str(), |(_, h)| h);
+        match remote_view(url) {
+            Ok(view) => {
+                assert_eq!(view.host, host, "{url}: git connects to {target}");
+                assert_eq!(view.port, port, "{url}");
+                shown += 1;
+            }
+            Err(error) => assert!(
+                matches!(error, GitError::UnsupportedRemote { .. }),
+                "{url}: {error:?}"
+            ),
+        }
+    }
+    assert_eq!(shown, 6, "the plain forms stay usable");
+    for refused in &urls[6..] {
+        assert!(remote_view(refused).is_err(), "{refused}");
+    }
+}
+
 #[test]
 fn a_clone_is_fetched_checked_and_then_checked_out() {
     let lab = Lab::new();

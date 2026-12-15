@@ -119,6 +119,7 @@ fn a_remote_is_shown_without_its_user_name_and_only_ssh_passes() {
         "/srv/git/lab.git",
         "-oProxyCommand=x:lab.git",
         "ext::sh -c x",
+        "[git.example.com:x@attacker.example]:team/lab.git",
     ] {
         assert!(
             matches!(

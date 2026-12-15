@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use super::parse::{self, RemoteUrl, ssh_password};
 use super::runner::{NEVER_SUBCOMMANDS, refused_argument};
-use super::{ChangeKind, GitError, GitSettings, check_path, ssh, strip_credentials};
+use super::{ChangeKind, GitError, GitSettings, check_path, remote_url, ssh, strip_credentials};
 
 #[test]
 fn versions_and_the_security_fix() {
@@ -401,6 +401,21 @@ fn ordinary_calls_pass() {
     ] {
         assert_eq!(refused_argument(sub, &args(list)), None, "{sub} {list:?}");
     }
+}
+
+/// A remote that another tool wrote with a password is named, not called
+/// a non-SSH remote; a plain SSH remote and a refused form keep their words.
+#[test]
+fn a_stored_remote_with_a_password_is_named() {
+    assert_eq!(
+        remote_url("ssh://ann:Secret1@example.com/x.git").unwrap_err(),
+        GitError::PasswordInUrl
+    );
+    assert!(remote_url("ssh://ann@example.com/x.git").is_ok());
+    assert!(matches!(
+        remote_url("git@[2001:db8::1]:x"),
+        Err(GitError::UnsupportedRemote { .. })
+    ));
 }
 
 #[test]

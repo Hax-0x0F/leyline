@@ -443,6 +443,9 @@ pub enum GitFailure {
         /// The URL without credentials.
         url: String,
     },
+    /// An SSH URL with a password after the user name; SSH never takes one
+    /// from a URL. The URL is not carried, since it holds the password.
+    PasswordInUrl,
     /// No key is bound to the remote, or its URL changed: bind one.
     NotBound {
         /// The URL.
@@ -611,6 +614,7 @@ impl From<GitError> for GitFailure {
             GitError::NoUpstream { branch } => GitFailure::NoUpstream { branch },
             GitError::HttpsNotYet { url } => GitFailure::HttpsNotYet { url },
             GitError::UnsupportedRemote { url } => GitFailure::UnsupportedRemote { url },
+            GitError::PasswordInUrl => GitFailure::PasswordInUrl,
             GitError::NotBound { url } => GitFailure::NotBound { url },
             GitError::NotAPublicKey { path } => GitFailure::NotAPublicKey { path },
             // A host key needs the repository's token; see `GitRepo::run`.

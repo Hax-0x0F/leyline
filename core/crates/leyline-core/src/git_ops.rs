@@ -1413,6 +1413,11 @@ fn author_switches(author: &GitAuthor) -> Vec<String> {
 }
 
 fn remote_url(url: &str) -> Result<RemoteUrl, GitError> {
+    // A remote that holds a password, written by another tool: name it, so
+    // the person is not told only that the address is not SSH.
+    if parse::ssh_password(url) {
+        return Err(GitError::PasswordInUrl);
+    }
     let parsed = RemoteUrl::parse(url);
     match parsed {
         RemoteUrl::Ssh { .. } => Ok(parsed),

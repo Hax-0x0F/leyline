@@ -2825,18 +2825,34 @@
         }
       }
     },
-    "Leyline reaches only SSH remotes. This one is %@.": {
+    "Leyline cannot use the remote’s address %@. It reaches SSH remotes only, written as ssh://user@host/path or user@host:path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the second form.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline reaches only SSH remotes. This one is %@."
+            "value": "Leyline cannot use the remote’s address %@. It reaches SSH remotes only, written as ssh://user@host/path or user@host:path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the second form."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline łączy się tylko z remote przez SSH. Ten to %@."
+            "value": "Leyline nie może użyć adresu remote %@. Łączy się tylko z remote przez SSH, zapisanym jako ssh://użytkownik@host/ścieżka lub użytkownik@host:ścieżka: nazwa użytkownika z liter, cyfr, kropek, myślników i podkreśleń, bez hasła i bez nawiasów w drugiej postaci."
+          }
+        }
+      }
+    },
+    "The remote’s address holds a password after the user name, which SSH never takes from an address. Leyline runs no git operations with it. Remove the password from the address with another tool; Leyline never edits this file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote’s address holds a password after the user name, which SSH never takes from an address. Leyline runs no git operations with it. Remove the password from the address with another tool; Leyline never edits this file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres remote zawiera hasło po nazwie użytkownika, a SSH nigdy nie bierze hasła z adresu. Leyline nie uruchamia z nim operacji git. Usuń hasło z adresu innym narzędziem; Leyline nigdy nie edytuje tego pliku."
           }
         }
       }

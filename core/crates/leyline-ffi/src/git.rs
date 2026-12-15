@@ -703,7 +703,7 @@ fn conflict_text(side: core::ConflictSide) -> ConflictText {
 /// shell calls it off its main thread, one at a time.
 #[derive(uniffi::Object)]
 pub struct GitRepo {
-    inner: GitWorkspace,
+    pub(crate) inner: GitWorkspace,
     workspace: Arc<OpenWorkspace>,
     /// Host keys waiting for the person, by token.
     questions: Mutex<BTreeMap<u64, core::HostKeyQuestion>>,

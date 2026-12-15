@@ -218,3 +218,44 @@ fn a_name_that_yaml_would_read_otherwise_is_kept_as_text() {
         assert_eq!(read_back(dir.path()).1, name);
     }
 }
+
+#[test]
+fn a_rename_changes_only_the_name_and_keeps_the_rest_of_the_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let text = "schema: leyline/v0\nkind: workspace\n# Kept by hand.\nid: dddddddd-0000-4000-8000-000000000002\nname: Old  # the first name\n";
+    fs::write(dir.path().join("leyline.yml"), text).expect("write");
+    fs::write(dir.path().join("README.txt"), "Other.\n").expect("write");
+    let folder = FolderSource::open(dir.path()).expect("open");
+    let workspace = Workspace::read(&folder, &Limits::default());
+    let base = workspace.document("leyline.yml").expect("file").version;
+    let version = workspace
+        .rename_workspace(&folder, "New name", base, &Limits::default())
+        .expect("renamed");
+    let now = fs::read_to_string(dir.path().join("leyline.yml")).expect("read");
+    assert_eq!(
+        now,
+        text.replace(
+            "name: Old  # the first name",
+            "name: New name  # the first name"
+        )
+    );
+    assert_eq!(version, Version::of(now.as_bytes()));
+    let again = Workspace::read(&folder, &Limits::default());
+    let file = again.document("leyline.yml").and_then(|d| d.object_file());
+    assert_eq!(file.and_then(|f| f.name()), Some("New name"));
+    assert!(dir.path().join("README.txt").is_file());
+
+    // The old version is a conflict, and an empty name is refused; the
+    // file stays as it is.
+    let stale = again.rename_workspace(&folder, "Other", base, &Limits::default());
+    assert!(
+        matches!(&stale, Err(WriteError::Conflict(c)) if c.kind == ConflictKind::Changed),
+        "{stale:?}"
+    );
+    let empty = again.rename_workspace(&folder, "", version, &Limits::default());
+    assert!(matches!(empty, Err(WriteError::Invalid(_))), "{empty:?}");
+    assert_eq!(
+        fs::read_to_string(dir.path().join("leyline.yml")).expect("read"),
+        now
+    );
+}

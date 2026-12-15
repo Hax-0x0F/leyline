@@ -63,7 +63,7 @@ pub struct OpenFile {
     path: String,
     file: Mutex<SingleFile>,
     store: SaveStore,
-    limits: core::Limits,
+    pub(crate) limits: core::Limits,
     leftovers: Vec<FileLeftover>,
     /// The file is in the store, such as a backup that was opened: it opens
     /// read-only, and only a copy of it can be saved.
@@ -188,7 +188,7 @@ pub struct PendingChange {
 }
 
 impl PendingChange {
-    fn one(inner: core::FileChange) -> Arc<PendingChange> {
+    pub(crate) fn one(inner: core::FileChange) -> Arc<PendingChange> {
         Arc::new(PendingChange {
             inner,
             more: Vec::new(),
@@ -882,7 +882,7 @@ impl OpenFile {
 
     /// Refuses a change of a file in the store before it is checked. Other
     /// reasons are the core's, which each check gives.
-    fn writable(&self) -> Result<(), WriteRefusal> {
+    pub(crate) fn writable(&self) -> Result<(), WriteRefusal> {
         if self.in_store {
             return Err(WriteRefusal::ReadOnly {
                 reasons: vec![ReadOnlyReason::InStore],
@@ -891,7 +891,7 @@ impl OpenFile {
         Ok(())
     }
 
-    fn lock(&self) -> MutexGuard<'_, SingleFile> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, SingleFile> {
         // A panic while the lock was held leaves the file as the last save
         // left it, which is still a consistent state.
         self.file

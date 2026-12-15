@@ -1,4 +1,5 @@
-//! Making a new workspace: writing its `leyline.yml` (issue #70).
+//! Making a new workspace: writing its `leyline.yml` (issue #70), and
+//! renaming one (ADR 0030, section 5).
 //!
 //! A new workspace is a folder with one file, `leyline.yml`, which holds its
 //! kind, a new id and its name. It is written as a new space or resource
@@ -11,15 +12,17 @@ use serde_json::{Map, Value};
 
 use super::object::new_uuid;
 use super::{
-    Base, Folders, NewText, Step, Version, WriteError, WritePlace, git_check, good_new_name,
-    write_in,
+    Base, Conflict, ConflictKind, Folders, NewText, Step, Version, WriteError, WritePlace,
+    editable_text, git_check, good_new_name, keep_form, write_in,
 };
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::layout::{Expected, Place};
 use crate::limits::Limits;
 use crate::model::{Id, Kind};
 use crate::reader::RawFile;
-use crate::source::{FolderSource, check_part};
+use crate::single_file::{FileChange, SingleFile};
+use crate::source::{FolderSource, Source, check_part};
+use crate::workspace::Workspace;
 use crate::write::NotAnObject;
 use crate::yaml_edit;
 
@@ -124,6 +127,109 @@ pub(crate) fn create_workspace_with(
         id,
         version: result?,
     })
+}
+
+impl Workspace {
+    /// Changes the workspace's `name` in `leyline.yml`, which must still be
+    /// `base`, as a write like any other: a minimal edit of the file, checked
+    /// as reading does. The folder's name on disk stays.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict` if the file changed since `base` was read; `Invalid` for a
+    /// name the file cannot hold, such as an empty one; `NotEditable` for a
+    /// file that the core cannot edit in place; `NotWritable`,
+    /// `GitOperation`, `Unsafe`, `NoSpace` and `Io` as for any write.
+    pub fn rename_workspace(
+        &self,
+        folder: &FolderSource,
+        name: &str,
+        base: Version,
+        limits: &Limits,
+    ) -> Result<Version, WriteError> {
+        self.writable(folder).map_err(WriteError::NotWritable)?;
+        let in_git = git_check(folder)?;
+        let target = WritePlace {
+            folders: Vec::new(),
+            fixed: 0,
+            fresh: None,
+            name: FILE,
+        };
+        let dir = Folders::open(folder, &target, false)?;
+        let mut edit = |current: &str| self.renamed_text(current, name, base, limits);
+        write_in(
+            &dir,
+            FILE,
+            Base::Read(base),
+            &mut NewText::Edit(&mut edit),
+            limits,
+            in_git,
+            &mut |_| {},
+        )
+    }
+
+    /// The text of `leyline.yml` with `name`, a minimal edit of `current`.
+    fn renamed_text(
+        &self,
+        current: &str,
+        name: &str,
+        base: Version,
+        limits: &Limits,
+    ) -> Result<String, WriteError> {
+        let (raw, _) = self.editable(FILE, base)?;
+        let mut value = raw.clone();
+        let Some(map) = value.as_object_mut() else {
+            return Err(WriteError::NotAnObject(NotAnObject::WrongKind));
+        };
+        map.insert("name".to_owned(), Value::from(name));
+        let text = yaml_edit::edit(current, &value, limits).map_err(WriteError::NotEditable)?;
+        check(&text, limits)?;
+        Ok(text)
+    }
+}
+
+impl SingleFile {
+    /// Checks a new `name` for the workspace in this file, as
+    /// [`Workspace::rename_workspace`] does in a folder, and makes the new
+    /// bytes of its `leyline.yml`. The file's name on disk stays.
+    ///
+    /// # Errors
+    ///
+    /// As [`Workspace::rename_workspace`], without the errors that come from
+    /// a folder on disk. Nothing is written.
+    pub fn workspace_rename_change(
+        &self,
+        name: &str,
+        base: Version,
+        limits: &Limits,
+    ) -> Result<FileChange, WriteError> {
+        self.can_write(limits).map_err(WriteError::NotWritable)?;
+        let workspace = self.workspace(limits);
+        let old = self
+            .source()
+            .read(FILE, limits.max_file_size)
+            .map_err(|_| WriteError::Conflict(Conflict::new(ConflictKind::Removed, None)))?;
+        let now = Version::of(&old);
+        if now != base {
+            return Err(WriteError::Conflict(Conflict::new(
+                ConflictKind::Changed,
+                Some(now),
+            )));
+        }
+        if std::str::from_utf8(&old).is_err() {
+            return Err(WriteError::NotText);
+        }
+        let text = workspace.renamed_text(&editable_text(&old), name, base, limits)?;
+        let bytes = keep_form(Some(&old), &text, limits)?;
+        Ok(FileChange {
+            path: FILE.to_owned(),
+            version: Some(Version::of(&bytes)),
+            bytes: Some(bytes),
+            base: Base::Read(base),
+            id: None,
+            access: Vec::new(),
+        })
+    }
 }
 
 /// The text of a new `leyline.yml`, in the fixed order of a new file.

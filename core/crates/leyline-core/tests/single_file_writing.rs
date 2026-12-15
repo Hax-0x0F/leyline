@@ -585,3 +585,24 @@ fn a_folder_with_a_syncthing_marker_is_a_synced_volume() {
     let file = open(&setup);
     assert_eq!(file.volume().kind, VolumeKind::Synced);
 }
+
+#[test]
+fn a_rename_of_the_workspace_in_a_file_changes_only_its_name() {
+    let setup = setup(&[]);
+    let file = open(&setup);
+    let base = version_of(&file, "leyline.yml");
+    let change = file
+        .workspace_rename_change("Renamed", base, &limits())
+        .expect("change");
+    assert_eq!(change.path, "leyline.yml");
+    let text = String::from_utf8(change.bytes.clone().expect("bytes")).expect("text");
+    assert_eq!(
+        text,
+        "schema: leyline/v0\nkind: workspace\nid: eeeeeeee-0000-4000-8000-000000000001\nname: Renamed\n"
+    );
+    let stale = file.workspace_rename_change("Again", Version::of(b"other"), &limits());
+    assert!(
+        matches!(&stale, Err(WriteError::Conflict(c)) if c.kind == ConflictKind::Changed),
+        "{stale:?}"
+    );
+}

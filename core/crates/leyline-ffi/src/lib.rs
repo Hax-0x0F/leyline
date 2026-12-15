@@ -33,6 +33,7 @@ pub mod telnet;
 pub mod types;
 mod view;
 pub mod web;
+pub mod workspaces;
 
 pub use notes::{DraftFolder, NoteDrafts, TrashTarget, open_drafts};
 

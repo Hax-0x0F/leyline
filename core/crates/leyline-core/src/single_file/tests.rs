@@ -24,6 +24,8 @@ thread_local! {
     pub(super) static FAIL_COPY: Cell<Option<Errno>> = const { Cell::new(None) };
     /// Makes the next write of a temporary file fail with this error.
     pub(super) static FAIL_WRITE: Cell<Option<Errno>> = const { Cell::new(None) };
+    /// Makes the next open of a leftover by cleaning up fail with this error.
+    pub(super) static FAIL_OPEN: Cell<Option<Errno>> = const { Cell::new(None) };
     /// When set, collects a copy of every file that a save or a clean-up
     /// locks, as a process started at that moment holds one.
     pub(super) static COPIES: RefCell<Option<Vec<fs::File>>> = const { RefCell::new(None) };
@@ -32,9 +34,18 @@ thread_local! {
 /// Runs `f` while every file it locks gets a copy, as a process that another
 /// thread starts holds one, and returns the copies, still open.
 fn with_copies<T>(f: impl FnOnce() -> T) -> (T, Vec<fs::File>) {
+    /// Turns the copies off again, also when `f` panics.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            COPIES.set(None);
+        }
+    }
     COPIES.set(Some(Vec::new()));
+    let reset = Reset;
     let out = f();
     let copies = COPIES.take().unwrap_or_default();
+    drop(reset);
     (out, copies)
 }
 
@@ -423,6 +434,43 @@ fn a_lock_given_up_is_free_while_a_started_process_holds_a_copy() {
     let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
     assert_eq!(left.len(), 1, "still listed");
     drop(copies);
+}
+
+/// Only a lock that a running save holds, or a file that is gone, makes
+/// cleaning up skip a leftover. Any other error when opening or locking it,
+/// such as too many open files, keeps it and lists it without a version.
+#[test]
+fn a_leftover_that_cannot_be_opened_is_kept_and_listed() {
+    // After the exchange the leftover is the old version, a backup by then:
+    // cleaning up would remove it if it could read it.
+    let s = setup();
+    let mut file = s.open();
+    let change = edit(&file, A, "# A\n\nnew\n");
+    let error = file
+        .save_with(&[change], &s.store, &s.limits, &mut |step| {
+            if step == Step::Exchanged {
+                Flow::Crash
+            } else {
+                Flow::Continue
+            }
+        })
+        .expect_err("stopped");
+    assert!(matches!(error, SaveError::Io(_)));
+    drop(file);
+    let file = s.open();
+    for errno in [Errno::MFILE, Errno::ACCESS, Errno::IO] {
+        FAIL_OPEN.set(Some(errno));
+        let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+        assert_eq!(left.len(), 1, "{errno:?}: listed");
+        assert_eq!(left[0].version, None, "{errno:?}");
+        assert!(!left[0].removed, "{errno:?}");
+        assert_eq!(s.names().len(), 2, "{errno:?}: kept");
+    }
+    // Opened again, it is the backup and goes.
+    let left = file.clean_leftovers(&s.store, &s.limits).expect("clean");
+    assert_eq!(left.len(), 1);
+    assert!(left[0].removed);
+    assert_eq!(s.names(), ["work.leyline"]);
 }
 
 #[test]

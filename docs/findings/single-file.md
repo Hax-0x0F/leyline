@@ -75,7 +75,9 @@ stayed. Cleaning up then skipped the leftover as one that a running save
 holds, and a save started right after another could get `Locked`. Both leave
 the files as they are, so nothing was lost. Each lock is now given up with
 `LOCK_UN` before its file is closed, which frees it for every process that
-shares the open file.
+shares the open file. Cleaning up now skips a leftover only for that lock or
+a file that is gone; any other error, such as too many open files, keeps it
+and lists it without a version, instead of hiding it in the same way.
 
 It showed up as one failure of
 `a_save_stopped_at_any_step_loses_nothing_and_is_recovered` at `BackedUp`
@@ -85,7 +87,7 @@ one process, and the `git_ops` tests start `git` at any time. The app has the
 same fault, since `d6a5e48` (2026-12-08): the core runs in the app's process,
 which starts `git`.
 
-- Evidence: macOS 27.2, APFS, Rust 1.100.1. Saves stopped at `BackedUp`, each followed by `clean_leftovers`, while 4 threads ran `/usr/bin/true` in a loop. Before the fix, 89 of 300, 87 of 200 and 35 of 300 leftovers were missed in three runs; in the run that logged it, each of the 87 was `flock` failing with `EWOULDBLOCK`. Without the threads, 0 of 300. After the fix, 0 of 300 with them. `a_lock_given_up_is_free_while_a_started_process_holds_a_copy` keeps a copy of each locked file, as a started process does: without the fix it fails with the leftover missing, and with that check removed with `Locked` on the next save. Linux was not measured; `flock` there belongs to the open file in the same way.
+- Evidence: macOS 27.2, APFS, Rust 1.100.1. Saves stopped at `BackedUp`, each followed by `clean_leftovers`, while 4 threads ran `/usr/bin/true` in a loop. Before the fix, 89 of 300, 87 of 200 and 35 of 300 leftovers were missed in three runs; in the run that logged it, each of the 87 was `flock` failing with `EWOULDBLOCK`. Without the threads, 0 of 300. After the fix, 0 of 300 with them. `a_lock_given_up_is_free_while_a_started_process_holds_a_copy` keeps a copy of each locked file, as a started process does: without the fix it fails with the leftover missing, and with that check removed with `Locked` on the next save. `a_leftover_that_cannot_be_opened_is_kept_and_listed` fails without the change for other errors. Only macOS on APFS was measured. On Linux, `flock(2)` documents the same for local file systems; on NFS and CIFS it is emulated with POSIX record locks, which belong to the process, so this finding does not describe them. Network shares on macOS were not measured.
 - Confidence: confirmed (2026-12-15)
 
 ## Comparing by field and section misses changes that only the bytes show

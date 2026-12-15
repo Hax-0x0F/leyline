@@ -882,7 +882,9 @@ impl SingleFile {
     /// next to the file, and removes only those whose bytes are the file on
     /// disk now, a backup or the base, each read under a lock just before it
     /// is removed. Every other one is kept for a person, and listed. A file
-    /// that a running save holds locked is left out.
+    /// that a running save holds locked, or that is gone, is left out; one
+    /// that cannot be opened or locked for another reason, such as too many
+    /// open files, is kept and listed without a version.
     ///
     /// # Errors
     ///
@@ -908,10 +910,13 @@ impl SingleFile {
             if !is_temp_of(name, &prefix) {
                 continue;
             }
-            let Some((fd, version)) = self.unused(name, limits) else {
-                continue;
+            let (fd, version) = match self.unused(name, limits) {
+                Found::Skip => continue,
+                Found::Unreadable => (None, None),
+                Found::Open(fd, version) => (Some(fd), version),
             };
-            let removed = version.is_some_and(|v| known.contains(&v))
+            let removed = fd.is_some()
+                && version.is_some_and(|v| known.contains(&v))
                 && rustix::fs::unlinkat(&self.dir, name, AtFlags::empty()).is_ok();
             drop(fd);
             out.push(Leftover {
@@ -926,28 +931,46 @@ impl SingleFile {
 }
 
 impl SingleFile {
-    /// Opens a leftover and locks it, with its version. `None` if a save
-    /// that is still running holds it, or it is gone.
-    fn unused(&self, name: &str, limits: &Limits) -> Option<(Flocked, Option<Version>)> {
-        let fd = rustix::fs::openat(
+    /// Opens a leftover and locks it, with its version.
+    fn unused(&self, name: &str, limits: &Limits) -> Found {
+        #[cfg(test)]
+        if let Some(errno) = tests::FAIL_OPEN.with(std::cell::Cell::take) {
+            return Self::unopened(errno);
+        }
+        let fd = match rustix::fs::openat(
             &self.dir,
             name,
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
-        )
-        .ok()?;
+        ) {
+            Ok(fd) => fd,
+            Err(errno) => return Self::unopened(errno),
+        };
         match rustix::fs::flock(&fd, FlockOperation::NonBlockingLockExclusive) {
             Ok(()) => {}
             Err(errno) if unsupported(errno) => {}
-            Err(_) => return None,
+            Err(errno) => return Self::unopened(errno),
         }
         let file = Flocked::new(File::from(fd));
-        let copy = file.0.try_clone().ok()?;
-        let version = match read_regular(copy.into(), limits.max_archive_size) {
-            Ok(Some(bytes)) => Some(Version::of(&bytes)),
-            _ => None,
+        let version = match file.0.try_clone() {
+            Ok(copy) => match read_regular(copy.into(), limits.max_archive_size) {
+                Ok(Some(bytes)) => Some(Version::of(&bytes)),
+                _ => None,
+            },
+            Err(_) => None,
         };
-        Some((file, version))
+        Found::Open(file, version)
+    }
+
+    /// What an error when opening or locking a leftover means. Only a lock
+    /// that a running save holds, and a file that is gone, are skipped: any
+    /// other error, such as too many open files, would otherwise hide a
+    /// leftover. docs/findings/single-file.md#a-started-program-keeps-a-closed-files-lock-for-a-moment
+    fn unopened(errno: Errno) -> Found {
+        match errno {
+            Errno::WOULDBLOCK | Errno::NOENT => Found::Skip,
+            _ => Found::Unreadable,
+        }
     }
 }
 
@@ -974,6 +997,16 @@ fn is_temp_of(name: &str, prefix: &str) -> bool {
             })
     };
     matches!(parts.as_slice(), [pid, nanos, n] if digits(pid, false) && digits(nanos, true) && digits(n, false))
+}
+
+/// A leftover, as cleaning up finds it.
+enum Found {
+    /// A running save holds it, or it is gone.
+    Skip,
+    /// It could not be opened or locked: kept, and listed without a version.
+    Unreadable,
+    /// Open and locked, with its version if it could be read.
+    Open(Flocked, Option<Version>),
 }
 
 enum Locked {
@@ -1071,8 +1104,8 @@ impl Flocked {
 
 impl Drop for Flocked {
     fn drop(&mut self) {
-        // Fails harmlessly where the lock was not taken: a file system
-        // without locks.
+        // The result is ignored: the file is closed next, which frees the
+        // lock once no started program shares the open file.
         let _ = rustix::fs::flock(&self.0, FlockOperation::Unlock);
     }
 }

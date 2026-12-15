@@ -135,10 +135,20 @@ import Testing
         }
     }
 
-    /// The example's own warning, as the check report shows it.
-    @Test func theExamplesWarningIsInPolish() throws {
+    /// A warning of the check report, as it shows. The example is clean
+    /// since its procedure got a Rollback section, so the warning comes from
+    /// a temporary copy whose rotate-backup-disk.md has none, as in the
+    /// core's own tests.
+    @Test func aWarningOfTheCheckReportIsInPolish() throws {
         let example = Self.macos.appendingPathComponent("fixtures/example-workspace")
-        let problems = try openWorkspace(path: example.path, limits: defaultLimits()).report().problems
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.copyItem(at: example, to: dir)
+        let file = dir.appendingPathComponent("spaces/office/procedures/rotate-backup-disk.md")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        let kept = try #require(text.components(separatedBy: "## Rollback").first)
+        try kept.write(to: file, atomically: true, encoding: .utf8)
+        let problems = try openWorkspace(path: dir.path, limits: defaultLimits()).report().problems
         #expect(!problems.isEmpty)
         let pl = try bundle("pl")
         for p in problems {

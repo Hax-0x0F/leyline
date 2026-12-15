@@ -529,6 +529,22 @@
         }
       }
     },
+    "Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline zrobiło z folderu repozytorium git, ale git nie pokazuje żadnego pliku Leyline do commitu: plik .gitignore je ignoruje albo należą do innego repozytorium git wewnątrz tego folderu. Zmień to, a potem zrób ich commit innym narzędziem."
+          }
+        }
+      }
+    },
     "Leyline makes a .leyline file with this name, with the workspace file leyline.yml in it.": {
       "localizations": {
         "en": {
@@ -701,6 +717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nowy obszar roboczy"
+          }
+        }
+      }
+    },
+    "No Leyline file was committed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Leyline file was committed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zrobiono commitu żadnego pliku Leyline"
           }
         }
       }

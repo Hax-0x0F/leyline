@@ -385,7 +385,15 @@ extension AppDelegate {
         }
         let ours = changes.filter { $0.leyline }.map(\.path)
         let others = changes.filter { !$0.leyline }.map(\.path)
-        guard !ours.isEmpty, await firstCommit(of: now, paths: ours) else { return }
+        // Git lists no Leyline file when `.gitignore` ignores them or a
+        // repository inside the folder holds them: `git init` has run, so
+        // say why nothing follows.
+        guard !ours.isEmpty else {
+            DebugBridge.log("git repository nothing to commit others=\(others)")
+            await WorkspaceCreation.tell(LWS("No Leyline file was committed"), LWS("Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool."), in: window)
+            return
+        }
+        guard await firstCommit(of: now, paths: ours) else { return }
         GitAutos.shared.begin(now)
         if !others.isEmpty {
             DebugBridge.log("git repository other files=\(others)")

@@ -66,6 +66,10 @@ enum GitText {
         case let .LocalState(message): LGf("Leyline could not keep this setting on this computer: %@", D(message))
         case .UnknownToken: LG("This host key question is no longer open. Try again.")
         case .NotFromFolder: LG("Git operations work only for a workspace folder, not a .leyline file.")
+        case let .AutoPullOff(version): LGf("Leyline does not pull by itself with “%@”: it may lack a security fix. Pull by hand, or install a fixed git.", D(version))
+        case .NeedsTouch: LG("The key for this remote needs a touch, so Leyline does not fetch by itself. Fetch by hand.")
+        case let .KeyRefused(message): LGf("The remote did not accept the key without you, for example because it needs a passphrase or a confirmation. Fetch by hand. (%@)", D(message))
+        case let .Unreachable(message): LGf("The remote could not be reached: %@", D(message))
         }
     }
 

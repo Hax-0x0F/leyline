@@ -153,7 +153,6 @@ struct OverviewView: View {
                     FieldGrid {
                         ForEach(row.values, id: \.label) { v in FieldRow(label: v.label, value: v.value) }
                     }
-                    .padding(.leading, 22)
                 }
             }
             Text(L("Access entries without their own value use these."))

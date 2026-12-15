@@ -1180,7 +1180,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notatka jest w repozytorium git powyżej tego folderu: inne osoby dostaną ją po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć ją od razu."
+            "value": "Ten plik jest w repozytorium git powyżej tego folderu: inne osoby dostaną zmianę po commicie i wypchnięciu (push). Każdy, kto ma dostęp do tego folderu, może też zobaczyć ją od razu."
           }
         }
       }

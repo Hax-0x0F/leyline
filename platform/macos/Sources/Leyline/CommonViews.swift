@@ -16,9 +16,11 @@ enum ViewLayout {
     /// The least width of a label in a list of values, so that the values
     /// of all lists start at one place.
     static let labelWidth: CGFloat = 150
-    /// The least width of a value next to such a label, so a button at the
-    /// end of the row stands at the same place in every list.
-    static let valueWidth: CGFloat = 260
+    /// The width of a value next to such a label; a longer value wraps. It
+    /// is fixed, not a least width, so the button at the end of the row
+    /// stands at the same place in every list on a page, whatever the
+    /// values or the language.
+    static let valueWidth: CGFloat = 440
     /// A page's widest content; text lines stay readable.
     static let pageWidth: CGFloat = 900
 }

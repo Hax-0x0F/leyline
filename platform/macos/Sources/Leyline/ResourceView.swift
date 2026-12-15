@@ -360,7 +360,6 @@ struct AccessEntryView: View {
                     }
                 }
             }
-            .padding(.leading, 22)
         }
         .padding(linked ? 8 : 0)
         .background(linked ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
@@ -403,7 +402,7 @@ struct AccessEntryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minWidth: ViewLayout.valueWidth, alignment: .leading)
+            .frame(width: ViewLayout.valueWidth, alignment: .leading)
             if let about = shown.about {
                 SourceButton(label: label, text: about)
                     .accessibilityIdentifier("resource.access.\(entry.id).\(id).source")

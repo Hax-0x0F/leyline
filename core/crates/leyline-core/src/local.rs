@@ -391,6 +391,11 @@ pub struct LocalState {
     /// (decided on 2026-12-02).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub stopped: BTreeSet<AccessKey>,
+    /// The access entry opened last for each resource on this computer:
+    /// a double click on the resource opens it again (ADR 0020). Never
+    /// workspace data, so each person keeps their own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub last_access: BTreeMap<Id, String>,
     /// Emergency marks and accounts that this computer has seen.
     #[serde(default, skip_serializing_if = "is_empty_record")]
     pub emergency: EmergencyRecord,
@@ -407,6 +412,11 @@ pub struct LocalState {
     /// remote (ADR 0025).
     #[serde(default, skip_serializing_if = "GitLocal::is_empty")]
     pub git: GitLocal,
+}
+
+/// Whether `id` can be an access entry's id: the schema's slug.
+fn access_id_is_valid(id: &str) -> bool {
+    crate::slots::slot_name_is_valid(id)
 }
 
 fn is_empty_record(record: &EmergencyRecord) -> bool {
@@ -439,6 +449,7 @@ impl LocalState {
             choices: BTreeMap::new(),
             bindings: BTreeSet::new(),
             stopped: BTreeSet::new(),
+            last_access: BTreeMap::new(),
             emergency: EmergencyRecord::default(),
             kdbx: BTreeMap::new(),
             vaultwarden: BTreeMap::new(),
@@ -495,6 +506,24 @@ impl LocalState {
     #[must_use]
     pub fn is_stopped(&self, entry: &AccessKey) -> bool {
         self.stopped.contains(entry)
+    }
+
+    /// The access entry opened last for `resource` on this computer, if
+    /// one was. It may name an entry that the resource no longer has.
+    #[must_use]
+    pub fn last_access(&self, resource: &Id) -> Option<&str> {
+        self.last_access.get(resource).map(String::as_str)
+    }
+
+    /// Remembers that `access` of `resource` was opened. Returns whether
+    /// the state changed: not when it was already the last one, and not
+    /// for an id that is not the schema's slug, which is never stored.
+    pub fn set_last_access(&mut self, resource: Id, access: &str) -> bool {
+        if !access_id_is_valid(access) || self.last_access(&resource) == Some(access) {
+            return false;
+        }
+        self.last_access.insert(resource, access.to_owned());
+        true
     }
 
     /// The state in its stored form: a JSON object with `format` and the
@@ -591,6 +620,11 @@ impl LocalState {
             return Err(LocalStateError::Damaged);
         }
         if !state.git.valid() {
+            return Err(LocalStateError::Damaged);
+        }
+        // An access id is a slug, so the last entry opened cannot carry
+        // anything else.
+        if !state.last_access.values().all(|a| access_id_is_valid(a)) {
             return Err(LocalStateError::Damaged);
         }
         Ok(state)

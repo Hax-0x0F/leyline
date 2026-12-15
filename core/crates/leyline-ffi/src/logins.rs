@@ -52,6 +52,7 @@ use leyline_sealed::{
 use crate::OpenWorkspace;
 use crate::types::AccessProtocol;
 
+mod last_access;
 mod slots;
 pub use slots::*;
 

@@ -161,6 +161,7 @@ fn alice() -> LocalState {
         .confirm_binding(binding(&place()))
         .expect("same place");
     state.stop(entry("11111111-1111-4111-8111-111111111116", "ssh"));
+    assert!(state.set_last_access(id("11111111-1111-4111-8111-111111111111"), "web"));
     state
         .emergency
         .entries
@@ -320,6 +321,12 @@ fn damaged_states_are_refused() {
             }),
         ),
         ("an explicit empty map", changed(|v| v["kdbx"] = json!({}))),
+        (
+            "a last access entry that is not an id",
+            changed(|v| {
+                v["last_access"]["11111111-1111-4111-8111-111111111111"] = json!("ssh password");
+            }),
+        ),
         (
             "a vault item without its field",
             changed(|v| {
@@ -507,6 +514,7 @@ fn a_changed_id_or_mode_carries_the_state_over_without_bindings() {
         assert_eq!(state.stopped, before.stopped);
         assert_eq!(state.login_slots, before.login_slots);
         assert_eq!(state.choices, before.choices);
+        assert_eq!(state.last_access, before.last_access);
         assert_ne!(version, StoredVersion::Absent);
     }
 }
@@ -572,6 +580,33 @@ fn a_save_never_overwrites_a_change() {
     };
     assert_eq!(*state, alice());
     save_local_state(&mut store, &state, version).expect("saved");
+}
+
+#[test]
+fn the_last_access_entry_opened_survives_a_restart() {
+    let mut store = MemoryStore::new();
+    let resource = id("11111111-1111-4111-8111-111111111111");
+    let mut state = LocalState::new(place());
+    assert_eq!(state.last_access(&resource), None);
+    assert!(state.set_last_access(resource.clone(), "ssh"));
+    assert!(
+        !state.set_last_access(resource.clone(), "ssh"),
+        "the same entry again changes nothing"
+    );
+    assert!(state.set_last_access(resource.clone(), "panel"));
+    assert!(
+        !state.set_last_access(resource.clone(), "Panel/2"),
+        "not an id"
+    );
+    save_local_state(&mut store, &state, StoredVersion::Absent).expect("saved");
+    let Loaded::Ready { state, .. } = load_local_state(&store, &place()) else {
+        panic!("readable");
+    };
+    assert_eq!(state.last_access(&resource), Some("panel"));
+    assert_eq!(
+        state.last_access(&id("11111111-1111-4111-8111-111111111112")),
+        None
+    );
 }
 
 #[test]

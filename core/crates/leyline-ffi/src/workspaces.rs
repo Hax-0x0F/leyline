@@ -38,6 +38,9 @@ pub enum CloneProblemKind {
     PathTooLong,
     /// Two names that differ only in case or Unicode form.
     SameName,
+    /// A tracked file that differs from the commit right after the
+    /// checkout: two names the disk took for one file.
+    ChangedOnDisk,
     /// A file over the size limit.
     TooLarge,
     /// More files than the limit.
@@ -119,6 +122,7 @@ fn problem(problem: core::CloneProblem) -> CloneProblemKind {
         P::UnsafeName => CloneProblemKind::UnsafeName,
         P::PathTooLong => CloneProblemKind::PathTooLong,
         P::SameName => CloneProblemKind::SameName,
+        P::ChangedOnDisk => CloneProblemKind::ChangedOnDisk,
         P::TooLarge => CloneProblemKind::TooLarge,
         P::TooManyFiles => CloneProblemKind::TooManyFiles,
         P::TooLargeInAll => CloneProblemKind::TooLargeInAll,

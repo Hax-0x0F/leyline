@@ -349,6 +349,7 @@ enum WorkspaceCreation {
         case .unsafeName: return LWSf("“%@” has a name that Leyline does not write to disk: absolute, with “..”, a backslash or a control character.", p)
         case .pathTooLong: return LWSf("The path “%@” is longer than Leyline reads.", p)
         case .sameName: return LWSf("“%1$@” and “%2$@” differ only in upper and lower case or accents, so they would be one file on this Mac.", p, D(other ?? ""))
+        case .changedOnDisk: return LWSf("After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository.", p)
         case .tooLarge: return LWSf("“%@” is larger than Leyline reads in a workspace.", p)
         case .tooManyFiles: return LWS("The repository has more files than Leyline reads in a workspace.")
         case .tooLargeInAll: return LWS("The repository’s files are larger in all than Leyline reads in a workspace.")

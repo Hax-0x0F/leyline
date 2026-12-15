@@ -145,6 +145,22 @@
         }
       }
     },
+    "After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po checkoucie plik „%@” na dysku różni się od repozytorium: dwie jego nazwy są na tym Macu jednym plikiem. Zmień nazwę jednej z nich w repozytorium."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {

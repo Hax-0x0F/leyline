@@ -2,8 +2,9 @@
 //!
 //! A new repository with its first commit, a folder workspace made a
 //! repository, a clone of a local bare remote, and clones refused for a
-//! symbolic link, a `.gitmodules` file, a submodule entry and a missing
-//! `leyline.yml`, each leaving the working tree empty. Every call goes
+//! symbolic link, a `.gitmodules` file, a submodule entry, two names that
+//! APFS takes for one file and a missing `leyline.yml`, each leaving the
+//! working tree empty. Every call goes
 //! through the core's runner with the git found on `PATH`, which the test
 //! fails without (it never skips). The remote is reached over the SSH
 //! transport through a stand-in `ssh` script, as in `git_two_people.rs`:
@@ -683,6 +684,24 @@ fn clones_with_a_link_submodules_or_no_workspace_file_are_refused() {
         },
         CloneProblem::Submodule,
         "vendor/lib",
+    );
+    let git = lab.git.clone();
+    refused_clone(
+        &lab,
+        "folded",
+        move |seed| {
+            // Two names that APFS takes for one file. On such a disk the
+            // second write replaces the first, so the seed keeps both
+            // entries with `core.ignorecase` off.
+            fs::write(seed.join("leyline.yml"), WORKSPACE_FILE).expect("file");
+            setup_git(&git, seed, &["config", "core.ignorecase", "false"]);
+            fs::write(seed.join("notes.md"), "First.\n").expect("first");
+            setup_git(&git, seed, &["update-index", "--add", "--", "notes.md"]);
+            fs::write(seed.join("note\u{17f}.md"), "Second.\n").expect("second");
+            setup_git(&git, seed, &["update-index", "--add", "--", "note\u{17f}.md"]);
+        },
+        CloneProblem::SameName,
+        "note\u{17f}.md",
     );
     refused_clone(
         &lab,

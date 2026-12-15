@@ -34,8 +34,9 @@ use super::{
 };
 use crate::diagnostic::Code;
 use crate::limits::Limits;
+use unicode_normalization::UnicodeNormalization;
+
 use crate::local::GitLocal;
-use crate::reader::collision_key;
 use crate::source::{FolderSource, Source, check_part};
 
 /// The name of the one remote that Leyline writes.
@@ -79,6 +80,10 @@ pub enum CloneProblem {
     /// Two names that differ only in case or Unicode form; `other` is the
     /// one seen first.
     SameName,
+    /// After the checkout, git found a tracked file on disk that differs
+    /// from the commit: two names the disk took for one file, in a way
+    /// the name check does not know.
+    ChangedOnDisk,
     /// A file larger than [`Limits::max_file_size`].
     TooLarge,
     /// More files than [`Limits::max_entries`].
@@ -118,6 +123,9 @@ impl fmt::Display for CloneRefusal {
                 "{path} and {} differ only in case or Unicode form",
                 self.other.as_deref().unwrap_or("")
             ),
+            CloneProblem::ChangedOnDisk => {
+                write!(f, "{path} on disk differs from the commit after the checkout")
+            }
             CloneProblem::TooLarge => write!(f, "{path} is larger than Leyline reads"),
             CloneProblem::TooManyFiles => f.write_str("the tree has more files than Leyline reads"),
             CloneProblem::TooLargeInAll => {
@@ -310,7 +318,8 @@ impl NewRepository {
     /// # Errors
     ///
     /// [`GitError::CloneRefused`] when the tree fails a check: nothing was
-    /// written to the working tree. [`GitError::EmptyRemote`],
+    /// written to the working tree. [`CloneProblem::ChangedOnDisk`] is the
+    /// one refusal after the checkout, with the files written. [`GitError::EmptyRemote`],
     /// [`GitError::NoDefaultBranch`], [`GitError::NotEmpty`] if the folder
     /// has other files, [`GitError::HostKey`], [`GitError::NotBound`],
     /// [`GitError::HttpsNotYet`], [`GitError::Cancelled`] and git's own
@@ -381,24 +390,7 @@ impl NewRepository {
         if commit.is_empty() || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(parse::bad_output());
         }
-        let listing = self.ok(Call::new(
-            "ls-tree",
-            ["-r", "-z", "-l", "--full-tree", commit.as_str()],
-        ))?;
-        let tree = tree_entries(&listing)?;
-        let workspace = check_tree(&tree, limits).map_err(GitError::CloneRefused)?;
-        let mut call = Call::new("cat-file", ["blob", workspace.as_str()]);
-        call.limit = usize::try_from(limits.max_file_size).unwrap_or(usize::MAX);
-        let bytes = self.ok(call)?;
-        let not_workspace = || {
-            GitError::CloneRefused(CloneRefusal {
-                problem: CloneProblem::NotAWorkspace,
-                path: WORKSPACE_FILE.to_owned(),
-                other: None,
-            })
-        };
-        let text = std::str::from_utf8(&bytes).map_err(|_| not_workspace())?;
-        crate::write::check_workspace_text(text, limits).map_err(|_| not_workspace())?;
+        self.check_commit(&commit, limits)?;
         // The unborn branch moves to the checked commit, and git checks its
         // tree out, with links as plain files. Once it started, it
         // finishes.
@@ -414,6 +406,17 @@ impl NewRepository {
         );
         call.stop = CallStop::Never;
         self.ok(call)?;
+        // A net under the name check: a tracked file that differs from the
+        // commit straight after the checkout means two names were one file
+        // on this disk, whatever its folding. The caller moves the folder
+        // to the Trash, as for any refusal.
+        if let Some(path) = self.first_changed()? {
+            return Err(GitError::CloneRefused(CloneRefusal {
+                problem: CloneProblem::ChangedOnDisk,
+                path,
+                other: None,
+            }));
+        }
         write_remote(&self.runner, &entries, &branch, url)?;
         Ok(Cloned {
             branch,
@@ -435,6 +438,49 @@ impl NewRepository {
             return Err(GitError::AlreadyRepository);
         }
         config(&self.runner)
+    }
+
+    /// Checks the tree of `commit` from git's objects, and its
+    /// `leyline.yml` (ADR 0030, section 3).
+    fn check_commit(&self, commit: &str, limits: &Limits) -> Result<(), GitError> {
+        let listing = self.ok(Call::new(
+            "ls-tree",
+            ["-r", "-z", "-l", "--full-tree", commit],
+        ))?;
+        let tree = tree_entries(&listing)?;
+        let workspace = check_tree(&tree, limits).map_err(GitError::CloneRefused)?;
+        let mut call = Call::new("cat-file", ["blob", workspace.as_str()]);
+        call.limit = usize::try_from(limits.max_file_size).unwrap_or(usize::MAX);
+        let bytes = self.ok(call)?;
+        let not_workspace = || {
+            GitError::CloneRefused(CloneRefusal {
+                problem: CloneProblem::NotAWorkspace,
+                path: WORKSPACE_FILE.to_owned(),
+                other: None,
+            })
+        };
+        let text = std::str::from_utf8(&bytes).map_err(|_| not_workspace())?;
+        crate::write::check_workspace_text(text, limits).map_err(|_| not_workspace())
+    }
+
+    /// The first tracked file whose state on disk differs from the index.
+    fn first_changed(&self) -> Result<Option<String>, GitError> {
+        let bytes = self.ok(Call::new(
+            "status",
+            [
+                "--porcelain=v2",
+                "-z",
+                "--branch",
+                "--untracked-files=all",
+                "--no-renames",
+                "--ignore-submodules=all",
+            ],
+        ))?;
+        Ok(parse::status(&bytes)?
+            .entries
+            .into_iter()
+            .find(|entry| entry.tracked)
+            .map(|entry| entry.path))
     }
 
     fn ok(&self, call: Call<'_>) -> Result<Vec<u8>, GitError> {
@@ -680,7 +726,8 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
     if entries.len() > limits.max_entries {
         return Err(refuse(CloneProblem::TooManyFiles, ""));
     }
-    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    // The folded path, and the path as spelled and whether it is a file.
+    let mut seen: BTreeMap<String, (String, bool)> = BTreeMap::new();
     let mut total: u64 = 0;
     let mut workspace = None;
     for entry in entries {
@@ -696,7 +743,7 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
         }
         if path
             .split('/')
-            .any(|p| p.eq_ignore_ascii_case(".git") || collision_key(p) == ".git")
+            .any(|p| fold_key(p) == ".git")
         {
             return Err(refuse(CloneProblem::GitName, path));
         }
@@ -710,17 +757,19 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
         }
         // Each folder on the way, then the file: a name that differs from
         // one seen before only in case or Unicode form would be the same
-        // file on this computer's disk.
+        // file on this computer's disk. An exact repeat of a file, or a
+        // file where a folder was, is refused too.
         let parts: Vec<&str> = path.split('/').collect();
         let mut key = String::new();
         for (index, part) in parts.iter().enumerate() {
             if index > 0 {
                 key.push('/');
             }
-            key.push_str(&collision_key(part));
+            key.push_str(&fold_key(part));
             let spelled = parts[..=index].join("/");
+            let file = index + 1 == parts.len();
             match seen.get(&key) {
-                Some(other) if *other != spelled => {
+                Some((other, was_file)) if *other != spelled || file || *was_file => {
                     return Err(CloneRefusal {
                         problem: CloneProblem::SameName,
                         path: spelled,
@@ -729,7 +778,7 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
                 }
                 Some(_) => {}
                 None => {
-                    seen.insert(key.clone(), spelled);
+                    seen.insert(key.clone(), (spelled, file));
                 }
             }
         }
@@ -746,6 +795,27 @@ pub(crate) fn check_tree(entries: &[TreeEntry], limits: &Limits) -> Result<Strin
         }
     }
     workspace.ok_or_else(|| refuse(CloneProblem::NoWorkspaceFile, WORKSPACE_FILE))
+}
+
+/// A name as a case-insensitive disk compares it: canonical decomposition,
+/// then full case folding, then composition. Full folding (Unicode
+/// `CaseFolding.txt`, status C and F) is taken as lowercase after
+/// uppercase, repeated until nothing changes, so `ſ`, `ς`, `ϐ`, `ß`, `ẞ`,
+/// `ﬀ`, the Kelvin sign and the Ohm sign meet `s`, `σ`, `β`, `ss`, `ff`, `k`
+/// and `ω`, as they do on APFS. It folds a few more pairs than APFS, such
+/// as the dotless `ı` with `i`: a refusal too many, never one too few.
+fn fold_key(name: &str) -> String {
+    let mut key: String = name.nfd().collect();
+    // Two rounds reach the end for every character (`ẞ` to `ß` to `ss`);
+    // the bound only keeps a future table from looping.
+    for _ in 0..4 {
+        let next: String = key.to_uppercase().to_lowercase().nfd().collect();
+        if next == key {
+            break;
+        }
+        key = next;
+    }
+    key.nfc().collect()
 }
 
 /// The first name in the folder other than `.git`, if any.
@@ -841,6 +911,47 @@ mod tests {
     }
 
     #[test]
+    fn names_that_apfs_folds_together_are_refused() {
+        // Each pair names one file on an APFS volume (observed on macOS).
+        for (first, second) in [
+            ("notes.md", "note\u{17f}.md"),
+            ("\u{3c3}.md", "\u{3c2}.md"),
+            ("\u{3b2}.md", "\u{3d0}.md"),
+            ("stra\u{df}e.md", "strasse.md"),
+            ("stra\u{1e9e}e.md", "strasse.md"),
+            ("\u{fb00}.md", "ff.md"),
+            ("\u{212a}.md", "k.md"),
+            ("\u{2126}.md", "\u{3c9}.md"),
+            ("spaces/\u{17f}/a.md", "spaces/S/b.md"),
+        ] {
+            let found = refused(&[
+                entry("100644", Some(60), "leyline.yml"),
+                entry("100644", Some(1), first),
+                entry("100644", Some(1), second),
+            ]);
+            assert_eq!(found.problem, CloneProblem::SameName, "{first} {second}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_path_or_a_file_where_a_folder_is_is_refused() {
+        for second in ["notes/a.md", "notes"] {
+            let found = refused(&[
+                entry("100644", Some(60), "leyline.yml"),
+                entry("100644", Some(1), "notes/a.md"),
+                entry("100644", Some(1), second),
+            ]);
+            assert_eq!(found.problem, CloneProblem::SameName, "{second}");
+        }
+        let found = refused(&[
+            entry("100644", Some(60), "leyline.yml"),
+            entry("100644", Some(1), "notes"),
+            entry("100644", Some(1), "notes/a.md"),
+        ]);
+        assert_eq!(found.problem, CloneProblem::SameName);
+    }
+
+    #[test]
     fn the_limits_of_a_single_file_apply() {
         let limits = Limits {
             max_file_size: 100,
@@ -884,6 +995,67 @@ mod tests {
     fn a_tree_without_a_workspace_file_at_the_top_is_refused() {
         let found = refused(&[entry("100644", Some(60), "sub/leyline.yml")]);
         assert_eq!(found.problem, CloneProblem::NoWorkspaceFile);
+    }
+
+    #[test]
+    fn the_key_folds_what_apfs_folds() {
+        // Pairs that name one file on an APFS volume (observed on macOS).
+        for (a, b) in [
+            ("e\u{301}", "\u{e9}"),
+            ("\u{1c5}", "\u{1c6}"),
+            ("\u{ab70}", "\u{13a0}"),
+            ("\u{1f88}", "\u{1f00}\u{3b9}"),
+            ("\u{fb06}", "st"),
+            ("\u{17f}", "s"),
+            ("\u{df}", "ss"),
+        ] {
+            assert_eq!(fold_key(a), fold_key(b), "{a} {b}");
+        }
+        assert_ne!(fold_key("a"), fold_key("a\u{200c}"));
+    }
+
+    /// The git on `PATH`, which this test needs.
+    fn system_git() -> PathBuf {
+        let path = std::env::var_os("PATH").expect("PATH");
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("git"))
+            .find(|candidate| candidate.is_file())
+            .expect("git must be installed for this test; it never skips")
+    }
+
+    #[test]
+    fn a_tracked_file_that_differs_after_the_checkout_is_found() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let base = std::fs::canonicalize(dir.path()).expect("canonical");
+        let git = system_git();
+        let settings = GitSettings {
+            git: git.clone(),
+            ssh: PathBuf::from("/usr/bin/false"),
+            known_hosts: base.join("known_hosts"),
+        };
+        let parent = FolderSource::open(&base).expect("parent");
+        let made = NewRepository::init_in_new_folder(&settings, &parent, "Clone").expect("init");
+        assert_eq!(made.first_changed(), Ok(None));
+        // As when a second name overwrote the first on a disk that took
+        // them for one file: the index holds one content, the disk another.
+        std::fs::write(made.path().join("notes.md"), "first\n").expect("write");
+        for args in [
+            &["add", "--", "notes.md"][..],
+            &["commit", "-q", "--no-verify", "-m", "Seed"],
+        ] {
+            let status = std::process::Command::new(&git)
+                .args(["-c", "user.name=Setup", "-c", "user.email=setup@example.com"])
+                .args(args)
+                .current_dir(made.path())
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .expect("git");
+            assert!(status.success(), "{args:?}");
+        }
+        assert_eq!(made.first_changed(), Ok(None));
+        std::fs::write(made.path().join("notes.md"), "second, longer\n").expect("write");
+        assert_eq!(made.first_changed(), Ok(Some("notes.md".to_owned())));
     }
 
     #[test]

@@ -4896,6 +4896,38 @@
           }
         }
       }
+    },
+    "Jump routes of other spaces that go with it: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump routes of other spaces that go with it: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasy przez jump host w innych przestrzeniach, usuwane razem z nią: %@"
+          }
+        }
+      }
+    },
+    "%1$@ in the space %2$@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in the space %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ w przestrzeni %2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

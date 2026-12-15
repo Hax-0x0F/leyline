@@ -200,13 +200,19 @@ enum DeletionText {
 
     /// What the plan changes besides the object, one line each. `sessions`
     /// is how many session tabs of the removed resources are open.
-    static func lines(_ s: DeletionSummary, sessions: Int) -> [String] {
+    /// `spaceName` gives the name of a space by its folder.
+    static func lines(_ s: DeletionSummary, sessions: Int, spaceName: (String) -> String = { $0 }) -> [String] {
         var lines: [String] = []
         if s.kind == .space {
+            // A jump route of another space goes with the space it goes
+            // through. It is not in the space, so it is listed apart.
+            let inside = "spaces/\(s.space)/"
+            let elsewhere = s.removed.filter { $0.reason == .jumpRoute && !$0.path.hasPrefix(inside) }
+            let own = s.removed.filter { !elsewhere.contains($0) }
             // Everything of the space goes, so each kind is counted.
-            func all(_ kind: FoundKind) -> Int { s.removed.filter { $0.kind == kind }.count }
+            func all(_ kind: FoundKind) -> Int { own.filter { $0.kind == kind }.count }
             if all(.location) > 0 { lines.append(LOf("Locations: %lld", all(.location))) }
-            let resources = s.removed.filter { $0.kind == .resource }
+            let resources = own.filter { $0.kind == .resource }
             if !resources.isEmpty {
                 lines.append(LOf("Resources: %lld", resources.count))
                 let entries = resources.reduce(0) { $0 + Int($1.accessEntries) }
@@ -218,6 +224,13 @@ enum DeletionText {
             if all(.network) > 0 { lines.append(LOf("Networks: %lld", all(.network))) }
             if all(.route) > 0 { lines.append(LOf("Routes: %lld", all(.route))) }
             if !s.otherFiles.isEmpty { lines.append(LOf("Other files in its folder: %lld", s.otherFiles.count)) }
+            if !elsewhere.isEmpty {
+                let names = elsewhere.map { route in
+                    let folder = route.path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
+                    return LOf("%1$@ in the space %2$@", D(route.name ?? route.path), spaceName(folder))
+                }
+                lines.append(LOf("Jump routes of other spaces that go with it: %@", named(names)))
+            }
         } else {
             if s.kind == .resource, let target = s.removed.first, target.accessEntries > 0 {
                 lines.append(LOf("Its access entries: %lld", Int(target.accessEntries)))
@@ -282,9 +295,9 @@ enum DeletionText {
     }
 
     /// The alert's text under its title.
-    static func info(_ s: DeletionSummary, sessions: Int) -> String {
+    static func info(_ s: DeletionSummary, sessions: Int, spaceName: (String) -> String = { $0 }) -> String {
         var parts: [String] = []
-        let lines = lines(s, sessions: sessions)
+        let lines = lines(s, sessions: sessions, spaceName: spaceName)
         if !lines.isEmpty {
             parts.append((s.kind == .space ? LO("It goes with everything in it:") : LO("This changes with it:")) + "\n" + lines.joined(separator: "\n"))
         }
@@ -446,7 +459,8 @@ extension MainWindowController {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = DeletionText.title(summary)
-        alert.informativeText = DeletionText.info(summary, sessions: openSessions(of: summary, in: workspace))
+        alert.informativeText = DeletionText.info(summary, sessions: openSessions(of: summary, in: workspace),
+                                                       spaceName: { workspace.spaceName($0) })
         // Cancel is the cancel button and Escape chooses it; Delete is
         // destructive and never the default (HIG, Alerts).
         alert.addButton(withTitle: LO("Cancel")).keyEquivalent = "\u{1b}"

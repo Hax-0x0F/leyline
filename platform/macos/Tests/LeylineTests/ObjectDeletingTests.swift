@@ -339,6 +339,115 @@ extension NoteEditingTests {
         #expect(said.titles.count == 2)
     }
 
+    // MARK: A space that moves several places
+
+    static let viaLab = "spaces/office/routes/via-lab.yml"
+    static let dbFile = "spaces/office/resources/db.yml"
+
+    /// A jump route of the office space through the lab's server, and an
+    /// office resource that is reached through it.
+    private static func addCrossSpaceRoute(_ dir: URL) throws {
+        let route = """
+            schema: leyline/v0
+            kind: route
+            id: eeeeeeee-0000-4000-8000-000000000090
+            name: Through the lab server
+            type: jump
+            jump: {space: eeeeeeee-0000-4000-8000-000000000010, resource: eeeeeeee-0000-4000-8000-000000000022, access: ssh}
+
+            """
+        let resource = """
+            schema: leyline/v0
+            kind: resource
+            id: eeeeeeee-0000-4000-8000-000000000091
+            name: db01
+            type: device
+            address: 192.0.2.70
+            access:
+              - id: ssh
+                protocol: ssh
+                route: eeeeeeee-0000-4000-8000-000000000090
+
+            """
+        try route.write(to: dir.appendingPathComponent(viaLab), atomically: true, encoding: .utf8)
+        try resource.write(to: dir.appendingPathComponent(dbFile), atomically: true, encoding: .utf8)
+    }
+
+    /// A jump route of another space is not in the space: the alert names it
+    /// and its space, and does not count it under the space's routes.
+    @Test func theConfirmationShowsAJumpRouteOfAnotherSpaceApart() async throws {
+        let (dir, _, workspace, main) = try await deletionFixture(prepare: Self.addCrossSpaceRoute)
+        defer { finish(dir, workspace, main) }
+        guard case let .planned(deletion) = await NoteWrites.shared.plan(workspace.core, target: .space(folder: "lab")) else {
+            Issue.record("the plan failed")
+            return
+        }
+        let summary = deletion.summary()
+        #expect(summary.removed.contains { $0.path == Self.viaLab && $0.reason == .jumpRoute })
+        let own = summary.removed.filter { $0.kind == .route && $0.path.hasPrefix("spaces/lab/") }.count
+        #expect(own > 0)
+        let lines = DeletionText.lines(summary, sessions: 0, spaceName: { workspace.spaceName($0) })
+        #expect(lines.contains(LOf("Routes: %lld", own)))
+        let named = LOf("%1$@ in the space %2$@", "Through the lab server", "Example office")
+        #expect(lines.contains(LOf("Jump routes of other spaces that go with it: %@", named)))
+        // The same plan without a name for the space still lists the route.
+        #expect(DeletionText.lines(summary, sessions: 0).contains { $0.contains("Through the lab server") && $0.contains("office") })
+    }
+
+    /// The space's folder and the route of the other space both go to the
+    /// Trash; the other space's resource loses its route; Undo puts all back.
+    @Test func aSpaceAndAJumpRouteOfAnotherSpaceAreMovedAndUndoPutsAllBack() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture(prepare: Self.addCrossSpaceRoute)
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let route = try #require(read(dir, Self.viaLab))
+        let db = try #require(read(dir, Self.dbFile))
+        let space = try #require(read(dir, "spaces/lab/space.yml"))
+        await main.delete(.space(folder: "lab"), in: workspace)
+        #expect(said.infos.first?.contains(LO("Jump routes of other spaces that go with it: %@").replacingOccurrences(of: "%@", with: "")) == true)
+        #expect(read(dir, Self.viaLab) == nil)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("spaces/lab").path))
+        #expect(read(dir, Self.dbFile)?.contains("route") == false)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).count == 2)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("lab") == nil)
+
+        main.window?.undoManager?.undo()
+        #expect(await main.deleteUndoTarget.running?.value == true)
+        #expect(read(dir, Self.viaLab) == route)
+        #expect(read(dir, Self.dbFile) == db)
+        #expect(read(dir, "spaces/lab/space.yml") == space)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("lab") != nil)
+    }
+
+    /// The Trash takes the folder and refuses the route's file: the folder is
+    /// put back, the references too, and nothing is deleted.
+    @Test func aTrashFailureOnTheSecondPlacePutsTheFirstBack() async throws {
+        let (dir, trash, workspace, main) = try await deletionFixture(prepare: Self.addCrossSpaceRoute)
+        defer { finish(dir, workspace, main) }
+        let said = answer(LO("Delete"))
+        let route = try #require(read(dir, Self.viaLab))
+        let db = try #require(read(dir, Self.dbFile))
+        let space = try #require(read(dir, "spaces/lab/space.yml"))
+        let fake = Self.fakeTrash(trash)
+        final class Count: @unchecked Sendable { var moved = 0 }
+        let count = Count()
+        main.deletionTrash = { place in
+            count.moved += 1
+            if count.moved == 2 { throw CocoaError(.fileWriteNoPermission) }
+            return try fake(place)
+        }
+        await main.delete(.space(folder: "lab"), in: workspace)
+        #expect(count.moved == 2)
+        #expect(said.titles.last == LOf("“%@” was not deleted", "Home lab"))
+        #expect(read(dir, "spaces/lab/space.yml") == space)
+        #expect(read(dir, Self.viaLab) == route)
+        #expect(read(dir, Self.dbFile) == db)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty)
+        #expect(WorkspaceStore.shared.workspace(workspace.id)?.space("lab") != nil)
+        #expect(main.window?.undoManager?.canUndo != true)
+    }
+
     // MARK: `.leyline` file
 
     @Test func aSpaceIsDeletedFromAFileForGoodAndUndoBringsItBack() async throws {

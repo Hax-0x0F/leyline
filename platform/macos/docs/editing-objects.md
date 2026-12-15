@@ -202,6 +202,9 @@ narrow. It has no shortcut, because ⌘⌫ is Move to Trash for a note.
   The alert then lists what changes besides the object, one label and count
   per line, so that Polish needs no plural forms. For a space it counts its
   locations, resources, access entries, notes, procedures and other files.
+  A jump route of another space that goes through the space goes with it.
+  It is not in the space, so one more line names it and its space instead
+  of counting it with the space's routes.
   For any object it counts the resources that move to the top level, the
   references that are cleared (a location, links, evidence, the resources a
   procedure applies to, routes), the events and jump routes that go with a
@@ -259,9 +262,11 @@ and the Edit menu, checks the files, Links to Fix and the Trash, and
 undoes and redoes a deletion. It also deletes a resource whose SSH tab is
 open (the session ends at a closed port of 127.0.0.1): the alert counts the
 session, the tab stays, and Reconnect and closing it later do not crash the
-app. Last, it repeats a space's deletion
-in a `.leyline` file. The files go to the real Trash of the session; they
-are synthetic. The loops read the alert texts from the string catalogs by
+app. Then it repeats a space's deletion in a `.leyline` file. Last, it
+deletes a space that a jump route of another space goes through, in a folder
+and in a `.leyline` file: the route's file goes, the other space's resource
+loses its route, `leyline check` finds no error, and Undo puts all of it
+back. The files go to the real Trash of the session; they are synthetic. The loops read the alert texts from the string catalogs by
 their English keys (`scripts/xc_text.py`), so the same steps run in both
 languages. It prints `PASS: locations and deletion`.
 

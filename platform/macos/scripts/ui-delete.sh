@@ -21,7 +21,11 @@
 #      closed port of 127.0.0.1, so no server is needed; ui-delete-session.sh
 #      deletes a resource whose SFTP session is connected);
 #   9. in a .leyline file the alert says the files are gone for good, the
-#      deletion is one save, and Undo brings the space back.
+#      deletion is one save, and Undo brings the space back;
+#  10. a space that a jump route of another space goes through: the alert
+#      names the route and its space apart, the route's file goes, the other
+#      space's resource loses its route, the workspace has no new error, and
+#      Undo puts all of it back, in a folder and in a .leyline file.
 #
 #   ui-delete.sh [en|pl]   the interface language, en by default
 #
@@ -318,5 +322,91 @@ n=$(lines)
 "$ui" undo >/dev/null
 wait_log "$n" 'object deletion undone name="Example office"'
 [ -n "$(entry "$file" spaces/office/space.yml)" ] || fail "Undo did not bring the space back into the file"
+
+echo "== 10. a space that a jump route of another space goes through"
+# The office has a jump route through the lab's server01 and a resource that
+# is reached through it. Deleting the lab removes the route's file with the
+# lab's folder, clears the resource's route, and Undo puts all three back.
+cli="$here/../../core/target/debug/leyline"
+if [ ! -x "$cli" ]; then
+  (cd "$here/../../core" && cargo build -q --locked -p leyline-cli) || fail "cannot build the command line tool"
+fi
+cross_orig="$test_dir/cross-original"
+via_lab="spaces/office/routes/via-lab.yml"
+db01="spaces/office/resources/db01.yml"
+via_name="Through the lab server"
+stop_app
+rm -rf "$cross_orig" "$ws"
+mkdir -p "$cross_orig"
+cp -R "$fixture/." "$cross_orig/"
+cat >"$cross_orig/$via_lab" <<'EOF'
+schema: leyline/v0
+kind: route
+id: eeeeeeee-0000-4000-8000-000000000090
+name: Through the lab server
+type: jump
+jump: {space: eeeeeeee-0000-4000-8000-000000000010, resource: eeeeeeee-0000-4000-8000-000000000022, access: ssh}
+EOF
+cat >"$cross_orig/$db01" <<'EOF'
+schema: leyline/v0
+kind: resource
+id: eeeeeeee-0000-4000-8000-000000000091
+name: db01
+type: device
+address: 192.0.2.70
+access:
+  - id: ssh
+    protocol: ssh
+    route: eeeeeeee-0000-4000-8000-000000000090
+EOF
+"$cli" check "$cross_orig" >/dev/null || fail "the workspace with the cross-space route does not pass its check"
+cp -R "$cross_orig" "$ws"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open "$ws" --select "$lab_id"
+exists "$via_lab"
+n=$(lines)
+"$ui" object-menu-run "$lab_id" "$(T 'Delete Space…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Home lab')\""
+alert_has "$(T 'Jump routes of other spaces that go with it: %@' --prefix)"
+alert_has "$(T '%1$@ in the space %2$@' "$via_name" 'Example office')"
+"$ui" snapshot "delete-space-jump-$lang" --window | tail -n 1
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" 'object deleted name="Home lab" kind=space'
+missing "spaces/lab"
+missing "$via_lab"
+exists "$db01"
+lacks "$db01" "route"
+"$cli" check "$ws" >/dev/null || fail "the workspace has an error after the deletion"
+n=$(lines)
+"$ui" undo >/dev/null
+wait_log "$n" 'object deletion undone name="Home lab"'
+diff -r "$cross_orig" "$ws" >/dev/null || fail "the folder is not as it was after Undo"
+"$cli" check "$ws" >/dev/null || fail "the workspace has an error after Undo"
+
+echo "== 10b. the same in a .leyline file"
+stop_app
+rm -f "$file"
+(cd "$cross_orig" && zip -q -0 -X -D -r "$file" . -x '*.DS_Store')
+route_before="$(entry "$file" "$via_lab")"
+db_before="$(entry "$file" "$db01")"
+[ -n "$route_before" ] && [ -n "$db_before" ] || fail "the file lacks the route or db01"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --file-store "$store" --drafts "$drafts" --open "$file" --select "$lab_id"
+n=$(lines)
+"$ui" object-menu-run "$lab_id" "$(T 'Delete Space…')" >/dev/null
+wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Home lab')\""
+alert_has "$(T '%1$@ in the space %2$@' "$via_name" 'Example office')"
+alert_has "$(T 'They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.')"
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" 'object deleted name="Home lab" kind=space'
+[ -z "$(entry "$file" spaces/lab/space.yml)" ] || fail "the lab is still in the file"
+[ -z "$(entry "$file" "$via_lab")" ] || fail "the route is still in the file"
+if entry "$file" "$db01" | grep -q "route"; then fail "db01 still has a route"; fi
+"$cli" check "$file" >/dev/null || fail "the file has an error after the deletion"
+n=$(lines)
+"$ui" undo >/dev/null
+wait_log "$n" 'object deletion undone name="Home lab"'
+[ "$(entry "$file" "$via_lab")" = "$route_before" ] || fail "the route is not as it was after Undo"
+[ "$(entry "$file" "$db01")" = "$db_before" ] || fail "db01 is not as it was after Undo"
+[ -n "$(entry "$file" spaces/lab/space.yml)" ] || fail "Undo did not bring the lab back into the file"
+"$cli" check "$file" >/dev/null || fail "the file has an error after Undo"
 
 echo "PASS: locations and deletion"

@@ -60,7 +60,7 @@ extension NoteEditingTests {
         main.show(.overview(workspace: second.id, space: space.folder, locationFile: nil))
         #expect(main.currentWorkspace?.id == second.id)
 
-        let close = try #require(main.objectMenuItems(for: .workspace(first)).last)
+        let close = try #require(main.objectMenuItems(for: .workspace(first)).first { $0.accessibilityIdentifier() == "sidebar.closeWorkspace" })
         #expect(close.title == L("Close Workspace"))
         let action = try #require(close.action)
         #expect(NSApplication.shared.sendAction(action, to: close.target, from: close))

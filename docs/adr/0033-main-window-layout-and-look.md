@@ -1,6 +1,6 @@
 # 0033: The main window separates selecting, connecting and editing, and hides git words
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-17
 - Amends: [0020](0020-main-window.md) (tabs and the tree, opening a resource, space overview), [0025](0025-git-workspaces-in-the-app.md) sections 3, 5 and 6 (words and the merge conflict flow), [0029](0029-automatic-commit-and-pull.md) section 4, [0030](0030-creating-workspaces.md) sections 1 and 2
 - Related: [0015](0015-single-file-workspace.md#conflicts), [0016](0016-current-state-and-history.md#status-strip), [0023](0023-editing-workspace-objects.md), [0032](0032-note-editor-in-place.md)
@@ -18,7 +18,7 @@ After v0.5.0 the user found the macOS app hard to use without help. A visual rev
 
 Issues #87 (clear forms), #91 (welcome screen and empty states), #107 (layout of the object views) and #111 (a large workspace) fix details of the current layout and keep it. This ADR changes the layout, so they are folded into its slices ([Order of work](#order-of-work)).
 
-The user made the decisions below on 2026-12-16 and 2026-12-17. The UI rules name the guideline they rest on, from the local copy of the Apple HIG ([agent kit](../agent-kit.md#optional-apple-hig-copy): release 2026-09-27, made from Apple's pages of 2026-09-12). Terms follow the [glossary](../glossary.md). Both promises in [AGENTS.md](../../AGENTS.md#two-promises) apply unchanged.
+The user made the decisions below on 2026-12-16 and 2026-12-17, answered the open questions and accepted this ADR on 2026-12-17. The UI rules name the guideline they rest on, from the local copy of the Apple HIG ([agent kit](../agent-kit.md#optional-apple-hig-copy): release 2026-09-27, made from Apple's pages of 2026-09-12). Terms follow the [glossary](../glossary.md). Both promises in [AGENTS.md](../../AGENTS.md#two-promises) apply unchanged.
 
 ## Decision
 
@@ -47,9 +47,9 @@ The user made the decisions below on 2026-12-16 and 2026-12-17. The UI rules nam
 ### 4. The sidebar shows kind, colour and reachability
 
 - **Symbols by kind and protocol.** A resource's symbol comes from its `category`, as today, with more categories: at least access point, camera, recorder, phone and UPS. `category` stays free text, so this needs no schema change. The exact symbols are checked in the SF Symbols app against macOS 26. HIG, *Sidebars*: "Consider using familiar SF Symbols".
-- **An optional [colour](../glossary/data.md#colour)** on a space, location or resource: a small dot after the name in the tree and a thin bar on its tabs. A resource without one takes its location's, then its space's; the dot shows only where the colour is set. The value is one of seven names (`red`, `orange`, `yellow`, `green`, `blue`, `purple`, `grey`), which each shell maps to its system colours. A hex value is refused, because the system colours already have light, dark and increased contrast variants. HIG, *Color*: "Make sure all colors work in light, dark and increased contrast contexts".
+- **An optional [colour](../glossary/data.md#colour)** on a space, location or resource tints its symbol in the tree and draws a thin bar on its tabs. There is no separate colour dot, so the only round mark in a row is the reachability mark. A resource without a colour takes its location's, then its space's. The value is one of seven names (`red`, `orange`, `yellow`, `green`, `blue`, `purple`, `grey`), which each shell maps to its system colours. A hex value is refused, because the system colours already have light, dark and increased contrast variants. HIG, *Color*: "Make sure all colors work in light, dark and increased contrast contexts".
 - **Colour never carries meaning alone.** Leyline gives no colour a meaning. A team that uses red for production says so in a name or tag too. HIG, *Color*: "Avoid relying solely on color".
-- **Reachability marks:** a filled green circle when something answered, a filled red circle with a cross when nothing did, a hollow circle when it is unknown. The cross is added to the user's design so that red and green differ in shape, as HIG, *Accessibility*, asks: "Convey state and function with shapes or icons in addition to color". The reason is the mark's VoiceOver label and is shown as text in the details and the overview table, for example "Port 22 refused" or "Not checked: behind a jump host".
+- **Reachability marks:** a filled green circle when something answered, a filled red circle with a cross when nothing did, a hollow circle when it is unknown. The cross is added to the user's design so that red and green differ in shape, as HIG, *Accessibility*, asks: "Convey state and function with shapes or icons in addition to color". The reason is the mark's VoiceOver label and is shown as text in the details and the overview table, for example "Port 22 refused" or "Not checked: behind a jump host". The PL interface names reachability `Osiągalność`, and its states `Osiągalny`, `Nieosiągalny` and `Nie sprawdzono`.
 
 ### 5. How reachability is checked
 
@@ -85,6 +85,7 @@ A table of its resources comes first: Name, Address, Login, Reachability, Last C
 
 ### 10. Storage stays git; the interface stops saying git
 
+- **The menu-bar menu that is called Git today becomes Sync** (PL `Synchronizacja`). It holds Send…, Get Changes and the other commands of the Git menu.
 - **Words.** The interface says **Send…** for a push and **Get Changes** for a pull, "3 changes not sent" instead of commits, and "Changes from others are waiting · Get Changes" instead of "Merge…". This changes the words of [ADR 0025 section 5](0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves) and [ADR 0029 section 4](0029-automatic-commit-and-pull.md#4-where-it-shows); what the push sheet shows and what a person approves stay the same. HIG, *Writing*: "avoid jargon".
 - **A team remote over HTTPS** gets a guided step next to SSH keys: what kind of token to make on the git server, with read and write access to repositories, and a field for it in the native UI. It is kept in the keychain and bound to that host, as [ADR 0025 section 3](0025-git-workspaces-in-the-app.md#3-credentials) says. Leyline calls no hosting service's API.
 - **A merge conflict is merged by object and field.** Leyline reads the base, this computer's and the remote's version from git's index and compares them with the comparison of [ADR 0015](0015-single-file-workspace.md#conflicts): objects by id and field, notes by section. Changes that do not touch each other are combined. The person sees the result and confirms it with one click on Finish. Only a field or section changed on both sides needs a choice. Leyline's checks still run before Finish. This replaces the side-by-side file view of [ADR 0025 section 6](0025-git-workspaces-in-the-app.md#6-pull-and-conflicts) for Leyline's own files; other files keep it.
@@ -113,12 +114,6 @@ From the [user journeys](../journeys.md):
 - The error paths, which the session tab now shows.
 
 `docs/journeys.md` changes with the slice that changes each journey.
-
-## Open questions
-
-1. A colour dot and a reachability mark are both coloured circles in one row. Should the colour tint the resource's symbol instead of a dot?
-2. The name of the menu-bar menu that now holds Send…, Get Changes and Commit… (today "Git").
-3. The PL terms of the new glossary entries, which stay undecided until the user picks them.
 
 ## Consequences
 

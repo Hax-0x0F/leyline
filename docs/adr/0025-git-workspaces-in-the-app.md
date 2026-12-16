@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-08
 - Amends: [0003](0003-workspace-data.md)
-- Note: [ADR 0033](0033-main-window-layout-and-look.md) (proposed) would change the words of sections 3 and 5 (Send…, Get Changes, a guided HTTPS token) and merge a conflict in Leyline's own files by object and field in section 6.
+- Note: [ADR 0033](0033-main-window-layout-and-look.md) (accepted) changes the words of sections 3 and 5 (Send…, Get Changes, a guided HTTPS token, the Sync menu) and merges a conflict in Leyline's own files by object and field in section 6.
 
 ## Context
 

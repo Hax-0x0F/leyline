@@ -30,7 +30,7 @@ Part of [Glossary](../glossary.md).
 - **PL:** undecided. Candidates: *Karta podglądu*, *Karta tymczasowa*. Until it is decided, the PL interface uses the EN term.
 - **Is:** the one tab that moving through the sidebar reuses. It shows a resource's details, an overview or a document, and is replaced by the next selection. A double click on it, or typing in its document, keeps it as an ordinary tab.
 - **Is not:** a session's tab, or a tab that stays. A session never opens in it.
-- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#2-tabs-one-preview-tab-and-tabs-that-stay-for-sessions-and-documents) (proposed)
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#2-tabs-one-preview-tab-and-tabs-that-stay-for-sessions-and-documents)
 
 ### Command palette
 

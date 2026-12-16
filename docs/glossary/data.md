@@ -70,9 +70,9 @@ Part of [Glossary](../glossary.md).
 ### Colour
 
 - **PL:** undecided. Candidates: *Kolor*. Until it is decided, the PL interface uses the EN term.
-- **Is:** an optional field of a space, location or resource, one of seven names, shown as a dot in the sidebar and a bar on its tabs. A resource without one takes its location's, then its space's.
+- **Is:** an optional field of a space, location or resource, one of seven names, shown as the tint of its symbol in the sidebar and a bar on its tabs. A resource without one takes its location's, then its space's.
 - **Is not:** a meaning, a status or a permission. Leyline gives no colour a meaning.
-- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#4-the-sidebar-shows-kind-colour-and-reachability) (proposed)
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#4-the-sidebar-shows-kind-colour-and-reachability)
 
 ### Parent resource
 

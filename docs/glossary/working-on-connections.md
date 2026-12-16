@@ -98,14 +98,14 @@ Part of [Glossary](../glossary.md).
 - **PL:** undecided. Candidates: *Pasek sesji*, *Wiersz stanu sesji*. Until it is decided, the PL interface uses the EN term.
 - **Is:** one line at the top of a session with its state, the time connected, the address, the route and the encryption in words.
 - **Is not:** the [status strip](#status-strip), which shows readings from the device, or a git workspace's status line in the sidebar.
-- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#3-a-session-status-line-replaces-repeated-headings) (proposed)
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#3-a-session-status-line-replaces-repeated-headings)
 
 ### Reachability
 
-- **PL:** undecided. Candidates: *Osiągalność*, *Łączność*. Not *Dostępność*, which is the PL word for accessibility in macOS. Until it is decided, the PL interface uses the EN term.
+- **PL:** Osiągalność (decided), chosen on 2026-12-17. The states are *Osiągalny* (reachable), *Nieosiągalny* (unreachable) and *Nie sprawdzono* (unknown). Not *Dostępność*, which is the PL word for accessibility in macOS.
 - **Is:** whether something answered a TCP connection to an access entry's address and port, checked by the core while the app is open: reachable, unreachable or unknown, with the reason.
 - **Is not:** proof that the right device answered, a login, or monitoring. It is never written to the workspace or history.
-- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#5-how-reachability-is-checked) (proposed)
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#5-how-reachability-is-checked)
 
 ### Reviewed read
 

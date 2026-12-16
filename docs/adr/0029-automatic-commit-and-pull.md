@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-14
 - Amends: [0003](0003-workspace-data.md), [0025](0025-git-workspaces-in-the-app.md) sections 4, 6 and 9
+- Note: [ADR 0033](0033-main-window-layout-and-look.md) (proposed) would change the words of section 4: "changes not sent" and Get Changes instead of commits and Merge….
 
 ## Context
 

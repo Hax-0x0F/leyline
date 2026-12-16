@@ -4,6 +4,7 @@
 - Date: 2026-12-02
 - Accepted: 2026-12-02
 - Related: [0001](0001-rust-core-native-ui.md), [0006](0006-gateway-and-plans.md), [0010](0010-qt-shell-for-kde.md), [0012](0012-shared-views.md), [0016](0016-current-state-and-history.md), [0018](0018-notes.md)
+- Note: [ADR 0033](0033-main-window-layout-and-look.md) (proposed) would change tabs and the tree, opening a resource and the space overview: one reused preview tab, compact details with Connect, editing in a sheet, and a resource table first in an overview.
 
 ## Context
 

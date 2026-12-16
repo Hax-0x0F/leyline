@@ -25,6 +25,7 @@ terms:
   - {id: peer, en: Peer, pl: Peer, status: in-use}
   - {id: jump-host, en: Jump host, pl: Jump host, status: decided}
   - {id: resource, en: Resource, pl: Zasób, status: in-use}
+  - {id: colour, en: Colour, status: undecided, candidates: [Kolor]}
   - {id: parent-resource, en: Parent resource, pl: Nadrzędny zasób, status: in-use}
   - {id: child-resource, en: Child resource, pl: Podrzędny zasób, status: decided}
   - {id: access-entry, en: Access entry, pl: Dostęp, status: decided}
@@ -57,6 +58,7 @@ terms:
   - {id: sidebar, en: Sidebar, pl: Pasek boczny, status: in-use}
   - {id: tab-group, en: Tab group, pl: Grupa kart, status: decided}
   - {id: right-panel, en: Right panel, pl: Prawy panel, status: in-use}
+  - {id: preview-tab, en: Preview tab, status: undecided, candidates: [Karta podglądu, Karta tymczasowa]}
   - {id: command-palette, en: Command palette, pl: Szybkie otwieranie, status: in-use}
   - {id: reading-layout, en: Reading layout, pl: Układ do czytania, status: in-use}
   - {id: leyline-help, en: Leyline help, pl: Pomoc Leyline, status: decided}
@@ -73,6 +75,8 @@ terms:
   - {id: sign-out-of-space, en: Sign out of space, pl: Wyloguj z przestrzeni, status: decided}
   - {id: system-browser, en: System browser, pl: Domyślna przeglądarka, status: decided}
   - {id: status-strip, en: Status strip, pl: Pasek stanu, status: in-use}
+  - {id: session-status-line, en: Session status line, status: undecided, candidates: [Pasek sesji, Wiersz stanu sesji]}
+  - {id: reachability, en: Reachability, status: undecided, candidates: [Osiągalność, Łączność]}
   - {id: reviewed-read, en: Reviewed read, pl: Sprawdzony odczyt, status: in-use}
   - {id: fact-and-intended-state, en: Fact and intended state, pl: "Fakty, Stan zamierzony", status: decided}
   - {id: evidence, en: Evidence, pl: Dowód, status: decided}

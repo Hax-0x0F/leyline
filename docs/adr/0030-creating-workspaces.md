@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-14
 - Amends: [0025](0025-git-workspaces-in-the-app.md) section 9
+- Note: [ADR 0033](0033-main-window-layout-and-look.md) (proposed) would change sections 1 and 2: the first launch makes a git workspace in `~/Leyline` by itself, and the other kinds move under More Options.
 
 ## Context
 

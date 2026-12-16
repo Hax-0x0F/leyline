@@ -93,6 +93,20 @@ Part of [Glossary](../glossary.md).
 - **Is not:** monitoring. It reads only while the session is open.
 - **ADR:** [0016](../adr/0016-current-state-and-history.md#status-strip)
 
+### Session status line
+
+- **PL:** undecided. Candidates: *Pasek sesji*, *Wiersz stanu sesji*. Until it is decided, the PL interface uses the EN term.
+- **Is:** one line at the top of a session with its state, the time connected, the address, the route and the encryption in words.
+- **Is not:** the [status strip](#status-strip), which shows readings from the device, or a git workspace's status line in the sidebar.
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#3-a-session-status-line-replaces-repeated-headings) (proposed)
+
+### Reachability
+
+- **PL:** undecided. Candidates: *Osiągalność*, *Łączność*. Not *Dostępność*, which is the PL word for accessibility in macOS. Until it is decided, the PL interface uses the EN term.
+- **Is:** whether something answered a TCP connection to an access entry's address and port, checked by the core while the app is open: reachable, unreachable or unknown, with the reason.
+- **Is not:** proof that the right device answered, a login, or monitoring. It is never written to the workspace or history.
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#5-how-reachability-is-checked) (proposed)
+
 ### Reviewed read
 
 - **PL:** Sprawdzony odczyt (in use)

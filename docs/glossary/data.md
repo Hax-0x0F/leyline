@@ -67,6 +67,13 @@ Part of [Glossary](../glossary.md).
 - **Is not:** an address. The same address can belong to different resources.
 - **ADR:** [0008](../adr/0008-sessions-and-routes.md#sessions), [data model](../data-model.md)
 
+### Colour
+
+- **PL:** undecided. Candidates: *Kolor*. Until it is decided, the PL interface uses the EN term.
+- **Is:** an optional field of a space, location or resource, one of seven names, shown as a dot in the sidebar and a bar on its tabs. A resource without one takes its location's, then its space's.
+- **Is not:** a meaning, a status or a permission. Leyline gives no colour a meaning.
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#4-the-sidebar-shows-kind-colour-and-reachability) (proposed)
+
 ### Parent resource
 
 - **PL:** Nadrzędny zasób (in use). The form's field is *Nadrzędny*.

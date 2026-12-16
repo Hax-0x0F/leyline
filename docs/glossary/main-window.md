@@ -25,6 +25,13 @@ Part of [Glossary](../glossary.md).
 - **Is not:** the sidebar, a tab group or a session.
 - **ADR:** [0020](../adr/0020-main-window.md#layout)
 
+### Preview tab
+
+- **PL:** undecided. Candidates: *Karta podglądu*, *Karta tymczasowa*. Until it is decided, the PL interface uses the EN term.
+- **Is:** the one tab that moving through the sidebar reuses. It shows a resource's details, an overview or a document, and is replaced by the next selection. A double click on it, or typing in its document, keeps it as an ordinary tab.
+- **Is not:** a session's tab, or a tab that stays. A session never opens in it.
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#2-tabs-one-preview-tab-and-tabs-that-stay-for-sessions-and-documents) (proposed)
+
 ### Command palette
 
 - **PL:** Szybkie otwieranie (in use). The macOS shell's EN label is "Open Quickly". Each shell may use its platform's name.

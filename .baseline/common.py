@@ -50,7 +50,7 @@ DEFAULTS = {
     # Markdown that uses the product's terms; interface string files are always checked.
     # Research notes quote vendors and sources in their own words, so they are not checked.
     "glossary_paths": {"include": ["docs/**", "**/README.md"],
-                       "exclude": ["docs/roadmap.md", "**/CHANGELOG.md", ".claude/**", ".baseline/**",
+                       "exclude": ["docs/roadmap.md", "**/CHANGELOG.md", ".claude/**", ".pi/**", ".baseline/**",
                                    "docs/findings/**", "docs/sources.md", "docs/open-questions.md",
                                    "docs/dead-ends.md", "docs/experiments/**"]},
     "fluff_allow": [],
@@ -83,13 +83,15 @@ DEFAULTS = {
     "protected": {},  # {glob: the script that writes those files}: generated or byte-pinned, never edited by hand
     "append_only": [],  # knowledge profile: files whose lines are only ever added, such as a verified-claims log
     "keep_on_remove": [".local/**", "work/**", "data/**", "captures/**", "dumps/**"],  # herdr: evidence in a worktree
+    # check_repo.py: ignored folders where sessions leave their output; keep: {glob: reason} for copies kept on purpose
+    "artifacts": {"paths": ["artifacts", ".local", "work"], "max_gb": 20, "keep": {}},
     # tvOS stack: .baseline/atv.py
     "atv_cooldown_minutes": 10,  # after a run released with --heavy
     "atv_stale_hours": 2,
     "atv_screenshot_max_px": 1280,
 }
 
-MANAGED_DIRS = (".baseline/", ".githooks/")
+MANAGED_DIRS = (".baseline/", ".githooks/", ".pi/extensions/baseline/")
 
 # Files that hold secret values in plain text, and look-alikes that hold none.
 SECRET_PATHS = ["**/.env", "**/.env.*", "**/*.secret", "**/*.credentials", "**/*.dec", "**/*.dec.*",
@@ -105,6 +107,7 @@ def load():
     manifest = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     cfg = json.loads(json.dumps(DEFAULTS))
     cfg.update(manifest.get("config", {}))
+    cfg["artifacts"] = {**DEFAULTS["artifacts"], **(cfg.get("artifacts") or {})}
     cfg["budgets"] = list(cfg.get("budgets") or []) + DEFAULT_BUDGETS
     # Defaults name baseline files (the glossary), so a project list adds to them instead of replacing them.
     cfg["allow_polish"] = list(dict.fromkeys(DEFAULTS["allow_polish"] + list(cfg.get("allow_polish") or [])))

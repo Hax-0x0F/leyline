@@ -76,7 +76,7 @@ Look a term up with `python3 -I .baseline/check_repo.py --term <word>`.
 - Short sentences and plain words. No filler, hype, emoji or exclamation marks. State what was observed and where.
 - An unchecked cause or limit is a hypothesis: say so, or check it first.
 - No personal details or secrets in the repo.
-- Prose in the repo goes through the `humanizer` skill.
+- Prose in the repo goes through the `write-docs` skill.
 
 ### Glossary and sources
 

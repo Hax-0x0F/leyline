@@ -28,7 +28,7 @@ The rules are in `AGENTS.md`, section Parallel work. This skill says how to appl
 # <task>: <one-line goal>
 
 Tracker: <task code or issue number>, done when: <copied from the task>
-Branch: <type>/<task>   Model: <model>   Effort: <effort>   Mode: <mode>
+Branch: <type>/<task>   Agent: <agent>   Model: <model>   Effort: <effort>   Mode: <mode>
 
 ## Goal
 ## Out of scope
@@ -63,16 +63,22 @@ Run from the main checkout. Read every ID from the JSON responses; never guess o
 
 ```sh
 herdr worktree create --cwd "$PWD" --branch <type>/<task> --base main --label <prefix>-<task> --no-focus
-herdr agent start <prefix>-<task> --kind claude --pane <.result.root_pane.pane_id> -- --model <model> --effort <effort>
+herdr agent start <prefix>-<task> --kind <agent> --pane <.result.root_pane.pane_id> -- <agent flags>
 herdr agent prompt <prefix>-<task> "$(cat handoff/briefs/<task>.md)"
 herdr agent get <prefix>-<task>        # confirm that it started working
 herdr agent wait <prefix>-<task> --timeout 7200000   # in the background, one per agent
 herdr agent read <prefix>-<task> --source recent-unwrapped --lines 80
 ```
 
-- Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (security-related parser)`: changes to the core, security-related code, migrations, performance work, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Never put a model in a committed `settings.json`.
+- Agent: the one in the brief, `claude` by default; `pi` and `codex` when the brief or the user names them.
+- Agent flags come from the brief and the kind: `claude` takes `--model <model> --effort <effort>`; `pi` takes `--model <provider>/<model> --thinking <level>` (the same level names), `--permission-mode auto` always, and `--approve` once the repository is trusted in pi. Pass them after `--`.
+- Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (migration)`: changes to the core, migrations, performance work, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Never put a model in a committed `settings.json`.
 - Effort: the one in the brief. Default `medium`. `high` for a bug fix in existing code, a migration or work with many edge cases; `low` for a sketch the user reviews next. Other models, and `xhigh` or `max`, only when the user names them.
 - When a result falls short, change one thing per retry: first a sharper "Done when" with a check the agent can run, then one effort level up, then `opus` at a lower effort than before.
+- A `pi` agent runs the baseline checks only in a trusted project: pass `--approve` after `--` once the user has trusted
+  this repository in pi. In `auto` mode edits, tests and commits inside the worktree run without asking; `sudo`
+  and writes outside the worktree stop the agent as `blocked`. Without `--permission-mode auto`, pi starts in
+  `default` and blocks on its first command that changes anything.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
 - `blocked`: read the question with `agent read` and show it to the user. Never answer a permission or trust dialog for them.
 - A timeout, `idle` or `done` is not proof. Read the report, then the branch.

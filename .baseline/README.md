@@ -5,10 +5,10 @@ Managed files: do not edit them here. The maintainer changes the baseline and re
 
 | File | Runs from | Checks |
 |---|---|---|
-| `check_repo.py` | `scripts/check.sh`, `pre-commit` | managed files, `CLAUDE.md`, forbidden files, handoff, originals, local paths, neutrality, file size; with `--skips LOG`, the test skips against `config.skips` |
-| `docs_lint.py` | `scripts/check.sh`, `pre-commit`, Claude Code | Markdown size limits, tone, links and anchors, ADR and findings format |
+| `check_repo.py` | `scripts/check.sh`, `pre-commit` | managed files, `CLAUDE.md`, forbidden files, handoff, originals, local paths, neutrality, file size; in a full run, ignored output in `config.artifacts` (20 GB, version series, repo copies without `.git`); with `--skips LOG`, the test skips against `config.skips` |
+| `docs_lint.py` | `scripts/check.sh`, `pre-commit`, agent hooks | Markdown size limits, tone, links and anchors, ADR and findings format |
 | `commit_lint.py` | `commit-msg`, CI on pull requests | Conventional Commits, subject length, AI attribution |
-| `claude_hook.py` | Claude Code hooks | protects managed files and lints Markdown after each edit, also through Bash; guards glossary Avoid words and the brief's model; warns when the context is large |
+| `agent_hook.py` | Claude Code hooks, the pi extension in `.pi/extensions/baseline/` | protects managed files and lints Markdown after each edit, also through Bash; guards glossary Avoid words and the brief's model; warns when the context is large; names missing setup at session start |
 
 Project settings go in the `config` object of `.baseline.json`, which re-applying keeps. The keys and their
 defaults are in `common.py` (`DEFAULTS`, `DEFAULT_BUDGETS`).

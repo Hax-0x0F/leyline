@@ -79,9 +79,9 @@ def check_managed(manifest):
             attr = data.get("attribution", {})
             if attr.get("commit") != "" or attr.get("pr") != "":
                 out.append(".claude/settings.json: attribution.commit and attribution.pr must be empty")
-            if ".baseline/claude_hook.py" not in json.dumps(data.get("hooks", {})):
+            if ".baseline/agent_hook.py" not in json.dumps(data.get("hooks", {})):
                 out.append(".claude/settings.json: the baseline hooks are missing")
-            elif "claude_hook.py pre-" not in json.dumps(data["hooks"].get("PreToolUse", [])):
+            elif "agent_hook.py pre-bash" not in json.dumps(data["hooks"].get("PreToolUse", [])):
                 out.append(".claude/settings.json: the baseline PreToolUse hook is missing; re-apply the baseline")
     return out
 
@@ -448,6 +448,96 @@ def glossary_lookup(word):
     return 0
 
 
+# A name that adds only a version or a copy marker to a sibling's name: nand-root2, fixes2, qt8fix, data.old.
+VERSION_SUFFIX = re.compile(r"[-_.]?(?:v?\d+|fix(?:es)?|old|bak|backup|copy|new|final|prev|tmp)\d*", re.I)
+
+
+def tree_size(path):
+    """Bytes on disk under path, without following links."""
+    total, stack = 0, [path]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    total += getattr(st, "st_blocks", 0) * 512 or st.st_size
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+        except OSError:
+            pass
+    return total
+
+
+def artifact_dirs(base, depth=3):
+    """Folders under base up to depth, skipping checkouts (a .git entry): those are worktrees or repos."""
+    out, level = [], [base]
+    for _ in range(depth):
+        nxt = []
+        for d in level:
+            try:
+                kids = sorted((e for e in os.scandir(d) if e.is_dir(follow_symlinks=False)), key=lambda e: e.name)
+            except OSError:
+                continue
+            for e in kids:
+                if not os.path.lexists(os.path.join(e.path, ".git")):
+                    out.append(Path(e.path))
+                    nxt.append(e.path)
+        level = nxt
+    return out
+
+
+def check_artifacts(cfg, files):
+    """Ignored output that grows by copies: over the size limit, version series, and copies of the repo."""
+    spec = cfg["artifacts"]
+    keep = dict(spec.get("keep") or {})
+    rel = lambda p: p.relative_to(ROOT).as_posix()  # noqa: E731
+    kept = lambda p: common.matches(rel(p), list(keep))  # noqa: E731
+    top = {p.split("/")[0] for p in files} - {".baseline", ".githooks", ".claude", ".gitignore", *(spec.get("paths") or [])}
+    out, sizes = [], []
+    for name in spec.get("paths") or []:
+        base = ROOT / name
+        if not base.is_dir() or base.is_symlink():
+            continue
+        dirs = artifact_dirs(base)
+        copies = set()
+        for d in dirs:
+            if any(c in d.parents for c in copies):
+                continue
+            names = {e.name for e in d.iterdir()} if os.access(d, os.R_OK) else set()
+            if len(top) >= 3 and len(top & names) >= max(3, len(top) * 0.6) and not kept(d):
+                copies.add(d)
+        if copies:
+            shown = ", ".join(rel(c) for c in sorted(copies)[:5]) + (f" and {len(copies) - 5} more" if len(copies) > 5 else "")
+            out.append(f"{name}: {len(copies)} copies of the repo without .git ({shown}). What they hold is in Git or "
+                       "lost; move what notes cite into one place, then delete the copies.")
+        by_parent = {}
+        for d in dirs:
+            if not any(c == d or c in d.parents for c in copies):
+                by_parent.setdefault(d.parent, []).append(d.name)
+        for parent, kids in sorted(by_parent.items()):
+            for stem in sorted(kids):
+                series = [k for k in kids if k == stem or (k.startswith(stem) and VERSION_SUFFIX.fullmatch(k[len(stem):]))]
+                loose = [k for k in series if not kept(parent / k)]
+                if len(series) > 1 and len(loose) > 1 and not any(stem.startswith(s) and s != stem and s in kids and
+                                                                  VERSION_SUFFIX.fullmatch(stem[len(s):]) for s in kids):
+                    out.append(f"{rel(parent / stem)}: versions {', '.join(sorted(series))}. Keep the newest checked one "
+                               "and delete the rest, or name one in config.artifacts.keep with the reason to keep it.")
+        sizes += [(tree_size(e.path), Path(e.path)) for e in os.scandir(base)
+                  if not os.path.lexists(os.path.join(e.path, ".git"))]
+    limit = float(spec.get("max_gb") or 0)
+    total = sum(s for s, _ in sizes)
+    if limit and total > limit * 1e9:
+        big = sorted(sizes, key=lambda x: x[0], reverse=True)[:5]
+        listed = "; ".join(f"{rel(p)} {s / 1e9:.1f} GB" for s, p in big)
+        out.append(f"artifacts: {total / 1e9:.1f} GB, limit {limit:g} GB ({listed}). Delete what a newer run replaced "
+                   "and what no note cites; ask the user before deleting a device backup. Raise config.artifacts.max_gb "
+                   "only with the user's OK.")
+    return out
+
+
 def check_skips(log, cfg):
     """Skips in a test log against config.skips: more is a new skip, fewer leaves room for one to hide."""
     spec = cfg["skips"]
@@ -492,6 +582,8 @@ def main(argv):
         if "device" in manifest.get("modules", {}):
             problems += check_device(files, cfg)
         problems += check_append_only(files, cfg, "--staged" in argv)
+        if "--staged" not in argv:
+            problems += check_artifacts(cfg, files)
     for p in problems:
         print(p)
     if problems:

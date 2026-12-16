@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Claude Code hooks for the baseline.
+"""Coding agent hooks for the baseline: Claude Code (.claude/settings.json) and pi (.pi/extensions/baseline).
 
-  claude_hook.py session-start   # one line if the Git hooks are not enabled
-  claude_hook.py post-edit       # after Edit/Write: protect managed files, lint Markdown
-  claude_hook.py post-bash       # after Bash: the same for files the command changed
-  claude_hook.py prompt          # before a prompt: warn when the context is large
-  claude_hook.py pre-bash        # before Bash: the checks of the repo's profiles (apple, ops, device, herdr)
+  agent_hook.py session-start [--agent claude|pi]   # one line per thing the user must set up
+  agent_hook.py pre-edit [PATH]    # before an edit: refuse managed and protected files
+  agent_hook.py post-edit [PATH]   # after an edit: managed files, AGENTS.md block, Markdown lint, glossary, briefs
+  agent_hook.py post-bash          # after Bash: the same for files the command changed
+  agent_hook.py prompt [--tokens N]  # before a prompt: warn when the context is large
+  agent_hook.py pre-bash           # before Bash: the checks of the repo's profiles (apple, ops, device, herdr)
 
-The hooks read the hook's JSON on stdin. Exit code 2 sends stderr back to the agent.
+PATH is the edited file. Without it the hook reads the agent's JSON on stdin: Claude Code's
+tool_input.file_path or pi's input.path. pre-bash and post-bash read {"tool_input": {"command": ...}} on stdin
+from both agents. prompt reads Claude Code's transcript_path on stdin; pi passes its context size as --tokens.
+Exit code 2 sends stderr back to the agent.
 """
 import json
 import os
@@ -25,14 +29,14 @@ import common  # noqa: E402
 ROOT = common.ROOT
 
 
-def session_start():
+def session_start(agent="claude"):
     try:
         hooks = common.git("config", "--get", "core.hooksPath", cwd=ROOT).strip()
     except subprocess.CalledProcessError:
         hooks = ""
     if hooks != ".githooks":
         print("Baseline: Git hooks are off in this clone. Ask the user to run: git config core.hooksPath .githooks")
-    missing = missing_requirements()
+    missing = missing_requirements(agent)
     if missing:
         print("Baseline: required but not installed: " + "; ".join(missing) + ". Tell the user once.")
     if not is_task_agent():
@@ -88,18 +92,30 @@ def update_hints():
     return out
 
 
-def missing_requirements():
+def skill_places(agent, skill):
+    home = Path.home()
+    places = [ROOT / ".claude" / "skills" / skill, ROOT / ".agents" / "skills" / skill,
+              home / ".agents" / "skills" / skill]
+    if agent == "pi":
+        places.append(home / ".pi" / "agent" / "skills" / skill)
+    else:
+        places.append(home / ".claude" / "skills" / skill)
+        places += list((home / ".claude" / "plugins" / "cache").glob(f"*/*/*/skills/{skill}"))
+    return places
+
+
+def missing_requirements(agent="claude"):
     manifest, _ = common.load()
     needs = manifest.get("requires", {})
-    home = Path.home() / ".claude"
     out = []
     for skill, source in needs.get("skills", {}).items():
-        places = [ROOT / ".claude" / "skills" / skill, home / "skills" / skill]
-        places += list((home / "plugins" / "cache").glob(f"*/*/*/skills/{skill}"))
-        if not any((p / "SKILL.md").exists() for p in places):
+        if not any((p / "SKILL.md").exists() for p in skill_places(agent, skill)):
             out.append(f"skill {skill} (from {source})")
+    if agent != "claude":
+        return out
     try:
-        installed = json.loads((home / "plugins" / "installed_plugins.json").read_text()).get("plugins", {})
+        path = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+        installed = json.loads(path.read_text()).get("plugins", {})
     except (OSError, ValueError):
         installed = {}
     for plugin in needs.get("plugins", []):
@@ -214,14 +230,43 @@ def brief_model(rel, path):
     return []
 
 
-def post_edit():
-    file_path = (read_input().get("tool_input") or {}).get("file_path") or ""
+def edited_path(args):
+    if args:
+        return args[0]
+    data = read_input()
+    return (data.get("tool_input") or {}).get("file_path") or (data.get("input") or {}).get("path") or ""
+
+
+def relative(file_path):
+    """The path relative to the repo root, or None when it is outside the repo."""
     if not file_path:
-        return 0
-    path = Path(file_path).resolve()
+        return None
+    path = Path(file_path).expanduser().resolve()
     if not path.is_relative_to(ROOT):
+        return None
+    return path.relative_to(ROOT).as_posix()
+
+
+def pre_edit(args):
+    """Refuse an edit before it happens. .baseline.json is checked after the edit: its "config" is the project's."""
+    rel = relative(edited_path(args))
+    if rel is None:
         return 0
-    problems = problems_for(path.relative_to(ROOT).as_posix(), path)
+    if rel.startswith(common.MANAGED_DIRS):
+        problem = f"{rel} is managed by the baseline. Do not edit it; project rules go in AGENTS.md above the baseline block."
+    else:
+        problem = protected_problem(rel)
+    if problem:
+        print(problem.replace("Revert this edit and run", "Do not edit it; run"), file=sys.stderr)
+        return 2
+    return 0
+
+
+def post_edit(args):
+    rel = relative(edited_path(args))
+    if rel is None:
+        return 0
+    problems = problems_for(rel, ROOT / rel)
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 2
@@ -303,13 +348,16 @@ def is_task_agent():
     return len(dirs) >= 2 and dirs[0] != dirs[1]
 
 
-def prompt():
-    """Every turn re-reads the whole context, so a long session costs more with each prompt."""
-    data = read_input()
+def prompt(tokens=None):
+    """Every turn re-reads the whole context, so a long session costs more with each prompt.
+
+    tokens is the context size when the agent knows it (pi); otherwise it comes from Claude Code's transcript."""
+    data = read_input() if tokens is None else {}
     _, cfg = common.load()
     task = is_task_agent()
     limit = cfg.get("task_context_warn_tokens" if task else "context_warn_tokens") or 0
-    tokens = context_tokens(data.get("transcript_path") or "") if limit else 0
+    if tokens is None:
+        tokens = context_tokens(data.get("transcript_path") or "") if limit else 0
     if not limit or tokens < limit:
         return 0
     k = tokens // 1000
@@ -515,8 +563,8 @@ def worktree_problem(command, cfg):
         left = [e[3:] for e in out.split("\0") if e.startswith("!! ") and common.matches(e[3:], keep)]
         if left:
             shown = ", ".join(left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")
-            return (f"{path.name} still holds ignored evidence ({shown}). Move it to the main checkout, check the "
-                    "copy, then remove the worktree.")
+            return (f"{path.name} still holds ignored evidence ({shown}). Move what notes cite to the main checkout, "
+                    "replacing the older copy there, check it, then remove the worktree; never archive the worktree.")
     return None
 
 
@@ -546,14 +594,18 @@ def pre_bash():
 
 
 def main(argv):
-    if argv == ["session-start"]:
-        return session_start()
-    if argv == ["post-edit"]:
-        return post_edit()
+    if argv[:1] == ["session-start"]:
+        return session_start(argv[2] if argv[1:2] == ["--agent"] and len(argv) > 2 else "claude")
+    if argv[:1] == ["pre-edit"]:
+        return pre_edit(argv[1:])
+    if argv[:1] == ["post-edit"]:
+        return post_edit(argv[1:])
     if argv == ["post-bash"]:
         return post_bash()
     if argv == ["prompt"]:
         return prompt()
+    if argv[:2] == ["prompt", "--tokens"] and len(argv) == 3 and re.fullmatch(r"[0-9]+", argv[2]):
+        return prompt(int(argv[2]))
     if argv in (["pre-bash"], ["pre-tool"], ["pre-gui"]):  # the last two: settings written before 2026-12
         return pre_bash()
     print(__doc__.strip(), file=sys.stderr)

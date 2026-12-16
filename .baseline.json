@@ -67,7 +67,8 @@
         ".claude/**",
         ".baseline/**"
       ]
-    }
+    },
+    "context_warn_tokens": 300000
   },
   "managed": {
     ".baseline/README.md": "5fea37d4dff7480bf94c2182bc9bc37433433254995149377e83089870321579",

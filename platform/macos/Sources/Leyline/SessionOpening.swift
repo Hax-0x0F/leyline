@@ -496,7 +496,7 @@ extension MainWindowController {
             let memory = SessionOpening.RememberOnConnect(access: accessID, workspace: workspace, resourceID: target.resourceId)
             let controller = SSHTabController(workspace: workspace, file: file, target: target, resourceName: resourceName, accessName: accessName)
             let space = workspace.spaceName(details.spaceFolder)
-            let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
+            let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)", place: space,
                           symbol: controller.symbol, controller: controller)
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
@@ -528,7 +528,7 @@ extension MainWindowController {
                                               accessName: accessName, consented: consented)
             let space = workspace.spaceName(details.spaceFolder)
             let tab = Tab(content: content, title: resourceName,
-                          subtitle: "\(workspace.name) › \(space) › \(accessName)", symbol: "globe", controller: controller)
+                          subtitle: "\(workspace.name) › \(space) › \(accessName)", place: space, symbol: "globe", controller: controller)
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
                 memory.stateChanged(connected: controller.state == .loaded)
@@ -575,7 +575,7 @@ extension MainWindowController {
         logins.window = { [weak controller] in controller?.view.window }
         let space = workspace.spaceName(details.spaceFolder)
         let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
-        let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)",
+        let tab = Tab(content: content, title: resourceName, subtitle: "\(workspace.name) › \(space) › \(accessName)", place: space,
                       symbol: controller.symbol, controller: controller)
         controller.onStateChange = { [weak self, weak tab, weak controller] in
             guard let self, let tab, let controller else { return }

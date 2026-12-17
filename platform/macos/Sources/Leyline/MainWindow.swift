@@ -4,7 +4,9 @@ import LeylineKit
 import SwiftUI
 
 extension NSToolbarItem.Identifier {
-    static let openQuickly = Self("openQuickly")
+    static let connect = Self("connect")
+    static let newObject = Self("newObject")
+    static let search = Self("search")
     static let checkReport = Self("checkReport")
 }
 
@@ -84,6 +86,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var emptyStateWorkspace: UUID?
     private var sidebarItem: NSSplitViewItem!
     private let checkButton = NSButton(title: "", target: nil, action: nil)
+    private var checkItem: NSToolbarItem?
     private var mouseMonitor: Any?
     private var rendering = false
 
@@ -489,6 +492,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             reused.content = content
             reused.title = made.title
             reused.subtitle = made.subtitle
+            reused.place = made.place
             reused.symbol = made.symbol
             reused.controller = made.controller
             reused.edited = false
@@ -571,6 +575,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
             tab.title = made.title
             tab.subtitle = made.subtitle
+        tab.place = made.place
             tab.symbol = made.symbol
             // A view built again has no changes: this clears the edited
             // mark of a form that was just saved or discarded.
@@ -594,6 +599,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         tab.title = made.title
         tab.subtitle = made.subtitle
+        tab.place = made.place
         tab.symbol = made.symbol
         tab.edited = false
         tab.controller = made.controller
@@ -695,7 +701,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             // (ADR 0023).
             let controller = ObjectTabController(object: locationFile.map { .location(file: $0) } ?? .space(folder: space),
                                                  workspaceID: workspace.id, reading: host)
-            return Tab(content: content, title: title, subtitle: subtitle,
+            let place = overview.location == nil ? D(overview.name) : "\(D(overview.name)) › \(D(overview.location?.name ?? ""))"
+            return Tab(content: content, title: title, subtitle: subtitle, place: place,
                        symbol: overview.location == nil ? "square.3.layers.3d" : "building.2",
                        controller: controller)
         case let .resource(_, file):
@@ -716,14 +723,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             // The window's subtitle is the one place that says where it is:
             // workspace, space and location.
             var place = "\(workspace.name) › \(spaceName)"
-            if case let .resolved(_, location, _, _) = details.inheritance, let location { place += " › " + D(location.name ?? location.id) }
-            return Tab(content: content, title: D(details.name), subtitle: place,
+            var short = spaceName
+            if case let .resolved(_, location, _, _) = details.inheritance, let location {
+                place += " › " + D(location.name ?? location.id)
+                short += " › " + D(location.name ?? location.id)
+            }
+            return Tab(content: content, title: D(details.name), subtitle: place, place: short,
                        symbol: Format.resourceSymbol(category: node?.category, type: node?.resourceType),
                        controller: controller)
         case let .document(_, path):
             guard let document = core.document(path: path) else { return nil }
             let place = document.reference.space.map { workspace.spaceName($0) } ?? L("Shared procedures")
-            return Tab(content: content, title: D(document.reference.title), subtitle: "\(workspace.name) › \(place)",
+            return Tab(content: content, title: D(document.reference.title), subtitle: "\(workspace.name) › \(place)", place: place,
                        symbol: Format.documentSymbol(document.reference.kind),
                        controller: DocumentTabController(document: document, workspaceID: workspace.id, actions: actions))
         case .session:
@@ -1055,9 +1066,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func updateTitle() {
-        window?.title = selected?.title ?? L("Leyline")
-        let subtitle = selected?.subtitle ?? ""
-        window?.subtitle = selected?.edited == true ? LNf("%@ — Edited", subtitle) : subtitle
+        // The space and location, not the name: the tab has that, and the
+        // breadcrumb is gone (ADR 0033, section 3; HIG, Toolbars: the window
+        // title can be omitted when content supplies context). With several
+        // workspaces open, the subtitle says which one.
+        window?.title = selected?.place ?? L("Leyline")
+        var subtitle = ""
+        if let selected, WorkspaceStore.shared.workspaces.count > 1 {
+            subtitle = WorkspaceStore.shared.workspace(selected.content.workspace)?.name ?? ""
+        }
+        if selected?.edited == true { subtitle = subtitle.isEmpty ? LN("Edited") : LNf("%@ — Edited", subtitle) }
+        window?.subtitle = subtitle
     }
 
     // MARK: Unsaved changes
@@ -1355,7 +1374,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// Open Quickly in the toolbar is dimmed with nothing to search, as its
     /// menu item is.
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        item.action == #selector(openQuickly(_:)) ? !WorkspaceStore.shared.workspaces.isEmpty : true
+        switch item.action {
+        case #selector(connectSelection(_:)): canConnectSelection
+        case #selector(filterSidebar(_:)): !WorkspaceStore.shared.workspaces.isEmpty
+        default: true
+        }
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -1417,10 +1440,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard let w = currentWorkspace else {
             checkButton.title = ""
             checkButton.isHidden = true
+            checkItem?.isHidden = true
             return
         }
-        checkButton.isHidden = false
         let counts = w.report.summary.problems
+        // Shown only when there are problems (ADR 0033, section 6; HIG,
+        // Feedback: status is usually passive and available in context).
+        let any = counts.errors + counts.warnings > 0
+        checkButton.isHidden = !any
+        checkItem?.isHidden = !any
         checkButton.title = Format.counts(counts)
         let symbol = counts.errors > 0 ? "xmark.octagon" : counts.warnings > 0 ? "exclamationmark.triangle" : "checkmark.circle"
         checkButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -1438,8 +1466,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: Toolbar
 
+    /// Connect, New and Search, and the check status where there are
+    /// problems (ADR 0033, section 6; HIG, Toolbars: prioritise the
+    /// commands for the main tasks).
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .checkReport, .openQuickly]
+        [.toggleSidebar, .sidebarTrackingSeparator, .connect, .newObject, .flexibleSpace, .checkReport, .search]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -1447,18 +1478,51 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        let item = NSToolbarItem(itemIdentifier: id)
         switch id {
-        case .openQuickly:
-            item.label = L("Open Quickly")
-            item.paletteLabel = L("Open Quickly")
-            item.toolTip = L("Find and open a resource, space, procedure or note (⌘K)")
-            item.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: L("Open Quickly"))
-            item.action = #selector(openQuickly(_:))
+        case .connect:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Connect")
+            item.paletteLabel = L("Connect")
+            item.toolTip = L("Connect the selected resource")
+            item.image = NSImage(systemSymbolName: "bolt.horizontal", accessibilityDescription: L("Connect"))
+            item.action = #selector(connectSelection(_:))
+            item.target = self
+            item.isBordered = true
+            return item
+        case .newObject:
+            let item = NSMenuToolbarItem(itemIdentifier: id)
+            item.label = L("New")
+            item.paletteLabel = L("New")
+            item.toolTip = L("Add a resource, note, procedure, location or space")
+            item.image = NSImage(systemSymbolName: "plus", accessibilityDescription: L("New"))
+            item.showsIndicator = false
+            let menu = NSMenu(title: L("New"))
+            for (title, action, id) in [
+                (LO("New Resource…"), #selector(newResource(_:)), "toolbar.newResource"),
+                (LN("New Note…"), #selector(newNote(_:)), "toolbar.newNote"),
+                (LP("New Procedure…"), #selector(newProcedure(_:)), "toolbar.newProcedure"),
+                (LO("New Location…"), #selector(newLocation(_:)), "toolbar.newLocation"),
+                (LO("New Space…"), #selector(newSpace(_:)), "toolbar.newSpace"),
+            ] {
+                let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                entry.target = self
+                entry.setAccessibilityIdentifier(id)
+                menu.addItem(entry)
+            }
+            item.menu = menu
+            return item
+        case .search:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Search")
+            item.paletteLabel = L("Search")
+            item.toolTip = L("Filter the sidebar by name, address, platform or id (⌥⌘F)")
+            item.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: L("Search"))
+            item.action = #selector(filterSidebar(_:))
             item.target = self
             item.isBordered = true
             return item
         case .checkReport:
+            let item = NSToolbarItem(itemIdentifier: id)
             checkButton.bezelStyle = .toolbar
             checkButton.imagePosition = .imageLeading
             checkButton.target = self
@@ -1467,10 +1531,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             item.view = checkButton
             item.label = L("Check Report")
             item.paletteLabel = L("Check Report")
+            checkItem = item
             updateCheckButton()
             return item
         default:
             return nil
+        }
+    }
+
+    /// Connect in the toolbar: the selected resource, as Return in the
+    /// sidebar does, or the resource of the selected session.
+    @objc func connectSelection(_ sender: Any?) {
+        if let (workspace, node) = sidebar.selectedResource {
+            openResource(workspace, node, access: nil)
+            return
+        }
+        switch selected?.content {
+        case let .resource(id, file)?, let .session(id, file, _)?:
+            if let workspace = WorkspaceStore.shared.workspace(id), let node = workspace.resourceNode(file) {
+                openResource(workspace, node, access: nil)
+            }
+        default: break
+        }
+    }
+
+    /// Whether Connect has a resource to act on.
+    var canConnectSelection: Bool {
+        if sidebar.selectedResource != nil { return true }
+        switch selected?.content {
+        case .resource?, .session?: return true
+        default: return false
         }
     }
 }

@@ -251,6 +251,15 @@ final class ObjectTabController: NSViewController {
         let canWrite = refusal == nil
         moreButton.removeAllItems()
         moreButton.addItem(withTitle: LO("More"))
+        // File paths, the workspace's kind and git words are here, not on
+        // the page (ADR 0033, section 6).
+        if !isNew, workspace != nil {
+            let info = NSMenuItem(title: LO("Info"), action: #selector(showInfo(_:)), keyEquivalent: "")
+            info.target = self
+            info.toolTip = LO("Where this is saved, and who gets a change")
+            info.setAccessibilityIdentifier("object.info")
+            moreButton.menu?.addItem(info)
+        }
         if isSpace, canWrite {
             let item = NSMenuItem(title: LO("New Location…"), action: #selector(newLocationPressed(_:)), keyEquivalent: "")
             item.target = self
@@ -274,22 +283,47 @@ final class ObjectTabController: NSViewController {
         }
         moreButton.isHidden = editing || isNew || moreButton.numberOfItems < 2
         sheet?.setSaving(saving)
+        // The bar says only why nothing can be edited, in one line; the
+        // rest is in More › Info.
         if let refusal {
-            ContentBar.show(notice: ObjectText.refusal(refusal), in: placeLabel)
-        } else if let workspace, isNew {
-            // A form is an editor: it says who gets the object (ADR 0018).
-            let audience = ObjectText.audience(workspace, resource: isResource, location: isLocation)
-            ContentBar.show(notice: LOf("Not saved yet. It will be written to the workspace “%@” when you save it.", workspace.name) + " " + audience,
-                            help: audience, in: placeLabel)
-        } else if let workspace {
-            var place = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
-            if let operation = workspace.writing.gitOperation {
-                place.notice = [place.notice, ObjectText.gitOperation(operation)].compactMap { $0 }.joined(separator: " ")
-            }
-            ContentBar.show(place, editing: editing, in: placeLabel)
+            ContentBar.show(PlaceLine(line: ObjectText.refusal(refusal), help: ObjectText.refusal(refusal)), in: placeLabel)
         } else {
-            ContentBar.show(notice: "", in: placeLabel)
+            ContentBar.show(PlaceLine(line: "", help: ""), in: placeLabel)
         }
+    }
+
+    /// More › Info: the file's path, the workspace's kind, who gets a change
+    /// and what git is doing, in a popover.
+    @objc private func showInfo(_ sender: Any?) {
+        guard let workspace else { return }
+        var place = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
+        if let operation = workspace.writing.gitOperation {
+            place.notice = [place.notice, ObjectText.gitOperation(operation)].compactMap { $0 }.joined(separator: " ")
+        }
+        let kind = workspace.isFile ? LO("one file") : LO("a folder")
+        let text = [place.line, LOf("Workspace: %@ (%@)", workspace.name, kind), place.notice, place.help]
+            .compactMap { $0 }.joined(separator: "\n\n")
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.isSelectable = true
+        label.preferredMaxLayoutWidth = 380
+        label.setAccessibilityIdentifier("object.info.text")
+        let content = NSViewController()
+        let box = NSView()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
+        ])
+        content.view = box
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
+        DebugBridge.log("object info shown path=\(path.debugDescription)")
     }
 
     /// The person's last change to the form: the tab's edited mark follows it.

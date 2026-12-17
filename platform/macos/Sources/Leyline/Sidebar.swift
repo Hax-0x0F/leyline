@@ -520,6 +520,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         return (rows, outline.enclosingScrollView?.contentView.bounds.origin ?? .zero)
     }
 
+    /// The resource of the selected row, if the row is a resource.
+    var selectedResource: (LoadedWorkspace, ResourceNode)? {
+        guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, case let .resource(w, r) = node.kind else { return nil }
+        return (w, r)
+    }
+
     /// The selected row's name, for tests.
     var selectedRowName: String? {
         guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, case let .resource(_, r) = node.kind else { return nil }

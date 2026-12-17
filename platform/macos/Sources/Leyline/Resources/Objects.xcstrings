@@ -1745,6 +1745,22 @@
         }
       }
     },
+    "Info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informacje"
+          }
+        }
+      }
+    },
     "It comes from %@, which owns it, so Leyline does not change it. Change it there.": {
       "localizations": {
         "en": {
@@ -4513,6 +4529,38 @@
         }
       }
     },
+    "Where this is saved, and who gets a change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where this is saved, and who gets a change"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdzie to jest zapisane i kto dostaje zmianę"
+          }
+        }
+      }
+    },
+    "Workspace: %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace: %@ (%@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obszar roboczy: %@ (%@)"
+          }
+        }
+      }
+    },
     "You have unsaved changes in %lld tabs.": {
       "localizations": {
         "en": {
@@ -4609,6 +4657,22 @@
         }
       }
     },
+    "a folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "folder"
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "en": {
@@ -4637,6 +4701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "nowy"
+          }
+        }
+      }
+    },
+    "one file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one file"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jeden plik"
           }
         }
       }

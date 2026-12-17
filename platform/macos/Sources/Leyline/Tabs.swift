@@ -60,6 +60,9 @@ final class Tab {
     var content: TabContent
     var title: String
     var subtitle: String
+    /// Where it is, for the window title: the space, and the location if
+    /// it has one (ADR 0033, section 3).
+    var place: String?
     var symbol: String
     var controller: NSViewController
     /// Whether the tab has changes that are not saved.
@@ -72,10 +75,11 @@ final class Tab {
     /// document keeps it as an ordinary tab ("kept").
     var isPreview = false
 
-    init(content: TabContent, title: String, subtitle: String, symbol: String, controller: NSViewController) {
+    init(content: TabContent, title: String, subtitle: String, place: String? = nil, symbol: String, controller: NSViewController) {
         self.content = content
         self.title = title
         self.subtitle = subtitle
+        self.place = place
         self.symbol = symbol
         self.controller = controller
     }

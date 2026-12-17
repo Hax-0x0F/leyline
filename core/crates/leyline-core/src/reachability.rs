@@ -640,16 +640,17 @@ mod tests {
         for text in ["fd00::1", "fe80::1", "ff02::fb"] {
             assert!(is_local_network(text.parse().expect("ip")), "{text}");
         }
-        for text in [
-            "192.0.2.1",
-            "198.51.100.7",
-            "203.0.113.9",
-            "8.8.8.8",
-            "172.32.0.1",
-            "100.128.0.1",
-            "2001:db8::1",
-            "::1",
+        for ip in [
+            v4(192, 0, 2, 1),
+            v4(198, 51, 100, 7),
+            v4(203, 0, 113, 9),
+            v4(8, 8, 8, 8),
+            v4(172, 32, 0, 1),
+            v4(100, 128, 0, 1),
         ] {
+            assert!(!is_local_network(ip), "{ip}");
+        }
+        for text in ["2001:db8::1", "::1"] {
             assert!(!is_local_network(text.parse().expect("ip")), "{text}");
         }
         assert!(is_local_name("nas.local"));

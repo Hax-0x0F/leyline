@@ -20,9 +20,9 @@ use leyline_core::{self as core, Base, ObjectChange, ObjectForm, SecretCheck, Ve
 use crate::OpenWorkspace;
 use crate::convert;
 use crate::types::{
-    AccessProtocol, ConflictKind, GitOperationKind, KeyReference, LoginMethod, LoginSuggestion,
-    Problem, Relation, ResourceStatus, ResourceType, SecretKind, SecretReference, SuspectedSecret,
-    UnsafeKind, WriteRefusal,
+    AccessProtocol, Colour, ConflictKind, GitOperationKind, KeyReference, LoginMethod,
+    LoginSuggestion, Problem, Relation, ResourceStatus, ResourceType, SecretKind, SecretReference,
+    SuspectedSecret, UnsafeKind, WriteRefusal,
 };
 
 /// A space's or a location's fields in a form: both have the same ones. A
@@ -33,6 +33,9 @@ pub struct SpaceForm {
     pub name: String,
     /// A description; `None` or empty leaves it out.
     pub description: Option<String>,
+    /// The colour; `None` leaves it out.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// Tags; an empty list leaves them out.
     pub tags: Vec<String>,
     /// Values that access entries inherit, at most one per protocol.
@@ -64,6 +67,13 @@ pub struct ResourceForm {
     pub name: String,
     /// Device or service.
     pub resource_type: ResourceType,
+    /// A short line shown under the name; `None` or empty leaves it out.
+    #[uniffi(default = None)]
+    pub description: Option<String>,
+    /// The colour; `None` leaves it out, so the resource takes its
+    /// location's or its space's.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// `None` or empty leaves it out, as for each text below.
     pub category: Option<String>,
     /// Matches procedures, for example `routeros`.
@@ -492,6 +502,7 @@ fn space_form(space: &model::Space) -> SpaceForm {
     area_form(
         &space.name,
         space.description.as_ref(),
+        space.colour,
         &space.tags,
         space.defaults.as_ref(),
     )
@@ -501,6 +512,7 @@ fn location_form(location: &model::Location) -> SpaceForm {
     area_form(
         &location.name,
         location.description.as_ref(),
+        location.colour,
         &location.tags,
         location.defaults.as_ref(),
     )
@@ -510,6 +522,7 @@ fn location_form(location: &model::Location) -> SpaceForm {
 fn area_form(
     name: &str,
     description: Option<&String>,
+    colour: Option<model::Colour>,
     tags: &[String],
     defaults: Option<&model::Defaults>,
 ) -> SpaceForm {
@@ -548,6 +561,7 @@ fn area_form(
     SpaceForm {
         name: name.to_owned(),
         description: description.cloned(),
+        colour: colour.map(convert::colour),
         tags: tags.to_vec(),
         defaults: list,
     }
@@ -557,6 +571,8 @@ fn resource_form(resource: &model::Resource) -> ResourceForm {
     ResourceForm {
         name: resource.name.clone(),
         resource_type: convert::resource_type(resource.resource_type),
+        description: resource.description.clone(),
+        colour: resource.colour.map(convert::colour),
         category: resource.category.clone(),
         platform: resource.platform.clone(),
         version: resource.version.clone(),
@@ -713,6 +729,7 @@ pub(crate) fn core_space(form: &SpaceForm) -> Result<core::SpaceForm, ObjectWrit
     Ok(core::SpaceForm {
         name: form.name.clone(),
         description: form.description.clone(),
+        colour: form.colour.map(convert::core_colour),
         tags: form.tags.clone(),
         defaults,
     })
@@ -724,6 +741,7 @@ pub(crate) fn core_location(form: &SpaceForm) -> Result<core::LocationForm, Obje
     Ok(core::LocationForm {
         name: space.name,
         description: space.description,
+        colour: space.colour,
         tags: space.tags,
         defaults: space.defaults,
     })
@@ -736,6 +754,8 @@ pub(crate) fn core_resource(form: &ResourceForm) -> core::ResourceForm {
             ResourceType::Device => model::ResourceType::Device,
             ResourceType::Service => model::ResourceType::Service,
         },
+        description: form.description.clone(),
+        colour: form.colour.map(convert::core_colour),
         category: form.category.clone(),
         platform: form.platform.clone(),
         version: form.version.clone(),

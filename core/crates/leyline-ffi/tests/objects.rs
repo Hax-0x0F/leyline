@@ -116,6 +116,7 @@ fn a_new_space_and_resource_get_new_ids() {
     let space = SpaceForm {
         name: "Branch office".to_owned(),
         description: None,
+        colour: None,
         tags: vec!["office".to_owned()],
         defaults: vec![ProtocolDefault {
             protocol: AccessProtocol::Ssh,
@@ -144,6 +145,8 @@ fn a_new_space_and_resource_get_new_ids() {
     let resource = ResourceForm {
         name: "router".to_owned(),
         resource_type: ResourceType::Device,
+        description: None,
+        colour: None,
         category: None,
         platform: None,
         version: None,
@@ -240,6 +243,7 @@ fn conflicts_and_refusals_reach_the_shell() {
     let space = SpaceForm {
         name: "x".to_owned(),
         description: None,
+        colour: None,
         tags: Vec::new(),
         defaults: vec![ProtocolDefault {
             protocol: AccessProtocol::Web,

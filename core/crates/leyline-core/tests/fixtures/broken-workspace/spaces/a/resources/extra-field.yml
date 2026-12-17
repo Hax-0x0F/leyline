@@ -3,4 +3,4 @@ kind: resource
 id: bbbbbbbb-0000-4000-8000-00000000002b
 name: extra-field
 type: device
-colour: blue
+shade: blue

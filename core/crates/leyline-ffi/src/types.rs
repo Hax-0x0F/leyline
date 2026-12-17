@@ -299,6 +299,20 @@ pub enum ResourceStatus {
     Retired,
 }
 
+/// The colour of a space, a location or a resource (ADR 0033): one of seven
+/// names that the shell maps to its own system colours. It has no meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[allow(missing_docs)]
+pub enum Colour {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+    Grey,
+}
+
 /// A resource in the tree.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ResourceNode {
@@ -321,6 +335,13 @@ pub struct ResourceNode {
     pub parent: Option<String>,
     /// The status as written, if the file could be read.
     pub status: Option<ResourceStatus>,
+    /// The description as written.
+    #[uniffi(default = None)]
+    pub description: Option<String>,
+    /// The colour the resource shows: its own, else its location's, else its
+    /// space's. `None` if none has one, or the file could not be read.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// Problems that the check found in the resource's file.
     pub problems: ProblemCounts,
 }
@@ -334,6 +355,9 @@ pub struct LocationNode {
     pub id: Option<String>,
     /// The name as written, or the file name without `.yml`.
     pub name: String,
+    /// The location's own colour, if it has one.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// Problems that the check found in the location's file.
     pub problems: ProblemCounts,
     /// The resources whose `location` names this location, by name.
@@ -349,6 +373,9 @@ pub struct SpaceNode {
     pub id: Option<String>,
     /// The name from `space.yml`, or the folder name.
     pub name: String,
+    /// The space's own colour, if it has one.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// Problems that the check found in any file of the space.
     pub problems: ProblemCounts,
     /// The space's locations, by name.
@@ -609,6 +636,9 @@ pub struct LocationInfo {
     pub name: String,
     /// The description as written.
     pub description: Option<String>,
+    /// The location's own colour, if it has one.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
 }
 
 /// What the overview of a space, or of one location in it, shows.
@@ -624,6 +654,9 @@ pub struct SpaceOverview {
     pub name: String,
     /// The description as written.
     pub description: Option<String>,
+    /// The space's own colour, if it has one.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
     /// Tags as written.
     pub tags: Vec<String>,
     /// The location that the overview is narrowed to, if any.
@@ -1001,6 +1034,16 @@ pub struct ResourceFields {
     pub id: String,
     /// Device or service.
     pub resource_type: ResourceType,
+    /// The description, a short line shown under the name.
+    #[uniffi(default = None)]
+    pub description: Option<String>,
+    /// The resource's own colour, if it has one.
+    #[uniffi(default = None)]
+    pub colour: Option<Colour>,
+    /// The colour the resource shows: its own, else its location's, else its
+    /// space's.
+    #[uniffi(default = None)]
+    pub effective_colour: Option<Colour>,
     /// The category.
     pub category: Option<String>,
     /// The platform.

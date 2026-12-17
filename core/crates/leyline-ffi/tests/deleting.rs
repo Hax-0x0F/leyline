@@ -66,6 +66,7 @@ fn a_location_is_added_edited_and_suggested_through_the_adapter() {
     let form = SpaceForm {
         name: "Attic".to_owned(),
         description: None,
+        colour: None,
         tags: Vec::new(),
         defaults: vec![ProtocolDefault {
             protocol: AccessProtocol::Ssh,

@@ -110,6 +110,7 @@ fn a_new_location_gets_a_new_id_and_a_name_like_a_new_note() {
     let form = LocationForm {
         name: "Rack 2".to_owned(),
         description: Some("Second rack".to_owned()),
+        colour: None,
         tags: Vec::new(),
         defaults: defaults(),
     };

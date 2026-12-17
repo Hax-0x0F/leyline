@@ -41,6 +41,10 @@ fn valid_examples_pass() {
 /// here, so its intent is written down.
 const EXPECTED: &[(&str, Code)] = &[
     ("access-binding.yml", Code::UnknownField),
+    ("colour-capitalised.yml", Code::InvalidValue),
+    ("colour-hex.yml", Code::InvalidValue),
+    ("colour-on-space-hex.yml", Code::InvalidValue),
+    ("colour-unknown-name.yml", Code::InvalidValue),
     ("command-in-access.yml", Code::UnknownField),
     ("database-path.yml", Code::InvalidValue),
     ("discovered-but-verified.yml", Code::FieldNotAllowed),
@@ -105,6 +109,7 @@ const EXPECTED: &[(&str, Code)] = &[
     ("option-as-user.yml", Code::InvalidValue),
     ("password-in-url.yml", Code::InvalidValue),
     ("procedure-grants-approval.md", Code::UnknownField),
+    ("resource-description-empty.yml", Code::InvalidValue),
     ("route-any-one-option.yml", Code::InvalidValue),
     ("route-expected-on-direct.yml", Code::FieldNotAllowed),
     ("route-netbird-peer-name.yml", Code::InvalidValue),
@@ -171,7 +176,7 @@ fn messages_never_repeat_a_url_with_a_password() {
 #[test]
 fn unknown_fields_are_kept_without_loss() {
     let text = "schema: leyline/v0\nkind: workspace\nid: 11111111-1111-4111-8111-111111111101\n\
-                name: Example\ncolour: blue\n";
+                name: Example\nshade: blue\n";
     let report = check_file("leyline.yml", text.as_bytes().to_vec(), &Limits::default());
     assert_eq!(report.problems[0].code, Code::UnknownField);
     assert!(report.read_only());

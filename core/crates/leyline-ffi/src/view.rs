@@ -140,6 +140,12 @@ impl View {
             address: file.and_then(|f| raw_str(f, "address")).map(str::to_owned),
             parent: file.and_then(|f| raw_str(f, "parent")).map(str::to_owned),
             status: typed.map(|r| convert::resource_status(r.status)),
+            description: file
+                .and_then(|f| raw_str(f, "description"))
+                .map(str::to_owned),
+            colour: typed
+                .and_then(|r| self.workspace.effective_colour(&r.id))
+                .map(|c| convert::colour(c.colour)),
             problems: self.counts(&document.path),
         }
     }
@@ -156,6 +162,10 @@ impl View {
                 file: d.path.clone(),
                 id: d.object_file().and_then(ObjectFile::id).map(str::to_owned),
                 name: Self::name_of(d),
+                colour: match d.object() {
+                    Some(Object::Location(l)) => l.colour.map(convert::colour),
+                    _ => None,
+                },
                 problems: self.counts(&d.path),
                 resources: Vec::new(),
             })
@@ -200,6 +210,10 @@ impl View {
                 .and_then(ObjectFile::name)
                 .unwrap_or(folder)
                 .to_owned(),
+            colour: match space_file.and_then(Document::object) {
+                Some(Object::Space(s)) => s.colour.map(convert::colour),
+                _ => None,
+            },
             problems,
             locations,
             resources: loose,
@@ -480,15 +494,18 @@ impl View {
         };
         let location_info = narrowed.and_then(|l| {
             let document = self.workspace.document(&l.file)?;
-            let description = match document.object() {
-                Some(Object::Location(loc)) => loc.description.clone(),
-                _ => None,
+            let (description, colour) = match document.object() {
+                Some(Object::Location(loc)) => {
+                    (loc.description.clone(), loc.colour.map(convert::colour))
+                }
+                _ => (None, None),
             };
             Some(LocationInfo {
                 file: l.file.clone(),
                 id: l.id.clone(),
                 name: l.name.clone(),
                 description,
+                colour,
             })
         });
         Some(SpaceOverview {
@@ -497,6 +514,7 @@ impl View {
             id: node.id.clone(),
             name: node.name.clone(),
             description: typed_space.and_then(|s| s.description.clone()),
+            colour: typed_space.and_then(|s| s.colour.map(convert::colour)),
             tags: typed_space.map_or_default(|s| s.tags.clone()),
             location: location_info,
             front_page: match narrowed {
@@ -530,6 +548,12 @@ impl View {
         ResourceFields {
             id: resource.id.to_string(),
             resource_type: convert::resource_type(resource.resource_type),
+            description: resource.description.clone(),
+            colour: resource.colour.map(convert::colour),
+            effective_colour: self
+                .workspace
+                .effective_colour(&resource.id)
+                .map(|c| convert::colour(c.colour)),
             category: resource.category.clone(),
             platform: resource.platform.clone(),
             version: resource.version.clone(),

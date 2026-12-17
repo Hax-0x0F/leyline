@@ -153,6 +153,62 @@ impl Object {
     }
 }
 
+/// The colour of a space, a location or a resource: one of seven names that
+/// each shell maps to its own system colours (ADR 0033). It has no meaning
+/// and grants nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[allow(missing_docs)]
+pub enum Colour {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+    Grey,
+}
+
+impl Colour {
+    /// The seven colours, in the order a picker shows them.
+    pub const ALL: [Colour; 7] = [
+        Colour::Red,
+        Colour::Orange,
+        Colour::Yellow,
+        Colour::Green,
+        Colour::Blue,
+        Colour::Purple,
+        Colour::Grey,
+    ];
+
+    /// The `colour` value in a file.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Colour::Red => "red",
+            Colour::Orange => "orange",
+            Colour::Yellow => "yellow",
+            Colour::Green => "green",
+            Colour::Blue => "blue",
+            Colour::Purple => "purple",
+            Colour::Grey => "grey",
+        }
+    }
+
+    /// The colour with this name. A hex value, a capitalised name and any
+    /// other name give `None`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Colour> {
+        Colour::ALL.into_iter().find(|c| c.as_str() == text)
+    }
+}
+
+impl fmt::Display for Colour {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// One shared set of data.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[allow(missing_docs)]
@@ -168,6 +224,7 @@ pub struct Space {
     pub id: Id,
     pub name: String,
     pub description: Option<String>,
+    pub colour: Option<Colour>,
     #[serde(default)]
     pub tags: Vec<String>,
     pub defaults: Option<Defaults>,
@@ -180,6 +237,7 @@ pub struct Location {
     pub id: Id,
     pub name: String,
     pub description: Option<String>,
+    pub colour: Option<Colour>,
     #[serde(default)]
     pub tags: Vec<String>,
     pub defaults: Option<Defaults>,
@@ -319,6 +377,8 @@ pub struct Resource {
     pub name: String,
     #[serde(rename = "type")]
     pub resource_type: ResourceType,
+    pub description: Option<String>,
+    pub colour: Option<Colour>,
     pub category: Option<String>,
     pub platform: Option<String>,
     pub version: Option<String>,

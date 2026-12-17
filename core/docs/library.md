@@ -114,6 +114,22 @@ A workspace indexes its objects by id once, when it is read, so
 `find_resource` and `resolve_resource` do not read through the whole
 workspace again on each call.
 
+### Colour and description
+
+`Space`, `Location` and `Resource` have `colour: Option<Colour>`, and a
+`Resource` has `description: Option<String>` ([data
+model](../../docs/data-model.md#rules), ADR 0033). `Colour` has seven
+values; `Colour::parse` refuses a hex value and any other name, and a file
+that holds one has an `invalid-value` problem.
+
+`Workspace::effective_colour(&id)` gives the colour a resource shows, with
+the level that set it (`EffectiveColour`): its own, else its location's, else
+its space's. It gives `None` when none has one, and also when the resource's
+location is named but cannot be read, or the space file has errors, because
+that file might set the colour: it never skips a level, as `resolve_resource`
+does not. `ResolvedResource::colour` holds the same value. A location does not
+take its space's colour.
+
 ### Queries
 
 What a shell shows of a workspace comes from these rules, so every shell

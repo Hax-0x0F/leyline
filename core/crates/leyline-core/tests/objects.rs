@@ -142,6 +142,8 @@ fn new_resource(name: &str) -> ResourceForm {
     ResourceForm {
         name: name.to_owned(),
         resource_type: ResourceType::Device,
+        description: None,
+        colour: None,
         category: None,
         platform: None,
         version: None,
@@ -311,6 +313,7 @@ fn a_new_space_makes_its_folder_and_gets_a_new_id() {
     let form = SpaceForm {
         name: "Office".to_owned(),
         description: Some("The office: printers, the router and the NAS.".to_owned()),
+        colour: None,
         tags: vec!["office".to_owned()],
         ..SpaceForm::default()
     };

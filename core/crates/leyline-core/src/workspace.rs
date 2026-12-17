@@ -375,6 +375,16 @@ impl Workspace {
         self.resolver().resolve_id(id)
     }
 
+    /// The colour that the resource with this id shows: its own, else its
+    /// location's, else its space's (ADR 0033). `None` if none of them has
+    /// one, if a location or space that might set it cannot be read, or if
+    /// the id is not that of one resource. It is cheaper than
+    /// [`Workspace::resolve_resource`], which resolves every access entry.
+    #[must_use]
+    pub fn effective_colour(&self, id: &Id) -> Option<crate::EffectiveColour> {
+        self.resolver().colour_of(id)
+    }
+
     fn resolver(&self) -> Resolver<'_> {
         Resolver::new(&self.documents, &self.index)
     }

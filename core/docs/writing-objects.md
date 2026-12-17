@@ -50,12 +50,13 @@ let saved = workspace.save_object(
 `SpaceForm`, `LocationForm` and `ResourceForm`, with `AccessForm` for each
 access entry, hold the fields a person changes. `SpaceForm::of`,
 `LocationForm::of` and `ResourceForm::of` make one from an object that was
-read. A location has the same fields as a space: name, description, tags and
-`defaults`, which its resources inherit before the space's
+read. A location has the same fields as a space: name, description, `colour`,
+tags and `defaults`, which its resources inherit before the space's
 ([data model](../../docs/data-model.md#rules), Inheritance).
 
 - **Text fields:** `None` or an empty text leaves the field out. Tags and lists: an empty list leaves the field out. `defaults` that set nothing are left out.
 - **A field the form did not change** stays as it was read, even where the form cannot tell it from a missing field, such as `tags: []`, `access: []` or `defaults: {}`. Only a field whose value differs from the one read is written.
+- **Colour and description** (ADR 0033): a form's `colour` is one of the seven `Colour` values, so a hex value or another name cannot be written; one in a file is an `invalid-value` problem. A resource's `description` is a text field like the others, so `None` or an empty text leaves it out, and it goes through the check for secrets. Both are written as a minimal edit: a field added to an existing file follows the last field, comments and key order stay, and a removed one takes only its lines.
 - **Status:** `active` is the default, so it is written only when the file already has `status`, or the status is another one.
 - **Access entries** are in the form's order. An entry with an `id` keeps the rest of its fields, such as `identity`. An entry that is not in the form is removed. An entry without an `id` is new; one with an id that the file does not have is refused (`NoSuchAccess`).
 - **Links** (issue #97) are in the form's order. An empty list leaves the field out. A changed link is edited in place, a new one goes at the end, and a removed one takes its lines; a new order is refused, as for access entries.
@@ -91,7 +92,7 @@ the line after its `-` (`Shape`). The person makes such a change by hand.
 
 **A new file** has block style, two spaces of indentation, and this order of
 fields: `schema`, `kind`, `id`, `name`, `type`, `category`, `platform`,
-`version`, `model`, `serial`, `status`, `description`, `location`, `parent`,
+`version`, `model`, `serial`, `status`, `description`, `colour`, `location`, `parent`,
 `address`, `tags`, `defaults`, `access`, `links`. A link: `relation`,
 `space`, `resource`. An access entry: `id`, `label`,
 `protocol`, `host`, `port`, `url`, `route`, `connector`, `emergency`,

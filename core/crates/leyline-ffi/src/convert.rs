@@ -6,14 +6,14 @@ use leyline_core::model;
 use leyline_core::{self as core, readable_path};
 
 use crate::types::{
-    AccessDetails, AccessProtocol, CheckReport, CheckSummary, ConflictKind, DraftFailure, Effect,
-    EventSource, EventType, ExpectedIdentity, FactValue, GitOperationKind, KeyReference, Level,
-    LoginMethod, LoginSuggestion, NotANoteReason, NoteDraft, NoteWriteError, OpenError, PlanResult,
-    Problem, ProblemArg, ProblemArgValue, ProblemCounts, ProblemListJoin, ProblemPhrase,
-    ProblemPhraseArg, ProblemText, ReadOnlyReason, ReferenceInfo, RelatedPlace, Relation,
-    ResolvedHost, ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus, ResourceType,
-    SecretKind, SecretReference, Severity, SpaceRef, SuspectedSecret, Unresolved, UnsafeKind,
-    ValueSource, WorkspaceLimits, WriteRefusal,
+    AccessDetails, AccessProtocol, CheckReport, CheckSummary, Colour, ConflictKind, DraftFailure,
+    Effect, EventSource, EventType, ExpectedIdentity, FactValue, GitOperationKind, KeyReference,
+    Level, LoginMethod, LoginSuggestion, NotANoteReason, NoteDraft, NoteWriteError, OpenError,
+    PlanResult, Problem, ProblemArg, ProblemArgValue, ProblemCounts, ProblemListJoin,
+    ProblemPhrase, ProblemPhraseArg, ProblemText, ReadOnlyReason, ReferenceInfo, RelatedPlace,
+    Relation, ResolvedHost, ResolvedLogin, ResolvedPort, ResolvedRoute, ResourceStatus,
+    ResourceType, SecretKind, SecretReference, Severity, SpaceRef, SuspectedSecret, Unresolved,
+    UnsafeKind, ValueSource, WorkspaceLimits, WriteRefusal,
 };
 
 /// Clamps a count to `u32` for the boundary. Counts this large cannot occur
@@ -181,6 +181,30 @@ pub(crate) fn report(report: &core::Report) -> CheckReport {
             read_only: report.read_only(),
         },
         problems: report.problems.iter().map(problem).collect(),
+    }
+}
+
+pub(crate) fn colour(value: model::Colour) -> Colour {
+    match value {
+        model::Colour::Red => Colour::Red,
+        model::Colour::Orange => Colour::Orange,
+        model::Colour::Yellow => Colour::Yellow,
+        model::Colour::Green => Colour::Green,
+        model::Colour::Blue => Colour::Blue,
+        model::Colour::Purple => Colour::Purple,
+        model::Colour::Grey => Colour::Grey,
+    }
+}
+
+pub(crate) fn core_colour(value: Colour) -> model::Colour {
+    match value {
+        Colour::Red => model::Colour::Red,
+        Colour::Orange => model::Colour::Orange,
+        Colour::Yellow => model::Colour::Yellow,
+        Colour::Green => model::Colour::Green,
+        Colour::Blue => model::Colour::Blue,
+        Colour::Purple => model::Colour::Purple,
+        Colour::Grey => model::Colour::Grey,
     }
 }
 

@@ -22,7 +22,7 @@ use crate::diagnostic::{Code, Diagnostic, Severity, pointer_join};
 use crate::layout::{Action, DirRole, Expected, Place, decide};
 use crate::limits::Limits;
 use crate::model::{
-    Access, Defaults, Id, Kind, Link, Location, Login, Object, Protocol, ProtocolDefaults,
+    Access, Colour, Defaults, Id, Kind, Link, Location, Login, Object, Protocol, ProtocolDefaults,
     Relation, Resource, ResourceType, RouteDefaults, Space, Status,
 };
 use crate::reader::{RawFile, collision_key, join};
@@ -40,6 +40,8 @@ pub struct SpaceForm {
     pub name: String,
     /// A description; `None` or empty leaves the field out.
     pub description: Option<String>,
+    /// The colour; `None` leaves the field out.
+    pub colour: Option<Colour>,
     /// Tags; an empty list leaves the field out.
     pub tags: Vec<String>,
     /// Values that access entries inherit; empty ones are left out.
@@ -54,6 +56,8 @@ pub struct LocationForm {
     pub name: String,
     /// A description; `None` or empty leaves the field out.
     pub description: Option<String>,
+    /// The colour; `None` leaves the field out.
+    pub colour: Option<Colour>,
     /// Tags; an empty list leaves the field out.
     pub tags: Vec<String>,
     /// Values that access entries of the location's resources inherit;
@@ -71,6 +75,12 @@ pub struct ResourceForm {
     pub name: String,
     /// Device or service.
     pub resource_type: ResourceType,
+    /// `description`, a short line shown under the name; `None` or empty
+    /// leaves it out.
+    pub description: Option<String>,
+    /// The colour; `None` leaves the field out, so the resource takes its
+    /// location's or its space's.
+    pub colour: Option<Colour>,
     /// `category`; `None` or empty leaves it out, as for every text below.
     pub category: Option<String>,
     /// `platform`.
@@ -133,6 +143,7 @@ impl SpaceForm {
         SpaceForm {
             name: space.name.clone(),
             description: space.description.clone(),
+            colour: space.colour,
             tags: space.tags.clone(),
             defaults: space.defaults.clone().unwrap_or_default(),
         }
@@ -146,6 +157,7 @@ impl LocationForm {
         LocationForm {
             name: location.name.clone(),
             description: location.description.clone(),
+            colour: location.colour,
             tags: location.tags.clone(),
             defaults: location.defaults.clone().unwrap_or_default(),
         }
@@ -159,6 +171,8 @@ impl ResourceForm {
         ResourceForm {
             name: resource.name.clone(),
             resource_type: resource.resource_type,
+            description: resource.description.clone(),
+            colour: resource.colour,
             category: resource.category.clone(),
             platform: resource.platform.clone(),
             version: resource.version.clone(),
@@ -818,11 +832,25 @@ fn defaults_value(defaults: &Defaults) -> Option<Value> {
 }
 
 /// The fields that a space's or location's form holds.
-const SPACE_KEYS: &[&str] = &["name", "description", "tags", "defaults"];
+const SPACE_KEYS: &[&str] = &["name", "description", "colour", "tags", "defaults"];
 /// The fields that a resource's form holds.
 const RESOURCE_KEYS: &[&str] = &[
-    "name", "type", "category", "platform", "version", "model", "serial", "status", "location",
-    "parent", "address", "tags", "access", "links",
+    "name",
+    "type",
+    "description",
+    "colour",
+    "category",
+    "platform",
+    "version",
+    "model",
+    "serial",
+    "status",
+    "location",
+    "parent",
+    "address",
+    "tags",
+    "access",
+    "links",
 ];
 /// The fields that an access entry's form holds.
 const ACCESS_KEYS: &[&str] = &[
@@ -914,10 +942,13 @@ fn space_value(raw: Option<&Value>, form: &SpaceForm, id: &Id) -> Value {
         raw,
         Kind::Space,
         id,
-        &form.name,
-        form.description.as_deref(),
-        &form.tags,
-        &form.defaults,
+        &Area {
+            name: &form.name,
+            description: form.description.as_deref(),
+            colour: form.colour,
+            tags: &form.tags,
+            defaults: &form.defaults,
+        },
     )
 }
 
@@ -926,28 +957,33 @@ fn location_value(raw: Option<&Value>, form: &LocationForm, id: &Id) -> Value {
         raw,
         Kind::Location,
         id,
-        &form.name,
-        form.description.as_deref(),
-        &form.tags,
-        &form.defaults,
+        &Area {
+            name: &form.name,
+            description: form.description.as_deref(),
+            colour: form.colour,
+            tags: &form.tags,
+            defaults: &form.defaults,
+        },
     )
 }
 
+/// The fields that a space's and a location's forms have in common.
+struct Area<'a> {
+    name: &'a str,
+    description: Option<&'a str>,
+    colour: Option<Colour>,
+    tags: &'a [String],
+    defaults: &'a Defaults,
+}
+
 /// A space's or a location's fields: they have the same ones.
-fn area_value(
-    raw: Option<&Value>,
-    kind: Kind,
-    id: &Id,
-    name: &str,
-    description: Option<&str>,
-    tags: &[String],
-    defaults: &Defaults,
-) -> Value {
+fn area_value(raw: Option<&Value>, kind: Kind, id: &Id, area: &Area<'_>) -> Value {
     let mut map = start(raw, kind, id);
-    map.insert("name".to_owned(), Value::from(name));
-    set_text(&mut map, "description", description);
-    set_list(&mut map, "tags", tags);
-    set_value(&mut map, "defaults", defaults_value(defaults));
+    map.insert("name".to_owned(), Value::from(area.name));
+    set_text(&mut map, "description", area.description);
+    set_text(&mut map, "colour", area.colour.map(Colour::as_str));
+    set_list(&mut map, "tags", area.tags);
+    set_value(&mut map, "defaults", defaults_value(area.defaults));
     Value::Object(map)
 }
 
@@ -961,6 +997,8 @@ fn resource_value(raw: Option<&Value>, form: &ResourceForm, id: &Id) -> Result<V
             ResourceType::Service => "service",
         }),
     );
+    set_text(&mut map, "description", form.description.as_deref());
+    set_text(&mut map, "colour", form.colour.map(Colour::as_str));
     set_text(&mut map, "category", form.category.as_deref());
     set_text(&mut map, "platform", form.platform.as_deref());
     set_text(&mut map, "version", form.version.as_deref());
@@ -1147,7 +1185,7 @@ mod tests {
         assert!(in_form(Kind::Resource, "/access/0/login/user"));
         assert!(!in_form(Kind::Resource, "/access/0/identity/tls_spki/0"));
         assert!(!in_form(Kind::Resource, "/facts/banner"));
-        assert!(!in_form(Kind::Resource, "/description"));
+        assert!(in_form(Kind::Resource, "/description"));
         assert!(in_form(Kind::Space, "/description"));
         assert!(in_form(Kind::Space, "/defaults/ssh/login/slot"));
         assert!(!in_form(Kind::Space, "/facts/x"));

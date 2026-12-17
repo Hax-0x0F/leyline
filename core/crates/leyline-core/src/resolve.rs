@@ -23,8 +23,8 @@ use std::fmt;
 
 use crate::layout::Expected;
 use crate::model::{
-    Access, Defaults, Id, Identity, Kind, Login, Object, Protocol, ProtocolDefaults, Resource,
-    RouteType,
+    Access, Colour, Defaults, Id, Identity, Kind, Login, Object, Protocol, ProtocolDefaults,
+    Resource, RouteType,
 };
 use crate::workspace::{Document, ObjectFile};
 
@@ -228,6 +228,15 @@ pub struct SpaceInfo {
     pub problem: Option<Unresolved>,
 }
 
+/// The colour that a resource shows, and the level that set it (ADR 0033).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectiveColour {
+    /// The colour.
+    pub colour: Colour,
+    /// [`Level::Resource`], [`Level::Location`] or [`Level::Space`].
+    pub from: Level,
+}
+
 /// A resource with the inherited values of its access entries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedResource {
@@ -241,6 +250,10 @@ pub struct ResolvedResource {
     pub space: SpaceInfo,
     /// The resource's location, if it names one.
     pub location: Option<Reference>,
+    /// The colour the resource shows: its own, else its location's, else its
+    /// space's. `None` if none of them has one, or if the one that decides
+    /// cannot be read.
+    pub colour: Option<EffectiveColour>,
     /// The access entries, in the order of the file.
     pub access: Vec<ResolvedAccess>,
 }
@@ -711,6 +724,7 @@ impl<'a> Resolver<'a> {
                 (Some(reference), defaulting)
             }
         };
+        let colour = self.colour(folder, resource);
         let chain = Chain {
             folder,
             resource: Owner {
@@ -727,12 +741,56 @@ impl<'a> Resolver<'a> {
             file: document.path.clone(),
             space,
             location,
+            colour,
             access: resource
                 .access
                 .iter()
                 .enumerate()
                 .map(|(index, access)| self.entry(&chain, resource, index, access))
                 .collect(),
+        }
+    }
+
+    /// The colour that the resource with this id shows, as
+    /// [`Workspace::effective_colour`] says.
+    pub(crate) fn colour_of(&self, id: &Id) -> Option<EffectiveColour> {
+        let [document] = self.with_id(id.as_str())[..] else {
+            return None;
+        };
+        match (document.object(), document.space.as_deref()) {
+            (Some(Object::Resource(resource)), Some(folder)) => self.colour(folder, resource),
+            _ => None,
+        }
+    }
+
+    /// The colour of a resource: its own, else its location's, else its
+    /// space's. A location or a space that cannot be read might set one, so
+    /// it gives `None` and is never skipped.
+    fn colour(&self, folder: &str, resource: &Resource) -> Option<EffectiveColour> {
+        let found = |colour, from| Some(EffectiveColour { colour, from });
+        if let Some(colour) = resource.colour {
+            return found(colour, Level::Resource);
+        }
+        if let Some(id) = &resource.location {
+            match self.reference(id, Kind::Location, folder).1 {
+                Some((_, Object::Location(location))) => {
+                    if let Some(colour) = location.colour {
+                        return found(colour, Level::Location);
+                    }
+                }
+                _ if self.missing_location == MissingLocation::Absent
+                    && self.with_id(id.as_str()).is_empty() => {}
+                _ => return None,
+            }
+        }
+        let document = self
+            .index
+            .space_files
+            .get(folder)
+            .and_then(|&p| self.documents.get(p))?;
+        match document.object() {
+            Some(Object::Space(space)) => space.colour.and_then(|c| found(c, Level::Space)),
+            _ => None,
         }
     }
 

@@ -107,8 +107,8 @@ pub use mapping::{
 };
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
 pub use resolve::{
-    Candidate, Level, LookupError, Place, Reference, Resolved, ResolvedAccess, ResolvedResource,
-    SpaceInfo, Unresolved,
+    Candidate, EffectiveColour, Level, LookupError, Place, Reference, Resolved, ResolvedAccess,
+    ResolvedResource, SpaceInfo, Unresolved,
 };
 pub use schema::SCHEMA_V0;
 pub use search::{MAX_WORDS, Match, SearchResults};

@@ -691,7 +691,7 @@ fn a_broken_workspace_opens_and_shows_its_problems() {
         }
     );
     assert_eq!(extra.problems[0].code, "unknown-field");
-    assert_eq!(extra.problems[0].field.as_deref(), Some("colour"));
+    assert_eq!(extra.problems[0].field.as_deref(), Some("shade"));
 
     let duplicate = details(&workspace, "spaces/a/resources/dup-1.yml");
     match duplicate.inheritance {
